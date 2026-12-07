@@ -69,3 +69,8 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 
 ## D-013 — v2 research: link saving (2026-11-28, Accepted)
 - **Decision:** Research how Craft saves and previews links before designing Commonplace's link saving for v2.
+
+## D-014 — Windows and Android first; real PSC sync in private alpha (2026-12-07, Accepted)
+- **Decision:** Windows (WinUI 3/C#) first, Android (Kotlin/Jetpack Compose) immediately after, as the first consumer pair. Implement a minimal real Markdown notes app before PSC 1.0. This supersedes the platform order in D-001, the Android timing in D-004, and the no-PSC-until-v2 timing/provider order in D-005/D-012. Preserve local-first operation, native shells and the approved future full editor/core architecture. macOS follows; do not remove existing PSC macOS support.
+- **Why:** Validate the shared sync SDK with the owner's PC and phone, before committing to stable contracts or broad UI scope.
+- **Consequences:** Private alpha with synthetic notes; GitHub via pinned PSC SDK first, no direct provider implementation in Commonplace. Bring the minimal PSC Windows binding forward; prove its C# integration, secure credentials and native coordination before claiming support. No full public Windows release, extra provider or breaking format decision implied. Advanced note functionality remains deferred until the first sync milestone. Explicit owner approval still required for merges and distribution. See [PSC #86](https://github.com/INFORMATION89/Personal-Systems-Coordinator/issues/86).

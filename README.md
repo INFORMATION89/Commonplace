@@ -4,7 +4,7 @@ A Markdown-first personal knowledge space for notes, moodboards and, reminders.
 
 ## Project status
 
-Planning complete for the MVP (see the development plan). Coding starts at Phase 0, task 0.2.
+Owner approved Windows + Android first on 2026-12-07. The first milestone is a private Commonplace notes alpha using real PSC GitHub sync, before PSC 1.0. See the [active alpha plan](docs/DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan). No app implementation or Windows PSC SDK is verified yet.
 
 ## Project documents
 

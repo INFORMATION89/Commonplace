@@ -113,7 +113,7 @@ Do not invent requirements. A proposal in a draft plan is not an approved archit
 10. Do not place Commonplace-specific screens, brand tokens, or data models inside Motion.
 11. Platform UI targets are: Android — Jetpack Compose with Motion UI and Material You/Material 3; Windows — WinUI 3; macOS — SwiftUI; future iOS — SwiftUI as the proposed direction. Linux UI framework remains to be selected if Linux is included.
 12. Share domain logic and data contracts, not UI widgets or platform interaction assumptions. Every platform must implement native controls, text input, navigation, menus, accessibility, file access, notifications, and window management.
-13. Desktop-first is the approved development order. The first desktop OS is not yet selected; do not assume Windows or macOS without an explicit decision and feasibility comparison.
+13. Windows first, Android immediately after for the private PSC sync alpha (D-014). macOS follows. Keep native frameworks; use existing controls and no custom motion work for this alpha.
 
 ## 9. AI inside the product
 
