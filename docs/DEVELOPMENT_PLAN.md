@@ -1,6 +1,6 @@
 # Commonplace — Development Plan
 
-**Status:** Approved baseline for **v1**, the first viable product. ("MVP" in this document means v1.) Supersedes [PREPLAN.md](../PREPLAN.md) wherever they disagree.
+**Status:** Owner-approved delivery revision, 2026-12-07: Windows + Android private sync alpha first. The existing broader MVP plan below is retained as post-alpha design context; follow the alpha milestone before §10's historical sequence. D-014 supersedes conflicting platform, provider and sync timing.
 **Date:** 2026-11-28 (revised the same day: organization model, reminders, links, PSC timing)
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
@@ -8,7 +8,25 @@ This document is the single plan from first commit to MVP release. Coding agents
 
 ---
 
-## 0. Plain-language summary (for the owner)
+## First milestone — private Commonplace sync alpha (active plan)
+
+The first real product slice is a Windows PC and Android phone sharing Markdown notes through PSC. Do not wait for the complete editor, organization system or PSC 1.0. Use this as the foundation of Commonplace, not a disposable parallel app.
+
+**Scope:** native note list and editor, new/open/edit/rename/delete, durable local autosave, opt-in GitHub connection to a private test repo, manual sync, visible last result and actionable errors, conflict copies with keep-both/choose-version/decide-later options, safe disconnect. Plain Markdown editing is sufficient for alpha; the approved CodeMirror editing-area architecture remains the direction for the richer editor. No advanced formatting, canvas, images UI, search, tags, reminders, AI, sharing or custom motion system in this first slice. Standard platform controls and accessibility basics.
+
+**Order and acceptance:**
+
+| Step | Deliverable | Done when |
+|---|---|---|
+| AL-1 | Pin and validate required libraries; coordinate PSC Windows binding with PSC #85/#86; agree minimal file/save/host contract using existing PSC API | C# and Kotlin packages build from a recorded revision; no new speculative framework or duplicated sync engine |
+| AL-2 | Windows native shell and reusable Rust note storage | Create, edit, rename and safely delete disposable notes; reopen offline with exact bytes; atomic save and stale-write protection tested |
+| AL-3 | Android native shell using same note semantics | Same local workflow on a real phone; local data remains accessible without network |
+| AL-4 | PSC opt-in GitHub sync on Windows + Android, pinned private alpha | PC note appears on phone, phone edit appears on PC; both offline edits preserved; safe deletion, recovery after interruption, no redundant content transfers after convergence, disconnect leaves local notes intact |
+| AL-5 | Private beta feedback and regression fixes | Record source revisions, OS/device, expected/observed outcomes, limitations; independently review data safety; use only synthetic data until cleared |
+
+PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. Windows binding feasibility is a real dependency, not a confirmed capability. Reuse A2 evidence; verify actual SDK on Windows, rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
+
+## 0. Broader product direction (post-alpha; historical baseline)
 
 - **What we build first (v1):** a Mac app, then the same app on Windows.
   - Organized as **Books → Sections → Pages**, plus **Loose notes** for quick sticky-note-style thoughts.
@@ -343,9 +361,9 @@ The editor never receives file paths outside the vault and never makes network r
   Present options with pros and cons in plain language.
 - **Research before building:** check the official docs for the exact pinned version before using an API. Don't rely on memory.
 
-## 10. Step-by-step task list
+## 10. Step-by-step task list (post-alpha historical baseline)
 
-Each task fits in one Sonnet session. "Done" means the acceptance criteria are met, CI is green, and the PR is merged.
+These task IDs remain references for later MVP features, not the active delivery order. Reuse relevant steps inside AL-1–AL-5; do not implement Mac-first or defer PSC integration. "Done" means acceptance evidence, green CI and merged PR.
 Legend: ☁️ cloud · 🍎 owner's Mac · 🪟 owner's Windows PC · 🔒 data-safety task (independent review required) · 👤 needs owner input.
 
 ### Phase 0 — Foundation (no product code)

@@ -3,7 +3,7 @@
 You are a coding agent working on Commonplace. The owner is **not a programmer**: they set the product vision and approve big decisions. You make technical decisions within this plan and explain anything you surface to them in plain language.
 
 ## Before any work
-1. Read `docs/HANDOFF.md` (current state) and the task you were given in `docs/DEVELOPMENT_PLAN.md` §10.
+1. Read `docs/HANDOFF.md` and the active private alpha milestone in `docs/DEVELOPMENT_PLAN.md`. The older §10 sequence is post-alpha reference only.
 2. Read only the specs and files that task needs (`docs/specs/`, the relevant component). Do not scan the whole repo.
 3. Check the pinned dependency versions before using any API, and use the official docs for that version.
 
