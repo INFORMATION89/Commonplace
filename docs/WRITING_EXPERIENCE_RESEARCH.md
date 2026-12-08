@@ -39,9 +39,11 @@ References:
 - Octarine is retained as a comparison candidate from the initial research; detailed feature verification is still open.
 - [Notion community discussion about the three-font limit](https://www.reddit.com/r/Notion/comments/1pl78ci/why_cant_we_change_the_textfont/) (anecdotal, not representative).
 
-## Typography exploration — proposed, not yet approved
+## Typography exploration — owner-preferred A + B, details open
 
-Explore a layered style model rather than a fixed three-font menu or a full word processor.
+On 2026-12-08 the owner confirmed a preference for combining **A — typography by content role** (automatic font choices for semantic elements such as headings, body, quotations and code) and **B — typography by section** (intentional overrides for a section or paragraph). Both are preferred product directions for continued design, not implementation authorization. C — arbitrary inline text-selection font changes — is not selected for the current direction. The exact section scope, inheritance, font picker, persistence and synchronization behavior remain open.
+
+Explore a layered style model rather than a fixed three-font menu or a full word processor. Role-based defaults should continue to apply unless a section has an explicit override; investigate how a section can inherit or reset its style.
 
 1. Curated ready-to-use combinations, e.g. editorial serif headings with a neutral sans body, a book-like serif body, modernist sans with contrast in weight, a technical monospaced style. Presets are starting points, not restrictions.
 2. Independent semantic roles: title, headings, body, quotations, captions and code. Explore whether H1–H6 need individual overrides or a common heading family with a coherent size/weight scale. Roles such as captions must not imply new Markdown syntax.
@@ -75,7 +77,7 @@ D-003 already permits CodeMirror 6 in the editor boundary on desktop; [CodeMirro
 ## Next design questions
 
 - Should appearance defaults apply globally, per binder/notebook, per page, or a combination? Which controls are quick and which belong in advanced settings?
-- Should section customization apply by semantic role, heading-defined section, individual paragraph, or arbitrary text selection?
+- With A + B selected, should section overrides apply to a heading-defined section, individual paragraphs, or both? How should they interact with semantic role defaults?
 - Which presets and font sources provide a sufficiently broad choice without a cluttered interface?
 - Should document-specific appearance travel with the document, or remain device-local? How should different screen sizes and missing fonts behave?
 - How should typography interact with the future Wada palette, page identity, accessibility and export?
