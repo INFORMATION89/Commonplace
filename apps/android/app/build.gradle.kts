@@ -38,6 +38,16 @@ android {
         }
     }
     testBuildType = "instrumented"
+    buildTypes {
+        // Never shipped: ci/check-backup.sh uses them to test its own check.
+        listOf("backupRules", "backupOpen").forEach { name ->
+            create(name) {
+                initWith(getByName("debug"))
+                applicationIdSuffix = "." + name.lowercase()
+                matchingFallbacks += "debug"
+            }
+        }
+    }
 
     buildFeatures {
         compose = true
