@@ -236,3 +236,32 @@ stop a sync; nothing shows that happened here.
 - Whether the emulator's phone-to-phone transfer exercises our rules is not
   known until the backup check has run. A "NOT PROVEN" warning there means
   unverified, not passed.
+
+## CI actions (Node.js 20 warnings)
+
+Checked 2026-12-08. **Not yet verified by a CI run**; the AL-4 run will do that.
+The last finished run before this (48156455152, old pins) showed the warning for
+`checkout@v4`, `setup-java@v4` and `setup-dotnet@v4`, plus a notice that
+`setup-java@v4` gets no more updates.
+
+| Action | Release | Commit | Runtime |
+| --- | --- | --- | --- |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | Node.js 24 |
+| `actions/setup-dotnet` | v6.1.0 | `0f4a354dd5547a28c70b7853dbd95d5b67886e73` | Node.js 24 |
+| `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | Node.js 24 |
+| `EmbarkStudios/cargo-deny-action` | v2.1.5 | `bb119f768ea239e765aeaef5769558d4f21213aa` | Docker, no Node.js |
+
+- Each commit matched its release tag, and each release was the latest one. The
+  workflow uses no other actions.
+- Runners: Node.js 24 actions need runner 2.327.1 or later; the hosted Windows
+  and Linux runners reported 2.338.2.
+- Advisories: GitHub listed none for these four actions.
+- Signatures: the three `actions/*` commits are signed; the cargo-deny commit is
+  not. It is the same commit the old `@v2` tag points to.
+- `checkout` v6 keeps its token in a separate file, and v7 refuses fork code
+  under `pull_request_target` and `workflow_run`. We use neither trigger.
+- `setup-dotnet` v5 and v6 and `setup-java` v5 and v6 change no input we use.
+- `setup-java` v6.3.0 no longer turns Java compiler messages into notes on the
+  pull request diff. Builds and tests fail as before, so it is left off.
+- Permissions, toolchain pins, jobs, emulators and checks are unchanged. No
+  warning is hidden by a setting.

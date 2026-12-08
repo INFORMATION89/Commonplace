@@ -81,6 +81,8 @@ From AL-4:
   and fix the cause in PSC (report `HttpError::Failed` as a network error).
 - A double press on "Sync now" can stop the sync, because the same button
   becomes Stop. Stopping is safe, so it is not urgent.
+- The Windows app builds with .NET 8, which Microsoft stopped supporting on
+  2026-11-10. Moving to a supported .NET needs its own change.
 - Joining an empty repository shows a general storage error, not "set up your
   first device first".
 - PSC: every sync commits a device status record even when nothing changed, so
