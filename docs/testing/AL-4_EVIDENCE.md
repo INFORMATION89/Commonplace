@@ -195,6 +195,14 @@ stopped before it finished. Your notes are safe." One was timed at about 3
 seconds, far inside the 120 second limit. The automation never pressed Stop.
 Nothing changed on the PC, and the next try worked. Cause unknown.
 
+Checked and ruled out: a second press by the automation or by the button's
+wiring (one press per run, one click handler); closing a message; cleanup of old
+stop tokens (tests for both on the folder route); window focus; the write hold;
+disconnect. In the code, only a Stop request or the time limit gives that
+message. Whether "Stopping…" appeared in the 3 second run was not captured.
+The same button turns into Stop while syncing, so a person's double click would
+stop a sync; nothing shows that happened here.
+
 ## Differences from the sync contract
 
 - §4 case 7 (amended, D-025): PSC forgets what was last synced when
