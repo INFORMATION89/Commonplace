@@ -34,14 +34,14 @@ checks green.
 ## Next
 
 AL-4 (PSC sync), on branch `claude/al-4-psc-sync`, following [the sync
-contract](specs/SYNC_CONTRACT.md). Built and not yet pushed.
+contract](specs/SYNC_CONTRACT.md). Not merged.
 
 - Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
   checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
-- The Pixel connected to real GitHub. No note has been synced yet.
-- Not yet run: the Android screen tests, the new backup check, CI, and every
-  sync against real GitHub (Gate B and C). Syncing waits for the owner to
-  confirm both devices are signed in and hold only practice notes.
+- Notes sync between the owner's PC and Pixel through real GitHub. Gate B passed.
+- Still to check live: offline edit on both sides, network lost mid-sync, and
+  disconnect then reconnect (all need the owner). Not yet run: CI and the new
+  backup check.
 - Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
 - D-024 (Android certificate fix for a PSC defect) is Accepted (Opus); tell the
   owner in the AL-4 report.
@@ -77,6 +77,12 @@ From AL-4:
   delete comes back after reconnecting (D-025 works around it).
 - Joining an empty repository shows a general storage error, not "set up your
   first device first".
+- PSC: every sync commits a device status record even when nothing changed, so
+  the repository history grows with each press of "Sync now".
+- PSC: conflict records are never cleared (no "resolved" call), so the apps work
+  out for themselves which conflicts are still waiting.
+- A note removed by sync is kept only in PSC's private recovery folder, which the
+  apps do not show.
 
 ## Future considerations (not current requirements)
 

@@ -8,56 +8,102 @@ Each result carries one label, and one label never stands in for another:
 - **Folder route:** the app's code and the real PSC library, with two "devices"
   sharing a folder. No network. Says nothing about GitHub.
 - **Emulator:** Android on a CI emulator.
-- **Real:** GitHub, on the owner's PC and Pixel 7.
+- **Real:** GitHub, on the owner's PC and Pixel 7 (Android 17 beta).
+
+All dates are 2026-12-08. Times are UTC.
 
 ## Automated results
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 54 | Folder route and simulated | Passed, 2026-12-08, on the PC |
-| Android sync and editing tests, 37, and certificate tests, 7 | Folder route and simulated, on the Pixel | Passed, 2026-12-08 (the live network probe is opt-in and was skipped in this run) |
-| Android screen tests since the last full run | Folder route | **Not yet rerun** |
+| Windows tests, 57 | Folder route and simulated, on the PC | Passed |
+| Android tests, 56: sync 30, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 55 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
 
-- **Real device, real GitHub (probe).** Before the fix, a sign-in request from
-  the Pixel failed at once as "offline" although Wi-Fi was validated. Cause and
-  fix: D-024. After the fix the same request, with a made-up client ID, reached
-  GitHub and was rejected by it. No account was used.
-- **Real device, folder route.** 35 sync and editing tests passed on the Pixel
-  (Android 17), after correcting one test's expected file order.
+- **Real (probe).** Before the fix, a sign-in request from the Pixel failed at
+  once as "offline" although Wi-Fi was validated. Cause and fix: D-024. After the
+  fix the same request, with a made-up client ID, reached GitHub and was rejected
+  by it. No account was used.
+- **Real.** A conflict that had already been decided was still reported, and
+  would have blocked "Sync, then disconnect" for good. PSC never clears its
+  conflict records. Both apps now count only conflicts still waiting. Confirmed
+  on the Pixel after updating the app in place, which kept the connection.
 
 ## Gate B: real round trip
 
-**Not yet run.**
+**Passed.** The Pixel synced first, before the PC had synced at all.
 
-- Repository empty before first connect: pending
-- First commit, paths only: pending
+**Before the first connect.** That the repository was empty is inferred from
+PSC's bootstrap-only rule (setting up a new repository requires GitHub to answer
+409, "empty"). It was not listed directly, and the apps keep no log that would
+show it.
 
-| Step | Commit | SHA-256 on PC | SHA-256 on Pixel | SHA-256 in repository | Requests |
-| --- | --- | --- | --- | --- | --- |
-| PC sends a note | | | | | |
-| Pixel receives it | | | | | |
-| Pixel edits and sends | | | | | |
-| PC receives it | | | | | |
+**First commit** (Pixel, 08:57:19, `f826c8840f8a93966ef16423ba0f349424c3c0b4`):
+`Hello.md`, `Untitled.md`, `Untitled 2.md`.
+
+**How the repository was compared.** The "repository id" is the git blob id PSC
+recorded for the last synced version. A git blob id is computed from a file's
+bytes, so an equal id means the repository holds the same bytes. The repository
+was not listed or downloaded separately.
+
+| Step | Commit | Result |
+| --- | --- | --- |
+| Pixel sends 3 | `f826c8840f8a93966ef16423ba0f349424c3c0b4` | Sent 3 |
+| PC first sync, 09:04:51 | `76cc8ffac7fe34faa3f7b5eb869f854103e4a05e` | Sent 3, received 3, 1 conflict, both versions kept |
+| Pixel receives, 09:05:34 | `f89b436efa18a5f825485a3fe9c5129ab074545c` | Received 3 |
+| PC and Pixel again, 09:06 | `0196d41e6eab70bf85c808c65300f22b675caf4f`, `acdf7c8fe4f448343162438672d82d78ca78284a` | 0 sent, 0 received |
+| Pixel edits and sends, 09:10:06 | `921805567345552804c00d690f830c6af4047ac6` | Sent 1 |
+| PC receives, 09:10:31 | `0a7b52c63f802989c2d3b878e8cab2f4b6e341da` | Received 1 |
+
+The six files after the third step, identical on both devices:
+
+| File | SHA-256 (PC and Pixel) | Repository id |
+| --- | --- | --- |
+| `Hello.md` | `5365aed5769e0db9ad6160b90e3ecfe0787a1d1d5893cdc0d1d2221a0bd411f1` | `463433e9e86650d2ffa06da83c7d1fe565fa5e36` |
+| `Untitled.md` | `bdb49a9bc00b9d1e6754d0b3ad67240f5b449aa5350597b688b9723ec407cb20` | `480473c7dc6fe830e0915682e2a4825c8ec04347` |
+| `Untitled 2.md` | `3e0ac798a0c7543856a4573df4b53526723b2540963fcecd519cdda58e88517c` | `eba4c1b77f2b909b5df2f33edee4b9a47241f230` |
+| `Another name.md` | `73c35d32840c4181d84fbf3c2cf1054ed3070aeed7bf80533ae0be0017d5d685` | `502b7d8ce335aa9b025aee3510562c82492f8a25` |
+| `Another note.md` | `fd21fcb16dd71f952497f7b9d51c2f6bab7831548fcc43d369b84d7ddf74b91c` | `78dc5ecc44c94624f864094223bf44b9f47e7012` |
+| The PC's conflict copy of `Untitled.md` | `6a5bf4b995cd12a2a5e0d3b0096d9aed703fe08166d0b8431e89dc09070e5ec9` | `e58f1b5bcfb6af2d93d7e5dc664e0d638d7ea8b5` |
+
+The Pixel's edit added one line to `Hello.md` (146 to 165 bytes, nothing else
+changed). Both devices then had
+`2c57548ab629d55c3325ac5eab0001d8fe2e9b0aa0291bc30cb71516d8de8e4e`, repository
+id `4828cdc100ee6fe18e1add4938e659dfc0b47346`.
+
+**Request counts: not recorded.** PSC does not report them and the apps log no
+requests.
 
 ## Gate C: live checks
 
-| Case | Result |
+| Case (Real) | Result |
 | --- | --- |
-| Delete from the PC, then from the Pixel | Pending |
-| Restore and resync, not removed again | Pending |
+| CRLF, byte-order mark and LF bytes | Passed: same SHA-256 on both devices |
+| Delete from the PC, then from the Pixel | Passed. The receiving device keeps the removed note in PSC's private recovery folder, not in the Recycle Bin or Recently Deleted |
+| Restore and resync (Recycle Bin on the PC, Recently Deleted on the Pixel) | Passed: back on both with the same bytes, not removed again after two syncs |
+| Rename | Passed |
+| Edit against delete | Passed: the edited note came back on both |
+| Edit against edit, both online | Passed: both versions kept |
+| Deciding a conflict ("Keep this device's version", Pixel) | Passed: same on both, copy removed on both |
+| Second sync transfers nothing | Passed |
+| App ended mid-send (PC) | Passed: nothing recorded as synced; a later sync sent all 60 |
+| Stop mid-send (PC) and mid-receive (Pixel) | Passed: "The sync was stopped before it finished"; nothing half-written |
+| App ended mid-receive (Pixel) | Passed: 42 of 60 notes had landed, every one complete; the next sync received the other 18, with no duplicates |
+| Removing many notes (60 of 74) | Passed on both devices: asked first; "Cancel" removed nothing; "Remove" removed them |
+| "Sync, then disconnect" with a conflict waiting (PC) | Passed: stayed connected and said why |
+| Repository holds only Library notes | The 14 paths PSC recorded are the 14 notes, all `.md` at the top level. All 14 repository ids match the local bytes. The repository itself was not listed, and PSC's own records in it are not in this check |
 | Edit against edit, Pixel offline (airplane mode) | Pending, needs the owner |
-| Edit against delete | Pending |
-| Rename | Pending |
-| CRLF, byte-order mark and LF bytes unchanged | Pending |
-| Disconnect and reconnect | Pending |
-| Interrupted by Stop, and by ending the app | Pending |
-| Network lost mid-sync | Pending |
-| Second sync transfers nothing | Pending |
-| Repository holds only Library notes | Pending |
+| Network lost mid-sync | Pending, needs the owner |
+| Disconnect and reconnect | Pending, needs the owner |
 | Expired sign-in | Simulated only; live revocation not agreed |
+
+The interrupted-sync and removal checks used 60 throwaway notes of about 20 KB.
+
+Builds: Gate B and the cases from CRLF to "transfers nothing" ran on earlier
+builds of this branch. The later cases ran on builds that include the conflict
+fix.
 
 ## Differences from the sync contract
 
@@ -65,16 +111,21 @@ Each result carries one label, and one label never stands in for another:
   disconnecting, so a delete that was never synced comes back after
   reconnecting. No note is lost. Both apps now offer "Sync, then disconnect".
   Folder route, both platforms: the delete comes back without syncing; it stays
-  deleted with syncing; a declined or failed sync keeps the connection (in the
-  test runs listed above).
+  deleted with syncing; a declined, failed, stopped or incomplete sync, or a new
+  conflict, keeps the connection and says why. "Incomplete" is simulated.
 - §3: see D-022.
+- Not differences, but worth knowing about PSC: every successful sync makes one
+  commit (it updates the device's status record) even when no note changed, so
+  the two devices never show the same latest commit; and conflict records are
+  never cleared.
 
 ## Limits
 
 - "Disconnect without syncing" brings back notes deleted since the last sync
   when reconnecting.
-- The two new disconnect dialogs have not been looked at on screen.
-- Folder-route ending of the app mid-sync is tested on Windows only.
+- "Disconnect without syncing" has not been tried on a real device.
+- Folder-route ending of the app mid-sync is tested on Windows only; on the
+  Pixel it was tried live.
 - A PSC conflict copy keeps the same `id:` line as the original.
 - The time limit on a sync is checked between steps, not inside a request.
 - Whether the emulator's phone-to-phone transfer exercises our rules is not
