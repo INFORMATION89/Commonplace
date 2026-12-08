@@ -40,7 +40,42 @@ These are alternative navigation patterns, not storage architectures. The exact 
 
 Consider grouping by binder/notebook, tag or creation device in addition to last-edited date, independent sorting, and keyboard-accessible scope changes. Multiple-tag grouping semantics and saved views remain open. Later decorative thumbnails should be optional, locally generated/cached, not a requirement to render each document live in a list row, and should not alter Markdown or require network access.
 
-Next design exploration: define how opening binders and notebooks, choosing pages, and returning to Home/list work together. No implementation authorization, D-010 file-format changes, dependencies, merge or alteration of AL-1–AL-5 scope.
+Next design exploration: prototype the Binder bookshelf with binder-level sticky notes, then the bounded Notebook canvas with page cards and sticky-note overlays; validate view defaults and keyboard switching. Keep unresolved storage/identity semantics separate from the visual model. No implementation authorization, D-010 file-format changes, dependencies, merge or alteration of AL-1–AL-5 scope.
+
+## Hybrid container and canvas model — owner-confirmed direction (2026-12-07)
+
+The owner selected **A: a bookshelf** as the primary way a Binder opens. They then clarified that the spatial/sticky-note interaction model should extend inside containers rather than stop at Home.
+
+- **Home:** the primary, freer personal canvas with loose notes/stickies, manual groups and binders.
+- **Binder:** opens to a structured bookshelf of notebooks (selected design). Sticky notes, tasks and reminders can also live in the binder's context. The precise composition of the bookshelf and binder-level stickies is still a layout question; do not silently turn the binder into a second unrestricted Home canvas.
+- **Notebook:** opens into a more restricted, notebook-scoped canvas. Pages are its primary objects, but users can also place sticky notes, tasks and reminders within it. This retains spatial organization while keeping the collection legible and bounded.
+- **Page:** sticky notes can be pasted/placed visually on top of a page as well as beside it. Treat this as an intentional overlay/attachment experience to design, not as permission to rewrite or flatten the page's Markdown. Whether an overlay is anchored to a page position, a particular content region, or simply layered over the page preview remains unresolved.
+- Sticky notes are allowed throughout the hierarchy: Home, Binder, Notebook and Page. Their visual placement must not automatically file, duplicate or move the underlying note. Tasks and reminders should be usable in binder and notebook contexts as well as in loose notes and pages; the existing D-011 contract and storage semantics must be reviewed before changing what is persisted.
+- Keep the distinction between spatial placement, collection membership and document content explicit. Dragging a sticky changes its position in its current context; filing or moving it to another context is a separate deliberate action. Cross-context references versus a single movable object, and how duplicate/linked appearances behave, are open technical/product questions.
+- The Binder bookshelf and Notebook canvas are different levels of spatial freedom. Do not implement every container as an unrestricted infinite canvas. Prefer bounded/contained notebook workspaces with pages as the visual anchors.
+
+### View modes, defaults and shortcuts — proposed interaction principle
+
+Users should be able to choose a default presentation for a context and switch views quickly without changing content or organization. Keep a visible view picker as the discoverable route, and provide keyboard shortcuts as a fast alternative. Candidate contexts include Binder bookshelf/list and Notebook canvas/list; Home remains canvas-first with a connected global/scoped List route. Exact available modes per context, persistence scope (global default versus per-container preference), and shortcut assignments remain open for design review.
+
+The owner's example of number keys 1, 2 and 3 is illustrative, not an approved mapping. Do not bind bare number keys while a text editor has focus. Any shortcuts must be conflict-checked on Windows and Android keyboard use, discoverable in a shortcut reference, and customizable where appropriate. Preserve the current context, selection and navigation state when switching modes.
+
+### Research comparison supporting the hybrid
+
+- **OneNote** is a strong precedent for content placed directly on a page: note containers can hold text and media, be moved around, and be cut/copied to another page. This demonstrates the utility of movable annotations on a page, but OneNote's freeform note containers and effectively unbounded pages are not necessarily the right default for Commonplace's Markdown-first editor. [Microsoft: note containers](https://support.microsoft.com/en-us/onenote/onenote-help-and-learning/work-with-note-containers) · [Microsoft: type or write notes on a page](https://support.microsoft.com/en-us/onenote/take-and-format-notes) · [Microsoft: organize notebooks, sections and pages](https://support.microsoft.com/en-gb/onenote/organize-your-notes)
+- **Milanote** demonstrates nested boards that contain notes, images, links, to-do lists and columns; its own Home-board guidance describes mixing project shortcuts, to-do lists and inspiration. It supports the idea that a container can have its own visual workspace and hierarchy. Its unsorted notes also validate quick capture before filing. [Milanote: first project](https://help.milanote.com/en/articles/112349-creating-your-first-project) · [Milanote: Home board](https://help.milanote.com/en/articles/6978839-organizing-your-home-board) · [Milanote: to-do lists](https://help.milanote.com/en/articles/10486983-to-do-lists) · [Milanote: unsorted notes](https://help.milanote.com/en/articles/111399-unsorted-notes)
+- **Apple Freeform** demonstrates freeform boards containing sticky notes, photos, files and other objects, with grouping, layering and PDF export. It is useful for studying canvas manipulation and moodboard output, but it does not define Commonplace's binder/notebook/page semantics. [Apple Freeform guide](https://support.apple.com/guide/freeform/welcome/mac) · [Apple: position items](https://support.apple.com/guide/iphone/iph5e1a18c04/ios)
+- **Notion Calendar** is a useful interaction reference for quick view configuration, but the exact keyboard example needs care: its current documentation describes choosing 1, 2 or 3 visible days on mobile; desktop shortcuts are discoverable with `?`, include navigation keys such as T/J/K, and can be customized. The docs do not establish bare 1/2/3 as desktop view-switch shortcuts. Borrow the discoverable, configurable shortcut system and per-view configuration, not an assumed exact key mapping. [Notion Calendar settings](https://www.notion.com/help/notion-calendar-settings) · [Notion Calendar shortcuts](https://www.notion.com/help/notion-calendar-keyboard-shortcuts) · [Notion Calendar navigation](https://www.notion.com/help/guides/getting-started-with-notion-calendar)
+
+### Open design questions (not decisions)
+
+1. How do binder-level stickies coexist visually with the bookshelf: a dedicated pinned area, a small canvas strip, or a toggle between bookshelf and binder canvas?
+2. Does a notebook's default canvas show all pages as cards, selected pages, or a mixture of page cards and loose stickies? What is the bounded workspace's scrolling/zoom model?
+3. When a sticky is placed on a page, is it a movable overlay on the page preview, an anchored annotation that follows a page region, or a linked note opened alongside the page? Test the simplest legible behavior before choosing persistence.
+4. Are view defaults global, per Binder/Notebook, or both with inheritance and overrides? What modes make sense at each level?
+5. How should a sticky be moved between contexts: move, pin/reference, or duplicate? Avoid accidental duplication and ambiguous task/reminder completion state.
+
+No change to D-010 file semantics, D-011 task/reminder contracts, PSC sync schema, accepted scope, dependencies, implementation authorization or release sequence is implied. This remains a design direction for review, not implementation approval.
 
 ## Home, binders, notebooks and pages
 
@@ -117,6 +152,6 @@ The earlier conversation identifies the uploaded screenshot as a reference for r
 
 ## Design review handoff
 
-Review a focused flow after the active batch’s scope allows it. From Home, capture a loose note with a checkbox and timed reminder, group and ungroup two stickies, open Architecture → Material studies → Concrete construction, then retrieve that page from keyboard search and the list. Review filing and breadcrumb behavior against a vault with root notes, pages directly under a Book, and deeper Sections. For references, review a pasted URL offline and a clip that saves text with its source. Judge whether the workflow is understandable with keyboard, Narrator and reduced motion before choosing a canvas technology or storage format.
+Review a focused flow after the active batch’s scope allows it. From Home, capture a loose note with a checkbox and timed reminder, group and ungroup stickies, open Architecture as a bookshelf, enter Material studies as a bounded canvas, place a sticky beside and on a page preview, and switch between canvas/list with the view picker and keyboard. Then retrieve the page from global search and the list. Review filing and breadcrumb behavior against a vault with root notes, pages directly under a Book, and deeper Sections. For references, review a pasted URL offline and a clip that saves text with its source. Judge whether the workflow is understandable with keyboard, Narrator and reduced motion before choosing a canvas technology or storage format.
 
 This is desk research. Competitor apps and extensions were reviewed through documentation and community reports. Windows SDK compatibility, runtime behavior and physical-device accessibility remain for the appropriate future verification. This design handoff lives here so the active alpha handoff still serves the ongoing implementation batch.
