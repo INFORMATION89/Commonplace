@@ -165,7 +165,8 @@ public sealed class NotesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Last resort when closing after a failed save. False if even this fails.
+    /// Last resort when closing after a failed save. False, with an error
+    /// notice, if even this fails: the app must then stay open.
     /// </summary>
     public bool KeepRecoveryCopy()
     {
@@ -181,6 +182,10 @@ public sealed class NotesViewModel : ObservableObject
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            Notice = new Notice(
+                NoticeKind.Error,
+                "Your text could not be kept",
+                "Nothing was saved. Copy your text somewhere safe before closing.");
             return false;
         }
     }

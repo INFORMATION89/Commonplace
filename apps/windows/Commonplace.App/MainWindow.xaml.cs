@@ -261,8 +261,10 @@ public sealed partial class MainWindow : Window
                 "Close anyway",
                 ContentDialogButton.Close))
             {
-                notes!.KeepRecoveryCopy();
-                Close();
+                if (notes!.KeepRecoveryCopy())
+                {
+                    Close();
+                }
             }
         }
     }

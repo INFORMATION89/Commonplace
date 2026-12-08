@@ -74,6 +74,22 @@ public sealed class NotesViewModelTests : IDisposable
     }
 
     [TestMethod]
+    public void AFailedRecoveryCopyIsReported()
+    {
+        var model = Start();
+        Assert.IsTrue(model.NewNote());
+        Type(model, "not saved yet");
+        Directory.CreateDirectory(paths.State);
+        File.WriteAllText(paths.Recovered, "a file where the folder should be");
+
+        Assert.IsFalse(model.KeepRecoveryCopy());
+
+        Assert.AreEqual(NoticeKind.Error, model.Notice!.Kind);
+        Assert.AreEqual("Your text could not be kept", model.Notice.Title);
+        Assert.IsTrue(model.HasUnsavedChanges);
+    }
+
+    [TestMethod]
     public void OpeningAFileWritesNothingAndTheFirstEditAddsTheId()
     {
         Directory.CreateDirectory(paths.Library);
