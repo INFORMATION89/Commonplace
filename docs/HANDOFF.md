@@ -1,12 +1,13 @@
 # Handoff
 
-Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
+Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 (D-014), not the old Mac-first sequence.
 
 ## Done
 
-**AL-2, with the Windows half of AL-1**, on branch
-`claude/al-1-al-2-windows-local-notes` (draft pull request, not merged):
+**AL-2, with the Windows half of AL-1**, merged into `main` on 2026-12-08 with
+owner approval (PR #10, merge commit `0db127b`, from head `d0598d5`, all four CI
+checks passing):
 
 - Rust core and C# bindings ([contract](specs/CORE_API.md)).
 - WinUI 3 local notes app ([build and run](../apps/windows/README.md)).
@@ -18,15 +19,25 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 recorded revision". The C#/Windows half is done ([PSC_SDK.md](PSC_SDK.md)). The
 Kotlin/Android half moves into AL-3 as its first gate.
 
+The data-safety review and the final review of the full diff are done. On
+2026-12-07 the owner tested the [checklist](testing/AL-2_OWNER_CHECKLIST.md)
+successfully on Windows.
+
 ## Next
 
-The data-safety review is done and its fixes are on the branch. On 2026-12-07
-the owner tested the [checklist](testing/AL-2_OWNER_CHECKLIST.md) successfully
-on Windows.
+AL-3.1, Android storage foundation and minimal app, on a new branch from `main`.
+Owner-approved on 2026-12-08:
 
-1. Final review of the pull request, then the owner approves the merge.
-2. AL-3: Android app on the same core. First gate: build the Kotlin package from
-   a recorded revision (the unmet half of AL-1).
+- Deletion option A: an in-app "Recently deleted" list in the shared core, with
+  Undo, Restore and confirmed permanent delete. No automatic expiry.
+- `rustix` as a direct core dependency for never-replace rename on Android.
+- Android stack: Kotlin, Jetpack Compose, Material 3, coroutines, JNA 5.18.1,
+  minimum API 26, matching PSC's versions.
+- Android automatic backup and device-to-device transfer turned off for notes.
+
+First gate: build the PSC and Commonplace Kotlin packages from recorded revisions
+(the unmet half of AL-1) and prove the storage core on Android before any UI
+work.
 
 ## Future considerations (not current requirements)
 
@@ -70,6 +81,9 @@ without a decision.
   ("already exists") instead of working.
 
 ## Not verified
+
+- The "recovery copy failed" message when closing after a failed save. An
+  automated test covers it; the owner has not tried it by hand.
 
 - Light theme and high-contrast mode.
 - Screen reader (Narrator).
