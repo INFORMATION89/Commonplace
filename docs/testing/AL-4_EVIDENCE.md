@@ -18,6 +18,8 @@ All dates are 2026-12-08. Times are UTC.
 | --- | --- | --- |
 | Windows tests, 75 (build `3996d51`) | Folder route and simulated, on the PC | Passed |
 | Android tests, 68: sync 42, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app), build `3996d51` | 67 passed; the opt-in live network probe was skipped |
+| Windows tests, 81 (build `22fadc3`, after merging main) | Folder route and simulated, on the PC | Passed |
+| Android device tests, 73 (code of `6eeba29`; later changes are comments and docs) | Folder route and simulated, on the Pixel (separate test app) | 72 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
