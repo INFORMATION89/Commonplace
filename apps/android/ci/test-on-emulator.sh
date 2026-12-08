@@ -13,8 +13,6 @@ android="$(cd "$(dirname "$0")/.." && pwd)"
 export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/android-avds"
 export ANDROID_SERIAL=emulator-5580
 log="${RUNNER_TEMP:-/tmp}/emulator-$api.log"
-test_log="${RUNNER_TEMP:-/tmp}/instrumentation-$api.log"
-test_results="$COMMONPLACE_BUILD_DIR/gradle-build/app/outputs/androidTest-results"
 # Sized for GitHub's four-core, 16 GB Linux runner; API 37 crashed with 2 GB.
 memory_mb=4096
 cores=4
@@ -23,8 +21,12 @@ boot_tries=180
 steady_tries=15
 
 "$tools/sdkmanager" "$image" >/dev/null
+# Recorded so that a crash can be matched against known emulator and image issues.
+"$ANDROID_HOME/emulator/emulator" -version | grep -m1 "emulator version" || true
+grep -H "Pkg.Revision" "$ANDROID_HOME/cmdline-tools/latest/source.properties" \n    "$ANDROID_HOME/system-images/android-$api/default/x86_64/source.properties" || true
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$tools/avdmanager" create avd --force --name "api$api" --package "$image" --device pixel_6
+grep -H "^target" "$ANDROID_AVD_HOME/api$api.ini" "$ANDROID_AVD_HOME/api$api.avd/config.ini" || true
 
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd "api$api" -port 5580 -no-window -no-audio \
@@ -79,21 +81,11 @@ fi
 
 pwsh "$android/test-core-on-device.ps1" -Serial "$ANDROID_SERIAL"
 
-# The app's tests run a second time only if Android itself crashed and no test
-# failed on its own. A failing test is never run again.
-for attempt in 1 2; do
-    rm -rf "$test_results"
-    pwsh "$android/build.ps1" -DeviceTest -Serial "$ANDROID_SERIAL" 2>&1 | tee "$test_log" && break
-    echo "--- What Android logged"
-    device cat /proc/meminfo | head -3 || true
-    adb logcat -d -b crash,system,events 2>/dev/null |
-        grep -E "FATAL|Watchdog|WATCHDOG|lowmemory|am_crash|DeadSystem|system_server" | tail -80 || true
-    if ((attempt == 2)) || ! bash "$android/ci/is-system-crash.sh" "$test_log" "$test_results"; then
-        echo "The app's tests failed on API $api." >&2
-        exit 1
-    fi
-    echo "::warning::Android crashed on API $api with no test failure. Running the tests once more."
-    wait_for_android
-done
+# A failed run is never repeated. It prints what Android recorded about it.
+if ! pwsh "$android/build.ps1" -DeviceTest -Serial "$ANDROID_SERIAL"; then
+    bash "$android/ci/print-crash.sh" || true
+    echo "The app's tests failed on API $api." >&2
+    exit 1
+fi
 
 bash "$android/ci/check-backup.sh"

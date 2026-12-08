@@ -6,7 +6,9 @@ set -euo pipefail
 [[ "${ANDROID_SERIAL:-}" == emulator-* ]] || { echo "ANDROID_SERIAL must name an emulator." >&2; exit 1; }
 package=org.commonplace.android
 apk="$COMMONPLACE_BUILD_DIR/gradle-build/app/outputs/apk/debug/app-debug.apk"
-transport=com.android.localtransport/.LocalTransport
+# The on-device test transport has a different name on older Android.
+known_transports='com.android.localtransport/.LocalTransport
+android/com.android.internal.backup.LocalTransport'
 marker=commonplace-backup-marker
 # Waits, in tries two seconds apart.
 ready_tries=60
@@ -28,20 +30,26 @@ backup_log() {
     adb logcat -d 2>/dev/null | grep -E "BackupManagerService|Backup requested" | tail -40 >&2 || true
 }
 
-# The backup service takes a while to act on these after a boot.
+# The backup service takes a while to act on these after a boot. bmgr claims to
+# select any name it is given, so only a listed, starred transport counts.
 select_transport() {
     local enabled transports
     for ((try = 0; try < ready_tries; try++)); do
         device bmgr enable true >/dev/null || true
-        device bmgr transport "$transport" >/dev/null || true
-        enabled="$(device bmgr enabled || true)"
         transports="$(device bmgr list transports || true)"
-        if grep -q "currently enabled" <<<"$enabled" && grep -qF "* $transport" <<<"$transports"; then
-            return 0
+        transport="$(sed 's/^[ *]*//' <<<"$transports" | grep -m1 -xF "$known_transports" || true)"
+        if [[ -n "$transport" ]]; then
+            device bmgr transport "$transport" >/dev/null || true
+            enabled="$(device bmgr enabled || true)"
+            transports="$(device bmgr list transports || true)"
+            if grep -q "currently enabled" <<<"$enabled" && grep -qF "* $transport" <<<"$transports"; then
+                echo "Backup transport: $transport"
+                return 0
+            fi
         fi
         sleep 2
     done
-    echo "Backup did not become ready." >&2
+    echo "Backup did not become ready with a known local transport." >&2
     backup_log
     exit 1
 }

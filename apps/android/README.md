@@ -50,8 +50,8 @@ The default build folder is `%LOCALAPPDATA%\Commonplace-dev`.
 - `ci/test-on-emulator.sh` boots an emulator and runs all of the above plus the
   backup check (`ci/check-backup.sh`). It is written for the Linux CI machine.
   Never run the backup check on a real phone: it changes backup settings.
-  The app's tests are run a second time only if Android itself crashed and no
-  test failed (`ci/is-system-crash.sh`); a failing test is never retried.
+  A failed test run is never repeated; it prints any native crash Android
+  recorded (`ci/print-crash.sh`).
 
 ## Where data lives
 
