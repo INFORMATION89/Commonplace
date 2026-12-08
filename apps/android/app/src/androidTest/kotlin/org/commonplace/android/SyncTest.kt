@@ -566,6 +566,54 @@ class SyncTest {
         assertTrue(b.read("Untitled.md").endsWith("before and during"))
     }
 
+    /**
+     * PSC cannot be stopped while it publishes its batch (D-028). The folder
+     * route has no batch, so a hook holds the lease the way that step would.
+     */
+    @Test
+    fun puttingTheAppAwayDuringALastStepThatCannotStopKeepsTheText() {
+        val (a, b) = pair()
+        await { a.session.newNote() }
+        a.session.type("before")
+        val uploading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        a.sync.afterPscSync = {
+            val library = listOf(a.paths.library.path)
+            val lease = runBlocking { a.session.withStore { it.files.acquire(library)!! } }
+            uploading.countDown()
+            finish.await(60, TimeUnit.SECONDS)
+            runBlocking { a.session.withStore { it.files.release(lease) } }
+        }
+
+        runBlocking {
+            val running = async(Dispatchers.Main) { a.sync.syncNow() }
+            assertTrue(uploading.await(60, TimeUnit.SECONDS))
+            a.session.type(" and during")
+            onMain {
+                a.sync.stop()
+                a.session.stop()
+            }
+            assertTrue(onMain { a.sync.stopping })
+            assertFalse("the step goes on past Stop", running.isCompleted)
+            val kept = a.paths.recovered.listFiles()!!.single()
+            assertTrue(kept.bytesAsText().endsWith("before and during"))
+            assertFalse(a.read("Untitled.md").contains("and during"))
+
+            finish.countDown()
+            val result = running.await()
+            assertEquals(result.message, SyncStatus.Done, result.status)
+            assertEquals(1uL, result.report!!.uploaded)
+        }
+
+        assertFalse(onMain { a.sync.stopping })
+        a.sync.afterPscSync = null
+        await { a.session.save() }
+        assertTrue(a.read("Untitled.md").endsWith("before and during"))
+        a.syncOk()
+        b.syncOk()
+        assertTrue(b.read("Untitled.md").endsWith("before and during"))
+    }
+
     @Test
     fun privateDataIsNeverShared() {
         val (a, _) = pair()

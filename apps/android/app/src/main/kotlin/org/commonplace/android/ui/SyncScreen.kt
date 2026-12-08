@@ -201,10 +201,13 @@ private fun Status(sync: SyncController, connected: SyncSettings) {
 
     Row(Modifier.padding(vertical = Spacing.medium)) {
         if (sync.running) {
-            OutlinedButton(onClick = { sync.cancelSync() }) {
+            OutlinedButton(onClick = { sync.cancelSync() }, enabled = !sync.stopping) {
                 Text(stringResource(R.string.sync_stop))
             }
-            Text(stringResource(R.string.sync_syncing), Modifier.padding(Spacing.medium))
+            Text(
+                stringResource(if (sync.stopping) R.string.sync_stopping else R.string.sync_syncing),
+                Modifier.weight(1f).padding(Spacing.medium),
+            )
         } else {
             Button(onClick = { sync.sync() }) { Text(stringResource(R.string.sync_now)) }
         }

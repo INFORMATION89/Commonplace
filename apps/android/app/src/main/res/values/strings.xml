@@ -84,6 +84,7 @@
     <string name="sync_copy_held">This copy is still being synced. Sync once more, then try again.</string>
     <string name="sync_stop">Stop</string>
     <string name="sync_syncing">Syncing…</string>
+    <string name="sync_stopping">Stopping… If the last upload has already started, it will finish first.</string>
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_disconnect_title">Disconnect from GitHub?</string>
     <string name="sync_disconnect_note">Disconnect forgets the sign-in on this device. Your notes stay here.</string>

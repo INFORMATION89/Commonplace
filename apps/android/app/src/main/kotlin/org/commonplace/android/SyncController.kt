@@ -80,6 +80,13 @@ class SyncController(
         private set
     var running by mutableStateOf(false)
         private set
+
+    /** Stop was asked for and the sync has not ended yet (D-028). */
+    var stopping by mutableStateOf(false)
+        private set
+
+    /** For tests: stands in for a last step that Stop cannot interrupt. */
+    internal var afterPscSync: (() -> Unit)? = null
     var connecting by mutableStateOf(false)
         private set
     var signInCode by mutableStateOf<SignInCode?>(null)
@@ -154,7 +161,9 @@ class SyncController(
 
     /** Asks a running sync to stop safely. */
     fun cancelSync() {
-        cancellation?.cancel()
+        val stop = cancellation ?: return
+        stop.cancel()
+        stopping = true
     }
 
     /**
@@ -216,6 +225,7 @@ class SyncController(
             outcome = run(stop)
         } finally {
             cancellation = null
+            stopping = false
             stop.close()
             running = false
         }
@@ -522,7 +532,9 @@ class SyncController(
         var error: PscException? = null
         try {
             val seen = copiesHere() // What this sync's scan will include.
-            val job = background.async { runCatching { psc.syncNow(null, stop) } }
+            val job = background.async {
+                runCatching { psc.syncNow(null, stop).also { afterPscSync?.invoke() } }
+            }
             working = job
             job.await().fold(
                 onSuccess = {

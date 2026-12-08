@@ -31,6 +31,7 @@ public sealed partial class MainWindow
 
         if (sync.IsSyncing)
         {
+            Tell(NoticeKind.Information, SyncMessages.Stopping);
             await sync.StopAsync();
             return;
         }

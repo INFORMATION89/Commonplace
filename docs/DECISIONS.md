@@ -143,3 +143,9 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **How it is kept:** a private list of the copies a finished sync has seen (paths and counts only; not synced, not backed up, written atomically, removed on disconnect). A copy not on the list is held, so a missing or unreadable list holds every copy. If PSC's conflict records cannot be read, only files named like a conflict copy are held.
 - **Why:** Keeping what was seen, instead of what is waiting, leaves no gap if the app ends between the sync and the save.
 - **Consequences:** A sync that makes a conflict does two passes. A delete or rename made outside the app (File Explorer) before the second pass still stays on one device only. PSC is unchanged; remove this when PSC indexes a copy as it writes it.
+
+## D-028 — Stop cannot interrupt the final upload (2026-12-08, Accepted (Opus))
+- **Problem:** PSC publishes all changes to GitHub as one batch and does not check Stop or the time limit while doing it. A large send went on after Stop and reported "Sent 60".
+- **Decision:** Accept it. Amend sync contract §3. After Stop, both apps disable the button and say "Stopping… If the last upload has already started, it will finish first." The result shown is what really happened.
+- **Why:** The apps cannot tell which step PSC is in. PSC checks Stop just before the upload and not after it succeeds, so it never reports "stopped" for changes that were sent.
+- **Consequences:** Writes can be held for as long as the upload takes. Text typed meanwhile stays in the editor; closing or leaving the app keeps a recovery copy. Remove the wording when PSC checks inside the upload (PSC follow-up).

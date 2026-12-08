@@ -607,6 +607,52 @@ public sealed class SyncTests : IDisposable
         StringAssert.EndsWith(b.Read("Untitled.md"), "before and during");
     }
 
+    /// <summary>
+    /// PSC cannot be stopped while it publishes its batch (D-028). The folder
+    /// route has no batch, so a hook stands in for that step.
+    /// </summary>
+    [TestMethod]
+    public async Task TypingDuringALastStepThatCannotStopIsKept()
+    {
+        var (a, b) = await Pair();
+        a.Notes.NewNote();
+        a.Type("before");
+        using var uploading = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        a.Sync.AfterPscSync = () =>
+        {
+            uploading.Set();
+            finish.Wait(TimeSpan.FromSeconds(60));
+        };
+        var running = a.Sync.SyncAsync();
+        Assert.IsTrue(uploading.Wait(TimeSpan.FromSeconds(60)));
+        a.Type("before and during");
+
+        var stopped = a.Sync.StopAsync();
+        Assert.IsTrue(a.Sync.IsStopping);
+        Assert.IsFalse(await stopped, "the step goes on past Stop");
+
+        // What closing the window does now: the note waits, a copy is kept.
+        Assert.AreEqual(SaveOutcome.Deferred, a.Notes.Save());
+        Assert.IsTrue(a.Notes.KeepRecoveryCopy());
+        StringAssert.EndsWith(
+            File.ReadAllText(Directory.GetFiles(a.Paths.Recovered).Single()), "before and during");
+        Assert.IsFalse(a.Read("Untitled.md").Contains("and during"));
+
+        finish.Set();
+        var result = await running;
+        Assert.AreEqual(SyncStatus.Done, result.Status, result.Message);
+        StringAssert.StartsWith(result.Message, "Sent 1,");
+        Assert.IsFalse(a.Sync.IsStopping);
+
+        a.Sync.AfterPscSync = null;
+        Assert.AreNotEqual(SaveOutcome.Failed, a.Notes.Save());
+        StringAssert.EndsWith(a.Read("Untitled.md"), "before and during");
+        await a.SyncOk();
+        await b.SyncOk();
+        StringAssert.EndsWith(b.Read("Untitled.md"), "before and during");
+    }
+
     [TestMethod]
     public async Task ASyncOverItsTimeLimitEndsAndSavingWorksAgain()
     {

@@ -16,8 +16,8 @@ All dates are 2026-12-08. Times are UTC.
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 73 | Folder route and simulated, on the PC | Passed |
-| Android tests, 67: sync 41, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 66 passed; the opt-in live network probe was skipped |
+| Windows tests, 74 | Folder route and simulated, on the PC | Passed |
+| Android tests, 68: sync 42, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 67 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
@@ -145,9 +145,12 @@ rename held), and an unreadable list.
   deleted with syncing; a declined, failed, stopped or incomplete sync, or a new
   conflict, keeps the connection and says why. "Incomplete" is simulated.
 - §3: see D-022.
-- Stop and the time limit: PSC checks them between steps, but not while it
-  uploads a batch. A large send can go on past Stop until it is published. The
-  contract says a sync ends within the time limit plus one request.
+- §3 (amended, D-028): PSC checks Stop and the time limit between steps, but not
+  while it publishes its final batch. A large send goes on past Stop until it is
+  published, and is then reported as sent. Both apps now say a started upload
+  will finish. Simulated, both platforms (a test hook stands in for the batch):
+  text typed meanwhile is kept in the private recovery folder and saved to the
+  note when the sync ends.
 - Not differences, but worth knowing about PSC: every successful sync makes one
   commit (it updates the device's status record) even when no note changed, so
   the two devices never show the same latest commit; and conflict records are

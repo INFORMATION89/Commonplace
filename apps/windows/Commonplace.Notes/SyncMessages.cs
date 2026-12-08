@@ -11,6 +11,8 @@ public static class SyncMessages
 {
     public const string SignInAgain = "Sign in again.";
 
+    public const string Stopping = "Stopping… If the last upload has already started, it will finish first.";
+
     public static string Describe(PscException error) => error switch
     {
         PscException.Offline => "You're offline. Your notes are safe; sync when you're back online.",

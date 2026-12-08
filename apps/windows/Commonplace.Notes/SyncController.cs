@@ -42,6 +42,7 @@ public sealed class SyncController : IDisposable
     private SyncCancellation? cancellation;
     private readonly ulong budgetMilliseconds;
     private TaskCompletionSource? running;
+    private bool stopping;
     private TaskCompletionSource<SyncResult>? connectCancelled;
 
     public SyncController(
@@ -63,6 +64,9 @@ public sealed class SyncController : IDisposable
     /// <summary>For tests: runs before the extra sync that follows a new conflict.</summary>
     internal Action? BeforeSecondPass { get; set; }
 
+    /// <summary>For tests: stands in for a last step that Stop cannot interrupt.</summary>
+    internal Action? AfterPscSync { get; set; }
+
     /// <summary>Raised when what the screen shows about sync changed.</summary>
     public event Action? Changed;
 
@@ -74,6 +78,9 @@ public sealed class SyncController : IDisposable
         Settings ?? SyncSettings.Load<SyncSettings>(paths.SyncDefaults) ?? new SyncSettings();
 
     public bool IsSyncing => running is not null;
+
+    /// <summary>Stop was asked for and the sync has not ended yet (D-028).</summary>
+    public bool IsStopping => stopping;
 
     public bool IsConnecting => connectCancelled is not null;
 
@@ -154,6 +161,7 @@ public sealed class SyncController : IDisposable
         finally
         {
             cancellation = null;
+            stopping = false;
             stop.Dispose();
             running = null;
             done.SetResult();
@@ -199,6 +207,8 @@ public sealed class SyncController : IDisposable
         }
 
         cancellation?.Cancel();
+        stopping = true;
+        Changed?.Invoke();
         return await Task.WhenAny(current.Task, Task.Delay(AppConfig.SyncStopTimeout)) == current.Task;
     }
 
@@ -528,7 +538,12 @@ public sealed class SyncController : IDisposable
         var seen = CopiesHere(); // What this sync's scan will include.
         try
         {
-            report = await Task.Run(() => psc.SyncNow(null, stop));
+            report = await Task.Run(async () =>
+            {
+                var done = await psc.SyncNow(null, stop);
+                AfterPscSync?.Invoke();
+                return done;
+            });
             error = report.error;
         }
         catch (PscException thrown)

@@ -111,7 +111,8 @@ without a decision.
 
 - Deleting or renaming a new conflict copy outside the app, before the second
   sync, leaves it on the other device (D-027).
-- Stop and the time limit do not interrupt a large upload already being sent.
+- Stop and the time limit do not interrupt the final upload; both apps say it
+  will finish first (D-028).
 - PSC's Android GitHub route had never made a real TLS connection before AL-4.
   Treat other untried PSC paths with the same care.
 - No search, images, formatting preview or folders in the UI. Notes in

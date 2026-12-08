@@ -121,8 +121,9 @@ public sealed partial class MainWindow : Window
         RenameButton.IsEnabled = hasNote && !syncing;
         DeleteButton.IsEnabled = hasNote && !syncing;
         SyncButton.IsEnabled = notes is not null && !syncing;
-        SyncNowButton.IsEnabled = sync?.Settings is not null;
-        SyncNowButton.Label = syncing ? "Stop sync" : "Sync now";
+        var stopping = sync?.IsStopping == true;
+        SyncNowButton.IsEnabled = sync?.Settings is not null && !stopping;
+        SyncNowButton.Label = stopping ? "Stopping…" : syncing ? "Stop sync" : "Sync now";
         AutomationProperties.SetName(SyncNowButton, SyncNowButton.Label);
         Editor.IsReadOnly = notes?.IsReadOnly == true;
         TitleText.Text = notes?.OpenTitle ?? string.Empty;

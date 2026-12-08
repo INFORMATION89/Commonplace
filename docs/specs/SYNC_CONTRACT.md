@@ -47,6 +47,14 @@ The Rust core stays free of networking and of PSC. Only the app layer (`NoteStor
 > request already on its way), and going to the background cancels the sync, then
 > saves.
 
+> **Amendment (2026-12-08, D-028).** Stop and the time limit can't interrupt the
+> final batch upload to GitHub, which finishes or fails as one step. The hold on
+> writes can therefore last as long as that upload. After Stop, both apps say that
+> an upload already started will finish first. If the app is closed or put away
+> during it, the note cannot be written yet: unsaved text is kept in the private
+> recovery folder, and is saved to the note when the sync ends if the app is still
+> running.
+
 - **Serialize, never race.**
   - Run `syncNow` on the same writer queue as note writes, so writes and syncs never overlap inside the app. The coordinator lease is a second, independent guard.
   - `ManagedFileCoordinator.acquire` does not wait; it refuses. Treat a refused lease as "busy, retry later". Never treat it as a failure that drops data.
