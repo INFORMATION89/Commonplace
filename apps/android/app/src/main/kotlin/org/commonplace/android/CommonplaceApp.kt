@@ -13,7 +13,7 @@ class CommonplaceApp : Application() {
             paths,
             session,
             KeyStoreServices(this, AppConfig.CREDENTIAL_NAMESPACE),
-            ::getString,
+            text = ::getString,
         )
     }
 

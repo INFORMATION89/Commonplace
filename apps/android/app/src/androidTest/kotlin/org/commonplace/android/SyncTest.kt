@@ -2,8 +2,10 @@ package org.commonplace.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -23,6 +25,8 @@ import uniffi.psc_ffi.PlatformServices
 import uniffi.psc_ffi.PscException
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The sync controller against PSC's folder route: two "devices" share a
@@ -41,8 +45,14 @@ class SyncTest {
         root.deleteRecursively()
     }
 
-    private fun controller(paths: AppPaths, session: NotesSession, services: PlatformServices?) =
-        SyncController(paths, session, services) { id, values -> context.getString(id, *values) }
+    private fun controller(
+        paths: AppPaths,
+        session: NotesSession,
+        services: PlatformServices?,
+        budgetMillis: ULong = AppConfig.SYNC_BUDGET_MILLIS,
+    ) = SyncController(paths, session, services, budgetMillis) { id, values ->
+        context.getString(id, *values)
+    }
 
     private inner class Device(name: String, services: PlatformServices? = null) {
         val paths = AppPaths(File(root, name))
@@ -136,8 +146,10 @@ class SyncTest {
     fun typingDuringASyncIsKeptAndSavedAfterwards() {
         val a = device("a")
         await { a.session.newNote() }
+        val before = a.file("Untitled.md").readBytes()
         assertTrue(main { a.session.holdWrites() })
         a.session.type("typed during sync")
+        assertArrayEquals("nothing is written while held", before, a.file("Untitled.md").readBytes())
         assertEquals(SaveState.Waiting, onMain { a.session.saveState })
         assertNull(onMain { a.session.save() })
 
@@ -149,7 +161,7 @@ class SyncTest {
         assertEquals(listOf("Untitled.md"), a.names())
 
         await { a.session.releaseWrites() }
-        assertTrue(a.read("Untitled.md").endsWith("typed during sync"))
+        assertArrayEquals(before + "typed during sync".toByteArray(), a.file("Untitled.md").readBytes())
         assertEquals(SaveState.Saved, onMain { a.session.saveState })
     }
 
@@ -395,6 +407,7 @@ class SyncTest {
         await { a.session.newNote() }
         a.session.type("before")
 
+        var onDisk = ""
         runBlocking {
             val running = async(Dispatchers.Main) { a.sync.syncNow() }
             waitFor("the sync to start") { onMain { a.session.syncing || !a.sync.running } }
@@ -403,6 +416,7 @@ class SyncTest {
                 a.sync.stop()
                 a.session.stop()
             }
+            onDisk = a.read("Untitled.md")
             val result = running.await()
             assertTrue(
                 result.message,
@@ -410,8 +424,8 @@ class SyncTest {
             )
         }
 
+        assertTrue("saved before the app is put away", onDisk.endsWith("before and during"))
         await { a.session.save() }
-        assertTrue(a.read("Untitled.md").endsWith("before and during"))
         a.syncOk()
         b.syncOk()
         assertEquals(201, b.names().size)
@@ -432,6 +446,188 @@ class SyncTest {
             names.joinToString(),
             names.any { "history" in it || "sync.json" in it || "recovered" in it },
         )
+    }
+
+    @Test
+    fun puttingTheAppAwayBeforeFilesMoveStillStopsTheSync() {
+        val (a, _) = pair()
+        a.write("Waiting.md", "not yet\n")
+
+        val result = main {
+            coroutineScope {
+                // Runs up to its first pause, which is before PSC starts.
+                val running = async(start = CoroutineStart.UNDISPATCHED) { a.sync.syncNow() }
+                a.sync.stop()
+                running.await()
+            }
+        }
+
+        assertEquals(result.message, SyncStatus.Cancelled, result.status)
+        assertFalse(sharedFiles().any { it.name == "Waiting.md" })
+        assertFalse(onMain { a.session.syncing })
+        a.syncOk()
+    }
+
+    /**
+     * The time limit on holding writes. PSC checks it between steps, so a request
+     * already on its way finishes or times out first.
+     */
+    @Test
+    fun aSyncOverItsTimeLimitEndsAndSavingWorksAgain() {
+        val (a, b) = pair()
+        repeat(200) { a.write("Bulk %03d.md".format(it), "x".repeat(20_000)) }
+        await { a.session.newNote() }
+        val hurried = onMain { controller(a.paths, a.session, null, 1uL) }
+
+        val result = main { hurried.syncNow() }
+
+        assertEquals(result.message, SyncStatus.Cancelled, result.status)
+        assertEquals(context.getString(R.string.sync_stopped), result.message)
+        assertFalse(onMain { a.session.syncing })
+        a.session.type("saved afterwards")
+        await { a.session.save() }
+        assertTrue(a.read("Untitled.md").endsWith("saved afterwards"))
+        onMain { hurried.close() }
+
+        a.syncOk()
+        b.syncOk()
+        assertEquals(201, b.names().size)
+    }
+
+    @Test
+    fun theSameNewNameOnBothDevicesKeepsBoth() {
+        val (a, b) = pair()
+        a.write("New.md", "from Windows\n")
+        b.write("New.md", "from the Pixel\n")
+        a.syncOk()
+        b.syncOk()
+        a.syncOk()
+
+        assertEquals(a.names(), b.names())
+        assertEquals(listOf("from Windows\n", "from the Pixel\n"), a.names().map { a.read(it) }.sortedDescending())
+        assertEquals(1, main { b.sync.findConflicts() }.size)
+    }
+
+    @Test
+    fun aCaseOnlyRenameAgainstAnEditLosesNothing() {
+        val (a, b) = pair()
+        a.write("Name.md", "body\n")
+        a.syncOk()
+        b.syncOk()
+
+        assertTrue(a.file("Name.md").renameTo(a.file("name.md")))
+        b.write("Name.md", "body edited\n")
+        b.syncOk()
+        repeat(2) {
+            a.syncNow()
+            b.syncNow()
+        }
+
+        // The device that renamed may stay unsynced, but no version disappears.
+        assertTrue("body edited\n" in b.names().map { b.read(it) })
+        assertTrue(a.names().isNotEmpty())
+        assertTrue(a.names().map { a.read(it) }.all { it == "body\n" || it == "body edited\n" })
+        assertTrue(sharedFiles().any { it.bytesAsText() == "body edited\n" })
+    }
+
+    /**
+     * PSC forgets what was last synced when disconnecting, so a delete that was
+     * never synced comes back. The note is never lost.
+     */
+    @Test
+    fun aDeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting() {
+        val (a, b) = pair()
+        a.write("Gone.md", "maybe\n")
+        a.write("Stay.md", "stay\n")
+        a.syncOk()
+        b.syncOk()
+
+        await { a.session.refresh() }
+        await { a.session.delete(a.session.notes.single { it.title == "Gone" }.id) }
+        assertEquals(SyncStatus.Done, main { a.sync.disconnectNow() }.status)
+        b.syncOk()
+        assertEquals("a disconnected delete goes nowhere", 2, b.names().size)
+
+        a.connect("Windows PC", createNew = false)
+        a.syncOk()
+        b.syncOk()
+
+        assertEquals(listOf("Gone.md", "Stay.md"), a.names())
+        assertEquals(listOf("Gone.md", "Stay.md"), b.names())
+        assertEquals("maybe\n", a.read("Gone.md"))
+    }
+
+    @Test
+    fun aDuplicateIdAfterARestartStillActsOnTheRightFile() {
+        val head = "---\nid: 33333333-3333-3333-3333-333333333333\n---\n"
+        val (a, b) = pair()
+        a.write("Idea.md", head + "start\n")
+        a.syncOk()
+        b.syncOk()
+        a.write("Idea.md", head + "from Windows\n")
+        b.write("Idea.md", head + "from the Pixel\n")
+        a.syncOk()
+        b.syncOk()
+        onMain { b.sync.close() }
+
+        val restarted = device("b")
+        val conflict = main { restarted.sync.findConflicts() }.single()
+        main { restarted.sync.review(conflict).join() }
+        val shown = onMain { restarted.sync.reviewing }!!
+        assertEquals(head + "from Windows\n", shown.original.text)
+        assertEquals(head + "from the Pixel\n", shown.copy.text)
+
+        assertEquals(Resolution.Done, main { restarted.sync.resolveNow(ConflictChoice.KeepThisDevice) })
+        assertEquals(listOf("Idea.md"), restarted.names())
+        assertEquals(head + "from the Pixel\n", restarted.read("Idea.md"))
+    }
+
+    /** A sign-in that is waiting on the network when the user gives up. */
+    private class StalledServices : PlatformServices {
+        val entered = CountDownLatch(1)
+        val go = CountDownLatch(1)
+
+        override fun isOffline(): Boolean {
+            entered.countDown()
+            go.await(30, TimeUnit.SECONDS)
+            return true
+        }
+
+        override fun loadGithubCredential(connection: String): CredentialLookup = CredentialLookup.Missing
+
+        override fun saveGithubCredential(connection: String, credential: GitHubCredential) = true
+
+        override fun deleteGithubCredential(connection: String) = true
+    }
+
+    @Test
+    fun aCancelledConnectLeavesNothingConnected() {
+        val services = StalledServices()
+        val a = device("a", services)
+        val form = SyncSettings(owner = "example-owner", repository = "example-repo", clientId = "example-id")
+
+        val result = runBlocking {
+            val attempt = async(Dispatchers.Main) { a.sync.connectNow(form, createNew = false) }
+            assertTrue(services.entered.await(30, TimeUnit.SECONDS))
+            onMain { a.sync.cancelConnect() }
+            withTimeout(30_000) { attempt.await() }
+        }
+        services.go.countDown()
+
+        assertEquals(result.message, SyncStatus.Cancelled, result.status)
+        assertNull(onMain { a.sync.settings })
+        assertFalse(a.paths.syncSettings.exists())
+        assertFalse(onMain { a.sync.connecting })
+    }
+
+    /** Simulated: no real sign-in expires here. */
+    @Test
+    fun anExpiredSignInAsksToSignInAgain() {
+        val a = device("a")
+
+        val result = a.sync.failure(PscException.AuthExpired())
+
+        assertEquals(SyncStatus.SignInAgain, result.status)
     }
 
     /** A store that says "offline", so GitHub is never contacted. */

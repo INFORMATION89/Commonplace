@@ -51,6 +51,7 @@ class SyncController(
     private val paths: AppPaths,
     private val session: NotesSession,
     private val services: PlatformServices?,
+    private val budgetMillis: ULong = AppConfig.SYNC_BUDGET_MILLIS,
     private val text: (Int, Array<Any>) -> String,
 ) : AutoCloseable {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -128,8 +129,9 @@ class SyncController(
      * signing in means going to the browser.
      */
     fun stop() {
-        val current = working ?: return
+        // Also before PSC has started: it then stops at its first step.
         cancelSync()
+        val current = working ?: return
         runBlocking { withTimeoutOrNull(AppConfig.SYNC_STOP_WAIT_MILLIS) { current.join() } }
     }
 
@@ -173,10 +175,14 @@ class SyncController(
         if (running || connecting) return busy()
         running = true
         result = null
+        val stop = SyncCancellation()
+        cancellation = stop
         val outcome: SyncResult
         try {
-            outcome = run()
+            outcome = run(stop)
         } finally {
+            cancellation = null
+            stop.close()
             running = false
         }
         remember(outcome)
@@ -271,7 +277,7 @@ class SyncController(
                 settings = ConfigOverrides(
                     maxFileSizeBytes = null,
                     githubMaxFileSizeBytes = null,
-                    defaultSyncBudgetMs = AppConfig.SYNC_BUDGET_MILLIS,
+                    defaultSyncBudgetMs = budgetMillis,
                     allowedExtensions = AppConfig.SYNC_EXTENSIONS,
                     ignoredNames = AppConfig.SYNC_IGNORED_NAMES,
                 ),
@@ -331,15 +337,15 @@ class SyncController(
         late.close()
     }
 
-    private suspend fun run(): SyncResult {
+    private suspend fun run(stop: SyncCancellation): SyncResult {
         val current = settings!!
         return try {
             if (client == null) {
                 val problem = reconnect(current)
                 if (problem != null) return problem
             }
-            val first = syncOnce()
-            (if (first.second) syncOnce() else first).first
+            val first = syncOnce(stop)
+            (if (first.second) syncOnce(stop) else first).first
         } catch (error: PscException) {
             failure(error)
         }
@@ -364,7 +370,7 @@ class SyncController(
     }
 
     /** The outcome, and whether one more try may succeed. */
-    private suspend fun syncOnce(): Pair<SyncResult, Boolean> {
+    private suspend fun syncOnce(stop: SyncCancellation): Pair<SyncResult, Boolean> {
         val psc = client!!
         // Everything typed so far goes into this sync.
         if (!session.holdWrites()) {
@@ -372,8 +378,6 @@ class SyncController(
         }
         var report: SyncReport? = null
         var error: PscException? = null
-        val stop = SyncCancellation()
-        cancellation = stop
         try {
             val job = background.async { runCatching { psc.syncNow(null, stop) } }
             working = job
@@ -386,8 +390,6 @@ class SyncController(
             )
         } finally {
             working = null
-            cancellation = null
-            stop.close()
             session.releaseWrites().join()
         }
 
@@ -403,7 +405,7 @@ class SyncController(
         return failure(failed).copy(report = report) to retry
     }
 
-    private fun failure(error: PscException): SyncResult = when (error) {
+    internal fun failure(error: PscException): SyncResult = when (error) {
         is PscException.ConfirmationRequired -> SyncResult(
             SyncStatus.NeedsConfirmation,
             messages.describe(error),
