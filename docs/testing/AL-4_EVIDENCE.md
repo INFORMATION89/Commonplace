@@ -222,6 +222,21 @@ the Pixel. The note stayed deleted on both, and the fingerprints of all 28 other
 notes were unchanged. "Sync, then disconnect" was **not** repeated: reconnecting
 needs the owner's sign-in.
 
+Follow-up with a temporary test (simulated GitHub, PSC 1107ca2, not committed):
+
+| Case | Result |
+|---|---|
+| Delete, sync | Stays deleted on both devices |
+| Delete, sync, disconnect, reconnect | Stays deleted |
+| GitHub changes mid-sync | Sync fails, the retry removes the note |
+| Reconnect, delete **before the first sync**, sync | **The note comes back** |
+| Rename on the other device | The receiver keeps a removal copy of the old name |
+
+The fourth case matches the owner's description and the phone's final state, but the
+order of the owner's steps is not confirmed. The last case is one possible reading of
+the 16:01 removal, also unconfirmed. The live "Sync, then disconnect" run was not
+repeated.
+
 ## Differences from the sync contract
 
 - §4 case 7 (amended, D-025): PSC forgets what was last synced when
