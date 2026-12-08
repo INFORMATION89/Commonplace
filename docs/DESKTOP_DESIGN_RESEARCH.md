@@ -1,6 +1,6 @@
 # Commonplace desktop design research
 
-**7 December 2026 · Design research; Home direction owner-confirmed, remaining proposals for review**
+**7 December 2026 · Design research; Home and List direction owner-confirmed, remaining proposals for review**
 
 Commonplace’s owner-confirmed desktop Home is a navigable canvas for quick capture and active work. A binder leads to notebooks and pages. The same Markdown notes should be reachable through a standard list and keyboard search. The safest first design to evaluate is a Home that presents the existing library and loose notes while file organization continues to follow D-010. The Windows and Android private sync alpha follows D-014 and AL-1–AL-5. This proposal carries no implementation, release, or migration approval. [Decisions](DECISIONS.md) · [Active development plan](DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan) · [Existing product research](RESEARCH.md)
 
@@ -17,9 +17,30 @@ The owner explicitly approved the personal-desk concept in design review, includ
 
 Approval covers the Home design direction and export requirement, not a change to D-010's file semantics, AL-1–AL-5 scope, implementation authorization, or a merge.
 
-### Next design session: List mode (exploration)
+## List mode — owner-confirmed design direction (2026-12-07)
 
-Evaluate List as a full alternate presentation of the same notes and collections, optimized for retrieval, scanning, sorting and keyboard navigation rather than free spatial arrangement. Compare a library-wide list with a scoped list inside a binder or notebook; consider grouping by date, tag, device or collection, showing path and small contextual previews, and preserving selection when switching views. Do not add a second content model. Exact layout, density, controls, navigation and grouping behavior remain open for owner review.
+List is a full alternative presentation of the same library, optimized for retrieval, scanning, sorting and keyboard navigation rather than spatial arrangement. It is not a second content model or an independent copy of notes.
+
+| Decision | Owner-selected direction |
+| --- | --- |
+| Default layout | Full library list with optional split editor; retain the list when opening a note in split mode. |
+| Default grouping | Last-edited date, with chronological sections (Today, Yesterday, earlier dates as appropriate). |
+| Default note presentation | Title, short content preview and organizational path. |
+| Navigation | Collapsible sidebar. |
+| Relationship with Home | Global and scoped lists with Show on canvas selected; the owner requested a visual explanation of alternatives before detailed behavior is finalized. |
+| Rich thumbnails | Consider later: small, primarily decorative document previews that add recognition and personality. They are not required for the first List experience. |
+
+### Home/List relationship — interaction proposal for clarification
+
+1. **Global and scoped lists with Show on canvas (selected direction):** Home remains the personal desk. All notes opens the library-wide list, including pages inside notebooks. Browse in list from a binder or notebook opens a list scoped to that collection, including descendants where applicable. Show on canvas focuses an existing note/card or collection on Home, preserving the spatial arrangement. A page without its own Home card should offer its containing collection or Open in notebook, not invent a new card or imply that every note exists on Home. Returning to List should restore its scope, filters and selection where practical.
+2. **List only as an alternate Home:** a Canvas/List toggle changes the presentation of Home's existing objects; nested pages still require opening their collection or searching. Simpler, but weaker for browsing the whole library and scoped discovery.
+3. **Separate library browser:** Home and All notes are separate destinations without explicit contextual navigation between them. Useful for retrieval, but weaker spatial continuity.
+
+These are alternative navigation patterns, not storage architectures. The exact toggle placement, scope controls, return behavior and focus transitions remain for design review; grouping and filtering never alter paths, identity or canvas positions. Do not automatically add or reposition canvas objects when switching modes.
+
+Consider grouping by binder/notebook, tag or creation device in addition to last-edited date, independent sorting, and keyboard-accessible scope changes. Multiple-tag grouping semantics and saved views remain open. Later decorative thumbnails should be optional, locally generated/cached, not a requirement to render each document live in a list row, and should not alter Markdown or require network access.
+
+Next design exploration: define how opening binders and notebooks, choosing pages, and returning to Home/list work together. No implementation authorization, D-010 file-format changes, dependencies, merge or alteration of AL-1–AL-5 scope.
 
 ## Home, binders, notebooks and pages
 
