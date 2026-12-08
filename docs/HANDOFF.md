@@ -16,10 +16,26 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Next
 
-1. Independent data-safety review of the pull request.
-2. Owner tries the [checklist](testing/AL-2_OWNER_CHECKLIST.md) and approves
-   any merge.
-3. AL-3: Android app on the same core.
+The data-safety review is done and its fixes are on the branch. On 2026-12-07
+the owner tested the [checklist](testing/AL-2_OWNER_CHECKLIST.md) successfully
+on Windows.
+
+1. Final review of the pull request, then the owner approves the merge.
+2. AL-3: Android app on the same core.
+
+## Future considerations (not current requirements)
+
+Owner ideas from 2026-12-07, to research later. Not scheduled; do not build
+without a decision.
+
+- **In-app Trash with recovery.** Keep deleted notes in a folder inside the notes
+  directory for easy retrieval, then send them to the Recycle Bin after a while.
+  Research how other note apps handle this. Today deleting goes straight to the
+  Recycle Bin. Settle how long items stay, how restore works, and whether the
+  folder syncs.
+- **User-selectable note storage location.** Today the location is fixed
+  ([D-016](DECISIONS.md)). A chosen folder, including a cloud-drive one (D-005),
+  needs safe handling of outside writers first.
 
 ## Known limits and risks
 
@@ -44,8 +60,14 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 - Renaming uses a hard link so it can never replace a file. Android is expected
   to refuse hard links in app storage (rename would fail safely), so AL-3 needs
   another never-replace rename there.
-- Not tested: arm64 hardware, a second PC, light theme, screen reader, any
-  device sync or provider.
+
+## Not verified
+
+- Light theme and high-contrast mode.
+- Screen reader (Narrator).
+- Keyboard-only use (not recorded).
+- arm64: CI compiles it, but it was not built locally or run on arm64 hardware.
+- A second PC, and any device sync or provider.
 
 ## Standing notes
 

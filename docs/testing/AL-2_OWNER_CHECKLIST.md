@@ -12,25 +12,37 @@ several minutes.
 powershell -ExecutionPolicy Bypass -File apps\windows\build.ps1 -Run
 ```
 
+## Result, 2026-12-07
+
+The owner ran this checklist on Windows and reported no problems. The ticked
+items below are the core flows. These were not confirmed:
+
+| Check | Status |
+| --- | --- |
+| Light theme, screen reader | Not recorded |
+| High-contrast mode | Not performed |
+| Keyboard-only use | Not recorded |
+| arm64 hardware, a second PC | Not performed |
+
 ## Check these
 
-- [ ] Press **Ctrl+N**. A note called "Untitled" appears. Type a few lines.
+- [x] Press **Ctrl+N**. A note called "Untitled" appears. Type a few lines.
       The bottom of the window says **Saved** a moment after you stop.
-- [ ] You see three extra lines at the top (`---`, `id: …`, `---`). That is
+- [x] You see three extra lines at the top (`---`, `id: …`, `---`). That is
       expected for now: it is the note's permanent name tag. Leave it.
-- [ ] Press **F2**, give the note a name, press Enter.
-- [ ] Make a second note, then click back and forth. Nothing is lost.
-- [ ] Close the window and start the app again. Both notes are still there.
-- [ ] Select a note in the list and press **Delete**, then confirm. The note
+- [x] Press **F2**, give the note a name, press Enter.
+- [x] Make a second note, then click back and forth. Nothing is lost.
+- [x] Close the window and start the app again. Both notes are still there.
+- [x] Select a note in the list and press **Delete**, then confirm. The note
       disappears and is in the Windows **Recycle Bin**. Restore it, then click
       another window and back: it returns to the list.
-- [ ] Open your notes folder (paste `%LOCALAPPDATA%\Commonplace\Library` into
+- [x] Open your notes folder (paste `%LOCALAPPDATA%\Commonplace\Library` into
       File Explorer). Each note is an ordinary `.md` text file.
-- [ ] With a note open in the app, open the same file in Notepad, add a line and
+- [x] With a note open in the app, open the same file in Notepad, add a line and
       save. Click back to the app: the new line shows up.
-- [ ] Start the app a second time while it is open. No second window appears.
+- [x] Start the app a second time while it is open. No second window appears.
 - [ ] If you use the light Windows theme or a screen reader, check that
-      everything is readable and every button is announced.
+      everything is readable and every button is announced. **Not recorded.**
 
 ## Tell us
 
