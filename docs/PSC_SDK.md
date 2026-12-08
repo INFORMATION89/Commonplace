@@ -76,6 +76,52 @@ disconnect would let such a delete be published after reconnecting.
 - Every successful sync commits the device's status record, even when no note
   changed, so repository history grows with each sync.
 
+## Second delete after a restore (open, PSC 429f89fd)
+
+A note is deleted, put back unchanged, then deleted again. A device that
+received the first deletion keeps the note, and its sync reports nothing.
+Reproduced on the folder route (`ASecondDeleteAfterARestoreTravels`, skipped
+until PSC is fixed) and seen once through GitHub. No note is lost.
+
+It needs the first deletion's record to still be in use: the affected device
+last synced no more than a day after that first deletion.
+
+Cause, from reading `psc-core/src/sync/deletion.rs`:
+
+- `DeletionHistory::matching` returns the first record with the same path and
+  content, which is the older one.
+- `remove_incoming` names the safety copy from that record, so the name equals
+  the first removal's. `finish_local` finds both the note and a safety copy,
+  takes the note for a new one and keeps it.
+
+Proposed fix (not applied; changing PSC needs the owner's approval):
+
+1. `matching` returns the newest matching record by `deleted_at`.
+2. `remove_incoming` adds the cycle's time to the safety copy's name, so each
+   removal has its own, as PSC `docs/ARCHITECTURE.md` already asks ("a unique
+   staging destination"). The journal stores the name, so recovery after an
+   interruption is unchanged. This is the change that fixes the bug.
+3. PSC tests: delete, restore, delete between two devices ends with the note
+   gone from both (memory, folder and GitHub adapters); the same with an
+   interruption after the safety copy is made; `matching` picks the newest of
+   two records.
+
+No change to the deletion record, journal, host interface or report formats.
+
+To decide in PSC: an old record also outlives the restore. If the restored note
+is later removed outside PSC (by hand on GitHub) within the same day, the old
+record would remove it from every device, recoverably. Today some devices do
+that and others keep it. Forgetting matching records when a note is published
+again would close this.
+
+Devices already affected need no cleanup (from reading the code, not tested):
+
+- If the affected device last synced no more than a day after the second
+  deletion, the fixed PSC removes the note on its next sync.
+- Later than that, PSC keeps the note and says "Shared copy disappeared; your
+  copy was kept." on each sync. Deleting it on that device settles it.
+- Old safety copies can stay; with the new names they are never matched.
+
 ## Known PSC problem on Android
 
 At `429f89f`, PSC trusts no certificate authority on Android, so every GitHub

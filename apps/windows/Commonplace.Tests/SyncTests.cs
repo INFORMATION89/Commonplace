@@ -281,6 +281,34 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    [Ignore("Known PSC bug at 429f89fd: docs/PSC_SDK.md, \"Second delete after a restore\".")]
+    public async Task ASecondDeleteAfterARestoreTravels()
+    {
+        var (a, b) = await Pair();
+        a.Write("Old.md", "keep me\n");
+        a.Write("Stay.md", "stay\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        var bytes = File.ReadAllBytes(a.FileOf("Old.md"));
+
+        a.OpenTitled("Old");
+        Assert.IsTrue(a.Notes.Delete(), a.Notes.Notice?.Message);
+        await a.SyncApproving();
+        await b.SyncApproving();
+        File.WriteAllBytes(a.FileOf("Old.md"), bytes); // Restored unchanged.
+        await a.SyncApproving();
+        await b.SyncApproving();
+        await a.SyncApproving();
+
+        File.Delete(a.FileOf("Old.md"));
+        await a.SyncApproving();
+        await b.SyncApproving();
+
+        CollectionAssert.AreEqual(new[] { "Stay.md" }, a.Names());
+        CollectionAssert.AreEqual(new[] { "Stay.md" }, b.Names());
+    }
+
+    [TestMethod]
     public async Task AnEditBeatsADelete()
     {
         var (a, b) = await Pair();
