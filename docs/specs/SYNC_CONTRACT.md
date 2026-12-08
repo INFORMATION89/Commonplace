@@ -76,8 +76,16 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 | 4 | Restore while the path is occupied | The core returns `Conflict` and the entry stays. The UI explains it: "A note named X already exists. Rename it, then restore." Nothing is overwritten. No new core API. |
 | 5 | One device deletes, the other edits offline | PSC: the edit wins. The edited note is re-uploaded and comes back on the deleting device. The deleting device still has its Recently Deleted or Recycle Bin copy, which is harmless; restoring it gives a `Conflict` under case 4. |
 | 6 | Sync interrupted during delete or restore | PSC journals the deletion and replays it. Commonplace's delete and restore are already crash-safe on their own. Test: kill the sync mid-cycle (cancellation and process kill), then sync again. No note is lost and nothing is duplicated except as a conflict copy. |
-| 7 | Device disconnects after deleting locally, before syncing | Disconnect keeps local files. The deletion stays local only. On reconnect PSC sees the note missing compared with its saved base and publishes the tombstone. If the user restored it in between, it is uploaded as ordinary content. |
+| 7 | Device disconnects after deleting locally, before syncing | **Amendment (D-025).** Disconnect keeps local files. PSC forgets what was last synced, so the deletion is never published and the note comes back on reconnect. The app therefore offers "Sync, then disconnect" first (see below). |
 | 8 | Permanent delete from Recently Deleted (or emptying the Recycle Bin) | Local only. The UI says plainly that earlier versions remain in the GitHub repository's history. Commonplace never rewrites Git history. |
+
+> **Amendment (2026-12-08, D-025).** At PSC `429f89f`, `disconnect_route` drops
+> `common_base` and `local_index`, so case 7 cannot publish the deletion after
+> reconnecting. Disconnecting on both apps offers: **Sync, then disconnect**
+> (default), **Disconnect without syncing** (says that notes deleted since the
+> last sync come back on reconnect, and unsynced edits stay on this device only)
+> and **Cancel**. Both choices always show. The app stays connected if the sync
+> fails, is stopped, is incomplete, finds a conflict, or a deletion is declined.
 
 - **Bulk deletions.** `confirmation_required` always shows the count and total from the report and asks the user. Only an explicit approval calls `confirmPendingDeletions(batchId)`. For `stale_deletion_batch`, sync again and ask again. Nothing approves a batch on its own.
 - **Remote deletions on the receiving device.** In AL-4 a note deleted on the other device is recovered by restoring it on the device that deleted it. As a fallback, the bytes stay in PSC's private staging and in GitHub's history. A UI for PSC's staging is not in AL-4. This is recorded as a known limitation, with an AL-5 candidate: a "Removed by sync" list.

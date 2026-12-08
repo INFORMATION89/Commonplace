@@ -65,6 +65,9 @@ class SyncController(
     private var working: Deferred<Result<SyncReport>>? = null
     private var connectCancelled: CompletableDeferred<SyncResult>? = null
 
+    // "Sync, then disconnect" is waiting for deletions to be approved.
+    private var leaving = false
+
     /** The saved connection, or null when not connected. */
     var settings by mutableStateOf(SyncSettings.load(paths.syncSettings))
         private set
@@ -99,10 +102,14 @@ class SyncController(
 
     /** Leaves the deletions unapproved: nothing is removed. */
     fun declineDeletions() {
-        result = SyncResult(SyncStatus.Problem, say(R.string.sync_nothing_removed))
+        val declined = SyncResult(SyncStatus.Problem, say(R.string.sync_nothing_removed))
+        result = if (leaving) stillConnected(declined) else declined
+        leaving = false
     }
 
     fun disconnect() = main.launch { disconnectNow() }
+
+    fun syncThenDisconnect() = main.launch { syncThenDisconnectNow() }
 
     fun refreshConflicts() = main.launch { conflicts = findConflicts() }
 
@@ -199,10 +206,32 @@ class SyncController(
         } catch (_: PscException.StaleDeletionBatch) {
             // Sync again so the user sees, and approves, the current list.
         } catch (error: PscException) {
+            leaving = false
             return show(failure(error))
         }
-        return syncNow()
+        val outcome = syncNow()
+        return if (leaving) leaveIfSent(outcome) else outcome
     }
+
+    /**
+     * Sends what has not been synced, then disconnects. Stays connected unless
+     * everything went through: disconnecting makes PSC forget what was synced,
+     * so an unsent delete would come back.
+     */
+    suspend fun syncThenDisconnectNow(): SyncResult = leaveIfSent(syncNow())
+
+    private suspend fun leaveIfSent(outcome: SyncResult): SyncResult {
+        leaving = outcome.status == SyncStatus.NeedsConfirmation
+        if (leaving) return outcome
+        val report = outcome.report
+        // A conflict found just now must be reviewable before the record of it goes.
+        val sent = outcome.status == SyncStatus.Done && report != null &&
+            !report.incompleteListing && !report.staleFullReconcile && report.conflicts.isEmpty()
+        return if (sent) disconnectNow() else show(stillConnected(outcome))
+    }
+
+    private fun stillConnected(outcome: SyncResult) =
+        outcome.copy(message = text(R.string.sync_still_connected, arrayOf(outcome.message)))
 
     /** Forgets the connection. Every note stays where it is. */
     suspend fun disconnectNow(): SyncResult {

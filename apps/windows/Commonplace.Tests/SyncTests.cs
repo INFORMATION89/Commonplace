@@ -503,6 +503,53 @@ public sealed class SyncTests : IDisposable
         Assert.IsTrue(SharedFiles().Any(f => File.ReadAllText(f) == "body edited\n"));
     }
 
+    [TestMethod]
+    public async Task SyncThenDisconnectPublishesADeleteSoItStaysDeleted()
+    {
+        var (a, b) = await Pair();
+        a.Write("Gone.md", "going\n");
+        a.Write("Stay.md", "stay\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        a.OpenTitled("Gone");
+        Assert.IsTrue(a.Notes.Delete(), a.Notes.Notice?.Message);
+
+        // Declining the deletion keeps the connection.
+        var declined = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(false));
+        Assert.AreNotEqual(SyncStatus.Done, declined.Status, declined.Message);
+        StringAssert.StartsWith(declined.Message, "Still connected.");
+        Assert.IsNotNull(a.Sync.Settings);
+
+        var left = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+        Assert.AreEqual(SyncStatus.Done, left.Status, left.Message);
+        Assert.IsNull(a.Sync.Settings);
+        await b.SyncApproving();
+        CollectionAssert.AreEqual(new[] { "Stay.md" }, b.Names());
+
+        await Connect(a, "Windows PC", createNew: false);
+        await a.SyncOk();
+        await b.SyncOk();
+        CollectionAssert.AreEqual(new[] { "Stay.md" }, a.Names());
+        CollectionAssert.AreEqual(new[] { "Stay.md" }, b.Names());
+    }
+
+    [TestMethod]
+    public async Task SyncThenDisconnectStaysConnectedWhenTheSyncFails()
+    {
+        var (a, _) = await Pair();
+        a.Write("Mine.md", "mine\n");
+        await a.SyncOk();
+        Directory.Move(Shared, Shared + "-away");
+
+        var result = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+
+        Assert.AreNotEqual(SyncStatus.Done, result.Status, result.Message);
+        StringAssert.StartsWith(result.Message, "Still connected.");
+        Assert.IsNotNull(a.Sync.Settings);
+        Assert.IsTrue(File.Exists(a.Paths.SyncSettings));
+        CollectionAssert.AreEqual(new[] { "Mine.md" }, a.Names());
+    }
+
     /// <summary>
     /// Differs from contract section 4, case 7: PSC forgets what it had synced
     /// when it disconnects, so an unsynced delete is not published. The note

@@ -1,6 +1,6 @@
 using Commonplace.Core;
-using UniffiException = Commonplace.Core.UniffiException;
 using PSC;
+using UniffiException = Commonplace.Core.UniffiException;
 
 namespace Commonplace.Notes;
 

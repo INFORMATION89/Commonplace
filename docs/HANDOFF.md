@@ -41,7 +41,8 @@ contract](specs/SYNC_CONTRACT.md). Built and not yet pushed.
 - Not yet run: the newest Android tests, the new backup check, CI, and every
   check against real GitHub (Gate B and C). Those wait for the owner to sign in
   on both devices.
-- Open: contract §4 case 7 does not hold with the pinned PSC (see evidence).
+- Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
+- D-024 (Android certificate fix for a PSC defect) is Proposed; needs approval.
 
 ## What AL-4 must settle about deleting
 

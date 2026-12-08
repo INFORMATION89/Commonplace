@@ -61,13 +61,19 @@ Each result carries one label, and one label never stands in for another:
 
 ## Differences from the sync contract
 
-- §4 case 7: PSC forgets what was last synced when disconnecting, so a delete
-  that was never synced comes back after reconnecting. No note is lost. Folder
-  route, both platforms Awaiting a ruling.
+- §4 case 7 (amended, D-025): PSC forgets what was last synced when
+  disconnecting, so a delete that was never synced comes back after
+  reconnecting. No note is lost. Both apps now offer "Sync, then disconnect".
+  Folder route, both platforms: the delete comes back without syncing; it stays
+  deleted with syncing; a declined or failed sync keeps the connection (Windows
+  53 tests; Pixel 40 sync, editing and certificate tests).
 - §3: see D-022.
 
 ## Limits
 
+- "Disconnect without syncing" brings back notes deleted since the last sync
+  when reconnecting.
+- The two new disconnect dialogs have not been looked at on screen.
 - Folder-route ending of the app mid-sync is tested on Windows only.
 - A PSC conflict copy keeps the same `id:` line as the original.
 - The time limit on a sync is checked between steps, not inside a request.

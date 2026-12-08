@@ -33,12 +33,13 @@ Connecting sends nothing. Notes move only when you press **Sync now**.
       Pixel, **Sync now** says you are offline. Turn airplane mode off, sync the
       PC, then the Pixel. Both versions are there. Open sync and review them.
 - [ ] While a sync runs, keep typing. The text is saved right after.
-- [ ] **Disconnect** on one device. Every note stays on it.
+- [ ] Delete a practice note, then **Disconnect** and choose **Sync, then
+      disconnect**. Every other note stays; the deleted one is gone from both.
 
 ## Good to know
 
-- A delete you have not synced yet comes back if you disconnect and connect
-  again.
+- If you choose **Disconnect without syncing**, a delete you have not synced
+  comes back when you connect again.
 - With only a few notes, removing one or two may already ask for approval.
 
 ## Tell us

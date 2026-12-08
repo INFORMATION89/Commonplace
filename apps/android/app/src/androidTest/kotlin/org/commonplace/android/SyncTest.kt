@@ -531,6 +531,60 @@ class SyncTest {
         assertTrue(sharedFiles().any { it.bytesAsText() == "body edited\n" })
     }
 
+    @Test
+    fun syncThenDisconnectPublishesADeleteSoItStaysDeleted() {
+        val (a, b) = pair()
+        a.write("Gone.md", "going\n")
+        a.write("Stay.md", "stay\n")
+        a.syncOk()
+        b.syncOk()
+        await { a.session.refresh() }
+        await { a.session.delete(a.session.notes.single { it.title == "Gone" }.id) }
+
+        // Declining the deletion keeps the connection, also for the next sync.
+        var result = main { a.sync.syncThenDisconnectNow() }
+        assertEquals(result.message, SyncStatus.NeedsConfirmation, result.status)
+        onMain { a.sync.declineDeletions() }
+        assertNotNull(onMain { a.sync.settings })
+        result = a.syncNow()
+        result = main { a.sync.confirmNow(result.deletions!!) }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        assertNotNull(onMain { a.sync.settings })
+
+        // Again with a new delete, this time approved.
+        a.write("Gone2.md", "going too\n")
+        a.syncOk()
+        assertTrue(a.file("Gone2.md").delete())
+        result = main { a.sync.syncThenDisconnectNow() }
+        assertEquals(result.message, SyncStatus.NeedsConfirmation, result.status)
+        result = main { a.sync.confirmNow(result.deletions!!) }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        assertNull(onMain { a.sync.settings })
+
+        b.syncApproving()
+        a.connect("Windows PC", createNew = false)
+        a.syncOk()
+        b.syncOk()
+        assertEquals(listOf("Stay.md"), a.names())
+        assertEquals(listOf("Stay.md"), b.names())
+    }
+
+    @Test
+    fun syncThenDisconnectStaysConnectedWhenTheSyncFails() {
+        val (a, _) = pair()
+        a.write("Mine.md", "mine\n")
+        a.syncOk()
+        assertTrue(shared.renameTo(File(shared.path + "-away")))
+
+        val result = main { a.sync.syncThenDisconnectNow() }
+
+        assertTrue(result.message, result.status != SyncStatus.Done)
+        assertTrue(result.message, result.message.startsWith(context.getString(R.string.sync_still_connected, "")))
+        assertNotNull(onMain { a.sync.settings })
+        assertTrue(a.paths.syncSettings.exists())
+        assertEquals(listOf("Mine.md"), a.names())
+    }
+
     /**
      * PSC forgets what was last synced when disconnecting, so a delete that was
      * never synced comes back. The note is never lost.

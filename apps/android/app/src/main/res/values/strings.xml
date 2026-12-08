@@ -86,6 +86,10 @@
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_disconnect_title">Disconnect from GitHub?</string>
     <string name="sync_disconnect_note">Disconnect forgets the sign-in on this device. Your notes stay here.</string>
+    <string name="sync_disconnect_choice">Sync first so your other devices get your latest changes.\n\nIf you disconnect without syncing, notes deleted since the last sync come back if you reconnect, and unsynced edits stay on this device only.\n\nDisconnect forgets the sign-in on this device. Your notes stay here.</string>
+    <string name="sync_then_disconnect">Sync, then disconnect</string>
+    <string name="sync_disconnect_without">Disconnect without syncing</string>
+    <string name="sync_still_connected">Still connected. %1$s</string>
 
     <plurals name="sync_remove_title">
         <item quantity="one">Remove %1$d of %2$d note?</item>

@@ -123,3 +123,9 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Before connecting, the app writes Android's system certificate authorities (`AndroidCAStore`) to a private file and sets `SSL_CERT_FILE` for its own process. PSC is unchanged. Certificate checks stay on.
 - **Why:** The only fix that needs no PSC change. It leaves out authorities the user switched off or added, like other Android apps.
 - **Consequences:** Remove it when PSC uses Android's own certificate check (PSC follow-up). Windows is not affected.
+
+## D-025 — Offer to sync before disconnecting (2026-12-08, Accepted)
+- **Problem:** PSC forgets what was last synced when it disconnects, so a delete that was never sent comes back after reconnecting.
+- **Decision:** Both apps offer "Sync, then disconnect" (default), "Disconnect without syncing" with a plain warning, and Cancel. They stay connected unless the sync went through completely and found no new conflict.
+- **Why:** The apps cannot cheaply tell whether something is unsent, so both choices always show. A new conflict must be reviewable before PSC's record of it is dropped.
+- **Consequences:** Amends sync contract §4 case 7. PSC is unchanged.

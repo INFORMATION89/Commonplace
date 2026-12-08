@@ -53,7 +53,10 @@ private** repository (no README, `.gitignore` or licence), chosen in the GitHub
 App installation. Tick "This repository is new and empty" on that device only.
 Every other device joins the same repository and branch with the box unticked.
 Disconnecting forgets what was last synced, so a delete that was never synced
-comes back after reconnecting.
+comes back after reconnecting. The apps offer to sync first (D-025).
+
+PSC follow-up: keeping tombstones (or the last-synced record) across a
+disconnect would let such a delete be published after reconnecting.
 
 ## Known PSC problem on Android
 

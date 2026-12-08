@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -47,9 +48,10 @@ class SecureConnectionTest {
             withTimeout(60_000) { withContext(Dispatchers.Main) { sync.connectNow(form, createNew = true) } }
         }
 
+        // Set once per process, so an earlier test's folder may be the one named.
         val used = Os.getenv("SSL_CERT_FILE")
         assertNotNull(used)
-        assertTrue(File(used!!).length() > 0)
+        assertEquals(paths.trustedRoots.name, File(used!!).name)
     }
 
     /**

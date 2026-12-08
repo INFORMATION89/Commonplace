@@ -188,6 +188,35 @@ public sealed class SyncController : IDisposable
         return await Task.WhenAny(current.Task, Task.Delay(AppConfig.SyncStopTimeout)) == current.Task;
     }
 
+    /// <summary>
+    /// Sends what has not been synced, then disconnects. Stays connected unless
+    /// everything went through: disconnecting makes PSC forget what was synced,
+    /// so an unsent delete would come back.
+    /// </summary>
+    /// <param name="approve">Ask the user about deletions that need approval.</param>
+    public async Task<SyncResult> SyncThenDisconnectAsync(Func<DeletionBatch, Task<bool>> approve)
+    {
+        var result = await SyncAsync();
+        while (result is { Status: SyncStatus.NeedsConfirmation, Deletions: { } batch })
+        {
+            if (!await approve(batch))
+            {
+                result = new SyncResult(SyncStatus.Problem, "Nothing was removed. Sync did not finish.");
+                break;
+            }
+
+            result = await ConfirmDeletionsAsync(batch);
+        }
+
+        // A conflict found just now must be reviewable before the record of it goes.
+        var sent = result is
+        {
+            Status: SyncStatus.Done,
+            Report: { incompleteListing: false, staleFullReconcile: false, conflicts.Length: 0 },
+        };
+        return sent ? Disconnect() : result with { Message = $"Still connected. {result.Message}" };
+    }
+
     /// <summary>Forgets the connection. Every note stays where it is.</summary>
     public SyncResult Disconnect()
     {

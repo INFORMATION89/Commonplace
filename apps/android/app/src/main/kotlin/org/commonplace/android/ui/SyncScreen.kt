@@ -233,18 +233,26 @@ private fun Status(sync: SyncController, connected: SyncSettings) {
         AlertDialog(
             onDismissRequest = { disconnecting = false },
             title = { Text(stringResource(R.string.sync_disconnect_title)) },
-            text = { Text(stringResource(R.string.sync_disconnect_note)) },
+            text = { Text(stringResource(R.string.sync_disconnect_choice)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         disconnecting = false
-                        sync.disconnect()
+                        sync.syncThenDisconnect()
                     },
-                ) { Text(stringResource(R.string.sync_disconnect)) }
+                ) { Text(stringResource(R.string.sync_then_disconnect)) }
             },
             dismissButton = {
-                TextButton(onClick = { disconnecting = false }) {
-                    Text(stringResource(R.string.cancel))
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        onClick = {
+                            disconnecting = false
+                            sync.disconnect()
+                        },
+                    ) { Text(stringResource(R.string.sync_disconnect_without)) }
+                    TextButton(onClick = { disconnecting = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
             },
         )

@@ -46,13 +46,7 @@ public sealed partial class MainWindow
     {
         while (result is { Status: SyncStatus.NeedsConfirmation, Deletions: { } batch })
         {
-            var approved = !dialogOpen && await AskAsync(
-                $"Remove {batch.Count} of {batch.Total} notes?",
-                "This sync would remove them to match the other copy. Choose Cancel to remove nothing. "
-                + "Earlier versions stay in the GitHub repository's history.",
-                "Remove",
-                ContentDialogButton.Close);
-            if (!approved)
+            if (!await ApproveDeletionsAsync(batch))
             {
                 Tell(NoticeKind.Warning, "Nothing was removed. Sync did not finish.");
                 return;
@@ -73,7 +67,46 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task<bool> ApproveDeletionsAsync(DeletionBatch batch) =>
+        !dialogOpen && await AskAsync(
+            $"Remove {batch.Count} of {batch.Total} notes?",
+            "This sync would remove them to match the other copy. Choose Cancel to remove nothing. "
+            + "Earlier versions stay in the GitHub repository's history.",
+            "Remove",
+            ContentDialogButton.Close);
+
     private void Tell(NoticeKind kind, string message) => ShowNotice(new Notice(kind, "Sync", message));
+
+    private async Task AskToDisconnectAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Disconnect from GitHub?",
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = "Sync first so your other devices get your latest changes.\n\n"
+                + "If you disconnect without syncing, notes deleted since the last sync come back "
+                + "if you reconnect, and unsynced edits stay on this device only.\n\n"
+                + "Disconnect forgets the sign-in on this device. Your notes stay here.",
+            },
+            PrimaryButtonText = "Sync, then disconnect",
+            SecondaryButtonText = "Disconnect without syncing",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var choice = await ShowAsync(dialog);
+        if (choice == ContentDialogResult.None)
+        {
+            return;
+        }
+
+        var result = choice == ContentDialogResult.Primary
+            ? await sync!.SyncThenDisconnectAsync(ApproveDeletionsAsync)
+            : sync!.Disconnect();
+        Tell(result.Status == SyncStatus.Done ? NoticeKind.Information : NoticeKind.Warning, result.Message);
+    }
 
     private async void OnSyncSettings(object sender, RoutedEventArgs args)
     {
@@ -110,9 +143,7 @@ public sealed partial class MainWindow
                 $"This device: {settings.DeviceLabel}",
                 $"Last successful sync: {lastSync}",
                 $"Last result: {settings.LastResult ?? "none yet"}",
-                $"Conflicts to review: {waiting.Count}",
-                string.Empty,
-                "Disconnect forgets the sign-in on this device. Your notes stay here."),
+                $"Conflicts to review: {waiting.Count}"),
         };
         var dialog = new ContentDialog
         {
@@ -120,7 +151,7 @@ public sealed partial class MainWindow
             Title = "Sync",
             Content = text,
             PrimaryButtonText = waiting.Count > 0 ? "Review conflicts" : string.Empty,
-            SecondaryButtonText = "Disconnect",
+            SecondaryButtonText = "Disconnect…",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
@@ -132,8 +163,7 @@ public sealed partial class MainWindow
         }
         else if (choice == ContentDialogResult.Secondary)
         {
-            var result = sync.Disconnect();
-            Tell(result.Status == SyncStatus.Done ? NoticeKind.Information : NoticeKind.Warning, result.Message);
+            await AskToDisconnectAsync();
         }
     }
 
