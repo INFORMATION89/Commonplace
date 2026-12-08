@@ -1,0 +1,66 @@
+name: CI
+
+# Runs when a pull request is opened or marked ready, not on every push.
+# Start it again by hand from the Actions tab, or by reopening the pull request.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  dependencies:
+    name: Dependency licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: core/Cargo.toml
+
+  windows-app:
+    name: Windows app
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: apps/windows/global.json
+      - name: Build and test (x64)
+        run: .\build.ps1 -Test
+      - name: Check C# formatting
+        run: |
+          dotnet format Commonplace.App\Commonplace.App.csproj --verify-no-changes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format Commonplace.Tests\Commonplace.Tests.csproj --verify-no-changes
+      - name: Build (arm64, compile only)
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          .\build.ps1 -Architecture arm64

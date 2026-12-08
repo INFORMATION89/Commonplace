@@ -74,3 +74,21 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Windows (WinUI 3/C#) first, Android (Kotlin/Jetpack Compose) immediately after, as the first consumer pair. Implement a minimal real Markdown notes app before PSC 1.0. This supersedes the platform order in D-001, the Android timing in D-004, and the no-PSC-until-v2 timing/provider order in D-005/D-012. Preserve local-first operation, native shells and the approved future full editor/core architecture. macOS follows; do not remove existing PSC macOS support.
 - **Why:** Validate the shared sync SDK with the owner's PC and phone, before committing to stable contracts or broad UI scope.
 - **Consequences:** Private alpha with synthetic notes; GitHub via pinned PSC SDK first, no direct provider implementation in Commonplace. Bring the minimal PSC Windows binding forward; prove its C# integration, secure credentials and native coordination before claiming support. No full public Windows release, extra provider or breaking format decision implied. Advanced note functionality remains deferred until the first sync milestone. Explicit owner approval still required for merges and distribution. See [PSC #86](https://github.com/INFORMATION89/Personal-Systems-Coordinator/issues/86).
+
+## D-015 — Windows alpha ships unpackaged and self-contained (2026-12-07, Accepted for the alpha)
+- **Decision:** The WinUI 3 app is built unpackaged, with the Windows App SDK included and the Rust library linking the C runtime statically.
+- **Why:** It builds and starts without certificates, Developer Mode or installers.
+- **Consequences:** No Start menu entry, automatic updates or package identity. Revisit before any distribution.
+
+## D-016 — Private library and state folders (2026-12-07, Accepted for the alpha)
+- **Decision:** Notes live in `%LOCALAPPDATA%\Commonplace\Library`, recovery copies in `...\State`. One app instance per data folder. There is no folder picker.
+- **Why:** PSC's Windows file coordination only supports app-private folders written by one process (D-014).
+- **Consequences:** Choosing your own folder, including cloud-drive folders (D-005), waits until after the alpha.
+
+## D-017 — Note identity and file names (2026-12-07, Accepted for the alpha)
+- **Decision:** As D-006: a note without an `id:` is not rewritten when opened; it gets one on its first real edit. A conflict copy gets a new id. Titles map to file names by the fixed rules in `docs/specs/CORE_API.md`. The core reads the one `id:` line itself and adds no YAML library.
+- **Why:** Same names on every platform, and no re-serialising of the user's frontmatter.
+
+## D-018 — The editor adapts line endings; the files keep their own (2026-12-07, Accepted)
+- **Decision:** The Windows text box turns every line break into one character. The app restores the file's own endings for everything you did not edit, and opens a note read-only if the control cannot hold its text exactly.
+- **Why:** "Never rewrite text you didn't change."

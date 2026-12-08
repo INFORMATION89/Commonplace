@@ -1,0 +1,8 @@
+# Build output lives outside the repository (see apps/windows/README.md); these
+# are a safety net for builds run by hand.
+target/
+bin/
+obj/
+*.nupkg
+*.user
+.vs/

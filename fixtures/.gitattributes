@@ -1,0 +1,2 @@
+# Synthetic notes with deliberate bytes (BOM, CRLF, mixed endings). Never convert.
+* -text

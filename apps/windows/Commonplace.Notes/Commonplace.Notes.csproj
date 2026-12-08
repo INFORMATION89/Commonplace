@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything the app does with notes, with no UI dependency, so it can be tested. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GeneratedBindings>$(CommonplaceBuildDir)\bindings\commonplace_ffi.cs</GeneratedBindings>
+    <NativeCore>$(CommonplaceBuildDir)\native\$(RuntimeIdentifier)\commonplace_ffi.dll</NativeCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="[8.4.2]" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(GeneratedBindings)" Link="Generated\commonplace_ffi.cs" />
+    <None Include="$(NativeCore)" Link="commonplace_ffi.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireCoreBuild" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(GeneratedBindings)') Or !Exists('$(NativeCore)')"
+           Text="The Rust core has not been built for $(RuntimeIdentifier). Run apps\windows\build.ps1 first." />
+  </Target>
+</Project>

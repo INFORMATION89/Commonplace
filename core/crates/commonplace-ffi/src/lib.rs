@@ -1,0 +1,134 @@
+//! UniFFI surface over `commonplace-core`. Types are mirrored one to one and no
+//! logic lives here. A panic becomes an exception in the host, never a crash.
+
+use std::path::Path;
+
+use commonplace_core as core;
+
+uniffi::setup_scaffolding!();
+
+#[derive(uniffi::Record)]
+pub struct NoteMeta {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub modified_ms: i64,
+    pub has_stable_id: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct NoteContent {
+    pub meta: NoteMeta,
+    pub text: String,
+    pub hash: String,
+}
+
+#[derive(uniffi::Enum)]
+pub enum SaveResult {
+    Saved { note: NoteContent },
+    Conflict { copy: NoteContent },
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum VaultError {
+    #[error("the note could not be found")]
+    NotFound,
+    #[error("a note or folder with that name already exists")]
+    AlreadyExists,
+    #[error("that name cannot be used: {reason}")]
+    InvalidName { reason: String },
+    #[error("the file is not UTF-8 text")]
+    NotText,
+    #[error("the path leaves the library or goes through a link")]
+    UnsafePath,
+    // Not named `message`: that clashes with `Exception.Message` in C#.
+    #[error("file operation failed: {detail}")]
+    Io { detail: String },
+}
+
+impl From<core::Error> for VaultError {
+    fn from(error: core::Error) -> Self {
+        match error {
+            core::Error::NotFound => Self::NotFound,
+            core::Error::AlreadyExists => Self::AlreadyExists,
+            core::Error::InvalidName { reason } => Self::InvalidName { reason },
+            core::Error::NotText => Self::NotText,
+            core::Error::UnsafePath => Self::UnsafePath,
+            core::Error::Io { message } => Self::Io { detail: message },
+        }
+    }
+}
+
+impl From<core::NoteMeta> for NoteMeta {
+    fn from(meta: core::NoteMeta) -> Self {
+        Self {
+            id: meta.id,
+            path: meta.path,
+            title: meta.title,
+            modified_ms: meta.modified_ms,
+            has_stable_id: meta.has_stable_id,
+        }
+    }
+}
+
+impl From<core::NoteContent> for NoteContent {
+    fn from(note: core::NoteContent) -> Self {
+        Self {
+            meta: note.meta.into(),
+            text: note.text,
+            hash: note.hash,
+        }
+    }
+}
+
+impl From<core::SaveResult> for SaveResult {
+    fn from(result: core::SaveResult) -> Self {
+        match result {
+            core::SaveResult::Saved { note } => Self::Saved { note: note.into() },
+            core::SaveResult::Conflict { copy } => Self::Conflict { copy: copy.into() },
+        }
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct Vault(core::Vault);
+
+#[uniffi::export]
+impl Vault {
+    #[uniffi::constructor]
+    pub fn open(library_dir: String, state_dir: String) -> Result<Self, VaultError> {
+        Ok(Self(core::Vault::open(
+            Path::new(&library_dir),
+            Path::new(&state_dir),
+        )?))
+    }
+
+    pub fn list_notes(&self) -> Result<Vec<NoteMeta>, VaultError> {
+        Ok(self.0.list_notes()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn read_note(&self, id: String) -> Result<NoteContent, VaultError> {
+        Ok(self.0.read_note(&id)?.into())
+    }
+
+    pub fn create_note(&self, title: Option<String>) -> Result<NoteContent, VaultError> {
+        Ok(self.0.create_note(title.as_deref())?.into())
+    }
+
+    pub fn save_note(
+        &self,
+        id: String,
+        text: String,
+        base_hash: String,
+    ) -> Result<SaveResult, VaultError> {
+        Ok(self.0.save_note(&id, &text, &base_hash)?.into())
+    }
+
+    pub fn rename_note(&self, id: String, new_title: String) -> Result<NoteMeta, VaultError> {
+        Ok(self.0.rename_note(&id, &new_title)?.into())
+    }
+
+    pub fn trash_note(&self, id: String) -> Result<(), VaultError> {
+        Ok(self.0.trash_note(&id)?)
+    }
+}
