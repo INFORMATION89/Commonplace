@@ -1,8 +1,25 @@
 # Commonplace desktop design research
 
-**7 December 2026 · Design proposal for owner review**
+**7 December 2026 · Design research; Home direction owner-confirmed, remaining proposals for review**
 
-Commonplace’s proposed desktop Home is a navigable canvas for quick capture and active work. A binder leads to notebooks and pages. The same Markdown notes should be reachable through a standard list and keyboard search. The safest first design to evaluate is a Home that presents the existing library and loose notes while file organization continues to follow D-010. The Windows and Android private sync alpha follows D-014 and AL-1–AL-5. This proposal carries no implementation, release, or migration approval. [Decisions](DECISIONS.md) · [Active development plan](DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan) · [Existing product research](RESEARCH.md)
+Commonplace’s owner-confirmed desktop Home is a navigable canvas for quick capture and active work. A binder leads to notebooks and pages. The same Markdown notes should be reachable through a standard list and keyboard search. The safest first design to evaluate is a Home that presents the existing library and loose notes while file organization continues to follow D-010. The Windows and Android private sync alpha follows D-014 and AL-1–AL-5. This proposal carries no implementation, release, or migration approval. [Decisions](DECISIONS.md) · [Active development plan](DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan) · [Existing product research](RESEARCH.md)
+
+## Owner-confirmed Home vision (2026-12-07)
+
+The owner explicitly approved the personal-desk concept in design review, including the reference layout with Architecture and Personal binders, a manually arranged “This week” group, two loose stickies (a task list and a reminder), and a saved reference card. This is the visual and interaction north star, not a pixel specification or a new implementation milestone.
+
+- Home is the primary desktop canvas: pan/zoom, loose notes and stickies, manually arranged groups, and access to durable collections through binders. The whole library need not be rendered on Home. Capture should be immediate, with no required destination selection.
+- Binders organize notebooks; notebooks organize pages. Keep layout operations (moving cards or grouping them) distinct from filing content. Tasks and reminders can exist in loose notes or pages. A rich reference may appear on Home as a later capture feature.
+- Sticky-note appearance may be personalized later, but **do not offer user-controlled sticky size as a default design feature**. Prefer a consistent footprint, readable preview and opening the note for full content. Exact sizing and zoom behavior remain design details.
+- **Canvas and moodboard export is an explicit future product requirement**, motivated by the owner's existing workflow. Provide visual export independent of the original Markdown files. Explore PNG/image and PDF output, exporting an entire board or selected region/group, export resolution, and inclusion of backgrounds or labels; these specifics are proposals, not approved format commitments. Exclude app chrome by default in design exploration. Keep exports local and preserve original content; handle large boards without silent clipping. A portable editable canvas format is a separate question.
+- Keep tag-based stacks undecided; prioritize search and tag retrieval. Direct-to-Home notebooks remain a candidate, not a confirmed hierarchy change.
+- Preserve the Craft-inspired customization, actual Wada combinations as the desired palette source, exploratory stickers, later duotone/halftone, and Motion-UI as a cross-app design-language reference rather than a required runtime.
+
+Approval covers the Home design direction and export requirement, not a change to D-010's file semantics, AL-1–AL-5 scope, implementation authorization, or a merge.
+
+### Next design session: List mode (exploration)
+
+Evaluate List as a full alternate presentation of the same notes and collections, optimized for retrieval, scanning, sorting and keyboard navigation rather than free spatial arrangement. Compare a library-wide list with a scoped list inside a binder or notebook; consider grouping by date, tag, device or collection, showing path and small contextual previews, and preserving selection when switching views. Do not add a second content model. Exact layout, density, controls, navigation and grouping behavior remain open for owner review.
 
 ## Home, binders, notebooks and pages
 
@@ -18,7 +35,7 @@ A sticky is a proposed compact presentation of a loose note. Ordinary Markdown r
 
 ### D-010 and file mapping
 
-D-010 defines top-level folders as **Books**, folders within them as **Sections** with nesting allowed, Markdown notes as **Pages**, and Markdown notes at the vault root as **Loose notes**. It also places moodboards later as a canvas page type. A spatial Home is a proposal for the app’s entry point. Its relationship to those later moodboards needs a product decision. [D-010](DECISIONS.md#d-010--organization-books--sections--pages-plus-loose-notes-2026-11-28-accepted)
+D-010 defines top-level folders as **Books**, folders within them as **Sections** with nesting allowed, Markdown notes as **Pages**, and Markdown notes at the vault root as **Loose notes**. It also places moodboards later as a canvas page type. A spatial Home is now the owner-confirmed desktop design direction; the file mapping and implementation remain open. Its relationship to those later moodboards needs a product decision. [D-010](DECISIONS.md#d-010--organization-books--sections--pages-plus-loose-notes-2026-11-28-accepted)
 
 | Option | Example on disk | Trade-off |
 | --- | --- | --- |
