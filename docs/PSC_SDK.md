@@ -21,13 +21,32 @@ Result, with the package temporarily referenced from `Commonplace.App`:
 
 Both native libraries link the C runtime statically.
 
+## Android, checked on 2026-12-07
+
+| Item | Value |
+|---|---|
+| PSC commit | `429f89fd7a04ff78d994207c207cf1015c13c795` |
+| Package version | `0.1.0` (PSC workspace version), `library-release.aar`, release build |
+| AAR used locally | 7,972,101 bytes, SHA-256 `0f3ae3a12c43c2147d9ef52837e6c727174e554b7c74f173533c530ccca02324` |
+| Where it came from | PSC CI run `47962153901` ("B20 Android package", passed) on `fd745ae`, whose source tree is identical to `429f89fd` |
+| Built with | AGP 9.2.1, Gradle 9.4.1, NDK 28.2.13676358, cargo-ndk 4.1.2, android-37.0, build-tools 36.0.0 |
+| ABIs | `arm64-v8a`, `x86_64`; minimum API 26 |
+| Its dependencies | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
+| Its permissions | `INTERNET`, `ACCESS_NETWORK_STATE` |
+
+The app uses it for a load check only: `uniffiEnsureInitialized()` and cancelling
+a `SyncCancellation`. No network, sign-in or sync code. The check passed on a
+Pixel 7 (arm64, Android 17 beta, API 37). Commonplace's CI builds the package
+itself from the pinned commit and runs the same check on x86_64 emulators.
+
+The app deliberately removes both permissions and leaves out `androidx.browser`,
+which only sign-in uses. AL-4 needs all three back.
+
 ## Open PSC items (before or during AL-4)
 
-- Build and load check for arm64.
-- Wrap `NoteStore`'s writes in `ManagedFileCoordinator.WithAccess`, registering
-  only app-private folders (it works within one process; Commonplace is already
-  single-instance).
+- Windows: build and load check for arm64.
+- Wrap `NoteStore`'s writes (Windows and Android each have one) in
+  `ManagedFileCoordinator.WithAccess`, registering only app-private folders (it
+  works within one process; Commonplace is already single-instance).
 - Sign-in, credential storage and a real GitHub round trip. Never log
   `GitHubCredential`: its `ToString()` includes the token.
-- Android/Kotlin package (AL-3), including the `trash` crate, which does not
-  support Android.

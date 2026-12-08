@@ -1,3 +1,8 @@
 [bindings.csharp]
 namespace = "Commonplace.Core"
 access_modifier = "public"
+
+[bindings.kotlin]
+package_name = "org.commonplace.core"
+# Generate code that only calls APIs the running Android version has.
+android = true

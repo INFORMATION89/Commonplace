@@ -1,43 +1,63 @@
 # Handoff
 
-Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
+Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 (D-014), not the old Mac-first sequence.
 
 ## Done
 
-**AL-2, with the Windows half of AL-1**, on branch
-`claude/al-1-al-2-windows-local-notes` (draft pull request, not merged):
+**AL-3.1, Android storage foundation and minimal app** (branch
+`claude/al-3-1-android-storage`, not merged, awaiting review):
 
-- Rust core and C# bindings ([contract](specs/CORE_API.md)).
-- WinUI 3 local notes app ([build and run](../apps/windows/README.md)).
-- Tests, CI, [licences](LICENSES.md), PSC package load check
-  ([PSC_SDK.md](PSC_SDK.md)).
-- Decisions D-015 to D-018.
+- Core: Recently Deleted and never-replace rename on Android (D-019, D-020).
+- Android app: notes list, plain editor with autosave, Recently Deleted
+  ([build and install](../apps/android/README.md), D-021).
+- Passed on a Pixel 7 (Android 17 **beta**): the core's own tests and the app's 17
+  instrumented tests. API 26 and API 37 emulator tests and the backup check run in
+  CI; see the pull request's checks for their result.
+- [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): owner physical-device
+  acceptance done on the Pixel 7, 2026-12-08, with no feedback.
+- PSC Android package loads ([PSC_SDK.md](PSC_SDK.md)), which completes AL-1.
 
-**AL-1 is only half met.** Its acceptance is "C# and Kotlin packages build from a
-recorded revision". The C#/Windows half is done ([PSC_SDK.md](PSC_SDK.md)). The
-Kotlin/Android half moves into AL-3 as its first gate.
+**AL-2** (Windows app and shared core) was merged into `main` with owner approval
+(PR #10, merge commit `0db127b`). The owner tested its
+[checklist](testing/AL-2_OWNER_CHECKLIST.md) on Windows. Decisions D-015 to D-018.
 
 ## Next
 
-The data-safety review is done and its fixes are on the branch. On 2026-12-07
-the owner tested the [checklist](testing/AL-2_OWNER_CHECKLIST.md) successfully
-on Windows.
+1. Review and merge AL-3.1 (PR #11).
+2. AL-4 (PSC sync) as one consolidated batch. Wait for its contract and brief,
+   which follow the merge.
 
-1. Final review of the pull request, then the owner approves the merge.
-2. AL-3: Android app on the same core. First gate: build the Kotlin package from
-   a recorded revision (the unmet half of AL-1).
+## What AL-4 must settle about deleting
+
+- Recently Deleted is local. Decide what deleting on one device does on the
+  other, and make sure a remote deletion is recoverable.
+- A restore can meet a note that sync brought back to the same name. Today that
+  reports a conflict and keeps both.
+- Delete, restore and purge are writes: they must be coordinated like saves.
+- A permanent delete only removes the local copy; the provider may keep history.
+
+## Carried to AL-5
+
+Review nits:
+
+- Keystrokes may be ignored while the session is busy. No saved text is lost.
+- A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
+- The backup check has no positive control and only simulates device transfer. NOTE: AL-4 will fix this one.
+- Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
+- Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
+- Autosave has no maximum wait.
+- A new note is not focused and shows its id block.
+- Recovery copies are not visible in the UI.
 
 ## Future considerations (not current requirements)
 
 Owner ideas from 2026-12-07, to research later. Not scheduled; do not build
 without a decision.
 
-- **In-app Trash with recovery.** Keep deleted notes in a folder inside the notes
-  directory for easy retrieval, then send them to the Recycle Bin after a while.
-  Research how other note apps handle this. Today deleting goes straight to the
-  Recycle Bin. Settle how long items stay, how restore works, and whether the
-  folder syncs.
+- **In-app Trash with recovery.** Android now has Recently Deleted (D-019);
+  Windows still uses the Recycle Bin. Research how other apps handle expiry and
+  whether a visible trash folder is wanted.
 - **User-selectable note storage location.** Today the location is fixed
   ([D-016](DECISIONS.md)). A chosen folder, including a cloud-drive one (D-005),
   needs safe handling of outside writers first.
@@ -61,15 +81,22 @@ without a decision.
   the app.
 - Undo history resets when the `id:` block is first added to an existing note.
 - Conflict copies are named with UTC time.
-- The `trash` crate does not support Android: AL-3 needs another way to delete.
-- Renaming uses a hard link so it can never replace a file. Android is expected
-  to refuse hard links in app storage (rename would fail safely), so AL-3 needs
-  another never-replace rename there.
-- A rename that only changes letter case is done in place on Windows and macOS
-  only. On a case-insensitive Android volume it would fail safely
-  ("already exists") instead of working.
+- Android: uninstalling the app deletes every note. No export yet.
+- Android: line breaks typed into a file that uses Windows line breaks are the
+  short kind; existing ones are never changed.
+- Android: autosave waits for a pause in typing. Leaving the app saves at once.
+- Android: recovery copies made when a save fails are not shown in the app.
+- Android: a very large note may be slow in the plain text field.
+- A crash at the last step of a delete or restore can leave a note in both places;
+  nothing is overwritten.
 
 ## Not verified
+
+- Android: TalkBack, large fonts, dark theme, rotation, a real phone-to-phone
+  transfer, a stable (non-beta) Android on real hardware.
+- The "recovery copy failed" message when closing after a failed save. An
+  automated test covers it; it still has no manual owner test (carried over from
+  AL-2).
 
 - Light theme and high-contrast mode.
 - Screen reader (Narrator).

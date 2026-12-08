@@ -1,0 +1,133 @@
+package org.commonplace.android
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import android.view.KeyEvent
+import org.commonplace.android.ui.CommonplaceTheme
+import org.commonplace.android.ui.EDITOR_TAG
+import org.commonplace.android.ui.NotesApp
+import org.commonplace.android.ui.RENAME_TAG
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The screens, driven the way a person would. */
+@RunWith(AndroidJUnit4::class)
+class ScreenTest {
+    @get:Rule
+    val screen = createComposeRule()
+
+    private val paths = testPaths()
+
+    private fun show(): NotesSession {
+        val session = NotesSession(paths).start()
+        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        return session
+    }
+
+    private fun text(id: Int, vararg values: Any) =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *values)
+
+    private fun tap(id: Int) = screen.onNodeWithText(text(id)).performClick()
+
+    private fun waitForText(value: String) = screen.waitUntil(10_000) {
+        runCatching { screen.onNodeWithText(value).assertExists() }.isSuccess
+    }
+
+    /**
+     * Compose's text box must hand back every character it was given, or saving
+     * would change text nobody touched. This is the check that decides whether
+     * Android needs the Windows app's line-ending repair.
+     */
+    @Test
+    fun theTextBoxKeepsLineBreaksAndByteOrderMarksExactly() {
+        val original = "a\r\nb\rc\nd\r\n﻿e \t\r"
+        paths.library.mkdirs()
+        paths.note("Odd.md").writeText(original)
+        val session = show()
+        screen.onNodeWithText("Odd").performClick()
+        screen.waitUntil(10_000) { session.open != null }
+
+        // Tapping puts the cursor somewhere in the text: inserted text, then real key presses.
+        screen.onNodeWithTag(EDITOR_TAG).performClick()
+        screen.onNodeWithTag(EDITOR_TAG).performTextInput("X")
+        screen.waitForIdle()
+        assertEquals(1, onMain { session.editor.text.count { it == 'X' } })
+        assertEquals(original, onMain { session.editor.text.replace("X", "") })
+
+        val keys = InstrumentationRegistry.getInstrumentation()
+        keys.sendStringSync("yz")
+        keys.sendKeyDownUpSync(KeyEvent.KEYCODE_DEL)
+        screen.waitForIdle()
+        assertEquals(original, onMain { session.editor.text.replace("X", "").replace("y", "") })
+
+        tap(R.string.back)
+        screen.waitUntil(10_000) { session.open == null }
+        val saved = paths.note("Odd.md").bytesAsText()
+        assertTrue(saved.replace("X", "").replace("y", "").endsWith(original))
+    }
+
+    @Test
+    fun createRenameDeleteUndoAndPermanentDelete() {
+        show()
+        tap(R.string.new_note)
+        waitForText(text(R.string.state_saved))
+        screen.onNodeWithTag(EDITOR_TAG).performTextInput("from the screen")
+        tap(R.string.back)
+        waitForText("Untitled")
+
+        tap(R.string.more)
+        tap(R.string.rename)
+        screen.onNodeWithTag(RENAME_TAG).performTextReplacement("Groceries")
+        tap(R.string.ok)
+        waitForText("Groceries")
+        assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+
+        tap(R.string.more)
+        tap(R.string.delete)
+        waitForText(text(R.string.no_notes))
+        waitForText(text(R.string.undo))
+        tap(R.string.undo)
+        waitForText("Groceries")
+
+        tap(R.string.more)
+        tap(R.string.delete)
+        waitForText(text(R.string.no_notes))
+        tap(R.string.recently_deleted)
+        waitForText("Groceries")
+        tap(R.string.delete_permanently)
+        screen.onNodeWithText(text(R.string.purge_message, "Groceries")).assertIsDisplayed()
+        tap(R.string.cancel)
+        screen.onNodeWithText("Groceries").assertIsDisplayed()
+        tap(R.string.restore)
+        waitForText(text(R.string.nothing_deleted))
+        tap(R.string.back)
+        waitForText("Groceries")
+        assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+    }
+
+    @Test
+    fun restoringOntoAnOccupiedPlaceSaysWhy() {
+        paths.library.mkdirs()
+        paths.note("Taken.md").writeText("the old one")
+        show()
+        tap(R.string.more)
+        tap(R.string.delete)
+        waitForText(text(R.string.no_notes))
+        paths.note("Taken.md").writeText("the new one")
+        tap(R.string.recently_deleted)
+        waitForText(text(R.string.restore))
+        tap(R.string.restore)
+        waitForText(text(R.string.error_restore_occupied))
+        assertEquals("the new one", paths.note("Taken.md").bytesAsText())
+    }
+}

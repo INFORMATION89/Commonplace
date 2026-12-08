@@ -16,6 +16,12 @@ pub const ATTACHMENTS_FOLDER: &str = "attachments";
 /// Prefix of the temporary files used for atomic writes.
 pub const TEMP_PREFIX: &str = ".cp-tmp-";
 
+/// Folder in the state folder that holds deleted notes until they are restored
+/// or removed by the user. Nothing in it expires.
+pub const RECENTLY_DELETED_FOLDER: &str = "recently-deleted";
+/// Folder in the state folder for anything a crash left unfinished.
+pub const RECOVERED_FOLDER: &str = "recovered";
+
 /// Recovery history: most versions kept per note (plan §3.5).
 pub const HISTORY_MAX_VERSIONS: usize = 50;
 /// Recovery history: versions older than this are removed (plan §3.5).

@@ -8,6 +8,15 @@ publish.workspace = true
 name = "commonplace_ffi"
 crate-type = ["cdylib", "lib"]
 
+[features]
+# Only for generating the Kotlin bindings at build time.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "commonplace-bindgen"
+path = "src/bindgen.rs"
+required-features = ["bindgen"]
+
 [dependencies]
 commonplace-core = { path = "../commonplace-core" }
 thiserror.workspace = true

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Commonplace</string>
+
+    <string name="notes_title">Notes</string>
+    <string name="new_note">New note</string>
+    <string name="no_notes">No notes yet.</string>
+    <string name="recently_deleted">Recently Deleted</string>
+    <string name="nothing_deleted">Nothing has been deleted.</string>
+    <string name="deleted_at">Deleted %1$s</string>
+
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="restore">Restore</string>
+    <string name="delete_permanently">Delete permanently</string>
+    <string name="undo">Undo</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="deleted_snackbar">Deleted “%1$s”</string>
+
+    <string name="purge_title">Delete permanently?</string>
+    <string name="purge_message">“%1$s” will be gone for good. This cannot be undone.</string>
+
+    <string name="state_saved">Saved</string>
+    <string name="state_saving">Saving…</string>
+    <string name="state_failed">Not saved</string>
+    <string name="state_conflict">Conflict: saved as a copy</string>
+
+    <string name="failed_list">Your notes could not be listed</string>
+    <string name="failed_open">The note could not be opened</string>
+    <string name="failed_create">A new note could not be created</string>
+    <string name="failed_save">Not saved yet</string>
+    <string name="failed_rename">The note was not renamed</string>
+    <string name="failed_delete">The note was not deleted</string>
+    <string name="failed_restore">The note was not restored</string>
+    <string name="failed_purge">The note was not permanently deleted</string>
+
+    <string name="conflict_title">This note changed outside the app</string>
+    <string name="conflict_message">Your version was saved as a separate note, “%1$s” (file %2$s). “%3$s” was left as it is.</string>
+    <string name="gone_title">The open note is gone</string>
+    <string name="gone_message">“%1$s” was moved or deleted outside the app.</string>
+    <string name="recovery_title">Your text was kept aside</string>
+    <string name="recovery_message">It could not be saved to its note, so a copy was stored in the app’s private storage.</string>
+    <string name="recovery_failed_title">Your text could not be kept</string>
+    <string name="recovery_failed_message">Nothing was saved. Copy your text somewhere safe before leaving the app.</string>
+
+    <string name="error_name">That name can’t be used: %1$s.</string>
+    <string name="error_exists">A note with that name already exists.</string>
+    <string name="error_restore_occupied">Another file is now where this note was. Rename or move that one, then restore. Nothing was changed.</string>
+    <string name="error_not_found">The note could not be found. It may have been moved or deleted.</string>
+    <string name="error_not_text">This file isn’t plain UTF-8 text, so Commonplace leaves it untouched.</string>
+    <string name="error_unsafe_path">The path leads outside the notes folder or through a link.</string>
+    <string name="error_io">The file system refused: %1$s</string>
+    <string name="error_other">The notes engine hit an unexpected problem. Restart the app.</string>
+</resources>

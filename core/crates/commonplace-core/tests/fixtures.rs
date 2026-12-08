@@ -7,7 +7,11 @@ use std::path::PathBuf;
 use commonplace_core::{SaveResult, Vault};
 
 fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/vaults/edge-cases")
+    // Set when the test binary runs on a device that has no copy of the repository.
+    std::env::var_os("COMMONPLACE_FIXTURES").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/vaults/edge-cases"),
+        PathBuf::from,
+    )
 }
 
 #[test]

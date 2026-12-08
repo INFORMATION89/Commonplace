@@ -64,3 +64,48 @@ jobs:
         run: |
           rustup target add aarch64-pc-windows-msvc
           .\build.ps1 -Architecture arm64
+
+  android:
+    name: Android app (API 26 and API 37 emulators)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NDK_VERSION: '28.2.13676358'
+      # The pinned PSC source (docs/PSC_SDK.md); its package is built here.
+      PSC_REVISION: 429f89fd7a04ff78d994207c207cf1015c13c795
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: INFORMATION89/Personal-Systems-Coordinator
+          ref: ${{ env.PSC_REVISION }}
+          path: psc
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install the Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.0' 'build-tools;36.0.0' "ndk;$NDK_VERSION" emulator platform-tools >/dev/null
+          rustup target add aarch64-linux-android x86_64-linux-android
+          (cd psc && rustup target add aarch64-linux-android x86_64-linux-android)
+          cargo install --version 4.1.2 --locked cargo-ndk
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "COMMONPLACE_BUILD_DIR=$RUNNER_TEMP/commonplace" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Build the PSC Android package
+        run: |
+          (cd psc && bindings/android/build-native.sh "$RUNNER_TEMP/psc-native")
+          apps/android/gradlew -p psc/bindings/android --no-daemon             -PpscNativeDir="$RUNNER_TEMP/psc-native" :library:assembleRelease
+          echo "COMMONPLACE_PSC_AAR=$PWD/psc/bindings/android/library/build/outputs/aar/library-release.aar" >> "$GITHUB_ENV"
+      - name: Build both ABIs, generate bindings and lint
+        id: build
+        run: |
+          pwsh apps/android/build.ps1 -Test
+          sudo chmod a+rw /dev/kvm
+      - name: Test on an API 26 emulator
+        run: bash apps/android/ci/test-on-emulator.sh 26
+      - name: Test on an API 37 emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash apps/android/ci/test-on-emulator.sh 37.0
