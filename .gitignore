@@ -6,3 +6,9 @@ obj/
 *.nupkg
 *.user
 .vs/
+
+# Gradle and Android Studio.
+.gradle/
+.kotlin/
+local.properties
+apps/android/**/build/
