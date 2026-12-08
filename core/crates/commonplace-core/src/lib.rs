@@ -5,6 +5,7 @@
 //! The contract is written down in `docs/specs/CORE_API.md`.
 
 pub mod config;
+mod deleted;
 mod error;
 mod frontmatter;
 mod fsio;
@@ -13,4 +14,4 @@ mod time;
 mod vault;
 
 pub use error::{Error, Result};
-pub use vault::{NoteContent, NoteMeta, SaveResult, Vault};
+pub use vault::{DeletedNote, NoteContent, NoteMeta, SaveResult, Vault};

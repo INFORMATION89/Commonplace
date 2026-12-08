@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::config::*;
 use crate::frontmatter::{self, IdState};
 use crate::names::{collision_key, safe_stem};
-use crate::{fsio, time, Error, Result};
+use crate::{deleted, fsio, time, Error, Result};
 
 const BOM: &str = "\u{FEFF}";
 
@@ -45,6 +45,28 @@ pub enum SaveResult {
     Conflict { copy: NoteContent },
 }
 
+/// A note in Recently Deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletedNote {
+    /// Names this deletion, not the note.
+    pub deletion_id: String,
+    /// Where the note was, inside the library, with `/` separators.
+    pub path: String,
+    pub title: String,
+    pub deleted_ms: i64,
+}
+
+impl DeletedNote {
+    fn new(deletion_id: String, record: &deleted::Record) -> DeletedNote {
+        DeletedNote {
+            deletion_id,
+            path: record.path.clone(),
+            title: stem_of(split(&record.path).1).to_owned(),
+            deleted_ms: record.deleted_ms,
+        }
+    }
+}
+
 /// A library folder of Markdown notes.
 pub struct Vault {
     root: PathBuf,
@@ -75,6 +97,7 @@ impl Vault {
             written: Mutex::default(),
         };
         vault.set_aside_unfinished_writes(&vault.root.clone());
+        deleted::set_aside_incomplete(&vault.state);
         Ok(vault)
     }
 
@@ -193,8 +216,100 @@ impl Vault {
         self.meta(id, &new_relative, &bytes)
     }
 
+    /// Moves the note to Recently Deleted. Its exact bytes are safely stored
+    /// there before the file leaves the library.
+    pub fn delete_note(&self, id: &str) -> Result<DeletedNote> {
+        let mut ids = self.lock();
+        let relative = self.locate(&mut ids, id)?;
+        let path = self.resolve(&relative)?;
+        let bytes = self.read(&relative)?.ok_or(Error::NotFound)?;
+        let record = deleted::Record {
+            path: relative.clone(),
+            id: match strip_bom_str(&bytes).map(frontmatter::read_id) {
+                Ok(IdState::Uuid(value, _)) => Some(value),
+                _ => None,
+            },
+            deleted_ms: millis(SystemTime::now()),
+            hash: hash(&bytes),
+        };
+        let deletion_id = deleted::write(&self.state, &record, &bytes)?;
+
+        // Another program may have changed the file since it was read. What it
+        // wrote is not in the entry, so the file stays.
+        let removed = match fs::read(&path) {
+            Ok(now) if now == bytes => fs::remove_file(&path).map_err(Error::from),
+            Ok(_) => Err(Error::Io {
+                message: "the note changed while it was being deleted, so it was kept".to_owned(),
+            }),
+            Err(error) => Err(error.into()),
+        };
+        if let Err(error) = removed {
+            // The note is still in the library, so the copy would only mislead.
+            if path.exists() {
+                let _ = deleted::remove(&self.state, &deletion_id);
+            }
+            return Err(error);
+        }
+        fsio::sync_folder(&path);
+        ids.remove(&relative);
+        Ok(DeletedNote::new(deletion_id, &record))
+    }
+
+    /// Recently Deleted, newest first.
+    pub fn list_deleted(&self) -> Result<Vec<DeletedNote>> {
+        let _ids = self.lock();
+        let mut notes: Vec<DeletedNote> = deleted::list(&self.state)?
+            .into_iter()
+            .map(|(deletion_id, record)| DeletedNote::new(deletion_id, &record))
+            .collect();
+        notes.sort_by(|a, b| (b.deleted_ms, &b.deletion_id).cmp(&(a.deleted_ms, &a.deletion_id)));
+        Ok(notes)
+    }
+
+    /// Puts a deleted note back where it was. If something else is there now,
+    /// nothing changes and the entry stays.
+    pub fn restore_deleted(&self, deletion_id: &str) -> Result<NoteMeta> {
+        let mut ids = self.lock();
+        let (record, bytes) = deleted::read(&self.state, deletion_id)?;
+        let relative = record.path.clone();
+        let path = self.resolve(&relative)?;
+        let (folder, name) = split(&relative);
+        if !is_note_name(name) {
+            return Err(Error::UnsafePath);
+        }
+        // The folder may have been removed along with the note.
+        fs::create_dir_all(self.resolve(folder)?).map_err(occupied)?;
+        if self.name_taken(folder, name, None)? {
+            return Err(Error::Conflict);
+        }
+        fsio::create(&path, &bytes).map_err(occupied)?;
+        if fs::read(&path)? != bytes {
+            return Err(Error::Io {
+                message: "the restored note could not be verified, so the deleted copy was kept"
+                    .to_owned(),
+            });
+        }
+        // The note is back. An entry that cannot be removed only stays listed.
+        let _ = deleted::remove(&self.state, deletion_id);
+
+        let id = record
+            .id
+            .filter(|id| !self.held_elsewhere(&ids, id, &relative))
+            .unwrap_or_else(new_id);
+        ids.insert(relative.clone(), id.clone());
+        self.meta(&id, &relative, &bytes)
+    }
+
+    /// Removes a deleted note for good. Only ever on the user's request.
+    pub fn purge_deleted(&self, deletion_id: &str) -> Result<()> {
+        let _ids = self.lock();
+        deleted::remove(&self.state, deletion_id)
+    }
+
     /// Moves the note to the system Recycle Bin. A second copy is kept in the
     /// state folder, because a Recycle Bin can be switched off or full.
+    /// Android has no such bin; apps there use `delete_note`.
+    #[cfg(not(target_os = "android"))]
     pub fn trash_note(&self, id: &str) -> Result<()> {
         let mut ids = self.lock();
         let relative = self.locate(&mut ids, id)?;
@@ -433,10 +548,7 @@ impl Vault {
     }
 
     fn meta(&self, id: &str, relative: &str, bytes: &[u8]) -> Result<NoteMeta> {
-        let modified_ms = fs::metadata(self.resolve(relative)?)?
-            .modified()?
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+        let modified_ms = millis(fs::metadata(self.resolve(relative)?)?.modified()?);
         Ok(NoteMeta {
             id: id.to_owned(),
             path: relative.to_owned(),
@@ -526,7 +638,7 @@ impl Vault {
             if metadata.is_dir() && !name.starts_with('.') {
                 self.set_aside_unfinished_writes(&path);
             } else if metadata.is_file() && name.starts_with(TEMP_PREFIX) {
-                let recovered = self.state.join("recovered");
+                let recovered = self.state.join(RECOVERED_FOLDER);
                 if fs::create_dir_all(&recovered).is_ok() {
                     let _ = fs::rename(&path, recovered.join(name));
                 }
@@ -557,6 +669,7 @@ fn snapshots(folder: &Path) -> Vec<(SystemTime, PathBuf)> {
 
 /// On a thread of its own: the Windows Recycle Bin code sets up COM there and
 /// panics on a caller thread that already chose a different COM mode.
+#[cfg(not(target_os = "android"))]
 fn recycle(path: &Path) -> Result<()> {
     let failed = |detail: String| Error::Io {
         message: format!("could not move the note to the Recycle Bin: {detail}"),
@@ -576,6 +689,20 @@ fn is_link(metadata: &fs::Metadata) -> bool {
 #[cfg(not(windows))]
 fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
+}
+
+/// Milliseconds since 1970, UTC.
+fn millis(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+/// Whatever is in the way of a restore is a conflict, not a lost note.
+fn occupied(error: io::Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::AlreadyExists => Error::Conflict,
+        _ => error.into(),
+    }
 }
 
 fn new_id() -> String {

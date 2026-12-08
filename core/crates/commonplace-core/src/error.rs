@@ -7,6 +7,8 @@ pub enum Error {
     NotFound,
     #[error("a note or folder with that name already exists")]
     AlreadyExists,
+    #[error("a file is already where this note was, so nothing was changed")]
+    Conflict,
     #[error("that name cannot be used: {reason}")]
     InvalidName { reason: String },
     #[error("the file is not UTF-8 text, so Commonplace will not open or change it")]

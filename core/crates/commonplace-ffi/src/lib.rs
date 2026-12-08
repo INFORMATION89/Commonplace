@@ -29,12 +29,22 @@ pub enum SaveResult {
     Conflict { copy: NoteContent },
 }
 
+#[derive(uniffi::Record)]
+pub struct DeletedNote {
+    pub deletion_id: String,
+    pub path: String,
+    pub title: String,
+    pub deleted_ms: i64,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum VaultError {
     #[error("the note could not be found")]
     NotFound,
     #[error("a note or folder with that name already exists")]
     AlreadyExists,
+    #[error("a file is already where this note was, so nothing was changed")]
+    Conflict,
     #[error("that name cannot be used: {reason}")]
     InvalidName { reason: String },
     #[error("the file is not UTF-8 text")]
@@ -51,6 +61,7 @@ impl From<core::Error> for VaultError {
         match error {
             core::Error::NotFound => Self::NotFound,
             core::Error::AlreadyExists => Self::AlreadyExists,
+            core::Error::Conflict => Self::Conflict,
             core::Error::InvalidName { reason } => Self::InvalidName { reason },
             core::Error::NotText => Self::NotText,
             core::Error::UnsafePath => Self::UnsafePath,
@@ -86,6 +97,17 @@ impl From<core::SaveResult> for SaveResult {
         match result {
             core::SaveResult::Saved { note } => Self::Saved { note: note.into() },
             core::SaveResult::Conflict { copy } => Self::Conflict { copy: copy.into() },
+        }
+    }
+}
+
+impl From<core::DeletedNote> for DeletedNote {
+    fn from(note: core::DeletedNote) -> Self {
+        Self {
+            deletion_id: note.deletion_id,
+            path: note.path,
+            title: note.title,
+            deleted_ms: note.deleted_ms,
         }
     }
 }
@@ -128,6 +150,27 @@ impl Vault {
         Ok(self.0.rename_note(&id, &new_title)?.into())
     }
 
+    pub fn delete_note(&self, id: String) -> Result<DeletedNote, VaultError> {
+        Ok(self.0.delete_note(&id)?.into())
+    }
+
+    pub fn list_deleted(&self) -> Result<Vec<DeletedNote>, VaultError> {
+        Ok(self.0.list_deleted()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn restore_deleted(&self, deletion_id: String) -> Result<NoteMeta, VaultError> {
+        Ok(self.0.restore_deleted(&deletion_id)?.into())
+    }
+
+    pub fn purge_deleted(&self, deletion_id: String) -> Result<(), VaultError> {
+        Ok(self.0.purge_deleted(&deletion_id)?)
+    }
+}
+
+// A block of its own: Android has no system Recycle Bin.
+#[cfg(not(target_os = "android"))]
+#[uniffi::export]
+impl Vault {
     pub fn trash_note(&self, id: String) -> Result<(), VaultError> {
         Ok(self.0.trash_note(&id)?)
     }
