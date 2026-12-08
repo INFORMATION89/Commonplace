@@ -18,4 +18,7 @@
     <Error Condition="!Exists('$(GeneratedBindings)') Or !Exists('$(NativeCore)')"
            Text="The Rust core has not been built for $(RuntimeIdentifier). Run apps\windows\build.ps1 first." />
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commonplace.Tests" />
+  </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,9 +15,12 @@ namespace Commonplace.Tests;
 public sealed class SyncTests : IDisposable
 {
     // The long form: PSC resolves paths, and a short "RUNNER~1" form would not match.
-    private readonly string root = Path.Combine(
+    private readonly string root = Environment.GetEnvironmentVariable(KillRoot) ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Temp", "commonplace-tests", Guid.NewGuid().ToString("N"));
+
+    // Set only in the child process that the process-kill test starts.
+    private const string KillRoot = "COMMONPLACE_TEST_KILL_ROOT";
 
     private readonly List<IDisposable> open = [];
 
@@ -455,6 +459,252 @@ public sealed class SyncTests : IDisposable
         await b.SyncOk();
         Assert.HasCount(201, b.Names());
         StringAssert.EndsWith(b.Read("Untitled.md"), "before and during");
+    }
+
+    [TestMethod]
+    public async Task TheSameNewNameOnBothDevicesKeepsBoth()
+    {
+        var (a, b) = await Pair();
+        a.Write("New.md", "from Windows\n");
+        b.Write("New.md", "from the Pixel\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        await a.SyncOk();
+
+        CollectionAssert.AreEqual(a.Names(), b.Names());
+        CollectionAssert.AreEquivalent(
+            new[] { "from Windows\n", "from the Pixel\n" }, a.Names().Select(a.Read).ToArray());
+        Assert.HasCount(1, b.Sync.Conflicts());
+    }
+
+    [TestMethod]
+    public async Task ACaseOnlyRenameAgainstAnEditLosesNothing()
+    {
+        var (a, b) = await Pair();
+        a.Write("Name.md", "body\n");
+        await a.SyncOk();
+        await b.SyncOk();
+
+        File.Move(a.FileOf("Name.md"), a.FileOf("name.md"));
+        b.Write("Name.md", "body edited\n");
+        await b.SyncOk();
+        for (var i = 0; i < 2; i++)
+        {
+            await a.Sync.SyncAsync();
+            await b.Sync.SyncAsync();
+        }
+
+        // The device that renamed may stay unsynced, but no version disappears.
+        CollectionAssert.Contains(b.Names().Select(b.Read).ToArray(), "body edited\n");
+        Assert.IsNotEmpty(a.Names());
+        Assert.IsTrue(a.Names().Select(a.Read).All(t => t is "body\n" or "body edited\n"));
+        Assert.IsTrue(SharedFiles().Any(f => File.ReadAllText(f) == "body edited\n"));
+    }
+
+    /// <summary>
+    /// Differs from contract section 4, case 7: PSC forgets what it had synced
+    /// when it disconnects, so an unsynced delete is not published. The note
+    /// comes back instead. Nothing is lost.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting(bool restored)
+    {
+        var (a, b) = await Pair();
+        a.Write("Gone.md", "maybe\n");
+        a.Write("Stay.md", "stay\n");
+        await a.SyncOk();
+        await b.SyncOk();
+
+        a.OpenTitled("Gone");
+        Assert.IsTrue(a.Notes.Delete(), a.Notes.Notice?.Message);
+        Assert.AreEqual(SyncStatus.Done, a.Sync.Disconnect().Status);
+        if (restored)
+        {
+            a.Write("Gone.md", "maybe\n");
+        }
+
+        await b.SyncOk();
+        Assert.HasCount(2, b.Names(), "a disconnected delete goes nowhere");
+
+        await Connect(a, "Windows PC", createNew: false);
+        await a.SyncOk();
+        await b.SyncOk();
+
+        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, a.Names());
+        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, b.Names());
+        Assert.AreEqual("maybe\n", a.Read("Gone.md"));
+    }
+
+    /// <summary>
+    /// PSC's copy carries the same id line. After a restart the copy sorts first,
+    /// so the core gives it the real id; choices must still act on the right file.
+    /// </summary>
+    [TestMethod]
+    [DataRow(ConflictChoice.KeepThisDevice)]
+    [DataRow(ConflictChoice.KeepBoth)]
+    public async Task ADuplicateIdAfterARestartStillActsOnTheRightFile(ConflictChoice choice)
+    {
+        const string id = "id: 33333333-3333-3333-3333-333333333333";
+        var head = $"---\n{id}\n---\n";
+        var (a, b) = await Pair();
+        a.Write("Idea.md", head + "start\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        a.Write("Idea.md", head + "from Windows\n");
+        b.Write("Idea.md", head + "from the Pixel\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        b.Sync.Dispose();
+        b.Store.Dispose();
+
+        var restarted = Start("b");
+        var pair = new ConflictResolver(restarted.Paths, restarted.Store)
+            .Open(restarted.Sync.Conflicts().Single())!;
+        Assert.AreEqual(head + "from Windows\n", pair.Original.text);
+        Assert.AreEqual(head + "from the Pixel\n", pair.Copy.text);
+        Assert.AreEqual(Resolution.Done, new ConflictResolver(restarted.Paths, restarted.Store).Apply(pair, choice));
+
+        if (choice == ConflictChoice.KeepThisDevice)
+        {
+            CollectionAssert.AreEqual(new[] { "Idea.md" }, restarted.Names());
+            Assert.AreEqual(head + "from the Pixel\n", restarted.Read("Idea.md"));
+            return;
+        }
+
+        // Known limitation: editing the copy keeps the shared id line.
+        var copy = pair.Info.copyPath;
+        restarted.OpenTitled(Path.GetFileNameWithoutExtension(copy));
+        restarted.Type("more\n");
+        Assert.AreEqual(SaveOutcome.Saved, restarted.Notes.Save());
+        StringAssert.Contains(restarted.Read(copy), id);
+        Assert.AreEqual(head + "from Windows\n", restarted.Read("Idea.md"));
+    }
+
+    [TestMethod]
+    public async Task AKilledSyncIsFinishedByTheNextOne()
+    {
+        if (Environment.GetEnvironmentVariable(KillRoot) is not null)
+        {
+            await SyncUntilKilled();
+            return;
+        }
+
+        const int count = 200;
+        var (a, b) = await Pair();
+        for (var i = 0; i < count; i++)
+        {
+            a.Write($"Bulk {i:000}.md", $"{i}\n" + new string('x', 20_000));
+        }
+
+        var before = a.Names().Select(n => Hash(a.FileOf(n))).ToArray();
+        a.Sync.Dispose();
+        a.Store.Dispose();
+
+        var start = new ProcessStartInfo(
+            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+            ["test", typeof(SyncTests).Assembly.Location, "--filter", $"Name={nameof(AKilledSyncIsFinishedByTheNextOne)}"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.Environment[KillRoot] = root;
+        using (var child = Process.Start(start)!)
+        {
+            var output = child.StandardOutput.ReadToEndAsync();
+            var errors = child.StandardError.ReadToEndAsync();
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            await child.WaitForExitAsync(limit.Token);
+            await Task.WhenAll(output, errors);
+            Assert.AreNotEqual(0, child.ExitCode, "the child was supposed to die mid-sync");
+        }
+
+        var sent = SharedBulkNotes();
+        Assert.IsTrue(sent is > 0 and < count, $"killed mid-sync, {sent} of {count} sent");
+
+        var again = Start("a");
+        await again.SyncOk();
+        await b.SyncOk();
+        CollectionAssert.AreEqual(before, again.Names().Select(n => Hash(again.FileOf(n))).ToArray());
+        CollectionAssert.AreEqual(before, b.Names().Select(n => Hash(b.FileOf(n))).ToArray());
+    }
+
+    private int SharedBulkNotes() =>
+        SharedFiles().Count(f => Path.GetFileName(f).StartsWith("Bulk ", StringComparison.Ordinal));
+
+    private async Task SyncUntilKilled()
+    {
+        var a = Start("a");
+        new Thread(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    if (SharedBulkNotes() >= 5)
+                    {
+                        Process.GetCurrentProcess().Kill();
+                    }
+                }
+                catch (IOException)
+                {
+                    // A file moved while it was being listed. Look again.
+                }
+            }
+        })
+        { IsBackground = true }.Start();
+        await a.Sync.SyncAsync();
+        await Task.Delay(TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>Holds "am I offline?" open, so a connect can be cancelled while it waits.</summary>
+    private sealed class StalledServices : PlatformServices
+    {
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Go { get; } = new();
+
+        public bool IsOffline()
+        {
+            Entered.Set();
+            Go.Wait(TimeSpan.FromSeconds(30));
+            return true;
+        }
+
+        public CredentialLookup LoadGithubCredential(string connection) => new CredentialLookup.Missing();
+
+        public bool SaveGithubCredential(string connection, GitHubCredential credential) => true;
+
+        public bool DeleteGithubCredential(string connection) => true;
+    }
+
+    [TestMethod]
+    public async Task ACancelledConnectLeavesNothingConnected()
+    {
+        var services = new StalledServices();
+        var a = Start("a", services);
+        var form = new SyncSettings { Owner = "example-owner", Repository = "example-repo", ClientId = "example-id" };
+        var attempt = a.Sync.ConnectAsync(form, createNew: false, _ => Assert.Fail("cancelled"));
+        Assert.IsTrue(services.Entered.Wait(TimeSpan.FromSeconds(30)));
+
+        a.Sync.CancelConnect();
+        var result = await attempt;
+        services.Go.Set();
+
+        Assert.AreEqual(SyncStatus.Cancelled, result.Status, result.Message);
+        Assert.IsNull(a.Sync.Settings);
+        Assert.IsFalse(File.Exists(a.Paths.SyncSettings));
+        Assert.IsFalse(a.Sync.IsConnecting);
+    }
+
+    /// <summary>Simulated: no real sign-in expires here.</summary>
+    [TestMethod]
+    public void AnExpiredSignInAsksToSignInAgain()
+    {
+        var result = SyncController.Failure(new PscException.AuthExpired());
+        Assert.AreEqual(SyncStatus.SignInAgain, result.Status);
+        Assert.AreEqual("Sign in again", result.Message.TrimEnd('.'));
     }
 
     [TestMethod]

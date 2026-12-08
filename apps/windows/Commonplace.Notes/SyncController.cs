@@ -438,7 +438,7 @@ public sealed class SyncController : IDisposable
         return (Failure(error) with { Report = report }, retry);
     }
 
-    private static SyncResult Failure(PscException error) => error switch
+    internal static SyncResult Failure(PscException error) => error switch
     {
         PscException.ConfirmationRequired pending => new SyncResult(
             SyncStatus.NeedsConfirmation, SyncMessages.Describe(error))
