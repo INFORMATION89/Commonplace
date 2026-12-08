@@ -43,6 +43,8 @@ contract](specs/SYNC_CONTRACT.md). Not merged.
   disconnect then reconnect (all need the owner). Not yet run: CI and the new
   backup check.
 - Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
+- Found live and fixed: a conflict copy deleted straight after the sync that made
+  it stayed on the other device. It is now held until one more sync (D-027).
 - D-024 (Android certificate fix for a PSC defect) is Accepted (Opus); tell the
   owner in the AL-4 report.
 
@@ -107,6 +109,9 @@ without a decision.
 
 ## Known limits and risks
 
+- Deleting or renaming a new conflict copy outside the app, before the second
+  sync, leaves it on the other device (D-027).
+- Stop and the time limit do not interrupt a large upload already being sent.
 - PSC's Android GitHub route had never made a real TLS connection before AL-4.
   Treat other untried PSC paths with the same care.
 - No search, images, formatting preview or folders in the UI. Notes in

@@ -305,6 +305,7 @@ class SyncTest {
             b.connect("Pixel 7", createNew = false)
             val head = "---\r\nid: 22222222-2222-2222-2222-222222222222\r\n---\r\n"
             a.write("Idea.md", head + "start\r\n")
+            a.fill() // Removing one copy is then not "many deletions".
             a.syncOk()
             b.syncOk()
 
@@ -326,8 +327,140 @@ class SyncTest {
             val expected =
                 if (choice == ConflictChoice.KeepThisDevice) "from the Pixel\r\n" else "from Windows\r\n"
             assertEquals(head + expected, b.read("Idea.md"))
-            assertEquals(if (choice == ConflictChoice.KeepBoth) 2 else 1, b.names().size)
+            val count = (if (choice == ConflictChoice.KeepBoth) 2 else 1) + FILLER
+            assertEquals(count, b.names().size)
+
+            b.syncOk()
+            a.syncOk()
+            assertSame(a, b)
+            assertEquals(head + expected, a.read("Idea.md"))
+            assertEquals(count, a.names().size)
         }
+    }
+
+    private fun Device.fill() = repeat(FILLER) { write("Filler $it.md", "$it\n") }
+
+    private fun assertSame(a: Device, b: Device) {
+        assertEquals(a.names(), b.names())
+        a.names().forEach { assertEquals(it, hash(a.file(it)), hash(b.file(it))) }
+    }
+
+    private fun Device.idOf(name: String): String {
+        await { session.refresh() }
+        return session.notes.single { it.path == name }.id
+    }
+
+    /**
+     * A conflict whose extra sync could not run, so the copy is still held on
+     * the second device: offline takes the shared folder away, otherwise Stop.
+     */
+    private fun heldConflict(offline: Boolean): Triple<Device, Device, Conflict> {
+        val a = device("a-$offline")
+        val b = device("b-$offline")
+        a.connect("Windows PC", createNew = true)
+        b.connect("Pixel 7", createNew = false)
+        a.write("Idea.md", "start\n")
+        a.fill()
+        a.syncOk()
+        b.syncOk()
+        a.write("Idea.md", "from Windows\n")
+        b.write("Idea.md", "from the Pixel\n")
+        a.syncOk()
+        val away = File(shared.path + "-away")
+        b.sync.beforeSecondPass = {
+            if (offline) assertTrue(shared.renameTo(away)) else b.sync.cancelSync()
+        }
+
+        val result = b.syncOk()
+
+        assertTrue(result.message, result.message.endsWith(context.getString(R.string.sync_copy_held)))
+        b.sync.beforeSecondPass = null
+        if (offline) assertTrue(away.renameTo(shared))
+        return Triple(a, b, main { b.sync.findConflicts() }!!.single())
+    }
+
+    @Test
+    fun choicesDeleteAndRenameAreHeldUntilTheCopyHasBeenSyncedAgain() {
+        for (offline in listOf(true, false)) {
+            shared.deleteRecursively()
+            shared.mkdirs()
+            val (a, b, conflict) = heldConflict(offline)
+            main { b.sync.review(conflict).join() }
+            assertTrue(onMain { b.sync.reviewing }!!.held)
+            val before = b.names()
+
+            ConflictChoice.entries.forEach {
+                assertEquals(Resolution.Held, main { b.sync.resolveNow(it) })
+            }
+            val copy = b.idOf(conflict.copyPath)
+            await { b.session.delete(copy) }
+            assertTrue(onMain { (b.session.notice as Notice.Failed).error } is CopyHeldException)
+            await { b.session.rename(copy, "Another name") }
+            assertEquals(before, b.names())
+            assertEquals("from Windows\n", b.read("Idea.md"))
+
+            // Only that copy is held.
+            val filler = b.idOf("Filler 0.md")
+            await { b.session.rename(filler, "Filler renamed") }
+            assertTrue(b.file("Filler renamed.md").exists())
+
+            b.syncOk()
+            main { b.sync.review(conflict).join() }
+            assertFalse(onMain { b.sync.reviewing }!!.held)
+            val freed = b.idOf(conflict.copyPath)
+            await { b.session.delete(freed) }
+            assertFalse(b.file(conflict.copyPath).exists())
+            b.syncOk()
+            a.syncOk()
+            assertSame(a, b)
+            onMain { b.sync.decideLater() }
+        }
+    }
+
+    /** The live failure: deciding straight after the sync that made the copy. */
+    @Test
+    fun decidingRightAfterTheSyncReachesTheOtherDevice() {
+        for (choice in listOf(ConflictChoice.KeepThisDevice, ConflictChoice.KeepOther)) {
+            shared.deleteRecursively()
+            shared.mkdirs()
+            val a = device("a-$choice")
+            val b = device("b-$choice")
+            a.connect("Windows PC", createNew = true)
+            b.connect("Pixel 7", createNew = false)
+            a.write("Idea.md", "start\n")
+            a.fill()
+            a.syncOk()
+            b.syncOk()
+            a.write("Idea.md", "from Windows\n")
+            b.write("Idea.md", "from the Pixel\n")
+            a.syncOk()
+            b.syncOk()
+            val conflict = main { b.sync.findConflicts() }!!.single()
+            main { b.sync.review(conflict).join() }
+
+            assertEquals(Resolution.Done, main { b.sync.resolveNow(choice) })
+            b.syncOk()
+            a.syncOk()
+            b.syncOk()
+
+            assertSame(a, b)
+            assertFalse(a.file(conflict.copyPath).exists())
+        }
+    }
+
+    @Test
+    fun anUnreadableListOfSeenCopiesHoldsThemUntilTheNextSync() {
+        val (_, b, conflict) = conflicted()
+        assertFalse(ConflictCopies.isHeld(b.paths, conflict))
+
+        b.paths.seenCopies.writeText("not json")
+        assertTrue(ConflictCopies.isHeld(b.paths, conflict))
+        val copy = b.idOf(conflict.copyPath)
+        await { b.session.delete(copy) }
+        assertTrue(b.file(conflict.copyPath).exists())
+
+        b.syncOk()
+        assertFalse(ConflictCopies.isHeld(b.paths, conflict))
     }
 
     @Test
@@ -590,6 +723,7 @@ class SyncTest {
     fun syncThenDisconnectStaysConnectedUntilAConflictIsDecided() {
         val (a, b) = pair()
         a.write("Both.md", "start\n")
+        a.fill() // The copy is indexed now, so deleting it is a real deletion.
         a.syncOk()
         b.syncOk()
         a.write("Both.md", "from a\n")
@@ -972,6 +1106,7 @@ class SyncTest {
     }
 
     private companion object {
+        const val FILLER = 8
         const val SENTINEL = "sentinel-token-7f3a"
     }
 }

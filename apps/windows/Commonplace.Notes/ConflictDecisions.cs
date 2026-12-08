@@ -25,13 +25,17 @@ internal static class ConflictDecisions
     internal static IReadOnlyList<Conflict> Waiting(AppPaths paths, IEnumerable<ConflictInfo> records)
     {
         var decided = Load(paths);
-        return records
-            .GroupBy(r => (r.path, r.copyPath))
-            .Select(g => new Conflict(g.Key.path, g.Key.copyPath, g.Any(r => r.pending), g.Count()))
+        return Recorded(records)
             .Where(c => c.Pending
                 || !decided.Contains(new Decision(c.Path, c.CopyPath, c.Records, Fingerprint(paths, c.CopyPath))))
             .ToList();
     }
+
+    /// <summary>Every conflict PSC recorded, decided or not.</summary>
+    internal static IEnumerable<Conflict> Recorded(IEnumerable<ConflictInfo> records) =>
+        records
+            .GroupBy(r => (r.path, r.copyPath))
+            .Select(g => new Conflict(g.Key.path, g.Key.copyPath, g.Any(r => r.pending), g.Count()));
 
     /// <summary>
     /// Holds while PSC records no further conflict for these paths and the file

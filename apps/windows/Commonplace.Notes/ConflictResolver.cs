@@ -18,6 +18,9 @@ public enum Resolution
     /// <summary>A file changed since it was shown. Show the current texts again.</summary>
     Changed,
     Failed,
+
+    /// <summary>The copy has not been through a second sync yet.</summary>
+    Held,
 }
 
 /// <summary>
@@ -64,8 +67,16 @@ public sealed class ConflictResolver(AppPaths paths, NoteStore store)
         }
     }
 
+    /// <summary>True while no choice may be applied: sync once more first.</summary>
+    public bool IsHeld(Conflict conflict) => ConflictCopies.IsHeld(paths, conflict);
+
     public Resolution Apply(ConflictPair shown, ConflictChoice choice)
     {
+        if (IsHeld(shown.Info))
+        {
+            return Resolution.Held;
+        }
+
         var current = Open(shown.Info);
         if (current is null
             || current.Original.hash != shown.Original.hash

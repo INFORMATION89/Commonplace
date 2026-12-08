@@ -28,6 +28,9 @@ public sealed record AppPaths(string Root)
     /// <summary>What the user decided about conflicts: paths and hashes only.</summary>
     public string ConflictDecisions => Path.Combine(State, "sync-decisions.json");
 
+    /// <summary>The conflict copies a finished sync has seen: paths and counts only.</summary>
+    public string SeenCopies => Path.Combine(State, "sync-copies.json");
+
     /// <summary>The same for every process that uses this data folder.</summary>
     public string InstanceKey =>
         "Commonplace-" + Convert.ToHexString(

@@ -250,6 +250,7 @@ public sealed partial class MainWindow
                     break;
                 }
 
+                var held = conflicts.IsHeld(conflict);
                 var choices = new RadioButtons { Header = "What to keep" };
                 choices.Items.Add("Keep both as separate notes");
                 choices.Items.Add("Keep this device's version");
@@ -258,13 +259,15 @@ public sealed partial class MainWindow
                 var panel = new StackPanel { Spacing = (double)Application.Current.Resources["ElementSpacing"] };
                 panel.Children.Add(Version("This device's version", pair.Copy.text));
                 panel.Children.Add(Version("The other version", pair.Original.text));
-                panel.Children.Add(choices);
+                panel.Children.Add(held
+                    ? Line("This copy is still being synced. Sync once more, then try again.")
+                    : choices);
                 var dialog = new ContentDialog
                 {
                     XamlRoot = Root.XamlRoot,
                     Title = $"Two versions of “{pair.Original.meta.title}”",
                     Content = new ScrollViewer { Content = panel },
-                    PrimaryButtonText = "Apply",
+                    PrimaryButtonText = held ? "Sync now" : "Apply",
                     CloseButtonText = "Decide later",
                     DefaultButton = ContentDialogButton.Close,
                 };
@@ -273,11 +276,21 @@ public sealed partial class MainWindow
                     break;
                 }
 
+                if (held)
+                {
+                    await FinishSyncAsync(await sync.SyncAsync());
+                    return;
+                }
+
                 var outcome = conflicts.Apply(pair, (ConflictChoice)choices.SelectedIndex);
                 notes!.Refresh();
                 if (outcome == Resolution.Changed)
                 {
                     Tell(NoticeKind.Warning, "A version changed while you were looking. Here are the current ones.");
+                    again = true;
+                }
+                else if (outcome == Resolution.Held)
+                {
                     again = true;
                 }
                 else if (outcome == Resolution.Failed)

@@ -194,8 +194,21 @@ class NotesSession(
         reloadList()
     }
 
+    /** Set by sync: notes that must not be removed or renamed yet. */
+    internal var held: (suspend (String) -> Boolean)? = null
+
+    private suspend fun refusedAsHeld(task: Task, id: String): Boolean {
+        val check = held ?: return false
+        val path = runCatching { withStore { it.read(id).meta.path } }.getOrNull()
+            ?: notes.firstOrNull { it.id == id }?.path
+            ?: return false
+        if (!check(path)) return false
+        notice = Notice.Failed(task, CopyHeldException())
+        return true
+    }
+
     fun rename(id: String, title: String): Job = action {
-        if (refusedBySync(Task.Rename)) return@action
+        if (refusedBySync(Task.Rename) || refusedAsHeld(Task.Rename, id)) return@action
         val current = open?.takeIf { it.id == id }
         // After a conflict the open note is the copy, not the one being renamed.
         if (current != null && (!saveNow() || open?.id != id)) return@action
@@ -207,7 +220,7 @@ class NotesSession(
     }
 
     fun delete(id: String): Job = action {
-        if (refusedBySync(Task.Delete)) return@action
+        if (refusedBySync(Task.Delete) || refusedAsHeld(Task.Delete, id)) return@action
         val current = open?.takeIf { it.id == id }
         if (current != null && (!saveNow() || open?.id != id)) return@action
         val removed = perform(Task.Delete) { current?.document?.delete() ?: it.delete(id) }

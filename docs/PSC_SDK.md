@@ -64,6 +64,12 @@ disconnect would let such a delete be published after reconnecting.
   conflict a device has ever had is reported again, and a record has no id or
   time. The apps work out for themselves which ones still wait (D-026). A resolve
   call, or an id per conflict, would replace that.
+- A conflict copy is not added to PSC's local index until a later sync scans
+  it, so deleting it before then is never published. The apps hold the copy until
+  then (D-027). PSC follow-up: index the copy when it is written. Downloaded,
+  renamed and restored files are indexed at once.
+- Stop and the time budget are not checked while a batch of uploads is being
+  published, so a large send can run past both. PSC follow-up: check them there.
 - Every successful sync commits the device's status record, even when no note
   changed, so repository history grows with each sync.
 

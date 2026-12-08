@@ -334,6 +334,7 @@ public sealed class SyncTests : IDisposable
         var (a, b) = await Pair();
         var head = "---\r\nid: 22222222-2222-2222-2222-222222222222\r\n---\r\n";
         a.Write("Idea.md", head + "start\r\n");
+        Fill(a); // Removing one copy is then not "many deletions".
         await a.SyncOk();
         await b.SyncOk();
 
@@ -355,7 +356,150 @@ public sealed class SyncTests : IDisposable
         Assert.IsEmpty(b.Sync.Conflicts()!);
         var expected = choice == ConflictChoice.KeepThisDevice ? "from the Pixel\r\n" : "from Windows\r\n";
         Assert.AreEqual(head + expected, b.Read("Idea.md"));
-        Assert.HasCount(choice == ConflictChoice.KeepBoth ? 2 : 1, b.Names());
+        Assert.HasCount((choice == ConflictChoice.KeepBoth ? 2 : 1) + Filler, b.Names());
+
+        await b.SyncOk();
+        await a.SyncOk();
+        Same(a, b);
+        Assert.AreEqual(head + expected, a.Read("Idea.md"));
+        Assert.HasCount((choice == ConflictChoice.KeepBoth ? 2 : 1) + Filler, a.Names());
+    }
+
+    private const int Filler = 8;
+
+    private static void Fill(Device device)
+    {
+        for (var i = 0; i < Filler; i++)
+        {
+            device.Write($"Filler {i}.md", $"{i}\n");
+        }
+    }
+
+    private static void Same(Device a, Device b)
+    {
+        CollectionAssert.AreEqual(a.Names(), b.Names());
+        foreach (var name in a.Names())
+        {
+            Assert.AreEqual(Hash(a.FileOf(name)), Hash(b.FileOf(name)), name);
+        }
+    }
+
+    /// <summary>
+    /// A conflict whose extra sync could not run, so the copy is still held on
+    /// <c>b</c>. "offline" takes the shared folder away; "stopped" presses Stop.
+    /// </summary>
+    private async Task<(Device a, Device b, Conflict conflict)> HeldConflict(string how)
+    {
+        var (a, b) = await Pair();
+        a.Write("Idea.md", "start\n");
+        Fill(a);
+        await a.SyncOk();
+        await b.SyncOk();
+        a.Write("Idea.md", "from Windows\n");
+        b.Write("Idea.md", "from the Pixel\n");
+        await a.SyncOk();
+        b.Sync.BeforeSecondPass = () =>
+        {
+            if (how == "offline")
+            {
+                Directory.Move(Shared, Shared + "-away");
+            }
+            else
+            {
+                _ = b.Sync.StopAsync();
+            }
+        };
+
+        var result = await b.SyncOk();
+
+        StringAssert.EndsWith(result.Message, ConflictCopies.Held);
+        b.Sync.BeforeSecondPass = null;
+        if (how == "offline")
+        {
+            Directory.Move(Shared + "-away", Shared);
+        }
+
+        return (a, b, b.Sync.Conflicts()!.Single());
+    }
+
+    [TestMethod]
+    [DataRow("offline")]
+    [DataRow("stopped")]
+    public async Task ChoicesDeleteAndRenameAreHeldUntilTheCopyHasBeenSyncedAgain(string how)
+    {
+        var (a, b, conflict) = await HeldConflict(how);
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        var pair = resolver.Open(conflict)!;
+        var before = b.Names();
+
+        Assert.IsTrue(resolver.IsHeld(conflict));
+        foreach (var choice in Enum.GetValues<ConflictChoice>())
+        {
+            Assert.AreEqual(Resolution.Held, resolver.Apply(pair, choice));
+        }
+
+        b.OpenTitled(Path.GetFileNameWithoutExtension(conflict.CopyPath));
+        Assert.IsFalse(b.Notes.Delete());
+        Assert.AreEqual(ConflictCopies.Held, b.Notes.Notice!.Message);
+        Assert.IsFalse(b.Notes.Rename("Another name"));
+        CollectionAssert.AreEqual(before, b.Names());
+        Assert.AreEqual("from Windows\n", b.Read("Idea.md"));
+
+        // Only that copy is held.
+        b.OpenTitled("Filler 0");
+        Assert.IsTrue(b.Notes.Rename("Filler renamed"));
+
+        await b.SyncOk();
+        Assert.IsFalse(resolver.IsHeld(conflict));
+        b.OpenTitled(Path.GetFileNameWithoutExtension(conflict.CopyPath));
+        Assert.IsTrue(b.Notes.Delete());
+        await b.SyncOk();
+        await a.SyncOk();
+        Same(a, b);
+        Assert.IsFalse(File.Exists(a.FileOf(conflict.CopyPath)));
+    }
+
+    /// <summary>The live failure: deciding straight after the sync that made the copy.</summary>
+    [TestMethod]
+    [DataRow(ConflictChoice.KeepThisDevice)]
+    [DataRow(ConflictChoice.KeepOther)]
+    public async Task DecidingRightAfterTheSyncReachesTheOtherDevice(ConflictChoice choice)
+    {
+        var (a, b) = await Pair();
+        a.Write("Idea.md", "start\n");
+        Fill(a);
+        await a.SyncOk();
+        await b.SyncOk();
+        a.Write("Idea.md", "from Windows\n");
+        b.Write("Idea.md", "from the Pixel\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        var conflict = b.Sync.Conflicts()!.Single();
+
+        Assert.AreEqual(Resolution.Done, resolver.Apply(resolver.Open(conflict)!, choice));
+        await b.SyncOk();
+        await a.SyncOk();
+        await b.SyncOk();
+
+        Same(a, b);
+        Assert.IsFalse(File.Exists(a.FileOf(conflict.CopyPath)));
+    }
+
+    [TestMethod]
+    public async Task AnUnreadableListOfSeenCopiesHoldsThemUntilTheNextSync()
+    {
+        var (_, b, conflict) = await Conflicted();
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        Assert.IsFalse(resolver.IsHeld(conflict));
+
+        File.WriteAllText(b.Paths.SeenCopies, "not json");
+        Assert.IsTrue(resolver.IsHeld(conflict));
+        b.OpenTitled(Path.GetFileNameWithoutExtension(conflict.CopyPath));
+        Assert.IsFalse(b.Notes.Delete());
+
+        await b.SyncOk();
+        Assert.IsFalse(resolver.IsHeld(conflict));
     }
 
     [TestMethod]

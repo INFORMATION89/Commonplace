@@ -323,27 +323,34 @@ fun ConflictScreen(sync: SyncController, pair: ConflictPair) {
             }
             Version(stringResource(R.string.sync_this_version), pair.copy.text)
             Version(stringResource(R.string.sync_other_version), pair.original.text)
-            ConflictChoice.entries.forEach { option ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(choice == option, role = Role.RadioButton) { choice = option },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = choice == option, onClick = null, Modifier.padding(Spacing.small))
-                    Text(
-                        stringResource(
-                            when (option) {
-                                ConflictChoice.KeepBoth -> R.string.sync_keep_both
-                                ConflictChoice.KeepThisDevice -> R.string.sync_keep_this
-                                ConflictChoice.KeepOther -> R.string.sync_keep_other
-                            },
-                        ),
-                    )
+            if (pair.held) {
+                Text(stringResource(R.string.sync_copy_held))
+                Button(onClick = { sync.syncAndReview(pair.info) }, enabled = !sync.running) {
+                    Text(stringResource(R.string.sync_now))
                 }
-            }
-            Button(onClick = { sync.resolve(choice) }, enabled = !sync.running) {
-                Text(stringResource(R.string.sync_apply))
+            } else {
+                ConflictChoice.entries.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(choice == option, role = Role.RadioButton) { choice = option },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = choice == option, onClick = null, Modifier.padding(Spacing.small))
+                        Text(
+                            stringResource(
+                                when (option) {
+                                    ConflictChoice.KeepBoth -> R.string.sync_keep_both
+                                    ConflictChoice.KeepThisDevice -> R.string.sync_keep_this
+                                    ConflictChoice.KeepOther -> R.string.sync_keep_other
+                                },
+                            ),
+                        )
+                    }
+                }
+                Button(onClick = { sync.resolve(choice) }, enabled = !sync.running) {
+                    Text(stringResource(R.string.sync_apply))
+                }
             }
         }
     }

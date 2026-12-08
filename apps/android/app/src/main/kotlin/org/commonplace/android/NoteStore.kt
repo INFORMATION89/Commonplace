@@ -17,6 +17,9 @@ import java.util.UUID
 /** A sync holds the library. Nothing was written; try again after it. */
 class LibraryBusyException : IOException("a sync is using the notes folder")
 
+/** A conflict copy that has not been through a second sync yet (D-027). */
+class CopyHeldException : IOException("this copy is still being synced")
+
 /**
  * The only door to the note library. Every call that can change a file goes
  * through [write]. All calls block, so they never run on the main thread.

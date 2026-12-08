@@ -43,6 +43,9 @@ class AppPaths(base: File) {
     val state = File(root, AppConfig.STATE_FOLDER)
     val recovered = File(state, AppConfig.RECOVERED_FOLDER)
 
+    /** The conflict copies a finished sync has seen: paths and counts only. */
+    val seenCopies = File(state, "sync-copies.json")
+
     /** PSC's private data. Never synced; same storage as the library. */
     val pscData = File(state, "psc")
 

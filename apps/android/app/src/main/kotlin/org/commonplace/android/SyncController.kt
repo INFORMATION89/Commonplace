@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.psc_ffi.Config
 import uniffi.psc_ffi.ConfigOverrides
+import uniffi.psc_ffi.ConflictInfo
 import uniffi.psc_ffi.ConnectResponse
 import uniffi.psc_ffi.ConnectStep
 import uniffi.psc_ffi.PlatformServices
@@ -100,6 +101,13 @@ class SyncController(
     var incomplete by mutableStateOf<IncompleteConflict?>(null)
         private set
 
+    /** For tests: runs before the extra sync that follows a new conflict. */
+    internal var beforeSecondPass: (() -> Unit)? = null
+
+    init {
+        session.held = ::holds
+    }
+
     /** What to put in the empty connect form. */
     val suggested: SyncSettings
         get() = settings ?: SyncSettings.load(paths.syncDefaults) ?: SyncSettings()
@@ -133,6 +141,12 @@ class SyncController(
     fun dismiss() = main.launch { dismissNow() }
 
     fun resolve(choice: ConflictChoice) = main.launch { resolveNow(choice) }
+
+    /** Sync now from a held conflict, then show that conflict as it is then. */
+    fun syncAndReview(conflict: Conflict) = main.launch {
+        syncNow()
+        if (reviewing?.info?.copyPath == conflict.copyPath) show(conflict)
+    }
 
     fun cancelConnect() {
         connectCancelled?.complete(SyncResult(SyncStatus.Cancelled, say(R.string.sync_signin_cancelled)))
@@ -272,6 +286,7 @@ class SyncController(
         }
         close()
         paths.syncSettings.delete()
+        paths.seenCopies.delete()
         // Decisions stay, because PSC keeps its conflict records.
         settings = null
         conflicts = emptyList()
@@ -289,6 +304,7 @@ class SyncController(
                 result = SyncResult(SyncStatus.Problem, say(R.string.sync_versions_changed))
             }
             Resolution.Failed -> result = SyncResult(SyncStatus.Problem, say(R.string.sync_choice_failed))
+            Resolution.Held -> show(shown.info)
         }
         conflicts = findConflicts()
         return outcome
@@ -308,15 +324,33 @@ class SyncController(
     }
 
     /** Reads local records only. Null when they cannot be read. */
-    suspend fun findConflicts(): List<Conflict>? {
+    suspend fun findConflicts(): List<Conflict>? = records()?.let { ConflictDecisions.waiting(paths, it) }
+
+    private suspend fun records(): List<ConflictInfo>? {
         val current = settings ?: return emptyList()
         return try {
-            val listed = client?.listConflicts() ?: create(current).use { it.listConflicts() }
-            ConflictDecisions.waiting(paths, listed)
+            client?.listConflicts() ?: create(current).use { it.listConflicts() }
         } catch (_: PscException) {
             null
         }
     }
+
+    /** True when deleting or renaming this note must wait for one more sync. */
+    private suspend fun holds(notePath: String): Boolean {
+        // Unknown, so hold what is named like a conflict copy and no other note.
+        val listed = records() ?: return notePath.contains(" (conflict ", ignoreCase = true)
+        return ConflictDecisions.recorded(listed).any {
+            it.copyPath.equals(notePath, ignoreCase = true) && ConflictCopies.isHeld(paths, it)
+        }
+    }
+
+    /** The conflict copies now in the library; null when unknown. */
+    private suspend fun copiesHere(): List<Conflict>? = records()?.let { listed ->
+        ConflictDecisions.recorded(listed).filter { !it.pending && File(paths.library, it.copyPath).exists() }
+    }
+
+    private suspend fun copyWaiting(): Boolean =
+        copiesHere()?.any { ConflictCopies.isHeld(paths, it) } == true
 
     private suspend fun show(conflict: Conflict) {
         val pair = conflictFiles.open(conflict)
@@ -426,11 +460,33 @@ class SyncController(
                 val problem = reconnect(current)
                 if (problem != null) return problem
             }
-            val first = syncOnce(stop)
-            (if (first.second) syncOnce(stop) else first).first
+            var pass = syncOnce(stop)
+            if (pass.second) pass = syncOnce(stop)
+            val done = pass.first
+            if (done.status != SyncStatus.Done || !copyWaiting()) done else secondPass(done, stop)
         } catch (error: PscException) {
             failure(error)
         }
+    }
+
+    /**
+     * One more sync, so that PSC indexes the new conflict copy before the user
+     * can remove it (D-027).
+     */
+    private suspend fun secondPass(first: SyncResult, stop: SyncCancellation): SyncResult {
+        beforeSecondPass?.invoke()
+        val second = syncOnce(stop).first
+        if (second.status == SyncStatus.NeedsConfirmation || second.status == SyncStatus.SignInAgain) {
+            return second
+        }
+        // What the first pass did is what the user is told.
+        val result = if (second.status == SyncStatus.Done) {
+            first.copy(report = second.report, conflictsUnknown = second.conflictsUnknown)
+        } else {
+            first
+        }
+        if (!copyWaiting()) return result
+        return result.copy(message = "${result.message} ${say(R.string.sync_copy_held)}")
     }
 
     /** A new process repeats the handshake with the saved settings. */
@@ -465,12 +521,16 @@ class SyncController(
         var report: SyncReport? = null
         var error: PscException? = null
         try {
+            val seen = copiesHere() // What this sync's scan will include.
             val job = background.async { runCatching { psc.syncNow(null, stop) } }
             working = job
             job.await().fold(
                 onSuccess = {
                     report = it
                     error = it.error
+                    if (it.error == null && !it.incompleteListing && seen != null) {
+                        ConflictCopies.remember(paths, seen)
+                    }
                 },
                 onFailure = { error = it as? PscException ?: throw it },
             )

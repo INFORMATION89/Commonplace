@@ -16,8 +16,8 @@ All dates are 2026-12-08. Times are UTC.
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 68 | Folder route and simulated, on the PC | Passed |
-| Android tests, 64: sync 38, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 63 passed; the opt-in live network probe was skipped |
+| Windows tests, 73 | Folder route and simulated, on the PC | Passed |
+| Android tests, 67: sync 41, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 66 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
@@ -128,8 +128,13 @@ local files until the next scan. A copy deleted before then is never seen as
 deleted: it stays in the repository and on the other device, and it is not
 downloaded again. Reproduced on the folder route with a temporary Windows test:
 it fails without a sync between the conflict and the choice, and passes with
-one. The permanent choice tests do not sync after choosing, so they did not
+one. The permanent choice tests did not sync after choosing, so they did not
 catch it.
+
+Fixed by D-027. Folder route, both platforms: the choice tests now sync both
+devices afterwards and compare every file; new tests cover deciding straight
+after the sync, a second pass that is offline or stopped (choices, delete and
+rename held), and an unreadable list.
 
 ## Differences from the sync contract
 

@@ -8,14 +8,22 @@ import java.io.IOException
 
 enum class ConflictChoice { KeepBoth, KeepThisDevice, KeepOther }
 
-/** [Changed]: a file changed since it was shown, so show the current texts again. */
-enum class Resolution { Done, Changed, Failed }
+/**
+ * [Changed]: a file changed since it was shown, so show the current texts again.
+ * [Held]: the copy has not been through a second sync yet.
+ */
+enum class Resolution { Done, Changed, Failed, Held }
 
 /**
  * One conflict as shown: [original] holds the shared version, [copy] holds this
- * device's version.
+ * device's version. [held]: no choice may be applied before one more sync.
  */
-data class ConflictPair(val info: Conflict, val original: NoteContent, val copy: NoteContent)
+data class ConflictPair(
+    val info: Conflict,
+    val original: NoteContent,
+    val copy: NoteContent,
+    val held: Boolean = false,
+)
 
 /** A conflict with nothing to choose: whichever of the two files can still be read. */
 data class IncompleteConflict(val info: Conflict, val original: NoteContent?, val copy: NoteContent?)
@@ -27,7 +35,7 @@ class ConflictResolver(private val paths: AppPaths, private val session: NotesSe
      * file is missing or unreadable, or the copy is not written yet.
      */
     suspend fun open(conflict: Conflict): ConflictPair? = try {
-        session.withStore { pair(it, conflict) }
+        session.withStore { pair(it, conflict)?.copy(held = ConflictCopies.isHeld(paths, conflict)) }
     } catch (_: VaultException) {
         null
     } catch (_: IOException) {
@@ -59,6 +67,7 @@ class ConflictResolver(private val paths: AppPaths, private val session: NotesSe
 
     suspend fun apply(shown: ConflictPair, choice: ConflictChoice): Resolution {
         if (session.syncing) return Resolution.Failed
+        if (ConflictCopies.isHeld(paths, shown.info)) return Resolution.Held
         return try {
             session.withStore { store -> applyNow(store, shown, choice) }
         } catch (_: VaultException) {

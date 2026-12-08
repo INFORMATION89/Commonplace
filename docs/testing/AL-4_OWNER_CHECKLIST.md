@@ -47,6 +47,8 @@ If both files of a conflict are still there, you get the three choices instead.
 
 ## Good to know
 
+- Right after a conflict you may see "This copy is still being synced". Press
+  **Sync now** once more and carry on.
 - If you choose **Disconnect without syncing**, a delete you have not synced
   comes back when you connect again.
 - With only a few notes, removing one or two may already ask for approval.

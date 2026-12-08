@@ -232,10 +232,24 @@ public sealed class NotesViewModel : ObservableObject
         }
     }
 
+    /// <summary>Set by sync: notes that must not be removed or renamed yet.</summary>
+    internal Func<string, bool>? IsHeld { get; set; }
+
+    private bool Held(string failureTitle)
+    {
+        if (IsHeld?.Invoke(open!.meta.path) != true)
+        {
+            return false;
+        }
+
+        Notice = new Notice(NoticeKind.Warning, failureTitle, ConflictCopies.Held);
+        return true;
+    }
+
     public bool Rename(string title)
     {
         // After a conflict the open note is the copy, not the one being renamed.
-        if (open is null || writesHeld || !SavedInPlace())
+        if (open is null || writesHeld || !SavedInPlace() || Held("The note was not renamed"))
         {
             return false;
         }
@@ -251,7 +265,7 @@ public sealed class NotesViewModel : ObservableObject
 
     public bool Delete()
     {
-        if (open is null || writesHeld || !SavedInPlace())
+        if (open is null || writesHeld || !SavedInPlace() || Held("The note was not deleted"))
         {
             return false;
         }

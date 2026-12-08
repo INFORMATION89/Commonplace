@@ -28,14 +28,17 @@ object ConflictDecisions {
 
     fun waiting(paths: AppPaths, records: List<ConflictInfo>): List<Conflict> {
         val decided = load(paths)
-        return records
-            .groupBy { it.path to it.copyPath }
-            .map { (names, same) -> Conflict(names.first, names.second, same.any { it.pending }, same.size) }
+        return recorded(records)
             .filter {
                 it.pending ||
                     Decision(it.path, it.copyPath, it.records, fingerprint(paths, it.copyPath)) !in decided
             }
     }
+
+    /** Every conflict PSC recorded, decided or not. */
+    fun recorded(records: List<ConflictInfo>): List<Conflict> = records
+        .groupBy { it.path to it.copyPath }
+        .map { (names, same) -> Conflict(names.first, names.second, same.any { it.pending }, same.size) }
 
     /**
      * Holds while PSC records no further conflict for these paths and the file

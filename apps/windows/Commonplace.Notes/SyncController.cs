@@ -56,8 +56,12 @@ public sealed class SyncController : IDisposable
         this.store = store;
         this.notes = notes;
         this.services = services;
+        notes.IsHeld = Holds;
         Settings = SyncSettings.Load<SyncSettings>(paths.SyncSettings);
     }
+
+    /// <summary>For tests: runs before the extra sync that follows a new conflict.</summary>
+    internal Action? BeforeSecondPass { get; set; }
 
     /// <summary>Raised when what the screen shows about sync changed.</summary>
     public event Action? Changed;
@@ -270,6 +274,7 @@ public sealed class SyncController : IDisposable
         client = null;
         Settings = null;
         File.Delete(paths.SyncSettings);
+        File.Delete(paths.SeenCopies);
         // Decisions stay, because PSC keeps its conflict records.
         Changed?.Invoke();
         return new SyncResult(SyncStatus.Done, "Disconnected. Your notes are still on this device.");
@@ -279,7 +284,28 @@ public sealed class SyncController : IDisposable
     /// Conflicts still to be decided, from local records only. Null when the
     /// records cannot be read.
     /// </summary>
-    public IReadOnlyList<Conflict>? Conflicts()
+    public IReadOnlyList<Conflict>? Conflicts() =>
+        Records() is { } records ? ConflictDecisions.Waiting(paths, records) : null;
+
+    /// <summary>
+    /// True when deleting or renaming this note must wait for one more sync, or
+    /// when that cannot be checked.
+    /// </summary>
+    private bool Holds(string notePath)
+    {
+        if (Records() is not { } records)
+        {
+            // Unknown, so hold what is named like a conflict copy and no other note.
+            return notePath.Contains(" (conflict ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var name = notePath.Replace('\\', '/');
+        return ConflictDecisions.Recorded(records).Any(c =>
+            string.Equals(c.CopyPath, name, StringComparison.OrdinalIgnoreCase)
+            && ConflictCopies.IsHeld(paths, c));
+    }
+
+    private ConflictInfo[]? Records()
     {
         if (Settings is null)
         {
@@ -289,13 +315,23 @@ public sealed class SyncController : IDisposable
         try
         {
             using var reader = client is null ? Create(Settings) : null;
-            return ConflictDecisions.Waiting(paths, (client ?? reader!).ListConflicts());
+            return (client ?? reader!).ListConflicts();
         }
         catch (PscException)
         {
             return null;
         }
     }
+
+    /// <summary>The conflict copies now in the library; null when unknown.</summary>
+    private List<Conflict>? CopiesHere() =>
+        Records() is { } records
+            ? ConflictDecisions.Recorded(records)
+                .Where(c => !c.Pending && File.Exists(Path.Combine(paths.Library, c.CopyPath)))
+                .ToList()
+            : null;
+
+    private bool CopyWaiting() => CopiesHere()?.Any(c => ConflictCopies.IsHeld(paths, c)) == true;
 
     public void Dispose()
     {
@@ -423,12 +459,39 @@ public sealed class SyncController : IDisposable
                 result = await SyncOnceAsync(stop);
             }
 
-            return result.value;
+            if (result.value.Status != SyncStatus.Done || !CopyWaiting())
+            {
+                return result.value;
+            }
+
+            return await SecondPassAsync(result.value, stop);
         }
         catch (PscException error)
         {
             return Failure(error);
         }
+    }
+
+    /// <summary>
+    /// One more sync, so that PSC indexes the new conflict copy before the user
+    /// can remove it (D-027).
+    /// </summary>
+    private async Task<SyncResult> SecondPassAsync(SyncResult first, SyncCancellation stop)
+    {
+        BeforeSecondPass?.Invoke();
+        var second = notes.Save() is SaveOutcome.Failed
+            ? new SyncResult(SyncStatus.Problem, string.Empty)
+            : (await SyncOnceAsync(stop)).value;
+        if (second.Status is SyncStatus.NeedsConfirmation or SyncStatus.SignInAgain)
+        {
+            return second;
+        }
+
+        // What the first pass did is what the user is told.
+        var result = second.Status == SyncStatus.Done
+            ? first with { Report = second.Report, ConflictsUnknown = second.ConflictsUnknown }
+            : first;
+        return CopyWaiting() ? result with { Message = $"{result.Message} {ConflictCopies.Held}" } : result;
     }
 
     /// <summary>A new process repeats the handshake with the saved settings.</summary>
@@ -462,6 +525,7 @@ public sealed class SyncController : IDisposable
         PscException? error;
         var psc = client!;
         notes.HoldWrites();
+        var seen = CopiesHere(); // What this sync's scan will include.
         try
         {
             report = await Task.Run(() => psc.SyncNow(null, stop));
@@ -476,6 +540,11 @@ public sealed class SyncController : IDisposable
             notes.ReleaseWrites();
             // Saves what was typed during the sync; a changed file becomes a conflict copy.
             notes.Refresh();
+        }
+
+        if (error is null && report is { incompleteListing: false } && seen is not null)
+        {
+            ConflictCopies.Remember(paths, seen);
         }
 
         // PSC reports every conflict it ever recorded; show only the waiting ones.

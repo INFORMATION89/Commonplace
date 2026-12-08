@@ -81,6 +81,7 @@
     <string name="sync_never">never</string>
     <string name="sync_none_yet">none yet</string>
     <string name="sync_now">Sync now</string>
+    <string name="sync_copy_held">This copy is still being synced. Sync once more, then try again.</string>
     <string name="sync_stop">Stop</string>
     <string name="sync_syncing">Syncing…</string>
     <string name="sync_disconnect">Disconnect</string>
