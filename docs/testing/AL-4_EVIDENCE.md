@@ -16,8 +16,8 @@ All dates are 2026-12-08. Times are UTC.
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 57 | Folder route and simulated, on the PC | Passed |
-| Android tests, 56: sync 30, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 55 passed; the opt-in live network probe was skipped |
+| Windows tests, 68 | Folder route and simulated, on the PC | Passed |
+| Android tests, 64: sync 38, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 63 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
@@ -29,7 +29,8 @@ All dates are 2026-12-08. Times are UTC.
 - **Real.** A conflict that had already been decided was still reported, and
   would have blocked "Sync, then disconnect" for good. PSC never clears its
   conflict records. Both apps now count only conflicts still waiting. Confirmed
-  on the Pixel after updating the app in place, which kept the connection.
+  on the Pixel after updating the app in place, which kept the connection. That
+  first rule could also hide a conflict nobody had decided; D-026 replaces it.
 
 ## Gate B: real round trip
 

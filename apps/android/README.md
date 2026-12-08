@@ -98,6 +98,7 @@ Uninstalling the app deletes them.
 | `NotesSession.kt` | Screen state, autosave, ordering of file work. |
 | `SyncController.kt` | Connect, Sync now, deletions, disconnect (PSC). |
 | `ConflictResolver.kt` | What each conflict choice does to the files. |
+| `ConflictDecisions.kt` | Which conflicts still wait for the user (D-026). |
 | `ui/` | The screens. Words are in `res/values/strings.xml`. |
 | `AppConfig.kt` | Delays and folder names. |
 

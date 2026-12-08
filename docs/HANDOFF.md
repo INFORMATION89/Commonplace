@@ -87,9 +87,8 @@ From AL-4:
 AL-4 risks:
 
 - Which conflicts still wait is worked out by the apps, because PSC never clears
-  its records ([PSC_SDK.md](PSC_SDK.md)). The current rule can stop listing a
-  conflict whose original or copy was removed or renamed without a decision on
-  this device. A change is awaiting approval.
+  its records ([PSC_SDK.md](PSC_SDK.md)). Any doubt lists the conflict again
+  (D-026), so a decided one can reappear after its copy is edited or removed.
 - Phone-to-phone transfer: **unverified** unless the CI backup check shows its
   positive control catching a file. A "NOT PROVEN" warning (it names the API
   level) is not a pass. API 26 does not run that part.

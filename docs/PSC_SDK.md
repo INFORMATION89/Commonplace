@@ -61,8 +61,9 @@ disconnect would let such a delete be published after reconnecting.
 ## Other PSC follow-ups
 
 - PSC never clears a conflict record and has no "resolved" call, so every
-  conflict a device has ever had is reported again. The apps work out for
-  themselves which ones still wait. A resolve call would replace that.
+  conflict a device has ever had is reported again, and a record has no id or
+  time. The apps work out for themselves which ones still wait (D-026). A resolve
+  call, or an id per conflict, would replace that.
 - Every successful sync commits the device's status record, even when no note
   changed, so repository history grows with each sync.
 

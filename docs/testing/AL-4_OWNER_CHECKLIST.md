@@ -20,6 +20,15 @@ press **Connect** or **Sync now**.
 
 Connecting sends nothing. Notes move only when you press **Sync now**.
 
+## First, once
+
+The Pixel (and possibly the PC) may list an old test conflict that was already
+decided. That is expected with this version. Open sync, press **Review**, then
+**Dismiss**, and confirm. Dismiss changes no file.
+
+If both files of a conflict are still there, you get the three choices instead.
+**Dismiss** appears only when one of them is missing or cannot be read.
+
 ## Check these
 
 - [ ] PC: write a note, **Sync now**. Pixel: **Sync now**. The note appears.

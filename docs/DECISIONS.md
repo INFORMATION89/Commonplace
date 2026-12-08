@@ -130,3 +130,9 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Both apps offer "Sync, then disconnect" (default), "Disconnect without syncing" with a plain warning, and Cancel. They stay connected unless the sync went through completely and found no new conflict.
 - **Why:** The apps cannot cheaply tell whether something is unsent, so both choices always show. A new conflict must be reviewable before PSC's record of it is dropped.
 - **Consequences:** Amends sync contract §4 case 7. PSC is unchanged.
+
+## D-026 — A conflict stays listed until a decision still matches it (2026-12-08, Accepted (Opus))
+- **Problem:** PSC keeps every conflict record for good, so the apps must work out which still wait. Judging by which files exist could silently stop listing a real conflict.
+- **Decision:** A conflict is hidden only by the user's own choice on that device. The choice is stored with the two paths, how many records PSC has for them, and the SHA-256 of the file at the copy's path (or "absent"). PSC's records have no id or time, but it adds one per conflict and removes none, so a new conflict at the same paths always shows. When there is nothing to choose between (a file is missing or unreadable) the entry says "needs review" and offers **Dismiss**, which changes no file. A copy not yet written cannot be dismissed. If the records cannot be read, nothing is treated as decided and the app stays connected.
+- **Why:** Showing a decided conflict once too often costs a tap; hiding an undecided one loses a version.
+- **Consequences:** Editing or deleting a copy that was kept lists the conflict again. The choices are private, not synced and not backed up, and hold no note text. Conflicts decided by earlier AL-4 builds show once more.
