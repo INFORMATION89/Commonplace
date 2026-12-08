@@ -21,6 +21,7 @@ public class LineEndingsTests
     [DataRow("", "one\rtwo", "one\ntwo")]
     [DataRow("x\r\ny", "x\r\ry", "x\r\n\r\ny")]
     [DataRow("a\r\nb", "ab", "ab")]
+    [DataRow("a\rX\nb\r\nc\nd", "a\r\rb\rc\rd", "a\r\r\nb\r\nc\nd")]
     public void OnlyTheEditedPartChanges(string original, string edited, string expected)
     {
         Assert.AreEqual(expected, LineEndings.ForFile(original, edited));

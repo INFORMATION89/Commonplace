@@ -37,14 +37,15 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | `read_note(id)` | `meta`, `text` (without a byte-order mark; line endings untouched) and `hash` (BLAKE3 of the file's bytes). |
 | `create_note(title?)` | New note in the library root containing only its id. A taken title gets a number. |
 | `save_note(id, text, base_hash)` | See below. |
-| `rename_note(id, new_title)` | Renames the file; its bytes are not touched. Refuses a taken name, ignoring letter case. |
+| `rename_note(id, new_title)` | Renames the file; its bytes are not touched. Refuses a taken name, ignoring letter case, and never replaces a file. |
 | `trash_note(id)` | Keeps a copy in `State\deleted`, then moves the file to the Recycle Bin. |
 
 ### Saving
 
-1. If the file still has `base_hash`, the previous version goes to history (at
-   most one every 2 minutes; 50 versions; 30 days) and the file is replaced
-   atomically.
+1. If the file still has `base_hash`, the previous version goes to history and
+   the file is replaced atomically. A version this app wrote itself is kept at
+   most once every 2 minutes; any other version is always kept. History holds 50
+   versions for 30 days.
 2. If the file changed or disappeared, nothing is overwritten: `text` is written
    next to it as `<title> (conflict <UTC time>).md` with a new id, and
    `SaveResult::Conflict { copy }` is returned.

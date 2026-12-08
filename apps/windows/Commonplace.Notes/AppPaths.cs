@@ -13,6 +13,9 @@ public sealed record AppPaths(string Root)
 
     public string State => Path.Combine(Root, AppConfig.StateFolderName);
 
+    /// <summary>The core also moves unfinished writes here.</summary>
+    public string Recovered => Path.Combine(State, "recovered");
+
     /// <summary>The same for every process that uses this data folder.</summary>
     public string InstanceKey =>
         "Commonplace-" + Convert.ToHexString(

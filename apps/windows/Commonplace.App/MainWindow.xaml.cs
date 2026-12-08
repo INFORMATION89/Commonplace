@@ -256,10 +256,12 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             if (!dialogOpen && await AskAsync(
                 "Close without saving?",
-                "Your latest changes could not be saved and will be lost.",
+                "Your latest changes could not be saved to the note. If you close, "
+                + "Commonplace will try to keep a copy in its recovery folder.",
                 "Close anyway",
                 ContentDialogButton.Close))
             {
+                notes!.KeepRecoveryCopy();
                 Close();
             }
         }

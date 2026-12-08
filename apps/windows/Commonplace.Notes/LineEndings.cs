@@ -38,14 +38,16 @@ public static class LineEndings
         }
 
         var lineBreak = MainBreak(original);
-        var result = string.Concat(
-            original.AsSpan(0, OriginalIndex(original, prefix)),
-            after[prefix..^suffix].Replace("\r", lineBreak),
-            original.AsSpan(OriginalIndex(original, before.Length - suffix)));
-
-        // A "\r" next to a kept "\n" would merge two breaks into one.
-        return ForEditor(result) == after ? result : after.Replace("\r", lineBreak);
+        var inserted = after[prefix..^suffix].Replace("\r", lineBreak);
+        return Join(
+            Join(original[..OriginalIndex(original, prefix)], inserted),
+            original[OriginalIndex(original, before.Length - suffix)..]);
     }
+
+    // A "\r" meeting a "\n" would merge two breaks into one. Adding a "\r"
+    // between them keeps both without touching any other break.
+    private static string Join(string left, string right) =>
+        left.EndsWith('\r') && right.StartsWith('\n') ? $"{left}\r{right}" : left + right;
 
     private static int OriginalIndex(string original, int editorIndex)
     {

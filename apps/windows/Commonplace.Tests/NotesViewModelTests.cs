@@ -60,6 +60,20 @@ public sealed class NotesViewModelTests : IDisposable
     }
 
     [TestMethod]
+    public void UnsavedTextCanBeKeptOutsideTheLibrary()
+    {
+        var model = Start();
+        Assert.IsTrue(model.NewNote());
+        Type(model, "not saved yet");
+
+        Assert.IsTrue(model.KeepRecoveryCopy());
+
+        var copy = Directory.GetFiles(paths.Recovered).Single();
+        StringAssert.EndsWith(File.ReadAllText(copy), "---\nnot saved yet");
+        Assert.HasCount(1, Directory.GetFiles(paths.Library));
+    }
+
+    [TestMethod]
     public void OpeningAFileWritesNothingAndTheFirstEditAddsTheId()
     {
         Directory.CreateDirectory(paths.Library);

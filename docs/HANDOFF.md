@@ -26,10 +26,12 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 - No sync, search, images, formatting preview or folders in the UI. Notes in
   subfolders are listed by name only.
 - The editor shows the `id:` block at the top of a note.
-- Another program writing a note in the instant between the core's last check
-  and the file replace would be overwritten (the previous version is in history
-  only if one was not taken in the last 2 minutes). The library is meant to be
-  private to the app.
+- A small window remains against outside writers: a change made between the
+  core's last check and the file replace is overwritten. Accepted for the alpha
+  because the library is app-private, the app is single-instance, and AL-4 wraps
+  `NoteStore.Write` in `ManagedFileCoordinator.WithAccess`.
+- A note without an `id:` that is renamed outside the app gets a new identity for
+  the session.
 - If Windows shuts down within a second of typing, that last bit may not be
   saved.
 - A failed save is retried when you type, press Ctrl+S, switch notes or return
@@ -39,6 +41,9 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 - Undo history resets when the `id:` block is first added to an existing note.
 - Conflict copies are named with UTC time.
 - The `trash` crate does not support Android: AL-3 needs another way to delete.
+- Renaming uses a hard link so it can never replace a file. Android is expected
+  to refuse hard links in app storage (rename would fail safely), so AL-3 needs
+  another never-replace rename there.
 - Not tested: arm64 hardware, a second PC, light theme, screen reader, any
   device sync or provider.
 

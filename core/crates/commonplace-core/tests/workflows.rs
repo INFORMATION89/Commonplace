@@ -429,6 +429,36 @@ fn previous_versions_are_kept_outside_the_library() {
 }
 
 #[test]
+fn a_version_written_outside_the_app_is_always_kept() {
+    let library = Library::new();
+    let vault = library.open();
+    let note = vault.create_note(Some("History")).unwrap();
+    let first = format!("{}first", note.text);
+    let first = saved(vault.save_note(&note.meta.id, &first, &note.hash).unwrap());
+    let own = format!("{}second", note.text);
+    let own = saved(vault.save_note(&note.meta.id, &own, &first.hash).unwrap());
+    let folder = library.state().join("history").join(&note.meta.id);
+    // The app's own quick saves are thinned out.
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+
+    let outside = format!("{}from outside", own.text);
+    fs::write(library.root().join("History.md"), &outside).unwrap();
+    let seen = vault.read_note(&note.meta.id).unwrap();
+    saved(
+        vault
+            .save_note(&note.meta.id, &format!("{outside} and mine"), &seen.hash)
+            .unwrap(),
+    );
+
+    let kept: Vec<String> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(kept.len(), 2);
+    assert!(kept.contains(&outside));
+}
+
+#[test]
 fn a_temporary_file_left_by_a_crash_is_moved_out_of_the_library() {
     let library = Library::new();
     library.write(".cp-tmp-abc123", b"half saved");

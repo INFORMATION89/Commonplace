@@ -1,3 +1,4 @@
+using System.Text;
 using Commonplace.Core;
 
 namespace Commonplace.Notes;
@@ -9,9 +10,11 @@ namespace Commonplace.Notes;
 public sealed class NoteStore : IDisposable
 {
     private readonly Vault vault;
+    private readonly AppPaths paths;
 
     public NoteStore(AppPaths paths)
     {
+        this.paths = paths;
         // Opening can move a leftover temporary file, so it counts as a write.
         vault = Write(() => Vault.Open(paths.Library, paths.State));
     }
@@ -32,6 +35,21 @@ public sealed class NoteStore : IDisposable
         vault.TrashNote(id);
         return true;
     });
+
+    /// <summary>
+    /// Keeps text that could not be saved to its note, outside the library.
+    /// Returns the new file's path.
+    /// </summary>
+    public string KeepRecoveryCopy(string text)
+    {
+        Directory.CreateDirectory(paths.Recovered);
+        var name = $"unsaved-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.md";
+        var path = Path.Combine(paths.Recovered, name);
+        using var file = new FileStream(path, FileMode.CreateNew);
+        file.Write(Encoding.UTF8.GetBytes(text));
+        file.Flush(flushToDisk: true);
+        return path;
+    }
 
     public void Dispose() => vault.Dispose();
 

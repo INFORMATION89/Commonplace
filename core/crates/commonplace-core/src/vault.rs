@@ -52,6 +52,9 @@ pub struct Vault {
     /// Last known id of every path seen in this session. This is what keeps the
     /// identity of a note without an `id:` stable across renames.
     ids: Mutex<HashMap<String, String>>,
+    /// Hash of what this vault last wrote for each note id. Anything else found
+    /// on disk came from outside and must be kept before it is replaced.
+    written: Mutex<HashMap<String, String>>,
 }
 
 impl Vault {
@@ -69,6 +72,7 @@ impl Vault {
             root: root.to_path_buf(),
             state: state.to_path_buf(),
             ids: Mutex::default(),
+            written: Mutex::default(),
         };
         vault.set_aside_unfinished_writes(&vault.root.clone());
         Ok(vault)
@@ -98,6 +102,7 @@ impl Vault {
         let text = format!("---\nid: {id}\n---\n");
         let relative = self.create_unique("", &wanted, text.as_bytes())?;
         ids.insert(relative.clone(), id.clone());
+        self.remember_written(&id, text.as_bytes());
         self.content(&id, &relative, text.as_bytes())
     }
 
@@ -150,6 +155,7 @@ impl Vault {
             _ => id.to_owned(),
         };
         ids.insert(relative.clone(), saved_id.clone());
+        self.remember_written(&saved_id, &bytes);
         Ok(SaveResult::Saved {
             note: self.content(&saved_id, &relative, &bytes)?,
         })
@@ -168,7 +174,18 @@ impl Vault {
             if self.name_taken(folder, &new_name, Some(name))? {
                 return Err(Error::AlreadyExists);
             }
-            fs::rename(self.resolve(&relative)?, self.resolve(&new_relative)?)?;
+            let from = self.resolve(&relative)?;
+            let to = self.resolve(&new_relative)?;
+            // Where names ignore letter case, the target of a case-only change
+            // is the note itself, so it has to be renamed in place.
+            let in_place = cfg!(any(windows, target_os = "macos"))
+                && collision_key(name) == collision_key(&new_name);
+            if in_place {
+                fs::rename(&from, &to)?;
+                fsio::sync_folder(&to);
+            } else {
+                fsio::rename_new(&from, &to)?;
+            }
             ids.remove(&relative);
             ids.insert(new_relative.clone(), id.to_owned());
         }
@@ -409,6 +426,7 @@ impl Vault {
         let bytes = encode(&copy_text, bom);
         let copy_relative = self.create_unique(folder, &stem, &bytes)?;
         ids.insert(copy_relative.clone(), id.clone());
+        self.remember_written(&id, &bytes);
         Ok(SaveResult::Conflict {
             copy: self.content(&id, &copy_relative, &bytes)?,
         })
@@ -441,6 +459,13 @@ impl Vault {
 
     // ---- recovery copies (private, outside the library) -------------------
 
+    fn remember_written(&self, id: &str, bytes: &[u8]) {
+        self.written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), hash(bytes));
+    }
+
     fn keep_history(&self, id: &str, previous: &[u8]) -> Result<()> {
         let folder = self.state.join("history").join(id);
         let mut versions = snapshots(&folder);
@@ -449,7 +474,14 @@ impl Vault {
             now.duration_since(*taken)
                 .is_ok_and(|age| age < HISTORY_MIN_INTERVAL)
         });
-        if !recent {
+        // Only this app's own typing may be thinned out.
+        let own = self
+            .written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            == Some(&hash(previous));
+        if !(recent && own) {
             self.write_snapshot(&folder, id, previous)?;
             versions = snapshots(&folder);
         }

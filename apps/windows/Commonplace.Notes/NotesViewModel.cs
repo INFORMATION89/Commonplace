@@ -164,6 +164,27 @@ public sealed class NotesViewModel : ObservableObject
         return outcome;
     }
 
+    /// <summary>
+    /// Last resort when closing after a failed save. False if even this fails.
+    /// </summary>
+    public bool KeepRecoveryCopy()
+    {
+        if (!HasUnsavedChanges)
+        {
+            return true;
+        }
+
+        try
+        {
+            store.KeepRecoveryCopy(LineEndings.ForFile(open!.text, editorText));
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public bool Rename(string title)
     {
         // After a conflict the open note is the copy, not the one being renamed.
