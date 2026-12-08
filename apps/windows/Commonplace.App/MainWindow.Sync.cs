@@ -55,12 +55,16 @@ public sealed partial class MainWindow
             result = await sync!.ConfirmDeletionsAsync(batch);
         }
 
-        var waiting = sync!.Conflicts().Count;
+        var waiting = sync!.Conflicts()?.Count;
+        var message = waiting switch
+        {
+            null => $"{result.Message} Conflicts could not be checked.",
+            > 0 => $"{result.Message} Open Sync settings to review conflicts.",
+            _ => result.Message,
+        };
         Tell(
-            result.Status == SyncStatus.Done
-                ? waiting > 0 ? NoticeKind.Warning : NoticeKind.Information
-                : NoticeKind.Warning,
-            waiting > 0 ? $"{result.Message} Open Sync settings to review conflicts." : result.Message);
+            result.Status == SyncStatus.Done && waiting == 0 ? NoticeKind.Information : NoticeKind.Warning,
+            message);
         if (result.Status == SyncStatus.SignInAgain && !dialogOpen)
         {
             await ShowConnectAsync();
@@ -143,14 +147,14 @@ public sealed partial class MainWindow
                 $"This device: {settings.DeviceLabel}",
                 $"Last successful sync: {lastSync}",
                 $"Last result: {settings.LastResult ?? "none yet"}",
-                $"Conflicts to review: {waiting.Count}"),
+                $"Conflicts to review: {waiting?.Count.ToString() ?? "could not be checked"}"),
         };
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             Title = "Sync",
             Content = text,
-            PrimaryButtonText = waiting.Count > 0 ? "Review conflicts" : string.Empty,
+            PrimaryButtonText = waiting?.Count > 0 ? "Review conflicts" : string.Empty,
             SecondaryButtonText = "Disconnect…",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
@@ -234,7 +238,7 @@ public sealed partial class MainWindow
 
     private async Task ReviewConflictsAsync()
     {
-        foreach (var conflict in sync!.Conflicts())
+        foreach (var conflict in sync!.Conflicts() ?? [])
         {
             var again = true;
             while (again)
@@ -242,6 +246,7 @@ public sealed partial class MainWindow
                 again = false;
                 if (conflicts!.Open(conflict) is not { } pair)
                 {
+                    await ReviewIncompleteAsync(conflict);
                     break;
                 }
 
@@ -282,6 +287,47 @@ public sealed partial class MainWindow
             }
         }
     }
+
+    /// <summary>A conflict with nothing to choose: show what is left.</summary>
+    private async Task ReviewIncompleteAsync(Conflict conflict)
+    {
+        var (original, copy) = conflicts!.Remaining(conflict);
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["ElementSpacing"] };
+        panel.Children.Add(Line(conflict.Pending
+            ? "This device's version has not been written yet. Sync again."
+            : "One of the two versions is missing or cannot be read."));
+        panel.Children.Add(copy is null
+            ? Line($"Not available: {conflict.CopyPath}")
+            : Version($"Still here: {conflict.CopyPath}", copy.text));
+        panel.Children.Add(original is null
+            ? Line($"Not available: {conflict.Path}")
+            : Version($"Still here: {conflict.Path}", original.text));
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Conflict needs review",
+            Content = new ScrollViewer { Content = panel },
+            PrimaryButtonText = conflict.Pending ? string.Empty : "Dismiss",
+            CloseButtonText = "Decide later",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary
+            || !await AskAsync(
+                "Dismiss conflict",
+                "Hide this conflict? No files will be changed or deleted.",
+                "Dismiss",
+                ContentDialogButton.Close))
+        {
+            return;
+        }
+
+        if (conflicts.Dismiss(conflict) != Resolution.Done)
+        {
+            Tell(NoticeKind.Warning, "The conflict could not be dismissed. Review it again.");
+        }
+    }
+
+    private static TextBlock Line(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
     private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {

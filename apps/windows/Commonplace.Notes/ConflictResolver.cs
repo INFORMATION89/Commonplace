@@ -24,24 +24,43 @@ public enum Resolution
 /// One conflict as shown: <see cref="Original"/> holds the shared version,
 /// <see cref="Copy"/> holds this device's version.
 /// </summary>
-public sealed record ConflictPair(ConflictInfo Info, NoteContent Original, NoteContent Copy);
+public sealed record ConflictPair(Conflict Info, NoteContent Original, NoteContent Copy);
 
 /// <summary>Applies the user's choice using ordinary saves and deletes.</summary>
 public sealed class ConflictResolver(AppPaths paths, NoteStore store)
 {
-    /// <summary>Both texts as they are now, or null if either file is not there.</summary>
-    public ConflictPair? Open(ConflictInfo conflict)
+    /// <summary>
+    /// Both texts as they are now, or null when there is no choice to offer:
+    /// a file is missing or unreadable, or the copy is not written yet.
+    /// </summary>
+    public ConflictPair? Open(Conflict conflict)
     {
+        var (original, copy) = Remaining(conflict);
+        return conflict.Pending || original is null || copy is null
+            ? null
+            : new ConflictPair(conflict, original, copy);
+    }
+
+    /// <summary>Whichever of the two files can still be read.</summary>
+    public (NoteContent? Original, NoteContent? Copy) Remaining(Conflict conflict) =>
+        (TryRead(conflict.Path), TryRead(conflict.CopyPath));
+
+    /// <summary>Stops listing a conflict that offers no choice. Changes no file.</summary>
+    public Resolution Dismiss(Conflict conflict)
+    {
+        if (conflict.Pending || Open(conflict) is not null)
+        {
+            return Resolution.Changed;
+        }
+
         try
         {
-            var listed = store.List();
-            var original = Find(listed, conflict.path);
-            var copy = Find(listed, conflict.copyPath);
-            return original is null || copy is null ? null : new ConflictPair(conflict, original, copy);
+            ConflictDecisions.Record(paths, conflict);
+            return Resolution.Done;
         }
-        catch (UniffiException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return Resolution.Failed;
         }
     }
 
@@ -59,9 +78,7 @@ public sealed class ConflictResolver(AppPaths paths, NoteStore store)
         {
             if (choice == ConflictChoice.KeepBoth)
             {
-                var kept = SyncSettings.Load<HashSet<string>>(paths.KeptConflicts) ?? [];
-                kept.Add(shown.Info.copyPath);
-                SyncSettings.Store(paths.KeptConflicts, kept);
+                ConflictDecisions.Record(paths, shown.Info);
                 return Resolution.Done;
             }
 
@@ -74,12 +91,25 @@ public sealed class ConflictResolver(AppPaths paths, NoteStore store)
             }
 
             store.Trash(current.Copy.meta.id);
+            ConflictDecisions.Record(paths, shown.Info);
             return Resolution.Done;
         }
         catch (Exception error) when (error is UniffiException or LibraryBusyException
             or IOException or UnauthorizedAccessException)
         {
             return Resolution.Failed;
+        }
+    }
+
+    private NoteContent? TryRead(string path)
+    {
+        try
+        {
+            return Find(store.List(), path);
+        }
+        catch (Exception error) when (error is UniffiException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

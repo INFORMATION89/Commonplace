@@ -19,6 +19,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import uniffi.psc_ffi.ConflictInfo
 import uniffi.psc_ffi.CredentialLookup
 import uniffi.psc_ffi.GitHubCredential
 import uniffi.psc_ffi.PlatformServices
@@ -312,7 +313,7 @@ class SyncTest {
             a.syncOk()
             assertEquals(1, b.syncOk().report!!.conflicts.size)
 
-            val conflict = main { b.sync.findConflicts() }.single()
+            val conflict = main { b.sync.findConflicts() }!!.single()
             assertTrue(conflict.copyPath, conflict.copyPath.startsWith("Idea (conflict Pixel 7 "))
             main { b.sync.review(conflict).join() }
             val pair = onMain { b.sync.reviewing }!!
@@ -321,7 +322,7 @@ class SyncTest {
 
             assertEquals(Resolution.Done, main { b.sync.resolveNow(choice) })
 
-            assertEquals(0, main { b.sync.findConflicts() }.size)
+            assertEquals(0, main { b.sync.findConflicts() }!!.size)
             val expected =
                 if (choice == ConflictChoice.KeepThisDevice) "from the Pixel\r\n" else "from Windows\r\n"
             assertEquals(head + expected, b.read("Idea.md"))
@@ -339,7 +340,7 @@ class SyncTest {
         b.write("Idea.md", "b\n")
         a.syncOk()
         b.syncOk()
-        val conflict = main { b.sync.findConflicts() }.single()
+        val conflict = main { b.sync.findConflicts() }!!.single()
         main { b.sync.review(conflict).join() }
         b.write("Idea.md", "changed after it was shown\n")
 
@@ -506,7 +507,7 @@ class SyncTest {
         assertEquals(a.names(), b.names())
         assertEquals(2, a.names().size)
         assertEquals(setOf("from Windows\n", "from the Pixel\n"), a.names().map { a.read(it) }.toSet())
-        assertEquals(1, main { b.sync.findConflicts() }.size)
+        assertEquals(1, main { b.sync.findConflicts() }!!.size)
     }
 
     @Test
@@ -603,14 +604,180 @@ class SyncTest {
         )
         assertNotNull(onMain { a.sync.settings })
 
-        // PSC keeps its record; once the copy is gone nothing waits for review.
-        val copy = main { a.sync.findConflicts() }.single().copyPath
-        assertTrue(a.file(copy).delete())
-        val after = a.syncOk()
-        assertEquals(emptyList<Any>(), after.report!!.conflicts)
+        // A missing file is not a decision: the conflict still counts.
+        val conflict = main { a.sync.findConflicts() }!!.single()
+        assertTrue(a.file(conflict.copyPath).delete())
+        val again = main { a.sync.syncThenDisconnectNow() }
+        assertTrue(
+            again.message,
+            again.message.startsWith(context.getString(R.string.sync_still_connected_conflicts, "")),
+        )
+
+        assertEquals(Resolution.Done, a.dismiss(main { a.sync.findConflicts() }!!.single()))
         val left = main { a.sync.syncThenDisconnectNow() }
         assertEquals(left.message, SyncStatus.Done, left.status)
         assertNull(onMain { a.sync.settings })
+    }
+
+    /** A device with one undecided conflict between Idea.md and its copy. */
+    private fun conflicted(): Triple<Device, Device, Conflict> {
+        val (a, b) = pair()
+        a.write("Idea.md", "start\n")
+        a.write("Other.md", "other\n")
+        a.syncOk()
+        b.syncOk()
+        a.write("Idea.md", "from Windows\n")
+        b.write("Idea.md", "from the Pixel\n")
+        a.syncOk()
+        b.syncOk()
+        return Triple(a, b, main { b.sync.findConflicts() }!!.single())
+    }
+
+    /** Opens a conflict that offers no choice, then presses Dismiss. */
+    private fun Device.dismiss(conflict: Conflict): Resolution {
+        main { sync.review(conflict).join() }
+        return main { sync.dismissNow() }
+    }
+
+    private fun Device.assertStillListed(conflict: Conflict) {
+        assertEquals(conflict.copyPath, main { sync.findConflicts() }!!.single().copyPath)
+        main { sync.review(conflict).join() }
+        assertNull(onMain { sync.reviewing })
+        assertNotNull(onMain { sync.incomplete })
+    }
+
+    @Test
+    fun aConflictStaysListedWhenAFileIsGoneHere() {
+        for (what in listOf("delete original", "rename original", "delete copy", "rename copy")) {
+            shared.deleteRecursively()
+            shared.mkdirs()
+            val a = device("a-$what")
+            val b = device("b-$what")
+            a.connect("Windows PC", createNew = true)
+            b.connect("Pixel 7", createNew = false)
+            a.write("Idea.md", "start\n")
+            a.write("Other.md", "other\n")
+            a.syncOk()
+            b.syncOk()
+            a.write("Idea.md", "from Windows\n")
+            b.write("Idea.md", "from the Pixel\n")
+            a.syncOk()
+            b.syncOk()
+            val conflict = main { b.sync.findConflicts() }!!.single()
+            val file = b.file(if (what.endsWith("copy")) conflict.copyPath else conflict.path)
+            if (what.startsWith("delete")) {
+                assertTrue(what, file.delete())
+            } else {
+                assertTrue(what, file.renameTo(b.file("Moved.md")))
+            }
+
+            b.assertStillListed(conflict)
+            b.syncApproving()
+            b.assertStillListed(conflict)
+        }
+    }
+
+    @Test
+    fun aConflictStaysListedWhenTheOtherDeviceDeletesTheOriginal() {
+        val (a, b, conflict) = conflicted()
+        a.syncOk()
+        assertTrue(a.file("Idea.md").delete())
+        a.syncApproving()
+        b.syncApproving()
+
+        assertFalse(b.file("Idea.md").exists())
+        b.assertStillListed(conflict)
+    }
+
+    @Test
+    fun dismissChangesNoFileAndANewFileAtTheCopyPathListsItAgain() {
+        val (_, b, conflict) = conflicted()
+        // Both files are there, so there is a choice to make and no dismissing.
+        main { b.sync.review(conflict).join() }
+        assertNull(onMain { b.sync.incomplete })
+        onMain { b.sync.decideLater() }
+        assertTrue(b.file("Idea.md").delete())
+        val before = b.names().associateWith { hash(b.file(it)) }
+
+        assertEquals(Resolution.Done, b.dismiss(conflict))
+
+        assertEquals(0, main { b.sync.findConflicts() }!!.size)
+        assertEquals(before, b.names().associateWith { hash(b.file(it)) })
+        assertFalse("decisions hold no note text", b.paths.conflictDecisions.readText().contains("from the Pixel"))
+
+        b.write(conflict.copyPath, "something else\n")
+        assertEquals(1, main { b.sync.findConflicts() }!!.size)
+    }
+
+    @Test
+    fun aChoiceHoldsOnlyWhileTheCopyPathStaysAsItWas() {
+        val (_, b, conflict) = conflicted()
+        main { b.sync.review(conflict).join() }
+        assertEquals(Resolution.Done, main { b.sync.resolveNow(ConflictChoice.KeepOther) })
+        assertEquals(0, main { b.sync.findConflicts() }!!.size)
+
+        b.write(conflict.copyPath, "back again\n")
+
+        assertEquals(1, main { b.sync.findConflicts() }!!.size)
+    }
+
+    @Test
+    fun aNewConflictAtTheSamePathsShowsAgainEvenWithTheSameCopy() {
+        val (_, b, conflict) = conflicted()
+        val record = ConflictInfo(conflict.path, conflict.copyPath, false)
+        main { b.sync.review(conflict).join() }
+        assertEquals(Resolution.Done, main { b.sync.resolveNow(ConflictChoice.KeepBoth) })
+        assertEquals(0, ConflictDecisions.waiting(b.paths, listOf(record)).size)
+
+        // PSC adds a record for every conflict and removes none.
+        assertEquals(1, ConflictDecisions.waiting(b.paths, listOf(record, record)).size)
+        // A copy it has not written yet always waits, and cannot be dismissed.
+        assertEquals(1, ConflictDecisions.waiting(b.paths, listOf(record.copy(pending = true))).size)
+        assertEquals(Resolution.Changed, b.dismiss(conflict.copy(pending = true)))
+        assertNull(onMain { b.sync.reviewing })
+    }
+
+    @Test
+    fun unreadableDecisionsCountEveryConflict() {
+        val (_, b, conflict) = conflicted()
+        main { b.sync.review(conflict).join() }
+        assertEquals(Resolution.Done, main { b.sync.resolveNow(ConflictChoice.KeepBoth) })
+        b.paths.conflictDecisions.writeText("not json")
+
+        assertEquals(1, main { b.sync.findConflicts() }!!.size)
+        val result = main { b.sync.syncThenDisconnectNow() }
+        assertTrue(
+            result.message,
+            result.message.startsWith(context.getString(R.string.sync_still_connected_conflicts, "")),
+        )
+        assertNotNull(onMain { b.sync.settings })
+    }
+
+    @Test
+    fun unreadableRecordsAreNeverTreatedAsNoConflicts() {
+        val (_, b, _) = conflicted()
+        onMain { b.sync.close() }
+        val states = b.paths.pscData.walkTopDown().filter { it.isFile && ".sqlite" in it.name }.toList()
+        assertTrue(states.isNotEmpty())
+        states.forEach { it.writeText("not a database, long enough to be read as a header ".padEnd(8192, 'x')) }
+        val restarted = onMain { controller(b.paths, b.session, null) }
+
+        assertNull(main { restarted.findConflicts() })
+        val result = main { restarted.syncThenDisconnectNow() }
+        assertTrue(result.message, result.status != SyncStatus.Done)
+        assertNotNull(onMain { restarted.settings })
+        onMain { restarted.close() }
+    }
+
+    @Test
+    fun aSyncWithUnknownConflictsStaysConnected() {
+        val (a, _) = pair()
+        val done = a.syncOk()
+
+        val reason = onMain { a.sync.whyStillConnected(done.copy(conflictsUnknown = true)) }
+
+        assertTrue(reason, reason!!.startsWith(context.getString(R.string.sync_still_connected_unchecked, "")))
+        assertNull(onMain { a.sync.whyStillConnected(done) })
     }
 
     @Test
@@ -686,7 +853,7 @@ class SyncTest {
         onMain { b.sync.close() }
 
         val restarted = device("b")
-        val conflict = main { restarted.sync.findConflicts() }.single()
+        val conflict = main { restarted.sync.findConflicts() }!!.single()
         main { restarted.sync.review(conflict).join() }
         val shown = onMain { restarted.sync.reviewing }!!
         assertEquals(head + "from Windows\n", shown.original.text)

@@ -55,6 +55,6 @@ class AppPaths(base: File) {
     /** Optional developer file that prefills the connect screen. */
     val syncDefaults = File(state, "sync-defaults.json")
 
-    /** Conflict copies the user chose to keep as separate notes. */
-    val keptConflicts = File(state, "sync-kept.json")
+    /** What the user decided about conflicts: paths and hashes only. */
+    val conflictDecisions = File(state, "sync-decisions.json")
 }

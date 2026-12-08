@@ -16,7 +16,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.psc_ffi.Config
 import uniffi.psc_ffi.ConfigOverrides
-import uniffi.psc_ffi.ConflictInfo
 import uniffi.psc_ffi.ConnectResponse
 import uniffi.psc_ffi.ConnectStep
 import uniffi.psc_ffi.PlatformServices
@@ -24,6 +23,7 @@ import uniffi.psc_ffi.Psc
 import uniffi.psc_ffi.PscException
 import uniffi.psc_ffi.Route
 import uniffi.psc_ffi.SyncCancellation
+import uniffi.psc_ffi.SyncConflict
 import uniffi.psc_ffi.SyncReport
 import java.io.File
 
@@ -37,6 +37,8 @@ data class SyncResult(
     val message: String,
     val report: SyncReport? = null,
     val deletions: DeletionBatch? = null,
+    /** The conflict records could not be read, so some may wait. */
+    val conflictsUnknown: Boolean = false,
 )
 
 /** The code the user types on GitHub, and where to type it. */
@@ -86,12 +88,16 @@ class SyncController(
     var result by mutableStateOf<SyncResult?>(null)
         private set
 
-    /** Conflicts still to be decided. */
-    var conflicts by mutableStateOf<List<ConflictInfo>>(emptyList())
+    /** Conflicts still to be decided; null when the records cannot be read. */
+    var conflicts by mutableStateOf<List<Conflict>?>(emptyList())
         private set
 
     /** The conflict on screen, with both texts as they were read. */
     var reviewing by mutableStateOf<ConflictPair?>(null)
+        private set
+
+    /** The conflict on screen when there is nothing to choose between. */
+    var incomplete by mutableStateOf<IncompleteConflict?>(null)
         private set
 
     /** What to put in the empty connect form. */
@@ -117,11 +123,14 @@ class SyncController(
 
     fun refreshConflicts() = main.launch { conflicts = findConflicts() }
 
-    fun review(conflict: ConflictInfo) = main.launch { reviewing = conflictFiles.open(conflict) }
+    fun review(conflict: Conflict) = main.launch { show(conflict) }
 
     fun decideLater() {
         reviewing = null
+        incomplete = null
     }
+
+    fun dismiss() = main.launch { dismissNow() }
 
     fun resolve(choice: ConflictChoice) = main.launch { resolveNow(choice) }
 
@@ -239,6 +248,9 @@ class SyncController(
         ) {
             return stillConnected(outcome).message
         }
+        if (outcome.conflictsUnknown) {
+            return text(R.string.sync_still_connected_unchecked, arrayOf(outcome.message))
+        }
         // The list of conflicts to review goes away with the connection.
         if (report.conflicts.isEmpty()) return null
         return text(R.string.sync_still_connected_conflicts, arrayOf(outcome.message))
@@ -260,10 +272,10 @@ class SyncController(
         }
         close()
         paths.syncSettings.delete()
-        paths.keptConflicts.delete()
+        // Decisions stay, because PSC keeps its conflict records.
         settings = null
         conflicts = emptyList()
-        reviewing = null
+        decideLater()
         return show(SyncResult(SyncStatus.Done, say(R.string.sync_disconnected)))
     }
 
@@ -273,7 +285,7 @@ class SyncController(
         when (outcome) {
             Resolution.Done -> reviewing = null
             Resolution.Changed -> {
-                reviewing = conflictFiles.open(shown.info)
+                show(shown.info)
                 result = SyncResult(SyncStatus.Problem, say(R.string.sync_versions_changed))
             }
             Resolution.Failed -> result = SyncResult(SyncStatus.Problem, say(R.string.sync_choice_failed))
@@ -282,27 +294,34 @@ class SyncController(
         return outcome
     }
 
-    /** Reads local records only. */
-    suspend fun findConflicts(): List<ConflictInfo> {
+    suspend fun dismissNow(): Resolution {
+        val shown = incomplete ?: return Resolution.Failed
+        val outcome = conflictFiles.dismiss(shown.info)
+        if (outcome == Resolution.Done) {
+            incomplete = null
+        } else {
+            show(shown.info)
+            result = SyncResult(SyncStatus.Problem, say(R.string.sync_dismiss_failed))
+        }
+        conflicts = findConflicts()
+        return outcome
+    }
+
+    /** Reads local records only. Null when they cannot be read. */
+    suspend fun findConflicts(): List<Conflict>? {
         val current = settings ?: return emptyList()
-        val waiting = waitingForReview()
         return try {
             val listed = client?.listConflicts() ?: create(current).use { it.listConflicts() }
-            listed.filter { waiting(it.path, it.copyPath) }
+            ConflictDecisions.waiting(paths, listed)
         } catch (_: PscException) {
-            emptyList()
+            null
         }
     }
 
-    /**
-     * PSC lists every conflict it ever recorded. One still waits only while both
-     * files are there and the user has not chosen to keep both.
-     */
-    private fun waitingForReview(): (String, String) -> Boolean {
-        val kept = SyncSettings.loadNames(paths.keptConflicts)
-        return { path, copyPath ->
-            copyPath !in kept && File(paths.library, copyPath).isFile && File(paths.library, path).isFile
-        }
+    private suspend fun show(conflict: Conflict) {
+        val pair = conflictFiles.open(conflict)
+        reviewing = pair
+        incomplete = if (pair == null) conflictFiles.remaining(conflict) else null
     }
 
     override fun close() {
@@ -459,19 +478,25 @@ class SyncController(
             working = null
             session.releaseWrites().join()
         }
-        val waiting = waitingForReview()
-        report = report?.let { all -> all.copy(conflicts = all.conflicts.filter { waiting(it.path, it.copyPath) }) }
+        // PSC reports every conflict it ever recorded; show only the waiting ones.
+        // If they cannot be read, its own list stays and nothing is assumed decided.
+        val waiting = if (report == null) null else findConflicts()
+        val unknown = report != null && waiting == null
+        if (waiting != null) {
+            report = report?.copy(conflicts = waiting.map { SyncConflict(it.path, it.copyPath) })
+        }
 
         val failed = error ?: return SyncResult(
             SyncStatus.Done,
             messages.summarize(report!!),
             report = report,
+            conflictsUnknown = unknown,
         ) to false
         // Busy passes, and a changed deletion list must be read again.
         val retry = failed is PscException.GuardUnavailable ||
             failed is PscException.SyncInProgress ||
             failed is PscException.StaleDeletionBatch
-        return failure(failed).copy(report = report) to retry
+        return failure(failed).copy(report = report, conflictsUnknown = unknown) to retry
     }
 
     internal fun failure(error: PscException): SyncResult = when (error) {

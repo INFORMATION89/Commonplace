@@ -91,6 +91,16 @@
     <string name="sync_disconnect_without">Disconnect without syncing</string>
     <string name="sync_still_connected">Still connected. %1$s</string>
     <string name="sync_still_connected_conflicts">Still connected, so you can review the conflicts first. %1$s</string>
+    <string name="sync_still_connected_unchecked">Still connected, because conflicts could not be checked. %1$s</string>
+    <string name="sync_conflicts_unchecked">Conflicts could not be checked.</string>
+    <string name="sync_needs_review">Conflict needs review</string>
+    <string name="sync_not_written">This device’s version has not been written yet. Sync again.</string>
+    <string name="sync_missing_version">One of the two versions is missing or cannot be read.</string>
+    <string name="sync_not_available">Not available: %1$s</string>
+    <string name="sync_still_here">Still here: %1$s</string>
+    <string name="sync_dismiss">Dismiss</string>
+    <string name="sync_dismiss_confirm">Hide this conflict? No files will be changed or deleted.</string>
+    <string name="sync_dismiss_failed">The conflict could not be dismissed. Review it again.</string>
 
     <plurals name="sync_remove_title">
         <item quantity="one">Remove %1$d of %2$d note?</item>

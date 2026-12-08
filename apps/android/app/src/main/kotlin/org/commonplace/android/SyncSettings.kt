@@ -65,14 +65,7 @@ data class SyncSettings(
             )
         }
 
-        fun loadNames(file: File): Set<String> = read(file) { text ->
-            val array = JSONArray(text)
-            (0 until array.length()).map { array.getString(it) }.toSet()
-        }.orEmpty()
-
-        fun storeNames(file: File, names: Set<String>) = replace(file, JSONArray(names).toString())
-
-        private fun <T> read(file: File, parse: (String) -> T): T? = try {
+        internal fun <T> read(file: File, parse: (String) -> T): T? = try {
             if (file.isFile) parse(AtomicFile(file).readFully().decodeToString()) else null
         } catch (_: IOException) {
             null
@@ -81,7 +74,7 @@ data class SyncSettings(
         }
 
         /** Replaces the file whole, so a crash cannot leave half of it. */
-        private fun replace(file: File, text: String) {
+        internal fun replace(file: File, text: String) {
             file.parentFile?.mkdirs()
             val target = AtomicFile(file)
             val output = target.startWrite()

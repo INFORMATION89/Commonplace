@@ -19,10 +19,15 @@ fun NotesApp(session: NotesSession, sync: SyncController) {
     UndoOffer(session, snackbar)
     DeletionApproval(sync)
     val conflict = sync.reviewing
+    val incomplete = sync.incomplete
     when {
         session.showingSync && conflict != null -> {
             BackHandler { sync.decideLater() }
             ConflictScreen(sync, conflict)
+        }
+        session.showingSync && incomplete != null -> {
+            BackHandler { sync.decideLater() }
+            IncompleteConflictScreen(sync, incomplete)
         }
         session.showingSync -> {
             BackHandler { session.hideSync() }

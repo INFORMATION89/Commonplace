@@ -25,8 +25,8 @@ public sealed record AppPaths(string Root)
     /// <summary>Optional developer file that prefills the connect screen.</summary>
     public string SyncDefaults => Path.Combine(State, "sync-defaults.json");
 
-    /// <summary>Conflict copies the user chose to keep as separate notes.</summary>
-    public string KeptConflicts => Path.Combine(State, "sync-kept.json");
+    /// <summary>What the user decided about conflicts: paths and hashes only.</summary>
+    public string ConflictDecisions => Path.Combine(State, "sync-decisions.json");
 
     /// <summary>The same for every process that uses this data folder.</summary>
     public string InstanceKey =>

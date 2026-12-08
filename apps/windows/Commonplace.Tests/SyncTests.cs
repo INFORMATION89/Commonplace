@@ -343,8 +343,8 @@ public sealed class SyncTests : IDisposable
         var result = await b.SyncOk();
         Assert.HasCount(1, result.Report!.conflicts);
 
-        var conflict = b.Sync.Conflicts().Single();
-        StringAssert.StartsWith(conflict.copyPath, "Idea (conflict Pixel 7 ");
+        var conflict = b.Sync.Conflicts()!.Single();
+        StringAssert.StartsWith(conflict.CopyPath, "Idea (conflict Pixel 7 ");
         var resolver = new ConflictResolver(b.Paths, b.Store);
         var pair = resolver.Open(conflict)!;
         Assert.AreEqual(head + "from Windows\r\n", pair.Original.text);
@@ -352,7 +352,7 @@ public sealed class SyncTests : IDisposable
 
         Assert.AreEqual(Resolution.Done, resolver.Apply(pair, choice));
 
-        Assert.IsEmpty(b.Sync.Conflicts());
+        Assert.IsEmpty(b.Sync.Conflicts()!);
         var expected = choice == ConflictChoice.KeepThisDevice ? "from the Pixel\r\n" : "from Windows\r\n";
         Assert.AreEqual(head + expected, b.Read("Idea.md"));
         Assert.HasCount(choice == ConflictChoice.KeepBoth ? 2 : 1, b.Names());
@@ -370,7 +370,7 @@ public sealed class SyncTests : IDisposable
         await a.SyncOk();
         await b.SyncOk();
         var resolver = new ConflictResolver(b.Paths, b.Store);
-        var pair = resolver.Open(b.Sync.Conflicts().Single())!;
+        var pair = resolver.Open(b.Sync.Conflicts()!.Single())!;
         b.Write("Idea.md", "changed after it was shown\n");
 
         Assert.AreEqual(Resolution.Changed, resolver.Apply(pair, ConflictChoice.KeepThisDevice));
@@ -501,7 +501,7 @@ public sealed class SyncTests : IDisposable
         CollectionAssert.AreEqual(a.Names(), b.Names());
         CollectionAssert.AreEquivalent(
             new[] { "from Windows\n", "from the Pixel\n" }, a.Names().Select(a.Read).ToArray());
-        Assert.HasCount(1, b.Sync.Conflicts());
+        Assert.HasCount(1, b.Sync.Conflicts()!);
     }
 
     [TestMethod]
@@ -591,14 +591,172 @@ public sealed class SyncTests : IDisposable
         StringAssert.StartsWith(result.Message, "Still connected, so you can review the conflicts first.");
         Assert.IsNotNull(a.Sync.Settings);
 
-        // PSC keeps its record; once the copy is gone nothing waits for review.
-        File.Delete(a.FileOf(a.Sync.Conflicts().Single().copyPath));
-        var after = await a.Sync.SyncAsync();
-        Assert.AreEqual(SyncStatus.Done, after.Status, after.Message);
-        Assert.IsFalse(after.Message.Contains("Conflicts:"), after.Message);
+        // A missing file is not a decision: the conflict still counts.
+        File.Delete(a.FileOf(a.Sync.Conflicts()!.Single().CopyPath));
+        var again = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+        StringAssert.StartsWith(again.Message, "Still connected, so you can review the conflicts first.");
+
+        var resolver = new ConflictResolver(a.Paths, a.Store);
+        Assert.AreEqual(Resolution.Done, resolver.Dismiss(a.Sync.Conflicts()!.Single()));
         var left = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
         Assert.AreEqual(SyncStatus.Done, left.Status, left.Message);
         Assert.IsNull(a.Sync.Settings);
+    }
+
+    /// <summary>A device with one undecided conflict between Idea.md and its copy.</summary>
+    private async Task<(Device a, Device b, Conflict conflict)> Conflicted()
+    {
+        var (a, b) = await Pair();
+        a.Write("Idea.md", "start\n");
+        a.Write("Other.md", "other\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        a.Write("Idea.md", "from Windows\n");
+        b.Write("Idea.md", "from the Pixel\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        return (a, b, b.Sync.Conflicts()!.Single());
+    }
+
+    private static void StillListed(Device device, Conflict conflict)
+    {
+        Assert.AreEqual(conflict.CopyPath, device.Sync.Conflicts()!.Single().CopyPath);
+        Assert.IsNull(new ConflictResolver(device.Paths, device.Store).Open(conflict));
+    }
+
+    [TestMethod]
+    [DataRow("delete the original")]
+    [DataRow("rename the original")]
+    [DataRow("delete the copy")]
+    [DataRow("rename the copy")]
+    public async Task AConflictStaysListedWhenAFileIsGoneHere(string what)
+    {
+        var (_, b, conflict) = await Conflicted();
+        var name = what.EndsWith("copy") ? conflict.CopyPath : conflict.Path;
+        if (what.StartsWith("delete"))
+        {
+            File.Delete(b.FileOf(name));
+        }
+        else
+        {
+            File.Move(b.FileOf(name), b.FileOf("Moved.md"));
+        }
+
+        StillListed(b, conflict);
+        await b.SyncApproving();
+        StillListed(b, conflict);
+    }
+
+    [TestMethod]
+    public async Task AConflictStaysListedWhenTheOtherDeviceDeletesTheOriginal()
+    {
+        var (a, b, conflict) = await Conflicted();
+        await a.SyncOk();
+        File.Delete(a.FileOf("Idea.md"));
+        await a.SyncApproving();
+        await b.SyncApproving();
+
+        Assert.IsFalse(File.Exists(b.FileOf("Idea.md")));
+        StillListed(b, conflict);
+    }
+
+    [TestMethod]
+    public async Task DismissChangesNoFileAndANewFileAtTheCopyPathListsItAgain()
+    {
+        var (_, b, conflict) = await Conflicted();
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        // Both files are there, so there is a choice to make and no dismissing.
+        Assert.AreEqual(Resolution.Changed, resolver.Dismiss(conflict));
+        File.Delete(b.FileOf("Idea.md"));
+        var before = b.Names().ToDictionary(n => n, n => Hash(b.FileOf(n)));
+
+        Assert.AreEqual(Resolution.Done, resolver.Dismiss(conflict));
+
+        Assert.IsEmpty(b.Sync.Conflicts()!);
+        CollectionAssert.AreEquivalent(before, b.Names().ToDictionary(n => n, n => Hash(b.FileOf(n))));
+        var stored = File.ReadAllText(b.Paths.ConflictDecisions);
+        Assert.IsFalse(stored.Contains("from the Pixel"), "decisions hold no note text");
+
+        b.Write(conflict.CopyPath, "something else\n");
+        Assert.HasCount(1, b.Sync.Conflicts()!);
+    }
+
+    [TestMethod]
+    public async Task AChoiceHoldsOnlyWhileTheCopyPathStaysAsItWas()
+    {
+        var (_, b, conflict) = await Conflicted();
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        Assert.AreEqual(Resolution.Done, resolver.Apply(resolver.Open(conflict)!, ConflictChoice.KeepOther));
+        Assert.IsEmpty(b.Sync.Conflicts()!);
+
+        b.Write(conflict.CopyPath, "back again\n");
+
+        Assert.HasCount(1, b.Sync.Conflicts()!);
+    }
+
+    [TestMethod]
+    public async Task ANewConflictAtTheSamePathsShowsAgainEvenWithTheSameCopy()
+    {
+        var (_, b, conflict) = await Conflicted();
+        var records = new[] { new ConflictInfo(conflict.Path, conflict.CopyPath, false) };
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        Assert.AreEqual(Resolution.Done, resolver.Apply(resolver.Open(conflict)!, ConflictChoice.KeepBoth));
+        Assert.IsEmpty(ConflictDecisions.Waiting(b.Paths, records));
+
+        // PSC adds a record for every conflict and removes none.
+        Assert.HasCount(1, ConflictDecisions.Waiting(b.Paths, [.. records, .. records]));
+        // A copy it has not written yet always waits.
+        Assert.HasCount(1, ConflictDecisions.Waiting(
+            b.Paths, [new ConflictInfo(conflict.Path, conflict.CopyPath, true)]));
+        var unwritten = conflict with { Pending = true };
+        Assert.IsNull(resolver.Open(unwritten));
+        Assert.AreEqual(Resolution.Changed, resolver.Dismiss(unwritten));
+    }
+
+    [TestMethod]
+    public async Task UnreadableDecisionsCountEveryConflict()
+    {
+        var (_, b, conflict) = await Conflicted();
+        var resolver = new ConflictResolver(b.Paths, b.Store);
+        Assert.AreEqual(Resolution.Done, resolver.Apply(resolver.Open(conflict)!, ConflictChoice.KeepBoth));
+        File.WriteAllText(b.Paths.ConflictDecisions, "not json");
+
+        Assert.HasCount(1, b.Sync.Conflicts()!);
+        var result = await b.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+        StringAssert.StartsWith(result.Message, "Still connected, so you can review the conflicts first.");
+        Assert.IsNotNull(b.Sync.Settings);
+    }
+
+    [TestMethod]
+    public async Task UnreadableRecordsAreNeverTreatedAsNoConflicts()
+    {
+        var (_, b, _) = await Conflicted();
+        b.Sync.Dispose();
+        var states = Directory.GetFiles(b.Paths.PscData, "*.sqlite*", SearchOption.AllDirectories);
+        Assert.IsNotEmpty(states);
+        foreach (var state in states)
+        {
+            File.WriteAllText(state, "not a database, long enough to be read as a header ".PadRight(8192, 'x'));
+        }
+
+        var restarted = new SyncController(b.Paths, b.Store, b.Notes, null);
+        open.Add(restarted);
+
+        Assert.IsNull(restarted.Conflicts());
+        var result = await restarted.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+        StringAssert.StartsWith(result.Message, "Still connected");
+        Assert.IsNotNull(restarted.Settings);
+    }
+
+    [TestMethod]
+    public async Task ASyncWithUnknownConflictsStaysConnected()
+    {
+        var (a, _) = await Pair();
+        var done = await a.SyncOk() with { ConflictsUnknown = true };
+
+        StringAssert.StartsWith(
+            SyncController.WhyStillConnected(done), "Still connected, because conflicts could not be checked.");
+        Assert.IsNull(SyncController.WhyStillConnected(done with { ConflictsUnknown = false }));
     }
 
     [TestMethod]
@@ -700,7 +858,7 @@ public sealed class SyncTests : IDisposable
 
         var restarted = Start("b");
         var pair = new ConflictResolver(restarted.Paths, restarted.Store)
-            .Open(restarted.Sync.Conflicts().Single())!;
+            .Open(restarted.Sync.Conflicts()!.Single())!;
         Assert.AreEqual(head + "from Windows\n", pair.Original.text);
         Assert.AreEqual(head + "from the Pixel\n", pair.Copy.text);
         Assert.AreEqual(Resolution.Done, new ConflictResolver(restarted.Paths, restarted.Store).Apply(pair, choice));
@@ -713,7 +871,7 @@ public sealed class SyncTests : IDisposable
         }
 
         // Known limitation: editing the copy keeps the shared id line.
-        var copy = pair.Info.copyPath;
+        var copy = pair.Info.CopyPath;
         restarted.OpenTitled(Path.GetFileNameWithoutExtension(copy));
         restarted.Type("more\n");
         Assert.AreEqual(SaveOutcome.Saved, restarted.Notes.Save());

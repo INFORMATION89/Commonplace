@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.commonplace.android.ConflictChoice
 import org.commonplace.android.ConflictPair
+import org.commonplace.android.IncompleteConflict
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
 import org.commonplace.android.SignInCode
@@ -209,12 +210,15 @@ private fun Status(sync: SyncController, connected: SyncSettings) {
         }
     }
 
-    if (sync.conflicts.isNotEmpty()) {
+    val conflicts = sync.conflicts
+    if (conflicts == null) {
+        Text(stringResource(R.string.sync_conflicts_unchecked), style = MaterialTheme.typography.titleMedium)
+    } else if (conflicts.isNotEmpty()) {
         Text(
-            stringResource(R.string.sync_conflicts_waiting, sync.conflicts.size),
+            stringResource(R.string.sync_conflicts_waiting, conflicts.size),
             style = MaterialTheme.typography.titleMedium,
         )
-        sync.conflicts.forEach { conflict ->
+        conflicts.forEach { conflict ->
             TextButton(onClick = { sync.review(conflict) }, enabled = !sync.running) {
                 Text(stringResource(R.string.sync_review, conflict.path))
             }
@@ -317,8 +321,8 @@ fun ConflictScreen(sync: SyncController, pair: ConflictPair) {
             sync.result?.let {
                 Text(it.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            Version(R.string.sync_this_version, pair.copy.text)
-            Version(R.string.sync_other_version, pair.original.text)
+            Version(stringResource(R.string.sync_this_version), pair.copy.text)
+            Version(stringResource(R.string.sync_other_version), pair.original.text)
             ConflictChoice.entries.forEach { option ->
                 Row(
                     Modifier
@@ -345,9 +349,78 @@ fun ConflictScreen(sync: SyncController, pair: ConflictPair) {
     }
 }
 
+/** A conflict with nothing to choose: what is left, and Dismiss. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Version(header: Int, text: String) {
-    Text(stringResource(header), style = MaterialTheme.typography.titleMedium)
+fun IncompleteConflictScreen(sync: SyncController, conflict: IncompleteConflict) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val info = conflict.info
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.sync_needs_review)) },
+                navigationIcon = {
+                    TextButton(onClick = { sync.decideLater() }) {
+                        Text(stringResource(R.string.sync_decide_later))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(Spacing.medium),
+        ) {
+            sync.result?.let {
+                Text(it.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            Text(
+                stringResource(if (info.pending) R.string.sync_not_written else R.string.sync_missing_version),
+                Modifier.padding(bottom = Spacing.medium),
+            )
+            Remaining(info.copyPath, conflict.copy?.text)
+            Remaining(info.path, conflict.original?.text)
+            if (!info.pending) {
+                Button(onClick = { confirming = true }, enabled = !sync.running) {
+                    Text(stringResource(R.string.sync_dismiss))
+                }
+            }
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            text = { Text(stringResource(R.string.sync_dismiss_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        sync.dismiss()
+                    },
+                ) { Text(stringResource(R.string.sync_dismiss)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Remaining(path: String, text: String?) {
+    if (text == null) {
+        Text(stringResource(R.string.sync_not_available, path), Modifier.padding(bottom = Spacing.medium))
+    } else {
+        Version(stringResource(R.string.sync_still_here, path), text)
+    }
+}
+
+@Composable
+private fun Version(header: String, text: String) {
+    Text(header, style = MaterialTheme.typography.titleMedium)
     Card(Modifier.fillMaxWidth().padding(bottom = Spacing.medium)) {
         SelectionContainer { Text(text, Modifier.padding(Spacing.medium)) }
     }

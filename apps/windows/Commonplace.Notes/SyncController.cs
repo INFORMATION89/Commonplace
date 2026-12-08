@@ -19,6 +19,9 @@ public sealed record SyncResult(SyncStatus Status, string Message)
     public SyncReport? Report { get; init; }
 
     public DeletionBatch? Deletions { get; init; }
+
+    /// <summary>The conflict records could not be read, so some may wait.</summary>
+    public bool ConflictsUnknown { get; init; }
 }
 
 /// <summary>The code the user types on GitHub, and where to type it.</summary>
@@ -228,6 +231,11 @@ public sealed class SyncController : IDisposable
             return $"Still connected. {result.Message}";
         }
 
+        if (result.ConflictsUnknown)
+        {
+            return $"Still connected, because conflicts could not be checked. {result.Message}";
+        }
+
         // The list of conflicts to review goes away with the connection.
         return report.conflicts.Length > 0
             ? $"Still connected, so you can review the conflicts first. {result.Message}"
@@ -262,41 +270,31 @@ public sealed class SyncController : IDisposable
         client = null;
         Settings = null;
         File.Delete(paths.SyncSettings);
-        File.Delete(paths.KeptConflicts);
+        // Decisions stay, because PSC keeps its conflict records.
         Changed?.Invoke();
         return new SyncResult(SyncStatus.Done, "Disconnected. Your notes are still on this device.");
     }
 
-    /// <summary>Conflicts still to be decided. Reads local records only.</summary>
-    public IReadOnlyList<ConflictInfo> Conflicts()
+    /// <summary>
+    /// Conflicts still to be decided, from local records only. Null when the
+    /// records cannot be read.
+    /// </summary>
+    public IReadOnlyList<Conflict>? Conflicts()
     {
         if (Settings is null)
         {
             return [];
         }
 
-        var waiting = WaitingForReview();
         try
         {
             using var reader = client is null ? Create(Settings) : null;
-            return (client ?? reader!).ListConflicts().Where(c => waiting(c.path, c.copyPath)).ToList();
+            return ConflictDecisions.Waiting(paths, (client ?? reader!).ListConflicts());
         }
         catch (PscException)
         {
-            return [];
+            return null;
         }
-    }
-
-    /// <summary>
-    /// PSC lists every conflict it ever recorded. One still waits only while both
-    /// files are there and the user has not chosen to keep both.
-    /// </summary>
-    private Func<string, string, bool> WaitingForReview()
-    {
-        var kept = SyncSettings.Load<HashSet<string>>(paths.KeptConflicts) ?? [];
-        return (path, copyPath) => !kept.Contains(copyPath)
-            && File.Exists(Path.Combine(paths.Library, copyPath))
-            && File.Exists(Path.Combine(paths.Library, path));
     }
 
     public void Dispose()
@@ -480,25 +478,32 @@ public sealed class SyncController : IDisposable
             notes.Refresh();
         }
 
-        if (report is not null)
+        // PSC reports every conflict it ever recorded; show only the waiting ones.
+        // If they cannot be read, its own list stays and nothing is assumed decided.
+        var waiting = report is null ? null : Conflicts();
+        var unknown = report is not null && waiting is null;
+        if (report is not null && waiting is not null)
         {
-            var waiting = WaitingForReview();
             report = report with
             {
-                conflicts = report.conflicts.Where(c => waiting(c.path, c.copyPath)).ToArray(),
+                conflicts = waiting.Select(c => new SyncConflict(c.Path, c.CopyPath)).ToArray(),
             };
         }
 
         if (error is null)
         {
-            return (new SyncResult(SyncStatus.Done, SyncMessages.Summarize(report!)) { Report = report }, false);
+            return (new SyncResult(SyncStatus.Done, SyncMessages.Summarize(report!))
+            {
+                Report = report,
+                ConflictsUnknown = unknown,
+            }, false);
         }
 
         // Busy passes, and a changed deletion list must be read again.
         var retry = error is PscException.GuardUnavailable
             or PscException.SyncInProgress
             or PscException.StaleDeletionBatch;
-        return (Failure(error) with { Report = report }, retry);
+        return (Failure(error) with { Report = report, ConflictsUnknown = unknown }, retry);
     }
 
     internal static SyncResult Failure(PscException error) => error switch
