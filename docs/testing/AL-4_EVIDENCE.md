@@ -16,8 +16,8 @@ All dates are 2026-12-08. Times are UTC.
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 74 | Folder route and simulated, on the PC | Passed |
-| Android tests, 68: sync 42, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app) | 67 passed; the opt-in live network probe was skipped |
+| Windows tests, 75 (build `3996d51`) | Folder route and simulated, on the PC | Passed |
+| Android tests, 68: sync 42, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app), build `3996d51` | 67 passed; the opt-in live network probe was skipped |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
 ## Found on the real phone
@@ -171,6 +171,29 @@ other than offline, connection or timeout as a storage error
 (`psc-github/src/adapter.rs`, `adapter_error`). The app then shows its storage
 message. The contract (section 7) expects the offline message when the network
 is gone. The exact internal error was not logged. Not changed.
+
+## Second delete after a restore (PSC fix)
+
+**Real, old build (`c622b8a`, PSC `429f89f`).** One new synthetic note: made on
+the PC, deleted on the Pixel (PC removed it), restored on the Pixel (PC received
+it), deleted again. The PC's sync then said "Sent 0, received 0, removed 0,
+renamed 0." and kept the note. The bug, reproduced on purpose.
+
+State on the PC before updating (last sync 20:35:20): note, local index and
+last-synced record all `sha256:50c289e54fe176c1c0e070235c722a5b4927abc5d84faed7ba61c889946157ed`;
+no pending journal entry; one safety copy with those bytes, from the first
+removal (name starts `3662414eb0a5`). Installing the new build and opening it
+left this unchanged.
+
+**New build (`3996d51`, PSC `1107ca2`).** Windows 75 tests and Android 68 on the
+Pixel passed as listed above. The upgrade sync on the PC is pending.
+
+### "Stopped" without anyone asking
+
+On the old build, three of the PC's syncs during that setup said "The sync was
+stopped before it finished. Your notes are safe." One was timed at about 3
+seconds, far inside the 120 second limit. The automation never pressed Stop.
+Nothing changed on the PC, and the next try worked. Cause unknown.
 
 ## Differences from the sync contract
 

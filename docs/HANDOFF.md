@@ -111,6 +111,9 @@ without a decision.
 
 ## Known limits and risks
 
+- A PC sync has said it was stopped when nothing asked it to (three times, old
+  build, nothing changed, the next try worked). Cause unknown
+  (`docs/testing/AL-4_EVIDENCE.md`).
 - If a restored note is then removed from GitHub by hand within
   about a day of its first deletion, every device moves its copy to PSC's
   recovery folder. Nothing is lost. Recorded as a PSC follow-up.
