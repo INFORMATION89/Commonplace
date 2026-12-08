@@ -706,6 +706,25 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    public async Task ClosingTheNoticeDuringASyncDoesNotStopIt()
+    {
+        var (a, b) = await Pair();
+        for (var i = 0; i < 200; i++)
+        {
+            a.Write($"Bulk {i:000}.md", new string('x', 20_000));
+        }
+
+        var syncing = a.Sync.SyncAsync();
+        Assert.IsTrue(a.Sync.IsSyncing);
+        a.Notes.DismissNotice(); // All that the notice's close button does.
+
+        var result = await syncing;
+        Assert.AreEqual(SyncStatus.Done, result.Status, result.Message);
+        await b.SyncOk();
+        Assert.HasCount(200, b.Names());
+    }
+
+    [TestMethod]
     public async Task TheSameNewNameOnBothDevicesKeepsBoth()
     {
         var (a, b) = await Pair();
