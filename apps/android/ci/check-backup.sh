@@ -8,13 +8,59 @@ package=org.commonplace.android
 apk="$COMMONPLACE_BUILD_DIR/gradle-build/app/outputs/apk/debug/app-debug.apk"
 transport=com.android.localtransport/.LocalTransport
 marker=commonplace-backup-marker
+# Waits, in tries two seconds apart.
+ready_tries=60
+backup_tries=10
 
 adb install -r "$apk"
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 adb root
 adb wait-for-device
-adb shell bmgr enable true
-adb shell bmgr transport "$transport"
+
+device() {
+    adb shell "$@" 2>&1 | tr -d '\r'
+}
+
+backup_log() {
+    echo "device_provisioned=$(device settings get global device_provisioned)" >&2
+    device bmgr enabled >&2
+    device bmgr list transports >&2
+    adb logcat -d 2>/dev/null | grep -E "BackupManagerService|Backup requested" | tail -40 >&2 || true
+}
+
+# The backup service takes a while to act on these after a boot.
+select_transport() {
+    local enabled transports
+    for ((try = 0; try < ready_tries; try++)); do
+        device bmgr enable true >/dev/null || true
+        device bmgr transport "$transport" >/dev/null || true
+        enabled="$(device bmgr enabled || true)"
+        transports="$(device bmgr list transports || true)"
+        if grep -q "currently enabled" <<<"$enabled" && grep -qF "* $transport" <<<"$transports"; then
+            return 0
+        fi
+        sleep 2
+    done
+    echo "Backup did not become ready." >&2
+    backup_log
+    exit 1
+}
+
+# Leaves Android's answer in $result. Tries again only while Android says it
+# could not run the backup at all, which proves nothing either way.
+backup_now() {
+    for ((try = 0; try < backup_tries; try++)); do
+        result="$(device bmgr backupnow "$package")"
+        echo "$result"
+        grep -q "Unable to run backup" <<<"$result" || return 0
+        sleep 2
+    done
+    echo "Android never ran the backup." >&2
+    backup_log
+    exit 1
+}
+
+select_transport
 
 # One marker where backup would normally look, one where the notes live.
 adb shell "run-as $package sh -c 'mkdir -p files no_backup/Library && echo $marker > files/marker.md && echo $marker > no_backup/Library/marker.md'"
@@ -25,9 +71,8 @@ stored_markers() {
 }
 
 echo "--- Cloud backup, API $sdk"
-result="$(adb shell bmgr backupnow "$package")"
-echo "$result"
-grep -q "Backup is not allowed" <<<"$result" || { echo "Android did not refuse the backup." >&2; exit 1; }
+backup_now
+grep -q "Backup is not allowed" <<<"$result" || { echo "Android did not refuse the backup." >&2; backup_log; exit 1; }
 found="$(stored_markers)"
 [[ -z "$found" ]] || { echo "App files were backed up: $found" >&2; exit 1; }
 
@@ -36,8 +81,9 @@ found="$(stored_markers)"
 if ((sdk >= 31)); then
     echo "--- Device-to-device transfer, API $sdk"
     adb shell "settings put secure backup_local_transport_parameters 'is_device_transfer=true'"
-    adb shell bmgr transport "$transport"
-    adb shell bmgr backupnow "$package"
+    select_transport
+    backup_now
+    grep -q "Backup finished with result: Success" <<<"$result" || { echo "The transfer did not finish." >&2; backup_log; exit 1; }
     found="$(stored_markers)"
     [[ -z "$found" ]] || { echo "App files were transferred: $found" >&2; exit 1; }
     adb shell settings delete secure backup_local_transport_parameters
