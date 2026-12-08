@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Asks Android to back the app up and checks that none of its files were taken.
 # Changes backup settings and uses root, so run it on a disposable emulator only.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'status=$?; echo "check-backup.sh line $LINENO failed with $status: $BASH_COMMAND" >&2' ERR
 
 [[ "${ANDROID_SERIAL:-}" == emulator-* ]] || { echo "ANDROID_SERIAL must name an emulator." >&2; exit 1; }
 package=org.commonplace.android
@@ -11,13 +12,22 @@ known_transports='com.android.localtransport/.LocalTransport
 android/com.android.internal.backup.LocalTransport'
 marker=commonplace-backup-marker
 # Waits, in tries two seconds apart.
+root_tries=30
 ready_tries=60
 backup_tries=10
 
 adb install -r "$apk"
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-adb root
-adb wait-for-device
+# adbd restarts to become root, and "wait-for-device" can return before it has
+# gone down. Wait until a command really runs as root.
+adb root || true
+uid=
+for ((try = 0; try < root_tries; try++)); do
+    uid="$(adb shell id -u 2>/dev/null | tr -d '\r' || true)"
+    [[ "$uid" == 0 ]] && break
+    sleep 2
+done
+[[ "$uid" == 0 ]] || { echo "adb did not become root." >&2; exit 1; }
 
 device() {
     adb shell "$@" 2>&1 | tr -d '\r'
@@ -83,6 +93,7 @@ backup_now
 grep -q "Backup is not allowed" <<<"$result" || { echo "Android did not refuse the backup." >&2; backup_log; exit 1; }
 found="$(stored_markers)"
 [[ -z "$found" ]] || { echo "App files were backed up: $found" >&2; exit 1; }
+echo "No marker in what the transport stored (cloud backup)."
 
 # From API 31 a phone-to-phone transfer ignores allowBackup, so the extraction
 # rules have to exclude everything on their own.
@@ -94,6 +105,7 @@ if ((sdk >= 31)); then
     grep -q "Backup finished with result: Success" <<<"$result" || { echo "The transfer did not finish." >&2; backup_log; exit 1; }
     found="$(stored_markers)"
     [[ -z "$found" ]] || { echo "App files were transferred: $found" >&2; exit 1; }
+    echo "No marker in what the transport stored (device transfer)."
     adb shell settings delete secure backup_local_transport_parameters
 fi
 

@@ -8,7 +8,14 @@ if [[ $# -ne 1 ]]; then
 fi
 api="$1"
 image="system-images;android-$api;default;x86_64"
-tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+# Command-line tools 22.0. The runner's own 12.0 cannot read a version like 37.0:
+# it creates the emulator as "android-0", and Android then crashes (see README).
+# Google publishes SHA-1 040d3996a65543d22ec4bf73e4c37aa37a8d4af4 for this file;
+# the SHA-256 was computed from a copy that matched it.
+tools_build=15859902
+tools_sha256=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+tools_home="$ANDROID_HOME/cmdline-tools/commonplace-$tools_build"
+tools="$tools_home/bin"
 android="$(cd "$(dirname "$0")/.." && pwd)"
 export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/android-avds"
 export ANDROID_SERIAL=emulator-5580
@@ -20,13 +27,29 @@ cores=4
 boot_tries=180
 steady_tries=15
 
+if [[ ! -x "$tools/avdmanager" ]]; then
+    download="$(mktemp -d)"
+    curl -sSfL --retry 3 -o "$download/tools.zip" \
+        "https://dl.google.com/android/repository/commandlinetools-linux-${tools_build}_latest.zip"
+    echo "$tools_sha256  $download/tools.zip" | sha256sum --check --quiet
+    unzip -q "$download/tools.zip" -d "$download"
+    mv "$download/cmdline-tools" "$tools_home"
+fi
+
 "$tools/sdkmanager" "$image" >/dev/null
 # Recorded so that a crash can be matched against known emulator and image issues.
-"$ANDROID_HOME/emulator/emulator" -version | grep -m1 "emulator version" || true
-grep -H "Pkg.Revision" "$ANDROID_HOME/cmdline-tools/latest/source.properties" \n    "$ANDROID_HOME/system-images/android-$api/default/x86_64/source.properties" || true
+grep -H "Pkg.Revision" "$tools_home/source.properties" "$ANDROID_HOME/emulator/source.properties" \
+    "$ANDROID_HOME/system-images/android-$api/default/x86_64/source.properties" || true
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$tools/avdmanager" create avd --force --name "api$api" --package "$image" --device pixel_6
-grep -H "^target" "$ANDROID_AVD_HOME/api$api.ini" "$ANDROID_AVD_HOME/api$api.avd/config.ini" || true
+
+# A wrong target configures the emulator's graphics wrongly without any error.
+target="$(sed -n 's/^target=//p' "$ANDROID_AVD_HOME/api$api.ini" | tr -d '\r' || true)"
+if [[ "$target" != "android-$api" ]]; then
+    echo "The emulator was created for '$target', not 'android-$api'." >&2
+    exit 1
+fi
+echo "Emulator target: $target"
 
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd "api$api" -port 5580 -no-window -no-audio \

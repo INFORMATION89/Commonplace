@@ -52,6 +52,12 @@ The default build folder is `%LOCALAPPDATA%\Commonplace-dev`.
   Never run the backup check on a real phone: it changes backup settings.
   A failed test run is never repeated; it prints any native crash Android
   recorded (`ci/print-crash.sh`).
+- CI creates its emulators with pinned command-line tools and stops if the
+  emulator's target does not match its image. The runner's older tools (12.0)
+  wrote `target=android-0` for API 37.0, which broke the emulator's graphics:
+  Android's system process then aborted in `mapper.ranchu`
+  (`!hasReadColorBufferDma`) when the app left the screen. Same cause and fix:
+  [Maestro PR 3546](https://github.com/mobile-dev-inc/Maestro/pull/3546).
 
 ## Where data lives
 
