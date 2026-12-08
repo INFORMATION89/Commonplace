@@ -262,6 +262,7 @@ class SyncController(
 
     private suspend fun create(chosen: SyncSettings): Psc {
         val coordinator = session.withStore { it.files }
+        withContext(Dispatchers.IO) { TrustedRoots.install(paths.trustedRoots) }
         return Psc(
             Config(
                 appId = AppConfig.SYNC_APP_ID,

@@ -49,6 +49,9 @@ class AppPaths(base: File) {
     /** The repository and sign-in settings the user chose. */
     val syncSettings = File(state, "sync.json")
 
+    /** Android's certificate authorities, written for PSC. Not private data. */
+    val trustedRoots = File(state, "trusted-roots.pem")
+
     /** Optional developer file that prefills the connect screen. */
     val syncDefaults = File(state, "sync-defaults.json")
 

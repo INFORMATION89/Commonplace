@@ -54,3 +54,11 @@ App installation. Tick "This repository is new and empty" on that device only.
 Every other device joins the same repository and branch with the box unticked.
 Disconnecting forgets what was last synced, so a delete that was never synced
 comes back after reconnecting.
+
+## Known PSC problem on Android
+
+At `429f89f`, PSC trusts no certificate authority on Android, so every GitHub
+request fails and is reported as `Offline`. The app works around it in
+`TrustedRoots.kt` (D-024). PSC follow-up: use Android's own certificate check
+(for example `rustls-platform-verifier`) and test one real connection from
+Android.

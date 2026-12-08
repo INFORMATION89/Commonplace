@@ -504,7 +504,8 @@ class SyncTest {
         a.syncOk()
 
         assertEquals(a.names(), b.names())
-        assertEquals(listOf("from Windows\n", "from the Pixel\n"), a.names().map { a.read(it) }.sortedDescending())
+        assertEquals(2, a.names().size)
+        assertEquals(setOf("from Windows\n", "from the Pixel\n"), a.names().map { a.read(it) }.toSet())
         assertEquals(1, main { b.sync.findConflicts() }.size)
     }
 

@@ -15,8 +15,18 @@ Each result carries one label, and one label never stands in for another:
 | What | Label | Result |
 | --- | --- | --- |
 | Windows tests, 51 | Folder route and simulated | Passed, 2026-12-08, on the PC |
-| Android tests added after the last device run | Folder route and simulated | Compiled and linted; **not yet run** |
+| Android sync and editing tests, 35, and certificate tests, 2 | Folder route and simulated, on the Pixel | Passed, 2026-12-08 |
+| Android screen tests since the last full run | Folder route | **Not yet rerun** |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
+
+## Found on the real phone
+
+- **Real device, real GitHub (probe).** Before the fix, a sign-in request from
+  the Pixel failed at once as "offline" although Wi-Fi was validated. Cause and
+  fix: D-024. After the fix the same request, with a made-up client ID, reached
+  GitHub and was rejected by it. No account was used.
+- **Real device, folder route.** 35 sync and editing tests passed on the Pixel
+  (Android 17), after correcting one test's expected file order.
 
 ## Gate B: real round trip
 
@@ -53,7 +63,7 @@ Each result carries one label, and one label never stands in for another:
 
 - §4 case 7: PSC forgets what was last synced when disconnecting, so a delete
   that was never synced comes back after reconnecting. No note is lost. Folder
-  route, both platforms (Android not yet run). Awaiting a ruling.
+  route, both platforms Awaiting a ruling.
 - §3: see D-022.
 
 ## Limits
