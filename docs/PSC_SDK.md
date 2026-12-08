@@ -4,8 +4,8 @@ Commonplace syncs through PSC (Personal Systems Coordinator), the owner's own
 project. Both apps use packages built from one pinned commit. No package is
 committed here, and nothing is downloaded from a package registry.
 
-**Pinned PSC commit:** `429f89fd7a04ff78d994207c207cf1015c13c795` (merge of PSC
-PR #91; its checks were green). To move the pin, change it here, in
+**Pinned PSC commit:** `1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c` (merge of PSC
+PR #93; the same source tree as its reviewed head, whose checks were green). To move the pin, change it here, in
 `.github/workflows/ci.yml` (`PSC_REVISION`) and in the Windows package version in
 `apps/windows/Commonplace.Notes/Commonplace.Notes.csproj`.
 
@@ -15,8 +15,8 @@ CI builds both packages itself from that commit.
 
 | Item | Value |
 |---|---|
-| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.g429f89fd`, unsigned |
-| Local build used for testing | 4,954,837 bytes, SHA-256 `e4d68935595fda8394a59cfe94f8600c174dfca45368f47c2bb431134b05c0c7`, x64 only |
+| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.g1107ca2f`, unsigned |
+| Local build used for testing | 4,958,219 bytes, SHA-256 `960ad67b4286db97fe1ae919fe16c99b3cc499137184f457b0924e974fee3c68`, x64 only |
 | Built with | `bindings\windows\build-package.ps1 -Architectures x64`, from a clean clone |
 | C# bindings | `uniffi-bindgen-cs` revision `e4f18be96ca812571fd85fc39555646158b06b9c` |
 | Native library | `psc_ffi.dll`, C runtime linked statically |
@@ -29,8 +29,8 @@ only and has not been run.
 | Item | Value |
 |---|---|
 | Package version | `0.1.0`, `library-release.aar`, release build |
-| Local copy used for testing | 7,972,101 bytes, SHA-256 `0f3ae3a12c43c2147d9ef52837e6c727174e554b7c74f173533c530ccca02324` |
-| Where it came from | PSC CI run `47962153901` ("B20 Android package", passed) on `fd745ae`, whose source tree is identical to the pinned commit |
+| Local copy used for testing | 7,975,729 bytes, SHA-256 `5373640985ce504aa5990eb8ea9bc585207b09f0cb1de43a09903689f5362e02` |
+| Where it came from | PSC CI run `48149391446` ("B20 Android package", passed) on `b360f18`, whose source tree is identical to the pinned commit |
 | Built with | AGP 9.2.1, Gradle 9.4.1, NDK 28.2.13676358, cargo-ndk 4.1.2, android-37.0, build-tools 36.0.0 |
 | ABIs | `arm64-v8a`, `x86_64`; minimum API 26 |
 | Needs | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
@@ -76,51 +76,24 @@ disconnect would let such a delete be published after reconnecting.
 - Every successful sync commits the device's status record, even when no note
   changed, so repository history grows with each sync.
 
-## Second delete after a restore (open, PSC 429f89fd)
+## Second delete after a restore (fixed in PSC 1107ca2)
 
-A note is deleted, put back unchanged, then deleted again. A device that
-received the first deletion keeps the note, and its sync reports nothing.
-Reproduced on the folder route (`ASecondDeleteAfterARestoreTravels`, skipped
-until PSC is fixed) and seen once through GitHub. No note is lost.
+At `429f89f`, a note that was deleted, put back unchanged and deleted again
+stayed on any device that had received the first deletion, and that sync
+reported nothing. No note was lost. PSC pull request 93 fixes it: the newest
+deletion record is used and every removal gets its own safety copy.
+`ASecondDeleteAfterARestoreTravels` covers it on the folder route.
 
-It needs the first deletion's record to still be in use: the affected device
-last synced no more than a day after that first deletion.
+A device already affected needs no cleanup:
 
-Cause, from reading `psc-core/src/sync/deletion.rs`:
+- If it last synced no more than a day after the second deletion, its next sync
+  removes the note.
+- Later than that, it keeps the note and says "Shared copy disappeared; your
+  copy was kept." Deleting it on that device settles it.
 
-- `DeletionHistory::matching` returns the first record with the same path and
-  content, which is the older one.
-- `remove_incoming` names the safety copy from that record, so the name equals
-  the first removal's. `finish_local` finds both the note and a safety copy,
-  takes the note for a new one and keeps it.
-
-Proposed fix (not applied; changing PSC needs the owner's approval):
-
-1. `matching` returns the newest matching record by `deleted_at`.
-2. `remove_incoming` adds the cycle's time to the safety copy's name, so each
-   removal has its own, as PSC `docs/ARCHITECTURE.md` already asks ("a unique
-   staging destination"). The journal stores the name, so recovery after an
-   interruption is unchanged. This is the change that fixes the bug.
-3. PSC tests: delete, restore, delete between two devices ends with the note
-   gone from both (memory, folder and GitHub adapters); the same with an
-   interruption after the safety copy is made; `matching` picks the newest of
-   two records.
-
-No change to the deletion record, journal, host interface or report formats.
-
-To decide in PSC: an old record also outlives the restore. If the restored note
-is later removed outside PSC (by hand on GitHub) within the same day, the old
-record would remove it from every device, recoverably. Today some devices do
-that and others keep it. Forgetting matching records when a note is published
-again would close this.
-
-Devices already affected need no cleanup (from reading the code, not tested):
-
-- If the affected device last synced no more than a day after the second
-  deletion, the fixed PSC removes the note on its next sync.
-- Later than that, PSC keeps the note and says "Shared copy disappeared; your
-  copy was kept." on each sync. Deleting it on that device settles it.
-- Old safety copies can stay; with the new names they are never matched.
+PSC follow-up: an old deletion record outlives a restore. If the restored note
+is then removed from GitHub by hand within about a day of the first deletion,
+every device moves its copy to PSC's recovery folder.
 
 ## Known PSC problem on Android
 

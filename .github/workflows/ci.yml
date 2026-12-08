@@ -15,7 +15,7 @@ permissions:
 # Actions are pinned to a full commit; the comment names the release.
 env:
   # The pinned PSC source (docs/PSC_SDK.md). Its packages are built here.
-  PSC_REVISION: 429f89fd7a04ff78d994207c207cf1015c13c795
+  PSC_REVISION: 1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -111,9 +111,7 @@ without a decision.
 
 ## Known limits and risks
 
-- A note deleted, restored unchanged and deleted again stays on the other device.
-  Fixed in PSC pull request 93, not yet merged or pinned here (`docs/PSC_SDK.md`).
-- With that fix: if a restored note is then removed from GitHub by hand within
+- If a restored note is then removed from GitHub by hand within
   about a day of its first deletion, every device moves its copy to PSC's
   recovery folder. Nothing is lost. Recorded as a PSC follow-up.
 - If the network drops during a sync, the app may say it could not read or write

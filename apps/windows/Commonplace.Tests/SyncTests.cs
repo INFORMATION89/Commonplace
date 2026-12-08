@@ -281,7 +281,6 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
-    [Ignore("Known PSC bug at 429f89fd: docs/PSC_SDK.md, \"Second delete after a restore\".")]
     public async Task ASecondDeleteAfterARestoreTravels()
     {
         var (a, b) = await Pair();
