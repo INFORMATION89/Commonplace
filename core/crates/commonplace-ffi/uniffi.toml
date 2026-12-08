@@ -1,0 +1,3 @@
+[bindings.csharp]
+namespace = "Commonplace.Core"
+access_modifier = "public"
