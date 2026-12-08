@@ -118,9 +118,9 @@ without a decision.
 - Deleting or renaming a note in File Explorer after connecting, before the first
   sync, can bring it back: the apps cannot hold that (D-030).
 - A note deleted while disconnected comes back after reconnecting.
-- Once, on the Pixel (16:01 in the owner's run), an incoming sync removed a test
-  note and it was back seconds later. Unexplained; waiting for the owner's
-  screenshot of the repository's commits (`docs/testing/AL-4_EVIDENCE.md`).
+- In the owner's run a deleted test note was back on the Pixel twice. The second
+  time fits D-030. How it came back the first time (between 16:01 and 16:06) is
+  not established (`docs/testing/AL-4_EVIDENCE.md`).
 - A PC sync has said it was stopped when nothing asked it to (three times, old
   build, nothing changed, the next try worked). Cause unknown
   (`docs/testing/AL-4_EVIDENCE.md`).

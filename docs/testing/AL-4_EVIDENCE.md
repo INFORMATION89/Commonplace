@@ -214,11 +214,18 @@ own after N seconds", so a repeat can be told from a pressed Stop.
 The owner passed every step but one: a note deleted on the Pixel came back around
 "Sync, then disconnect". **Open: the cause is not confirmed.**
 
-- Phone records: the note was removed by an incoming sync at 16:01:09, was back by
-  16:01:24 when the owner deleted it, and after a second delete at 16:06:30 was
-  downloaded again at 16:06:49. The 16:01 removal is unexplained.
-- The 16:06 return is what a phone reconnected but not yet synced would do (D-025).
-  Whether that was the order of steps is not known.
+- The 16:01:09 removal on the Pixel is **explained**, and was not a returning
+  delete. The repository's commits (owner's screenshots) show the PC renaming the
+  first test name to the second at 16:00:38; the Pixel's sync removed the old name
+  and received the new one.
+- The earlier delete, restore, delete steps **passed**: the Pixel's delete at
+  15:57:33 removed that note from the PC at 15:57:52.
+- The renamed note was deleted on the Pixel at 16:01:24 and existed there again by
+  16:06:30. Neither this delete nor the next reached the PC. **How it came back
+  the first time is not established.**
+- Deleted again at 16:06:30, it was downloaded at 16:06:49. This is what a phone
+  reconnected but not yet synced would do (D-025). Whether that was the order of
+  steps is not known.
 - Nothing was lost.
 
 Repeat with a new synthetic note, driven by script on both devices, same build:
@@ -238,9 +245,8 @@ Follow-up with a temporary test (simulated GitHub, PSC 1107ca2, not committed):
 | Rename on the other device | The receiver keeps a removal copy of the old name |
 
 The fourth case matches the owner's description and the phone's final state, but the
-order of the owner's steps is not confirmed. The last case is one possible reading of
-the 16:01 removal, also unconfirmed. The live "Sync, then disconnect" run was not
-repeated.
+order of the owner's steps is not confirmed. The last case is what happened at
+16:01. The live "Sync, then disconnect" run was not repeated.
 
 ### Change made (D-030)
 
