@@ -54,7 +54,7 @@ fun EditorScreen(session: NotesSession, snackbar: SnackbarHostState) {
         Column(
             Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(),
         ) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             Text(
                 stringResource(
                     when (session.saveState) {

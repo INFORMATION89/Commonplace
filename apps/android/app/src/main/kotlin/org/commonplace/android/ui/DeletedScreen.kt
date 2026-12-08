@@ -44,7 +44,7 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.deleted.isEmpty()) {
                 Text(stringResource(R.string.nothing_deleted), Modifier.padding(Spacing.medium))
             }

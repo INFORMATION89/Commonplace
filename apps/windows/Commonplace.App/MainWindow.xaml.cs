@@ -146,6 +146,7 @@ public sealed partial class MainWindow : Window
         };
         NoticeBar.Title = notice.Title;
         NoticeBar.Message = notice.Message;
+        NoticeBar.ActionButton = notice.OffersSync ? SyncFromNotice() : null;
         NoticeBar.IsOpen = true;
     }
 

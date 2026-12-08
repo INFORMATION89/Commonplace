@@ -664,7 +664,7 @@ class SyncTest {
         val result = main { hurried.syncNow() }
 
         assertEquals(result.message, SyncStatus.Cancelled, result.status)
-        assertEquals(context.getString(R.string.sync_stopped), result.message)
+        assertEquals(context.getString(R.string.sync_stopped_itself_one_second), result.message)
         assertFalse(onMain { a.session.syncing })
         a.session.type("saved afterwards")
         await { a.session.save() }
@@ -711,6 +711,96 @@ class SyncTest {
         assertTrue(a.names().isNotEmpty())
         assertTrue(a.names().map { a.read(it) }.all { it == "body\n" || it == "body edited\n" })
         assertTrue(sharedFiles().any { it.bytesAsText() == "body edited\n" })
+    }
+
+    private fun Device.heldBy(task: Task): Boolean {
+        val shown = onMain { session.notice } as? Notice.Failed
+        return shown?.task == task && shown.error is FirstSyncException
+    }
+
+    /** D-029: reconnect, then delete or rename before the first sync. */
+    @Test
+    fun afterReconnectingRemovalsWaitForASyncAndThenTravel() {
+        val (a, b) = pair()
+        a.write("Trip.md", "pack\n")
+        a.syncOk()
+        b.syncOk()
+        assertEquals(SyncStatus.Done, main { a.sync.disconnectNow() }.status)
+        a.connect("Windows PC", createNew = false)
+        await { a.session.refresh() }
+        val id = a.idOf("Trip.md")
+        val before = hash(a.file("Trip.md"))
+
+        await { a.session.delete(id) }
+        assertTrue(a.heldBy(Task.Delete))
+        await { a.session.rename(id, "Journey") }
+        assertTrue(a.heldBy(Task.Rename))
+        assertEquals(listOf("Trip.md"), a.names())
+        assertEquals(before, hash(a.file("Trip.md")))
+
+        a.syncOk()
+        await { a.session.delete(id) }
+        a.syncApproving()
+        b.syncApproving()
+        a.syncOk()
+        assertEquals(emptyList<String>(), a.names())
+        assertEquals(emptyList<String>(), b.names())
+    }
+
+    @Test
+    fun aFirstSyncThatFailsOrStopsKeepsRemovalsWaiting() {
+        val a = device("a")
+        repeat(200) { a.write("Bulk $it.md", "x".repeat(20_000)) }
+        a.connect("Windows PC", createNew = true)
+        await { a.session.refresh() }
+        val id = a.idOf("Bulk 0.md")
+        await { a.session.delete(id) }
+        assertTrue("nothing has been synced yet", a.heldBy(Task.Delete))
+
+        val away = File(root, "away")
+        assertTrue(shared.renameTo(away))
+        assertTrue(a.syncNow().status != SyncStatus.Done)
+        onMain { a.session.dismissNotice() }
+        await { a.session.delete(id) }
+        assertTrue("a failed sync", a.heldBy(Task.Delete))
+        shared.deleteRecursively()
+        assertTrue(away.renameTo(shared))
+
+        val limited = onMain { controller(a.paths, a.session, null, budgetMillis = 1uL) }
+        assertEquals(SyncStatus.Cancelled, main { limited.syncNow() }.status)
+        await { a.session.delete(id) }
+        assertTrue("a stopped sync", a.heldBy(Task.Delete))
+        assertEquals(200, a.names().size)
+        onMain { limited.close() }
+
+        val unlimited = onMain { controller(a.paths, a.session, null) }
+        assertEquals(SyncStatus.Done, main { unlimited.syncNow() }.status)
+        await { a.session.delete(id) }
+        assertEquals(199, a.names().size)
+        onMain { unlimited.close() }
+    }
+
+    @Test
+    fun anUnreadableConnectionKeepsRemovalsWaiting() {
+        val (a, _) = pair()
+        a.write("Trip.md", "pack\n")
+        a.syncOk()
+        await { a.session.refresh() }
+        val id = a.idOf("Trip.md")
+        a.paths.syncSettings.writeText("not settings")
+
+        val restarted = onMain { controller(a.paths, a.session, null) }
+        await { a.session.delete(id) }
+        assertTrue(a.heldBy(Task.Delete))
+        assertEquals(listOf("Trip.md"), a.names())
+        onMain { restarted.close() }
+    }
+
+    @Test
+    fun theStoppedOnItsOwnMessageCountsWholeSeconds() {
+        val messages = SyncMessages { id, values -> context.getString(id, *values) }
+        assertEquals(context.getString(R.string.sync_stopped_itself_one_second), messages.stoppedOnItsOwn(0))
+        assertEquals(context.getString(R.string.sync_stopped_itself, 121L), messages.stoppedOnItsOwn(120_004))
     }
 
     @Test
@@ -972,7 +1062,10 @@ class SyncTest {
 
         assertEquals(result.message, SyncStatus.Cancelled, result.status)
         assertEquals(
-            context.getString(R.string.sync_still_connected, context.getString(R.string.sync_stopped)),
+            context.getString(
+                R.string.sync_still_connected,
+                context.getString(R.string.sync_stopped_itself_one_second),
+            ),
             result.message,
         )
         assertNotNull(onMain { hurried.settings })

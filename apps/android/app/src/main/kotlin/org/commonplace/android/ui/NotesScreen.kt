@@ -46,7 +46,7 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.notes.isEmpty()) {
                 Text(stringResource(R.string.no_notes), Modifier.padding(Spacing.medium))
             }

@@ -22,6 +22,21 @@ public sealed partial class MainWindow
         conflicts = new ConflictResolver(paths, noteStore);
     }
 
+    private Button SyncFromNotice()
+    {
+        var button = new Button { Content = "Sync now" };
+        AutomationProperties.SetName(button, "Sync now, from the message");
+        button.Click += (sender, args) =>
+        {
+            if (sync is { IsSyncing: false })
+            {
+                notes?.DismissNotice();
+                OnSyncNow(sender, args);
+            }
+        };
+        return button;
+    }
+
     private async void OnSyncNow(object sender, RoutedEventArgs args)
     {
         if (sync is null)

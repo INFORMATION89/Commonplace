@@ -695,6 +695,7 @@ public sealed class SyncTests : IDisposable
         {
             var result = await limited.SyncAsync();
             Assert.AreEqual(SyncStatus.Cancelled, result.Status, result.Message);
+            Assert.AreEqual(SyncMessages.StoppedOnItsOwn(TimeSpan.FromMilliseconds(1)), result.Message);
         }
 
         a.Type("after the limit");
@@ -800,6 +801,90 @@ public sealed class SyncTests : IDisposable
         Assert.IsNotEmpty(a.Names());
         Assert.IsTrue(a.Names().Select(a.Read).All(t => t is "body\n" or "body edited\n"));
         Assert.IsTrue(SharedFiles().Any(f => File.ReadAllText(f) == "body edited\n"));
+    }
+
+    /// <summary>D-029: reconnect, then delete or rename before the first sync.</summary>
+    [TestMethod]
+    public async Task AfterReconnectingRemovalsWaitForASyncAndThenTravel()
+    {
+        var (a, b) = await Pair();
+        a.Write("Trip.md", "pack\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        Assert.AreEqual(SyncStatus.Done, a.Sync.Disconnect().Status);
+        await Connect(a, "Windows PC", createNew: false);
+        a.OpenTitled("Trip");
+        var before = Hash(a.FileOf("Trip.md"));
+
+        Assert.IsFalse(a.Notes.Delete());
+        Assert.AreEqual(SyncMessages.SyncBeforeDeletion, a.Notes.Notice!.Message);
+        Assert.IsTrue(a.Notes.Notice.OffersSync);
+        Assert.IsFalse(a.Notes.Rename("Journey"));
+        Assert.AreEqual(SyncMessages.SyncBeforeChange, a.Notes.Notice!.Message);
+        CollectionAssert.AreEqual(new[] { "Trip.md" }, a.Names());
+        Assert.AreEqual(before, Hash(a.FileOf("Trip.md")));
+
+        await a.SyncOk();
+        Assert.IsTrue(a.Notes.Delete(), a.Notes.Notice?.Message);
+        await a.SyncApproving();
+        await b.SyncApproving();
+        await a.SyncOk();
+        Assert.HasCount(0, a.Names());
+        Assert.HasCount(0, b.Names());
+    }
+
+    [TestMethod]
+    public async Task AFirstSyncThatFailsOrStopsKeepsRemovalsWaiting()
+    {
+        var a = Start("a");
+        for (var i = 0; i < 200; i++)
+        {
+            a.Write($"Bulk {i:000}.md", new string('x', 20_000));
+        }
+
+        await Connect(a, "Windows PC", createNew: true);
+        a.OpenTitled("Bulk 000");
+        Assert.IsFalse(a.Notes.Delete(), "nothing has been synced yet");
+
+        Directory.Move(Shared, Shared + " away");
+        Assert.AreNotEqual(SyncStatus.Done, (await a.Sync.SyncAsync()).Status);
+        Assert.IsFalse(a.Notes.Delete(), "a failed sync");
+        Directory.Move(Shared + " away", Shared);
+
+        using var limited = new SyncController(a.Paths, a.Store, a.Notes, null, budgetMilliseconds: 1);
+        Assert.AreEqual(SyncStatus.Cancelled, (await limited.SyncAsync()).Status);
+        Assert.IsFalse(a.Notes.Delete(), "a stopped sync");
+        Assert.HasCount(200, a.Names());
+
+        using var unlimited = new SyncController(a.Paths, a.Store, a.Notes, null);
+        Assert.AreEqual(SyncStatus.Done, (await unlimited.SyncAsync()).Status);
+        Assert.IsTrue(a.Notes.Delete(), a.Notes.Notice?.Message);
+    }
+
+    [TestMethod]
+    public async Task AnUnreadableConnectionKeepsRemovalsWaiting()
+    {
+        var (a, _) = await Pair();
+        a.Write("Trip.md", "pack\n");
+        await a.SyncOk();
+        a.OpenTitled("Trip");
+        File.WriteAllText(a.Paths.SyncSettings, "not settings");
+
+        using var restarted = new SyncController(a.Paths, a.Store, a.Notes, null);
+        Assert.IsFalse(a.Notes.Delete());
+        Assert.IsFalse(a.Notes.Rename("Journey"));
+        CollectionAssert.AreEqual(new[] { "Trip.md" }, a.Names());
+    }
+
+    [TestMethod]
+    public void TheStoppedOnItsOwnMessageCountsWholeSeconds()
+    {
+        Assert.AreEqual(
+            "The sync stopped on its own after 1 second. Your notes are safe. Try again.",
+            SyncMessages.StoppedOnItsOwn(TimeSpan.Zero));
+        Assert.AreEqual(
+            "The sync stopped on its own after 121 seconds. Your notes are safe. Try again.",
+            SyncMessages.StoppedOnItsOwn(TimeSpan.FromMilliseconds(120_004)));
     }
 
     [TestMethod]
@@ -1046,7 +1131,7 @@ public sealed class SyncTests : IDisposable
         var result = await limited.SyncThenDisconnectAsync(_ => Task.FromResult(true));
 
         Assert.AreEqual(SyncStatus.Cancelled, result.Status, result.Message);
-        StringAssert.StartsWith(result.Message, "Still connected. The sync was stopped");
+        StringAssert.StartsWith(result.Message, "Still connected. The sync stopped on its own after ");
         Assert.IsNotNull(limited.Settings);
         Assert.IsTrue(File.Exists(a.Paths.SyncSettings));
     }

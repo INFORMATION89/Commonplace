@@ -8,7 +8,11 @@ public enum NoticeKind
 }
 
 /// <summary>Something the user needs to be told.</summary>
-public sealed record Notice(NoticeKind Kind, string Title, string Message);
+public sealed record Notice(NoticeKind Kind, string Title, string Message)
+{
+    /// <summary>A sync is what the user needs next: offer the button.</summary>
+    public bool OffersSync { get; init; }
+}
 
 public enum SaveState
 {

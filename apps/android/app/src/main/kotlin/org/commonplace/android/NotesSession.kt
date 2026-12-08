@@ -197,7 +197,22 @@ class NotesSession(
     /** Set by sync: notes that must not be removed or renamed yet. */
     internal var held: (suspend (String) -> Boolean)? = null
 
+    /** Set by sync: connected, but no sync has finished yet (D-029). */
+    internal var awaitsFirstSync: (() -> Boolean)? = null
+
+    /** Set by sync: starts "Sync now" from a message that asks for it. */
+    internal var requestSync: (() -> Unit)? = null
+
+    fun syncFromNotice() {
+        dismissNotice()
+        requestSync?.invoke()
+    }
+
     private suspend fun refusedAsHeld(task: Task, id: String): Boolean {
+        if (awaitsFirstSync?.invoke() == true) {
+            notice = Notice.Failed(task, FirstSyncException())
+            return true
+        }
         val check = held ?: return false
         val path = runCatching { withStore { it.read(id).meta.path } }.getOrNull()
             ?: notes.firstOrNull { it.id == id }?.path

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PSC;
 
 namespace Commonplace.Notes;
@@ -58,6 +59,7 @@ public sealed class SyncController : IDisposable
         this.notes = notes;
         this.services = services;
         notes.IsHeld = Holds;
+        notes.AwaitsFirstSync = AwaitsFirstSync;
         Settings = SyncSettings.Load<SyncSettings>(paths.SyncSettings);
     }
 
@@ -154,9 +156,14 @@ public sealed class SyncController : IDisposable
         var stop = cancellation = new SyncCancellation();
         Changed?.Invoke();
         SyncResult result;
+        var clock = Stopwatch.StartNew();
         try
         {
             result = await RunAsync(stop);
+            if (result.Status == SyncStatus.Cancelled && !stopping)
+            {
+                result = result with { Message = SyncMessages.StoppedOnItsOwn(clock.Elapsed) };
+            }
         }
         finally
         {
@@ -296,6 +303,13 @@ public sealed class SyncController : IDisposable
     /// </summary>
     public IReadOnlyList<Conflict>? Conflicts() =>
         Records() is { } records ? ConflictDecisions.Waiting(paths, records) : null;
+
+    /// <summary>
+    /// Connected, or unable to tell, with no complete sync since connecting:
+    /// PSC has no record yet of what both sides hold (D-029).
+    /// </summary>
+    private bool AwaitsFirstSync() =>
+        Settings is null ? File.Exists(paths.SyncSettings) : Settings.LastSync is null;
 
     /// <summary>
     /// True when deleting or renaming this note must wait for one more sync, or
@@ -611,7 +625,10 @@ public sealed class SyncController : IDisposable
 
         Settings = Settings with
         {
-            LastSync = result.Status == SyncStatus.Done ? DateTimeOffset.Now : Settings.LastSync,
+            // Only a sync that saw everything counts; the first one releases D-029.
+            LastSync = result is { Status: SyncStatus.Done, Report.incompleteListing: false }
+                ? DateTimeOffset.Now
+                : Settings.LastSync,
             LastResult = result.Message,
         };
         try

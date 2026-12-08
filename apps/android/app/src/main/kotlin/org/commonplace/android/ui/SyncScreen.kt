@@ -82,7 +82,7 @@ fun SyncScreen(session: NotesSession, sync: SyncController) {
                 .verticalScroll(rememberScrollState())
                 .padding(Spacing.medium),
         ) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             sync.result?.let {
                 Text(
                     it.message,

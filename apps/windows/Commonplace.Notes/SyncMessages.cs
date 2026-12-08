@@ -11,6 +11,10 @@ public static class SyncMessages
 {
     public const string SignInAgain = "Sign in again.";
 
+    public const string SyncBeforeDeletion = "Sync once first, so this deletion reaches your other devices.";
+
+    public const string SyncBeforeChange = "Sync once first, so this change reaches your other devices.";
+
     public const string Stopping = "Stopping… If the last upload has already started, it will finish first.";
 
     public static string Describe(PscException error) => error switch
@@ -44,6 +48,17 @@ public static class SyncMessages
         PscException.ProviderException => "GitHub returned an error. Try again later.",
         _ => "Sync failed. Your notes are safe on this device.",
     };
+
+    /// <summary>
+    /// PSC says "cancelled" although nobody pressed Stop: its time limit, or
+    /// something it does not tell apart.
+    /// </summary>
+    public static string StoppedOnItsOwn(TimeSpan after)
+    {
+        var seconds = Math.Max(1, (long)Math.Ceiling(after.TotalSeconds));
+        var unit = seconds == 1 ? "second" : "seconds";
+        return $"The sync stopped on its own after {seconds} {unit}. Your notes are safe. Try again.";
+    }
 
     public static string Summarize(SyncReport report)
     {

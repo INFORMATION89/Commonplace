@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Commonplace</string>
 
     <string name="notes_title">Notes</string>
@@ -81,6 +81,8 @@
     <string name="sync_never">never</string>
     <string name="sync_none_yet">none yet</string>
     <string name="sync_now">Sync now</string>
+    <string name="sync_before_deletion">Sync once first, so this deletion reaches your other devices.</string>
+    <string name="sync_before_change">Sync once first, so this change reaches your other devices.</string>
     <string name="sync_copy_held">This copy is still being synced. Sync once more, then try again.</string>
     <string name="sync_stop">Stop</string>
     <string name="sync_syncing">Syncing…</string>
@@ -152,6 +154,8 @@
     <string name="sync_invalid_config">Check the connection details and try again.</string>
     <string name="sync_not_connected">Not connected. Connect first.</string>
     <string name="sync_stopped">The sync was stopped before it finished. Your notes are safe.</string>
+    <string name="sync_stopped_itself_one_second">The sync stopped on its own after 1 second. Your notes are safe. Try again.</string>
+    <string name="sync_stopped_itself" tools:ignore="PluralsCandidate">The sync stopped on its own after %1$d seconds. Your notes are safe. Try again.</string>
     <string name="sync_corrupt">The shared copy’s sync records are damaged. Nothing was changed.</string>
     <string name="sync_storage">Sync could not read or write on this device. Your notes are safe.</string>
     <string name="sync_cleanup_failed">Some sync data could not be removed from this device.</string>

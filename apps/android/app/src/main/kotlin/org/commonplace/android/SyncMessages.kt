@@ -37,6 +37,16 @@ class SyncMessages(private val text: (Int, Array<Any>) -> String) {
         },
     )
 
+    /**
+     * PSC says "cancelled" although nobody pressed Stop: its time limit, or
+     * something it does not tell apart.
+     */
+    fun stoppedOnItsOwn(afterMillis: Long): String {
+        val seconds = ((afterMillis + 999) / 1000).coerceAtLeast(1)
+        if (seconds == 1L) return say(R.string.sync_stopped_itself_one_second)
+        return say(R.string.sync_stopped_itself, seconds)
+    }
+
     fun summarize(report: SyncReport): String = buildList {
         add(
             say(

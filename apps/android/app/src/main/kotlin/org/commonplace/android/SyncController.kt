@@ -27,6 +27,7 @@ import uniffi.psc_ffi.SyncCancellation
 import uniffi.psc_ffi.SyncConflict
 import uniffi.psc_ffi.SyncReport
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 enum class SyncStatus { Done, NeedsConfirmation, SignInAgain, Cancelled, Problem }
 
@@ -113,6 +114,11 @@ class SyncController(
 
     init {
         session.held = ::holds
+        session.awaitsFirstSync = ::awaitsFirstSync
+        session.requestSync = {
+            session.showSync()
+            sync()
+        }
     }
 
     /** What to put in the empty connect form. */
@@ -220,9 +226,14 @@ class SyncController(
         result = null
         val stop = SyncCancellation()
         cancellation = stop
-        val outcome: SyncResult
+        var outcome: SyncResult
+        val started = System.nanoTime()
         try {
             outcome = run(stop)
+            if (outcome.status == SyncStatus.Cancelled && !stopping) {
+                val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                outcome = outcome.copy(message = messages.stoppedOnItsOwn(millis))
+            }
         } finally {
             cancellation = null
             stopping = false
@@ -343,6 +354,15 @@ class SyncController(
         } catch (_: PscException) {
             null
         }
+    }
+
+    /**
+     * Connected, or unable to tell, with no complete sync since connecting:
+     * PSC has no record yet of what both sides hold (D-029).
+     */
+    private fun awaitsFirstSync(): Boolean {
+        val current = settings ?: return paths.syncSettings.exists()
+        return current.lastSyncMillis == null
     }
 
     /** True when deleting or renaming this note must wait for one more sync. */
@@ -588,9 +608,10 @@ class SyncController(
 
     private fun remember(outcome: SyncResult) {
         val current = settings ?: return
+        // Only a sync that saw everything counts; the first one releases D-029.
+        val complete = outcome.status == SyncStatus.Done && outcome.report?.incompleteListing == false
         val updated = current.copy(
-            lastSyncMillis =
-                if (outcome.status == SyncStatus.Done) System.currentTimeMillis() else current.lastSyncMillis,
+            lastSyncMillis = if (complete) System.currentTimeMillis() else current.lastSyncMillis,
             lastResult = outcome.message,
         )
         settings = updated

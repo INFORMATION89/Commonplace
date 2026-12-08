@@ -1,6 +1,7 @@
 package org.commonplace.android.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.CopyHeldException
+import org.commonplace.android.FirstSyncException
 import org.commonplace.android.LibraryBusyException
 import org.commonplace.android.Notice
 import org.commonplace.android.R
@@ -85,13 +87,18 @@ fun NoteMenu(title: String, onRename: (String) -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-fun NoticeCard(notice: Notice?, onDismiss: () -> Unit) {
+fun NoticeCard(notice: Notice?, onDismiss: () -> Unit, onSync: () -> Unit) {
     if (notice == null) return
     Card(Modifier.fillMaxWidth().padding(Spacing.small)) {
         Column(Modifier.padding(Spacing.medium)) {
             Text(title(notice), style = MaterialTheme.typography.titleMedium)
             Text(message(notice))
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+            Row {
+                if ((notice as? Notice.Failed)?.error is FirstSyncException) {
+                    TextButton(onClick = onSync) { Text(stringResource(R.string.sync_now)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+            }
         }
     }
 }
@@ -135,6 +142,9 @@ private fun message(notice: Notice): String = when (notice) {
 private fun reason(task: Task, error: Throwable): String = when (error) {
     is LibraryBusyException -> stringResource(R.string.error_syncing)
     is CopyHeldException -> stringResource(R.string.sync_copy_held)
+    is FirstSyncException -> stringResource(
+        if (task == Task.Delete) R.string.sync_before_deletion else R.string.sync_before_change,
+    )
     is VaultException.InvalidName -> stringResource(R.string.error_name, error.reason)
     is VaultException.AlreadyExists, is VaultException.Conflict -> stringResource(
         if (task == Task.Restore) R.string.error_restore_occupied else R.string.error_exists,
