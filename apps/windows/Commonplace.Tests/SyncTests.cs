@@ -725,6 +725,44 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    public async Task CleaningUpOldStopTokensDoesNotStopALaterSync()
+    {
+        var (a, b) = await Pair();
+        await a.SyncOk();
+        for (var i = 0; i < 200; i++)
+        {
+            a.Write($"Bulk {i:000}.md", new string('x', 20_000));
+        }
+
+        LeaveStoppedTokensBehind();
+        var syncing = a.Sync.SyncAsync();
+        var collections = 0;
+        while (!syncing.IsCompleted)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            collections++;
+            await Task.Delay(5);
+        }
+
+        var result = await syncing;
+        Assert.AreEqual(SyncStatus.Done, result.Status, result.Message);
+        Assert.IsGreaterThan(0, collections);
+        await b.SyncOk();
+        Assert.HasCount(200, b.Names());
+    }
+
+    // Never disposed, so only their finalizers can release them.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void LeaveStoppedTokensBehind()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            new SyncCancellation().Cancel();
+        }
+    }
+
+    [TestMethod]
     public async Task TheSameNewNameOnBothDevicesKeepsBoth()
     {
         var (a, b) = await Pair();
