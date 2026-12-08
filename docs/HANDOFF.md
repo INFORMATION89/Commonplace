@@ -5,15 +5,24 @@ Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Done
 
-**AL-3.1, Android storage foundation and minimal app** (branch
-`claude/al-3-1-android-storage`, not merged, awaiting review):
+**AL-1 and AL-3 are closed, with their acceptance met.**
+
+**AL-3.1, Android storage foundation and minimal app**, merged into `main` on
+2026-12-08 (PR #11, merge commit `135e8e4`). Final CI run `48011223786`: all 5
+checks green.
 
 - Core: Recently Deleted and never-replace rename on Android (D-019, D-020).
 - Android app: notes list, plain editor with autosave, Recently Deleted
   ([build and install](../apps/android/README.md), D-021).
 - Passed on a Pixel 7 (Android 17 **beta**): the core's own tests and the app's 17
-  instrumented tests. API 26 and API 37 emulator tests and the backup check run in
-  CI; see the pull request's checks for their result.
+  instrumented tests. In CI the 17 tests and the backup check passed on API 26 and
+  API 37 emulators.
+- CI problems found and fixed on the way:
+  - The runner's command-line tools (12.x) created the API 37 emulator with
+    `target=android-0`, which crashed Android's own graphics process. CI now
+    downloads a pinned newer version and checks the target.
+  - API 26 names its local backup transport differently.
+  - The backup check counted a lone `0` from a one-file search as a leak.
 - [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): owner physical-device
   acceptance done on the Pixel 7, 2026-12-08, with no feedback.
 - PSC Android package loads ([PSC_SDK.md](PSC_SDK.md)), which completes AL-1.
@@ -24,9 +33,8 @@ Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Next
 
-1. Review and merge AL-3.1 (PR #11).
-2. AL-4 (PSC sync) as one consolidated batch. Wait for its contract and brief,
-   which follow the merge.
+AL-4 (PSC sync) as one consolidated batch, on branch `claude/al-4-psc-sync`,
+following [the sync contract](specs/SYNC_CONTRACT.md).
 
 ## What AL-4 must settle about deleting
 
