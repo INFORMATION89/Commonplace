@@ -1,0 +1,474 @@
+using PSC;
+
+namespace Commonplace.Notes;
+
+public enum SyncStatus
+{
+    Done,
+    NeedsConfirmation,
+    SignInAgain,
+    Cancelled,
+    Problem,
+}
+
+/// <summary>Deletions that wait for the user's explicit approval.</summary>
+public sealed record DeletionBatch(string Id, ulong Count, ulong Total);
+
+public sealed record SyncResult(SyncStatus Status, string Message)
+{
+    public SyncReport? Report { get; init; }
+
+    public DeletionBatch? Deletions { get; init; }
+}
+
+/// <summary>The code the user types on GitHub, and where to type it.</summary>
+public sealed record SignInCode(Uri Page, string Code);
+
+/// <summary>
+/// All talking to PSC. Nothing here runs unless the user asks: no network on
+/// launch, no upload on connect. Call it from the UI thread; PSC's work runs
+/// elsewhere.
+/// </summary>
+public sealed class SyncController : IDisposable
+{
+    private readonly AppPaths paths;
+    private readonly NoteStore store;
+    private readonly NotesViewModel notes;
+    private readonly PlatformServices? services;
+    private Psc? client; // Connected in this process.
+    private SyncCancellation? cancellation;
+    private TaskCompletionSource? running;
+    private TaskCompletionSource<SyncResult>? connectCancelled;
+
+    public SyncController(AppPaths paths, NoteStore store, NotesViewModel notes, PlatformServices? services)
+    {
+        this.paths = paths;
+        this.store = store;
+        this.notes = notes;
+        this.services = services;
+        Settings = SyncSettings.Load<SyncSettings>(paths.SyncSettings);
+    }
+
+    /// <summary>Raised when what the screen shows about sync changed.</summary>
+    public event Action? Changed;
+
+    /// <summary>The saved connection, or null when not connected.</summary>
+    public SyncSettings? Settings { get; private set; }
+
+    /// <summary>What to put in the empty connect form.</summary>
+    public SyncSettings Suggested =>
+        Settings ?? SyncSettings.Load<SyncSettings>(paths.SyncDefaults) ?? new SyncSettings();
+
+    public bool IsSyncing => running is not null;
+
+    public bool IsConnecting => connectCancelled is not null;
+
+    /// <summary>Signs in if needed and joins the shared copy. Uploads no note.</summary>
+    /// <param name="settings">The connect form.</param>
+    /// <param name="createNew">The shared copy is new and empty: set it up.</param>
+    /// <param name="showCode">Show the code and open the page. Must not block.</param>
+    public async Task<SyncResult> ConnectAsync(
+        SyncSettings settings, bool createNew, Action<SignInCode> showCode)
+    {
+        if (IsSyncing || IsConnecting)
+        {
+            return new SyncResult(SyncStatus.Problem, "Busy, try again.");
+        }
+
+        settings = settings.Trimmed() with { LastSync = null, LastResult = null };
+        if (!settings.IsComplete)
+        {
+            return new SyncResult(SyncStatus.Problem, "Fill in every field except the branch.");
+        }
+
+        // PSC cannot cancel a sign-in that is waiting, so a cancel abandons it.
+        var cancelled = connectCancelled =
+            new TaskCompletionSource<SyncResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Changed?.Invoke();
+        try
+        {
+            var attempt = JoinAsync(settings, createNew, showCode);
+            var first = await Task.WhenAny(attempt, cancelled.Task);
+            if (first != attempt)
+            {
+                _ = AbandonAsync(attempt);
+                return await cancelled.Task;
+            }
+
+            var (joined, result) = await attempt;
+            if (joined is not null)
+            {
+                client?.Dispose();
+                client = joined;
+                Settings = settings;
+                SyncSettings.Store(paths.SyncSettings, settings);
+            }
+
+            return result;
+        }
+        finally
+        {
+            connectCancelled = null;
+            Changed?.Invoke();
+        }
+    }
+
+    public void CancelConnect() =>
+        connectCancelled?.TrySetResult(new SyncResult(SyncStatus.Cancelled, "Sign-in cancelled."));
+
+    /// <summary>Sync now. Saves first, holds writes while PSC works, then reloads.</summary>
+    public async Task<SyncResult> SyncAsync()
+    {
+        if (Settings is null)
+        {
+            return new SyncResult(SyncStatus.Problem, "Not connected. Connect first.");
+        }
+
+        if (IsSyncing || IsConnecting)
+        {
+            return new SyncResult(SyncStatus.Problem, "Busy, try again.");
+        }
+
+        var done = running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stop = cancellation = new SyncCancellation();
+        Changed?.Invoke();
+        SyncResult result;
+        try
+        {
+            result = await RunAsync(stop);
+        }
+        finally
+        {
+            cancellation = null;
+            stop.Dispose();
+            running = null;
+            done.SetResult();
+        }
+
+        Remember(result);
+        Changed?.Invoke();
+        return result;
+    }
+
+    /// <summary>The user approved exactly these deletions.</summary>
+    public async Task<SyncResult> ConfirmDeletionsAsync(DeletionBatch batch)
+    {
+        if (client is null || IsSyncing)
+        {
+            return new SyncResult(SyncStatus.Problem, "Busy, try again.");
+        }
+
+        try
+        {
+            client.ConfirmPendingDeletions(batch.Id);
+        }
+        catch (PscException error) when (error is not PscException.StaleDeletionBatch)
+        {
+            return Failure(error);
+        }
+        catch (PscException.StaleDeletionBatch)
+        {
+            // Sync again so the user sees, and approves, the current list.
+        }
+
+        return await SyncAsync();
+    }
+
+    /// <summary>Asks a running sync to stop safely and waits for it.</summary>
+    /// <returns>False if it was still running when the wait ended.</returns>
+    public async Task<bool> StopAsync()
+    {
+        CancelConnect();
+        if (running is not { } current)
+        {
+            return true;
+        }
+
+        cancellation?.Cancel();
+        return await Task.WhenAny(current.Task, Task.Delay(AppConfig.SyncStopTimeout)) == current.Task;
+    }
+
+    /// <summary>Forgets the connection. Every note stays where it is.</summary>
+    public SyncResult Disconnect()
+    {
+        if (Settings is null)
+        {
+            return new SyncResult(SyncStatus.Done, "Not connected.");
+        }
+
+        if (IsSyncing || IsConnecting)
+        {
+            return new SyncResult(SyncStatus.Problem, "Busy, try again.");
+        }
+
+        try
+        {
+            // A handle that never connected can still drop the stored sign-in.
+            client ??= Create(Settings);
+            client.Disconnect(keepLocalFiles: true);
+        }
+        catch (PscException error)
+        {
+            return Failure(error);
+        }
+
+        client.Dispose();
+        client = null;
+        Settings = null;
+        File.Delete(paths.SyncSettings);
+        File.Delete(paths.KeptConflicts);
+        Changed?.Invoke();
+        return new SyncResult(SyncStatus.Done, "Disconnected. Your notes are still on this device.");
+    }
+
+    /// <summary>Conflicts still to be decided. Reads local records only.</summary>
+    public IReadOnlyList<ConflictInfo> Conflicts()
+    {
+        if (Settings is null)
+        {
+            return [];
+        }
+
+        var kept = SyncSettings.Load<HashSet<string>>(paths.KeptConflicts) ?? [];
+        try
+        {
+            using var reader = client is null ? Create(Settings) : null;
+            return (client ?? reader!).ListConflicts()
+                .Where(c => !kept.Contains(c.copyPath)
+                    && File.Exists(Path.Combine(paths.Library, c.copyPath))
+                    && File.Exists(Path.Combine(paths.Library, c.path)))
+                .ToList();
+        }
+        catch (PscException)
+        {
+            return [];
+        }
+    }
+
+    public void Dispose()
+    {
+        client?.Dispose();
+        client = null;
+    }
+
+    private Psc Create(SyncSettings settings)
+    {
+        var clients = new Dictionary<string, string>();
+        if (settings.SharedFolder is null)
+        {
+            clients["github"] = settings.ClientId;
+        }
+
+        return new Psc(
+            new Config(
+                appId: AppConfig.SyncAppId,
+                appDisplayName: AppConfig.SyncAppName,
+                appFolderName: AppConfig.SyncFolderName,
+                appFormat: AppConfig.SyncFormat,
+                appVersion: AppConfig.AppVersion,
+                deviceLabel: settings.DeviceLabel,
+                localFolder: paths.Library,
+                dataDir: paths.PscData,
+                providerClientIds: clients,
+                settings: new ConfigOverrides(
+                    maxFileSizeBytes: null,
+                    githubMaxFileSizeBytes: null,
+                    defaultSyncBudgetMs: AppConfig.SyncBudgetMilliseconds,
+                    allowedExtensions: AppConfig.SyncExtensions,
+                    ignoredNames: AppConfig.SyncIgnoredNames)),
+            services,
+            store.Files);
+    }
+
+    private static Route RouteOf(SyncSettings settings) =>
+        settings.SharedFolder is not null
+            ? new Route.Folder()
+            : new Route.GitHub(
+                settings.Owner,
+                settings.Repository,
+                settings.Branch.Length == 0 ? null : settings.Branch);
+
+    private static ConnectResponse ResponseFor(SyncSettings settings, bool createNew) =>
+        settings.SharedFolder is { } folder
+            ? createNew ? new ConnectResponse.InitializeFolder(folder) : new ConnectResponse.Folder(folder)
+            : createNew ? new ConnectResponse.InitializeGitHub() : new ConnectResponse.GitHub();
+
+    private async Task<(Psc?, SyncResult)> JoinAsync(
+        SyncSettings settings, bool createNew, Action<SignInCode> showCode)
+    {
+        Psc? joining = null;
+        try
+        {
+            joining = Create(settings);
+            var psc = joining;
+            var step = await Task.Run(() => psc.BeginConnect(RouteOf(settings)));
+            if (step is ConnectStep.DeviceCode code)
+            {
+                if (!Uri.TryCreate(code.verificationUrl, UriKind.Absolute, out var page)
+                    || page.Scheme != Uri.UriSchemeHttps
+                    || page.Host != "github.com")
+                {
+                    joining.Dispose();
+                    return (null, new SyncResult(SyncStatus.Problem, "The sign-in page was not GitHub's."));
+                }
+
+                showCode(new SignInCode(page, code.userCode));
+            }
+
+            await Task.Run(() => psc.CompleteConnect(ResponseFor(settings, createNew)));
+            return (joining, new SyncResult(SyncStatus.Done, "Connected. Press Sync now to send your notes."));
+        }
+        catch (PscException error)
+        {
+            joining?.Dispose();
+            return (null, Failure(error));
+        }
+    }
+
+    private async Task AbandonAsync(Task<(Psc?, SyncResult)> attempt)
+    {
+        var (late, _) = await attempt;
+        if (late is null)
+        {
+            return;
+        }
+
+        // Signed in after the cancel. Drop that sign-in, unless a newer one uses it.
+        if (Settings is null && !IsConnecting)
+        {
+            try
+            {
+                late.Disconnect(keepLocalFiles: true);
+            }
+            catch (PscException)
+            {
+                // The next Disconnect or sign-in replaces it.
+            }
+        }
+
+        late.Dispose();
+    }
+
+    private async Task<SyncResult> RunAsync(SyncCancellation stop)
+    {
+        var settings = Settings!;
+        try
+        {
+            if (client is null && await ReconnectAsync(settings) is { } problem)
+            {
+                return problem;
+            }
+
+            // Everything typed so far goes into this sync.
+            if (notes.Save() is SaveOutcome.Failed)
+            {
+                return new SyncResult(SyncStatus.Problem, "Save the open note first, then sync.");
+            }
+
+            var result = await SyncOnceAsync(stop);
+            if (result.retry)
+            {
+                result = await SyncOnceAsync(stop);
+            }
+
+            return result.value;
+        }
+        catch (PscException error)
+        {
+            return Failure(error);
+        }
+    }
+
+    /// <summary>A new process repeats the handshake with the saved settings.</summary>
+    private async Task<SyncResult?> ReconnectAsync(SyncSettings settings)
+    {
+        var joining = Create(settings);
+        try
+        {
+            var step = await Task.Run(() => joining.BeginConnect(RouteOf(settings)));
+            if (step is ConnectStep.DeviceCode)
+            {
+                joining.Dispose();
+                return new SyncResult(SyncStatus.SignInAgain, SyncMessages.SignInAgain);
+            }
+
+            await Task.Run(() => joining.CompleteConnect(ResponseFor(settings, createNew: false)));
+        }
+        catch (PscException)
+        {
+            joining.Dispose();
+            throw;
+        }
+
+        client = joining;
+        return null;
+    }
+
+    private async Task<(SyncResult value, bool retry)> SyncOnceAsync(SyncCancellation stop)
+    {
+        SyncReport? report = null;
+        PscException? error;
+        var psc = client!;
+        notes.HoldWrites();
+        try
+        {
+            report = await Task.Run(() => psc.SyncNow(null, stop));
+            error = report.error;
+        }
+        catch (PscException thrown)
+        {
+            error = thrown;
+        }
+        finally
+        {
+            notes.ReleaseWrites();
+            // Saves what was typed during the sync; a changed file becomes a conflict copy.
+            notes.Refresh();
+        }
+
+        if (error is null)
+        {
+            return (new SyncResult(SyncStatus.Done, SyncMessages.Summarize(report!)) { Report = report }, false);
+        }
+
+        // Busy passes, and a changed deletion list must be read again.
+        var retry = error is PscException.GuardUnavailable
+            or PscException.SyncInProgress
+            or PscException.StaleDeletionBatch;
+        return (Failure(error) with { Report = report }, retry);
+    }
+
+    private static SyncResult Failure(PscException error) => error switch
+    {
+        PscException.ConfirmationRequired pending => new SyncResult(
+            SyncStatus.NeedsConfirmation, SyncMessages.Describe(error))
+        {
+            Deletions = new DeletionBatch(pending.batchId, pending.pendingDeletions, pending.totalFiles),
+        },
+        PscException.AuthExpired => new SyncResult(SyncStatus.SignInAgain, SyncMessages.Describe(error)),
+        PscException.Cancelled => new SyncResult(SyncStatus.Cancelled, SyncMessages.Describe(error)),
+        _ => new SyncResult(SyncStatus.Problem, SyncMessages.Describe(error)),
+    };
+
+    private void Remember(SyncResult result)
+    {
+        if (Settings is null)
+        {
+            return;
+        }
+
+        Settings = Settings with
+        {
+            LastSync = result.Status == SyncStatus.Done ? DateTimeOffset.Now : Settings.LastSync,
+            LastResult = result.Message,
+        };
+        try
+        {
+            SyncSettings.Store(paths.SyncSettings, Settings);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Only the "last sync" line is lost.
+        }
+    }
+}

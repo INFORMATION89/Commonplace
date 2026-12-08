@@ -2,6 +2,7 @@ namespace Commonplace.Notes;
 
 public enum NoticeKind
 {
+    Information,
     Warning,
     Error,
 }
@@ -16,6 +17,9 @@ public enum SaveState
     Saving,
     Failed,
     Conflict,
+
+    /// <summary>The text is in memory and is saved as soon as the sync ends.</summary>
+    Waiting,
 }
 
 public enum SaveOutcome
@@ -27,4 +31,7 @@ public enum SaveOutcome
     /// <summary>The file had changed elsewhere; the text went into a copy.</summary>
     Conflict,
     Failed,
+
+    /// <summary>A sync holds the library. The text is still in the editor, unsaved.</summary>
+    Deferred,
 }

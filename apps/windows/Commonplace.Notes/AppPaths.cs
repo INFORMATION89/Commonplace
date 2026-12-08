@@ -16,6 +16,18 @@ public sealed record AppPaths(string Root)
     /// <summary>The core also moves unfinished writes here.</summary>
     public string Recovered => Path.Combine(State, "recovered");
 
+    /// <summary>PSC's private data. Never synced; same volume as the library.</summary>
+    public string PscData => Path.Combine(State, "psc");
+
+    /// <summary>The repository and sign-in settings the user chose.</summary>
+    public string SyncSettings => Path.Combine(State, "sync.json");
+
+    /// <summary>Optional developer file that prefills the connect screen.</summary>
+    public string SyncDefaults => Path.Combine(State, "sync-defaults.json");
+
+    /// <summary>Conflict copies the user chose to keep as separate notes.</summary>
+    public string KeptConflicts => Path.Combine(State, "sync-kept.json");
+
     /// <summary>The same for every process that uses this data folder.</summary>
     public string InstanceKey =>
         "Commonplace-" + Convert.ToHexString(
