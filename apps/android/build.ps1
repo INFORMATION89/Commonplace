@@ -51,7 +51,9 @@ finally {
 
 $tasks = @(':app:assembleDebug')
 if ($Test) { $tasks += ':app:lintDebug' }
-if ($BackupProbes) { $tasks += ':app:assembleBackupRules', ':app:assembleBackupOpen' }
+if ($BackupProbes) {
+    $tasks += '-Pcommonplace.backupProbes=true', ':app:assembleBackupRules', ':app:assembleBackupOpen'
+}
 if ($DeviceTest) {
     $env:ANDROID_SERIAL = $Serial
     $tasks += ':app:connectedInstrumentedAndroidTest'

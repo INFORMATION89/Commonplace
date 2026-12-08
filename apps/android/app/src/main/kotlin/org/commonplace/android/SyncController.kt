@@ -52,6 +52,7 @@ class SyncController(
     private val session: NotesSession,
     private val services: PlatformServices?,
     private val budgetMillis: ULong = AppConfig.SYNC_BUDGET_MILLIS,
+    private val secureSetup: (File) -> Boolean = TrustedRoots::install,
     private val text: (Int, Array<Any>) -> String,
 ) : AutoCloseable {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -60,6 +61,9 @@ class SyncController(
     private val conflictFiles = ConflictResolver(paths, session)
     private var client: Psc? = null // Connected in this process.
     private var cancellation: SyncCancellation? = null
+
+    // Whether PSC has the phone's certificate authorities to check GitHub with.
+    private var secure = false
 
     // Finishes when PSC has stopped touching files.
     private var working: Deferred<Result<SyncReport>>? = null
@@ -291,7 +295,7 @@ class SyncController(
 
     private suspend fun create(chosen: SyncSettings): Psc {
         val coordinator = session.withStore { it.files }
-        withContext(Dispatchers.IO) { TrustedRoots.install(paths.trustedRoots) }
+        secure = withContext(Dispatchers.IO) { secureSetup(paths.trustedRoots) }
         return Psc(
             Config(
                 appId = AppConfig.SYNC_APP_ID,
@@ -317,6 +321,14 @@ class SyncController(
         )
     }
 
+    /** Said instead of letting PSC fail and call it "offline" (D-024). */
+    private fun noSecureConnection(chosen: SyncSettings): SyncResult? =
+        if (chosen.sharedFolder != null || secure) {
+            null
+        } else {
+            SyncResult(SyncStatus.Problem, say(R.string.sync_no_secure_connection))
+        }
+
     private fun routeOf(chosen: SyncSettings): Route =
         if (chosen.sharedFolder != null) {
             Route.Folder
@@ -338,6 +350,10 @@ class SyncController(
         var joining: Psc? = null
         return try {
             val psc = create(chosen).also { joining = it }
+            noSecureConnection(chosen)?.let {
+                psc.close()
+                return null to it
+            }
             val step = background.async { psc.beginConnect(routeOf(chosen)) }.await()
             if (step is ConnectStep.DeviceCode) {
                 if (!step.verificationUrl.startsWith("https://github.com/")) {
@@ -384,6 +400,10 @@ class SyncController(
     /** A new process repeats the handshake with the saved settings. */
     private suspend fun reconnect(current: SyncSettings): SyncResult? {
         val joining = create(current)
+        noSecureConnection(current)?.let {
+            joining.close()
+            return it
+        }
         try {
             val step = background.async { joining.beginConnect(routeOf(current)) }.await()
             if (step is ConnectStep.DeviceCode) {

@@ -14,8 +14,8 @@ Each result carries one label, and one label never stands in for another:
 
 | What | Label | Result |
 | --- | --- | --- |
-| Windows tests, 51 | Folder route and simulated | Passed, 2026-12-08, on the PC |
-| Android sync and editing tests, 35, and certificate tests, 2 | Folder route and simulated, on the Pixel | Passed, 2026-12-08 |
+| Windows tests, 54 | Folder route and simulated | Passed, 2026-12-08, on the PC |
+| Android sync and editing tests, 37, and certificate tests, 7 | Folder route and simulated, on the Pixel | Passed, 2026-12-08 (the live network probe is opt-in and was skipped in this run) |
 | Android screen tests since the last full run | Folder route | **Not yet rerun** |
 | CI (five checks), with the new backup check | Emulator | **Not yet run** |
 
@@ -65,8 +65,8 @@ Each result carries one label, and one label never stands in for another:
   disconnecting, so a delete that was never synced comes back after
   reconnecting. No note is lost. Both apps now offer "Sync, then disconnect".
   Folder route, both platforms: the delete comes back without syncing; it stays
-  deleted with syncing; a declined or failed sync keeps the connection (Windows
-  53 tests; Pixel 40 sync, editing and certificate tests).
+  deleted with syncing; a declined or failed sync keeps the connection (in the
+  test runs listed above).
 - §3: see D-022.
 
 ## Limits

@@ -37,11 +37,18 @@ public sealed class SyncController : IDisposable
     private readonly PlatformServices? services;
     private Psc? client; // Connected in this process.
     private SyncCancellation? cancellation;
+    private readonly ulong budgetMilliseconds;
     private TaskCompletionSource? running;
     private TaskCompletionSource<SyncResult>? connectCancelled;
 
-    public SyncController(AppPaths paths, NoteStore store, NotesViewModel notes, PlatformServices? services)
+    public SyncController(
+        AppPaths paths,
+        NoteStore store,
+        NotesViewModel notes,
+        PlatformServices? services,
+        ulong budgetMilliseconds = AppConfig.SyncBudgetMilliseconds)
     {
+        this.budgetMilliseconds = budgetMilliseconds;
         this.paths = paths;
         this.store = store;
         this.notes = notes;
@@ -302,7 +309,7 @@ public sealed class SyncController : IDisposable
                 settings: new ConfigOverrides(
                     maxFileSizeBytes: null,
                     githubMaxFileSizeBytes: null,
-                    defaultSyncBudgetMs: AppConfig.SyncBudgetMilliseconds,
+                    defaultSyncBudgetMs: budgetMilliseconds,
                     allowedExtensions: AppConfig.SyncExtensions,
                     ignoredNames: AppConfig.SyncIgnoredNames)),
             services,

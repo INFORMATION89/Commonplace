@@ -38,13 +38,16 @@ android {
         }
     }
     testBuildType = "instrumented"
-    buildTypes {
-        // Never shipped: ci/check-backup.sh uses them to test its own check.
-        listOf("backupRules", "backupOpen").forEach { name ->
-            create(name) {
-                initWith(getByName("debug"))
-                applicationIdSuffix = "." + name.lowercase()
-                matchingFallbacks += "debug"
+    // Never shipped: ci/check-backup.sh uses them to test its own check. They
+    // exist only when asked for, so no ordinary build can produce them.
+    if (providers.gradleProperty("commonplace.backupProbes").isPresent) {
+        buildTypes {
+            listOf("backupRules", "backupOpen").forEach { name ->
+                create(name) {
+                    initWith(getByName("debug"))
+                    applicationIdSuffix = "." + name.lowercase()
+                    matchingFallbacks += "debug"
+                }
             }
         }
     }

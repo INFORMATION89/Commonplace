@@ -119,6 +119,7 @@
     <string name="sync_connected">Connected. Press Sync now to send your notes.</string>
     <string name="sync_save_first">Save the open note first, then sync.</string>
 
+    <string name="sync_no_secure_connection">Couldn’t set up a secure connection. Your notes are safe; try again.</string>
     <string name="sync_offline">You’re offline. Your notes are safe; sync when you’re back online.</string>
     <string name="sync_sign_in_again">Sign in again.</string>
     <string name="sync_credential_storage">The Android Keystore could not be used, so the sign-in cannot be kept.</string>

@@ -118,9 +118,10 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Joining a repository that PSC did not set up is not possible, and its own live checks of joining never ran.
 - **Consequences:** A real user's first-time setup (creating the repository and installing the GitHub App) still needs a design before beta (AL-5).
 
-## D-024 — Android hands PSC the phone's certificate authorities (2026-12-08, Proposed)
+## D-024 — Android hands PSC the phone's certificate authorities (2026-12-08, Accepted (Opus); surfaced to the owner in the AL-4 report)
 - **Problem:** PSC `429f89f` looks for trusted certificates where desktop Linux keeps them and finds none on Android. Every secure connection failed on the Pixel and showed as "offline". PSC's tests never made a real connection from Android.
 - **Decision:** Before connecting, the app writes Android's system certificate authorities (`AndroidCAStore`) to a private file and sets `SSL_CERT_FILE` for its own process. PSC is unchanged. Certificate checks stay on.
+- **Conditions:** The file is in no-backup storage and is rebuilt, atomically, once per app process before the first connection. If no authority is found or the write fails, connecting and syncing say "Couldn’t set up a secure connection", not "offline". Neither the file nor the list is logged.
 - **Why:** The only fix that needs no PSC change. It leaves out authorities the user switched off or added, like other Android apps.
 - **Consequences:** Remove it when PSC uses Android's own certificate check (PSC follow-up). Windows is not affected.
 

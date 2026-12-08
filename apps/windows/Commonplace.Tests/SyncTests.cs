@@ -464,6 +464,31 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    public async Task ASyncOverItsTimeLimitEndsAndSavingWorksAgain()
+    {
+        var (a, b) = await Pair();
+        for (var i = 0; i < 200; i++)
+        {
+            a.Write($"Bulk {i:000}.md", new string('x', 20_000));
+        }
+
+        a.Notes.NewNote();
+        a.Type("before");
+        using (var limited = new SyncController(a.Paths, a.Store, a.Notes, null, budgetMilliseconds: 1))
+        {
+            var result = await limited.SyncAsync();
+            Assert.AreEqual(SyncStatus.Cancelled, result.Status, result.Message);
+        }
+
+        a.Type("after the limit");
+        Assert.AreNotEqual(SaveOutcome.Failed, a.Notes.Save());
+        StringAssert.EndsWith(a.Read("Untitled.md"), "after the limit");
+        await a.SyncOk();
+        await b.SyncOk();
+        Assert.HasCount(201, b.Names());
+    }
+
+    [TestMethod]
     public async Task TheSameNewNameOnBothDevicesKeepsBoth()
     {
         var (a, b) = await Pair();

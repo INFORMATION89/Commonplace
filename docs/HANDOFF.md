@@ -38,11 +38,13 @@ contract](specs/SYNC_CONTRACT.md). Built and not yet pushed.
 
 - Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
   checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
-- Not yet run: the newest Android tests, the new backup check, CI, and every
-  check against real GitHub (Gate B and C). Those wait for the owner to sign in
-  on both devices.
+- The Pixel connected to real GitHub. No note has been synced yet.
+- Not yet run: the Android screen tests, the new backup check, CI, and every
+  sync against real GitHub (Gate B and C). Syncing waits for the owner to
+  confirm both devices are signed in and hold only practice notes.
 - Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
-- D-024 (Android certificate fix for a PSC defect) is Proposed; needs approval.
+- D-024 (Android certificate fix for a PSC defect) is Accepted (Opus); tell the
+  owner in the AL-4 report.
 
 ## What AL-4 must settle about deleting
 
@@ -59,12 +61,22 @@ Review nits:
 
 - Keystrokes may be ignored while the session is busy. No saved text is lost.
 - A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
-- The backup check has no positive control and only simulates device transfer. NOTE: AL-4 will fix this one.
+- The backup check only simulates device transfer. (AL-4 added the positive
+  control; its first CI run is still to come.)
 - Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
 - A new note is not focused and shows its id block.
 - Recovery copies are not visible in the UI.
+
+From AL-4:
+
+- PSC: check certificates the Android way (`rustls-platform-verifier`), then
+  remove `TrustedRoots` (D-024, [PSC_SDK.md](PSC_SDK.md)).
+- PSC: `disconnect_route` drops `common_base` and `local_index`, so an unsent
+  delete comes back after reconnecting (D-025 works around it).
+- Joining an empty repository shows a general storage error, not "set up your
+  first device first".
 
 ## Future considerations (not current requirements)
 
@@ -80,7 +92,9 @@ without a decision.
 
 ## Known limits and risks
 
-- No sync, search, images, formatting preview or folders in the UI. Notes in
+- PSC's Android GitHub route had never made a real TLS connection before AL-4.
+  Treat other untried PSC paths with the same care.
+- No search, images, formatting preview or folders in the UI. Notes in
   subfolders are listed by name only.
 - The editor shows the `id:` block at the top of a note.
 - A small window remains against outside writers: a change made between the
