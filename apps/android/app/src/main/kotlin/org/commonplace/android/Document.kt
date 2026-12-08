@@ -3,6 +3,7 @@ package org.commonplace.android
 import org.commonplace.core.DeletedNote
 import org.commonplace.core.NoteContent
 import org.commonplace.core.SaveResult
+import org.commonplace.core.VaultException
 
 sealed interface SaveReport {
     val note: NoteContent
@@ -47,7 +48,18 @@ class Document(private val store: NoteStore, note: NoteContent) {
     fun delete(): DeletedNote = store.delete(base.meta.id).also { deleted = true }
 
     /** The file as it is now. Call only when the editor has nothing unsaved. */
-    fun reload(): NoteContent = store.read(base.meta.id).also { base = it }
+    fun reload(): NoteContent {
+        val latest = try {
+            store.read(base.meta.id)
+        } catch (gone: VaultException.NotFound) {
+            // A note without an `id:` line gets a new session id when another
+            // device adds one, so look for the same file before calling it gone.
+            val same = store.list().firstOrNull { it.path == base.meta.path } ?: throw gone
+            store.read(same.id)
+        }
+        base = latest
+        return latest
+    }
 
     // Text typed while a conflict copy was being made still carries the
     // original note's `id:` line. The copy must keep its own.

@@ -39,7 +39,10 @@ android {
     }
     testBuildType = "instrumented"
 
-    buildFeatures.compose = true
+    buildFeatures {
+        compose = true
+        buildConfig = true // The app version PSC records.
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -69,9 +72,10 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(variantOf(libs.jna) { artifactType("aar") })
 
-    // Load check only (docs/PSC_SDK.md). Its other dependency, androidx.browser,
-    // is for sign-in and is not added until sync needs it.
+    // GitHub sync (docs/PSC_SDK.md). A local package brings no dependencies of
+    // its own, so JNA, coroutines and androidx.browser are listed here.
     implementation(files(pscAar))
+    implementation(libs.androidx.browser)
 
     androidTestImplementation(composeBom)
     androidTestImplementation(libs.compose.ui.test.junit4)

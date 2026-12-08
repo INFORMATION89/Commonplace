@@ -216,9 +216,12 @@ public sealed partial class MainWindow : Window
         }
 
         SaveNow();
+        var history = sync?.Settings is null
+            ? string.Empty
+            : " Earlier versions stay in the GitHub repository's history.";
         var confirmed = await AskAsync(
             "Delete note?",
-            $"“{target.Title}” will be moved to the Recycle Bin.",
+            $"“{target.Title}” will be moved to the Recycle Bin.{history}",
             "Delete",
             ContentDialogButton.Close);
         if (confirmed && notes.Selected?.Id == target.Id)

@@ -5,6 +5,7 @@ import org.commonplace.core.NoteContent
 import org.commonplace.core.NoteMeta
 import org.commonplace.core.SaveResult
 import org.commonplace.core.Vault
+import org.psc.android.ManagedFileCoordinator
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,11 +14,31 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+/** A sync holds the library. Nothing was written; try again after it. */
+class LibraryBusyException : IOException("a sync is using the notes folder")
+
 /**
  * The only door to the note library. Every call that can change a file goes
  * through [write]. All calls block, so they never run on the main thread.
+ *
+ * [testSharedFolders] are used only by automated tests, which share a folder
+ * instead of GitHub.
  */
-class NoteStore(private val paths: AppPaths) : AutoCloseable {
+class NoteStore(private val paths: AppPaths, vararg testSharedFolders: File) : AutoCloseable {
+    /** Exactly the folders PSC may ask to lock. */
+    val managedDirectories: List<File> =
+        listOf(paths.library, paths.pscData) + testSharedFolders.map { it.canonicalFile }
+
+    /** The one file lock of this process, shared with PSC. */
+    val files: ManagedFileCoordinator
+
+    init {
+        managedDirectories.forEach {
+            if (!it.isDirectory && !it.mkdirs()) throw IOException("a data folder could not be created")
+        }
+        files = ManagedFileCoordinator(managedDirectories)
+    }
+
     // Opening can move a leftover temporary file, so it counts as a write.
     private val vault: Vault = write { Vault.open(paths.library.path, paths.state.path) }
 
@@ -57,6 +78,12 @@ class NoteStore(private val paths: AppPaths) : AutoCloseable {
 
     override fun close() = vault.close()
 
-    // Milestone AL-4 wraps this one method in the sync library's file access.
-    private fun <T> write(operation: () -> T): T = operation()
+    private fun <T> write(operation: () -> T): T {
+        val lease = files.acquire(listOf(paths.library.path)) ?: throw LibraryBusyException()
+        try {
+            return operation()
+        } finally {
+            files.release(lease)
+        }
+    }
 }

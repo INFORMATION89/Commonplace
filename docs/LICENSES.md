@@ -37,6 +37,7 @@ bindings at build time; the generated file is not committed.
 | Microsoft.WindowsAppSDK | 2.7.0 | Microsoft Software License Terms (in the package) |
 | Microsoft.Windows.SDK.BuildTools | 10.0.28000.3231 | Windows SDK licence (build only) |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT |
+| PersonalSystemsCoordinator (PSC Windows package, built locally) | commit `429f89fd` | Apache-2.0 (owner's project) |
 | MSTest | 4.5.3 | MIT (tests only) |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT (tests only) |
 
@@ -50,6 +51,7 @@ bindings at build time; the generated file is not committed.
 | Kotlin standard library and Compose compiler | 2.2.10 | Apache-2.0 |
 | net.java.dev.jna:jna (AAR) | 5.18.1 | LGPL-2.1-or-later OR Apache-2.0; used under **Apache-2.0** |
 | PSC Android package | commit `429f89fd` | Apache-2.0 (owner's project) |
+| androidx.browser:browser | 1.9.0 | Apache-2.0 |
 | androidx.test: runner, ext:junit, espresso-core | 1.7.0, 1.3.0, 3.7.0 | Apache-2.0 (tests only) |
 | Compose ui-test-junit4 and ui-test-manifest | from the BOM | Apache-2.0 (tests only) |
 | JUnit | 4.13.2 | EPL-1.0 (tests only) |
@@ -57,7 +59,8 @@ bindings at build time; the generated file is not committed.
 
 The other libraries Gradle pulls in are AndroidX, JetBrains, JSpecify and Guava's
 `listenablefuture`, all Apache-2.0. The Rust crates inside the PSC package are
-checked in PSC's repository, not here.
+checked in PSC's repository, not here (its `deny.toml` and
+`THIRD_PARTY_NOTICES.md`); the same applies to the PSC Windows package.
 
 Build tools: Android Gradle Plugin 9.2.1 and Gradle 9.4.1 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358

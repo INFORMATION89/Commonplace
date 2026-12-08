@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import org.commonplace.android.LibraryBusyException
 import org.commonplace.android.Notice
 import org.commonplace.android.R
 import org.commonplace.android.Task
@@ -131,6 +132,7 @@ private fun message(notice: Notice): String = when (notice) {
 
 @Composable
 private fun reason(task: Task, error: Throwable): String = when (error) {
+    is LibraryBusyException -> stringResource(R.string.error_syncing)
     is VaultException.InvalidName -> stringResource(R.string.error_name, error.reason)
     is VaultException.AlreadyExists, is VaultException.Conflict -> stringResource(
         if (task == Task.Restore) R.string.error_restore_occupied else R.string.error_exists,

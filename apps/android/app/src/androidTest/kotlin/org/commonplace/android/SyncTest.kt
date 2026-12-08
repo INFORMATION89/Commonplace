@@ -1,0 +1,499 @@
+package org.commonplace.android
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import uniffi.psc_ffi.CredentialLookup
+import uniffi.psc_ffi.GitHubCredential
+import uniffi.psc_ffi.PlatformServices
+import uniffi.psc_ffi.PscException
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * The sync controller against PSC's folder route: two "devices" share a
+ * temporary folder. No network is used, and no GitHub behaviour is proven here.
+ */
+@RunWith(AndroidJUnit4::class)
+class SyncTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val root = testPaths().root
+    private val shared = File(root, "shared").also { it.mkdirs() }
+    private val devices = mutableListOf<Device>()
+
+    @After
+    fun closeAll() {
+        devices.forEach { onMain { it.sync.close() } }
+        root.deleteRecursively()
+    }
+
+    private fun controller(paths: AppPaths, session: NotesSession, services: PlatformServices?) =
+        SyncController(paths, session, services) { id, values -> context.getString(id, *values) }
+
+    private inner class Device(name: String, services: PlatformServices? = null) {
+        val paths = AppPaths(File(root, name))
+        val session = NotesSession(paths, testSharedFolders = listOf(shared)).start()
+        val sync = onMain { controller(paths, session, services) }
+
+        fun file(name: String) = paths.note(name)
+
+        fun write(name: String, text: String) = file(name).writeBytes(text.toByteArray(Charsets.UTF_8))
+
+        fun read(name: String) = file(name).bytesAsText()
+
+        fun names() = paths.library.listFiles().orEmpty().map { it.name }.sorted()
+
+        fun syncNow(): SyncResult = main { sync.syncNow() }
+
+        fun syncOk(): SyncResult = syncNow().also { assertEquals(it.message, SyncStatus.Done, it.status) }
+
+        /**
+         * PSC asks before removing more than a quarter of the files, which small
+         * test libraries do at once. This approves, as the user would.
+         */
+        fun syncApproving() {
+            var result = syncNow()
+            result.deletions?.let { batch -> result = main { sync.confirmNow(batch) } }
+            assertEquals(result.message, SyncStatus.Done, result.status)
+        }
+
+        fun connect(label: String, createNew: Boolean) {
+            val result = main { sync.connectNow(folder(label), createNew) }
+            assertEquals(result.message, SyncStatus.Done, result.status)
+        }
+    }
+
+    private fun <T> main(block: suspend () -> T): T = runBlocking {
+        withTimeout(60_000) { withContext(Dispatchers.Main) { block() } }
+    }
+
+    private fun device(name: String, services: PlatformServices? = null) =
+        Device(name, services).also { devices.add(it) }
+
+    private fun folder(label: String) = SyncSettings(deviceLabel = label, sharedFolder = shared.path)
+
+    private fun pair(): Pair<Device, Device> {
+        val a = device("a")
+        val b = device("b")
+        a.connect("Windows PC", createNew = true)
+        b.connect("Pixel 7", createNew = false)
+        return a to b
+    }
+
+    private fun sharedFiles() = shared.walkTopDown().filter { it.isFile }.toList()
+
+    private fun hash(file: File) =
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun theAppCoordinatesExactlyTheLibraryAndPscData() {
+        val paths = AppPaths(File(root, "plain"))
+        NoteStore(paths).use {
+            assertEquals(listOf(paths.library, paths.pscData), it.managedDirectories)
+        }
+    }
+
+    @Test
+    fun everyWriteIsRefusedWhileTheLeaseIsHeldAndNothingChanges() {
+        val paths = AppPaths(File(root, "locked"))
+        NoteStore(paths).use { store ->
+            val note = store.create()
+            val deleted = store.create().let { store.delete(it.meta.id) }
+            val before = hash(paths.note("Untitled.md"))
+
+            val lease = store.files.acquire(listOf(paths.library.path))
+            assertNotNull(lease)
+            assertThrows(LibraryBusyException::class.java) { store.create() }
+            assertThrows(LibraryBusyException::class.java) { store.save(note.meta.id, "other", note.hash) }
+            assertThrows(LibraryBusyException::class.java) { store.rename(note.meta.id, "Renamed") }
+            assertThrows(LibraryBusyException::class.java) { store.delete(note.meta.id) }
+            assertThrows(LibraryBusyException::class.java) { store.restore(deleted.deletionId) }
+            assertThrows(LibraryBusyException::class.java) { store.purge(deleted.deletionId) }
+            assertThrows(LibraryBusyException::class.java) { NoteStore(paths).close() }
+            store.files.release(lease!!)
+
+            assertEquals(before, hash(paths.note("Untitled.md")))
+            assertEquals(1, paths.library.listFiles()!!.size)
+            assertEquals(1, store.listDeleted().size)
+        }
+    }
+
+    @Test
+    fun typingDuringASyncIsKeptAndSavedAfterwards() {
+        val a = device("a")
+        await { a.session.newNote() }
+        assertTrue(main { a.session.holdWrites() })
+        a.session.type("typed during sync")
+        assertEquals(SaveState.Waiting, onMain { a.session.saveState })
+        assertNull(onMain { a.session.save() })
+
+        await { a.session.newNote() }
+        assertEquals(Task.Create, (onMain { a.session.notice } as Notice.Failed).task)
+        await { a.session.closeNote() }
+        assertNotNull("moving on would drop the text", onMain { a.session.open })
+        await { a.session.delete(a.session.open!!.id) }
+        assertEquals(listOf("Untitled.md"), a.names())
+
+        await { a.session.releaseWrites() }
+        assertTrue(a.read("Untitled.md").endsWith("typed during sync"))
+        assertEquals(SaveState.Saved, onMain { a.session.saveState })
+    }
+
+    @Test
+    fun textTypedDuringASyncThatChangedTheFileBecomesACopy() {
+        val a = device("a")
+        await { a.session.newNote() }
+        assertTrue(main { a.session.holdWrites() })
+        a.session.type("typed here")
+        a.write("Untitled.md", "arrived from the other device\n")
+
+        await { a.session.releaseWrites() }
+
+        assertEquals("arrived from the other device\n", a.read("Untitled.md"))
+        assertEquals(2, a.names().size)
+        assertTrue(onMain { a.session.editor.text }.endsWith("typed here"))
+    }
+
+    @Test
+    fun connectSendsNothingAndSyncCarriesExactBytes() {
+        val a = device("a")
+        a.write(
+            "Windows.md",
+            "﻿---\r\nid: 11111111-1111-1111-1111-111111111111\r\nextra: yes\r\n---\r\ncrlf\r\n",
+        )
+        a.write("Unix.md", "lf\nlines\n")
+        a.write(".cp-tmp-leftover.md", "half written")
+        a.write("picture.png", "not a note")
+        a.connect("Windows PC", createNew = true)
+        assertFalse("connect uploads nothing", sharedFiles().any { it.name == "Unix.md" })
+
+        a.syncOk()
+        val b = device("b")
+        b.connect("Pixel 7", createNew = false)
+        b.syncOk()
+
+        assertEquals(listOf("Unix.md", "Windows.md"), b.names())
+        b.names().forEach { assertEquals(it, hash(a.file(it)), hash(b.file(it))) }
+        assertFalse(sharedFiles().any { it.name.startsWith(".cp-tmp-") || it.name.endsWith(".png") })
+
+        listOf(a, b).forEach {
+            val again = it.syncOk().report!!
+            assertEquals(0uL, again.uploaded + again.downloaded + again.deleted)
+        }
+    }
+
+    @Test
+    fun anEditComesBackAndTheOpenNoteReloads() {
+        val (a, b) = pair()
+        a.write("Trip.md", "pack\n")
+        await { a.session.refresh() }
+        a.session.openTitled("Trip")
+        a.syncOk()
+        b.syncOk()
+
+        b.session.openTitled("Trip")
+        b.session.type("passport\n")
+        b.syncOk() // Saves first.
+        a.syncOk()
+
+        assertTrue(onMain { a.session.editor.text }.endsWith("passport\n"))
+        assertEquals(hash(b.file("Trip.md")), hash(a.file("Trip.md")))
+    }
+
+    @Test
+    fun deleteTravelsAndARestoreIsNotRemovedAgain() {
+        val (a, b) = pair()
+        a.write("Old.md", "keep me\n")
+        a.write("Stay.md", "stay\n")
+        a.syncOk()
+        b.syncOk()
+
+        await { a.session.refresh() }
+        await { a.session.delete(a.session.notes.single { it.title == "Old" }.id) }
+        a.syncApproving()
+        b.syncApproving()
+        assertEquals(listOf("Stay.md"), b.names())
+
+        await { a.session.showDeleted() }
+        await { a.session.restore(a.session.deleted.single().deletionId) }
+        val bytes = a.file("Old.md").readBytes()
+        a.syncApproving()
+        b.syncApproving()
+        a.syncApproving()
+
+        assertEquals(listOf("Old.md", "Stay.md"), a.names())
+        assertEquals(listOf("Old.md", "Stay.md"), b.names())
+        assertArrayEquals(bytes, b.file("Old.md").readBytes())
+    }
+
+    @Test
+    fun anEditBeatsADelete() {
+        val (a, b) = pair()
+        a.write("Plan.md", "first\n")
+        a.syncOk()
+        b.syncOk()
+
+        assertTrue(a.file("Plan.md").delete())
+        b.write("Plan.md", "first\nsecond\n")
+        a.syncApproving()
+        b.syncApproving()
+        a.syncApproving()
+
+        assertEquals("first\nsecond\n", a.read("Plan.md"))
+        assertEquals("first\nsecond\n", b.read("Plan.md"))
+    }
+
+    @Test
+    fun renamesLoseNothing() {
+        val (a, b) = pair()
+        a.write("One.md", "body\n")
+        a.write("Two.md", "other\n")
+        a.syncOk()
+        b.syncOk()
+
+        // Rename on one side, edit on the other.
+        assertTrue(a.file("One.md").renameTo(a.file("One renamed.md")))
+        b.write("One.md", "body edited\n")
+        // Two different new names for the same note.
+        assertTrue(a.file("Two.md").renameTo(a.file("Two on A.md")))
+        assertTrue(b.file("Two.md").renameTo(b.file("Two on B.md")))
+        a.syncApproving()
+        b.syncApproving()
+        a.syncApproving()
+
+        assertEquals(a.names(), b.names())
+        val texts = a.names().map { a.read(it) }
+        assertTrue("body\n" in texts && "body edited\n" in texts)
+        assertTrue("Two on A.md" in a.names() && "Two on B.md" in a.names())
+    }
+
+    @Test
+    fun aConflictKeepsBothUntilTheUserDecides() {
+        ConflictChoice.entries.forEach { choice ->
+            shared.deleteRecursively()
+            shared.mkdirs()
+            val a = device("a-$choice")
+            val b = device("b-$choice")
+            a.connect("Windows PC", createNew = true)
+            b.connect("Pixel 7", createNew = false)
+            val head = "---\r\nid: 22222222-2222-2222-2222-222222222222\r\n---\r\n"
+            a.write("Idea.md", head + "start\r\n")
+            a.syncOk()
+            b.syncOk()
+
+            a.write("Idea.md", head + "from Windows\r\n")
+            b.write("Idea.md", head + "from the Pixel\r\n")
+            a.syncOk()
+            assertEquals(1, b.syncOk().report!!.conflicts.size)
+
+            val conflict = main { b.sync.findConflicts() }.single()
+            assertTrue(conflict.copyPath, conflict.copyPath.startsWith("Idea (conflict Pixel 7 "))
+            main { b.sync.review(conflict).join() }
+            val pair = onMain { b.sync.reviewing }!!
+            assertEquals(head + "from Windows\r\n", pair.original.text)
+            assertEquals(head + "from the Pixel\r\n", pair.copy.text)
+
+            assertEquals(Resolution.Done, main { b.sync.resolveNow(choice) })
+
+            assertEquals(0, main { b.sync.findConflicts() }.size)
+            val expected =
+                if (choice == ConflictChoice.KeepThisDevice) "from the Pixel\r\n" else "from Windows\r\n"
+            assertEquals(head + expected, b.read("Idea.md"))
+            assertEquals(if (choice == ConflictChoice.KeepBoth) 2 else 1, b.names().size)
+        }
+    }
+
+    @Test
+    fun aChoiceIsRefusedIfAFileChangedMeanwhile() {
+        val (a, b) = pair()
+        a.write("Idea.md", "start\n")
+        a.syncOk()
+        b.syncOk()
+        a.write("Idea.md", "a\n")
+        b.write("Idea.md", "b\n")
+        a.syncOk()
+        b.syncOk()
+        val conflict = main { b.sync.findConflicts() }.single()
+        main { b.sync.review(conflict).join() }
+        b.write("Idea.md", "changed after it was shown\n")
+
+        assertEquals(Resolution.Changed, main { b.sync.resolveNow(ConflictChoice.KeepThisDevice) })
+        assertEquals("changed after it was shown\n", b.read("Idea.md"))
+        assertEquals(2, b.names().size)
+    }
+
+    @Test
+    fun manyDeletionsWaitForApproval() {
+        val (a, b) = pair()
+        repeat(30) { a.write("Note %02d.md".format(it), "$it\n") }
+        a.syncOk()
+        b.syncOk()
+        a.names().take(29).forEach { assertTrue(a.file(it).delete()) }
+
+        val blocked = a.syncNow()
+        assertEquals(blocked.message, SyncStatus.NeedsConfirmation, blocked.status)
+        assertEquals(29L, blocked.deletions!!.count)
+        b.syncOk()
+        assertEquals("nothing is removed without approval", 30, b.names().size)
+
+        val approved = main { a.sync.confirmNow(blocked.deletions) }
+        assertEquals(approved.message, SyncStatus.Done, approved.status)
+
+        // The receiving device asks too before removing so much.
+        val incoming = b.syncNow()
+        assertEquals(incoming.message, SyncStatus.NeedsConfirmation, incoming.status)
+        assertEquals(30, b.names().size)
+        b.syncApproving()
+        assertEquals(1, b.names().size)
+    }
+
+    @Test
+    fun aNewProcessSyncsAndDisconnectKeepsEveryNote() {
+        val (a, _) = pair()
+        a.write("Mine.md", "mine\n")
+        a.syncOk()
+        onMain { a.sync.close() }
+
+        val restarted = onMain { controller(a.paths, a.session, null) }
+        assertNotNull(onMain { restarted.settings?.lastSyncMillis })
+        var result = main { restarted.syncNow() }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+
+        result = main { restarted.disconnectNow() }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        assertNull(onMain { restarted.settings })
+        assertFalse(a.paths.syncSettings.exists())
+        assertEquals(listOf("Mine.md"), a.names())
+
+        result = main { restarted.connectNow(folder("Windows PC"), createNew = false) }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        result = main { restarted.syncNow() }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        assertEquals(listOf("Mine.md"), a.names())
+        onMain { restarted.close() }
+    }
+
+    /** What happens when the app is put away in the middle of a sync. */
+    @Test
+    fun aStoppedSyncThenASaveLosesNothing() {
+        val (a, b) = pair()
+        repeat(200) { a.write("Bulk %03d.md".format(it), "x".repeat(20_000)) }
+        await { a.session.newNote() }
+        a.session.type("before")
+
+        runBlocking {
+            val running = async(Dispatchers.Main) { a.sync.syncNow() }
+            waitFor("the sync to start") { onMain { a.session.syncing || !a.sync.running } }
+            a.session.type(" and during")
+            onMain {
+                a.sync.stop()
+                a.session.stop()
+            }
+            val result = running.await()
+            assertTrue(
+                result.message,
+                result.status == SyncStatus.Done || result.status == SyncStatus.Cancelled,
+            )
+        }
+
+        await { a.session.save() }
+        assertTrue(a.read("Untitled.md").endsWith("before and during"))
+        a.syncOk()
+        b.syncOk()
+        assertEquals(201, b.names().size)
+        assertTrue(b.read("Untitled.md").endsWith("before and during"))
+    }
+
+    @Test
+    fun privateDataIsNeverShared() {
+        val (a, _) = pair()
+        await { a.session.newNote() }
+        a.session.type("version one")
+        await { a.session.save() }
+        a.session.type(" version two")
+        a.syncOk()
+
+        val names = sharedFiles().map { it.relativeTo(shared).path }
+        assertFalse(
+            names.joinToString(),
+            names.any { "history" in it || "sync.json" in it || "recovered" in it },
+        )
+    }
+
+    /** A store that says "offline", so GitHub is never contacted. */
+    private class OfflineServices : PlatformServices {
+        var loads = 0
+
+        override fun isOffline() = true
+
+        override fun loadGithubCredential(connection: String): CredentialLookup {
+            loads++
+            return CredentialLookup.Available(GitHubCredential(SENTINEL, SENTINEL, null))
+        }
+
+        override fun saveGithubCredential(connection: String, credential: GitHubCredential) = true
+
+        override fun deleteGithubCredential(connection: String) = true
+    }
+
+    @Test
+    fun offlineGitHubSaysSoAndLeaksNothing() {
+        val services = OfflineServices()
+        val a = device("a", services)
+        a.write("Mine.md", "mine\n")
+        val form = SyncSettings(owner = "example-owner", repository = "example-repo", clientId = "example-id")
+        assertEquals("nothing happens before Connect", 0, services.loads)
+
+        val result = main { a.sync.connectNow(form, createNew = false) }
+
+        assertEquals(context.getString(R.string.sync_offline), result.message)
+        assertNull(onMain { a.sync.settings })
+        assertEquals("mine\n", a.read("Mine.md"))
+        a.paths.root.walkTopDown().filter { it.isFile }.forEach {
+            assertFalse(it.name, SENTINEL in it.readBytes().toString(Charsets.ISO_8859_1))
+        }
+    }
+
+    @Test
+    fun noErrorMessageRepeatsWhatAnErrorCarries() {
+        val messages = SyncMessages { id, values -> context.getString(id, *values) }
+        val variants = PscException::class.java.declaredClasses
+            .filter { PscException::class.java.isAssignableFrom(it) }
+        assertTrue(variants.size.toString(), variants.size > 20)
+        variants.forEach { variant ->
+            val constructor = variant.declaredConstructors.filterNot { it.isSynthetic }.single()
+            constructor.isAccessible = true
+            val arguments = constructor.parameterTypes.map { type ->
+                when (type) {
+                    String::class.java -> SENTINEL
+                    Long::class.javaPrimitiveType -> 0L
+                    Int::class.javaPrimitiveType -> 0
+                    Boolean::class.javaPrimitiveType -> false
+                    else -> null
+                }
+            }
+            val error = constructor.newInstance(*arguments.toTypedArray()) as PscException
+            val message = messages.describe(error)
+            assertFalse(variant.simpleName, SENTINEL in message)
+            assertTrue(variant.simpleName, message.isNotEmpty())
+        }
+    }
+
+    private companion object {
+        const val SENTINEL = "sentinel-token-7f3a"
+    }
+}

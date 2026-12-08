@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,7 +31,11 @@ class ScreenTest {
 
     private fun show(): NotesSession {
         val session = NotesSession(paths).start()
-        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sync = onMain {
+            SyncController(paths, session, null) { id, values -> context.getString(id, *values) }
+        }
+        screen.setContent { CommonplaceTheme { NotesApp(session, sync) } }
         return session
     }
 
@@ -113,6 +118,26 @@ class ScreenTest {
         tap(R.string.back)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+    }
+
+    @Test
+    fun theSyncScreenOffersToConnectAndSendsNothing() {
+        show()
+        tap(R.string.sync)
+        waitForText(text(R.string.sync_connect_title))
+        listOf(
+            R.string.sync_owner,
+            R.string.sync_repository,
+            R.string.sync_branch,
+            R.string.sync_client_id,
+            R.string.sync_device_label,
+            R.string.sync_new_repository,
+        ).forEach { screen.onNodeWithText(text(it)).assertExists() }
+        screen.onNodeWithText(text(R.string.sync_connect)).performScrollTo().performClick()
+        waitForText(text(R.string.sync_fill_fields))
+        assertTrue(!paths.syncSettings.exists())
+        tap(R.string.back)
+        waitForText(text(R.string.no_notes))
     }
 
     @Test

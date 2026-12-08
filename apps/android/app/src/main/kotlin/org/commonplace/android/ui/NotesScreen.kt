@@ -29,6 +29,9 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState) {
             TopAppBar(
                 title = { Text(stringResource(R.string.notes_title)) },
                 actions = {
+                    TextButton(onClick = { session.showSync() }) {
+                        Text(stringResource(R.string.sync))
+                    }
                     TextButton(onClick = { session.showDeleted() }) {
                         Text(stringResource(R.string.recently_deleted))
                     }
