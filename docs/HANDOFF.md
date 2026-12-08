@@ -14,6 +14,10 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
   ([PSC_SDK.md](PSC_SDK.md)).
 - Decisions D-015 to D-018.
 
+**AL-1 is only half met.** Its acceptance is "C# and Kotlin packages build from a
+recorded revision". The C#/Windows half is done ([PSC_SDK.md](PSC_SDK.md)). The
+Kotlin/Android half moves into AL-3 as its first gate.
+
 ## Next
 
 The data-safety review is done and its fixes are on the branch. On 2026-12-07
@@ -21,7 +25,8 @@ the owner tested the [checklist](testing/AL-2_OWNER_CHECKLIST.md) successfully
 on Windows.
 
 1. Final review of the pull request, then the owner approves the merge.
-2. AL-3: Android app on the same core.
+2. AL-3: Android app on the same core. First gate: build the Kotlin package from
+   a recorded revision (the unmet half of AL-1).
 
 ## Future considerations (not current requirements)
 
@@ -60,6 +65,9 @@ without a decision.
 - Renaming uses a hard link so it can never replace a file. Android is expected
   to refuse hard links in app storage (rename would fail safely), so AL-3 needs
   another never-replace rename there.
+- A rename that only changes letter case is done in place on Windows and macOS
+  only. On a case-insensitive Android volume it would fail safely
+  ("already exists") instead of working.
 
 ## Not verified
 
