@@ -24,7 +24,7 @@ The first real product slice is a Windows PC and Android phone sharing Markdown 
 | AL-4 | PSC opt-in GitHub sync on Windows + Android, pinned private alpha | PC note appears on phone, phone edit appears on PC; both offline edits preserved; safe deletion, recovery after interruption, no redundant content transfers after convergence, disconnect leaves local notes intact |
 | AL-5 | Private beta feedback and regression fixes | Record source revisions, OS/device, expected/observed outcomes, limitations; independently review data safety; use only synthetic data until cleared |
 
-**Progress (2026-12-08):** AL-2 done and merged (PR #10). AL-1 half done: the C# package builds and loads; the Kotlin half is the first gate of AL-3. AL-3 next, starting with slice AL-3.1 (Android storage foundation and minimal app).
+**Progress (2026-12-07):** AL-2 done and merged (PR #10). AL-1 met: the C# and Kotlin packages build and load from recorded revisions. AL-3 slice AL-3.1 (Android storage foundation and minimal app) is built and in review; AL-3 still needs the owner to try it on the phone.
 
 PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. Windows binding feasibility is a real dependency, not a confirmed capability. Reuse A2 evidence; verify actual SDK on Windows, rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
 

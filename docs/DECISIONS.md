@@ -92,3 +92,17 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 ## D-018 — The editor adapts line endings; the files keep their own (2026-12-07, Accepted)
 - **Decision:** The Windows text box turns every line break into one character. The app restores the file's own endings for everything you did not edit, and opens a note read-only if the control cannot hold its text exactly.
 - **Why:** "Never rewrite text you didn't change."
+
+## D-019 — Recently Deleted lives in the shared core (2026-12-07, Accepted)
+- **Decision:** `delete_note` moves a note into `State/recently-deleted/` (format in `docs/specs/CORE_API.md`), with Restore and a confirmed permanent delete. Nothing expires. Windows keeps using the Recycle Bin for now.
+- **Why:** Android has no system trash for private files. One implementation gives every platform the same safety.
+- **Consequences:** Deleted notes are local to the device. Sync (AL-4) has to decide what a deletion means on the other device.
+
+## D-020 — Renaming never replaces a file on Android (2026-12-07, Accepted)
+- **Decision:** Android and Linux rename with `renameat2` and `RENAME_NOREPLACE` through `rustix` 1.1.6, with a create-new, verify, then remove fallback.
+- **Why:** Android refuses the hard links Windows and macOS use.
+
+## D-021 — Android storage, backup and network (2026-12-07, Accepted for the alpha)
+- **Decision:** Notes and state are two folders under `getNoBackupFilesDir()`. Automatic backup and phone-to-phone transfer exclude everything. The app has no internet permission; the two the PSC package declares are removed.
+- **Why:** Notes must not leave the phone before the owner turns on sync.
+- **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.

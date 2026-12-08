@@ -116,4 +116,5 @@ trailing dots and spaces are trimmed. Windows device names such as `CON` get a
   (`NoteStore` on Windows).
 - Run one app instance per data folder.
 - A text control that rewrites line endings must restore them before saving
-  (`LineEndings` on Windows and Android), and open a note read-only if it cannot.
+  (`LineEndings` on Windows), and open a note read-only if it cannot. Android's
+  Compose text field keeps them as they are; a test checks that.
