@@ -1,10 +1,10 @@
 # Commonplace — Development Plan
 
-**Status:** Owner-approved delivery revision, 2026-12-07: Windows + Android private sync alpha first. The existing broader MVP plan below is retained as post-alpha design context; follow the alpha milestone before §10's historical sequence. D-014 supersedes conflicting platform, provider and sync timing.
+**Status:** Reconciled 2026-12-08 against D-014, D-022–D-024 and merged design research (PR #9). AL-1–AL-5 remain the active delivery plan. Post-alpha product direction is recorded below; detailed writing milestones are not approved. Historical specifications and tasks are reference material, not execution authorization.
 **Date:** 2026-11-28 (revised the same day: organization model, reminders, links, PSC timing)
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
-This document is the single plan from first commit to MVP release. Coding agents follow it task by task (§10). Any change to a decision here must first be recorded in the decision log and approved by the owner.
+This is the active delivery plan. Follow AL-1–AL-5 and approved feature briefs; §10 is a historical backlog, not an execution sequence. The decision log records accepted decisions; [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research record confirmed directions and distinguish open proposals. Current implementation contracts (including [CORE_API](specs/CORE_API.md)) govern the alpha. Material changes require owner approval and updated decisions.
 
 ---
 
@@ -24,41 +24,49 @@ The first real product slice is a Windows PC and Android phone sharing Markdown 
 | AL-4 | PSC opt-in GitHub sync on Windows + Android, pinned private alpha | PC note appears on phone, phone edit appears on PC; both offline edits preserved; safe deletion, recovery after interruption, no redundant content transfers after convergence, disconnect leaves local notes intact |
 | AL-5 | Private beta feedback and regression fixes | Record source revisions, OS/device, expected/observed outcomes, limitations; independently review data safety; use only synthetic data until cleared |
 
-**Progress (2026-12-08):** AL-2 done and merged (PR #10). AL-1 met: the C# and Kotlin packages build and load from recorded revisions. AL-3 (Android storage foundation and minimal app, AL-3.1): owner acceptance passed on the phone; pending merge (PR #11).
+**Progress (2026-12-08):** AL-1 package build/load checks met; AL-2 merged (PR #10); AL-3.1 owner Pixel 7 acceptance passed and [PR #11](https://github.com/INFORMATION89/Commonplace/pull/11) merged as `135e8e4`. [Final PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed. AL-4 is next; no actual provider round trip is claimed.
 
-PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. Windows binding feasibility is a real dependency, not a confirmed capability. Reuse A2 evidence; verify actual SDK on Windows, rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
+PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. The pinned Windows and Android packages have passed build/load checks; real sign-in, coordinated writes and sync still need AL-4 acceptance. Reuse existing PSC evidence and APIs rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
 
-## 0. Broader product direction (post-alpha; historical baseline)
+## 0. Broader product direction (post-alpha)
 
-- **What we build first (v1):** a Mac app, then the same app on Windows.
-  - Organized as **Books → Sections → Pages**, plus **Loose notes** for quick sticky-note-style thoughts.
-  - Markdown editing with live formatting, inline images, and links between pages, sections and books.
-  - Tasks with **timed reminders**, tags, search and a list view.
-- **How it's built:**
-  - The **core** (saving files, search, tags, note IDs) is written once in Rust and shared by every app.
-  - The **editor** (the typing area) is written once with CodeMirror, the same editor technology Obsidian uses, and embedded in each app.
-  - Everything else (windows, menus, sidebar, settings) is **native**: SwiftUI on Mac, WinUI 3 on Windows.
-- **Where your notes live:** ordinary `.md` files and images in a folder you choose. If you put that folder in iCloud Drive, OneDrive or Dropbox, your Mac and Windows PC already share the notes and images. The app detects and protects against conflicting edits. Real sync comes in v2.
-- **PSC (your shared sync system):** work on it starts during v1, in its own repository, with Commonplace as its first app. In **v2**, Commonplace signs in to Google Drive through PSC and syncs into a `Commonplace` folder there. GitHub comes after.
-- **v2 also brings:** the canvas and moodboards, the Android app, location reminders, and research into link saving (how Craft does it).
-- **After v2:** sharing, AI features, iOS.
-- **Your role:** you approve big decisions, test each milestone with the plain-language checklists, and supply real art (app icon, any illustrations).
-- **AI's role:** Sonnet sessions do the coding, one numbered task at a time. Opus is used only for the rare cases listed in §9.
+The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair; macOS follows. No public release date or feature milestone numbering is set by this revision.
 
----
+- After AL-4 and focused AL-5 stabilization, prioritize the writing experience in product design. Continue research before approving implementation batches. Retain the broader organization, canvas, reminders, personalization, export and other feature backlog; exact sequencing and release boundaries remain to be decided.
+- Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
+- Local-first private storage and opt-in GitHub synchronization remain the alpha contract. User-selectable vaults and other providers are later decisions; Google Drive is not an alpha dependency.
+- The owner approves product design, contract changes and release/merge gates. Opus coordinates and independently reviews; Sonnet implements coherent batches (§9).
+- Product design can proceed in parallel with alpha implementation as documentation only.
 
-## 1. Scope
+### 0.1 Confirmed writing direction
 
-### 1.1 v1 / MVP (released as 0.1.0 — Mac, then Windows)
+See [writing research](WRITING_EXPERIENCE_RESEARCH.md) and D-022. Exactly two editable views: Live Preview (default, minimal visible syntax) and Markdown source. No separate reading mode. Contextual selection toolbar, slash commands and accessible keyboard/touch alternatives. Curated adjustable document typography, with a preference for both semantic-role fonts and section overrides (A + B); arbitrary inline font changes are not selected. Optional focus mode is a writing environment toggle, not another editor view. Maintain exact Markdown, selection and undo behavior, accessible editing and safe incoming-sync behavior. Font catalog, inheritance, section anchoring, persistence and appearance sync/export are open; no new format or dependency is approved.
+
+### 0.2 Confirmed desktop direction
+
+See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-023.
+
+- Home is a personal desk canvas for quick capture, loose notes/stickies, manual groups and binders, not a rendering of the whole library.
+- Binder opens as a structured notebook bookshelf; Notebook is a more contained canvas with pages as anchors. Sticky notes, tasks and reminders can appear in Home, Binder and Notebook contexts; page stickies may overlay or accompany pages without rewriting their Markdown. Exact placement, reference/move semantics and storage contracts remain open.
+- Full global and scoped library lists, optional split editor, last-edited grouping, title/preview/path, collapsible sidebar and Show on canvas (focus an existing object or containing collection). Switching presentation never creates cards or moves content. Quick view switching and configurable defaults are design goals; shortcut mapping and persistence remain open.
+- Keep D-010 Books/Sections/Pages disk mapping and D-011 task/reminder contract unchanged until separately approved. Binder/notebook are visual design concepts, not an approved migration.
+- Craft-inspired personalization and actual Wada color combinations are desired; specific palettes, fonts, treatments and decoration remain research. Canvas/moodboard visual export is a future requirement; format and behavior remain open. Motion-UI is a design-language reference, not a required runtime.
+- Native controls and motion first; Windows writing surfaces remain opaque and legible. Mica default, optional Acrylic/Solid are the documented desktop design direction subject to validation.
+
+## 1. Broader feature backlog (historical MVP scope, not scheduled)
+
+The feature inventory below preserves earlier scope; §0 and AL-1–AL-5 supersede old platform, storage, provider and design assumptions. No public version assignment or implementation authorization follows from these entries.
+
+### 1.1 Broader notes experience
 
 | Area | Included |
 |---|---|
-| Library | Choose or create a library folder (called the "vault" in technical docs). Open an existing Markdown folder (Obsidian-compatible). Watch for changes made outside the app. |
+| Library | Future user-selectable vault and external-edit support, subject to a safe outside-writer contract. Alpha uses private Library and State directories (D-016/D-021). |
 | Organization | **Books** (top-level folders) → **Sections** (folders inside a book, may be nested) → **Pages** (Markdown notes). **Loose notes**: pages that belong to no book, for quick capture. Book and section order, plus optional book color/icon, are kept in workspace metadata. See §3.1. |
 | Pages | Create, rename, move between books and sections, archive (hidden from normal views, kept in place), delete (to system Trash). Autosave. |
 | Links | `[[Page]]`, `[[Book/Section]]` and `[[Book]]` links with autocomplete while typing; click to open. A **backlinks** panel shows what links to the current page. Renaming a page or section updates links pointing to it, with a confirmation showing how many pages change. |
 | Tasks & reminders | Tasks are Markdown checkboxes in any page or loose note. Any task, or a whole page, can have a **timed reminder** (date and time, optional simple repeat: daily, weekly, monthly, yearly), delivered as a native notification. A **Tasks & Reminders** view gathers open tasks and upcoming reminders from every page. Location reminders come in v2. |
-| Editor | Live preview: headings, bold, italic, strikethrough, inline code, code blocks, links, wiki-links, bullet/numbered lists, task checkboxes (clickable), reminder chips (click to edit with a native date/time picker), quotes, horizontal rules, inline images. Moving into formatted text shows its Markdown. Floating formatting toolbar on text selection. Standard shortcuts, undo/redo, spellcheck. GFM tables are kept exactly and shown as styled source; full table rendering comes after the MVP. |
+| Editor | Live preview: headings, bold, italic, strikethrough, inline code, code blocks, links, wiki-links, bullet/numbered lists, task checkboxes (clickable), reminder chips (click to edit with a native date/time picker), quotes, horizontal rules, inline images. Two editable views: Live Preview (minimal visible syntax) and Markdown source. Contextual floating formatting toolbar and slash commands. Standard shortcuts, undo/redo, spellcheck; adjustable typography and optional focus mode per §0.1. Exact syntax-reveal behavior remains to be tested. GFM tables are kept exactly and shown as styled source; full table rendering comes after the MVP. |
 | Images | Paste, drag in, or insert an image. It's copied into the vault's `attachments/` folder and inserted as a standard Markdown image link, shown inline. |
 | Tags | `#tag` in text and `tags:` in frontmatter, both recognized. Nested tags (`#travel/japan`). Tag autocomplete. Tag list in the sidebar. |
 | List view | All pages, or pages in a book, section, tag or Loose notes. Sort by modified, created or title. Group by date (Today, This week, …). Filter by tag. |
@@ -66,33 +74,27 @@ PSC runs independently in its own repository. Commonplace owns Markdown and loca
 | Pinned notes | Pin notes to the top of the sidebar. |
 | Origin | Records which device created a note (user-editable device name). |
 | Safety | Atomic saves; conflict detection; conflict copies, never silent overwrite; local version history (recent versions kept outside the vault); deletes go to the system Trash. |
-| Settings | Vault location, device name, editor text size, attachments folder name. Light/dark follow the system. |
+| Settings | Future vault location, device name, attachment settings and editor typography (role defaults and section override exploration). Light/dark follow the system; optional appearance overrides subject to design. |
 | Platform basics | Native menus and shortcuts, multiple windows, VoiceOver/Narrator basics, reduced motion, dark mode. |
 
-### 1.2 Explicitly not in v1
+### 1.2 Deferred from the private sync alpha
 
-The canvas and moodboards, the Android app, built-in sync (PSC), location reminders, link saving and bookmarks, sharing, AI features, shopping lists, iOS, Linux, automatic updates, payments, publishing, and table rendering.
+Rich editor, images UI, organization/search/tags, canvas, reminders, link capture, additional providers, AI, shopping lists, collaboration, iOS/Linux, payments, automatic updates and public distribution. The existing Windows and Android local note apps and AL-4 GitHub sync are active scope, not deferred.
 
-### 1.3 Later versions (direction, not yet specified in detail)
+### 1.3 Later product backlog (release boundaries open)
 
-- **v2:**
-  - Sync through **PSC**: sign in to Google Drive, everything stored in a `Commonplace` folder there. GitHub as the second provider.
-  - Desktop canvas (pan/zoom, cards, groups, stacks) on Mac and Windows, and **moodboards** as a canvas page type. Candidate file format: the open JSON Canvas format, to be verified.
-  - **Android app** (Compose + Material 3 + Motion UI) with a list-first layout.
-  - **Location reminders**.
-  - **Link saving:** research how Craft saves and previews links, and design Commonplace's version.
-  - Auto-updates for testers.
-- **v3:** small-group sharing, optional AI actions (read-only first), iOS app, shopping lists.
-- **PSC track (runs in parallel with v1, in the PSC repository):** see §10, phase P.
-- Each version gets its own detailed plan section, written and approved before its coding starts, in the same format as this one.
-
----
+- Writing, organization, spatial workspaces, moodboards, location reminders, link capture and visual exports, informed by §0 and the research documents.
+- Other providers through PSC only when accepted and tested; Google Drive and macOS are later than the Windows/Android GitHub alpha.
+- Later optional AI and shopping lists; iOS and Linux require separate platform decisions. Distributing the app to friends does not authorize shared-content collaboration; any future collaboration requires a separate decision.
+- Secure updates, licensing and distribution research remain open ([research brief](OPUS_RESEARCH_BRIEF.md)). No billing implementation or public release approval.
+- The PSC track runs in its own repository. Do not replay its historical §10 phase P tasks.
+- Approve concrete vertical slices and acceptance criteria after design research, then test working builds regularly.
 
 ## 2. Architecture
 
 ```
 ┌──────────────── Native app (per platform) ────────────────┐
-│  SwiftUI (macOS)  ·  WinUI 3 (Windows)  ·  Compose (v2)   │
+│  WinUI 3 (Windows) · Compose (Android) · SwiftUI (later)   │
 │  windows, sidebar, list, palette, settings, menus         │
 │        │                               │                  │
 │        │ generated bindings (UniFFI)   │ message bridge   │
@@ -111,11 +113,11 @@ The canvas and moodboards, the Android app, built-in sync (PSC), location remind
 
 | Component | Language / framework | Owns | Must not |
 |---|---|---|---|
-| `core/` | Rust (stable), UniFFI bindings | Vault scanning, reading and writing notes and attachments, books and sections, frontmatter, IDs, tag/link/task/reminder extraction, link updates on rename, search index, conflict detection, version history, file watching, workspace metadata, a `SyncPort` interface (no-op in v1; PSC plugs in here in v2) | Know about any UI; make network calls in v1; schedule notifications (the native app does that) |
+| `core/` | Rust (stable), UniFFI bindings | Vault scanning, reading and writing notes and attachments, books and sections, frontmatter, IDs, tag/link/task/reminder extraction, link updates on rename, search index, conflict detection, version history, file watching, workspace metadata, local note semantics; PSC integration belongs at the native host boundary | Know about any UI; make network calls; schedule notifications (the native app does that) |
 | `editor/` | TypeScript + CodeMirror 6, bundled with Vite | Text editing, live preview, formatting toolbar, tag autocomplete UI, bridge messages | Touch the file system; make network calls; load remote resources |
 | `apps/macos/` | Swift + SwiftUI (AppKit only where SwiftUI lacks a capability), WKWebView for the editor | App shell, navigation, list, sidebar, palette, settings, menus, accessibility, bridging core ↔ editor, scheduling reminder notifications (UserNotifications) | Contain business logic that belongs in core |
 | `apps/windows/` | C# + WinUI 3 (Windows App SDK), WebView2 for the editor | Same as macOS, for Windows; reminders use Windows scheduled app notifications (exact API checked in task 5.3) | Same |
-| `apps/android/` | Kotlin + Jetpack Compose + Material 3 + Motion UI | **v2** | — |
+| `apps/android/` | Kotlin + Jetpack Compose + Material 3 | Native shell, local notes, PSC host integration; richer editor host to validate | Duplicate core or sync logic |
 
 ### 2.2 Key technical decisions
 
@@ -124,12 +126,12 @@ Each entry is recorded in [DECISIONS.md](DECISIONS.md) with its reasoning.
 1. **Shared Rust core with UniFFI.** UniFFI generates the Swift and Kotlin bindings; C# uses the community generator `uniffi-bindgen-cs`. Fallback if the C# generator proves unreliable: a thin hand-written C API in `core/ffi-c` called through C# P/Invoke. Decide only if task 5.1 fails.
 2. **Editor = CodeMirror 6 in a WebView, editing area only.** This is a documented, narrow exception to the "no web views" rule. CodeMirror edits the raw Markdown text and draws formatting on top of it, so the file is never rewritten behind the user's back. This also satisfies the round-trip rule.
 3. **Plain files are the truth; the index is disposable.** The SQLite index lives in the app's local data folder, not in the vault, so cloud folders never sync or conflict on it. Deleting the index loses nothing; it is rebuilt.
-4. **Folder-based cross-device use in the MVP.** The vault can sit inside any cloud-synced folder. The core must handle files changing underneath it, files that exist only in the cloud, and conflict copies made by those services.
+4. **Private library in alpha.** D-016/D-021 govern current storage. The older external/cloud-folder workflow is deferred until arbitrary outside-writer safety is validated.
 5. **Filename is the note title** (Obsidian convention, fully portable). Renaming a note renames its file.
 6. **Stable IDs in frontmatter** (`id:` using UUIDv7) for notes created by Commonplace. Existing notes get an ID only when the user edits them in Commonplace. The app never rewrites files just because it opened them.
-7. **No servers and no network access in the MVP.** No telemetry and no accounts. The WebView has a strict content security policy and a local-only content source.
+7. **No mandatory server, telemetry or Commonplace account.** Core and editor never access the network. Native PSC host uses explicit provider authorization for AL-4; no transmission before opt-in. The WebView has a strict content security policy and a local-only content source.
 8. **Text-based project files so AI can edit them safely.** The Mac project is generated from `project.yml` with XcodeGen, because AI must never hand-edit `.pbxproj`. The Windows project uses SDK-style `.csproj` files.
-9. **Monorepo.** All components live in this repository and are versioned together. PSC is the exception: it's a separate repository and is consumed as a pinned dependency from v2.
+9. **Monorepo.** All components live in this repository and are versioned together. PSC is the exception: it's a separate repository and is consumed as a pinned dependency for AL-4.
 10. **Organization maps 1:1 to folders.** Books and sections are real folders, so the library stays portable. The app adds only ordering, colors and icons, stored in workspace metadata.
 11. **Reminders are stored in the Markdown text and scheduled by the native app.**
     - The core extracts reminders into the index.
@@ -167,7 +169,9 @@ Each entry is recorded in [DECISIONS.md](DECISIONS.md) with its reasoning.
 
 ---
 
-## 3. File format specification (MVP)
+## 3. File format specification (historical broader design)
+
+The active alpha format is [CORE_API.md](specs/CORE_API.md). The examples below are retained for future specification review; they do not authorize new metadata, migrations, sync categories or external vault access.
 
 ### 3.1 Vault layout
 
@@ -236,7 +240,9 @@ remind: 2026-12-01T09:00 # only when a page-level reminder is set
 
 ---
 
-## 4. Core API (initial contract, refined in task 1.1)
+## 4. Core API (historical proposed extensions)
+
+The actual approved alpha API is [CORE_API.md](specs/CORE_API.md). These illustrative future functions are not the current interface and must be revalidated before implementation.
 
 Main types: `Vault`, `NoteMeta { id, path, title, created, modified, tags, pinned }`, `NoteContent { text, hash }`, `SaveResult { Saved(hash) | Conflict(copy_path) }`, `SearchHit { id, title, snippet }`, and `VaultEvent { Added | Changed | Removed | Renamed | ConflictDetected }`.
 
@@ -255,7 +261,7 @@ Main types: `Vault`, `NoteMeta { id, path, title, created, modified, tags, pinne
 
 **Errors are typed** (for example `NotFound`, `Conflict`, `Io`, `InvalidName`, `CloudPlaceholder`) and never crash the app.
 
-## 5. Editor bridge contract (initial, refined in task 2.1)
+## 5. Editor bridge contract (historical proposal; revalidate before richer editor work)
 
 All messages are JSON with `type` and a schema version. The bridge is defined once in `editor/src/bridge/types.ts`; the Swift and C# mirror types are checked by contract tests.
 
@@ -270,9 +276,9 @@ The editor never receives file paths outside the vault and never makes network r
 
 ## 6. Design guidelines
 
-- **Follow each platform's design guidelines:** Apple Human Interface Guidelines on macOS; Fluent 2 and Windows design guidelines on Windows; Material 3 on Android in v2.
+- **Follow each platform's design guidelines:** Apple Human Interface Guidelines on macOS; Fluent 2 and Windows design guidelines on Windows; Material 3 on Android.
 - **Standard values only:**
-  - Use system spacing, fonts (SF Pro / Segoe UI Variable), colors, accent color and control sizes.
+  - Use native UI spacing, fonts (SF Pro / Segoe UI Variable / Android system), colors and control sizes. Document typography is separately customizable per §0.1; approved app-specific tokens remain centralized.
   - Never invent pixel values when a system value exists.
   - App-specific values (the editor content width, for example) are defined once as design tokens:
     - Swift: `DesignTokens.swift`
@@ -285,7 +291,7 @@ The editor never receives file paths outside the vault and never makes network r
   - Use system icon sets: SF Symbols on Apple only; Segoe Fluent Icons / Fluent UI System Icons on Windows; Material Symbols on Android.
   - AI may propose icon choices, draw simple glyphs when no system icon fits, and make mockups.
   - **AI does not generate art.** The app icon and any illustrations are real art from the owner.
-- **Motion:** use system animations, respect reduced-motion, keep motion subtle. The neo-skeuomorphic tactile direction is a v2 design pass, alongside the canvas.
+- **Motion:** prefer native system animations, keep interactions interruptible and respect reduced motion. Tactile design and Motion-UI behavior are references, not a requirement to import a custom runtime.
 - **Accessibility:** every control has a label, full keyboard navigation, VoiceOver/Narrator tested on the main flows, minimum contrast from system colors.
 - **Mockups:** before each UI phase, the agent produces a short screen list and low-fidelity mockups for owner approval (tasks 3.0 and 5.0).
 
@@ -297,16 +303,18 @@ The editor never receives file paths outside the vault and never makes network r
 |---|---|
 | Formatting and lint | Rust: `cargo fmt` + `clippy -D warnings`. Editor: Prettier + ESLint (strict TypeScript). Swift: `swift-format`. C#: `dotnet format` + analyzers as errors. |
 | Tests | Rust: unit tests and property tests (round-trip, conflicts) on the fixture vaults. Editor: Vitest plus Playwright tests in a real browser. Apps: XCTest/XCUITest on Mac, MSTest + UI smoke test on Windows. |
-| CI | GitHub Actions for every PR: core and editor on Linux, Mac app on macOS, Windows app on Windows. A PR can only be merged when CI passes. |
+| CI | Retain current Rust Windows/Linux, dependency, Windows app and Android emulator coverage (API 26 and current target). Add relevant checks as features/platforms are implemented. Required CI must pass on the final PR revision; diagnose failures before rerunning, batch changes and prefer focused checks during iteration. |
 | Data-safety suite | Required tests: never lose or rewrite unknown content; conflict instead of overwrite; behavior when power is lost mid-save; mass-delete protection; behavior with cloud placeholder files. |
 | Performance budgets | With a 10,000-note fixture vault: cold index under 10 s; search under 100 ms; opening a note under 100 ms; no dropped frames while typing. Budgets are defined in `docs/specs/PERFORMANCE.md` and checked by benchmark tests. |
 | Dependencies | Only those listed in §8. Adding any other dependency requires the owner's approval and a recorded license check. |
 | Licenses | `docs/LICENSES.md` inventory. `cargo-deny` and npm license checks run in CI. |
-| Security | No network access, a strict editor CSP, vault-bounded file serving, and no secrets in the repository. |
+| Security | No core/editor network access, a strict editor CSP, vault-bounded file serving, opt-in PSC provider transport in the host, secure credential storage and no secrets in the repository. |
 | Review | Every PR: CI plus a self-review against the task's acceptance criteria. Data-safety PRs also get an independent review session (§9). |
-| Versioning | SemVer `0.x` before 1.0. The MVP release is `0.1.0`. File-format changes need a migration plan. |
+| Versioning | SemVer `0.x` before 1.0. Public version and release timing remain open. File-format changes need a migration plan. |
 
-## 8. Approved libraries (verify current version and license in task 0.2; pin exact versions)
+## 8. Dependency reference (historical candidates; verify current approved pins)
+
+For the actual alpha stack, use D-015–D-021, [LICENSES.md](LICENSES.md), [PSC_SDK.md](PSC_SDK.md), manifests and lockfiles. The earlier candidates below are not authorization to add unused dependencies. Do not repeat completed AL-1 work.
 
 - **Core (Rust):**
 
@@ -326,46 +334,25 @@ The editor never receives file paths outside the vault and never makes network r
   | Tests | `proptest`, `insta` |
 
   If a pick is found unmaintained, the agent proposes the replacement to the owner before switching.
-- **Editor:** `codemirror` 6 packages (`@codemirror/*`, `@lezer/markdown`), TypeScript, Vite, Vitest, Playwright, ESLint, Prettier. Live preview is our own CodeMirror decorations plugin; a third-party live-preview package may be adopted only after owner approval in task 2.0.
+- **Editor:** `codemirror` 6 packages (`@codemirror/*`, `@lezer/markdown`), TypeScript, Vite, Vitest, Playwright, ESLint, Prettier. Evaluate maintained live-preview implementations and CodeMirror primitives before choosing; no custom plugin or third-party package is selected yet.
 - **macOS:** SwiftUI, WebKit (WKWebView), XcodeGen, swift-format. No third-party UI libraries.
 - **Windows:** WinUI 3 / Windows App SDK, current .NET LTS, WebView2, CommunityToolkit.Mvvm, `uniffi-bindgen-cs`.
 
 ## 9. AI development workflow
 
-- **Default model: Sonnet.** It's set in `.claude/settings.json`. One task per session: start fresh (`/clear`) between tasks so context stays small.
-- **Use Opus only for:**
-  1. Changing an architecture decision.
-  2. A data-loss or conflict bug that Sonnet failed to fix twice.
-  3. The independent reviews of data-safety PRs (tasks marked 🔒) and the pre-release review (task 6.3).
-  4. Planning the next version (v2).
+See D-024, [AGENTS.md](../AGENTS.md) and [AI_USAGE_POLICY.md](../AI_USAGE_POLICY.md).
 
-  Everything else uses Sonnet. Haiku may do pure documentation formatting.
-- **Where each task runs:**
-  - ☁️ **Cloud session:** Linux. Core and editor work, which is fully testable there.
-  - 🍎 **Claude Code on the owner's Mac:** the desktop app with a local folder. Mac UI work, so it can build and run the app.
-  - 🪟 **Claude Code on the owner's Windows PC:** Windows UI work.
-  - Cloud sessions may write Mac or Windows code, but it then must be built by CI before the task counts as done.
-- **How a task is run:** the owner opens a session and says *"Do task X.Y from docs/DEVELOPMENT_PLAN.md."* The agent:
-  1. Reads `AGENTS.md`, `HANDOFF.md` and the task.
-  2. Works on a branch.
-  3. Writes tests first where practical.
-  4. Runs all checks.
-  5. Opens a PR that fills in the template.
-  6. Updates `HANDOFF.md`.
-  7. Stops.
-- **Stop and ask the owner** whenever a task would need:
-  - a new dependency,
-  - a new system or abstraction not in this plan,
-  - a format or contract change,
-  - a hard-coded value that should be configurable,
-  - or a design choice the plan doesn't cover.
-
-  Present options with pros and cons in plain language.
-- **Research before building:** check the official docs for the exact pinned version before using an API. Don't rely on memory.
+- Opus coordinates: interpret approved design, establish bounded contracts and acceptance criteria, make architectural recommendations, investigate difficult technical/security problems, and independently review completed batches. Do not implement routine application code that Sonnet can handle.
+- Sonnet implements coherent batches, makes routine decisions within approved contracts, tests and documents the work, and prepares working builds and PRs.
+- Reuse existing sessions; ask the owner for a session if none is available. Do not spawn subagents. Assign substantial related work with a clear stop condition; let Sonnet work independently, avoid repetitive polling and handoffs, and review at meaningful checkpoints.
+- Work on focused branches, consolidate related changes, test locally where practical, run appropriate CI once on the coherent revision, and investigate actual failure evidence before another run. Never drop coverage or bypass required checks to save usage.
+- Use real Windows/Android device feedback early. No dependency on local Android Studio/emulators; command-line tools and CI emulator coverage are valid. Do not require system virtualization changes.
+- Follow approved acceptance criteria, dependency/license reviews, privacy, no hard-coded UI values outside design tokens, no duplicated components or animations, no speculative frameworks/abstractions. Escalate material product, architecture, format, dependency and security decisions. Keep the owner informed in plain language, record limitations, update handoff, and merge/release only with approval.
+- Documentation-only design work may be prepared separately; it does not authorize application implementation.
 
 ## 10. Step-by-step task list (post-alpha historical baseline)
 
-These task IDs remain references for later MVP features, not the active delivery order. Reuse relevant steps inside AL-1–AL-5; do not implement Mac-first or defer PSC integration. "Done" means acceptance evidence, green CI and merged PR.
+These task IDs remain historical references, including their original Mac-first, v1/v2, no-op SyncPort and Google Drive assumptions. They are not active assignments, API specifications or release gates. Reuse still-relevant acceptance ideas only in newly approved batches; AL-1–AL-5 and §0 supersede any conflicts. "Done" means acceptance evidence, green CI and merged PR.
 Legend: ☁️ cloud · 🍎 owner's Mac · 🪟 owner's Windows PC · 🔒 data-safety task (independent review required) · 👤 needs owner input.
 
 ### Phase 0 — Foundation (no product code)
@@ -465,7 +452,9 @@ Legend: ☁️ cloud · 🍎 owner's Mac · 🪟 owner's Windows PC · 🔒 data
 | 6.3 | 🔒 Independent pre-release review (Opus): data safety, security, licenses | ☁️ | No critical findings open |
 | 6.4 | Tag `v0.1.0`; write the v2 plan section (Opus planning session) | ☁️ | v2 plan approved |
 
-## 11. Open items (not blocking coding; decide when the plan says so)
+## 11. Historical open items (revalidate before scheduling)
+
+Current design questions are in the two research documents. The old task references below are not active deadlines.
 
 | Item | Needed by | Notes |
 |---|---|---|

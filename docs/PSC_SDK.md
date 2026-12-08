@@ -1,7 +1,6 @@
 # PSC SDK compatibility (AL-1)
 
-Commonplace does **not** use PSC yet. This records a compile-and-load check, so
-AL-4 starts from known versions. Nothing from PSC is committed here.
+Commonplace has validated PSC package loading but does **not** implement authentication or synchronization yet. This records the compile-and-load baseline for AL-4. Nothing from PSC is committed here.
 
 ## Checked on 2026-12-07, Windows x64
 

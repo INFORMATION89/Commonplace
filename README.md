@@ -1,10 +1,10 @@
 # Commonplace
 
-A Markdown-first personal knowledge space for notes, moodboards and, reminders.
+A Markdown-first personal knowledge space for notes, moodboards and reminders.
 
 ## Project status
 
-Owner approved Windows + Android first on 2026-12-07. The first milestone is a private Commonplace notes alpha using real PSC GitHub sync, before PSC 1.0. See the [active alpha plan](docs/DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan). A local-only [Windows notes app](apps/windows/README.md) exists; there is no sync yet. The Windows PSC SDK has only been [checked to build and load](docs/PSC_SDK.md).
+Owner approved Windows + Android first on 2026-12-07. The first milestone is a private Commonplace notes alpha using real PSC GitHub sync, before PSC 1.0. See the [active alpha plan](docs/DEVELOPMENT_PLAN.md#first-milestone--private-commonplace-sync-alpha-active-plan). Local-only [Windows](apps/windows/README.md) and [Android](apps/android/README.md) note apps have passed owner testing. AL-3.1 merged in PR #11. Both PSC packages have been [checked to build and load](docs/PSC_SDK.md); real sync is next (AL-4).
 
 ## Project documents
 
@@ -14,11 +14,12 @@ Owner approved Windows + Android first on 2026-12-07. The first milestone is a p
 - [Pre-plan](PREPLAN.md) (original direction; superseded where it differs)
 - [Project rules](rules.md)
 - [AI usage and cost policy](AI_USAGE_POLICY.md)
-- [Research and feature comparison](docs/RESEARCH.md)
+- [Desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) · [Writing experience research](docs/WRITING_EXPERIENCE_RESEARCH.md)
+- [Historical research and feature comparison](docs/RESEARCH.md)
 
 ## Product and business direction
 
-Commonplace is being planned as a personal. Markdown-first workspace for notes, reminders, visual organization, and small-group sharing. Its eventual business model is undecided; a paid app is strongly considered if sync is reached.
+Commonplace is a personal Markdown-first workspace for notes, reminders and visual organization. Content sharing is not approved scope; distributing the app to friends is separate. Its eventual business model is undecided; a paid app is strongly considered if sync is reached.
 
 ## Product direction
 

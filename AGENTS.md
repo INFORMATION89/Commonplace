@@ -3,13 +3,13 @@
 You are a coding agent working on Commonplace. The owner is **not a programmer**: they set the product vision and approve big decisions. You make technical decisions within this plan and explain anything you surface to them in plain language.
 
 ## Before any work
-1. Read `docs/HANDOFF.md` and the active private alpha milestone in `docs/DEVELOPMENT_PLAN.md`. The older §10 sequence is post-alpha reference only.
+1. Read `docs/HANDOFF.md` and the active private alpha milestone in `docs/DEVELOPMENT_PLAN.md`. The older §10 sequence is historical reference only. For design work read the relevant approved direction in `docs/DESKTOP_DESIGN_RESEARCH.md` or `docs/WRITING_EXPERIENCE_RESEARCH.md`; distinguish proposals from requirements.
 2. Read only the specs and files that task needs (`docs/specs/`, the relevant component). Do not scan the whole repo.
 3. Check the pinned dependency versions before using any API, and use the official docs for that version.
 
 ## Hard rules
 - **No vibe coding.** Every change must be maintainable, tested and match the plan and specs.
-- **Do one task per session**, then stop. Do not start the next task.
+- **Work in approved consolidated batches.** Opus coordinates and independently reviews; Sonnet implements and tests related tasks independently. Reuse existing sessions or ask for one; no subagents, excessive polling or repeated handoffs. Stop at the batch boundary.
 - **Stop and ask the owner** before you:
   - add a dependency not in plan §8,
   - add a new system or abstraction not in the plan,
@@ -30,8 +30,8 @@ You are a coding agent working on Commonplace. The owner is **not a programmer**
 - Run the checks for the components you touched:
   - core: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
   - editor: `npm run lint && npm test`
-  - Mac/Windows apps: their build and test commands in their README.
-- The PR follows `.github/pull_request_template.md`. CI is green.
+  - Platform apps: their build and test commands in their README, including Android.
+- The PR follows `.github/pull_request_template.md`. Required CI is green on the final revision. Diagnose failures before rerunning; avoid unnecessary full runs and never weaken coverage.
 - `docs/HANDOFF.md` is updated: what was done, what's next, any risks.
 - Docs are updated if behavior or contracts changed. Decisions go in `docs/DECISIONS.md`.
 

@@ -1,7 +1,7 @@
 # Commonplace — Product and Technical Research
 
 **Research date:** 2026-11-26  
-**Status:** Source-backed initial research, not a complete competitive or legal audit.
+**Status:** Historical source-backed initial research, not a complete competitive or legal audit. For current approved direction use [development plan](DEVELOPMENT_PLAN.md), [decisions](DECISIONS.md), [desktop design research](DESKTOP_DESIGN_RESEARCH.md) and [writing experience research](WRITING_EXPERIENCE_RESEARCH.md). Earlier MVP/provider/platform timing and sharing recommendations are not active requirements.
 
 ## 1. Executive summary
 

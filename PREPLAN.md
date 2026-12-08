@@ -1,6 +1,6 @@
 # Commonplace — Pre-plan
 
-**Status:** Initial pre-plan; proposals are not implementation commitments. **Superseded where they differ by [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and [docs/DECISIONS.md](docs/DECISIONS.md) (2026-11-28).**  
+**Status:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-022–D-024), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
 **Date:** 2026-11-27  
 **Repository:** https://github.com/INFORMATION89/Commonplace
 
@@ -106,6 +106,8 @@ The exact representation (sidecar files, a local index, or both) remains an arch
 
 ### 5.1 Writing and editing
 
+For the current owner-confirmed two-view editor, formatting, typography A + B and optional focus mode, use [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md). The descriptions below are historical context.
+
 ### 5.1.1 Markdown formatting controls
 
 The Markdown editor should also offer convenient floating formatting controls, similar to the contextual formatting toolbars users expect in modern writing applications. These controls should make common formatting actions available without requiring the user to remember Markdown syntax.
@@ -120,6 +122,8 @@ This is a product requirement to preserve for UX exploration, not a finalized in
 - Support attachments without making a proprietary document bundle the only way to retain a note.
 
 ### 5.2 Desktop canvas
+
+The current owner-confirmed Home/Binder/Notebook/Page and connected List direction is in [desktop research](docs/DESKTOP_DESIGN_RESEARCH.md). No storage migration or layout contract is approved.
 
 The primary desktop home is proposed as a navigable, zoomable canvas:
 
@@ -256,7 +260,7 @@ Native applications are a non-negotiable product constraint. **Do not use Electr
 
 Use the platform's own UI framework and design language:
 
-- **Android:** Jetpack Compose with Motion UI and Material You/Material 3. Motion UI is an Android-specific library; do not treat it as a cross-platform UI toolkit.
+- **Android:** Jetpack Compose with Material You/Material 3. Motion-UI is a design reference; no runtime dependency is required.
 - **Windows:** WinUI 3.
 - **macOS:** SwiftUI, using AppKit interop only where a genuine platform capability requires it.
 - **iOS (when scheduled):** SwiftUI is the proposed native direction; confirm platform-specific requirements during its architecture spike.
@@ -271,8 +275,7 @@ Shared product behavior, domain rules, data formats, and synchronization contrac
 
 Therefore:
 
-- Use Motion on Android where its existing APIs improve springs, gesture handoff, interruption, morphing, or tactile feedback.
-- Pin a tested Motion commit/submodule revision; do not depend on an unreviewed moving branch.
+- Prefer native Compose motion on Android. Consider Motion-UI only if a proven gap warrants a separately approved dependency; pin any approved version.
 - Use native platform motion APIs on Apple and Windows platforms.
 - Treat Motion's interaction behavior as a source of design contracts, not as evidence that the library is already cross-platform.
 - Do not add Commonplace-specific logic, content, or visual branding to Motion.
@@ -337,9 +340,9 @@ Preserve the distinction between the user's work and material produced or change
 - Future on-device tag suggestions should be optional, local, and separately configurable.
 - Core note taking, editing, search, reminders, canvas, export, and sync must work without AI.
 
-## 10. Proposed release sequence
+## 10. Historical proposed release sequence
 
-This is a suggested sequence, not a committed calendar. Dates should be set only after platform and synchronization spikes produce realistic estimates.
+This section preserves earlier proposals, not active delivery assignments. D-014 and the AL-1–AL-5 plan take precedence. Do not implement the previous local-only MVP, Mac/desktop-first assumptions, Google Drive-first sequence or mandatory Motion-UI. Advanced feature sequencing remains open. Sharing/collaboration requires separate approval.
 
 ### Phase 0 — Product and architecture definition
 
