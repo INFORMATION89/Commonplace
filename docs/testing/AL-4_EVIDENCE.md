@@ -77,7 +77,7 @@ id `4828cdc100ee6fe18e1add4938e659dfc0b47346`.
 **Request counts: not recorded.** PSC does not report them and the apps log no
 requests.
 
-## Gate B again, on the final builds
+## Gate B again, on an earlier build
 
 **Passed.** Real. Build commit `7a99062` on both devices, installed over the
 earlier build; both stayed connected without signing in again.
@@ -91,9 +91,34 @@ All 14 notes then matched on both devices. The line break typed on the Pixel was
 LF inside the CRLF note, a known editor limit from AL-3; existing lines kept
 their CRLF.
 
+## Final build: round trip and conflicts
+
+**Passed.** Real. Code build `c622b8a` on both devices (Pixel APK SHA-256
+`d9a9e1f6e2d2d7ece7e9a6e8e1633d9c042d53888ad3bf9854fcac012e7647b6`), installed
+over the earlier build; both stayed connected.
+
+| Step | SHA-256 (PC and Pixel) | Repository id |
+| --- | --- | --- |
+| PC adds a line to an LF note, sends 1; Pixel receives 1 | `baaf046513045098a87440f89b07c028b984f7eaabfc2cf118639f43f9a469ae` | `f6f0aeb67fcd6c85a23dc7cbdfa73f87584b17cc` |
+| Pixel adds a line to a CRLF note, sends 1; PC receives 1 | `7fffbf6b81c0adde9186e9e5f57d15e789819b13f7bf7244f83462eb2f9158a5` | `c11cf2fea05496d686b3a1b4e834873664c08427` |
+
+All 23 notes then matched on both devices, with equal repository ids.
+
+| Case (Real, `c622b8a`) | Result |
+| --- | --- |
+| "Sync, then disconnect" with a conflict waiting (PC) | Passed: stayed connected and said why |
+| "Keep both" (PC) | Passed: no file changed, nothing left to review |
+| Edit against edit, both online, Pixel syncs second | Passed: both versions kept |
+| "Keep this device's version" on the Pixel straight after that sync | Passed: the copy left both devices; all files identical (`af35a7c9590a38d8895307de683dd94d58d30d1f8e96fc996abbc45a6e9d8fb5`) |
+| "Dismiss" on a conflict whose copy was deleted on the PC (Pixel) | Passed: asked first, no file changed, entry gone, next sync moved nothing |
+
+In the "Keep this device's version" run here, the PC had already received the
+copy. The same case where it had not passed on the previous build, `b640785`.
+
 ## Gate C: live checks
 
-Every row that is not marked pending ran on the final build, `7a99062`.
+Rows below ran on `7a99062` unless they say otherwise. The code changed after
+that only for conflict copies (D-027) and the Stop message (D-028).
 
 | Case (Real) | Result |
 | --- | --- |
@@ -103,12 +128,12 @@ Every row that is not marked pending ran on the final build, `7a99062`.
 | Rename | Passed |
 | Edit against delete | Passed: the edited note came back on both |
 | Edit against edit, both online | Passed: both versions kept |
-| Deciding a conflict ("Keep this device's version", Pixel) straight after the sync that made it | **Failed**: the copy left the Pixel and stayed on the PC; later syncs transfer nothing. No text lost. See below |
+| Deciding a conflict ("Keep this device's version", Pixel) straight after the sync that made it | **Failed** here; fixed by D-027 and passed on `c622b8a` (above). See below |
 | Deciding a conflict ("Keep both", PC) | Passed: no file changed, nothing left to review |
 | "Dismiss" on a conflict whose copy is gone (Pixel) | Passed: no file changed, entry no longer listed |
 | Second sync transfers nothing | Passed |
 | App ended while sending 60 notes (PC) | Passed: nothing recorded as synced; the next sync sent all 60 |
-| Stop while sending (PC) | **Did not stop**: pressed during the final upload, the sync ran to the end and reported "Sent 60" |
+| Stop while sending (PC) | **Did not stop**: pressed during the final upload, the sync ran to the end and reported "Sent 60". Now stated in the app (D-028); that message has not been tried live |
 | Stop while receiving (Pixel) | Passed: "The sync was stopped before it finished"; no note changed |
 | App ended while receiving (Pixel) | Passed: all 60 notes were whole but not yet recorded; the next sync recorded them, with no duplicates |
 | Removing many notes (60 of 83) | Passed on both devices: asked first; "Cancel" removed nothing; "Remove" removed them |
