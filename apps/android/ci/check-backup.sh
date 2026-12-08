@@ -83,9 +83,27 @@ select_transport
 # One marker where backup would normally look, one where the notes live.
 adb shell "run-as $package sh -c 'mkdir -p files no_backup/Library && echo $marker > files/marker.md && echo $marker > no_backup/Library/marker.md'"
 
-# Counts the markers in everything the local backup transport has stored.
+# Names the files the local backup transport has stored that hold the marker. A
+# folder that was never created holds nothing and is skipped. Any other trouble
+# looking or reading fails the check.
 stored_markers() {
-    adb shell "find /data/data/com.android.localtransport /cache/backup -type f 2>/dev/null | xargs -r grep -a -c $marker 2>/dev/null | grep -v ':0\$' || true" | tr -d '\r'
+    adb shell "
+        count=0
+        for dir in /data/data/com.android.localtransport /cache/backup; do
+            [ -e \$dir ] || continue
+            files=\$(find \$dir -type f) || exit 1
+            for file in \$files; do
+                count=\$((count + 1))
+                grep -a -q -F $marker \$file
+                case \$? in
+                    0) echo \$file ;;
+                    1) ;;
+                    *) exit 1 ;;
+                esac
+            done
+        done
+        echo Scanned \$count stored files. >&2
+    " | tr -d '\r'
 }
 
 echo "--- Cloud backup, API $sdk"
