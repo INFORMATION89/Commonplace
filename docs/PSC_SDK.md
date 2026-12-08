@@ -70,6 +70,9 @@ disconnect would let such a delete be published after reconnecting.
   renamed and restored files are indexed at once.
 - Stop and the time budget are not checked while a batch of uploads is being
   published, so a large send can run past both. PSC follow-up: check them there.
+- A request that fails after connecting (`HttpError::Failed`) is reported as a
+  storage error (`psc-github` `adapter_error`). PSC follow-up: report it as a
+  network error (D-029).
 - Every successful sync commits the device's status record, even when no note
   changed, so repository history grows with each sync.
 

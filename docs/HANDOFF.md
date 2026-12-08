@@ -77,6 +77,8 @@ From AL-4:
   remove `TrustedRoots` (D-024, [PSC_SDK.md](PSC_SDK.md)).
 - PSC: `disconnect_route` drops `common_base` and `local_index`, so an unsent
   delete comes back after reconnecting (D-025 works around it).
+- A network lost mid-sync shows the storage message (D-029). Improve our wording,
+  and fix the cause in PSC (report `HttpError::Failed` as a network error).
 - Joining an empty repository shows a general storage error, not "set up your
   first device first".
 - PSC: every sync commits a device status record even when nothing changed, so
@@ -109,6 +111,8 @@ without a decision.
 
 ## Known limits and risks
 
+- If the network drops during a sync, the app may say it could not read or write
+  on this device. Notes are safe; sync again (D-029).
 - Deleting or renaming a new conflict copy outside the app, before the second
   sync, leaves it on the other device (D-027).
 - Stop and the time limit do not interrupt the final upload; both apps say it

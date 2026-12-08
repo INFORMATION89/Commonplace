@@ -164,6 +164,12 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 | `unavailable_files` | "Shared copy disappeared; your copy was kept" |
 | `unsupported_files` | Count only |
 
+> **Amendment (2026-12-08, D-029).** At PSC `429f89f`, a network that drops
+> during a request can be reported as `storage`, not `offline`, so the apps show
+> "Sync could not read or write on this device. Your notes are safe." Starting a
+> sync with no network still shows the `offline` text. Seen once on a real Pixel:
+> nothing changed, and the next sync finished the job.
+
 Status shows: connected or not, repository, syncing, last successful sync time, and the last result (counts and conflicts).
 
 ## 8. What AL-4 does not promise

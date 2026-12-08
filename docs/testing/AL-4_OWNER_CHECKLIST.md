@@ -47,6 +47,8 @@ If both files of a conflict are still there, you get the three choices instead.
 
 ## Good to know
 
+- If the internet drops in the middle of a sync, you may see "Sync could not
+  read or write on this device". Your notes are safe. Reconnect and sync again.
 - Right after a conflict you may see "This copy is still being synced". Press
   **Sync now** once more and carry on.
 - If you choose **Disconnect without syncing**, a delete you have not synced

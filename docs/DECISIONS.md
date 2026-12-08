@@ -149,3 +149,9 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Accept it. Amend sync contract §3. After Stop, both apps disable the button and say "Stopping… If the last upload has already started, it will finish first." The result shown is what really happened.
 - **Why:** The apps cannot tell which step PSC is in. PSC checks Stop just before the upload and not after it succeeds, so it never reports "stopped" for changes that were sent.
 - **Consequences:** Writes can be held for as long as the upload takes. Text typed meanwhile stays in the editor; closing or leaving the app keeps a recovery copy. Remove the wording when PSC checks inside the upload (PSC follow-up).
+
+## D-029 — A network lost mid-sync may show the storage message (2026-12-08, Accepted (Opus))
+- **Problem:** Cutting the Pixel's network during a download showed "Sync could not read or write on this device". From reading PSC `429f89f`, a request that fails after connecting is `HttpError::Failed`, which the GitHub adapter reports as a storage error. The internal error was not logged.
+- **Decision:** Ship as is and amend sync contract §7.
+- **Why:** No note is lost and the next sync recovers. The app cannot tell this apart from a real storage failure, and the fix belongs in PSC.
+- **Consequences:** PSC follow-up: report `HttpError::Failed` as a network error. AL-5 candidate: wording that also mentions the connection.
