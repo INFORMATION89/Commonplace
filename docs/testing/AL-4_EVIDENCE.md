@@ -186,7 +186,8 @@ removal (name starts `3662414eb0a5`). Installing the new build and opening it
 left this unchanged.
 
 **New build (`3996d51`, PSC `1107ca2`).** Windows 75 tests and Android 68 on the
-Pixel passed as listed above. The upgrade sync on the PC is pending.
+Pixel passed as listed above. The PC upgrade sync passed in the owner's run (build 3996d51): the earlier test note
+was removed and a recovery copy of it was kept.
 
 ### "Stopped" without anyone asking
 
@@ -202,6 +203,24 @@ disconnect. In the code, only a Stop request or the time limit gives that
 message. Whether "Stopping…" appeared in the 3 second run was not captured.
 The same button turns into Stop while syncing, so a person's double click would
 stop a sync; nothing shows that happened here.
+
+## A deleted note came back (owner's run, build 3996d51)
+
+The owner passed every step but one: a note deleted on the Pixel came back around
+"Sync, then disconnect". **Open: the cause is not confirmed.**
+
+- Phone records: the note was removed by an incoming sync at 16:01:09, was back by
+  16:01:24 when the owner deleted it, and after a second delete at 16:06:30 was
+  downloaded again at 16:06:49. The 16:01 removal is unexplained.
+- The 16:06 return is what a phone reconnected but not yet synced would do (D-025).
+  Whether that was the order of steps is not known.
+- Nothing was lost.
+
+Repeat with a new synthetic note, driven by script on both devices, same build:
+create on the PC, sync both, delete on the Pixel, **plain** sync, sync the PC, sync
+the Pixel. The note stayed deleted on both, and the fingerprints of all 28 other
+notes were unchanged. "Sync, then disconnect" was **not** repeated: reconnecting
+needs the owner's sign-in.
 
 ## Differences from the sync contract
 
