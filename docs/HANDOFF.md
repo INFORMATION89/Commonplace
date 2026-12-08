@@ -79,6 +79,8 @@ From AL-4:
   delete comes back after reconnecting (D-025 works around it).
 - A network lost mid-sync shows the storage message (D-029). Improve our wording,
   and fix the cause in PSC (report `HttpError::Failed` as a network error).
+- A double press on "Sync now" can stop the sync, because the same button
+  becomes Stop. Stopping is safe, so it is not urgent.
 - Joining an empty repository shows a general storage error, not "set up your
   first device first".
 - PSC: every sync commits a device status record even when nothing changed, so
