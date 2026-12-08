@@ -11,7 +11,7 @@ You are a coding agent working on Commonplace. The owner is **not a programmer**
 - **No vibe coding.** Every change must be maintainable, tested and match the plan and specs.
 - **Work in approved consolidated batches.** Opus coordinates and independently reviews; Sonnet implements and tests related tasks independently. Reuse existing sessions or ask for one; no subagents, excessive polling or repeated handoffs. Stop at the batch boundary.
 - **Stop and ask the owner** before you:
-  - add a dependency not in plan §8,
+  - add a dependency not explicitly approved (plan §8 is historical reference),
   - add a new system or abstraction not in the plan,
   - change the file format, core API or editor bridge contract,
   - or make a design choice the plan does not cover.

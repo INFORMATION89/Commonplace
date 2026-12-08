@@ -1,7 +1,7 @@
 # Commonplace — Development Plan
 
 **Status:** Reconciled 2026-12-08 against D-014, D-022–D-024 and merged design research (PR #9). AL-1–AL-5 remain the active delivery plan. Post-alpha product direction is recorded below; detailed writing milestones are not approved. Historical specifications and tasks are reference material, not execution authorization.
-**Date:** 2026-11-28 (revised the same day: organization model, reminders, links, PSC timing)
+**Date:** Initial plan 2026-11-28; reconciled 2026-12-08.
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
 This is the active delivery plan. Follow AL-1–AL-5 and approved feature briefs; §10 is a historical backlog, not an execution sequence. The decision log records accepted decisions; [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research record confirmed directions and distinguish open proposals. Current implementation contracts (including [CORE_API](specs/CORE_API.md)) govern the alpha. Material changes require owner approval and updated decisions.
@@ -63,7 +63,7 @@ The feature inventory below preserves earlier scope; §0 and AL-1–AL-5 superse
 |---|---|
 | Library | Future user-selectable vault and external-edit support, subject to a safe outside-writer contract. Alpha uses private Library and State directories (D-016/D-021). |
 | Organization | **Books** (top-level folders) → **Sections** (folders inside a book, may be nested) → **Pages** (Markdown notes). **Loose notes**: pages that belong to no book, for quick capture. Book and section order, plus optional book color/icon, are kept in workspace metadata. See §3.1. |
-| Pages | Create, rename, move between books and sections, archive (hidden from normal views, kept in place), delete (to system Trash). Autosave. |
+| Pages | Create, rename, move between books and sections, archive (hidden from normal views, kept in place), delete with recoverable storage (Windows Recycle Bin; Android Recently Deleted in alpha). Autosave. |
 | Links | `[[Page]]`, `[[Book/Section]]` and `[[Book]]` links with autocomplete while typing; click to open. A **backlinks** panel shows what links to the current page. Renaming a page or section updates links pointing to it, with a confirmation showing how many pages change. |
 | Tasks & reminders | Tasks are Markdown checkboxes in any page or loose note. Any task, or a whole page, can have a **timed reminder** (date and time, optional simple repeat: daily, weekly, monthly, yearly), delivered as a native notification. A **Tasks & Reminders** view gathers open tasks and upcoming reminders from every page. Location reminders come in v2. |
 | Editor | Live preview: headings, bold, italic, strikethrough, inline code, code blocks, links, wiki-links, bullet/numbered lists, task checkboxes (clickable), reminder chips (click to edit with a native date/time picker), quotes, horizontal rules, inline images. Two editable views: Live Preview (minimal visible syntax) and Markdown source. Contextual floating formatting toolbar and slash commands. Standard shortcuts, undo/redo, spellcheck; adjustable typography and optional focus mode per §0.1. Exact syntax-reveal behavior remains to be tested. GFM tables are kept exactly and shown as styled source; full table rendering comes after the MVP. |
@@ -73,7 +73,7 @@ The feature inventory below preserves earlier scope; §0 and AL-1–AL-5 superse
 | Search | Full-text search over titles, content and tags, offline. Command palette (⌘K / Ctrl+K) for search and commands. Find in note (⌘F / Ctrl+F). |
 | Pinned notes | Pin notes to the top of the sidebar. |
 | Origin | Records which device created a note (user-editable device name). |
-| Safety | Atomic saves; conflict detection; conflict copies, never silent overwrite; local version history (recent versions kept outside the vault); deletes go to the system Trash. |
+| Safety | Atomic saves; conflict detection; conflict copies, never silent overwrite; local version history (recent versions kept outside the vault); deletions are recoverable under D-019; future unified trash UX remains open. |
 | Settings | Future vault location, device name, attachment settings and editor typography (role defaults and section override exploration). Light/dark follow the system; optional appearance overrides subject to design. |
 | Platform basics | Native menus and shortcuts, multiple windows, VoiceOver/Narrator basics, reduced motion, dark mode. |
 
@@ -91,6 +91,8 @@ Rich editor, images UI, organization/search/tags, canvas, reminders, link captur
 - Approve concrete vertical slices and acceptance criteria after design research, then test working builds regularly.
 
 ## 2. Architecture
+
+The architecture below describes the intended broader application, not a claim that every component is implemented. Alpha-specific behavior is governed by D-014–D-021 and the current core/PSC contracts.
 
 ```
 ┌──────────────── Native app (per platform) ────────────────┐
@@ -306,7 +308,7 @@ The editor never receives file paths outside the vault and never makes network r
 | CI | Retain current Rust Windows/Linux, dependency, Windows app and Android emulator coverage (API 26 and current target). Add relevant checks as features/platforms are implemented. Required CI must pass on the final PR revision; diagnose failures before rerunning, batch changes and prefer focused checks during iteration. |
 | Data-safety suite | Required tests: never lose or rewrite unknown content; conflict instead of overwrite; behavior when power is lost mid-save; mass-delete protection; behavior with cloud placeholder files. |
 | Performance budgets | With a 10,000-note fixture vault: cold index under 10 s; search under 100 ms; opening a note under 100 ms; no dropped frames while typing. Budgets are defined in `docs/specs/PERFORMANCE.md` and checked by benchmark tests. |
-| Dependencies | Only those listed in §8. Adding any other dependency requires the owner's approval and a recorded license check. |
+| Dependencies | Only explicitly approved dependencies, with pinned versions and recorded license checks. §8 is a reference, not blanket approval; additions require owner approval. |
 | Licenses | `docs/LICENSES.md` inventory. `cargo-deny` and npm license checks run in CI. |
 | Security | No core/editor network access, a strict editor CSP, vault-bounded file serving, opt-in PSC provider transport in the host, secure credential storage and no secrets in the repository. |
 | Review | Every PR: CI plus a self-review against the task's acceptance criteria. Data-safety PRs also get an independent review session (§9). |
