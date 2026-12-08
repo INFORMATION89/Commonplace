@@ -306,7 +306,7 @@ public sealed class SyncController : IDisposable
 
     /// <summary>
     /// Connected, or unable to tell, with no complete sync since connecting:
-    /// PSC has no record yet of what both sides hold (D-029).
+    /// PSC has no record yet of what both sides hold (D-030).
     /// </summary>
     private bool AwaitsFirstSync() =>
         Settings is null ? File.Exists(paths.SyncSettings) : Settings.LastSync is null;
@@ -625,7 +625,7 @@ public sealed class SyncController : IDisposable
 
         Settings = Settings with
         {
-            // Only a sync that saw everything counts; the first one releases D-029.
+            // Only a sync that saw everything counts; the first one releases D-030.
             LastSync = result is { Status: SyncStatus.Done, Report.incompleteListing: false }
                 ? DateTimeOffset.Now
                 : Settings.LastSync,

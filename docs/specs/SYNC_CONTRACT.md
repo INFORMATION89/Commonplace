@@ -95,6 +95,12 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 > and **Cancel**. Both choices always show. The app stays connected if the sync
 > fails, is stopped, is incomplete, finds a conflict, or a deletion is declined.
 
+> **Amendment (2026-12-08, D-030).** PSC has no record of what both sides held
+> until a sync after connecting finishes, so a note deleted or renamed before
+> that comes back. Until then both apps refuse those two actions, change nothing
+> and offer **Sync now**. A failed, stopped or incomplete sync does not release
+> them. Deletes made outside the app or while disconnected are not covered.
+
 - **Bulk deletions.** `confirmation_required` always shows the count and total from the report and asks the user. Only an explicit approval calls `confirmPendingDeletions(batchId)`. For `stale_deletion_batch`, sync again and ask again. Nothing approves a batch on its own.
 - **Remote deletions on the receiving device.** In AL-4 a note deleted on the other device is recovered by restoring it on the device that deleted it. As a fallback, the bytes stay in PSC's private staging and in GitHub's history. A UI for PSC's staging is not in AL-4. This is recorded as a known limitation, with an AL-5 candidate: a "Removed by sync" list.
 - **Recently Deleted and private history are never synced.**
@@ -169,6 +175,10 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 > "Sync could not read or write on this device. Your notes are safe." Starting a
 > sync with no network still shows the `offline` text. Seen once on a real Pixel:
 > nothing changed, and the next sync finished the job.
+
+> **Amendment (2026-12-08).** PSC reports its time limit as `cancelled`, like a
+> Stop. When the app did not ask to stop, it says "The sync stopped on its own
+> after N seconds. Your notes are safe. Try again."
 
 Status shows: connected or not, repository, syncing, last successful sync time, and the last result (counts and conflicts).
 

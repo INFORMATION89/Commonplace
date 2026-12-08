@@ -803,7 +803,7 @@ public sealed class SyncTests : IDisposable
         Assert.IsTrue(SharedFiles().Any(f => File.ReadAllText(f) == "body edited\n"));
     }
 
-    /// <summary>D-029: reconnect, then delete or rename before the first sync.</summary>
+    /// <summary>D-030: reconnect, then delete or rename before the first sync.</summary>
     [TestMethod]
     public async Task AfterReconnectingRemovalsWaitForASyncAndThenTravel()
     {

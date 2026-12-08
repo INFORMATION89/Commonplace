@@ -197,7 +197,7 @@ class NotesSession(
     /** Set by sync: notes that must not be removed or renamed yet. */
     internal var held: (suspend (String) -> Boolean)? = null
 
-    /** Set by sync: connected, but no sync has finished yet (D-029). */
+    /** Set by sync: connected, but no sync has finished yet (D-030). */
     internal var awaitsFirstSync: (() -> Boolean)? = null
 
     /** Set by sync: starts "Sync now" from a message that asks for it. */

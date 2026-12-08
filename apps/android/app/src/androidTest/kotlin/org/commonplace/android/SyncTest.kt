@@ -718,7 +718,7 @@ class SyncTest {
         return shown?.task == task && shown.error is FirstSyncException
     }
 
-    /** D-029: reconnect, then delete or rename before the first sync. */
+    /** D-030: reconnect, then delete or rename before the first sync. */
     @Test
     fun afterReconnectingRemovalsWaitForASyncAndThenTravel() {
         val (a, b) = pair()

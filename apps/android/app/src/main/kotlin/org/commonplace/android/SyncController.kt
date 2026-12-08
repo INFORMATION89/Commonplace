@@ -358,7 +358,7 @@ class SyncController(
 
     /**
      * Connected, or unable to tell, with no complete sync since connecting:
-     * PSC has no record yet of what both sides hold (D-029).
+     * PSC has no record yet of what both sides hold (D-030).
      */
     private fun awaitsFirstSync(): Boolean {
         val current = settings ?: return paths.syncSettings.exists()
@@ -608,7 +608,7 @@ class SyncController(
 
     private fun remember(outcome: SyncResult) {
         val current = settings ?: return
-        // Only a sync that saw everything counts; the first one releases D-029.
+        // Only a sync that saw everything counts; the first one releases D-030.
         val complete = outcome.status == SyncStatus.Done && outcome.report?.incompleteListing == false
         val updated = current.copy(
             lastSyncMillis = if (complete) System.currentTimeMillis() else current.lastSyncMillis,

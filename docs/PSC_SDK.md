@@ -58,6 +58,13 @@ comes back after reconnecting. The apps offer to sync first (D-025).
 PSC follow-up: keeping tombstones (or the last-synced record) across a
 disconnect would let such a delete be published after reconnecting.
 
+The same applies after reconnecting: until the first sync finishes there is no
+`common_base`, so a note deleted or renamed in between is downloaded again. Seen
+with a temporary test against a simulated GitHub at PSC `1107ca2`: connect, delete
+the local file, sync; the file returns. The apps hold both actions until then
+(D-030). PSC follow-up: add that case as a known-behaviour test, or keep the record
+across a reconnect.
+
 ## Other PSC follow-ups
 
 - PSC never clears a conflict record and has no "resolved" call, so every

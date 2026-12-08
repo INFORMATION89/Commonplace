@@ -155,3 +155,10 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Ship as is and amend sync contract §7.
 - **Why:** No note is lost and the next sync recovers. The app cannot tell this apart from a real storage failure, and the fix belongs in PSC.
 - **Consequences:** PSC follow-up: report `HttpError::Failed` as a network error. AL-5 candidate: wording that also mentions the connection.
+
+## D-030 — No delete or rename until the first sync after connecting (2026-12-08, Accepted by the owner)
+- **Problem:** PSC only knows what to remove elsewhere once it has a record of what both sides held, and connecting (or reconnecting) starts without one. A note deleted or renamed after connecting, before the first sync, came back with that sync.
+- **Decision:** Until one sync since connecting has finished and seen everything, both apps refuse deleting and renaming a note, change nothing, and offer **Sync now**: "Sync once first, so this deletion reaches your other devices." ("…this change…" for a rename). The apps have no folder delete or move; one added later takes the same hold.
+- **How it is known:** the saved "last successful sync" of this connection, which connecting clears and disconnecting removes. It is app-private, never synced and written atomically. A saved connection that cannot be read counts as not synced. A failed, stopped or incomplete sync does not count.
+- **Not chosen:** syncing by itself on connect, because no note leaves the device before the user starts a sync.
+- **Consequences:** Right after connecting while offline, notes cannot be deleted or renamed until a sync works (or after disconnecting). Not covered: deleting or renaming in File Explorer before the first sync, and deleting while disconnected; both can still come back.

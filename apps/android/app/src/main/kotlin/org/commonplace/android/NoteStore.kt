@@ -20,7 +20,7 @@ class LibraryBusyException : IOException("a sync is using the notes folder")
 /** A conflict copy that has not been through a second sync yet (D-027). */
 class CopyHeldException : IOException("this copy is still being synced")
 
-/** Connected, but not synced yet: a removal now would come back (D-029). */
+/** Connected, but not synced yet: a removal now would come back (D-030). */
 class FirstSyncException : IOException("sync once first")
 
 /**

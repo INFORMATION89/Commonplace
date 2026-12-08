@@ -237,7 +237,7 @@ public sealed class NotesViewModel : ObservableObject
 
     /// <summary>
     /// Set by sync: connected, but no sync has finished yet. A note removed or
-    /// renamed now would come back with the first sync (D-029).
+    /// renamed now would come back with the first sync (D-030).
     /// </summary>
     internal Func<bool>? AwaitsFirstSync { get; set; }
 

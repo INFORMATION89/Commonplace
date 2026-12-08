@@ -204,6 +204,9 @@ message. Whether "Stopping…" appeared in the 3 second run was not captured.
 The same button turns into Stop while syncing, so a person's double click would
 stop a sync; nothing shows that happened here.
 
+Since then, a "cancelled" that the app did not ask for says "The sync stopped on its
+own after N seconds", so a repeat can be told from a pressed Stop.
+
 ## A deleted note came back (owner's run, build 3996d51)
 
 The owner passed every step but one: a note deleted on the Pixel came back around
@@ -236,6 +239,21 @@ The fourth case matches the owner's description and the phone's final state, but
 order of the owner's steps is not confirmed. The last case is one possible reading of
 the 16:01 removal, also unconfirmed. The live "Sync, then disconnect" run was not
 repeated.
+
+### Change made (D-030)
+
+The owner chose to hold deletes and renames until the first sync after connecting.
+The failed checklist step stays failed for build 3996d51, the one the owner tested. The fix is **not yet checked on real GitHub or by the owner**.
+
+| Check (folder route, two simulated devices) | Windows | Pixel 7 (separate test app) |
+|---|---|---|
+| Reconnected, not synced: delete and rename refused, file unchanged | Passed | Passed |
+| After one sync, the delete reaches the other device and stays | Passed | Passed |
+| A failed or stopped first sync keeps the hold | Passed | Passed |
+| An unreadable saved connection keeps the hold | Passed | Passed |
+
+Run before main was merged: 81 Windows tests, 73 Android device tests (1 skipped:
+the real secure connection check) and Android lint.
 
 ## Differences from the sync contract
 

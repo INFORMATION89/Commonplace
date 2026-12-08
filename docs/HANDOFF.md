@@ -39,9 +39,9 @@ contract](specs/SYNC_CONTRACT.md). Not merged.
 - Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
   checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
 - Notes sync between the owner's PC and Pixel through real GitHub. Gate B passed.
-- Still to check live: offline edit on both sides, network lost mid-sync, and
-  disconnect then reconnect (all need the owner). Not yet run: CI and the new
-  backup check.
+- The owner ran the checklist on build 3996d51: everything passed except a deleted
+  note that came back. Fixed by holding delete and rename until the first sync
+  after connecting (D-030). Not yet checked live; the Pixel still runs 3996d51.
 - Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
 - Found live and fixed: a conflict copy deleted straight after the sync that made
   it stayed on the other device. It is now held until one more sync (D-027).
@@ -115,6 +115,12 @@ without a decision.
 
 ## Known limits and risks
 
+- Deleting or renaming a note in File Explorer after connecting, before the first
+  sync, can bring it back: the apps cannot hold that (D-030).
+- A note deleted while disconnected comes back after reconnecting.
+- Once, on the Pixel (16:01 in the owner's run), an incoming sync removed a test
+  note and it was back seconds later. Unexplained; waiting for the owner's
+  screenshot of the repository's commits (`docs/testing/AL-4_EVIDENCE.md`).
 - A PC sync has said it was stopped when nothing asked it to (three times, old
   build, nothing changed, the next try worked). Cause unknown
   (`docs/testing/AL-4_EVIDENCE.md`).

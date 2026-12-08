@@ -42,6 +42,8 @@ If both files of a conflict are still there, you get the three choices instead.
       Pixel, **Sync now** says you are offline. Turn airplane mode off, sync the
       PC, then the Pixel. Both versions are there. Open sync and review them.
 - [ ] While a sync runs, keep typing. The text is saved right after.
+- [ ] After connecting again, before any sync, try to delete a practice note. It
+      stays, and you are offered **Sync now**. After syncing, deleting works.
 - [ ] Delete a practice note, then **Disconnect** and choose **Sync, then
       disconnect**. Every other note stays; the deleted one is gone from both.
 
