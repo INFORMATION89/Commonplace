@@ -58,6 +58,14 @@ comes back after reconnecting. The apps offer to sync first (D-025).
 PSC follow-up: keeping tombstones (or the last-synced record) across a
 disconnect would let such a delete be published after reconnecting.
 
+## Other PSC follow-ups
+
+- PSC never clears a conflict record and has no "resolved" call, so every
+  conflict a device has ever had is reported again. The apps work out for
+  themselves which ones still wait. A resolve call would replace that.
+- Every successful sync commits the device's status record, even when no note
+  changed, so repository history grows with each sync.
+
 ## Known PSC problem on Android
 
 At `429f89f`, PSC trusts no certificate authority on Android, so every GitHub

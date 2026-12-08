@@ -129,4 +129,5 @@ fix.
 - A PSC conflict copy keeps the same `id:` line as the original.
 - The time limit on a sync is checked between steps, not inside a request.
 - Whether the emulator's phone-to-phone transfer exercises our rules is not
-  known until the backup check has run.
+  known until the backup check has run. A "NOT PROVEN" warning there means
+  unverified, not passed.
