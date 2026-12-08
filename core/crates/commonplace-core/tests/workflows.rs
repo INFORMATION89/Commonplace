@@ -7,13 +7,18 @@ use commonplace_core::{Error, NoteContent, SaveResult, Vault};
 
 struct Library {
     // Under the build folder, so the Recycle Bin test uses an ordinary volume.
+    // Android has no Recycle Bin, and a device has no build folder.
     folder: tempfile::TempDir,
 }
 
 impl Library {
     fn new() -> Library {
         Library {
-            folder: tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap(),
+            folder: if cfg!(target_os = "android") {
+                tempfile::tempdir().unwrap()
+            } else {
+                tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+            },
         }
     }
     fn root(&self) -> PathBuf {
