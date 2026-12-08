@@ -90,6 +90,7 @@
     <string name="sync_then_disconnect">Sync, then disconnect</string>
     <string name="sync_disconnect_without">Disconnect without syncing</string>
     <string name="sync_still_connected">Still connected. %1$s</string>
+    <string name="sync_still_connected_conflicts">Still connected, so you can review the conflicts first. %1$s</string>
 
     <plurals name="sync_remove_title">
         <item quantity="one">Remove %1$d of %2$d note?</item>

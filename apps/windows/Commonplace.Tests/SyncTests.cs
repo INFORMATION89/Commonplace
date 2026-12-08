@@ -575,6 +575,71 @@ public sealed class SyncTests : IDisposable
         CollectionAssert.AreEqual(new[] { "Mine.md" }, a.Names());
     }
 
+    [TestMethod]
+    public async Task SyncThenDisconnectStaysConnectedUntilAConflictIsDecided()
+    {
+        var (a, b) = await Pair();
+        a.Write("Both.md", "start\n");
+        await a.SyncOk();
+        await b.SyncOk();
+        a.Write("Both.md", "from Windows\n");
+        b.Write("Both.md", "from the Pixel\n");
+        await b.SyncOk();
+
+        var result = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+
+        StringAssert.StartsWith(result.Message, "Still connected, so you can review the conflicts first.");
+        Assert.IsNotNull(a.Sync.Settings);
+
+        // PSC keeps its record; once the copy is gone nothing waits for review.
+        File.Delete(a.FileOf(a.Sync.Conflicts().Single().copyPath));
+        var after = await a.Sync.SyncAsync();
+        Assert.AreEqual(SyncStatus.Done, after.Status, after.Message);
+        Assert.IsFalse(after.Message.Contains("Conflicts:"), after.Message);
+        var left = await a.Sync.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+        Assert.AreEqual(SyncStatus.Done, left.Status, left.Message);
+        Assert.IsNull(a.Sync.Settings);
+    }
+
+    [TestMethod]
+    public async Task SyncThenDisconnectStaysConnectedWhenTheSyncIsStopped()
+    {
+        var (a, _) = await Pair();
+        for (var i = 0; i < 200; i++)
+        {
+            a.Write($"Bulk {i:000}.md", new string('x', 20_000));
+        }
+
+        using var limited = new SyncController(a.Paths, a.Store, a.Notes, null, budgetMilliseconds: 1);
+        var result = await limited.SyncThenDisconnectAsync(_ => Task.FromResult(true));
+
+        Assert.AreEqual(SyncStatus.Cancelled, result.Status, result.Message);
+        StringAssert.StartsWith(result.Message, "Still connected. The sync was stopped");
+        Assert.IsNotNull(limited.Settings);
+        Assert.IsTrue(File.Exists(a.Paths.SyncSettings));
+    }
+
+    /// <summary>Simulated: the folder route cannot produce an incomplete listing.</summary>
+    [TestMethod]
+    public async Task AnIncompleteSyncIsNotTreatedAsSent()
+    {
+        var (a, _) = await Pair();
+        var done = await a.Sync.SyncAsync();
+        Assert.IsNull(SyncController.WhyStillConnected(done));
+
+        foreach (var report in new[]
+        {
+            done.Report! with { incompleteListing = true },
+            done.Report! with { staleFullReconcile = true },
+        })
+        {
+            var incomplete = new SyncResult(SyncStatus.Done, SyncMessages.Summarize(report)) { Report = report };
+            var reason = SyncController.WhyStillConnected(incomplete);
+            StringAssert.StartsWith(reason, "Still connected.");
+            StringAssert.Contains(reason, "Not everything could be checked.");
+        }
+    }
+
     /// <summary>
     /// Differs from contract section 4, case 7: PSC forgets what it had synced
     /// when it disconnects, so an unsynced delete is not published. The note

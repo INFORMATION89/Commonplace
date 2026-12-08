@@ -585,6 +585,66 @@ class SyncTest {
         assertEquals(listOf("Mine.md"), a.names())
     }
 
+    @Test
+    fun syncThenDisconnectStaysConnectedUntilAConflictIsDecided() {
+        val (a, b) = pair()
+        a.write("Both.md", "start\n")
+        a.syncOk()
+        b.syncOk()
+        a.write("Both.md", "from a\n")
+        b.write("Both.md", "from b\n")
+        b.syncOk()
+
+        val result = main { a.sync.syncThenDisconnectNow() }
+
+        assertTrue(
+            result.message,
+            result.message.startsWith(context.getString(R.string.sync_still_connected_conflicts, "")),
+        )
+        assertNotNull(onMain { a.sync.settings })
+
+        // PSC keeps its record; once the copy is gone nothing waits for review.
+        val copy = main { a.sync.findConflicts() }.single().copyPath
+        assertTrue(a.file(copy).delete())
+        val after = a.syncOk()
+        assertEquals(emptyList<Any>(), after.report!!.conflicts)
+        val left = main { a.sync.syncThenDisconnectNow() }
+        assertEquals(left.message, SyncStatus.Done, left.status)
+        assertNull(onMain { a.sync.settings })
+    }
+
+    @Test
+    fun syncThenDisconnectStaysConnectedWhenTheSyncIsStopped() {
+        val (a, _) = pair()
+        repeat(200) { a.write("Bulk %03d.md".format(it), "x".repeat(20_000)) }
+        val hurried = onMain { controller(a.paths, a.session, null, 1uL) }
+
+        val result = main { hurried.syncThenDisconnectNow() }
+
+        assertEquals(result.message, SyncStatus.Cancelled, result.status)
+        assertEquals(
+            context.getString(R.string.sync_still_connected, context.getString(R.string.sync_stopped)),
+            result.message,
+        )
+        assertNotNull(onMain { hurried.settings })
+        assertTrue(a.paths.syncSettings.exists())
+        onMain { hurried.close() }
+    }
+
+    /** Simulated: the folder route cannot produce an incomplete listing. */
+    @Test
+    fun anIncompleteSyncIsNotTreatedAsSent() {
+        val (a, _) = pair()
+        val done = a.syncOk()
+        assertNull(onMain { a.sync.whyStillConnected(done) })
+
+        val report = done.report!!
+        for (incomplete in listOf(report.copy(incompleteListing = true), report.copy(staleFullReconcile = true))) {
+            val reason = onMain { a.sync.whyStillConnected(done.copy(report = incomplete)) }
+            assertTrue(reason, reason!!.startsWith(context.getString(R.string.sync_still_connected, "")))
+        }
+    }
+
     /**
      * PSC forgets what was last synced when disconnecting, so a delete that was
      * never synced comes back. The note is never lost.

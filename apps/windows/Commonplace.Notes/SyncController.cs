@@ -215,13 +215,23 @@ public sealed class SyncController : IDisposable
             result = await ConfirmDeletionsAsync(batch);
         }
 
-        // A conflict found just now must be reviewable before the record of it goes.
-        var sent = result is
+        return WhyStillConnected(result) is { } reason ? result with { Message = reason } : Disconnect();
+    }
+
+    /// <summary>Null when everything was sent, so disconnecting loses nothing.</summary>
+    internal static string? WhyStillConnected(SyncResult result)
+    {
+        if (result is not { Status: SyncStatus.Done, Report: { } report }
+            || report.incompleteListing
+            || report.staleFullReconcile)
         {
-            Status: SyncStatus.Done,
-            Report: { incompleteListing: false, staleFullReconcile: false, conflicts.Length: 0 },
-        };
-        return sent ? Disconnect() : result with { Message = $"Still connected. {result.Message}" };
+            return $"Still connected. {result.Message}";
+        }
+
+        // The list of conflicts to review goes away with the connection.
+        return report.conflicts.Length > 0
+            ? $"Still connected, so you can review the conflicts first. {result.Message}"
+            : null;
     }
 
     /// <summary>Forgets the connection. Every note stays where it is.</summary>
@@ -265,20 +275,28 @@ public sealed class SyncController : IDisposable
             return [];
         }
 
-        var kept = SyncSettings.Load<HashSet<string>>(paths.KeptConflicts) ?? [];
+        var waiting = WaitingForReview();
         try
         {
             using var reader = client is null ? Create(Settings) : null;
-            return (client ?? reader!).ListConflicts()
-                .Where(c => !kept.Contains(c.copyPath)
-                    && File.Exists(Path.Combine(paths.Library, c.copyPath))
-                    && File.Exists(Path.Combine(paths.Library, c.path)))
-                .ToList();
+            return (client ?? reader!).ListConflicts().Where(c => waiting(c.path, c.copyPath)).ToList();
         }
         catch (PscException)
         {
             return [];
         }
+    }
+
+    /// <summary>
+    /// PSC lists every conflict it ever recorded. One still waits only while both
+    /// files are there and the user has not chosen to keep both.
+    /// </summary>
+    private Func<string, string, bool> WaitingForReview()
+    {
+        var kept = SyncSettings.Load<HashSet<string>>(paths.KeptConflicts) ?? [];
+        return (path, copyPath) => !kept.Contains(copyPath)
+            && File.Exists(Path.Combine(paths.Library, copyPath))
+            && File.Exists(Path.Combine(paths.Library, path));
     }
 
     public void Dispose()
@@ -460,6 +478,15 @@ public sealed class SyncController : IDisposable
             notes.ReleaseWrites();
             // Saves what was typed during the sync; a changed file becomes a conflict copy.
             notes.Refresh();
+        }
+
+        if (report is not null)
+        {
+            var waiting = WaitingForReview();
+            report = report with
+            {
+                conflicts = report.conflicts.Where(c => waiting(c.path, c.copyPath)).ToArray(),
+            };
         }
 
         if (error is null)

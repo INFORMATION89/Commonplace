@@ -227,11 +227,21 @@ class SyncController(
     private suspend fun leaveIfSent(outcome: SyncResult): SyncResult {
         leaving = outcome.status == SyncStatus.NeedsConfirmation
         if (leaving) return outcome
+        val reason = whyStillConnected(outcome)
+        return if (reason == null) disconnectNow() else show(outcome.copy(message = reason))
+    }
+
+    /** Null when everything was sent, so disconnecting loses nothing. */
+    internal fun whyStillConnected(outcome: SyncResult): String? {
         val report = outcome.report
-        // A conflict found just now must be reviewable before the record of it goes.
-        val sent = outcome.status == SyncStatus.Done && report != null &&
-            !report.incompleteListing && !report.staleFullReconcile && report.conflicts.isEmpty()
-        return if (sent) disconnectNow() else show(stillConnected(outcome))
+        if (outcome.status != SyncStatus.Done || report == null ||
+            report.incompleteListing || report.staleFullReconcile
+        ) {
+            return stillConnected(outcome).message
+        }
+        // The list of conflicts to review goes away with the connection.
+        if (report.conflicts.isEmpty()) return null
+        return text(R.string.sync_still_connected_conflicts, arrayOf(outcome.message))
     }
 
     private fun stillConnected(outcome: SyncResult) =
@@ -275,16 +285,23 @@ class SyncController(
     /** Reads local records only. */
     suspend fun findConflicts(): List<ConflictInfo> {
         val current = settings ?: return emptyList()
-        val kept = SyncSettings.loadNames(paths.keptConflicts)
+        val waiting = waitingForReview()
         return try {
             val listed = client?.listConflicts() ?: create(current).use { it.listConflicts() }
-            listed.filter {
-                it.copyPath !in kept &&
-                    File(paths.library, it.copyPath).isFile &&
-                    File(paths.library, it.path).isFile
-            }
+            listed.filter { waiting(it.path, it.copyPath) }
         } catch (_: PscException) {
             emptyList()
+        }
+    }
+
+    /**
+     * PSC lists every conflict it ever recorded. One still waits only while both
+     * files are there and the user has not chosen to keep both.
+     */
+    private fun waitingForReview(): (String, String) -> Boolean {
+        val kept = SyncSettings.loadNames(paths.keptConflicts)
+        return { path, copyPath ->
+            copyPath !in kept && File(paths.library, copyPath).isFile && File(paths.library, path).isFile
         }
     }
 
@@ -442,6 +459,8 @@ class SyncController(
             working = null
             session.releaseWrites().join()
         }
+        val waiting = waitingForReview()
+        report = report?.let { all -> all.copy(conflicts = all.conflicts.filter { waiting(it.path, it.copyPath) }) }
 
         val failed = error ?: return SyncResult(
             SyncStatus.Done,
