@@ -139,8 +139,9 @@ that only for conflict copies (D-027) and the Stop message (D-028).
 | Removing many notes (60 of 83) | Passed on both devices: asked first; "Cancel" removed nothing; "Remove" removed them |
 | "Sync, then disconnect" with a conflict waiting (PC) | Passed: stayed connected and said why |
 | Repository holds only Library notes | The 23 paths PSC recorded on the PC are its 23 notes, and all 23 repository ids match the local bytes. The repository itself was not listed, and PSC's own records in it are not in this check |
-| Edit against edit, Pixel offline (airplane mode) | Pending, needs the owner |
-| Network lost mid-sync | Pending, needs the owner |
+| Edit against edit, Pixel offline (airplane mode), `c622b8a` | Passed: the app said it was offline and changed nothing but the typed note; after reconnecting, both versions were kept; "Keep both" left the devices identical (27 notes) |
+| Network lost while the Pixel was receiving 40 notes, `c622b8a` | Notes safe, **wrong message**: it blamed the device's storage, not the network. Nothing had changed; the next sync received all 40 and the devices matched (67 notes). See below |
+| Removing many notes again (40 of 67), `c622b8a` | Passed: both devices asked, then removed them (27 notes, identical) |
 | Disconnect and reconnect | Pending, needs the owner |
 | Expired sign-in | Simulated only; live revocation not agreed |
 
@@ -160,6 +161,16 @@ Fixed by D-027. Folder route, both platforms: the choice tests now sync both
 devices afterwards and compare every file; new tests cover deciding straight
 after the sync, a second pass that is offline or stopped (choices, delete and
 rename held), and an unreadable list.
+
+### Network lost mid-sync shows a storage message
+
+Seen once, on the Pixel. Reading PSC at the pinned commit suggests why: a
+request that fails after the connection was made is a transport "failed"
+error (`psc-transport`), and the GitHub adapter reports any transport error
+other than offline, connection or timeout as a storage error
+(`psc-github/src/adapter.rs`, `adapter_error`). The app then shows its storage
+message. The contract (section 7) expects the offline message when the network
+is gone. The exact internal error was not logged. Not changed.
 
 ## Differences from the sync contract
 
@@ -183,6 +194,7 @@ rename held), and an unreadable list.
 
 ## Limits
 
+- A network that drops during a sync can be reported as a storage problem.
 - "Disconnect without syncing" brings back notes deleted since the last sync
   when reconnecting.
 - "Disconnect without syncing" has not been tried on a real device.
