@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
+Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 (D-014), not the old Mac-first sequence.
 
 ## Done
@@ -14,7 +14,8 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 - Passed on a Pixel 7 (Android 17 **beta**): the core's own tests and the app's 17
   instrumented tests. API 26 and API 37 emulator tests and the backup check run in
   CI; see the pull request's checks for their result.
-- [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): not yet tried by the owner.
+- [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): owner physical-device
+  acceptance done on the Pixel 7, 2026-12-08, with no feedback.
 - PSC Android package loads ([PSC_SDK.md](PSC_SDK.md)), which completes AL-1.
 
 **AL-2** (Windows app and shared core) was merged into `main` with owner approval
@@ -23,9 +24,9 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Next
 
-1. Review AL-3.1, then the owner tries the checklist on the phone.
-2. Proposed next slice: fix what that finds, then start AL-4 with GitHub sign-in
-   and credential storage on one platform, before any note syncing.
+1. Review and merge AL-3.1 (PR #11).
+2. AL-4 (PSC sync) as one consolidated batch. Wait for its contract and brief,
+   which follow the merge.
 
 ## What AL-4 must settle about deleting
 
@@ -35,6 +36,19 @@ Updated 2026-12-07. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
   reports a conflict and keeps both.
 - Delete, restore and purge are writes: they must be coordinated like saves.
 - A permanent delete only removes the local copy; the provider may keep history.
+
+## Carried to AL-5
+
+Review nits:
+
+- Keystrokes may be ignored while the session is busy. No saved text is lost.
+- A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
+- The backup check has no positive control and only simulates device transfer. NOTE: AL-4 will fix this one.
+- Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
+- Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
+- Autosave has no maximum wait.
+- A new note is not focused and shows its id block.
+- Recovery copies are not visible in the UI.
 
 ## Future considerations (not current requirements)
 
@@ -78,11 +92,11 @@ without a decision.
 
 ## Not verified
 
-- Android: the owner's own use, on-screen keyboard behaviour, TalkBack, large
-  fonts, dark theme, rotation, airplane mode on the phone, a real phone-to-phone
+- Android: TalkBack, large fonts, dark theme, rotation, a real phone-to-phone
   transfer, a stable (non-beta) Android on real hardware.
 - The "recovery copy failed" message when closing after a failed save. An
-  automated test covers it; the owner has not tried it by hand.
+  automated test covers it; it still has no manual owner test (carried over from
+  AL-2).
 
 - Light theme and high-contrast mode.
 - Screen reader (Narrator).

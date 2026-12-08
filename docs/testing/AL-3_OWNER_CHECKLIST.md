@@ -9,10 +9,12 @@ them.
 The app is called **Commonplace** and is already installed on the test phone,
 with no notes in it.
 
-## Result so far, 2026-12-07
+## Result, 2026-12-08
 
-**The owner has not tried it yet.** What was checked by computer, on a Pixel 7
-running Android 17 beta:
+**Passed.** The owner completed every item below on a Pixel 7 running Android 17
+beta (SDK 37). Everything worked as expected, with no feedback.
+
+What had been checked by computer on that phone, 2026-12-07:
 
 | Check | Status |
 | --- | --- |
@@ -20,24 +22,24 @@ running Android 17 beta:
 | Exact bytes, Windows line breaks, byte-order mark | Automated tests passed |
 | Change made outside the app gives a conflict copy | Automated test passed |
 | Text typed just before leaving the app survives a force stop and reopen | Passed, driven over USB |
-| Airplane mode | Not tried on the phone (the app has no internet permission) |
-| Android backup | Not tried on the phone; checked on CI emulators |
+| Airplane mode | Not tried by computer; passed by the owner (below) |
+| Android backup | Not tried on the phone; the check runs on CI emulators |
 | Screen reader (TalkBack), large font, dark theme, rotation | Not performed |
-| Typing with the on-screen keyboard (autocorrect, suggestions) | Not performed |
+| Typing with the on-screen keyboard | Not tried by computer; passed by the owner (below) |
 
 ## Check these
 
-- [ ] Tap **New note**. Tap below the three lines at the top and type a few
+- [x] Tap **New note**. Tap below the three lines at the top and type a few
       lines with your usual keyboard. It says **Saved** a moment after you stop.
-- [ ] The three lines at the top (`---`, `id: …`, `---`) are expected for now:
+- [x] The three lines at the top (`---`, `id: …`, `---`) are expected for now:
       they are the note's permanent name tag. Leave them.
-- [ ] Tap **Back**, then **More** and **Rename**. Give it a name.
-- [ ] Type something, go to the home screen straight away, swipe the app away
+- [x] Tap **Back**, then **More** and **Rename**. Give it a name.
+- [x] Type something, go to the home screen straight away, swipe the app away
       from recent apps, and open it again. The text is there.
-- [ ] **More**, **Delete**. Tap **Undo** while it is offered. The note returns.
-- [ ] Delete it again, open **Recently Deleted**, tap **Restore**.
-- [ ] Delete it once more, tap **Delete permanently**. It asks first.
-- [ ] Turn on airplane mode and repeat a few steps. Nothing changes.
+- [x] **More**, **Delete**. Tap **Undo** while it is offered. The note returns.
+- [x] Delete it again, open **Recently Deleted**, tap **Restore**.
+- [x] Delete it once more, tap **Delete permanently**. It asks first.
+- [x] Turn on airplane mode and repeat a few steps. Nothing changes.
 
 ## Tell us
 
