@@ -40,6 +40,13 @@ The Rust core stays free of networking and of PSC. Only the app layer (`NoteStor
   - Covered: create, autosave, rename, delete, restore, Windows Recycle Bin delete, conflict resolution, `Vault.open` (startup recovery and temp-file cleanup), and the optional "remove local files" cleanup on disconnect.
   - PSC takes the same lease itself during `syncNow`.
   - Audit every call site and list the mutation paths in the PR.
+> **Amendment (2026-12-08, D-022).** Both apps run `syncNow` on a background
+> thread while the writer holds every write, instead of queueing it on the writer
+> itself. The rules below still apply: no write overlaps a sync, text typed during
+> a sync is saved right after it, the hold ends within PSC's time budget (plus one
+> request already on its way), and going to the background cancels the sync, then
+> saves.
+
 - **Serialize, never race.**
   - Run `syncNow` on the same writer queue as note writes, so writes and syncs never overlap inside the app. The coordinator lease is a second, independent guard.
   - `ManagedFileCoordinator.acquire` does not wait; it refuses. Treat a refused lease as "busy, retry later". Never treat it as a failure that drops data.

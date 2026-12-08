@@ -172,6 +172,7 @@ public sealed class SyncTests : IDisposable
     {
         var a = Start("a");
         a.Notes.NewNote();
+        var before = File.ReadAllBytes(a.FileOf("Untitled.md"));
         a.Notes.HoldWrites();
         a.Type("typed during sync");
         Assert.AreEqual(SaveState.Waiting, a.Notes.State);
@@ -181,7 +182,8 @@ public sealed class SyncTests : IDisposable
         Assert.IsFalse(a.Notes.Delete());
         a.Notes.ReleaseWrites();
         Assert.AreEqual(SaveOutcome.Saved, a.Notes.Save());
-        StringAssert.EndsWith(a.Read("Untitled.md"), "typed during sync");
+        CollectionAssert.AreEqual(
+            before.Concat("typed during sync"u8.ToArray()).ToArray(), File.ReadAllBytes(a.FileOf("Untitled.md")));
     }
 
     [TestMethod]

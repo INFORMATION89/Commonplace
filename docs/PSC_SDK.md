@@ -45,3 +45,12 @@ only and has not been run.
 - Never log `GitHubCredential`: its text form includes the token.
 - The behaviour the apps rely on is in [the sync
   contract](specs/SYNC_CONTRACT.md).
+
+## Setting up the GitHub repository
+
+At the pinned revision, the first device can set up only a **new, empty,
+private** repository (no README, `.gitignore` or licence), chosen in the GitHub
+App installation. Tick "This repository is new and empty" on that device only.
+Every other device joins the same repository and branch with the box unticked.
+Disconnecting forgets what was last synced, so a delete that was never synced
+comes back after reconnecting.

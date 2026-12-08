@@ -106,3 +106,14 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Notes and state are two folders under `getNoBackupFilesDir()`. Automatic backup and phone-to-phone transfer exclude everything. The app has no internet permission; the two the PSC package declares are removed.
 - **Why:** Notes must not leave the phone before the owner turns on sync.
 - **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.
+
+## D-022 — Sync runs beside the writer, which holds every write (2026-12-08, Accepted)
+- **Decision:** `syncNow` runs on a background thread, not on the note writer's queue. First the open note is saved and writes already queued finish; then every write is refused or deferred until PSC returns. The editor stays editable.
+- **Why:** On the writer, a long sync would also block reads and the app's last save when it is put away. Windows writes on the interface thread, so queueing a sync there would freeze the window.
+- **Time limit:** PSC's budget (2 minutes) is checked between steps. A request already on its way ends within 30 seconds. The app does not force the hold open, because PSC still holds the files then.
+- **Consequences:** Amends sync contract §3. Tests cover: no write while the lease is held, text typed during a sync saved byte for byte, a sync over its time limit, and leaving the app mid-sync.
+
+## D-023 — AL-4 uses its own empty test repository (2026-12-08, Accepted by the owner)
+- **Decision:** PSC at the pinned revision `429f89f` can set up only an empty repository. AL-4 uses a new, empty, private repository made for this test. The existing PSC test repository is not touched.
+- **Why:** Joining a repository that PSC did not set up is not possible, and its own live checks of joining never ran.
+- **Consequences:** A real user's first-time setup (creating the repository and installing the GitHub App) still needs a design before beta (AL-5).
