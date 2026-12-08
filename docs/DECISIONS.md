@@ -106,3 +106,59 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Notes and state are two folders under `getNoBackupFilesDir()`. Automatic backup and phone-to-phone transfer exclude everything. The app has no internet permission; the two the PSC package declares are removed.
 - **Why:** Notes must not leave the phone before the owner turns on sync.
 - **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.
+
+## D-022 — Sync runs beside the writer, which holds every write (2026-12-08, Accepted)
+- **Decision:** `syncNow` runs on a background thread, not on the note writer's queue. First the open note is saved and writes already queued finish; then every write is refused or deferred until PSC returns. The editor stays editable.
+- **Why:** On the writer, a long sync would also block reads and the app's last save when it is put away. Windows writes on the interface thread, so queueing a sync there would freeze the window.
+- **Time limit:** PSC's budget (2 minutes) is checked between steps. A request already on its way ends within 30 seconds. The app does not force the hold open, because PSC still holds the files then.
+- **Consequences:** Amends sync contract §3. Tests cover: no write while the lease is held, text typed during a sync saved byte for byte, a sync over its time limit, and leaving the app mid-sync.
+
+## D-023 — AL-4 uses its own empty test repository (2026-12-08, Accepted by the owner)
+- **Decision:** PSC at the pinned revision `429f89f` can set up only an empty repository. AL-4 uses a new, empty, private repository made for this test. The existing PSC test repository is not touched.
+- **Why:** Joining a repository that PSC did not set up is not possible, and its own live checks of joining never ran.
+- **Consequences:** A real user's first-time setup (creating the repository and installing the GitHub App) still needs a design before beta (AL-5).
+
+## D-024 — Android hands PSC the phone's certificate authorities (2026-12-08, Accepted (Opus); surfaced to the owner in the AL-4 report)
+- **Problem:** PSC `429f89f` looks for trusted certificates where desktop Linux keeps them and finds none on Android. Every secure connection failed on the Pixel and showed as "offline". PSC's tests never made a real connection from Android.
+- **Decision:** Before connecting, the app writes Android's system certificate authorities (`AndroidCAStore`) to a private file and sets `SSL_CERT_FILE` for its own process. PSC is unchanged. Certificate checks stay on.
+- **Conditions:** The file is in no-backup storage and is rebuilt, atomically, once per app process before the first connection. If no authority is found or the write fails, connecting and syncing say "Couldn’t set up a secure connection", not "offline". Neither the file nor the list is logged.
+- **Why:** The only fix that needs no PSC change. It leaves out authorities the user switched off or added, like other Android apps.
+- **Consequences:** Remove it when PSC uses Android's own certificate check (PSC follow-up). Windows is not affected.
+
+## D-025 — Offer to sync before disconnecting (2026-12-08, Accepted)
+- **Problem:** PSC forgets what was last synced when it disconnects, so a delete that was never sent comes back after reconnecting.
+- **Decision:** Both apps offer "Sync, then disconnect" (default), "Disconnect without syncing" with a plain warning, and Cancel. They stay connected unless the sync went through completely and found no new conflict.
+- **Why:** The apps cannot cheaply tell whether something is unsent, so both choices always show. A new conflict must be reviewable before PSC's record of it is dropped.
+- **Consequences:** Amends sync contract §4 case 7. PSC is unchanged.
+
+## D-026 — A conflict stays listed until a decision still matches it (2026-12-08, Accepted (Opus))
+- **Problem:** PSC keeps every conflict record for good, so the apps must work out which still wait. Judging by which files exist could silently stop listing a real conflict.
+- **Decision:** A conflict is hidden only by the user's own choice on that device. The choice is stored with the two paths, how many records PSC has for them, and the SHA-256 of the file at the copy's path (or "absent"). PSC's records have no id or time, but it adds one per conflict and removes none, so a new conflict at the same paths always shows. When there is nothing to choose between (a file is missing or unreadable) the entry says "needs review" and offers **Dismiss**, which changes no file. A copy not yet written cannot be dismissed. If the records cannot be read, nothing is treated as decided and the app stays connected.
+- **Why:** Showing a decided conflict once too often costs a tap; hiding an undecided one loses a version.
+- **Consequences:** Editing or deleting a copy that was kept lists the conflict again. The choices are private, not synced and not backed up, and hold no note text. Conflicts decided by earlier AL-4 builds show once more.
+
+## D-027 — A new conflict copy is held until one more sync has seen it (2026-12-08, Accepted (Opus))
+- **Problem:** PSC writes a conflict copy but does not add it to its list of local files until the next scan. A copy deleted before then is never seen as deleted, so it stays on the other device for good. Found live on the Pixel.
+- **Decision:** After a sync that left a new copy, the app runs one more sync by itself. Until a sync has completed that started with the copy in the Library, the app refuses to apply a conflict choice, or to delete or rename that copy, and says "This copy is still being synced. Sync once more, then try again." The review screen offers **Sync now**. **Dismiss** changes no file and stays available.
+- **How it is kept:** a private list of the copies a finished sync has seen (paths and counts only; not synced, not backed up, written atomically, removed on disconnect). A copy not on the list is held, so a missing or unreadable list holds every copy. If PSC's conflict records cannot be read, only files named like a conflict copy are held.
+- **Why:** Keeping what was seen, instead of what is waiting, leaves no gap if the app ends between the sync and the save.
+- **Consequences:** A sync that makes a conflict does two passes. A delete or rename made outside the app (File Explorer) before the second pass still stays on one device only. PSC is unchanged; remove this when PSC indexes a copy as it writes it.
+
+## D-028 — Stop cannot interrupt the final upload (2026-12-08, Accepted (Opus))
+- **Problem:** PSC publishes all changes to GitHub as one batch and does not check Stop or the time limit while doing it. A large send went on after Stop and reported "Sent 60".
+- **Decision:** Accept it. Amend sync contract §3. After Stop, both apps disable the button and say "Stopping… If the last upload has already started, it will finish first." The result shown is what really happened.
+- **Why:** The apps cannot tell which step PSC is in. PSC checks Stop just before the upload and not after it succeeds, so it never reports "stopped" for changes that were sent.
+- **Consequences:** Writes can be held for as long as the upload takes. Text typed meanwhile stays in the editor; closing or leaving the app keeps a recovery copy. Remove the wording when PSC checks inside the upload (PSC follow-up).
+
+## D-029 — A network lost mid-sync may show the storage message (2026-12-08, Accepted (Opus))
+- **Problem:** Cutting the Pixel's network during a download showed "Sync could not read or write on this device". From reading PSC `429f89f`, a request that fails after connecting is `HttpError::Failed`, which the GitHub adapter reports as a storage error. The internal error was not logged.
+- **Decision:** Ship as is and amend sync contract §7.
+- **Why:** No note is lost and the next sync recovers. The app cannot tell this apart from a real storage failure, and the fix belongs in PSC.
+- **Consequences:** PSC follow-up: report `HttpError::Failed` as a network error. AL-5 candidate: wording that also mentions the connection.
+
+## D-030 — No delete or rename until the first sync after connecting (2026-12-08, Accepted by the owner)
+- **Problem:** PSC only knows what to remove elsewhere once it has a record of what both sides held, and connecting (or reconnecting) starts without one. A note deleted or renamed after connecting, before the first sync, came back with that sync.
+- **Decision:** Until one sync since connecting has finished and seen everything, both apps refuse deleting and renaming a note, change nothing, and offer **Sync now**: "Sync once first, so this deletion reaches your other devices." ("…this change…" for a rename). The apps have no folder delete or move; one added later takes the same hold.
+- **How it is known:** the saved "last successful sync" of this connection, which connecting clears and disconnecting removes. It is app-private, never synced and written atomically. A saved connection that cannot be read counts as not synced. A failed, stopped or incomplete sync does not count.
+- **Not chosen:** syncing by itself on connect, because no note leaves the device before the user starts a sync.
+- **Consequences:** Right after connecting while offline, notes cannot be deleted or renamed until a sync works (or after disconnecting). Not covered: deleting or renaming in File Explorer before the first sync, and deleting while disconnected; both can still come back.

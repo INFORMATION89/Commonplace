@@ -15,6 +15,7 @@ param(
     [switch] $Test,
     [switch] $DeviceTest,
     [switch] $Install,
+    [switch] $BackupProbes,
     [string] $Serial = $env:ANDROID_SERIAL
 )
 
@@ -50,6 +51,9 @@ finally {
 
 $tasks = @(':app:assembleDebug')
 if ($Test) { $tasks += ':app:lintDebug' }
+if ($BackupProbes) {
+    $tasks += '-Pcommonplace.backupProbes=true', ':app:assembleBackupRules', ':app:assembleBackupOpen'
+}
 if ($DeviceTest) {
     $env:ANDROID_SERIAL = $Serial
     $tasks += ':app:connectedInstrumentedAndroidTest'

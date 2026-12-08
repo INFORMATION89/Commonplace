@@ -1,7 +1,8 @@
 # Commonplace for Windows
 
 A native WinUI 3 app: a list of notes and a plain Markdown editor, on the shared
-Rust core.
+Rust core, with GitHub sync through PSC ([how it
+behaves](../../docs/specs/SYNC_CONTRACT.md)).
 
 ## What you need
 
@@ -14,6 +15,20 @@ Rust core.
 
 The first build downloads packages and compiles the binding generator, so it
 takes several minutes.
+
+## The PSC package (once per pinned revision)
+
+Sync uses PSC, which is not on nuget.org. Build its package from the revision in
+[docs/PSC_SDK.md](../../docs/PSC_SDK.md). It is never committed.
+
+With a clone of PSC checked out at that revision, in the clone:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File bindings\windows\build-package.ps1 -OutputDirectory "$env:LOCALAPPDATA\Commonplace-dev\psc-nuget" -Architectures x64,arm64
+```
+
+The output folder must not exist yet. To keep the package elsewhere, set
+`COMMONPLACE_PSC_NUGET` to its folder.
 
 ## Build, test, run
 
@@ -52,17 +67,26 @@ cargo test
 | What | Where |
 |---|---|
 | Notes | `%LOCALAPPDATA%\Commonplace\Library\` |
-| Recovery copies and crash log | `%LOCALAPPDATA%\Commonplace\State\` |
+| Recovery copies, crash log, sync settings and PSC data | `%LOCALAPPDATA%\Commonplace\State\` |
+| GitHub sign-in | Windows Credential Manager |
 
 To try the app without touching those, set `COMMONPLACE_DATA_DIR` to an empty
 folder before starting it.
+
+To prefill the connect screen on a development machine, put
+`State\sync-defaults.json` in the data folder. It stays on this machine; never
+commit it.
+
+```json
+{ "Owner": "", "Repository": "", "Branch": "", "ClientId": "", "DeviceLabel": "Windows PC" }
+```
 
 ## Layout
 
 | Project | Contents |
 |---|---|
 | `Commonplace.App` | Window, XAML, single-instance start. Settings for looks are in `DesignTokens.xaml`. |
-| `Commonplace.Notes` | View model, `NoteStore` (every write goes through it), line-ending handling. Settings are in `AppConfig.cs`. |
+| `Commonplace.Notes` | View model, `NoteStore` (every write goes through it), sync and conflict handling, line endings. Settings are in `AppConfig.cs`. |
 | `Commonplace.Tests` | MSTest tests against a temporary library. |
 
 The generated C# bindings are never edited by hand or committed.

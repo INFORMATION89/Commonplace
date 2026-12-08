@@ -5,15 +5,24 @@ Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Done
 
-**AL-3.1, Android storage foundation and minimal app** (branch
-`claude/al-3-1-android-storage`, not merged, awaiting review):
+**AL-1 and AL-3 are closed, with their acceptance met.**
+
+**AL-3.1, Android storage foundation and minimal app**, merged into `main` on
+2026-12-08 (PR #11, merge commit `135e8e4`). Final CI run `48011223786`: all 5
+checks green.
 
 - Core: Recently Deleted and never-replace rename on Android (D-019, D-020).
 - Android app: notes list, plain editor with autosave, Recently Deleted
   ([build and install](../apps/android/README.md), D-021).
 - Passed on a Pixel 7 (Android 17 **beta**): the core's own tests and the app's 17
-  instrumented tests. API 26 and API 37 emulator tests and the backup check run in
-  CI; see the pull request's checks for their result.
+  instrumented tests. In CI the 17 tests and the backup check passed on API 26 and
+  API 37 emulators.
+- CI problems found and fixed on the way:
+  - The runner's command-line tools (12.x) created the API 37 emulator with
+    `target=android-0`, which crashed Android's own graphics process. CI now
+    downloads a pinned newer version and checks the target.
+  - API 26 names its local backup transport differently.
+  - The backup check counted a lone `0` from a one-file search as a leak.
 - [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): owner physical-device
   acceptance done on the Pixel 7, 2026-12-08, with no feedback.
 - PSC Android package loads ([PSC_SDK.md](PSC_SDK.md)), which completes AL-1.
@@ -24,9 +33,20 @@ Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Next
 
-1. Review and merge AL-3.1 (PR #11).
-2. AL-4 (PSC sync) as one consolidated batch. Wait for its contract and brief,
-   which follow the merge.
+AL-4 (PSC sync), on branch `claude/al-4-psc-sync`, following [the sync
+contract](specs/SYNC_CONTRACT.md). Not merged.
+
+- Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
+  checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
+- Notes sync between the owner's PC and Pixel through real GitHub. Gate B passed.
+- The owner ran the checklist on build 3996d51: everything passed except a deleted
+  note that came back. Fixed by holding delete and rename until the first sync
+  after connecting (D-030). Not yet checked live; the Pixel still runs 3996d51.
+- Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
+- Found live and fixed: a conflict copy deleted straight after the sync that made
+  it stayed on the other device. It is now held until one more sync (D-027).
+- D-024 (Android certificate fix for a PSC defect) is Accepted (Opus); tell the
+  owner in the AL-4 report.
 
 ## What AL-4 must settle about deleting
 
@@ -43,12 +63,43 @@ Review nits:
 
 - Keystrokes may be ignored while the session is busy. No saved text is lost.
 - A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
-- The backup check has no positive control and only simulates device transfer. NOTE: AL-4 will fix this one.
+- The backup check only simulates device transfer. (AL-4 added the positive
+  control; its first CI run is still to come.)
 - Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
 - A new note is not focused and shows its id block.
 - Recovery copies are not visible in the UI.
+
+From AL-4:
+
+- PSC: check certificates the Android way (`rustls-platform-verifier`), then
+  remove `TrustedRoots` (D-024, [PSC_SDK.md](PSC_SDK.md)).
+- PSC: `disconnect_route` drops `common_base` and `local_index`, so an unsent
+  delete comes back after reconnecting (D-025 works around it).
+- A network lost mid-sync shows the storage message (D-029). Improve our wording,
+  and fix the cause in PSC (report `HttpError::Failed` as a network error).
+- A double press on "Sync now" can stop the sync, because the same button
+  becomes Stop. Stopping is safe, so it is not urgent.
+- The Windows app builds with .NET 8, which Microsoft stopped supporting on
+  2026-11-10. Moving to a supported .NET needs its own change.
+- Joining an empty repository shows a general storage error, not "set up your
+  first device first".
+- PSC: every sync commits a device status record even when nothing changed, so
+  the repository history grows with each press of "Sync now".
+- PSC: conflict records are never cleared (no "resolved" call), so the apps work
+  out for themselves which conflicts are still waiting.
+- A note removed by sync is kept only in PSC's private recovery folder, which the
+  apps do not show.
+
+AL-4 risks:
+
+- Which conflicts still wait is worked out by the apps, because PSC never clears
+  its records ([PSC_SDK.md](PSC_SDK.md)). Any doubt lists the conflict again
+  (D-026), so a decided one can reappear after its copy is edited or removed.
+- Phone-to-phone transfer: **unverified** unless the CI backup check shows its
+  positive control catching a file. A "NOT PROVEN" warning (it names the API
+  level) is not a pass. API 26 does not run that part.
 
 ## Future considerations (not current requirements)
 
@@ -64,7 +115,27 @@ without a decision.
 
 ## Known limits and risks
 
-- No sync, search, images, formatting preview or folders in the UI. Notes in
+- Deleting or renaming a note in File Explorer after connecting, before the first
+  sync, can bring it back: the apps cannot hold that (D-030).
+- A note deleted while disconnected comes back after reconnecting.
+- In the owner's run a deleted test note was back on the Pixel twice. The second
+  time fits D-030. How it came back the first time (between 16:01 and 16:06) is
+  not established (`docs/testing/AL-4_EVIDENCE.md`).
+- A PC sync has said it was stopped when nothing asked it to (three times, old
+  build, nothing changed, the next try worked). Cause unknown
+  (`docs/testing/AL-4_EVIDENCE.md`).
+- If a restored note is then removed from GitHub by hand within
+  about a day of its first deletion, every device moves its copy to PSC's
+  recovery folder. Nothing is lost. Recorded as a PSC follow-up.
+- If the network drops during a sync, the app may say it could not read or write
+  on this device. Notes are safe; sync again (D-029).
+- Deleting or renaming a new conflict copy outside the app, before the second
+  sync, leaves it on the other device (D-027).
+- Stop and the time limit do not interrupt the final upload; both apps say it
+  will finish first (D-028).
+- PSC's Android GitHub route had never made a real TLS connection before AL-4.
+  Treat other untried PSC paths with the same care.
+- No search, images, formatting preview or folders in the UI. Notes in
   subfolders are listed by name only.
 - The editor shows the `id:` block at the top of a note.
 - A small window remains against outside writers: a change made between the

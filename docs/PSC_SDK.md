@@ -1,52 +1,111 @@
-# PSC SDK compatibility (AL-1)
+# PSC packages
 
-Commonplace does **not** use PSC yet. This records a compile-and-load check, so
-AL-4 starts from known versions. Nothing from PSC is committed here.
+Commonplace syncs through PSC (Personal Systems Coordinator), the owner's own
+project. Both apps use packages built from one pinned commit. No package is
+committed here, and nothing is downloaded from a package registry.
 
-## Checked on 2026-12-07, Windows x64
+**Pinned PSC commit:** `1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c` (merge of PSC
+PR #93; the same source tree as its reviewed head, whose checks were green). To move the pin, change it here, in
+`.github/workflows/ci.yml` (`PSC_REVISION`) and in the Windows package version in
+`apps/windows/Commonplace.Notes/Commonplace.Notes.csproj`.
 
-| Item | Value |
-|---|---|
-| PSC commit | `429f89fd7a04ff78d994207c207cf1015c13c795` (merge of PSC PR #91; its checks were green) |
-| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.g429f89fd`, unsigned |
-| SHA-256 | `f3fde0010eba3e8998cac8c117e860a8a6e19072bbbbd750c0f616035a31e8c2` (this local build; a rebuild will differ) |
-| Built with | `bindings\windows\build-package.ps1 -Architectures x64` |
+CI builds both packages itself from that commit.
 
-Result, with the package temporarily referenced from `Commonplace.App`:
-
-- Built with 0 warnings and 0 errors.
-- `psc_ffi.dll` and `commonplace_ffi.dll` were both copied next to the app.
-- Inside the running app both libraries loaded, PSC's API checksum checks
-  passed, and Commonplace still listed its notes. No PSC feature was exercised.
-
-Both native libraries link the C runtime statically.
-
-## Android, checked on 2026-12-07
+## Windows
 
 | Item | Value |
 |---|---|
-| PSC commit | `429f89fd7a04ff78d994207c207cf1015c13c795` |
-| Package version | `0.1.0` (PSC workspace version), `library-release.aar`, release build |
-| AAR used locally | 7,972,101 bytes, SHA-256 `0f3ae3a12c43c2147d9ef52837e6c727174e554b7c74f173533c530ccca02324` |
-| Where it came from | PSC CI run `47962153901` ("B20 Android package", passed) on `fd745ae`, whose source tree is identical to `429f89fd` |
+| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.g1107ca2f`, unsigned |
+| Local build used for testing | 4,958,219 bytes, SHA-256 `960ad67b4286db97fe1ae919fe16c99b3cc499137184f457b0924e974fee3c68`, x64 only |
+| Built with | `bindings\windows\build-package.ps1 -Architectures x64`, from a clean clone |
+| C# bindings | `uniffi-bindgen-cs` revision `e4f18be96ca812571fd85fc39555646158b06b9c` |
+| Native library | `psc_ffi.dll`, C runtime linked statically |
+
+A rebuild gives a different SHA-256. CI builds `x64,arm64`; arm64 is compiled
+only and has not been run.
+
+## Android
+
+| Item | Value |
+|---|---|
+| Package version | `0.1.0`, `library-release.aar`, release build |
+| Local copy used for testing | 7,975,729 bytes, SHA-256 `5373640985ce504aa5990eb8ea9bc585207b09f0cb1de43a09903689f5362e02` |
+| Where it came from | PSC CI run `48149391446` ("B20 Android package", passed) on `b360f18`, whose source tree is identical to the pinned commit |
 | Built with | AGP 9.2.1, Gradle 9.4.1, NDK 28.2.13676358, cargo-ndk 4.1.2, android-37.0, build-tools 36.0.0 |
 | ABIs | `arm64-v8a`, `x86_64`; minimum API 26 |
-| Its dependencies | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
-| Its permissions | `INTERNET`, `ACCESS_NETWORK_STATE` |
+| Needs | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
+| Permissions | `INTERNET`, `ACCESS_NETWORK_STATE` |
 
-The app uses it for a load check only: `uniffiEnsureInitialized()` and cancelling
-a `SyncCancellation`. No network, sign-in or sync code. The check passed on a
-Pixel 7 (arm64, Android 17 beta, API 37). Commonplace's CI builds the package
-itself from the pinned commit and runs the same check on x86_64 emulators.
+## How the apps use it
 
-The app deliberately removes both permissions and leaves out `androidx.browser`,
-which only sign-in uses. AL-4 needs all three back.
+- One `ManagedFileCoordinator` per process, registered with exactly the Library
+  and `State/psc`. Every change to the Library holds its lease.
+- Sign-in uses GitHub's device flow. The credential goes only to
+  `CredentialManagerServices` (Windows) or `KeyStoreServices` (Android).
+- Never log `GitHubCredential`: its text form includes the token.
+- The behaviour the apps rely on is in [the sync
+  contract](specs/SYNC_CONTRACT.md).
 
-## Open PSC items (before or during AL-4)
+## Setting up the GitHub repository
 
-- Windows: build and load check for arm64.
-- Wrap `NoteStore`'s writes (Windows and Android each have one) in
-  `ManagedFileCoordinator.WithAccess`, registering only app-private folders (it
-  works within one process; Commonplace is already single-instance).
-- Sign-in, credential storage and a real GitHub round trip. Never log
-  `GitHubCredential`: its `ToString()` includes the token.
+At the pinned revision, the first device can set up only a **new, empty,
+private** repository (no README, `.gitignore` or licence), chosen in the GitHub
+App installation. Tick "This repository is new and empty" on that device only.
+Every other device joins the same repository and branch with the box unticked.
+Disconnecting forgets what was last synced, so a delete that was never synced
+comes back after reconnecting. The apps offer to sync first (D-025).
+
+PSC follow-up: keeping tombstones (or the last-synced record) across a
+disconnect would let such a delete be published after reconnecting.
+
+The same applies after reconnecting: until the first sync finishes there is no
+`common_base`, so a note deleted or renamed in between is downloaded again. Seen
+with a temporary test against a simulated GitHub at PSC `1107ca2`: connect, delete
+the local file, sync; the file returns. The apps hold both actions until then
+(D-030). PSC follow-up: add that case as a known-behaviour test, or keep the record
+across a reconnect.
+
+## Other PSC follow-ups
+
+- PSC never clears a conflict record and has no "resolved" call, so every
+  conflict a device has ever had is reported again, and a record has no id or
+  time. The apps work out for themselves which ones still wait (D-026). A resolve
+  call, or an id per conflict, would replace that.
+- A conflict copy is not added to PSC's local index until a later sync scans
+  it, so deleting it before then is never published. The apps hold the copy until
+  then (D-027). PSC follow-up: index the copy when it is written. Downloaded,
+  renamed and restored files are indexed at once.
+- Stop and the time budget are not checked while a batch of uploads is being
+  published, so a large send can run past both. PSC follow-up: check them there.
+- A request that fails after connecting (`HttpError::Failed`) is reported as a
+  storage error (`psc-github` `adapter_error`). PSC follow-up: report it as a
+  network error (D-029).
+- Every successful sync commits the device's status record, even when no note
+  changed, so repository history grows with each sync.
+
+## Second delete after a restore (fixed in PSC 1107ca2)
+
+At `429f89f`, a note that was deleted, put back unchanged and deleted again
+stayed on any device that had received the first deletion, and that sync
+reported nothing. No note was lost. PSC pull request 93 fixes it: the newest
+deletion record is used and every removal gets its own safety copy.
+`ASecondDeleteAfterARestoreTravels` covers it on the folder route.
+
+A device already affected needs no cleanup:
+
+- If it last synced no more than a day after the second deletion, its next sync
+  removes the note.
+- Later than that, it keeps the note and says "Shared copy disappeared; your
+  copy was kept." Deleting it on that device settles it.
+
+PSC follow-up: an old deletion record outlives a restore. If the restored note
+is then removed from GitHub by hand within about a day of the first deletion,
+every device moves its copy to PSC's recovery folder.
+
+## Known PSC problem on Android
+
+At `429f89f`, PSC trusts no certificate authority on Android, so every GitHub
+request fails and is reported as `Offline`. The app works around it in
+`TrustedRoots.kt` (D-024). PSC follow-up: use Android's own certificate check
+(for example `rustls-platform-verifier`) and test one real connection from
+Android.

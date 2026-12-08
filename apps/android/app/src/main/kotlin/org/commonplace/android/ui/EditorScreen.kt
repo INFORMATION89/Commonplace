@@ -54,7 +54,7 @@ fun EditorScreen(session: NotesSession, snackbar: SnackbarHostState) {
         Column(
             Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(),
         ) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             Text(
                 stringResource(
                     when (session.saveState) {
@@ -62,6 +62,7 @@ fun EditorScreen(session: NotesSession, snackbar: SnackbarHostState) {
                         SaveState.Saving -> R.string.state_saving
                         SaveState.Failed -> R.string.state_failed
                         SaveState.Conflict -> R.string.state_conflict
+                        SaveState.Waiting -> R.string.state_waiting
                     },
                 ),
                 Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small),

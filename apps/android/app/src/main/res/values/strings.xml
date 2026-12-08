@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Commonplace</string>
 
     <string name="notes_title">Notes</string>
@@ -23,11 +23,13 @@
 
     <string name="purge_title">Delete permanently?</string>
     <string name="purge_message">“%1$s” will be gone for good. This cannot be undone.</string>
+    <string name="purge_history">Earlier versions remain in the GitHub repository’s history.</string>
 
     <string name="state_saved">Saved</string>
     <string name="state_saving">Saving…</string>
     <string name="state_failed">Not saved</string>
     <string name="state_conflict">Conflict: saved as a copy</string>
+    <string name="state_waiting">Will save after sync</string>
 
     <string name="failed_list">Your notes could not be listed</string>
     <string name="failed_open">The note could not be opened</string>
@@ -55,4 +57,113 @@
     <string name="error_unsafe_path">The path leads outside the notes folder or through a link.</string>
     <string name="error_io">The file system refused: %1$s</string>
     <string name="error_other">The notes engine hit an unexpected problem. Restart the app.</string>
+    <string name="error_syncing">A sync is running. Try again when it has finished.</string>
+
+    <string name="sync">Sync</string>
+    <string name="sync_connect_title">Connect to GitHub</string>
+    <string name="sync_owner">Repository owner</string>
+    <string name="sync_repository">Repository name</string>
+    <string name="sync_branch">Branch (empty for the default)</string>
+    <string name="sync_client_id">GitHub App client ID</string>
+    <string name="sync_device_label">Name of this device</string>
+    <string name="sync_new_repository">This repository is new and empty</string>
+    <string name="sync_connect">Connect</string>
+    <string name="sync_contacting">Contacting GitHub…</string>
+    <string name="sync_enter_code">Enter this code on GitHub. Come back here when you are done.</string>
+    <string name="sync_open_github">Copy code and open GitHub</string>
+
+    <string name="sync_status_connected">Connected</string>
+    <string name="sync_status_repository">Repository: %1$s</string>
+    <string name="sync_status_branch">Repository: %1$s (branch %2$s)</string>
+    <string name="sync_status_device">This device: %1$s</string>
+    <string name="sync_status_last_sync">Last successful sync: %1$s</string>
+    <string name="sync_status_last_result">Last result: %1$s</string>
+    <string name="sync_never">never</string>
+    <string name="sync_none_yet">none yet</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_before_deletion">Sync once first, so this deletion reaches your other devices.</string>
+    <string name="sync_before_change">Sync once first, so this change reaches your other devices.</string>
+    <string name="sync_copy_held">This copy is still being synced. Sync once more, then try again.</string>
+    <string name="sync_stop">Stop</string>
+    <string name="sync_syncing">Syncing…</string>
+    <string name="sync_stopping">Stopping… If the last upload has already started, it will finish first.</string>
+    <string name="sync_disconnect">Disconnect</string>
+    <string name="sync_disconnect_title">Disconnect from GitHub?</string>
+    <string name="sync_disconnect_note">Disconnect forgets the sign-in on this device. Your notes stay here.</string>
+    <string name="sync_disconnect_choice">Sync first so your other devices get your latest changes.\n\nIf you disconnect without syncing, notes deleted since the last sync come back if you reconnect, and unsynced edits stay on this device only.\n\nDisconnect forgets the sign-in on this device. Your notes stay here.</string>
+    <string name="sync_then_disconnect">Sync, then disconnect</string>
+    <string name="sync_disconnect_without">Disconnect without syncing</string>
+    <string name="sync_still_connected">Still connected. %1$s</string>
+    <string name="sync_still_connected_conflicts">Still connected, so you can review the conflicts first. %1$s</string>
+    <string name="sync_still_connected_unchecked">Still connected, because conflicts could not be checked. %1$s</string>
+    <string name="sync_conflicts_unchecked">Conflicts could not be checked.</string>
+    <string name="sync_needs_review">Conflict needs review</string>
+    <string name="sync_not_written">This device’s version has not been written yet. Sync again.</string>
+    <string name="sync_missing_version">One of the two versions is missing or cannot be read.</string>
+    <string name="sync_not_available">Not available: %1$s</string>
+    <string name="sync_still_here">Still here: %1$s</string>
+    <string name="sync_dismiss">Dismiss</string>
+    <string name="sync_dismiss_confirm">Hide this conflict? No files will be changed or deleted.</string>
+    <string name="sync_dismiss_failed">The conflict could not be dismissed. Review it again.</string>
+
+    <plurals name="sync_remove_title">
+        <item quantity="one">Remove %1$d of %2$d note?</item>
+        <item quantity="other">Remove %1$d of %2$d notes?</item>
+    </plurals>
+    <string name="sync_remove_message">This sync would remove them to match the other copy. Choose Cancel to remove nothing. Earlier versions stay in the GitHub repository’s history.</string>
+    <string name="sync_remove">Remove</string>
+
+    <string name="sync_conflicts_waiting">Conflicts to review: %1$d</string>
+    <string name="sync_review">Review %1$s</string>
+    <string name="sync_two_versions">Two versions of “%1$s”</string>
+    <string name="sync_this_version">This device’s version</string>
+    <string name="sync_other_version">The other version</string>
+    <string name="sync_keep_both">Keep both as separate notes</string>
+    <string name="sync_keep_this">Keep this device’s version</string>
+    <string name="sync_keep_other">Keep the other version</string>
+    <string name="sync_apply">Apply</string>
+    <string name="sync_decide_later">Decide later</string>
+
+    <string name="sync_nothing_removed">Nothing was removed. Sync did not finish.</string>
+    <string name="sync_signin_cancelled">Sign-in cancelled.</string>
+    <string name="sync_fill_fields">Fill in every field except the branch.</string>
+    <string name="sync_disconnected">Disconnected. Your notes are still on this device.</string>
+    <string name="sync_versions_changed">A version changed while you were looking. Here are the current ones.</string>
+    <string name="sync_choice_failed">The choice could not be applied. Nothing was lost.</string>
+    <string name="sync_not_github_page">The sign-in page was not GitHub’s.</string>
+    <string name="sync_connected">Connected. Press Sync now to send your notes.</string>
+    <string name="sync_save_first">Save the open note first, then sync.</string>
+
+    <string name="sync_no_secure_connection">Couldn’t set up a secure connection. Your notes are safe; try again.</string>
+    <string name="sync_offline">You’re offline. Your notes are safe; sync when you’re back online.</string>
+    <string name="sync_sign_in_again">Sign in again.</string>
+    <string name="sync_credential_storage">The Android Keystore could not be used, so the sign-in cannot be kept.</string>
+    <string name="sync_busy">Busy, try again.</string>
+    <string name="sync_needs_approval">Many deletions are waiting for your approval.</string>
+    <string name="sync_stale_batch">The deletions changed. Sync again to review them.</string>
+    <string name="sync_update_required">Update Commonplace: the shared copy uses a newer format.</string>
+    <string name="sync_route_mismatch">These notes are set up for another connection. Reconnect to the same one, or disconnect first.</string>
+    <string name="sync_wrong_scope">This sync data belongs to another shared copy. Reconnect to that one, or disconnect first.</string>
+    <string name="sync_pending_recovery">An earlier sync must finish first. Press Sync now.</string>
+    <string name="sync_rate_limited">GitHub is limiting requests. Wait a while, then sync again.</string>
+    <string name="sync_quota">The shared storage is full.</string>
+    <string name="sync_permission">GitHub refused access. Check that the app is installed on this repository.</string>
+    <string name="sync_public_repository">That repository is public. Use a private repository.</string>
+    <string name="sync_too_large">A note is too large to sync.</string>
+    <string name="sync_folder_taken">That place is already used by another app.</string>
+    <string name="sync_invalid_config">Check the connection details and try again.</string>
+    <string name="sync_not_connected">Not connected. Connect first.</string>
+    <string name="sync_stopped">The sync was stopped before it finished. Your notes are safe.</string>
+    <string name="sync_stopped_itself_one_second">The sync stopped on its own after 1 second. Your notes are safe. Try again.</string>
+    <string name="sync_stopped_itself" tools:ignore="PluralsCandidate">The sync stopped on its own after %1$d seconds. Your notes are safe. Try again.</string>
+    <string name="sync_corrupt">The shared copy’s sync records are damaged. Nothing was changed.</string>
+    <string name="sync_storage">Sync could not read or write on this device. Your notes are safe.</string>
+    <string name="sync_cleanup_failed">Some sync data could not be removed from this device.</string>
+    <string name="sync_provider">GitHub returned an error. Try again later.</string>
+
+    <string name="sync_summary">Sent %1$d, received %2$d, removed %3$d, renamed %4$d.</string>
+    <string name="sync_summary_conflicts">Conflicts: %1$d. Both versions were kept.</string>
+    <string name="sync_summary_unavailable">Shared copy disappeared; your copy was kept.</string>
+    <string name="sync_summary_unsupported">Files not synced: %1$d.</string>
+    <string name="sync_summary_incomplete">Not everything could be checked. Sync again.</string>
 </resources>

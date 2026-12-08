@@ -30,6 +30,12 @@ $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $buildDir = Join-Path $env:LOCALAPPDATA 'Commonplace-dev'
 $env:CARGO_TARGET_DIR = Join-Path $buildDir 'cargo'
 
+# The PSC package is built from its pinned revision, never downloaded: see README.md.
+if (-not $env:COMMONPLACE_PSC_NUGET) { $env:COMMONPLACE_PSC_NUGET = Join-Path $buildDir 'psc-nuget' }
+if (-not (Test-Path (Join-Path $env:COMMONPLACE_PSC_NUGET '*.nupkg'))) {
+    throw "No PSC package in $env:COMMONPLACE_PSC_NUGET. Build it first (apps\windows\README.md)."
+}
+
 $rustTarget = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }[$Architecture]
 $profileFolder = $Configuration.ToLowerInvariant()
 $cargoArguments = @('build', '--locked', '-p', 'commonplace-ffi', '--target', $rustTarget)

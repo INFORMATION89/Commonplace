@@ -24,7 +24,12 @@ The first real product slice is a Windows PC and Android phone sharing Markdown 
 | AL-4 | PSC opt-in GitHub sync on Windows + Android, pinned private alpha | PC note appears on phone, phone edit appears on PC; both offline edits preserved; safe deletion, recovery after interruption, no redundant content transfers after convergence, disconnect leaves local notes intact |
 | AL-5 | Private beta feedback and regression fixes | Record source revisions, OS/device, expected/observed outcomes, limitations; independently review data safety; use only synthetic data until cleared |
 
-**Progress (2026-12-08):** AL-2 done and merged (PR #10). AL-1 met: the C# and Kotlin packages build and load from recorded revisions. AL-3 (Android storage foundation and minimal app, AL-3.1): owner acceptance passed on the phone; pending merge (PR #11).
+**Progress (2026-12-08):** AL-2 done and merged (PR #10). AL-1 and AL-3 closed, with acceptance met: AL-3 (AL-3.1) merged as `135e8e4` (PR #11), final CI run `48011223786` all 5 checks green. CI root causes fixed on the way: the runner's cmdline-tools 12.x wrote `target=android-0` for the API 37 emulator; API 26 names its backup transport differently; the backup check misread a one-file `grep` count as a leak. AL-4 is in progress and follows [specs/SYNC_CONTRACT.md](specs/SYNC_CONTRACT.md).
+
+**CI rules (owner, from AL-4 on):**
+- Keep actions on maintained versions, pinned to a full commit SHA with the version tag in a comment.
+- Read the job logs and label a failure as infrastructure or application before any rerun. Never rerun just to get green, and never retry a real test failure.
+- No extra CI runs just for maintenance.
 
 PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. Windows binding feasibility is a real dependency, not a confirmed capability. Reuse A2 evidence; verify actual SDK on Windows, rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
 

@@ -30,10 +30,9 @@ public sealed partial class MainWindow : Window
         {
             store = new NoteStore(paths);
         }
-        catch (UniffiException)
+        catch (Exception error) when (error is UniffiException or IOException or UnauthorizedAccessException)
         {
             ShowEditor();
-            NewButton.IsEnabled = false;
             ShowNotice(new Notice(
                 NoticeKind.Error,
                 "Your notes folder could not be opened",
@@ -47,7 +46,12 @@ public sealed partial class MainWindow : Window
         NoteList.ItemsSource = notes.Notes;
         Activated += OnActivated;
         AppWindow.Closing += OnClosing;
-        Closed += (_, _) => store.Dispose();
+        StartSync(paths, store, notes);
+        Closed += (_, _) =>
+        {
+            sync?.Dispose();
+            store.Dispose();
+        };
         ShowEditor();
         notes.Load();
     }
@@ -112,8 +116,15 @@ public sealed partial class MainWindow : Window
         var hasNote = notes?.HasOpenNote == true;
         EditorPane.Visibility = hasNote ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Visibility = hasNote ? Visibility.Collapsed : Visibility.Visible;
-        RenameButton.IsEnabled = hasNote;
-        DeleteButton.IsEnabled = hasNote;
+        var syncing = sync?.IsSyncing == true;
+        NewButton.IsEnabled = notes is not null && !syncing;
+        RenameButton.IsEnabled = hasNote && !syncing;
+        DeleteButton.IsEnabled = hasNote && !syncing;
+        SyncButton.IsEnabled = notes is not null && !syncing;
+        var stopping = sync?.IsStopping == true;
+        SyncNowButton.IsEnabled = sync?.Settings is not null && !stopping;
+        SyncNowButton.Label = stopping ? "Stopping…" : syncing ? "Stop sync" : "Sync now";
+        AutomationProperties.SetName(SyncNowButton, SyncNowButton.Label);
         Editor.IsReadOnly = notes?.IsReadOnly == true;
         TitleText.Text = notes?.OpenTitle ?? string.Empty;
         StateText.Text = notes?.StateText ?? string.Empty;
@@ -127,9 +138,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        NoticeBar.Severity = notice.Kind == NoticeKind.Error ? InfoBarSeverity.Error : InfoBarSeverity.Warning;
+        NoticeBar.Severity = notice.Kind switch
+        {
+            NoticeKind.Error => InfoBarSeverity.Error,
+            NoticeKind.Warning => InfoBarSeverity.Warning,
+            _ => InfoBarSeverity.Informational,
+        };
         NoticeBar.Title = notice.Title;
         NoticeBar.Message = notice.Message;
+        NoticeBar.ActionButton = notice.OffersSync ? SyncFromNotice() : null;
         NoticeBar.IsOpen = true;
     }
 
@@ -201,9 +218,12 @@ public sealed partial class MainWindow : Window
         }
 
         SaveNow();
+        var history = sync?.Settings is null
+            ? string.Empty
+            : " Earlier versions stay in the GitHub repository's history.";
         var confirmed = await AskAsync(
             "Delete note?",
-            $"“{target.Title}” will be moved to the Recycle Bin.",
+            $"“{target.Title}” will be moved to the Recycle Bin.{history}",
             "Delete",
             ContentDialogButton.Close);
         if (confirmed && notes.Selected?.Id == target.Id)
@@ -246,12 +266,22 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (sync is { IsSyncing: true } && !stoppingToClose)
+        {
+            // Stop safely first, then come back here to save and close.
+            args.Cancel = true;
+            stoppingToClose = true;
+            await sync.StopAsync();
+            Close();
+            return;
+        }
+
         var outcome = SaveNow();
         if (outcome == SaveOutcome.Conflict)
         {
             args.Cancel = true; // Stay open so the message can be read.
         }
-        else if (outcome == SaveOutcome.Failed)
+        else if (outcome is SaveOutcome.Failed or SaveOutcome.Deferred)
         {
             args.Cancel = true;
             if (!dialogOpen && await AskAsync(

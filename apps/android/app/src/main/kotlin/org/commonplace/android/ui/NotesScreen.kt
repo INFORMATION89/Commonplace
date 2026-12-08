@@ -29,6 +29,9 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState) {
             TopAppBar(
                 title = { Text(stringResource(R.string.notes_title)) },
                 actions = {
+                    TextButton(onClick = { session.showSync() }) {
+                        Text(stringResource(R.string.sync))
+                    }
                     TextButton(onClick = { session.showDeleted() }) {
                         Text(stringResource(R.string.recently_deleted))
                     }
@@ -43,7 +46,7 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.notes.isEmpty()) {
                 Text(stringResource(R.string.no_notes), Modifier.padding(Spacing.medium))
             }

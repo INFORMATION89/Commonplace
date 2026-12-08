@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="[8.4.2]" />
+    <!-- Built from the pinned PSC revision: docs/PSC_SDK.md. -->
+    <PackageReference Include="PersonalSystemsCoordinator" Version="[0.1.0-alpha.g1107ca2f]" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(GeneratedBindings)" Link="Generated\commonplace_ffi.cs" />
@@ -16,4 +18,7 @@
     <Error Condition="!Exists('$(GeneratedBindings)') Or !Exists('$(NativeCore)')"
            Text="The Rust core has not been built for $(RuntimeIdentifier). Run apps\windows\build.ps1 first." />
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commonplace.Tests" />
+  </ItemGroup>
 </Project>

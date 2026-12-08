@@ -1,7 +1,9 @@
 # Commonplace for Android
 
 A small Jetpack Compose app on the shared Rust core: a list of notes, a plain
-Markdown editor and Recently Deleted. Local only; no sync yet. The editor is a
+Markdown editor, Recently Deleted and sync with a private GitHub repository
+through PSC ([how sync behaves](../../docs/specs/SYNC_CONTRACT.md)). Nothing is
+sent until you connect, and nothing syncs until you tap Sync now. The editor is a
 temporary alpha text field, not the planned CodeMirror editor.
 
 ## What you need
@@ -59,6 +61,19 @@ The default build folder is `%LOCALAPPDATA%\Commonplace-dev`.
   (`!hasReadColorBufferDma`) when the app left the screen. Same cause and fix:
   [Maestro PR 3546](https://github.com/mobile-dev-inc/Maestro/pull/3546).
 
+## Filling in the connect form
+
+The repository and GitHub App client ID are never committed or built into the
+app. To avoid typing them on a phone, a developer can write them to the installed
+debug app from a private file. Open the app once, then:
+
+```powershell
+Get-Content -Raw sync-defaults.json | adb -s <serial> shell "run-as org.commonplace.android sh -c 'cat > no_backup/State/sync-defaults.json'"
+```
+
+`sync-defaults.json` holds the keys `Owner`, `Repository`, `Branch`, `ClientId`
+and `DeviceLabel`. Keep it outside the repository.
+
 ## Where data lives
 
 Both folders are private to the app, under its no-backup storage:
@@ -67,6 +82,10 @@ Both folders are private to the app, under its no-backup storage:
 |---|---|
 | Notes | `no_backup/Library/` |
 | History, Recently Deleted, recovery copies | `no_backup/State/` |
+| Sync settings, and PSC's own records | `no_backup/State/` and `State/psc/` |
+| GitHub sign-in | Encrypted with a key in the Android Keystore |
+
+Only `Library` is synced.
 
 Uninstalling the app deletes them.
 
@@ -77,6 +96,9 @@ Uninstalling the app deletes them.
 | `NoteStore.kt` | The only door to the core. Every write goes through it. |
 | `Document.kt` | The open note: saving, conflicts, rename, delete. |
 | `NotesSession.kt` | Screen state, autosave, ordering of file work. |
+| `SyncController.kt` | Connect, Sync now, deletions, disconnect (PSC). |
+| `ConflictResolver.kt` | What each conflict choice does to the files. |
+| `ConflictDecisions.kt` | Which conflicts still wait for the user (D-026). |
 | `ui/` | The screens. Words are in `res/values/strings.xml`. |
 | `AppConfig.kt` | Delays and folder names. |
 
