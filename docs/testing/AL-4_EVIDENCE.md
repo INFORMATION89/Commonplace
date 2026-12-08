@@ -77,7 +77,23 @@ id `4828cdc100ee6fe18e1add4938e659dfc0b47346`.
 **Request counts: not recorded.** PSC does not report them and the apps log no
 requests.
 
+## Gate B again, on the final builds
+
+**Passed.** Real. Build commit `7a99062` on both devices, installed over the
+earlier build; both stayed connected without signing in again.
+
+| Step | SHA-256 (PC and Pixel) | Repository id |
+| --- | --- | --- |
+| PC adds a line to an LF note, sends 1; Pixel receives 1 | `3d8ab183def1232f1bd7c4dfad8bd46b93a78624cc4f77011b43cb5c40cf3136` | `b05c61541236d22dd0450e8fbfd82e2075e070b6` |
+| Pixel adds a line to a CRLF note, sends 1; PC receives 1 | `3026d640311f6b75d449c871ba4f69fb53984594379c6d955e51b3949b7eff6f` | `6b0a2aad5d3e9df047a6cd55ac347fe337440b7d` |
+
+All 14 notes then matched on both devices. The line break typed on the Pixel was
+LF inside the CRLF note, a known editor limit from AL-3; existing lines kept
+their CRLF.
+
 ## Gate C: live checks
+
+Every row that is not marked pending ran on the final build, `7a99062`.
 
 | Case (Real) | Result |
 | --- | --- |
@@ -87,14 +103,17 @@ requests.
 | Rename | Passed |
 | Edit against delete | Passed: the edited note came back on both |
 | Edit against edit, both online | Passed: both versions kept |
-| Deciding a conflict ("Keep this device's version", Pixel) | Passed: same on both, copy removed on both |
+| Deciding a conflict ("Keep this device's version", Pixel) straight after the sync that made it | **Failed**: the copy left the Pixel and stayed on the PC; later syncs transfer nothing. No text lost. See below |
+| Deciding a conflict ("Keep both", PC) | Passed: no file changed, nothing left to review |
+| "Dismiss" on a conflict whose copy is gone (Pixel) | Passed: no file changed, entry no longer listed |
 | Second sync transfers nothing | Passed |
-| App ended mid-send (PC) | Passed: nothing recorded as synced; a later sync sent all 60 |
-| Stop mid-send (PC) and mid-receive (Pixel) | Passed: "The sync was stopped before it finished"; nothing half-written |
-| App ended mid-receive (Pixel) | Passed: 42 of 60 notes had landed, every one complete; the next sync received the other 18, with no duplicates |
-| Removing many notes (60 of 74) | Passed on both devices: asked first; "Cancel" removed nothing; "Remove" removed them |
+| App ended while sending 60 notes (PC) | Passed: nothing recorded as synced; the next sync sent all 60 |
+| Stop while sending (PC) | **Did not stop**: pressed during the final upload, the sync ran to the end and reported "Sent 60" |
+| Stop while receiving (Pixel) | Passed: "The sync was stopped before it finished"; no note changed |
+| App ended while receiving (Pixel) | Passed: all 60 notes were whole but not yet recorded; the next sync recorded them, with no duplicates |
+| Removing many notes (60 of 83) | Passed on both devices: asked first; "Cancel" removed nothing; "Remove" removed them |
 | "Sync, then disconnect" with a conflict waiting (PC) | Passed: stayed connected and said why |
-| Repository holds only Library notes | The 14 paths PSC recorded are the 14 notes, all `.md` at the top level. All 14 repository ids match the local bytes. The repository itself was not listed, and PSC's own records in it are not in this check |
+| Repository holds only Library notes | The 23 paths PSC recorded on the PC are its 23 notes, and all 23 repository ids match the local bytes. The repository itself was not listed, and PSC's own records in it are not in this check |
 | Edit against edit, Pixel offline (airplane mode) | Pending, needs the owner |
 | Network lost mid-sync | Pending, needs the owner |
 | Disconnect and reconnect | Pending, needs the owner |
@@ -102,9 +121,15 @@ requests.
 
 The interrupted-sync and removal checks used 60 throwaway notes of about 20 KB.
 
-Builds: Gate B and the cases from CRLF to "transfers nothing" ran on earlier
-builds of this branch. The later cases ran on builds that include the conflict
-fix.
+### Deciding a conflict too early
+
+PSC writes a conflict copy during a sync but does not add it to its list of
+local files until the next scan. A copy deleted before then is never seen as
+deleted: it stays in the repository and on the other device, and it is not
+downloaded again. Reproduced on the folder route with a temporary Windows test:
+it fails without a sync between the conflict and the choice, and passes with
+one. The permanent choice tests do not sync after choosing, so they did not
+catch it.
 
 ## Differences from the sync contract
 
@@ -115,6 +140,9 @@ fix.
   deleted with syncing; a declined, failed, stopped or incomplete sync, or a new
   conflict, keeps the connection and says why. "Incomplete" is simulated.
 - §3: see D-022.
+- Stop and the time limit: PSC checks them between steps, but not while it
+  uploads a batch. A large send can go on past Stop until it is published. The
+  contract says a sync ends within the time limit plus one request.
 - Not differences, but worth knowing about PSC: every successful sync makes one
   commit (it updates the device's status record) even when no note changed, so
   the two devices never show the same latest commit; and conflict records are
