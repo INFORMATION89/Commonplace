@@ -33,8 +33,15 @@ checks green.
 
 ## Next
 
-AL-4 (PSC sync) as one consolidated batch, on branch `claude/al-4-psc-sync`,
-following [the sync contract](specs/SYNC_CONTRACT.md).
+AL-4 (PSC sync), on branch `claude/al-4-psc-sync`, following [the sync
+contract](specs/SYNC_CONTRACT.md). Built and not yet pushed.
+
+- Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
+  checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
+- Not yet run: the newest Android tests, the new backup check, CI, and every
+  check against real GitHub (Gate B and C). Those wait for the owner to sign in
+  on both devices.
+- Open: contract §4 case 7 does not hold with the pinned PSC (see evidence).
 
 ## What AL-4 must settle about deleting
 
