@@ -133,7 +133,7 @@ For every external provider, check current official documentation, model availab
 11. AI-generated code must be reviewed, tested, and checked for licensing and provenance like any other contribution.
 12. The primary agent remains responsible for validating suggestions from other models.
 
-### 8.1 Owner's development rules (reconciled 2026-12-08; D-024)
+### 8.1 Owner's development rules (reconciled 2026-12-08; D-033)
 
 - Sonnet is the default implementation model; Opus coordinates architecture, acceptance criteria and independent reviews, and handles difficult problems. Do not use Opus for routine coding Sonnet can handle.
 - Reuse existing sessions, ask for one if unavailable, and do not spawn subagents. Assign substantial coherent batches with clear stop conditions; let the implementation session work independently until the checkpoint. Avoid repetitive polling, transfers and unnecessarily frequent reviews.
@@ -142,6 +142,10 @@ For every external provider, check current official documentation, model availab
 - Treat the owner as a non-programmer; handle routine technical decisions within approved scope and explain material decisions in plain language.
 - No hard-coding outside design tokens, speculative systems, duplicated components/animations or unreviewed dependencies. Use native controls and maintained libraries.
 - Preserve all data-safety, privacy, licensing, review and explicit approval requirements. See DEVELOPMENT_PLAN.md §9.
+
+### 8.2 Model attribution
+
+Follow [the mandatory actual-model signature rule](rules.md#14-git-and-delivery). Every agent signs its own contributions, including independent reviews and reports; no guessed versions or generic client branding. The product's optional AI provenance policy is separate.
 
 ## 9. Tool and research economy
 

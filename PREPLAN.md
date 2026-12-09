@@ -1,6 +1,6 @@
 # Commonplace — Pre-plan
 
-**Status:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-022–D-024), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
+**Status:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-031–D-033), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
 **Date:** 2026-11-27  
 **Repository:** https://github.com/INFORMATION89/Commonplace
 
@@ -341,6 +341,8 @@ Preserve the distinction between the user's work and material produced or change
 - Core note taking, editing, search, reminders, canvas, export, and sync must work without AI.
 
 ## 10. Historical proposed release sequence
+
+See [the active plan](docs/DEVELOPMENT_PLAN.md) and [archived detailed task list](docs/HISTORICAL_PLAN.md) rather than following this initial sequence.
 
 This section preserves earlier proposals, not active delivery assignments. D-014 and the AL-1–AL-5 plan take precedence. Do not implement the previous local-only MVP, Mac/desktop-first assumptions, Google Drive-first sequence or mandatory Motion-UI. Advanced feature sequencing remains open. Sharing/collaboration requires separate approval.
 

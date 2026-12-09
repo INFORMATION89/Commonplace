@@ -36,6 +36,7 @@ You are a coding agent working on Commonplace. The owner is **not a programmer**
 - Docs are updated if behavior or contracts changed. Decisions go in `docs/DECISIONS.md`.
 
 ## Communication
+- **Actual-model attribution is mandatory.** Follow [the signature rule](rules.md#14-git-and-delivery) for every contribution; use the actual model identity and version, never a generic product signature.
 - Be concise. Write in plain language for the owner and avoid jargon.
 - Report exactly what you tested and what remains unverified.
 

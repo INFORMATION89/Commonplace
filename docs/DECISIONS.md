@@ -42,7 +42,7 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 ## D-008 — AI-friendly text project files (XcodeGen, SDK-style csproj) (2026-11-28, Accepted)
 - **Why:** AI agents must never hand-edit Xcode `.pbxproj` files. Text configs can be reviewed in diffs.
 
-## D-009 — Development model policy: Sonnet default, Opus by exception (2026-11-28, Superseded by D-024)
+## D-009 — Development model policy: Sonnet default, Opus by exception (2026-11-28, Superseded by D-033)
 - **Decision:** See DEVELOPMENT_PLAN.md §9 and AI_USAGE_POLICY.md §8.1.
 - **Why:** The owner is on a limited plan, so this maximizes progress per session.
 
@@ -107,17 +107,22 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Notes must not leave the phone before the owner turns on sync.
 - **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.
 
-## D-022 — Writing direction (2026-12-08, Owner-confirmed design direction; implementation not authorized)
+## D-031 — Writing direction (2026-12-08, Owner-confirmed design direction; implementation not authorized)
 - **Decision:** Live Preview default with minimal syntax and Markdown source as the only two editable views. Contextual toolbar and slash commands. Curated adjustable typography; prefer semantic-role fonts (A) and section overrides (B). Optional focus mode. No separate reading mode; arbitrary inline font selection is not selected.
 - **Why:** Comfortable everyday writing with more typographic freedom than fixed page styles while preserving plain Markdown.
 - **Open:** Font catalog, controls, section anchors, inheritance, metadata, sync and export appearance; writing milestones are not approved. See [writing research](WRITING_EXPERIENCE_RESEARCH.md). D-003 and current storage/sync contracts remain intact.
 
-## D-023 — Desktop spatial and list direction (2026-12-07–08, Owner-confirmed design direction; implementation not authorized)
+## D-032 — Desktop spatial and list direction (2026-12-07–08, Owner-confirmed design direction; implementation not authorized)
 - **Decision:** Personal-desk Home canvas, structured Binder bookshelf, contained Notebook canvas, contextual sticky notes including page overlays, connected global/scoped List with optional split editor and Show on canvas. Layout and filing are separate. List defaults: last-edited grouping, title/preview/path and collapsible sidebar. Quick view switching and configurable defaults are goals. Visual export is a future requirement; Craft-inspired personalization and Wada palettes are desired. Motion-UI is a design reference, not a runtime dependency requirement.
 - **Why:** Spatial organization and conventional retrieval should coexist on the same library.
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
 
-## D-024 — Consolidated development batches (2026-12-07–08, Owner-confirmed working method)
+## D-033 — Consolidated development batches (2026-12-07–08, Owner-confirmed working method)
 - **Decision:** Opus coordinates architecture/acceptance and reviews; Sonnet implements related work independently in substantial batches. Reuse existing sessions or request one, no subagents, no unnecessary back-and-forth, batch CI and diagnose failures before rerunning. Opus avoids routine coding. Preserve independent data-safety review, owner testing, approval for material decisions and merge/release gates.
 - **Why:** The owner confirmed this method worked well in the AL-3 batch; reduces context transfers and unnecessary CI without sacrificing quality.
 - **Consequences:** Supersedes one-task-per-session/fresh-context instructions and Opus-only-by-exception wording in D-009. No change to product scope, security, coverage or licensing rules.
+
+## D-034 — Actual-model attribution (2026-12-09, Owner requirement)
+- **Decision:** Every agent must sign its own contributions with its actual model identity, including its version where known. See [rules §14](../rules.md#14-git-and-delivery) for the canonical format and scope. Do not use generic client or provider branding as a substitute, guess versions or rewrite historical attribution.
+- **Why:** Make authorship and independent review traceable across implementation, research, documentation and coordination.
+- **Consequences:** Applies prospectively to all agents, including model-generated commit messages, PRs, reviews, substantive comments and reports. No application behavior or Git history changes.
