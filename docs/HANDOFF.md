@@ -1,12 +1,11 @@
 # Handoff
 
 Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
-(D-014), not the old Mac-first sequence.
+(D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
 
-**AL-3.1, Android storage foundation and minimal app** (branch
-`claude/al-3-1-android-storage`, not merged, awaiting review):
+**AL-3.1, Android storage foundation and minimal app** (PR #11 merged with owner approval, commit `135e8e4`; [PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed):
 
 - Core: Recently Deleted and never-replace rename on Android (D-019, D-020).
 - Android app: notes list, plain editor with autosave, Recently Deleted
@@ -24,9 +23,8 @@ Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 
 ## Next
 
-1. Review and merge AL-3.1 (PR #11).
-2. AL-4 (PSC sync) as one consolidated batch. Wait for its contract and brief,
-   which follow the merge.
+1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
+2. AL-5 stabilization and private beta acceptance. In parallel, continue writing and desktop design research; do not assign advanced implementation milestones without approval.
 
 ## What AL-4 must settle about deleting
 
@@ -106,6 +104,8 @@ without a decision.
 
 ## Standing notes
 
+- Documentation review: PR #12 reserves D-031–D-034 for writing, desktop, workflow and attribution; AL-4 PR #13 uses D-022–D-030. Reconcile overlapping implementation status/contract notes on whichever branch lands second; do not overwrite AL-4 evidence. See [historical plan](HISTORICAL_PLAN.md) for the archived backlog.
+
 - Use synthetic notes and the existing PSC test resources. No merge, paid service
   or publication without owner approval.
-- PR #5 (separate research) is still open; reconcile it without replacing D-014.
+- PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.
