@@ -248,6 +248,30 @@ The fourth case matches the owner's description and the phone's final state, but
 order of the owner's steps is not confirmed. The last case is what happened at
 16:01. The live "Sync, then disconnect" run was not repeated.
 
+### Second look (Sonnet, 2026-12-12): cause still not established
+
+- A temporary test in a read-only copy of PSC at 1107ca2 (not committed, PSC not
+  changed) ran the owner's earlier steps on two simulated devices sharing a folder:
+  delete, restore with the same text, rename on the other device, delete the new
+  name, sync both. **The note stayed deleted on both.** So PSC matching the new
+  name to the old deletion record is not the cause.
+- The same sequence is now a permanent test on both apps
+  (`ADeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain`). It cannot be run
+  here; CI will.
+- The reconnect-and-delete-before-syncing case is the only one that reproduced the
+  symptom. It is now held by D-030 and covered on both apps
+  (`AfterReconnectingRemovalsWaitForASyncAndThenTravel`). Whether the owner did
+  that at 16:01:24 is not known, so **this is a likely explanation, not a
+  confirmed one.**
+- The temporary GitHub-route cases 3 and 5 (GitHub changing mid-sync; a removal
+  copy of the old name on a rename receiver) need PSC's simulated GitHub, which the
+  apps do not have. They stay in PSC's court (AL-5 follow-up), not copied here.
+- What would settle it, from the owner, on a new synthetic note: write down for each
+  step on the Pixel the time, whether the app said **Connected**, whether **Sync
+  now** or **Sync, then disconnect** was used, and whether the note was deleted from
+  the list or from Recently Deleted. Screenshots of the repository commits for the
+  window would show whether the delete ever reached GitHub.
+
 ### Change made (D-030)
 
 The owner chose to hold deletes and renames until the first sync after connecting.
@@ -296,6 +320,23 @@ the real secure connection check) and Android lint.
 - Whether the emulator's phone-to-phone transfer exercises our rules is not
   known until the backup check has run. A "NOT PROVEN" warning there means
   unverified, not passed.
+
+## CI (run 48178876733 and after)
+
+- **API 26 job failure:** the log ends with exit status 255 right after "Boot
+  completed", 2 seconds after the emulator was ready, with no message. That is adb
+  losing its connection to the emulator, not an app test (the same job on API 37
+  passed all tests). `apps/android/ci/test-on-emulator.sh` now waits for the device
+  and retries only that adb error (up to 4 times) for the setup commands. App tests
+  are never rerun. **Not yet checked by a CI run.**
+- **Debug APK:** the CI run now keeps `app-debug.apk` as artifact
+  `commonplace-debug-apk` for 14 days (`upload-artifact` v7.0.2, pinned commit,
+  Node.js 24).
+- **Backup positive control, API 37 (that run's log):** in the cloud-backup mode the
+  control app `backupopen` was taken ("Files taken: yes"); the real app and
+  `backuprules` were not. The transfer simulation gave the same result. The final
+  line was "No app files left the device through backup." So the control caught a
+  file in both modes and the check can fail. API 26 never reached this check.
 
 ## CI actions (Node.js 20 warnings)
 

@@ -182,6 +182,28 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 
 Status shows: connected or not, repository, syncing, last successful sync time, and the last result (counts and conflicts).
 
+## 7a. Windows and Android parity (AL-4, checked on the folder route)
+
+Each row has a test of the same name on both apps (`apps/windows/Commonplace.Tests/SyncTests.cs`, `apps/android/app/src/androidTest/kotlin/org/commonplace/android/SyncTest.kt`). "Live" means tried on a real device with real GitHub; see `docs/testing/AL-4_EVIDENCE.md`.
+
+| Behavior | Windows | Android | Tests (both apps) | Live |
+|---|---|---|---|---|
+| Delete reaches the other device and stays | Same | Same | `DeleteTravelsAndARestoreIsNotRemovedAgain`, `ASecondDeleteAfterARestoreTravels` (Windows) | Pixel and PC |
+| Restore after a delete stays restored | Same | Same | `DeleteTravelsAndARestoreIsNotRemovedAgain` | Pixel and PC |
+| Delete, restore, rename, delete again | Same | Same | `ADeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain` | Not reproduced |
+| Rename, and rename against an edit | Same | Same | `RenamesLoseNothing`, `TheSameNewNameOnBothDevicesKeepsBoth`, `ACaseOnlyRenameAgainstAnEditLosesNothing` | PC to Pixel |
+| Purge (empty Recycle Bin / Recently Deleted) | Local only: the removal was already synced as a delete | Same | Not a sync action; no separate test | No |
+| Removal received from the other device | Same | Same | `DeleteTravelsAndARestoreIsNotRemovedAgain`, `ManyDeletionsWaitForApproval` | Pixel and PC |
+| Conflict, review and the three choices | Same | Same | `AConflictKeepsBothUntilTheUserDecides` and the conflict tests after it | Pixel and PC |
+| Delete or rename right after connecting | Held, message and **Sync now** offered | Held, same wording and **Sync now** | `AfterReconnectingRemovalsWaitForASyncAndThenTravel`, `AFirstSyncThatFailsOrStopsKeepsRemovalsWaiting`, `AnUnreadableConnectionKeepsRemovalsWaiting` (D-030) | Not yet (owner list) |
+| Disconnect keeps every local note | Same | Same | `ANewProcessSyncsAndDisconnectKeepsEveryNote` | Both |
+| Sync, then disconnect | Same | Same | `SyncThenDisconnect...` tests (D-025) | Pixel |
+| Reconnect after a disconnect | Same; an unsynced delete comes back | Same | `ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting` | Pixel |
+| Revoked or expired sign-in | "Sign in again", no note touched | Same | `AnExpiredSignInAsksToSignInAgain` (the message only, simulated) | Not yet (owner list) |
+| Typing during a sync, interrupted sync | Same | Same | `TypingDuringALastStepThatCannotStopIsKept`, `AStoppedSyncThenASaveLosesNothing`, `AKilledSyncIsFinishedByTheNextOne` (Windows); Android has the first two and a Pixel live run for the third | Pixel |
+
+Known differences: Android does not have a killed-process test for an interrupted sync (a live check only); a revoked credential has no test that also checks that the notes stay unchanged, because PSC owns the credential and no note write follows the failure. Both are listed as limits in the evidence file.
+
 ## 8. What AL-4 does not promise
 
 - Automatic or background sync.
