@@ -43,8 +43,9 @@ contract](specs/SYNC_CONTRACT.md). Not merged.
 - Deleted note that came back (build 3996d51): **cause not established**. A
   simulated PSC run could not reproduce it. The only reproduced case (delete
   before the first sync after reconnecting) is held by D-030, not yet checked live.
-- CI: API 26 emulator setup now retries adb transport errors; the debug APK is kept as
-  an artifact. **Not yet confirmed by a CI run if the last run is not green.**
+- CI (run 49018624747, head bcfe575): everything green except the Android backup check on
+  API 26, where the positive control saw 0 stored files (cause unknown; it passed in AL-3).
+  All 74 Android tests passed on API 26 and 37. Head 237b322 only adds diagnostics; needs one more run.
 - D-024 is accepted for the private alpha only; replacing it is an AL-5 release blocker
   and needs the owner's approval of a new PSC dependency.
 - Risks: no Windows hardware checks since D-030; revoked credential, D-030 live and
