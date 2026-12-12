@@ -113,7 +113,24 @@ wait_for_android() {
 }
 wait_for_android
 
+# A UI test taps the first window it finds. Keep the screen on and unlocked, and
+# wait (up to about 30 seconds) until Android no longer reports a lock screen. A
+# touch sent to a screen that is still locking fails with "Failed to inject touch
+# input". The lock screen's field names differ between versions, so a version
+# that reports none passes at once.
+adb_setup shell svc power stayon true || true
+adb_setup shell settings put global stay_on_while_plugged_in 7 || true
+adb_setup shell input keyevent 224 || true
+adb_setup shell wm dismiss-keyguard || true
 adb_setup shell input keyevent 82
+for ((try = 0; try < 15; try++)); do
+    locked="$(adb shell dumpsys window 2>/dev/null | tr -d '\r' |
+        grep -E -c 'mShowingLockscreen=true|isKeyguardShowing=true|mKeyguardShowing=true|mDreamingLockscreen=true' || true)"
+    [[ "$locked" == 0 ]] && break
+    adb_setup shell wm dismiss-keyguard || true
+    sleep 2
+done
+echo "Lock screen reports left: ${locked:-unknown}."
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
     adb_setup shell settings put global "$scale" 0
 done
