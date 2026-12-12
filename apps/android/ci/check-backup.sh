@@ -137,6 +137,10 @@ try_backup "$app.backupopen" cloud
     echo "The check did not see a file that nothing holds back." >&2
     # Only names and sizes, to tell "nothing was stored" from "stored elsewhere".
     adb shell "ls -laR /data/data/com.android.localtransport /cache/backup 2>&1 | head -60" | tr -d '\r' >&2 || true
+    # Where the transport says it stores data, and any file outside the app's own
+    # folders that holds the marker (paths only), in case it keeps them elsewhere.
+    adb shell "dumpsys backup 2>&1 | grep -iE 'transport|dir|destination' | head -20" | tr -d '\r' >&2 || true
+    adb shell "grep -rlaF commonplace-marker-$app.backupopen /data /cache 2>/dev/null | head -20" | tr -d '\r' >&2 || true
     backup_log
     exit 1
 }

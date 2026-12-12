@@ -366,3 +366,21 @@ The last finished run before this (48156455152, old pins) showed the warning for
   pull request diff. Builds and tests fail as before, so it is left off.
 - Permissions, toolchain pins, jobs, emulators and checks are unchanged. No
   warning is hidden by a setting.
+
+### CI runs of the correction batch (Sonnet 5.5, 2026-12-12)
+- Run 49018624747 (head bcfe575): all green except the API 26 backup check; 74/74 tests passed
+  on both APIs. The adb 255 retry was seen working ("try 1 of 4", then the tests ran).
+- Run 49032449492 (head ab23764): Android failed at "Build the PSC Android package" with
+  Maven Central HTTP 429. Infrastructure; no test ran.
+- Run 49034058429 (head ab23764): Windows and core green; Android 74/74 on API 26 and 37.
+  The screen/lock-screen setup reported 0 lock-screen markers on both. The earlier
+  "Failed to inject touch input" (run 49016796280, API 26, first test) did not recur; one
+  green run is evidence, not proof.
+- API 26 backup positive control: the file that nothing holds back is not found. Listing on
+  failure: `/data/data/com.android.localtransport` does not exist, `/cache/backup` is empty,
+  backup manager is enabled with `android/com.android.internal.backup.LocalTransport`, and
+  `bmgr backupnow` said Success with progress lines. So the transport wrote its data
+  somewhere the scan does not look (or did not keep it). Not yet known where. The check was
+  not weakened or skipped. The failure output now also prints `dumpsys backup` transport
+  lines and a path-only search of /data and /cache for the marker; this is unverified until
+  the next CI run.
