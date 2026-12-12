@@ -384,3 +384,16 @@ The last finished run before this (48156455152, old pins) showed the warning for
   not weakened or skipped. The failure output now also prints `dumpsys backup` transport
   lines and a path-only search of /data and /cache for the marker; this is unverified until
   the next CI run.
+
+### API 26 backup check: cause found (run 49040465203, head dcb2034)
+- Failure output of the diagnostics: the marker was stored at
+  `/data/cache/backup/1/_full/org.commonplace.android.backupopen`. On the API 26 image the
+  local transport (`android/com.android.internal.backup.LocalTransport`, "Backing up to
+  debug-only private cache") keeps its data in `/data/cache/backup`, not `/cache/backup`
+  and not `/data/data/com.android.localtransport`. The backup itself worked; the check
+  looked in the wrong place. The earlier hypotheses (b) needs `bmgr init` and (c) full
+  backup skipped were not the cause.
+- Fix: `check-backup.sh` scans `/data/data/com.android.localtransport`, `/cache/backup` and
+  `/data/cache/backup` (one list, `transport_dirs`). The check is as strict as before on
+  both APIs: the positive control must still see the file, and the real app and the
+  rules-only build must still not be taken. Verified by the next run (see HANDOFF).

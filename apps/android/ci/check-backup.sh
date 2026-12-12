@@ -14,6 +14,10 @@ activity=$app.MainActivity
 # The on-device test transport has a different name on older Android.
 known_transports='com.android.localtransport/.LocalTransport
 android/com.android.internal.backup.LocalTransport'
+# Where the local transport keeps what it takes: its own app folder on newer
+# Android, and a cache folder on older Android (API 26 uses /data/cache/backup,
+# found by searching the device for a stored marker).
+transport_dirs='/data/data/com.android.localtransport /cache/backup /data/cache/backup'
 # Waits, in tries two seconds apart.
 root_tries=30
 ready_tries=60
@@ -91,7 +95,7 @@ backup_now() {
 stored_markers() {
     adb shell "
         count=0
-        for dir in /data/data/com.android.localtransport /cache/backup; do
+        for dir in $transport_dirs; do
             [ -e \$dir ] || continue
             files=\$(find \$dir -type f) || exit 1
             for file in \$files; do
@@ -136,7 +140,7 @@ try_backup "$app.backupopen" cloud
 [[ -n "$found" ]] || {
     echo "The check did not see a file that nothing holds back." >&2
     # Only names and sizes, to tell "nothing was stored" from "stored elsewhere".
-    adb shell "ls -laR /data/data/com.android.localtransport /cache/backup 2>&1 | head -60" | tr -d '\r' >&2 || true
+    adb shell "ls -laR $transport_dirs 2>&1 | head -60" | tr -d '\r' >&2 || true
     # Where the transport says it stores data, and any file outside the app's own
     # folders that holds the marker (paths only), in case it keeps them elsewhere.
     adb shell "dumpsys backup 2>&1 | grep -iE 'transport|dir|destination' | head -20" | tr -d '\r' >&2 || true
