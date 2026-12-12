@@ -51,9 +51,16 @@ contract](specs/SYNC_CONTRACT.md). Not merged.
   "file nothing holds back" control sees 0 stored files. On API 26 neither
   /data/data/com.android.localtransport (does not exist) nor /cache/backup (empty) holds
   anything, although bmgr reported Success. API 37 passes fully. Cause NOT established.
-  Next: one CI run with the new failure output (dumpsys backup, and a search of /data and
-  /cache for the marker) shows where API 26 stores it; then point the scan there. Do not
-  skip or weaken the control.
+  Next (Opus approved two more CI runs, only for this check): run 1 collects the new failure
+  output (dumpsys backup, and a search of /data and /cache for the marker). Diagnose from that
+  log before changing anything. Hypotheses: the transport stores under /data/cache/backup;
+  it needs `bmgr init <transport>` first; the full backup is skipped on API 26 (look for
+  "skipped" or "Ever backed up" in dumpsys backup). Run 2 verifies the fix. Keep the check
+  strict on both APIs; do not skip or weaken it.
+- Owner decision pending: whether to do the optional revocation test (part A step 8 of
+  docs/testing/AL-4_OWNER_CHECKLIST.md); B1 and B5 depend on it.
+- PR #13 stays a draft; not merged. PSC pin 1107ca2 unchanged. The C# and Kotlin tests
+  compile only in CI.
 - D-024 is accepted for the private alpha only; replacing it is an AL-5 release blocker
   and needs the owner's approval of a new PSC dependency.
 - Risks: no Windows hardware checks since D-030; revoked credential, D-030 live and
