@@ -120,6 +120,15 @@ jobs:
         run: |
           pwsh apps/android/build.ps1 -Test
           sudo chmod a+rw /dev/kvm
+      # The owner installs this from a Mac with `adb install` (checklist A).
+      - name: Keep the debug APK
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: commonplace-debug-apk
+          path: ${{ env.COMMONPLACE_BUILD_DIR }}/gradle-build/app/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Test on an API 26 emulator
         run: bash apps/android/ci/test-on-emulator.sh 26
       - name: Test on an API 37 emulator

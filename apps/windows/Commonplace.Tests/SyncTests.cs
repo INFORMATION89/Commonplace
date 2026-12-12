@@ -353,6 +353,41 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    public async Task ADeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain()
+    {
+        // The sequence behind the owner's "returning note" report: delete, restore
+        // unchanged, rename on the other device, delete the new name.
+        var (a, b) = await Pair();
+        a.Write("First.md", "keep me\n");
+        Fill(a); // Removing one note is then not "many deletions".
+        await a.SyncOk();
+        await b.SyncOk();
+
+        File.Delete(b.FileOf("First.md"));
+        await b.SyncApproving();
+        await a.SyncApproving();
+        b.Write("First.md", "keep me\n");
+        await b.SyncApproving();
+        await a.SyncApproving();
+
+        File.Move(a.FileOf("First.md"), a.FileOf("Second.md"));
+        await a.SyncApproving();
+        await b.SyncApproving();
+        CollectionAssert.Contains(b.Names(), "Second.md");
+        CollectionAssert.DoesNotContain(b.Names(), "First.md");
+
+        File.Delete(b.FileOf("Second.md"));
+        await b.SyncApproving();
+        await a.SyncApproving();
+        await b.SyncApproving();
+
+        CollectionAssert.DoesNotContain(a.Names(), "Second.md");
+        CollectionAssert.DoesNotContain(b.Names(), "Second.md");
+        CollectionAssert.DoesNotContain(a.Names(), "First.md");
+        CollectionAssert.DoesNotContain(b.Names(), "First.md");
+    }
+
+    [TestMethod]
     [DataRow(ConflictChoice.KeepBoth)]
     [DataRow(ConflictChoice.KeepThisDevice)]
     [DataRow(ConflictChoice.KeepOther)]

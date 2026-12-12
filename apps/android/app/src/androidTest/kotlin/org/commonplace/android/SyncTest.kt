@@ -295,6 +295,38 @@ class SyncTest {
     }
 
     @Test
+    fun aDeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain() {
+        // The sequence behind the owner's "returning note" report: delete, restore
+        // unchanged, rename on the other device, delete the new name.
+        val (a, b) = pair()
+        a.write("First.md", "keep me\n")
+        a.fill() // Removing one note is then not "many deletions".
+        a.syncOk()
+        b.syncOk()
+
+        assertTrue(b.file("First.md").delete())
+        b.syncApproving()
+        a.syncApproving()
+        b.write("First.md", "keep me\n")
+        b.syncApproving()
+        a.syncApproving()
+
+        assertTrue(a.file("First.md").renameTo(a.file("Second.md")))
+        a.syncApproving()
+        b.syncApproving()
+        assertTrue("Second.md" in b.names() && "First.md" !in b.names())
+
+        assertTrue(b.file("Second.md").delete())
+        b.syncApproving()
+        a.syncApproving()
+        b.syncApproving()
+
+        for (device in listOf(a, b)) {
+            assertTrue("Second.md" !in device.names() && "First.md" !in device.names())
+        }
+    }
+
+    @Test
     fun aConflictKeepsBothUntilTheUserDecides() {
         ConflictChoice.entries.forEach { choice ->
             shared.deleteRecursively()
