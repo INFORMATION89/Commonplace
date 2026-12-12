@@ -133,7 +133,13 @@ must_not_be_taken
 grep -qF "Package $app with result: Backup is not allowed" <<<"$result" ||
     { echo "Android did not refuse the backup." >&2; backup_log; exit 1; }
 try_backup "$app.backupopen" cloud
-[[ -n "$found" ]] || { echo "The check did not see a file that nothing holds back." >&2; backup_log; exit 1; }
+[[ -n "$found" ]] || {
+    echo "The check did not see a file that nothing holds back." >&2
+    # Only names and sizes, to tell "nothing was stored" from "stored elsewhere".
+    adb shell "ls -laR /data/data/com.android.localtransport /cache/backup 2>&1 | head -60" | tr -d '\r' >&2 || true
+    backup_log
+    exit 1
+}
 try_backup "$app.backuprules" cloud
 must_not_be_taken
 echo "Cloud backup: the check can see a taken file, and our rules alone hold the files back."
