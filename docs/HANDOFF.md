@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
+Updated 2026-12-12. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 (D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
@@ -36,17 +36,19 @@ checks green.
 AL-4 (PSC sync), on branch `claude/al-4-psc-sync`, following [the sync
 contract](specs/SYNC_CONTRACT.md). Not merged.
 
-- Done: sync in both apps, folder-route tests, D-022 and D-023, [owner
-  checklist](testing/AL-4_OWNER_CHECKLIST.md), [evidence](testing/AL-4_EVIDENCE.md).
+- Done: sync in both apps, folder-route tests, D-022 to D-030, [parity table](specs/SYNC_CONTRACT.md),
+  [owner checklist](testing/AL-4_OWNER_CHECKLIST.md) (A: Pixel now, B: Windows later),
+  [evidence](testing/AL-4_EVIDENCE.md). Docs from PR #12 are merged in (D-031 to D-034).
 - Notes sync between the owner's PC and Pixel through real GitHub. Gate B passed.
-- The owner ran the checklist on build 3996d51: everything passed except a deleted
-  note that came back. Fixed by holding delete and rename until the first sync
-  after connecting (D-030). Not yet checked live; the Pixel still runs 3996d51.
-- Disconnecting now offers to sync first (D-025, amends contract §4 case 7).
-- Found live and fixed: a conflict copy deleted straight after the sync that made
-  it stayed on the other device. It is now held until one more sync (D-027).
-- D-024 (Android certificate fix for a PSC defect) is Accepted (Opus); tell the
-  owner in the AL-4 report.
+- Deleted note that came back (build 3996d51): **cause not established**. A
+  simulated PSC run could not reproduce it. The only reproduced case (delete
+  before the first sync after reconnecting) is held by D-030, not yet checked live.
+- CI: API 26 emulator setup now retries adb transport errors; the debug APK is kept as
+  an artifact. **Not yet confirmed by a CI run if the last run is not green.**
+- D-024 is accepted for the private alpha only; replacing it is an AL-5 release blocker
+  and needs the owner's approval of a new PSC dependency.
+- Risks: no Windows hardware checks since D-030; revoked credential, D-030 live and
+  Stop wording unchecked on devices.
 
 ## What AL-4 must settle about deleting
 
