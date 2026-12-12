@@ -1,7 +1,7 @@
 # Handoff
 
 Updated 2026-12-08. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
-(D-014), not the old Mac-first sequence.
+(D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
 
@@ -177,6 +177,7 @@ without a decision.
 
 ## Standing notes
 
+- See [historical plan](HISTORICAL_PLAN.md) for the archived backlog. D-022–D-030 are AL-4; D-031–D-034 come from the docs reconciliation (PR #12).
 - Use synthetic notes and the existing PSC test resources. No merge, paid service
   or publication without owner approval.
-- PR #5 (separate research) is still open; reconcile it without replacing D-014.
+- PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.

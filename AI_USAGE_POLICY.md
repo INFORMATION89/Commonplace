@@ -133,16 +133,19 @@ For every external provider, check current official documentation, model availab
 11. AI-generated code must be reviewed, tested, and checked for licensing and provenance like any other contribution.
 12. The primary agent remains responsible for validating suggestions from other models.
 
-### 8.1 Owner's development rules (approved 2026-11-28)
+### 8.1 Owner's development rules (reconciled 2026-12-08; D-033)
 
-- **Sonnet is the default coding model** (set in `.claude/settings.json`). The owner's plan has limited usage, so maximize progress per session.
-- **Opus only when necessary:** architecture changes, data-loss or conflict bugs Sonnet failed to fix twice, independent reviews of 🔒 data-safety tasks, the pre-release review, and planning a new version. See DEVELOPMENT_PLAN.md §9.
-- **One task per session.** Start each task with fresh context and stop when it's done.
-- **No AI-generated art.** The project uses real art. AI may suggest or draw icons, make mockups and give design suggestions.
-- **Treat the owner as a non-programmer.** Make technical decisions within the plan. Bring structural decisions to the owner, with pros and cons in plain language.
-- **No hard-coding and no unplanned new systems.** Research first, consult the owner, then code.
-- **Use standard platform spacing, values, components and design guidelines.** Use the approved libraries.
-- **No vibe coding:** every change is tested, reviewed against acceptance criteria and maintainable.
+- Sonnet is the default implementation model; Opus coordinates architecture, acceptance criteria and independent reviews, and handles difficult problems. Do not use Opus for routine coding Sonnet can handle.
+- Reuse existing sessions, ask for one if unavailable, and do not spawn subagents. Assign substantial coherent batches with clear stop conditions; let the implementation session work independently until the checkpoint. Avoid repetitive polling, transfers and unnecessarily frequent reviews.
+- Batch changes and run focused checks during iteration; diagnose CI failures before repeating a run. Never drop coverage, bypass required checks or compromise security for cost.
+- No AI-generated art. The project uses real art; mockups and design suggestions are allowed.
+- Treat the owner as a non-programmer; handle routine technical decisions within approved scope and explain material decisions in plain language.
+- No hard-coding outside design tokens, speculative systems, duplicated components/animations or unreviewed dependencies. Use native controls and maintained libraries.
+- Preserve all data-safety, privacy, licensing, review and explicit approval requirements. See DEVELOPMENT_PLAN.md §9.
+
+### 8.2 Model attribution
+
+Follow [the mandatory actual-model signature rule](rules.md#14-git-and-delivery). Every agent signs its own contributions, including independent reviews and reports; no guessed versions or generic client branding. The product's optional AI provenance policy is separate.
 
 ## 9. Tool and research economy
 
