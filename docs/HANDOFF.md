@@ -49,7 +49,7 @@ contract](specs/SYNC_CONTRACT.md).
 - Tested revision `cd10eb5`: CI run [49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147), all five checks green. Windows tests and Android 74/74 on API 26 and API 37 emulators; the backup check passed on both (its positive control catches a file). Later commits change only HANDOFF.md and the evidence file (`git diff cd10eb5 <head> --stat`). Check this again before relying on it.
 - The debug APK is kept as artifact `commonplace-debug-apk` (14 days, to 2026-12-26).
 - Full evidence and the criterion-by-criterion review: [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md). Review package for Opus: [AL-4_REVIEW_PACKAGE.md](testing/AL-4_REVIEW_PACKAGE.md).
-- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation), whose branch is fully contained in PR #13. All decisions are in [DECISIONS.md](DECISIONS.md), each once.
+- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation, now merged into `main`; D-035 is reserved for Codex's W1 branch; D-036 is main's methodology decision). All decisions are in [DECISIONS.md](DECISIONS.md), each once.
 - No PSC change was made. PSC pin: `1107ca2` (`PSC_REVISION` in `.github/workflows/ci.yml`).
 - The C# and Kotlin tests compile only in CI (no .NET or Android SDK in the cloud session).
 
@@ -58,7 +58,7 @@ contract](specs/SYNC_CONTRACT.md).
 1. **Owner, on the Pixel (Mac and Pixel only):** run part A of [the owner checklist](testing/AL-4_OWNER_CHECKLIST.md) on the CI build. The revocation test (A8) is optional and waits for the owner's explicit yes.
 2. **Owner, on a Windows PC (pending, PC not available now):** part B of the checklist, in the order given there. A revoked or expired sign-in must be tested **before** signing in again.
 3. **Opus independent review** of PR #13 from the review package. Sonnet does not approve its own safety review.
-4. **Owner's approval to merge.** Disposition of PR #12: its head is an ancestor of PR #13's, so nothing is lost. Recommended: close PR #12 as superseded after PR #13 merges (or merge it first, if the owner wants the documents on `main` sooner; PR #13 then shows only AL-4). Do not close it before.
+4. **Owner's approval to merge.** PR #12 is already merged into `main`; this branch has merged `main` (docs-only, no CI run needed).
 
 ### Open data-safety observations (not marked resolved)
 
