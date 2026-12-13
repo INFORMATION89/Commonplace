@@ -170,3 +170,13 @@ Model: GPT-6.2
 - **Scope:** Refines D-031 and D-037–D-039. Markdown remains authoritative; no proprietary inline syntax, metadata schema or app/PSC implementation authorized. Next: page composition and responsive layout design.
 
 Model: GPT-6.2
+
+## D-041 — Responsive document composition and collapsing metadata (2026-12-13, Owner-approved design; implementation not authorized)
+- **Surface:** Centered adjustable writing column that adapts to available space; automatic responsive margins (not manually configurable margins). Continuous scroll, not fixed print pages. Compact, comfortable and spacious density presets with editable spacing values, independent of font selection.
+- **Title:** Expressive document title at the top, transitioning to a compact native header when scrolled. Title identity remains separate from Markdown H1 and uses existing safe rename semantics.
+- **Metadata:** Optional document metadata, with the owner's preference to explore collapsing it alongside the title. Breadcrumb/navigation path, last successful local save time and possible sync status are useful candidates; date, tags and origin remain optional. Exact content, ordering, placement, transition and narrow-screen behavior are open to refinement. Never conflate local save with successful remote sync; errors must remain discoverable even when collapsed.
+- **Wide content:** Allow suitable images, tables and code to extend beyond the preferred text column; fit or scroll within the element on narrow screens, without horizontal overflow for ordinary prose. No expansion of supported Markdown dialect is authorized.
+- **References:** Quiet (https://quiet.md/; official repository https://github.com/s1dashu/quiet-md) joins the design research references. Learn from its visual editing, folder stacks, theme/font separation, focus modes and document information row. Do not adopt GPUI, DocxXML, sync infrastructure or third-party assets by assumption.
+- **Scope:** Refines D-037–D-040. No implementation, format, dependency, PSC, merge or release authorization. Continue visual identity and focus design.
+
+Model: GPT-6.2

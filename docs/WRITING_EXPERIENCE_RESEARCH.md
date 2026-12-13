@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–04 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system (D-037–D-040). Detailed design is open; no implementation authorization for the revision.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–05 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system and responsive document composition (D-037–D-041). Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
@@ -119,11 +119,33 @@ The previously selected A + B direction (semantic-role typography plus section o
 
 The sync decision approves the product goal, not storage design. Do not infer automatic upload or redistribution of imported/system font files. Missing fonts require fallbacks; persistent anchors, metadata, conflict semantics, catalog, licensing and export remain open. No implementation authorization.
 
-## Session 05 — document composition research (proposals only)
+## Session 05 — approved document composition (2026-12-13)
 
 Explore a responsive, scrollable document surface rather than fixed print pages. References: [Notion page customization](https://www.notion.com/help/customize-and-style-your-content) (content width); [Bear typography](https://bear.app/faq/typography-options/) (line width, line/paragraph spacing); [iA Writer settings](https://ia.net/writer/support/basics/settings) (reading comfort); [W3C reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and [visual presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (accessible wrapping and line-length considerations; the latter is AAA guidance, not a mandated default).
 
-Decisions to explore: centered readable column with adjustable width versus fill available space; responsive margins and vertical rhythm; title integrated into writing surface versus native header; separate title identity versus Markdown heading semantics; density presets and spacing control; handling wide code, tables and images without horizontal overflow for prose. Keep source fidelity, native chrome, accessibility and existing approved resizing behavior. No implementation authorization.
+### Approved behaviors (D-041)
+
+| Area | Decision |
+| --- | --- |
+| Writing column | Centered, adjustable, screen-adaptive continuous surface. |
+| Title | Expressive title in document, compact header on scroll; separate title identity from Markdown H1; use safe rename. |
+| Density | Compact, comfortable, spacious editable presets; independent of fonts. |
+| Margins | Fully automatic responsive margins; no manual margin controls selected. |
+| Wide content | Contextual breakout for supported images, tables and code; fit or local scroll on narrow screens. |
+| Metadata | Optional; explore collapsing with title. Breadcrumb path, last saved time and possible sync status are owner suggestions; details open. Date/tags/origin remain optional. |
+
+Treat last successful local save and remote synchronization as separate states. Keep save errors and conflicts accessible even when metadata is collapsed. No implementation authorization.
+
+### Quiet — product reference (2026-12-13)
+
+[Quiet website](https://quiet.md/) · [official README and release history](https://github.com/s1dashu/quiet-md/blob/main/README.md). Website unavailable through research browser; official repository reviewed, not hands-on tested. The README reports native Rust/GPUI rendering, in-place Markdown files alongside DocxXML rich documents, visual Markdown shortcuts, slash commands, folder stacks, boards, theme and font selection, version snapshots, focus/typewriter/paragraph focus. Its 0.2.4–0.2.7 notes (Dec 9–11) describe document info row, tabs/split panes, default page width and sync/conflict refinements. Useful precedents for Commonplace's editor, collapsing metadata, binders and future recovery UI. Keep Commonplace's existing native shells, Markdown-first format, PSC boundary and approved organization. Do not equate self-reported benchmarks with measured Commonplace performance; do not copy proprietary Nucleo assets or other third-party resources. Code MIT; inspect third-party notices before any reuse. No architecture changes or feature scope expansion approved.
+
+## Session 06 — visual identity and focus research (proposals only)
+
+- [Wada color combinations archive](https://colorcombinations.org/books/a-dictionary-of-color-combinations/) and [Sanzo Colors](https://sanzocolors.com/) provide digital references for actual numbered combinations. Choose original combinations, retain provenance and derive accessible surface/text/accent roles rather than blindly using every pigment as UI text/background. Digital transcriptions may vary; verify source and license before bundling.
+- [iA Writer focus](https://ia.net/writer/how-to/write-with-focus) and [Windows focus settings](https://ia.net/writer/support/editor/focus-mode?platform=windows) show sentence/paragraph emphasis and typewriter scrolling as useful independent writing aids; Quiet also offers focus and typewriter modes.
+- [Craft contrast adjustment](https://www-staff.craft.do/blog/craft-update-3-6-0) illustrates keeping personalized document colors legible. Explore independent application chrome and document palettes, light/dark adaptation, inheritance under D-040, optional covers/decoration, and composable focus settings.
+- Decisions open: palette source/customization, scope of color inheritance, dark-mode mapping, decoration, focus behavior and persistence. Keep OS accessibility preferences, explicit exit, reduced motion and contrast. No new fonts, images, palette files, formats or implementation approved.
 
 Model: GPT-6.2
 

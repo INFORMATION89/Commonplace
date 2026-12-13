@@ -24,7 +24,7 @@ Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
-3. Codex: W1 feasibility preview is reported built for Mac and Android; pause revised editor implementation until design approval. See D-037–D-040 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
+3. Codex: W1 feasibility preview is reported built for Mac and Android; pause revised editor implementation until design approval. See D-037–D-041 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
 ### W1 — design and Android checkpoint (2026-12-13)
 
@@ -33,7 +33,8 @@ Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product deliver
 - Session 02: owner approved contextual Markdown transformation and style continuation, smart structural editing, and smooth nearby caret movement with immediate distant repositioning (D-038).
 - Session 03: owner approved desktop contextual controls with manual access, adaptive but predictable actions, both configurable mobile placements, contextual slash activation and subtle coordinated control motion (D-039).
 - Session 04: owner approved editable/reusable presets, full collection/page inheritance, both section and paragraph overrides, curated/installed/imported font sources, quick plus advanced controls, and synchronization of all Commonplace appearance preferences (D-040). Font binaries, format, anchors and synchronization implementation remain undecided.
-- Next: define document composition, responsive width, margins, spacing, title and hierarchy with the owner. Device builds validate approved designs rather than substitute for design decisions. No implementation authorization in this session. Keep AL-4/AL-5 and all safety/release gates unchanged.
+- Session 05: owner approved adaptive centered width, collapsing document title, editable density presets, automatic margins, contextual wide content and optional metadata. Explore collapsing metadata with title, breadcrumbs, last saved time and possible sync status (D-041); details remain open. Quiet added as research reference.
+- Next: design visual identity, personalization and focus with the owner. Device builds validate approved designs rather than substitute for design decisions. No implementation authorization in this session. Keep AL-4/AL-5 and all safety/release gates unchanged.
 
 Model: GPT-6.2
 
