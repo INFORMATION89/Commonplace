@@ -34,6 +34,7 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | Operation | Behaviour |
 |---|---|
 | `list_notes()` | All notes, newest first. Changes nothing. |
+| `search_notes(query)` | Notes whose title or text contain every whitespace-separated word of `query`, ignoring case (Unicode lowercase), newest first. Each hit is the note's details plus a plain-text `preview`: the first non-blank, non-heading line after the `---` id block, with Markdown marks removed and cut at 140 characters (display only; file bytes are never changed). An empty query returns every note, so one call serves the list and search. Read-only: writes nothing, keeps no index or state, logs nothing. A file that is not valid text is left out. (D-042) |
 | `read_note(id)` | `meta`, `text` (without a byte-order mark; line endings untouched) and `hash` (BLAKE3 of the file's bytes). |
 | `create_note(title?)` | New note in the library root containing only its id. A taken title gets a number. |
 | `save_note(id, text, base_hash)` | See below. |

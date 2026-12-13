@@ -17,6 +17,12 @@ pub struct NoteMeta {
 }
 
 #[derive(uniffi::Record)]
+pub struct NoteHit {
+    pub meta: NoteMeta,
+    pub preview: String,
+}
+
+#[derive(uniffi::Record)]
 pub struct NoteContent {
     pub meta: NoteMeta,
     pub text: String,
@@ -82,6 +88,15 @@ impl From<core::NoteMeta> for NoteMeta {
     }
 }
 
+impl From<core::NoteHit> for NoteHit {
+    fn from(hit: core::NoteHit) -> Self {
+        Self {
+            meta: hit.meta.into(),
+            preview: hit.preview,
+        }
+    }
+}
+
 impl From<core::NoteContent> for NoteContent {
     fn from(note: core::NoteContent) -> Self {
         Self {
@@ -127,6 +142,17 @@ impl Vault {
 
     pub fn list_notes(&self) -> Result<Vec<NoteMeta>, VaultError> {
         Ok(self.0.list_notes()?.into_iter().map(Into::into).collect())
+    }
+
+    /// Read-only. Notes containing every word of `query`, newest first, with a
+    /// preview. An empty query lists every note.
+    pub fn search_notes(&self, query: String) -> Result<Vec<NoteHit>, VaultError> {
+        Ok(self
+            .0
+            .search_notes(&query)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub fn read_note(&self, id: String) -> Result<NoteContent, VaultError> {

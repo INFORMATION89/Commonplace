@@ -10,8 +10,9 @@ mod error;
 mod frontmatter;
 mod fsio;
 pub mod names;
+mod search;
 mod time;
 mod vault;
 
 pub use error::{Error, Result};
-pub use vault::{DeletedNote, NoteContent, NoteMeta, SaveResult, Vault};
+pub use vault::{DeletedNote, NoteContent, NoteHit, NoteMeta, SaveResult, Vault};

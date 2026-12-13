@@ -134,3 +134,10 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Owner-approved development audit, 2026-12-12. Keep user-visible progress moving while reliability work finishes.
 
 Model: GPT-6.2
+
+## D-042 — Note list previews and local search (2026-12-13, Owner-approved E1 scope)
+- **Decision:** One read-only core function, `search_notes(query)`, returns note rows with a plain-text preview. An empty query is the full list. All words must match in the title or the text, ignoring case. No index, no new files or state, no note text in logs.
+- **Why:** The note list and search are the first everyday-use screens. Scanning files on demand is simple and safe for the library sizes in scope.
+- **Consequences:** Matching reads every note on each query, which is fine for hundreds of notes; an index would need a new decision if libraries grow far beyond that. The `id:` block is not searchable. The preview strips Markdown for display only.
+
+Model: Claude Sonnet 5.5
