@@ -1,10 +1,10 @@
 # Commonplace — Development Plan
 
-**Status:** Reconciled 2026-12-08 against D-014, D-031–D-033 and merged design research (PR #9). AL-1–AL-5 remain the active delivery plan. Post-alpha product direction is recorded below; detailed writing milestones are not approved. Historical specifications and tasks are reference material, not execution authorization.
+**Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. W1's specific screen approval remains a separate gate. Historical specifications and tasks are reference material, not execution authorization.
 **Date:** Initial plan 2026-11-28; reconciled 2026-12-08.
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
-This is the active delivery plan. Follow AL-1–AL-5 and approved feature briefs; §10 links the archived backlog; it is not an execution sequence. The decision log records accepted decisions; [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research record confirmed directions and distinguish open proposals. Current implementation contracts (including [CORE_API](specs/CORE_API.md)) govern the alpha. Material changes require owner approval and updated decisions.
+This is the active delivery plan. Follow the parallel reliability and product tracks and approved feature briefs; §10 links the archived backlog; it is not an execution sequence. The decision log records accepted decisions; [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research record confirmed directions and distinguish open proposals. Current implementation contracts (including [CORE_API](specs/CORE_API.md)) govern the alpha. Material changes require owner approval and updated decisions.
 
 ---
 
@@ -24,7 +24,7 @@ The first real product slice is a Windows PC and Android phone sharing Markdown 
 | AL-4 | PSC opt-in GitHub sync on Windows + Android, pinned private alpha | PC note appears on phone, phone edit appears on PC; both offline edits preserved; safe deletion, recovery after interruption, no redundant content transfers after convergence, disconnect leaves local notes intact |
 | AL-5 | Private beta feedback and regression fixes | Record source revisions, OS/device, expected/observed outcomes, limitations; independently review data safety; use only synthetic data until cleared. **Status 2026-12-13:** done in CI-pending code: .NET 10, empty-join message, Android interrupted-sync test, accessibility; PSC fixes in PSC PR #94. Pending device/owner: Pixel returning-note check, Windows .NET 10 smoke test, TalkBack/Narrator/keyboard/high-contrast, live revocation test, certificate-validation dependency approval. Not accepted. |
 
-**Progress (2026-12-08):** AL-1 package build/load checks met; AL-2 merged (PR #10); AL-3.1 owner Pixel 7 acceptance passed and [PR #11](https://github.com/INFORMATION89/Commonplace/pull/11) merged as `135e8e4`. [Final PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed. AL-4 is in review in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13); see that PR for its own current tests, evidence, outstanding issues and review gates.
+**Progress (2026-12-08):** AL-1 package build/load checks met; AL-2 merged (PR #10); AL-3.1 owner Pixel 7 acceptance passed and [PR #11](https://github.com/INFORMATION89/Commonplace/pull/11) merged as `135e8e4`. [Final PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed. AL-4 is implemented in draft [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13); [CI run 49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147) passed all five jobs on the code revision. Pixel and Windows physical acceptance and owner merge approval remain pending. AL-5's approved independent work may proceed, including bounded PSC changes in a separate reviewed PR. See active PRs for current evidence. This documentation update does not accept or merge AL-4.
 
 **CI rules (owner, from AL-4 on):**
 - Keep actions on maintained versions, pinned to a full commit SHA with the version tag in a comment.
@@ -37,11 +37,11 @@ PSC runs independently in its own repository. Commonplace owns Markdown and loca
 
 The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair; macOS follows. No public release date or feature milestone numbering is set by this revision.
 
-- After AL-4 and focused AL-5 stabilization, prioritize the writing experience in product design. Continue research before approving implementation batches. Retain the broader organization, canvas, reminders, personalization, export and other feature backlog; exact sequencing and release boundaries remain to be decided.
+- Develop the writing experience and minimal visual system now, independently of AL-4/AL-5 acceptance. Later features remain in the ordered product backlog; detailed scope, contracts and release boundaries require approval.
 - Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
 - Local-first private storage and opt-in GitHub synchronization remain the alpha contract. User-selectable vaults and other providers are later decisions; Google Drive is not an alpha dependency.
-- The owner approves product design, contract changes and release/merge gates. Opus coordinates and independently reviews; Sonnet implements coherent batches (§9).
-- Product design can proceed in parallel with alpha implementation as documentation only.
+- The owner approves material design, contract changes and release/merge gates. Opus coordinates and independently reviews; Sonnet and Codex own non-overlapping implementation batches (§9).
+- Prototype and implement approved product slices in parallel with reliability work using synthetic notes until data-safety clearance. Release gates are not blanket blockers for independent development.
 
 ### 0.1 Confirmed writing direction
 
@@ -58,17 +58,26 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 - Craft-inspired personalization and actual Wada color combinations are desired; specific palettes, fonts, treatments and decoration remain research. Canvas/moodboard visual export is a future requirement; format and behavior remain open. Motion-UI is a design-language reference, not a required runtime.
 - Native controls and motion first; Windows writing surfaces remain opaque and legible. Mica default, optional Acrylic/Solid are the documented desktop design direction subject to validation.
 
-## 1. Later product work (not scheduled)
+## 1. Product delivery roadmap (active order)
 
-| Area | Direction |
-| --- | --- |
-| Writing | Prioritize the two-view editor, typography, formatting and interaction research. [Writing experience](WRITING_EXPERIENCE_RESEARCH.md) |
-| Organization | Connected library/search, binders, notebooks, pages, loose notes, tags and contextual navigation. [Desktop design](DESKTOP_DESIGN_RESEARCH.md) |
-| Spatial workspace | Home, notebook canvases, stickies, moodboards and visual export. |
-| Personal use | Timed reminders, links/backlinks, images, reference capture and personalization; location reminders later. |
-| Platform and distribution | macOS later; additional providers, user-selected folders, iOS/Linux, commercial licensing and secure updates require separate review. Content collaboration and AI are not approved for alpha. |
+Each slice delivers an observable end-to-end workflow; build only the core, UI and integration needed. Order is not blanket approval of feature designs or releases. An isolated prototype may validate a later risk early.
 
-Detailed feature inventory and older acceptance ideas: [historical plan](HISTORICAL_PLAN.md#1-broader-feature-backlog-historical-mvp-scope-not-scheduled). These are not release promises. Approve usable vertical slices after design review. The private alpha's exclusions and acceptance criteria above remain unchanged.
+| Slice | User outcome | Scope and dependency |
+| --- | --- | --- |
+| W1 — Writing | Open, write, format and switch views in an offline editor | Existing W1 proposal; local Mac browser harness with synthetic notes, Android native-shell feasibility, Windows host afterward. Two editable views, minimal role typography, contextual controls; screen approval remains separate. |
+| Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
+| Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
+| Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
+| Spatial workspace | Arrange existing notes on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
+| Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
+
+W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
+
+**Design throughout:** establish the smallest reusable typography, color/surface, spacing, icon and native interaction conventions through actual screens. Expand tokens and components as needed; no speculative standalone design-system project. Refine motion alongside interactions with reduced-motion and accessibility support. Prefer working previews and early owner feedback.
+
+**Reliability track (parallel):** finish AL-4 physical acceptance and AL-5 authorized regression fixes, .NET migration, accessibility, beta feedback and targeted PSC work. Keep separate PR ownership, reconcile dependencies at integration boundaries, and retain all release/merge gates.
+
+Detailed scope and previous acceptance ideas: [historical feature inventory](HISTORICAL_PLAN.md#1-broader-feature-backlog-historical-mvp-scope-not-scheduled). Later slices are priorities, not approved implementation packages or release promises. No change to privacy, security, licenses, file formats, provider scope or private-alpha acceptance criteria.
 
 ## 2. Architecture
 
@@ -141,7 +150,8 @@ See D-033, [AGENTS.md](../AGENTS.md) and [AI_USAGE_POLICY.md](../AI_USAGE_POLICY
 - Work on focused branches, consolidate related changes, test locally where practical, run appropriate CI once on the coherent revision, and investigate actual failure evidence before another run. Never drop coverage or bypass required checks to save usage.
 - Use real Windows/Android device feedback early. No dependency on local Android Studio/emulators; command-line tools and CI emulator coverage are valid. Do not require system virtualization changes.
 - Follow approved acceptance criteria, dependency/license reviews, privacy, no hard-coded UI values outside design tokens, no duplicated components or animations, no speculative frameworks/abstractions. Escalate material product, architecture, format, dependency and security decisions. Keep the owner informed in plain language, record limitations, update handoff, and merge/release only with approval.
-- Documentation-only design work may be prepared separately; it does not authorize application implementation.
+- Codex owns W1 and design-intensive work; Sonnet owns AL-5 and may take later approved product batches. Coordinate shared boundaries and avoid duplicate changes. Design review authorizes only the specific approved implementation slice.
+- Each product batch demonstrates a usable improvement; infrastructure-only work requires a concrete risk or dependency. Use risk-proportional verification per AGENTS.md; keep existing safety and required CI gates.
 - Every agent must sign its contributions with its actual model identity ([D-034](DECISIONS.md), [signature rule](../rules.md#14-git-and-delivery)).
 
 ## 10. Historical backlog

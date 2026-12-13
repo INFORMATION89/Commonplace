@@ -1,7 +1,6 @@
 # Handoff
 
-Updated 2026-12-13. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
-(D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
 
@@ -33,6 +32,10 @@ checks green.
 
 ## Next: AL-4 state (read this first)
 
+1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
+2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
+3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
+
 Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
 Commonplace from here. Opus owns PSC architecture, security, sync safety and independent
 reviews. The owner approves product decisions, merges and releases.
@@ -46,7 +49,7 @@ contract](specs/SYNC_CONTRACT.md).
 - Tested revision `cd10eb5`: CI run [49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147), all five checks green. Windows tests and Android 74/74 on API 26 and API 37 emulators; the backup check passed on both (its positive control catches a file). Later commits change only HANDOFF.md and the evidence file (`git diff cd10eb5 <head> --stat`). Check this again before relying on it.
 - The debug APK is kept as artifact `commonplace-debug-apk` (14 days, to 2026-12-26).
 - Full evidence and the criterion-by-criterion review: [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md). Review package for Opus: [AL-4_REVIEW_PACKAGE.md](testing/AL-4_REVIEW_PACKAGE.md).
-- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation), whose branch is fully contained in PR #13. All decisions are in [DECISIONS.md](DECISIONS.md), each once.
+- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation, now merged into `main`; D-035 is reserved for Codex's W1 branch; D-036 is main's methodology decision). All decisions are in [DECISIONS.md](DECISIONS.md), each once.
 - No PSC change was made. PSC pin: `1107ca2` (`PSC_REVISION` in `.github/workflows/ci.yml`).
 - The C# and Kotlin tests compile only in CI (no .NET or Android SDK in the cloud session).
 
@@ -55,7 +58,7 @@ contract](specs/SYNC_CONTRACT.md).
 1. **Owner, on the Pixel (Mac and Pixel only):** run part A of [the owner checklist](testing/AL-4_OWNER_CHECKLIST.md) on the CI build. The revocation test (A8) is optional and waits for the owner's explicit yes.
 2. **Owner, on a Windows PC (pending, PC not available now):** part B of the checklist, in the order given there. A revoked or expired sign-in must be tested **before** signing in again.
 3. **Opus independent review** of PR #13 from the review package. Sonnet does not approve its own safety review.
-4. **Owner's approval to merge.** Disposition of PR #12: its head is an ancestor of PR #13's, so nothing is lost. Recommended: close PR #12 as superseded after PR #13 merges (or merge it first, if the owner wants the documents on `main` sooner; PR #13 then shows only AL-4). Do not close it before.
+4. **Owner's approval to merge.** PR #12 is already merged into `main`; this branch has merged `main` (docs-only, no CI run needed).
 
 ### Open data-safety observations (not marked resolved)
 
@@ -77,7 +80,7 @@ contract](specs/SYNC_CONTRACT.md).
 ### AL-5 release blockers (do not start AL-5 until the owner authorizes)
 
 - **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
-- Android interrupted-sync test added (equivalent, not a real kill; D-038). Real kill on the Pixel is PENDING.
+- Android interrupted-sync test added (equivalent, not a real kill; D-039). Real kill on the Pixel is PENDING.
 - Revoked or expired sign-in: add a test that also proves the notes stay unchanged (needs PSC's help; the apps only show the message).
 - Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
 - Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
@@ -125,8 +128,8 @@ From AL-4:
   the cause is fixed in PSC PR #94 (network errors are `ProviderError`); not pinned yet.
 - A double press on "Sync now" can stop the sync, because the same button
   becomes Stop. Stopping is safe, so it is not urgent.
-- The Windows app is moved to .NET 10 (D-036) on branch `claude/al-5-beta-prep`; compiled only by CI. Windows .NET 10 smoke test is PENDING HARDWARE.
-- Joining an empty repository now says "set up your first device first" on both apps (D-037). The exact error a live empty GitHub repo raises is unverified, so both `StorageException` and `CorruptMetadata` map to it.
+- The Windows app is moved to .NET 10 (D-037) on branch `claude/al-5-beta-prep`; compiled only by CI. Windows .NET 10 smoke test is PENDING HARDWARE.
+- Joining an empty repository now says "set up your first device first" on both apps (D-038). The exact error a live empty GitHub repo raises is unverified, so both `StorageException` and `CorruptMetadata` map to it.
 - PSC PR #94: an idle sync no longer commits a device status record (not pinned yet).
 - PSC: conflict records are never cleared (no "resolved" call), so the apps work
   out for themselves which conflicts are still waiting.
@@ -226,4 +229,4 @@ without a decision.
 
 ### AL-5 batch status (Model: Claude Sonnet 5.5, 2026-12-13; AL-4 and AL-5 are NOT accepted)
 
-Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-039). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.
+Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-040). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.

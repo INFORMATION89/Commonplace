@@ -13,6 +13,14 @@ The November research below explains why Commonplace uses ordinary Markdown file
 | What were the initial feature and business ideas? | Sections 5–8 (historical) |
 | What technical approaches were investigated? | Sections 9–14 (historical, revalidate before use) |
 
+## Delivery audit — 2026-12-12
+
+The owner approved a shift toward parallel reliability and user-visible product slices (D-036). Public product histories provide precedents, not knowledge of competitors' internal schedules. [Obsidian changelog](https://obsidian.md/changelog/) illustrates incremental delivery of editing, organization and later canvas features; [Craft writing](https://www.craft.do/write) illustrates the importance of writing quality; [Joplin changelog](https://joplinapp.org/help/about/changelog/desktop/) illustrates incremental local-first functionality and recovery. [Shape Up](https://basecamp.com/shapeup/3.3-chapter-12) describes integrating design and programming in completed slices; [Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) describes balancing focused and integration/end-to-end checks.
+
+Commonplace applies these lessons by finishing AL-4/AL-5 reliability in parallel with W1 and later everyday-note workflows, building visual conventions through actual screens, and prototyping canvas interactions early without prematurely implementing persistent layout. Risk-proportional verification preserves existing data-safety and release gates. No feature or commercial decision is approved merely by comparison.
+
+Model: GPT-6.2
+
 ## 1. Executive summary
 
 Commonplace should not be a Craft clone or an Obsidian clone.
