@@ -3,6 +3,7 @@ package org.commonplace.android.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import org.commonplace.android.CopyHeldException
 import org.commonplace.android.FirstSyncException
 import org.commonplace.android.LibraryBusyException
@@ -42,6 +44,11 @@ fun Modifier.asHeading(): Modifier = semantics { heading() }
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
+/** The smallest touch target Android recommends; a text button alone is 40dp tall. */
+val MinTouchTarget = 48.dp
+
+fun Modifier.touchTarget(): Modifier = heightIn(min = MinTouchTarget)
+
 /** "More", with the two things that can be done to a note. */
 @Composable
 fun NoteMenu(title: String, onRename: (String) -> Unit, onDelete: () -> Unit) {
@@ -49,7 +56,10 @@ fun NoteMenu(title: String, onRename: (String) -> Unit, onDelete: () -> Unit) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     // Every row says "More"; a screen reader needs to hear which note it belongs to.
     val description = stringResource(R.string.more_for_note, title)
-    TextButton(onClick = { open = true }, Modifier.semantics { contentDescription = description }) {
+    TextButton(
+        onClick = { open = true },
+        modifier = Modifier.touchTarget().semantics { contentDescription = description },
+    ) {
         Text(stringResource(R.string.more))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

@@ -62,13 +62,13 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
                                     val purging = stringResource(R.string.delete_note_permanently, note.title)
                                     TextButton(
                                         onClick = { session.restore(note.deletionId) },
-                                        modifier = Modifier.semantics { contentDescription = restoring },
+                                        modifier = Modifier.touchTarget().semantics { contentDescription = restoring },
                                     ) {
                                         Text(stringResource(R.string.restore))
                                     }
                                     TextButton(
                                         onClick = { confirming = note.deletionId },
-                                        modifier = Modifier.semantics { contentDescription = purging },
+                                        modifier = Modifier.touchTarget().semantics { contentDescription = purging },
                                     ) {
                                         Text(stringResource(R.string.delete_permanently))
                                     }
