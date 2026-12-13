@@ -59,7 +59,7 @@ contract](specs/SYNC_CONTRACT.md).
 
 ### Open data-safety observations (not marked resolved)
 
-- **Deleted note that came back (build 3996d51): cause not established.** Reproduced and now held by D-030: delete before the first sync after reconnecting. Known limit that could also explain it: "Disconnect without syncing" after a delete. Ruled out in simulation: delete, restore, rename elsewhere, delete again. The owner's step record on the new build can settle it. See the classification in [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md).
+- **Deleted note that came back (build 3996d51): cause found in PSC, fix pending merge.** PSC `disconnect_route` erased its record of what both sides held, so an unsent delete looked like a new remote file after reconnecting. Fixed and tested in [PSC PR #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94) (draft, awaits Opus review and owner merge); Commonplace stays pinned to 1107ca2, so **Pixel confirmation is PENDING**. Opus's conditions for accepting AL-4: Checklist A's D-030 and disconnect/reconnect steps must pass on the Pixel, and if the note returns during them the known limit is withdrawn and it blocks AL-4. Earlier notes follow: Reproduced and now held by D-030: delete before the first sync after reconnecting. Known limit that could also explain it: "Disconnect without syncing" after a delete. Ruled out in simulation: delete, restore, rename elsewhere, delete again. The owner's step record on the new build can settle it. See the classification in [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md).
 - D-030 on real devices, disconnect without syncing, and a revoked sign-in have **not** been tried live. Windows hardware has not run any check since D-030.
 - A sync said "stopped" without Stop being pressed, three times on an old build; cause unknown. The app now says "stopped on its own after N seconds".
 
@@ -77,7 +77,7 @@ contract](specs/SYNC_CONTRACT.md).
 ### AL-5 release blockers (do not start AL-5 until the owner authorizes)
 
 - **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
-- Android has no killed-process test for an interrupted sync; add one.
+- Android interrupted-sync test added (equivalent, not a real kill; D-038). Real kill on the Pixel is PENDING.
 - Revoked or expired sign-in: add a test that also proves the notes stay unchanged (needs PSC's help; the apps only show the message).
 - Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
 - Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
@@ -120,18 +120,14 @@ From AL-4:
 
 - PSC: check certificates the Android way (`rustls-platform-verifier`), then
   remove `TrustedRoots` (D-024, [PSC_SDK.md](PSC_SDK.md)).
-- PSC: `disconnect_route` drops `common_base` and `local_index`, so an unsent
-  delete comes back after reconnecting (D-025 works around it).
+- PSC: `disconnect_route` kept-base fix is in PSC PR #94 (not merged; not pinned).
 - A network lost mid-sync shows the storage message (D-029). Improve our wording,
-  and fix the cause in PSC (report `HttpError::Failed` as a network error).
+  the cause is fixed in PSC PR #94 (network errors are `ProviderError`); not pinned yet.
 - A double press on "Sync now" can stop the sync, because the same button
   becomes Stop. Stopping is safe, so it is not urgent.
-- The Windows app builds with .NET 8, which Microsoft stopped supporting on
-  2026-11-10. Moving to a supported .NET needs its own change.
-- Joining an empty repository shows a general storage error, not "set up your
-  first device first".
-- PSC: every sync commits a device status record even when nothing changed, so
-  the repository history grows with each press of "Sync now".
+- The Windows app is moved to .NET 10 (D-036) on branch `claude/al-5-beta-prep`; compiled only by CI. Windows .NET 10 smoke test is PENDING HARDWARE.
+- Joining an empty repository now says "set up your first device first" on both apps (D-037). The exact error a live empty GitHub repo raises is unverified, so both `StorageException` and `CorruptMetadata` map to it.
+- PSC PR #94: an idle sync no longer commits a device status record (not pinned yet).
 - PSC: conflict records are never cleared (no "resolved" call), so the apps work
   out for themselves which conflicts are still waiting.
 - A note removed by sync is kept only in PSC's private recovery folder, which the
@@ -227,3 +223,7 @@ without a decision.
 - Use synthetic notes and the existing PSC test resources. No merge, paid service
   or publication without owner approval.
 - PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.
+
+### AL-5 batch status (Model: Claude Sonnet 5.5, 2026-12-13; AL-4 and AL-5 are NOT accepted)
+
+Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-039). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.

@@ -466,8 +466,19 @@ class SyncController(
             psc to SyncResult(SyncStatus.Done, say(R.string.sync_connected))
         } catch (error: PscException) {
             joining?.close()
-            null to failure(error)
+            null to if (createNew) failure(error) else joinFailure(error)
         }
+    }
+
+    /**
+     * Joining a shared copy that has no workspace yet (nobody set it up) shows
+     * up as a missing or unreadable marker. Say what to do instead of blaming
+     * this device's storage.
+     */
+    internal fun joinFailure(error: PscException): SyncResult = when (error) {
+        is PscException.StorageException, is PscException.CorruptMetadata ->
+            SyncResult(SyncStatus.Problem, messages.joinedNothing())
+        else -> failure(error)
     }
 
     private suspend fun abandon(attempt: Deferred<Pair<Psc?, SyncResult>>) {

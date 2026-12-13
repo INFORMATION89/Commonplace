@@ -37,6 +37,9 @@ class SyncMessages(private val text: (Int, Array<Any>) -> String) {
         },
     )
 
+    /** Joining a shared copy that nobody has set up yet. */
+    fun joinedNothing(): String = say(R.string.sync_nothing_to_join)
+
     /**
      * PSC says "cancelled" although nobody pressed Stop: its time limit, or
      * something it does not tell apart.

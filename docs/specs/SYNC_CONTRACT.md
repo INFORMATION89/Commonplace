@@ -200,9 +200,9 @@ Each row has a test of the same name on both apps (`apps/windows/Commonplace.Tes
 | Sync, then disconnect | Same | Same | `SyncThenDisconnect...` tests (D-025) | Pixel |
 | Reconnect after a disconnect | Same; an unsynced delete comes back | Same | `ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting` | Pixel |
 | Revoked or expired sign-in | "Sign in again", no note touched | Same | `AnExpiredSignInAsksToSignInAgain` (the message only, simulated) | Not yet (owner list) |
-| Typing during a sync, interrupted sync | Same | Same | `TypingDuringALastStepThatCannotStopIsKept`, `AStoppedSyncThenASaveLosesNothing`, `AKilledSyncIsFinishedByTheNextOne` (Windows); Android has the first two and a Pixel live run for the third | Pixel |
+| Typing during a sync, interrupted sync | Same | Same | `TypingDuringALastStepThatCannotStopIsKept`, `AStoppedSyncThenASaveLosesNothing`, `AKilledSyncIsFinishedByTheNextOne` (Windows, a real child-process kill); `anInterruptedSyncIsFinishedByTheNextOneAfterARestart` (Android, a stop plus a new controller over the same folders, not a real kill) | Pixel |
 
-Known differences: Android does not have a killed-process test for an interrupted sync (a live check only); a revoked credential has no test that also checks that the notes stay unchanged, because PSC owns the credential and no note write follows the failure. Both are listed as limits in the evidence file.
+Known differences: Android cannot kill its own process from an instrumented test, so its interrupted-sync test is the closest equivalent (stop mid-sync, restart, finish); the real kill stays a Pixel step. A revoked credential is tested in PSC (local files stay untouched); the apps' own test only checks the message. Both are listed as limits in the evidence file.
 
 ## 8. What AL-4 does not promise
 

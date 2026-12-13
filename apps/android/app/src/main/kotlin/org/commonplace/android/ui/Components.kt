@@ -21,6 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import org.commonplace.android.CopyHeldException
 import org.commonplace.android.FirstSyncException
 import org.commonplace.android.LibraryBusyException
@@ -33,6 +36,9 @@ import java.util.Date
 
 const val RENAME_TAG = "rename-field"
 
+/** Marks a title so a screen reader can jump between sections. */
+fun Modifier.asHeading(): Modifier = semantics { heading() }
+
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
@@ -41,7 +47,11 @@ fun dateAndTime(millis: Long): String =
 fun NoteMenu(title: String, onRename: (String) -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.more)) }
+    // Every row says "More"; a screen reader needs to hear which note it belongs to.
+    val description = stringResource(R.string.more_for_note, title)
+    TextButton(onClick = { open = true }, Modifier.semantics { contentDescription = description }) {
+        Text(stringResource(R.string.more))
+    }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.rename)) },
@@ -91,7 +101,7 @@ fun NoticeCard(notice: Notice?, onDismiss: () -> Unit, onSync: () -> Unit) {
     if (notice == null) return
     Card(Modifier.fillMaxWidth().padding(Spacing.small)) {
         Column(Modifier.padding(Spacing.medium)) {
-            Text(title(notice), style = MaterialTheme.typography.titleMedium)
+            Text(title(notice), Modifier.asHeading(), style = MaterialTheme.typography.titleMedium)
             Text(message(notice))
             Row {
                 if ((notice as? Notice.Failed)?.error is FirstSyncException) {

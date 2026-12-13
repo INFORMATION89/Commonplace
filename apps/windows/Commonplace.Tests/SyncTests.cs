@@ -1399,6 +1399,22 @@ public sealed class SyncTests : IDisposable
     }
 
     [TestMethod]
+    public async Task JoiningAnEmptySharedCopyAsksForTheFirstDeviceToBeSetUpFirst()
+    {
+        var b = Start("b");
+        var result = await b.Sync.ConnectAsync(Folder("Pixel 7"), createNew: false, _ => Assert.Fail("no sign-in"));
+        Assert.AreEqual(SyncStatus.Problem, result.Status, result.Message);
+        Assert.AreEqual(SyncMessages.NothingToJoin, result.Message);
+        Assert.IsNull(b.Sync.Settings);
+        Assert.IsFalse(SharedFiles().Any());
+
+        // Once the first device has set it up, the same join works.
+        var a = Start("a");
+        await Connect(a, "Windows PC", createNew: true);
+        await Connect(b, "Pixel 7", createNew: false);
+    }
+
+    [TestMethod]
     public async Task PrivateDataIsNeverShared()
     {
         var (a, _) = await Pair();

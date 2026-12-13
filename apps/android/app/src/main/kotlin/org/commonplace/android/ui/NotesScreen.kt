@@ -1,6 +1,7 @@
 package org.commonplace.android.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -62,7 +63,10 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState) {
                                 onDelete = { session.delete(note.id) },
                             )
                         },
-                        modifier = Modifier.clickable { session.openNote(note.id) },
+                        modifier = Modifier.clickable(
+                            onClickLabel = stringResource(R.string.open_note),
+                            role = Role.Button,
+                        ) { session.openNote(note.id) },
                     )
                 }
             }

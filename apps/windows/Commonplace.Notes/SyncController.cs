@@ -433,9 +433,18 @@ public sealed class SyncController : IDisposable
         catch (PscException error)
         {
             joining?.Dispose();
-            return (null, Failure(error));
+            return (null, createNew ? Failure(error) : JoinFailure(error));
         }
     }
+
+    /// <summary>
+    /// Joining a shared copy that has no workspace yet (nobody set it up) shows up as a missing or
+    /// unreadable marker. Say what to do instead of blaming this device's storage.
+    /// </summary>
+    internal static SyncResult JoinFailure(PscException error) => error is PscException.StorageException
+        or PscException.CorruptMetadata
+        ? new SyncResult(SyncStatus.Problem, SyncMessages.NothingToJoin)
+        : Failure(error);
 
     private async Task AbandonAsync(Task<(Psc?, SyncResult)> attempt)
     {

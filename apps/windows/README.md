@@ -8,7 +8,7 @@ behaves](../../docs/specs/SYNC_CONTRACT.md)).
 
 - Windows 10 1809 or later (developed on Windows 11, x64)
 - [Rust](https://rustup.rs) (the exact version installs itself from `rust-toolchain.toml`)
-- .NET 8 SDK
+- .NET 10 SDK (10.0.100 or a later 10.0.1xx feature band)
 - Visual Studio Build Tools with "Desktop development with C++" (for arm64, also
   the ARM64 C++ tools)
 - Git

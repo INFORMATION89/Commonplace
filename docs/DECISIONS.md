@@ -186,3 +186,24 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Every agent must sign its own contributions with its actual model identity, including its version where known. See [rules §14](../rules.md#14-git-and-delivery) for the canonical format and scope. Do not use generic client or provider branding as a substitute, guess versions or rewrite historical attribution.
 - **Why:** Make authorship and independent review traceable across implementation, research, documentation and coordination.
 - **Consequences:** Applies prospectively to all agents, including model-generated commit messages, PRs, reviews, substantive comments and reports. No application behavior or Git history changes.
+
+## D-036 — Windows app moves to .NET 10 (2026-12-13, Owner-authorized AL-5 batch)
+- **Decision:** Target `net10.0-windows10.0.19041.0`, SDK 10.0.100 with feature-band roll-forward; CI installs it from `global.json`.
+- **Why:** .NET 8 left Microsoft support on 2026-11-10. Packages were checked on NuGet and flow forward; WindowsAppSDK 2.7.0 compatibility is unconfirmed until CI.
+- **Consequences:** Compiled only by CI (no SDK in the agent container). Windows smoke test is pending hardware.
+
+## D-037 — Joining an empty shared copy (2026-12-13)
+- **Decision:** Both apps show "There is nothing to join yet. Set up your first device first…" when joining finds no shared notes, instead of a storage error. Setting up new is unaffected.
+- **Consequences:** The live GitHub error type is unverified, so two error kinds map to the message; nothing is written.
+
+## D-038 — Android interrupted-sync test (2026-12-13)
+- **Decision:** Android tests a stop mid-sync plus a restart over the same folders. An instrumented test cannot kill its own process, so this is an equivalent, not a real kill; the real kill stays a Pixel step.
+
+## D-039 — Accessibility outside the editor (2026-12-13)
+- **Decision:** Android: per-note descriptions on row buttons, headings, a polite live region for sync progress, 48dp minimum targets, Compose semantics tests. Windows: explicit automation names on dialog fields and choices; existing tokens and theme resources only. Editor screens untouched (W1 belongs to Codex, D-035).
+- **Consequences:** TalkBack, Narrator, keyboard-only and high-contrast checks are pending device.
+
+## D-040 — PSC sync-safety fixes live in PSC PR #94 (2026-12-13)
+- **Decision:** Reconnecting keeps the base record, network failures are `ProviderError`, idle syncs write no status record, stopping and revoked sign-in are tested. Certificate validation: recommendation only (reqwest 0.13 after a spike); no dependency added without the owner's approval.
+- **Consequences:** Commonplace stays pinned to 1107ca2 until PR #94 is merged.
+

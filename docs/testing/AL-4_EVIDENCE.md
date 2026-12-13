@@ -455,3 +455,6 @@ after convergence, disconnect leaves local notes intact".
   the old name on a rename receiver) belong in PSC's own tests.
 - Possible but unproven: a "stopped" sync with no Stop pressed (seen three times on an
   old build; the app now says "stopped on its own after N seconds").
+
+### Update (Sonnet 5.5, 2026-12-13): returning-note cause found
+Reproduced in PSC's test kit: `disconnect_route` erased the local index and common base, so an unsent local delete looked like a new remote file and was downloaded again. Fix and regression tests are in PSC PR #94 (not merged, not pinned). This supersedes the "cause not established" wording above. Pixel confirmation is still PENDING.

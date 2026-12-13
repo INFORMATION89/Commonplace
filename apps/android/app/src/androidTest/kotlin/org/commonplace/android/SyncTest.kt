@@ -182,6 +182,19 @@ class SyncTest {
     }
 
     @Test
+    fun joiningAnEmptySharedCopyAsksForTheFirstDeviceToBeSetUpFirst() {
+        val b = device("b")
+        val result = main { b.sync.connectNow(folder("Pixel 7"), createNew = false) }
+        assertEquals(result.message, SyncStatus.Problem, result.status)
+        assertEquals(context.getString(R.string.sync_nothing_to_join), result.message)
+        assertTrue(sharedFiles().isEmpty())
+
+        // Once the first device has set it up, the same join works.
+        device("a").connect("Windows PC", createNew = true)
+        b.connect("Pixel 7", createNew = false)
+    }
+
+    @Test
     fun connectSendsNothingAndSyncCarriesExactBytes() {
         val a = device("a")
         a.write(
@@ -596,6 +609,43 @@ class SyncTest {
         b.syncOk()
         assertEquals(201, b.names().size)
         assertTrue(b.read("Untitled.md").endsWith("before and during"))
+    }
+
+    private fun sentBulkNotes() = sharedFiles().count { it.name.startsWith("Bulk ") }
+
+    /**
+     * The closest an instrumented test gets to a killed process: a sync is cut
+     * off part-way through a large upload, its controller is dropped without a
+     * disconnect or a final sync, and a new controller (what a restart builds)
+     * takes over the same folders. A real SIGKILL cannot be sent from inside
+     * the test process; PSC's own crash tests cover its recovery step by step,
+     * and the Pixel run in the owner checklist covers the real kill.
+     */
+    @Test
+    fun anInterruptedSyncIsFinishedByTheNextOneAfterARestart() {
+        val (a, b) = pair()
+        val count = 200
+        repeat(count) { a.write("Bulk %03d.md".format(it), "$it\n" + "x".repeat(20_000)) }
+        val before = a.names().associateWith { hash(a.file(it)) }
+
+        runBlocking {
+            val running = async(Dispatchers.Main) { a.sync.syncNow() }
+            waitFor("some notes to be sent") { sentBulkNotes() >= 5 || onMain { !a.sync.running } }
+            onMain { a.sync.stop() }
+            running.await()
+        }
+        val sent = sentBulkNotes()
+        assertTrue("cut off part-way, $sent of $count sent", sent in 1 until count)
+        onMain { a.sync.close() }
+
+        val restarted = onMain { controller(a.paths, a.session, null) }
+        val result = main { restarted.syncNow() }
+        assertEquals(result.message, SyncStatus.Done, result.status)
+        b.syncOk()
+        assertEquals(before, a.names().associateWith { hash(a.file(it)) })
+        assertEquals(before, b.names().associateWith { hash(b.file(it)) })
+        assertEquals("no note duplicated", count, b.names().size)
+        onMain { restarted.close() }
     }
 
     /**

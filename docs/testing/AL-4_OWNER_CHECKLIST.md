@@ -87,6 +87,19 @@ This signs **every device** out, including the PC, which will need a fresh sign-
 8. High contrast, then the light theme: all sync screens readable.
 9. Final round trip: PC, Pixel and back, with edit, delete, rename and a conflict.
 
+## C. AL-5 pending steps (PENDING DEVICE — not passed)
+
+- **C1. Windows .NET 10 smoke test (PENDING HARDWARE):** install the CI build, create, edit, rename, delete a note, open Sync settings.
+- **C2. TalkBack (PENDING DEVICE):** every row button announces its note's name; sync progress is announced; headings are navigable.
+- **C3. Narrator (PENDING DEVICE):** toolbar buttons, dialog fields and the conflict choice are named.
+- **C4. Keyboard only (PENDING DEVICE):** Tab order, Enter on the default button, Escape closes dialogs.
+- **C5. High contrast (PENDING DEVICE):** all text readable on both apps.
+- **C6. Returning-note re-check (PENDING):** after PSC PR #94 is merged and pinned, repeat A4 and A5.
+- **C7. Live credential revocation (PENDING):** dedicated test accounts and data only.
+
+### AL-5 feedback record
+For each finding write: source revision (commit or build), OS and device, expected, observed, limitations (what you could not check). Synthetic data only.
+
 ## What to report
 
 For each step: the time, and what the app said, in its own words or a screenshot. Also tell us:

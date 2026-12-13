@@ -1,6 +1,13 @@
 package org.commonplace.android
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +22,7 @@ import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
 import org.commonplace.android.ui.NotesApp
 import org.commonplace.android.ui.RENAME_TAG
+import org.commonplace.android.ui.SYNC_MESSAGE_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -79,6 +87,33 @@ class ScreenTest {
         screen.waitUntil(10_000) { session.open == null }
         val saved = paths.note("Odd.md").bytesAsText()
         assertTrue(saved.replace("X", "").replace("y", "").endsWith(original))
+    }
+
+    /** TalkBack reads these; the checks here can only see what the screen declares. */
+    @Test
+    fun rowControlsNameTheirNoteAndMeetTheTouchTargetSize() {
+        paths.library.mkdirs()
+        paths.note("Groceries.md").writeText("milk\n")
+        show()
+        waitForText("Groceries")
+        val more = screen.onNodeWithContentDescription(text(R.string.more_for_note, "Groceries"))
+        more.assertHeightIsAtLeast(48.dp)
+        screen.onNodeWithText(text(R.string.new_note)).assertHeightIsAtLeast(48.dp)
+
+        tap(R.string.recently_deleted)
+        waitForText(text(R.string.nothing_deleted))
+    }
+
+    @Test
+    fun theSyncMessageIsAnnouncedAndTheConnectFormHasAHeading() {
+        show()
+        tap(R.string.sync)
+        waitForText(text(R.string.sync_connect_title))
+        screen.onNodeWithText(text(R.string.sync_connect_title))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        tap(R.string.sync_connect)
+        screen.onNodeWithTag(SYNC_MESSAGE_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test

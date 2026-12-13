@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,14 +112,21 @@ private fun ConnectForm(sync: SyncController) {
     var label by rememberSaveable { mutableStateOf(suggested.deviceLabel) }
     var createNew by rememberSaveable { mutableStateOf(false) }
 
-    Text(stringResource(R.string.sync_connect_title), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.sync_connect_title),
+        Modifier.asHeading(),
+        style = MaterialTheme.typography.titleMedium,
+    )
     Field(R.string.sync_owner, owner) { owner = it }
     Field(R.string.sync_repository, repository) { repository = it }
     Field(R.string.sync_branch, branch) { branch = it }
     Field(R.string.sync_client_id, client) { client = it }
     Field(R.string.sync_device_label, label) { label = it }
     Row(
-        Modifier.fillMaxWidth().toggleable(createNew, role = Role.Checkbox) { createNew = it },
+        Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .toggleable(createNew, role = Role.Checkbox) { createNew = it },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = createNew, onCheckedChange = null, Modifier.padding(Spacing.small))
@@ -176,7 +184,11 @@ private fun Code(code: SignInCode) {
 @Composable
 private fun Status(sync: SyncController, connected: SyncSettings) {
     var disconnecting by rememberSaveable { mutableStateOf(false) }
-    Text(stringResource(R.string.sync_status_connected), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(R.string.sync_status_connected),
+        Modifier.asHeading(),
+        style = MaterialTheme.typography.titleMedium,
+    )
     val repository = "${connected.owner}/${connected.repository}"
     Text(
         if (connected.branch.isEmpty()) {
@@ -206,7 +218,10 @@ private fun Status(sync: SyncController, connected: SyncSettings) {
             }
             Text(
                 stringResource(if (sync.stopping) R.string.sync_stopping else R.string.sync_syncing),
-                Modifier.weight(1f).padding(Spacing.medium),
+                Modifier
+                    .weight(1f)
+                    .padding(Spacing.medium)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         } else {
             Button(onClick = { sync.sync() }) { Text(stringResource(R.string.sync_now)) }
@@ -215,7 +230,11 @@ private fun Status(sync: SyncController, connected: SyncSettings) {
 
     val conflicts = sync.conflicts
     if (conflicts == null) {
-        Text(stringResource(R.string.sync_conflicts_unchecked), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.sync_conflicts_unchecked),
+            Modifier.asHeading(),
+            style = MaterialTheme.typography.titleMedium,
+        )
     } else if (conflicts.isNotEmpty()) {
         Text(
             stringResource(R.string.sync_conflicts_waiting, conflicts.size),
@@ -336,6 +355,7 @@ fun ConflictScreen(sync: SyncController, pair: ConflictPair) {
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
                             .selectable(choice == option, role = Role.RadioButton) { choice = option },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -430,7 +450,7 @@ private fun Remaining(path: String, text: String?) {
 
 @Composable
 private fun Version(header: String, text: String) {
-    Text(header, style = MaterialTheme.typography.titleMedium)
+    Text(header, Modifier.asHeading(), style = MaterialTheme.typography.titleMedium)
     Card(Modifier.fillMaxWidth().padding(bottom = Spacing.medium)) {
         SelectionContainer { Text(text, Modifier.padding(Spacing.medium)) }
     }

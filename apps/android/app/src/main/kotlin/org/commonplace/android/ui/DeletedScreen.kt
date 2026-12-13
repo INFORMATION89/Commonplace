@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
 import org.commonplace.android.SyncController
@@ -56,10 +58,18 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
                             Column {
                                 Text(stringResource(R.string.deleted_at, dateAndTime(note.deletedMs)))
                                 Row {
-                                    TextButton(onClick = { session.restore(note.deletionId) }) {
+                                    val restoring = stringResource(R.string.restore_note, note.title)
+                                    val purging = stringResource(R.string.delete_note_permanently, note.title)
+                                    TextButton(
+                                        onClick = { session.restore(note.deletionId) },
+                                        modifier = Modifier.semantics { contentDescription = restoring },
+                                    ) {
                                         Text(stringResource(R.string.restore))
                                     }
-                                    TextButton(onClick = { confirming = note.deletionId }) {
+                                    TextButton(
+                                        onClick = { confirming = note.deletionId },
+                                        modifier = Modifier.semantics { contentDescription = purging },
+                                    ) {
                                         Text(stringResource(R.string.delete_permanently))
                                     }
                                 }

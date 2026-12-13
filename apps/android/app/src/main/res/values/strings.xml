@@ -11,6 +11,10 @@
 
     <string name="back">Back</string>
     <string name="more">More</string>
+    <string name="more_for_note">More actions for %1$s</string>
+    <string name="open_note">Open note</string>
+    <string name="restore_note">Restore %1$s</string>
+    <string name="delete_note_permanently">Delete %1$s permanently</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="restore">Restore</string>
@@ -157,6 +161,7 @@
     <string name="sync_stopped_itself_one_second">The sync stopped on its own after 1 second. Your notes are safe. Try again.</string>
     <string name="sync_stopped_itself" tools:ignore="PluralsCandidate">The sync stopped on its own after %1$d seconds. Your notes are safe. Try again.</string>
     <string name="sync_corrupt">The shared copy’s sync records are damaged. Nothing was changed.</string>
+    <string name="sync_nothing_to_join">There is nothing to join yet. Set up your first device first, then connect this one. Your notes are safe.</string>
     <string name="sync_storage">Sync could not read or write on this device. Your notes are safe.</string>
     <string name="sync_cleanup_failed">Some sync data could not be removed from this device.</string>
     <string name="sync_provider">GitHub returned an error. Try again later.</string>
