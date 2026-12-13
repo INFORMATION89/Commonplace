@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-12. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
+Updated 2026-12-13. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
 (D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
@@ -31,39 +31,69 @@ checks green.
 (PR #10, merge commit `0db127b`). The owner tested its
 [checklist](testing/AL-2_OWNER_CHECKLIST.md) on Windows. Decisions D-015 to D-018.
 
-## Next
+## Next: AL-4 state (read this first)
 
-AL-4 (PSC sync), on branch `claude/al-4-psc-sync`, following [the sync
-contract](specs/SYNC_CONTRACT.md). Not merged.
+Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
+Commonplace from here. Opus owns PSC architecture, security, sync safety and independent
+reviews. The owner approves product decisions, merges and releases.
 
-- Done: sync in both apps, folder-route tests, D-022 to D-030, [parity table](specs/SYNC_CONTRACT.md),
-  [owner checklist](testing/AL-4_OWNER_CHECKLIST.md) (A: Pixel now, B: Windows later),
-  [evidence](testing/AL-4_EVIDENCE.md). Docs from PR #12 are merged in (D-031 to D-034).
-- Notes sync between the owner's PC and Pixel through real GitHub. Gate B passed.
-- Deleted note that came back (build 3996d51): **cause not established**. A
-  simulated PSC run could not reproduce it. The only reproduced case (delete
-  before the first sync after reconnecting) is held by D-030, not yet checked live.
-- CI, two runs in the last batch. Run 49032449492 (head ab23764) failed before any test:
-  Maven Central answered "429 Too Many Requests" while building the PSC package (outside
-  our control). Run 49034058429 (same head): Windows, both core jobs and licences green;
-  Android 74/74 tests passed on API 26 and 37, with no ScreenTest failure and the lock screen
-  reported gone ("Lock screen reports left: 0"). Only the API 26 backup check fails: the
-  "file nothing holds back" control sees 0 stored files. On API 26 neither
-  /data/data/com.android.localtransport (does not exist) nor /cache/backup (empty) holds
-  anything, although bmgr reported Success. API 37 passes fully. Cause NOT established.
-  Cause found in run 49040465203: API 26's transport stores in /data/cache/backup (see
-  AL-4_EVIDENCE.md). The check now scans that folder too, as strict as before. Run 2 of the two
-  approved runs (49042166147, head cd10eb5) verified it: ALL jobs green, 74/74 tests on API 26 and 37, backup check passed on both (API 26 positive control saw the file, real app and rules-only build not taken). No CI runs left; nothing open except the owner decision below.
-- Owner decision pending: whether to do the optional revocation test (part A step 8 of
-  docs/testing/AL-4_OWNER_CHECKLIST.md); B1 and B5 depend on it.
-- PR #13 stays a draft; not merged. PSC pin 1107ca2 unchanged. The C# and Kotlin tests
-  compile only in CI.
-- D-024 is accepted for the private alpha only; replacing it is an AL-5 release blocker
-  and needs the owner's approval of a new PSC dependency.
-- Risks: no Windows hardware checks since D-030; revoked credential, D-030 live and
-  Stop wording unchecked on devices.
+**AL-4 (PSC sync) is implemented but NOT accepted.** PR #13, branch
+`claude/al-4-psc-sync`, is a draft. Do not merge it without the owner. Follow [the sync
+contract](specs/SYNC_CONTRACT.md).
 
-## What AL-4 must settle about deleting
+### Revision and evidence
+
+- Tested revision `cd10eb5`: CI run [49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147), all five checks green. Windows tests and Android 74/74 on API 26 and API 37 emulators; the backup check passed on both (its positive control catches a file). Later commits change only HANDOFF.md and the evidence file (`git diff cd10eb5 <head> --stat`). Check this again before relying on it.
+- The debug APK is kept as artifact `commonplace-debug-apk` (14 days, to 2026-12-26).
+- Full evidence and the criterion-by-criterion review: [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md). Review package for Opus: [AL-4_REVIEW_PACKAGE.md](testing/AL-4_REVIEW_PACKAGE.md).
+- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation), whose branch is fully contained in PR #13. All decisions are in [DECISIONS.md](DECISIONS.md), each once.
+- No PSC change was made. PSC pin: `1107ca2` (`PSC_REVISION` in `.github/workflows/ci.yml`).
+- The C# and Kotlin tests compile only in CI (no .NET or Android SDK in the cloud session).
+
+### Remaining gates before AL-4 is accepted
+
+1. **Owner, on the Pixel (Mac and Pixel only):** run part A of [the owner checklist](testing/AL-4_OWNER_CHECKLIST.md) on the CI build. The revocation test (A8) is optional and waits for the owner's explicit yes.
+2. **Owner, on a Windows PC (pending, PC not available now):** part B of the checklist, in the order given there. A revoked or expired sign-in must be tested **before** signing in again.
+3. **Opus independent review** of PR #13 from the review package. Sonnet does not approve its own safety review.
+4. **Owner's approval to merge.** Disposition of PR #12: its head is an ancestor of PR #13's, so nothing is lost. Recommended: close PR #12 as superseded after PR #13 merges (or merge it first, if the owner wants the documents on `main` sooner; PR #13 then shows only AL-4). Do not close it before.
+
+### Open data-safety observations (not marked resolved)
+
+- **Deleted note that came back (build 3996d51): cause not established.** Reproduced and now held by D-030: delete before the first sync after reconnecting. Known limit that could also explain it: "Disconnect without syncing" after a delete. Ruled out in simulation: delete, restore, rename elsewhere, delete again. The owner's step record on the new build can settle it. See the classification in [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md).
+- D-030 on real devices, disconnect without syncing, and a revoked sign-in have **not** been tried live. Windows hardware has not run any check since D-030.
+- A sync said "stopped" without Stop being pressed, three times on an old build; cause unknown. The app now says "stopped on its own after N seconds".
+
+### Confirmed PSC dependencies and limits (Opus's court; do not modify PSC from Commonplace)
+
+- `disconnect_route` drops `common_base` and `local_index`, so an unsent delete returns after reconnecting (worked around by D-025 and D-030).
+- `HttpError::Failed` shows as a storage error instead of a network error (D-029).
+- Every sync commits a status record, even with no changes.
+- Conflict records are never cleared, so the apps infer which are waiting (D-026).
+- Stop and the time limit do not interrupt the final upload (D-028).
+- Android certificates: D-024 hands PSC the system authorities through `SSL_CERT_FILE`. It is **private-alpha only** (see AL-5 blockers).
+- PSC's Android GitHub route had never made a real TLS connection before AL-4. Treat other untried PSC paths with care.
+- Tests that need PSC's simulated GitHub (GitHub changing mid-sync; a removal copy of the old name on a rename receiver) belong in PSC.
+
+### AL-5 release blockers (do not start AL-5 until the owner authorizes)
+
+- **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
+- Android has no killed-process test for an interrupted sync; add one.
+- Revoked or expired sign-in: add a test that also proves the notes stay unchanged (needs PSC's help; the apps only show the message).
+- Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
+- Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
+- The checks listed under "Carried to AL-5" below.
+
+### Next authorized tasks for Codex
+
+Nothing beyond the gates above is authorized yet. Until the owner accepts AL-4:
+
+1. Keep PR #13 consistent: fix anything Opus or the owner finds in review, in one consolidated batch, and ask for CI approval before any new run (the owner's rule: no CI runs just for maintenance; label a failure infrastructure or application before any rerun).
+2. Record the owner's device results in the evidence file and update this file.
+3. After acceptance and merge: wait for the owner to authorize AL-5 (private beta feedback and regression fixes).
+
+Do not recreate `continue.md`. This file is the single continuation point.
+
+## How AL-4 treats deleting
 
 - Recently Deleted is local. Decide what deleting on one device does on the
   other, and make sure a remote deletion is recoverable.
@@ -78,8 +108,8 @@ Review nits:
 
 - Keystrokes may be ignored while the session is busy. No saved text is lost.
 - A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
-- The backup check only simulates device transfer. (AL-4 added the positive
-  control; its first CI run is still to come.)
+- The backup check only simulates device transfer (API 37 only). AL-4 added the positive
+  control, and it has passed in CI.
 - Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
@@ -135,7 +165,8 @@ without a decision.
 - A note deleted while disconnected comes back after reconnecting.
 - In the owner's run a deleted test note was back on the Pixel twice. The second
   time fits D-030. How it came back the first time (between 16:01 and 16:06) is
-  not established (`docs/testing/AL-4_EVIDENCE.md`).
+  not established; "Disconnect without syncing" is a possible explanation
+  (`docs/testing/AL-4_EVIDENCE.md`).
 - A PC sync has said it was stopped when nothing asked it to (three times, old
   build, nothing changed, the next try worked). Cause unknown
   (`docs/testing/AL-4_EVIDENCE.md`).

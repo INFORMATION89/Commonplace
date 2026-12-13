@@ -20,7 +20,7 @@ All dates are 2026-12-08. Times are UTC.
 | Android tests, 68: sync 42, saving 10, screens 8, certificate 8 | Folder route and simulated, on the Pixel (separate test app), build `3996d51` | 67 passed; the opt-in live network probe was skipped |
 | Windows tests, 81 (build `22fadc3`, after merging main) | Folder route and simulated, on the PC | Passed |
 | Android device tests, 73 (code of `6eeba29`; later changes are comments and docs) | Folder route and simulated, on the Pixel (separate test app) | 72 passed; the opt-in live network probe was skipped |
-| CI (five checks), with the new backup check | Emulator | **Not yet run** |
+| CI (five checks) incl. the backup check, run 49042166147 at `cd10eb5` | Emulator (API 26 and 37) | **Passed**: 74/74 Android tests on both; the backup check's positive control caught a file on both |
 
 ## Found on the real phone
 
@@ -256,8 +256,8 @@ order of the owner's steps is not confirmed. The last case is what happened at
   name, sync both. **The note stayed deleted on both.** So PSC matching the new
   name to the old deletion record is not the cause.
 - The same sequence is now a permanent test on both apps
-  (`ADeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain`). It cannot be run
-  here; CI will.
+  (`ADeletedRestoredAndRenamedNoteStaysDeletedWhenDeletedAgain`). It passed in CI
+  (run 49042166147), Windows and both emulators.
 - The reconnect-and-delete-before-syncing case is the only one that reproduced the
   symptom. It is now held by D-030 and covered on both apps
   (`AfterReconnectingRemovalsWaitForASyncAndThenTravel`). Whether the owner did
@@ -317,9 +317,9 @@ the real secure connection check) and Android lint.
   Pixel it was tried live.
 - A PSC conflict copy keeps the same `id:` line as the original.
 - The time limit on a sync is checked between steps, not inside a request.
-- Whether the emulator's phone-to-phone transfer exercises our rules is not
-  known until the backup check has run. A "NOT PROVEN" warning there means
-  unverified, not passed.
+- The emulator's phone-to-phone transfer: the backup check passed on API 37,
+  where it runs, with its positive control catching a file in both modes. A real
+  phone-to-phone transfer is still unverified, and API 26 does not run that part.
 
 ## CI (run 48178876733 and after)
 
@@ -400,3 +400,58 @@ The last finished run before this (48156455152, old pins) showed the warning for
 - Run 49042166147 (head cd10eb5): every job green. Android 74/74 on API 26 and 37. API 26
   backup check: "Scanned 56 stored files", positive control "Files taken: yes", rules-only
   build "Files taken: no", "No app files left the device through backup." API 37 unchanged.
+
+## AL-4 acceptance review (Sonnet 5.5, 2026-12-13)
+
+Revision tested: `cd10eb5` (run 49042166147). The head `82222b2` differs only in
+HANDOFF.md and this file (checked with `git diff cd10eb5 82222b2`).
+
+Plan criterion: "PC note appears on phone, phone edit appears on PC; both offline edits
+preserved; safe deletion, recovery after interruption, no redundant content transfers
+after convergence, disconnect leaves local notes intact".
+
+| Criterion | Evidence | Status |
+|---|---|---|
+| PC note appears on phone; phone edit appears on PC | Gate B, real GitHub, owner's PC and Pixel | Met (earlier build; not repeated on the final build) |
+| Both offline edits preserved | Real conflict test with both versions kept; folder-route tests, both apps | Met |
+| Safe deletion | D-025, D-027, D-030; folder-route tests; real delete reached the other device | Met in tests. **Live check of D-030 on a device is pending** (owner checklist A4) |
+| Recovery after interruption | Stop and time-limit tests both apps; a live interrupted sync on the Pixel | Met. Android has no killed-process test (limit; AL-5 regression item) |
+| No redundant transfers after convergence | Real run: "Sent 0, received 0" after convergence | Met for content. PSC still commits a status record per sync (PSC follow-up) |
+| Disconnect leaves local notes intact | Tests both apps; real "Sync, then disconnect" kept all notes | Met. Disconnect without syncing on a real device not tried |
+| Returning-note incident | See below | **Unresolved observation** |
+| Credential handling | Keystore files in no-backup storage; sentinel test; backup check | Met in tests. D-024 is private-alpha only |
+| Windows hardware since D-030 | Not run | **Pending** (needs the PC) |
+| Revoked sign-in | Message tested only | **Limit; live test optional, owner's choice** |
+
+### The returning-note incident, classified
+
+- **Confirmed and explained:** the 16:01:09 removal on the Pixel (the PC renamed the
+  note at 16:00:38; the Pixel removed the old name and received the new one).
+- **Reproduced scenario (held by D-030):** reconnecting, then deleting before the first
+  sync, brings the note back. Folder-route tests on both apps now hold the delete.
+- **Known limit that could also explain it:** choosing **Disconnect without syncing**
+  after a delete, then reconnecting, brings the delete back by design (SYNC_CONTRACT §4
+  case 7, D-025). The owner's account says the note came back "around Sync, then
+  disconnect", but which button was used was not recorded, so this cannot be excluded.
+- **Ruled out in simulation:** delete, restore unchanged, rename on the other device,
+  delete the new name stays deleted (PSC 1107ca2 run on two simulated devices, and now a
+  permanent test on both apps).
+- **Unresolved:** how the note came back at 16:01–16:06. No confirmed application defect
+  was found. This is **not marked resolved**. The owner's step-by-step record on the new
+  build (checklist "What to report") is what can settle it. Opus's PSC review should
+  decide whether a PSC-side cause (the GitHub-route cases in the table above, which the
+  apps cannot simulate) needs a test in PSC.
+
+### PSC findings for Opus (not changed by us)
+
+- `disconnect_route` drops `common_base` and `local_index`, so an unsent delete comes back
+  after reconnecting (worked around by D-025 and D-030).
+- `HttpError::Failed` is reported as a storage error, not a network error (D-029).
+- A status record is committed on every sync, even with no changes.
+- Conflict records are never cleared (no "resolved" call), so the apps infer waiting ones (D-026).
+- Android certificate checking: D-024 sets `SSL_CERT_FILE` from `AndroidCAStore`;
+  `rustls-platform-verifier` (or reqwest 0.13) would replace it and needs owner approval.
+- The cases that need PSC's simulated GitHub (GitHub changing mid-sync; a removal copy of
+  the old name on a rename receiver) belong in PSC's own tests.
+- Possible but unproven: a "stopped" sync with no Stop pressed (seen three times on an
+  old build; the app now says "stopped on its own after N seconds").
