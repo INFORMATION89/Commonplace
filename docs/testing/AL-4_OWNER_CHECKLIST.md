@@ -65,9 +65,9 @@ Do this straight after connecting, **before the first Sync now**.
 
 Press **Sync now** twice quickly. The app must not hang or lose text you typed. (The second press can stop the sync, because the button turns into Stop. That is known and harmless; press Sync now again.)
 
-### A8. Optional: credential revocation (do not do this until you reply "yes, do the revocation test")
+### A8. Credential revocation (authorized; PENDING until you run it)
 
-This signs **every device** out, including the PC, which will need a fresh sign-in when it is back. Skip it unless you decide to.
+Use a **dedicated test account** and synthetic notes only, never your real account. This signs **every device** of that account out, including the PC, which will need a fresh sign-in when it is back.
 
 1. Before revoking, write down the number of notes on the Pixel.
 2. On GitHub: Settings, Applications, **Authorized GitHub Apps**, revoke the app for the test account.
@@ -77,7 +77,7 @@ This signs **every device** out, including the PC, which will need a fresh sign-
 
 ## B. Windows (pending until the PC is back; do in this order)
 
-1. **Only if A8 was done: test the expired sign-in first, before signing in again.** Press Sync. Expect a "sign in again" message and no note changed. Do **not** reconnect yet.
+1. **After A8 (dedicated test account): test the expired sign-in first, before signing in again.** Press Sync. Expect a "sign in again" message and no note changed. Do **not** reconnect yet.
 2. Connect (again, if B1 applied).
 3. D-030: delete and rename right after connecting are held; after a sync they work.
 4. Disconnect and reconnect: other notes stay; a synced delete stays deleted.
@@ -95,7 +95,7 @@ This signs **every device** out, including the PC, which will need a fresh sign-
 - **C4. Keyboard only (PENDING DEVICE):** Tab order, Enter on the default button, Escape closes dialogs.
 - **C5. High contrast (PENDING DEVICE):** all text readable on both apps.
 - **C6. Returning-note re-check (PENDING):** after PSC PR #94 is merged and pinned, repeat A4 and A5.
-- **C7. Live credential revocation (PENDING):** dedicated test accounts and data only.
+- **C7. Live credential revocation (PENDING):** step A8 and the matching Windows step; dedicated test account and synthetic notes required.
 
 ### AL-5 feedback record
 For each finding write: source revision (commit or build), OS and device, expected, observed, limitations (what you could not check). Synthetic data only.
