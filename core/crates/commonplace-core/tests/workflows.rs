@@ -617,3 +617,28 @@ fn searching_writes_nothing_anywhere() {
         (snapshot(&library.root()), snapshot(&library.state()))
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn search_skips_a_note_that_cannot_be_read_without_failing_or_leaking_text() {
+    let library = Library::new();
+    library.write("Good.md", b"readable secret-ish words\n");
+    // A link to a file that is gone reads like a note deleted during the search.
+    std::os::unix::fs::symlink(
+        library.root().join("missing-target.md"),
+        library.root().join("Gone.md"),
+    )
+    .unwrap();
+    let vault = library.open();
+    let hits = vault.search_notes("words").unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].meta.title, "Good");
+}
+
+#[test]
+fn a_bad_text_file_error_never_contains_note_text() {
+    let library = Library::new();
+    library.write("Bad.md", b"hidden words \xFF\xFE");
+    let vault = library.open();
+    assert!(vault.search_notes("hidden").unwrap().is_empty());
+}
