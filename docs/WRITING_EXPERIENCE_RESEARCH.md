@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Session 01 approves continuous visual Markdown, secondary source editing and exploration of smooth caret motion. Detailed design is open; no implementation authorization for the revision.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–02 approve continuous visual Markdown, secondary source editing, contextual transformation and continuation, smart structural editing and smooth nearby caret motion (D-038). Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
@@ -61,13 +61,30 @@ This is documentation-based research, not a hands-on benchmark. The community fe
 - Smooth animated caret is an owner-preferred refinement inspired by Word. Explore a short, interruptible visual transition for nearby movement; actual insertion position and input must update immediately. Long jumps, scrolling, touch handles, IME composition, screen readers and reduced-motion fallback require investigation. No duration, easing or implementation approach approved.
 - Existing W1 prototype is a feasibility reference. Design here first; implement consolidated approved changes later. No architecture replacement or application changes authorized.
 
-## Session 02 — text interaction research (proposals only)
+## Session 02 — approved text interaction direction (2026-12-13)
 
 - [Typora writing](https://docs.typora.io/guide/writing-markdown), [editing](https://docs.typora.io/guide/editing) and [settings](https://docs.typora.io/guide/settings): typed Markdown becomes formatting, source remains accessible, current-block source visibility can be controlled. Study inline format boundaries without exposing unrelated syntax.
 - [Bear Markdown](https://bear.app/faq/how-to-use-markdown-in-bear/): formatting via typed syntax, toolbar and shortcuts with optional hidden style characters. [Lists](https://bear.app/faq/lists-and-todos-in-bear/) illustrate continuation/exit conventions.
 - [CodeMirror reference](https://codemirror.net/docs/ref/): decorations, atomic ranges and drawSelection are feasibility candidates, not proof of correct behavior on mobile. Validate hidden markers, deletion, selection, Unicode and IME against actual pinned versions before implementation.
 - [W3C animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions): nonessential motion should be disableable. Respect platform motion preferences.
-- Open questions: formatting completion/escape, style continuation and boundary exit, list continuation/deletion, link editing, copy/paste and caret animation rules. Preserve exact Markdown, ordinary undo, explicit source editing and native accessibility. No implementation authorization.
+### Approved behaviors (D-038)
+
+| Interaction | Decision |
+| --- | --- |
+| Markdown input | Transform valid structural prefixes on the completing space; transform inline formatting only when the expression is complete. Preserve literal/escaped/code text and unsupported syntax. |
+| Formatting continuation | Typed closing delimiters exit style; edits inside a formatted span retain it; explicitly toggled formatting continues until disabled. |
+| Lists and structure | Enter continues a list; Enter on an empty item exits it. Backspace at the start of an empty heading, quote or item removes its formatting. |
+| Caret | Smooth nearby movement on typing, arrow keys and backspace; immediate distant repositioning. Logical insertion and input never lag; native touch/IME and reduced-motion fallback take precedence. |
+
+Exact boundary navigation, mixed selections, nested lists, link editing, clipboard behavior, animation parameters and mobile feasibility remain open. Preserve source fidelity and ordinary undo. No implementation authorization.
+
+## Session 03 — formatting controls research (proposals only)
+
+- [Bear editor](https://bear.app/faq/how-to-use-bears-editor/) and [Markdown](https://bear.app/faq/how-to-use-markdown-in-bear/): on-demand formatting bar on desktop and formatting keyboard on mobile, alongside typed Markdown.
+- [Notion writing and editing](https://www.notion.com/help/writing-and-editing-basics) and [shortcuts](https://www.notion.com/help/keyboard-shortcuts): selection menu, searchable slash commands, keyboard navigation and dismissal. Do not adopt its proprietary block model.
+- [Craft quick text styling](https://www.craft.do/getting-started/b/4AECB2AC-447F-4E06-BA03-040007D74E8D/Quick-Text-Styling---Markdown-): familiar Markdown typing shortcuts remain independent of visual tools.
+- [Android ActionMode](https://developer.android.com/reference/android/view/ActionMode) and [accessibility actions](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction): retain platform selection, clipboard and assistive behavior.
+- Explore a compact desktop selection toolbar, mobile keyboard-adjacent controls with explicit access while typing, context-specific actions and a searchable slash menu limited to valid Markdown operations. Avoid intercepting ordinary slashes, paths, URLs or code; support Escape and touch dismissal. Exact toolbar contents, overflow, triggers and placement remain owner decisions. No implementation authorization.
 
 Model: GPT-6.2
 

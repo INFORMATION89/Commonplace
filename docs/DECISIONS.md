@@ -142,3 +142,12 @@ Model: GPT-6.2
 - **Evidence:** Owner feedback from W1 and writing design session 01; see [writing research](WRITING_EXPERIENCE_RESEARCH.md).
 
 Model: GPT-6.2
+
+## D-038 — Contextual text editing and caret behavior (2026-12-13, Owner-approved design; implementation not authorized)
+- **Markdown transformation:** Recognized structural prefixes at valid positions transform after the completing space (e.g. heading, list, quote). Inline formatting transforms when a valid expression is complete. Moving through finished text does not reveal markers. Literal, escaped, code and unsupported text remain available and intact.
+- **Continuation:** Completing typed inline Markdown exits the style. Editing within an existing formatted span retains its style. Formatting explicitly activated via toolbar or shortcut continues until toggled off. Exact navigation at hidden-marker boundaries and mixed selection behavior need detailed design/feasibility.
+- **Structure:** Enter continues a list; Enter on an empty item exits it. Backspace at the start of an empty heading, quote or list item removes its structural formatting rather than unrelated content. Respect nested-list behavior and undo.
+- **Caret:** Smooth nearby movement during typing, arrow navigation and deletion; distant repositioning is immediate. The logical insertion point always updates immediately. Preserve native touch selection, IME and accessibility; use standard caret with reduced motion. Exact distance, duration and easing are open.
+- **Scope:** Refines D-037. No application, architecture, dependency, storage, PSC or release changes authorized. Continue design research on controls and commands before a consolidated implementation brief.
+
+Model: GPT-6.2
