@@ -1,0 +1,8 @@
+# Windows app notes for agents
+
+- Build and test with `build.ps1 -Test` (see `README.md`).
+- All note writes go through `Commonplace.Notes/NoteStore.cs`. AL-4 wraps that
+  one place in PSC's `ManagedFileCoordinator`.
+- The editor control reports line breaks as `\r`; `LineEndings` restores the
+  file's own. Do not bind editor text straight to a file.
+- Contract: `docs/specs/CORE_API.md`.

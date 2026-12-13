@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own sizes and fonts. Colors and text styles come from Windows. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <GridLength x:Key="NoteListWidth">280</GridLength>
+  <Thickness x:Key="PanePadding">12,8,12,8</Thickness>
+  <Thickness x:Key="RowPadding">0,6,0,6</Thickness>
+  <x:Double x:Key="ElementSpacing">8</x:Double>
+  <FontFamily x:Key="EditorFontFamily">Cascadia Mono, Consolas</FontFamily>
+  <x:Double x:Key="EditorFontSize">14</x:Double>
+</ResourceDictionary>

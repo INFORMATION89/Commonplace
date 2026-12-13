@@ -1,7 +1,25 @@
 # Commonplace — Product and Technical Research
 
 **Research date:** 2026-11-26  
-**Status:** Source-backed initial research, not a complete competitive or legal audit.
+**Status:** Historical source-backed initial research, not a complete competitive or legal audit. For current approved direction use [development plan](DEVELOPMENT_PLAN.md), [decisions](DECISIONS.md), [desktop design research](DESKTOP_DESIGN_RESEARCH.md) and [writing experience research](WRITING_EXPERIENCE_RESEARCH.md). Earlier MVP/provider/platform timing and sharing recommendations are not active requirements.
+
+## Read this first
+
+The November research below explains why Commonplace uses ordinary Markdown files, native platform interfaces and user-controlled synchronization. It contains early competitor comparisons, technical findings and source links. For the product we are actually designing now, start with [desktop design](DESKTOP_DESIGN_RESEARCH.md) and [writing experience](WRITING_EXPERIENCE_RESEARCH.md). For delivery order and approved choices, use the [active plan](DEVELOPMENT_PLAN.md) and [decision log](DECISIONS.md). No early proposal in this file overrides those decisions.
+
+| Question | Where to look below |
+| --- | --- |
+| What can we learn from Craft, Obsidian and Konode? | Sections 2–4 |
+| What were the initial feature and business ideas? | Sections 5–8 (historical) |
+| What technical approaches were investigated? | Sections 9–14 (historical, revalidate before use) |
+
+## Delivery audit — 2026-12-12
+
+The owner approved a shift toward parallel reliability and user-visible product slices (D-036). Public product histories provide precedents, not knowledge of competitors' internal schedules. [Obsidian changelog](https://obsidian.md/changelog/) illustrates incremental delivery of editing, organization and later canvas features; [Craft writing](https://www.craft.do/write) illustrates the importance of writing quality; [Joplin changelog](https://joplinapp.org/help/about/changelog/desktop/) illustrates incremental local-first functionality and recovery. [Shape Up](https://basecamp.com/shapeup/3.3-chapter-12) describes integrating design and programming in completed slices; [Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) describes balancing focused and integration/end-to-end checks.
+
+Commonplace applies these lessons by finishing AL-4/AL-5 reliability in parallel with W1 and later everyday-note workflows, building visual conventions through actual screens, and prototyping canvas interactions early without prematurely implementing persistent layout. Risk-proportional verification preserves existing data-safety and release gates. No feature or commercial decision is approved merely by comparison.
+
+Model: GPT-6.2
 
 ## 1. Executive summary
 

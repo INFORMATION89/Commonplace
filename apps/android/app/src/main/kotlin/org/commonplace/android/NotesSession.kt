@@ -1,0 +1,301 @@
+package org.commonplace.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.commonplace.core.DeletedNote
+import org.commonplace.core.NoteContent
+import org.commonplace.core.NoteMeta
+import org.commonplace.core.VaultException
+
+enum class SaveState { Saved, Saving, Failed, Conflict }
+
+enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge }
+
+/** Something the user needs to be told. The screen turns it into words. */
+sealed interface Notice {
+    data class Failed(val task: Task, val error: Throwable) : Notice
+
+    data class Conflict(val copyTitle: String, val copyPath: String, val originalTitle: String) : Notice
+
+    data class OpenNoteGone(val title: String) : Notice
+
+    data class RecoveryKept(val kept: Boolean) : Notice
+}
+
+data class OpenNote(val document: Document, val id: String, val title: String)
+
+/**
+ * The note list and the one open note. It lives as long as the app's process, so
+ * turning the phone or leaving the screen cannot drop text. Call everything on
+ * the main thread; files are only touched on the single writer thread.
+ */
+class NotesSession(
+    paths: AppPaths,
+    writerDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+) {
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // Never cancelled: a save that has been asked for always runs to its end.
+    private val writer = CoroutineScope(SupervisorJob() + writerDispatcher)
+    private val store: Deferred<NoteStore> = writer.async { NoteStore(paths) }
+    private val actions = Mutex()
+    private var autosave: Job? = null
+
+    var notes by mutableStateOf<List<NoteMeta>>(emptyList())
+        private set
+    var deleted by mutableStateOf<List<DeletedNote>>(emptyList())
+        private set
+    var open by mutableStateOf<OpenNote?>(null)
+        private set
+    var editor by mutableStateOf(TextFieldValue())
+        private set
+    var saveState by mutableStateOf(SaveState.Saved)
+        private set
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+
+    /** The note just deleted, while the screen offers to bring it back. */
+    var undoable by mutableStateOf<DeletedNote?>(null)
+        private set
+    var showingDeleted by mutableStateOf(false)
+        private set
+
+    /** An action is running; the editor must not take new text meanwhile. */
+    var busy by mutableStateOf(false)
+        private set
+
+    fun dismissNotice() {
+        notice = null
+    }
+
+    fun dismissUndo() {
+        undoable = null
+    }
+
+    fun edit(value: TextFieldValue) {
+        if (open == null) return
+        val changed = value.text != editor.text
+        if (changed && busy) return
+        editor = value
+        if (!changed) return
+        saveState = SaveState.Saving
+        autosave?.cancel()
+        autosave = main.launch {
+            delay(AppConfig.AUTOSAVE_DELAY_MILLIS)
+            save()
+        }
+    }
+
+    /** Saves the open note's current text. Safe to call at any time. */
+    fun save(): Job? {
+        val current = open ?: return null
+        val snapshot = editor.text
+        val result = writer.async { runCatching { current.document.save(snapshot) } }
+        return main.launch { apply(current.document, snapshot, result.await()) }
+    }
+
+    /**
+     * The app is being put away and may be ended without further warning. Waits
+     * for the save, up to a limit; the save itself runs on even past it.
+     */
+    fun stop() {
+        autosave?.cancel()
+        val current = open ?: return
+        val snapshot = editor.text
+        val job = writer.async {
+            val result = runCatching { current.document.save(snapshot) }
+            val kept = if (result.isFailure) {
+                runCatching { store.await().keepRecoveryCopy(snapshot) }.isSuccess
+            } else {
+                null
+            }
+            result to kept
+        }
+        runBlocking { withTimeoutOrNull(AppConfig.STOP_SAVE_WAIT_MILLIS) { job.join() } }
+        main.launch {
+            val (result, kept) = job.await()
+            apply(current.document, snapshot, result)
+            if (kept != null) notice = Notice.RecoveryKept(kept)
+        }
+    }
+
+    /** Picks up changes made outside the app. */
+    fun refresh(): Job = action {
+        val current = open
+        if (current == null) {
+            reloadList()
+            if (showingDeleted) reloadDeleted()
+            return@action
+        }
+        if (!saveNow()) return@action // The text on screen stays as it is.
+        val latest = writer.async { runCatching { current.document.reload() } }.await()
+        latest.onSuccess { note ->
+            if (note.text != editor.text) editor = TextFieldValue(note.text)
+            open = current.copy(id = note.meta.id, title = note.meta.title)
+        }.onFailure { error ->
+            if (error is VaultException.NotFound) {
+                open = null
+                notice = Notice.OpenNoteGone(current.title)
+            } else {
+                notice = Notice.Failed(Task.Open, error)
+            }
+        }
+        reloadList()
+    }
+
+    fun openNote(id: String): Job = action {
+        if (open?.id == id || !saveNow()) return@action
+        perform(Task.Open) { store -> store.read(id).let { Document(store, it) to it } }
+            ?.let { (document, note) -> show(document, note, cursor = 0) }
+    }
+
+    fun newNote(): Job = action {
+        if (!saveNow()) return@action
+        perform(Task.Create) { store -> store.create().let { Document(store, it) to it } }
+            ?.let { (document, note) -> show(document, note, cursor = note.text.length) }
+        reloadList()
+    }
+
+    fun closeNote(): Job = action {
+        if (!saveNow()) return@action // Moving on would drop the text.
+        open = null
+        reloadList()
+    }
+
+    fun rename(id: String, title: String): Job = action {
+        val current = open?.takeIf { it.id == id }
+        // After a conflict the open note is the copy, not the one being renamed.
+        if (current != null && (!saveNow() || open?.id != id)) return@action
+        val name = perform(Task.Rename) {
+            current?.document?.rename(title) ?: it.rename(id, title).title
+        }
+        if (name != null && current != null) open = open?.copy(title = name)
+        reloadList()
+    }
+
+    fun delete(id: String): Job = action {
+        val current = open?.takeIf { it.id == id }
+        if (current != null && (!saveNow() || open?.id != id)) return@action
+        val removed = perform(Task.Delete) { current?.document?.delete() ?: it.delete(id) }
+        if (removed != null) {
+            if (current != null) open = null
+            undoable = removed
+        }
+        reloadList()
+    }
+
+    fun showDeleted(): Job = action {
+        if (!saveNow()) return@action
+        open = null
+        showingDeleted = true
+        reloadDeleted()
+    }
+
+    fun hideDeleted(): Job = action {
+        showingDeleted = false
+        reloadList()
+    }
+
+    fun restore(deletionId: String): Job = action {
+        perform(Task.Restore) { it.restore(deletionId) }
+        if (showingDeleted) reloadDeleted() else reloadList()
+    }
+
+    fun purge(deletionId: String): Job = action {
+        perform(Task.Purge) { it.purge(deletionId) }
+        reloadDeleted()
+    }
+
+    private fun action(block: suspend () -> Unit): Job = main.launch {
+        actions.withLock {
+            busy = true
+            try {
+                block()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Runs [operation] on the writer. Null, with a notice, if it fails. */
+    private suspend fun <T : Any> perform(task: Task, operation: (NoteStore) -> T): T? =
+        writer.async { runCatching { operation(store.await()) } }.await()
+            .onFailure { notice = Notice.Failed(task, it) }
+            .getOrNull()
+
+    private suspend fun reloadList() {
+        perform(Task.List) { it.list() }?.let { notes = it }
+    }
+
+    private suspend fun reloadDeleted() {
+        perform(Task.List) { it.listDeleted() }?.let { deleted = it }
+    }
+
+    /** True when the open note, if any, has nothing left unsaved. */
+    private suspend fun saveNow(): Boolean {
+        autosave?.cancel()
+        val current = open ?: return true
+        val snapshot = editor.text
+        val result = writer.async { runCatching { current.document.save(snapshot) } }.await()
+        apply(current.document, snapshot, result)
+        return result.isSuccess
+    }
+
+    private fun show(document: Document, note: NoteContent, cursor: Int) {
+        editor = TextFieldValue(note.text, TextRange(cursor))
+        open = OpenNote(document, note.meta.id, note.meta.title)
+        saveState = SaveState.Saved
+        showingDeleted = false
+    }
+
+    private suspend fun apply(document: Document, snapshot: String, result: Result<SaveReport>) {
+        val current = open?.takeIf { it.document === document } ?: return
+        val report = result.getOrElse {
+            saveState = SaveState.Failed
+            notice = Notice.Failed(Task.Save, it)
+            return
+        }
+        val note = report.note
+        // The core adds the `id:` line on a note's first edit. Text typed since
+        // the save was asked for is never replaced; the next save carries it.
+        if (editor.text == snapshot && note.text != snapshot) {
+            editor = TextFieldValue(note.text, shifted(editor.selection, snapshot, note.text))
+        }
+        open = current.copy(id = note.meta.id, title = note.meta.title)
+        when (report) {
+            is SaveReport.Saved -> {
+                saveState = if (editor.text == note.text) SaveState.Saved else SaveState.Saving
+                if ((notice as? Notice.Failed)?.task == Task.Save) notice = null
+            }
+            is SaveReport.Conflict -> {
+                saveState = SaveState.Conflict
+                notice = Notice.Conflict(note.meta.title, note.meta.path, report.originalTitle)
+                perform(Task.List) { it.list() }?.let { notes = it }
+            }
+        }
+    }
+
+    // Keeps the cursor beside the same characters when lines appear above it.
+    private fun shifted(selection: TextRange, before: String, after: String): TextRange {
+        val unchanged = before.commonPrefixWith(after).length
+        fun move(at: Int) =
+            (if (at > unchanged) at + after.length - before.length else at).coerceIn(0, after.length)
+        return TextRange(move(selection.start), move(selection.end))
+    }
+}

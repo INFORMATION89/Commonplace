@@ -1,6 +1,6 @@
 # Commonplace — Pre-plan
 
-**Status:** Initial pre-plan; proposals are not implementation commitments.  
+**Status:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-031–D-033), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
 **Date:** 2026-11-27  
 **Repository:** https://github.com/INFORMATION89/Commonplace
 
@@ -106,15 +106,24 @@ The exact representation (sidecar files, a local index, or both) remains an arch
 
 ### 5.1 Writing and editing
 
+For the current owner-confirmed two-view editor, formatting, typography A + B and optional focus mode, use [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md). The descriptions below are historical context.
+
+### 5.1.1 Markdown formatting controls
+
+The Markdown editor should also offer convenient floating formatting controls, similar to the contextual formatting toolbars users expect in modern writing applications. These controls should make common formatting actions available without requiring the user to remember Markdown syntax.
+
+This is a product requirement to preserve for UX exploration, not a finalized interaction design. The exact trigger, placement, supported actions, behavior on touch devices, accessibility, and relationship to keyboard shortcuts remain open. The editor must continue to produce portable Markdown and must not hide or silently transform the underlying document format.
+
 - Markdown-first document model.
 - Live rendering by default: headings, emphasis, lists, links, checkboxes, quotes, code, and supported extensions render in place.
 - Selecting or editing a formatted region should expose the underlying Markdown naturally, following the Live Preview model.
-- Provide contextual floating formatting buttons for common actions, as users expect from writing apps, so formatting does not require memorizing Markdown syntax. The exact button set, placement, and interaction behavior remain open for editor UX design.
-- Formatting controls must produce the documented Markdown representation and coexist with keyboard shortcuts, selection, undo/redo, text composition, and accessibility; they must not introduce a proprietary formatting layer.
+- Keyboard shortcuts, selection, undo/redo, text composition, and accessibility are first-class.
 - The editor must not lose syntax it cannot fully render.
 - Support attachments without making a proprietary document bundle the only way to retain a note.
 
 ### 5.2 Desktop canvas
+
+The current owner-confirmed Home/Binder/Notebook/Page and connected List direction is in [desktop research](docs/DESKTOP_DESIGN_RESEARCH.md). No storage migration or layout contract is approved.
 
 The primary desktop home is proposed as a navigable, zoomable canvas:
 
@@ -251,7 +260,7 @@ Native applications are a non-negotiable product constraint. **Do not use Electr
 
 Use the platform's own UI framework and design language:
 
-- **Android:** Jetpack Compose with Motion UI and Material You/Material 3. Motion UI is an Android-specific library; do not treat it as a cross-platform UI toolkit.
+- **Android:** Jetpack Compose with Material You/Material 3. Motion-UI is a design reference; no runtime dependency is required.
 - **Windows:** WinUI 3.
 - **macOS:** SwiftUI, using AppKit interop only where a genuine platform capability requires it.
 - **iOS (when scheduled):** SwiftUI is the proposed native direction; confirm platform-specific requirements during its architecture spike.
@@ -266,8 +275,7 @@ Shared product behavior, domain rules, data formats, and synchronization contrac
 
 Therefore:
 
-- Use Motion on Android where its existing APIs improve springs, gesture handoff, interruption, morphing, or tactile feedback.
-- Pin a tested Motion commit/submodule revision; do not depend on an unreviewed moving branch.
+- Prefer native Compose motion on Android. Consider Motion-UI only if a proven gap warrants a separately approved dependency; pin any approved version.
 - Use native platform motion APIs on Apple and Windows platforms.
 - Treat Motion's interaction behavior as a source of design contracts, not as evidence that the library is already cross-platform.
 - Do not add Commonplace-specific logic, content, or visual branding to Motion.
@@ -332,9 +340,11 @@ Preserve the distinction between the user's work and material produced or change
 - Future on-device tag suggestions should be optional, local, and separately configurable.
 - Core note taking, editing, search, reminders, canvas, export, and sync must work without AI.
 
-## 10. Proposed release sequence
+## 10. Historical proposed release sequence
 
-This is a suggested sequence, not a committed calendar. Dates should be set only after platform and synchronization spikes produce realistic estimates.
+See [the active plan](docs/DEVELOPMENT_PLAN.md) and [archived detailed task list](docs/HISTORICAL_PLAN.md) rather than following this initial sequence.
+
+This section preserves earlier proposals, not active delivery assignments. D-014 and the AL-1–AL-5 plan take precedence. Do not implement the previous local-only MVP, Mac/desktop-first assumptions, Google Drive-first sequence or mandatory Motion-UI. Advanced feature sequencing remains open. Sharing/collaboration requires separate approval.
 
 ### Phase 0 — Product and architecture definition
 
@@ -353,11 +363,29 @@ This is a suggested sequence, not a committed calendar. Dates should be set only
 - Decide what the first shared-group model means.
 - Record provider, privacy, security, and licensing decisions.
 - Define the minimum data/provenance contract for optional AI operations (user-authorized scope, source document version, included/excluded fragments, and generated-content authorship) without prematurely selecting their UX.
-- Research the proposed one-time core/system license plus per-platform unlock model, including the 14-day trial hypothesis and complete-package price ceiling; do not implement billing before approval.
-- Compare platform-native automatic update/distribution mechanisms for development, alpha/beta, and production releases. Establish a safe update path before distributing early test builds widely.
-- Include the contextual floating Markdown formatting controls in the editor prototype, while leaving their detailed UX open.
+- Ask Opus to review the proposed trial/base-license/per-platform pricing hypothesis and identify commercial, licensing, payment-platform, and regional-pricing constraints before any implementation.
+- Research and prototype secure platform-appropriate automatic updates and a maintainable in-app roadmap feed before external alpha/beta distribution.
 
 **Exit:** architecture decisions are written, PSC's permanently decentralized boundary is documented, the desktop-first/native architecture is validated by small prototypes, the first desktop OS is selected with evidence, and the first milestone has measurable acceptance criteria.
+
+### Release distribution, automatic updates, and tester experience
+
+Before inviting external alpha or beta testers, investigate a reliable update mechanism so testers can receive new builds without visiting GitHub, downloading artifacts manually, or following developer workflows.
+
+The release/update design should evaluate:
+
+- Platform-native distribution and update mechanisms where they provide the best user experience.
+- A signed release manifest and signed application packages; verify update authenticity and integrity before installation.
+- Update channels such as internal/dev, alpha, beta, and stable, with clear channel enrollment and switching.
+- Version and platform compatibility checks, staged rollout, failure reporting, and a safe recovery or rollback strategy where supported.
+- User control over update timing, restart requirements, bandwidth, and release notifications.
+- How updates behave with local data, migrations, interrupted downloads, and older supported versions.
+- Code-signing, notarization, store policies, and platform-specific limitations.
+- A release pipeline that publishes builds and metadata without requiring testers to access repository internals.
+
+Do not assume one updater can work identically across every operating system. Select and validate the approach per platform, prioritizing secure updates and data safety over convenience. Automatic updates should be transparent and controllable; they must not silently change user data or bypass required platform consent.
+
+The app should also provide a discoverable **What's planned** / **Coming next** area so testers can understand the product direction and see upcoming work. Investigate whether this should be driven by a small versioned roadmap/release-feed document shipped with the app or another maintainable source. Distinguish planned, in progress, testing, shipped, and deferred items; avoid promises or dates that the team cannot support. This is a product requirement to investigate, not a finalized screen design.
 
 ### Phase 1 — Local-first MVP / internal alpha
 
@@ -436,28 +464,24 @@ Use Semantic Versioning once public compatibility promises exist:
 
 ## 12. Business model flexibility and commercial feasibility
 
-Commonplace may launch as a paid app or use another paid model. The business model is not approved yet. Keep one-time purchases and a platform-by-platform license model under consideration; do not assume that Commonplace must be free or freemium, and do not choose pricing or build payment infrastructure before the relevant research and product decision.
+Commonplace may launch as a paid app, a one-time purchase, a paid upgrade, or eventually a subscription/service. The business model is undecided. Keep the option to charge for the app open; do not assume that Commonplace must be free or freemium. No pricing, billing cadence, tier boundary, or payment provider is approved yet.
 
-### 12.1. Owner-provided pricing hypothesis for research (not approved)
+### 12.1. Pricing hypothesis to investigate (not approved)
 
-The current concept to evaluate is:
+A possible model for evaluation is a short free trial followed by a low-cost base license and inexpensive per-platform unlocks:
 
-- **14-day free trial** to use the app before purchase.
-- **Approximately US$2 one-time base purchase** for the Commonplace app and its underlying "system", with a limited license.
-- **Approximately US$1 one-time platform unlock** for each additional supported platform.
-- **Complete package ceiling: US$10 total** for all supported platforms.
+- Offer a **14-day free trial** so people can use the app before purchasing.
+- After the trial, a one-time payment of approximately **US$2** would purchase the base Commonplace license: access to the app's core experience and the underlying Commonplace system, with a limited platform entitlement.
+- Additional platform entitlements would be approximately **US$1 per platform**.
+- The target is for the complete set of platform licenses to cost **less than US$10 in total**.
 
-These amounts are placeholders, not approved prices. USD is the working assumption for the research brief and must be validated against the intended launch markets, regional price tiers, taxes, and purchasing power. The meaning of "limited license" is also unresolved: research must identify what the base purchase unlocks, what it leaves restricted, and whether a user can reasonably understand the distinction between the base/system license and each platform license.
+All amounts are illustrative, not final prices or commitments. The meaning and scope of the limited base license, what counts as a platform, whether purchases transfer across devices, how reinstalls and device changes work, regional pricing, taxes, refunds, store fees, trial eligibility, and long-term maintenance funding require investigation.
 
-The intended direction is a one-time purchase rather than a recurring subscription. Opus must evaluate whether this model is understandable, fair to users, commercially sustainable, compatible with platform distribution rules, and practical to administer. It must also compare alternatives rather than simply justify the proposed numbers. Do not implement billing, license enforcement, trial expiration, or cross-platform entitlement until the owner approves a researched model.
+Ask Opus to independently assess this proposal before any pricing or licensing architecture is selected. The review should compare the model with simpler alternatives, test whether the platform add-on structure is understandable and commercially viable, identify app-store and payment-policy constraints, and estimate sustainable net revenue after fees and taxes. Preserve the principle that users retain their files, Markdown portability, and access to their own data regardless of license status. Do not implement payments or entitlement enforcement based on these illustrative numbers.
 
-See [Opus research brief](docs/OPUS_RESEARCH_BRIEF.md) for the bounded investigation and expected deliverables.
+Before committing to a model or building payment infrastructure, produce a documented commercial-feasibility assessment. Compare plausible models against the product's audience, expected value, alternatives, distribution channels and long-term costs. Evaluate, where relevant, paid-up-front licensing, one-time purchase, paid major upgrades, optional subscriptions tied to ongoing value, paid add-ons, and support or business licensing. Do not assume every model is suitable.
 
-### 12.2. Commercial feasibility requirements
-
-Before committing to a model or building payment infrastructure, produce a documented commercial-feasibility assessment. Compare plausible models against the product's audience, expected value, alternatives, distribution channels and long-term costs. Evaluate, where relevant, paid-up-front licensing, one-time purchase, platform unlocks, paid major upgrades, optional subscriptions tied to ongoing value, paid add-ons, and support or business licensing. Do not assume every model is suitable.
-
-The assessment must distinguish one-time development costs from recurring costs and include development and maintenance; security updates; platform-specific testing; customer support and localization; distribution and payment processing fees; refunds and applicable tax/consumer obligations in target markets; third-party API, provider, data, model and AI usage costs; rate limits and price changes; and realistic usage scenarios. Model store commissions and minimum price points, regional price tiers, refunds, chargebacks, and the cost of supporting cross-platform purchases. Keep external provider costs distinct from PSC-operated infrastructure: PSC will not operate a hosted service, relay, or managed storage to support a revenue model.
+The assessment must distinguish one-time development costs from recurring costs and include development and maintenance; security updates; platform-specific testing; customer support and localization; distribution and payment processing fees; refunds and applicable tax/consumer obligations in target markets; third-party API, provider, data, model and AI usage costs; rate limits and price changes; and realistic usage scenarios. Keep external provider costs distinct from PSC-operated infrastructure: PSC will not operate a hosted service, relay, or managed storage to support a revenue model.
 
 Avoid premature payment infrastructure, artificial limits, ads, tracking, data sale, degraded privacy, or infrastructure that would contradict PSC's permanently decentralized model. The shared PSC integration must not force a first-party cloud account or remove the user-controlled-provider/local-only path. Paid status must never remove Markdown portability, export, user access to their files, or privacy controls. AI use and AI provider costs must remain separately disclosed and controlled. Any recurring charge must correspond to a clearly explained ongoing benefit or cost.
 
@@ -492,14 +516,13 @@ Do not silently decide these during implementation:
 6. **Markdown dialect:** CommonMark/GFM baseline, supported extensions, YAML frontmatter rules, internal links, and attachments.
 7. **Mobile canvas:** full canvas, simplified canvas, or list-first mobile navigation with canvas as an alternate view.
 8. **Shopping-list scope:** whether its first version is just a structured list or also supports store/location and price history.
-9. **Business model and commercial viability:** compare paid app, one-time purchase, platform-specific licenses, paid upgrades, subscriptions, add-ons, support and other suitable models. The current research hypothesis is a 14-day trial, an approximately US$2 one-time base/system license, approximately US$1 per additional platform, and a US$10 ceiling for the complete package; none of these amounts or entitlement boundaries is approved.
-10. **License and trial mechanics:** define what the limited base license unlocks, whether it includes an initial platform, how each platform entitlement is purchased/restored, how the 14-day trial works without unnecessary accounts or a central service, and what access/export remains after a trial expires.
-11. **Distribution and automatic updates:** select native update mechanisms by platform and distribution channel, covering internal development builds, alpha/beta releases, and production; validate signing, update integrity, staged rollouts, rollback/recovery, and user control.
-12. **Commonplace and PSC licenses:** choose the license and distribution model for each project's own code only after reviewing business goals, contribution model, dependency compatibility and commercial implications.
-13. **Allowed resource policy:** approve the inventory and rules for code, SDKs, APIs, fonts, icons, media, datasets, AI models, generated outputs and other third-party materials.
-14. **PSC local execution and adapter model:** decide which coordination components belong in each app, which may run as user-controlled local components, and how platform adapters communicate without a central service.
-15. **PSC capability scope:** decide which decentralized capabilities are in scope (for example, provider discovery, device metadata, synchronization status and event routing) and define their local/provider-based contracts.
-16. **PSC content protection:** define encryption, metadata exposure, key recovery, provider/token ownership and revocation for user-selected storage paths. A hosted PSC relay or managed storage service is not an available option.
+9. **Business model and commercial viability:** compare paid app, one-time purchase, paid upgrade, subscription, add-ons, support and other suitable models; assess costs and obligations before selecting one.
+10. **Trial and platform licensing:** evaluate the illustrative 14-day trial, approximately US$2 base license and approximately US$1 per additional platform, targeting a complete package below US$10. No prices or entitlement rules are approved.
+11. **Commonplace and PSC licenses:** choose the license and distribution model for each project's own code only after reviewing business goals, contribution model, dependency compatibility and commercial implications.
+12. **Allowed resource policy:** approve the inventory and rules for code, SDKs, APIs, fonts, icons, media, datasets, AI models, generated outputs and other third-party materials.
+13. **PSC local execution and adapter model:** decide which coordination components belong in each app, which may run as user-controlled local components, and how platform adapters communicate without a central service.
+14. **PSC capability scope:** decide which decentralized capabilities are in scope (for example, provider discovery, device metadata, synchronization status and event routing) and define their local/provider-based contracts.
+15. **PSC content protection:** define encryption, metadata exposure, key recovery, provider/token ownership and revocation for user-selected storage paths. A hosted PSC relay or managed storage service is not an available option.
 
 Record the answers in a decision log before implementing the affected architecture.
 

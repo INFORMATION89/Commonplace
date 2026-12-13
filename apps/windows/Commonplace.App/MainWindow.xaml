@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Commonplace.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:notes="using:Commonplace.Notes"
+    Title="Commonplace">
+  <Window.SystemBackdrop>
+    <MicaBackdrop />
+  </Window.SystemBackdrop>
+
+  <Grid x:Name="Root">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Grid.KeyboardAccelerators>
+      <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="OnNewShortcut" />
+      <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveShortcut" />
+      <KeyboardAccelerator Key="F2" Invoked="OnRenameShortcut" />
+    </Grid.KeyboardAccelerators>
+
+    <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" AutomationProperties.Name="Note actions">
+      <AppBarButton x:Name="NewButton" Label="New note" Icon="Add" Click="OnNew"
+                    KeyboardAcceleratorTextOverride="Ctrl+N" ToolTipService.ToolTip="New note (Ctrl+N)"
+                    AutomationProperties.Name="New note" />
+      <AppBarButton x:Name="RenameButton" Label="Rename" Icon="Rename" Click="OnRename"
+                    KeyboardAcceleratorTextOverride="F2" ToolTipService.ToolTip="Rename (F2)"
+                    AutomationProperties.Name="Rename note" />
+      <AppBarButton x:Name="DeleteButton" Label="Delete" Icon="Delete" Click="OnDelete"
+                    KeyboardAcceleratorTextOverride="Del" ToolTipService.ToolTip="Delete (Del, in the list)"
+                    AutomationProperties.Name="Delete note" />
+    </CommandBar>
+
+    <InfoBar x:Name="NoticeBar" Grid.Row="1" Closed="OnNoticeClosed" AutomationProperties.Name="Message" />
+
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{StaticResource NoteListWidth}" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <ListView x:Name="NoteList" SelectionMode="Single" SelectionChanged="OnSelectionChanged"
+                KeyDown="OnListKeyDown" AutomationProperties.Name="Notes">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="notes:NoteItem">
+            <StackPanel Padding="{StaticResource RowPadding}" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+              <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                         Style="{StaticResource BodyTextBlockStyle}" TextWrapping="NoWrap" />
+              <TextBlock Text="{x:Bind Detail, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                         Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+
+      <Grid x:Name="EditorPane" Grid.Column="1" Padding="{StaticResource PanePadding}"
+            RowSpacing="{StaticResource ElementSpacing}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}"
+                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        <TextBox x:Name="Editor" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap"
+                 IsSpellCheckEnabled="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 FontFamily="{StaticResource EditorFontFamily}" FontSize="{StaticResource EditorFontSize}"
+                 TextChanged="OnTextChanged" AutomationProperties.Name="Note text" />
+        <TextBlock x:Name="StateText" Grid.Row="2" Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   AutomationProperties.LiveSetting="Polite" />
+      </Grid>
+
+      <TextBlock x:Name="EmptyText" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Style="{StaticResource BodyTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 Text="Select a note, or press Ctrl+N to start one." />
+    </Grid>
+  </Grid>
+</Window>
