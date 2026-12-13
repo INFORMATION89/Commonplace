@@ -397,3 +397,6 @@ The last finished run before this (48156455152, old pins) showed the warning for
   `/data/cache/backup` (one list, `transport_dirs`). The check is as strict as before on
   both APIs: the positive control must still see the file, and the real app and the
   rules-only build must still not be taken. Verified by the next run (see HANDOFF).
+- Run 49042166147 (head cd10eb5): every job green. Android 74/74 on API 26 and 37. API 26
+  backup check: "Scanned 56 stored files", positive control "Files taken: yes", rules-only
+  build "Files taken: no", "No app files left the device through backup." API 37 unchanged.

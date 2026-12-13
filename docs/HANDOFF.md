@@ -53,7 +53,7 @@ contract](specs/SYNC_CONTRACT.md). Not merged.
   anything, although bmgr reported Success. API 37 passes fully. Cause NOT established.
   Cause found in run 49040465203: API 26's transport stores in /data/cache/backup (see
   AL-4_EVIDENCE.md). The check now scans that folder too, as strict as before. Run 2 of the two
-  approved runs verifies it; result below if it has run.
+  approved runs (49042166147, head cd10eb5) verified it: ALL jobs green, 74/74 tests on API 26 and 37, backup check passed on both (API 26 positive control saw the file, real app and rules-only build not taken). No CI runs left; nothing open except the owner decision below.
 - Owner decision pending: whether to do the optional revocation test (part A step 8 of
   docs/testing/AL-4_OWNER_CHECKLIST.md); B1 and B5 depend on it.
 - PR #13 stays a draft; not merged. PSC pin 1107ca2 unchanged. The C# and Kotlin tests
