@@ -33,7 +33,7 @@ checks green.
 ## Next: AL-4 state (read this first)
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
-2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
+2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause found and reproduced in the PSC test kit (disconnect erased the sync base); the fix is in PSC PR #94, still to be confirmed on the Pixel after the owner merges it and the pin is bumped.
 3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
 
 Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
@@ -230,3 +230,5 @@ without a decision.
 ### AL-5 batch status (Model: Claude Sonnet 5.5, 2026-12-13; AL-4 and AL-5 are NOT accepted)
 
 Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-040). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.
+
+**R3 (pin-bump check).** When the PSC pin is bumped (only after the owner merges PSC #94), confirm that `ProviderError{http_status: None}` shows the network wording in both apps. That retires D-029. #94 also keeps the sync base tied to its place (owner/repo@branch or folder path) and discards it when files are removed at disconnect.
