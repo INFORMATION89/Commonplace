@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–03 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion and adaptive formatting controls (D-037–D-039). Detailed design is open; no implementation authorization for the revision.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–04 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system (D-037–D-040). Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
@@ -24,7 +24,7 @@ Open a page and start typing. Markdown formatting appears as you write, without 
 | Research note | Serif title, sans body, serif quotations, monospaced code. | Make a personal reflection section literary while technical observations stay in the normal body font. |
 | Everyday page | Use a readable default combination without touching settings. | Change the appearance of a paragraph or heading-defined section when needed. |
 
-A preset is a starting point, not a restriction. Explore reusable combinations, individual title/heading/body/quote/caption/code settings, and inheritance from application, binder, notebook and page. A section should be able to reset to its inherited style. Whether individual heading levels or entire sections or paragraphs have overrides remains open; captions do not imply new Markdown syntax.
+A preset is a starting point, not a restriction. D-040 approves editable reusable presets, application/binder/notebook/page inheritance and both heading-defined section and individual paragraph overrides. Reset restores inherited settings. Individual heading-level controls and exact nested scope boundaries remain open; captions do not imply new Markdown syntax.
 
 ### Font ideas (not a final library)
 
@@ -37,7 +37,7 @@ A preset is a starting point, not a restriction. Explore reusable combinations, 
 | Matched families | IBM Plex Sans / Serif / Mono |
 | Code | JetBrains Mono |
 
-Explore an offline catalog, installed fonts where the platform permits and optional local import after license/safety review. Consider family, size, weight, line height, paragraph spacing and writing width; optional variable axes only where supported. Pairing previews, reset and inheritance indicators should keep settings approachable. Test English/Spanish glyphs, bold/italic, missing fonts, contrast and system scaling. Keep native UI fonts separate from document styles. No remote font requests or downloads are approved; verify licenses and notices before bundling any font.
+The approved direction includes an offline catalog, installed fonts where the platform permits and optional local import after license/safety review. Consider family, size, weight, line height, paragraph spacing and writing width; optional variable axes only where supported. Pairing previews, reset and inheritance indicators should keep settings approachable. Test English/Spanish glyphs, bold/italic, missing fonts, contrast and system scaling. Keep native UI fonts separate from document styles. No remote font requests or downloads are approved; verify licenses and notices before bundling any font.
 
 ## What we learn from other apps
 
@@ -96,7 +96,7 @@ Exact boundary navigation, mixed selections, nested lists, link editing, clipboa
 
 Exact icons, overflow, default mobile placement and constrained-screen fallback remain open. No implementation authorization.
 
-## Session 04 — typography research (proposals only)
+## Session 04 — approved typography direction (2026-12-13)
 
 The previously selected A + B direction (semantic-role typography plus section overrides, no arbitrary per-word fonts) remains intact. Explore a layered style system without rewriting Markdown or turning the application into a word processor.
 
@@ -106,8 +106,24 @@ The previously selected A + B direction (semantic-role typography plus section o
 - [Craft customization](https://www.craft.do/customize): document-level visual identity without altering content structure.
 - [Google Fonts licensing requirements](https://googlefonts.github.io/gf-guide/onboarding.html) and [metadata](https://googlefonts.github.io/gf-guide/metadata.html): an offline curated font catalog is feasible in principle; review actual family files, version, license and notices before bundling. Installed/local imported fonts need platform feasibility, permission and fallback checks.
 - [W3C text spacing guidance](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): permit larger text and spacing without content or control loss; do not treat accessibility test values as mandated visual defaults.
-- Proposed hierarchy: application typography defaults → optional binder/notebook defaults → page preset/role overrides → explicit heading-section or paragraph override. Reset restores inherited styles. Presentation remains independent of semantic Markdown; no persistent anchors, sidecar schema, synchronization format or font catalog approved.
-- Decisions to explore: curated editable presets versus manual-only setup; scope of overrides; quick controls versus advanced role editor; bundled/installed/imported font sources; device-local defaults versus portable page style intent. Keep export as a separate design decision. No implementation authorization.
+### Approved behaviors (D-040)
+
+| Area | Decision |
+| --- | --- |
+| Presets | Curated, fully editable and reusable. |
+| Inheritance | Application, binder, notebook, page; reset to inherited values. |
+| Local overrides | Both heading-defined sections and individual paragraphs; semantic-role defaults retained. |
+| Font sources | Curated offline catalog, installed system fonts where accessible and optional local imports after review. |
+| Controls | Quick settings and advanced typography controls. |
+| Appearance sync | Synchronize all Commonplace appearance preferences, including defaults and document-specific styles; preserve platform accessibility settings and responsive layout. |
+
+The sync decision approves the product goal, not storage design. Do not infer automatic upload or redistribution of imported/system font files. Missing fonts require fallbacks; persistent anchors, metadata, conflict semantics, catalog, licensing and export remain open. No implementation authorization.
+
+## Session 05 — document composition research (proposals only)
+
+Explore a responsive, scrollable document surface rather than fixed print pages. References: [Notion page customization](https://www.notion.com/help/customize-and-style-your-content) (content width); [Bear typography](https://bear.app/faq/typography-options/) (line width, line/paragraph spacing); [iA Writer settings](https://ia.net/writer/support/basics/settings) (reading comfort); [W3C reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and [visual presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (accessible wrapping and line-length considerations; the latter is AAA guidance, not a mandated default).
+
+Decisions to explore: centered readable column with adjustable width versus fill available space; responsive margins and vertical rhythm; title integrated into writing surface versus native header; separate title identity versus Markdown heading semantics; density presets and spacing control; handling wide code, tables and images without horizontal overflow for prose. Keep source fidelity, native chrome, accessibility and existing approved resizing behavior. No implementation authorization.
 
 Model: GPT-6.2
 
@@ -120,12 +136,11 @@ Model: GPT-6.2
 - Focus mode: compare hiding surrounding chrome versus highlighting active paragraph/sentence; maintain accessible contrast, clear exit and keyboard focus. No separate reading mode.
 - Test keyboard and touch, large fonts, screen readers, contrast themes and reduced motion. Avoid using formatting alone to convey semantic information.
 
-## Questions for the next design session
+## Remaining typography and layout questions
 
-- How much should typography follow global, binder/notebook and page settings? Where do quick controls end and advanced settings begin?
-- Should section overrides cover a heading-defined section, individual paragraphs, or both? How do they inherit content-role styles?
-- What preset and font choices offer useful variety without clutter? How do Wada palettes and page identity interact with type?
-- Does appearance travel with a note, or stay on a device? What should happen when a font is unavailable or the screen size changes? What is exported?
+- What exact role controls, preset families and font files offer useful variety without clutter? How do Wada palettes and page identity interact with type?
+- How are section and paragraph overrides anchored across edits, renames and sync conflicts? How do nested scopes resolve?
+- How should unavailable fonts, screen size, OS text scaling and export behave? Which font assets, if any, can be transferred legally? D-040 already decides that Commonplace appearance preferences sync.
 
 ## Technical notes for implementation review
 
@@ -134,8 +149,8 @@ Model: GPT-6.2
 [CommonMark reference](https://commonmark.org/help/) explains that font family, color and size are not standard Markdown semantics. Preserve plain Markdown as authoritative content. Do not inject HTML font spans or proprietary markup by default.
 
 Compare:
-- Device-local role/preset configuration: portable content, no document metadata, no cross-device visual guarantee.
-- Page-level style reference in existing approved metadata or a separate app-owned presentation record: candidate only; unknown fields must remain intact; decide whether appearance should sync.
+- Device-local role/preset configuration: useful as an offline cache or fallback, not the final appearance product goal under D-040.
+- Page-level style reference in existing approved metadata or a separate app-owned presentation record: candidate only; unknown fields must remain intact; design the approved appearance sync safely before changing any metadata.
 - Section-level styles in separate presentation metadata: investigate durable identity or anchoring under rename, inserted/deleted text, external edits, concurrent edits, conflict copies, duplicate IDs and restore. Absolute character offsets alone are unsafe as persistent identifiers. If a style cannot be mapped unambiguously, fall back to inherited style rather than applying it to unrelated text.
 
 Do not change CORE_API, frontmatter schema, D-010 file mapping or the AL-4 approved sync scope during this research. Presentation metadata design and synchronization need a separate decision; no new format is authorized. Fonts themselves should not be silently uploaded. Export appearance is a separate question. An ordinary Markdown reader must always display the complete text even without Commonplace styles.

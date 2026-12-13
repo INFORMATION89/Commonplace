@@ -160,3 +160,13 @@ Model: GPT-6.2
 - **Scope:** Refines D-037/D-038. No application, dependency, format, PSC, merge or release authorization. Continue typography and document-layout design before consolidated implementation approval.
 
 Model: GPT-6.2
+
+## D-040 — Typography customization and synchronized appearance (2026-12-13, Owner-approved design; implementation not authorized)
+- **Presets:** Curated, fully editable and reusable typography presets; semantic-role defaults and local overrides, not arbitrary per-word fonts.
+- **Inheritance:** Application → binder → notebook → page → heading-defined section or individual paragraph. Each level can override and reset to inherited settings. Nested boundary precedence, exact available role controls and stable anchors remain to be specified.
+- **Font sources:** Curated offline collection, installed system fonts where accessible and optional local font imports. Catalog, licensing, safe import, platform availability and fallback behavior require review. No font files or dependencies approved.
+- **Controls:** Quick appearance settings plus advanced typography controls. Keep writing tools separate from appearance controls and ordinary Markdown formatting.
+- **Synchronization:** Synchronize all Commonplace appearance preferences, including personal defaults, reusable presets and document/collection overrides, through an opt-in supported synchronization path. Do not override OS accessibility settings or force identical physical layout across screens. Sync style intent, not necessarily font binaries; locally unavailable fonts need predictable fallbacks. Data representation, conflict handling, font transfer/redistribution, section anchors, migration and PSC integration remain open. No new provider or network permission approved.
+- **Scope:** Refines D-031 and D-037–D-039. Markdown remains authoritative; no proprietary inline syntax, metadata schema or app/PSC implementation authorized. Next: page composition and responsive layout design.
+
+Model: GPT-6.2
