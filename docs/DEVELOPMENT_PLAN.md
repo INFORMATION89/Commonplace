@@ -1,6 +1,6 @@
 # Commonplace — Development Plan
 
-**Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. W1's specific screen approval remains a separate gate. Historical specifications and tasks are reference material, not execution authorization.
+**Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. W1 interaction redesign is in design review; no implementation authorization for the revised model (D-037). Historical specifications and tasks are reference material, not execution authorization.
 **Date:** Initial plan 2026-11-28; reconciled 2026-12-08.
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
@@ -40,7 +40,7 @@ The product is a native, Markdown-first personal workspace. Windows and Android 
 
 ### 0.1 Confirmed writing direction
 
-See [writing research](WRITING_EXPERIENCE_RESEARCH.md) and D-031. Exactly two editable views: Live Preview (default, minimal visible syntax) and Markdown source. No separate reading mode. Contextual selection toolbar, slash commands and accessible keyboard/touch alternatives. Curated adjustable document typography, with a preference for both semantic-role fonts and section overrides (A + B); arbitrary inline font changes are not selected. Optional focus mode is a writing environment toggle, not another editor view. Maintain exact Markdown, selection and undo behavior, accessible editing and safe incoming-sync behavior. Font catalog, inheritance, section anchoring, persistence and appearance sync/export are open; no new format or dependency is approved.
+See [writing research](WRITING_EXPERIENCE_RESEARCH.md), D-031 and D-037. One primary continuous visual Markdown writing surface; raw Markdown editing is a secondary document action, not a prominent mode switch. Stable formatting on caret movement; explore a smooth animated caret with reduced-motion support. No separate reading mode. Contextual selection toolbar, slash commands and accessible keyboard/touch alternatives. Curated adjustable document typography, with a preference for both semantic-role fonts and section overrides (A + B); arbitrary inline font changes are not selected. Optional focus mode is a writing environment toggle, not another editor view. Maintain exact Markdown, selection and undo behavior, accessible editing and safe incoming-sync behavior. Font catalog, inheritance, section anchoring, persistence and appearance sync/export are open; no new format or dependency is approved.
 
 ### 0.2 Confirmed desktop direction
 
@@ -59,14 +59,14 @@ Each slice delivers an observable end-to-end workflow; build only the core, UI a
 
 | Slice | User outcome | Scope and dependency |
 | --- | --- | --- |
-| W1 — Writing | Open, write, format and switch views in an offline editor | Existing W1 proposal; local Mac browser harness with synthetic notes, Android native-shell feasibility, Windows host afterward. Two editable views, minimal role typography, contextual controls; screen approval remains separate. |
+| W1 — Writing | Open, write and format in a stable visual Markdown editor | Existing Mac/Android synthetic-note feasibility prototypes; revised interaction design D-037 under review, source editing via secondary action, minimal role typography, contextual controls. Implementation requires a separate approved batch; Windows host later. |
 | Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
 | Spatial workspace | Arrange existing notes on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
 | Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
 
-W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
+W1 is the current product slice. Retain the existing, partly superseded [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
 
 **Design throughout:** establish the smallest reusable typography, color/surface, spacing, icon and native interaction conventions through actual screens. Expand tokens and components as needed; no speculative standalone design-system project. Refine motion alongside interactions with reduced-motion and accessibility support. Prefer working previews and early owner feedback.
 

@@ -1,14 +1,15 @@
 # Writing in Commonplace
 
-**Design status:** direction agreed 8 December 2026 ([D-031](DECISIONS.md)). Research and detailed design are still open. No implementation milestones, font list, data format or sync changes are approved.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Session 01 approves continuous visual Markdown, secondary source editing and exploration of smooth caret motion. Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
-Open a page and start typing. Markdown formatting appears as you write, without making the document look like code. When you need the underlying text, switch to Markdown source; switch back without losing your place. Select text for a small formatting toolbar or use a slash command to insert something. A clean writing surface should be comfortable to read without a separate reading mode.
+Open a page and start typing. Markdown formatting appears as you write, without making the document look like code. Completed formatting stays visually stable as the caret moves through it. When you need raw Markdown, open it through a secondary document action and return without losing your place. Select text for a small formatting toolbar or use a slash command to insert something. A clean writing surface should be comfortable to read without a separate reading mode.
 
 | Agreed | Meaning |
 | --- | --- |
-| Two views | **Live Preview** (default, minimal visible syntax) and **Markdown source**, both editable. |
+| Writing surface | Continuous visual Markdown; raw Markdown editing via secondary document action. No prominent mode switch. |
+| Caret motion | Explore smooth, brief caret movement; respect reduced motion, native selection and immediate input. |
 | Formatting | Contextual toolbar, slash commands, keyboard and touch alternatives. |
 | Typography | Curated adjustable defaults, more options than Notion, and both content-role fonts and section overrides. |
 | Focus | Optional writing environment, not another editor view. |
@@ -44,7 +45,7 @@ Explore an offline catalog, installed fonts where the platform permits and optio
 | --- | --- | --- |
 | Bear | Clean Markdown editing, individual text/heading/code fonts, folding and formatting controls | Everyday comfort and typography roles |
 | Notion | Selection toolbar and slash commands | Easy formatting; its three page styles are too restrictive |
-| Obsidian | Live Preview, source, CSS and customizable shortcuts | Portable Markdown and cursor/selection behavior; keep only our two views |
+| Obsidian | Live Preview, source, CSS and customizable shortcuts | Portable Markdown and cursor/selection behavior; do not copy its primary view switch |
 | Typora | Directly edited rendered Markdown and configurable themes | Smooth cursor and table editing without asking users to write CSS |
 | Ulysses | Custom editor fonts, themes and separate export styling | Separate writing comfort from export presentation |
 | iA Writer | Focus by sentence/paragraph and typewriter scrolling | Optional focus tools |
@@ -52,6 +53,23 @@ Explore an offline catalog, installed fonts where the platform permits and optio
 | Octarine | Local Markdown with visual editing | Compare editing approaches; detailed verification still open |
 
 This is documentation-based research, not a hands-on benchmark. The community feedback is anecdotal; it is not a representative survey.
+
+## Writing design session 01 — approved direction (2026-12-13)
+
+- Continuous visual Markdown: typing Markdown remains natural, completed formatting is presented visually without paragraph-wide marker revelation. Source stays authoritative and unsupported syntax remains preserved.
+- Secondary raw Markdown document action; preserve place, selection and undo where feasible. Exact placement and label remain open.
+- Smooth animated caret is an owner-preferred refinement inspired by Word. Explore a short, interruptible visual transition for nearby movement; actual insertion position and input must update immediately. Long jumps, scrolling, touch handles, IME composition, screen readers and reduced-motion fallback require investigation. No duration, easing or implementation approach approved.
+- Existing W1 prototype is a feasibility reference. Design here first; implement consolidated approved changes later. No architecture replacement or application changes authorized.
+
+## Session 02 — text interaction research (proposals only)
+
+- [Typora writing](https://docs.typora.io/guide/writing-markdown), [editing](https://docs.typora.io/guide/editing) and [settings](https://docs.typora.io/guide/settings): typed Markdown becomes formatting, source remains accessible, current-block source visibility can be controlled. Study inline format boundaries without exposing unrelated syntax.
+- [Bear Markdown](https://bear.app/faq/how-to-use-markdown-in-bear/): formatting via typed syntax, toolbar and shortcuts with optional hidden style characters. [Lists](https://bear.app/faq/lists-and-todos-in-bear/) illustrate continuation/exit conventions.
+- [CodeMirror reference](https://codemirror.net/docs/ref/): decorations, atomic ranges and drawSelection are feasibility candidates, not proof of correct behavior on mobile. Validate hidden markers, deletion, selection, Unicode and IME against actual pinned versions before implementation.
+- [W3C animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions): nonessential motion should be disableable. Respect platform motion preferences.
+- Open questions: formatting completion/escape, style continuation and boundary exit, list continuation/deletion, link editing, copy/paste and caret animation rules. Preserve exact Markdown, ordinary undo, explicit source editing and native accessibility. No implementation authorization.
+
+Model: GPT-6.2
 
 ## Interactions worth testing
 

@@ -107,7 +107,7 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Notes must not leave the phone before the owner turns on sync.
 - **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.
 
-## D-031 — Writing direction (2026-12-08, Owner-confirmed design direction; implementation not authorized)
+## D-031 — Writing direction (2026-12-08, Owner-confirmed; mode and syntax behavior superseded by D-037)
 - **Decision:** Live Preview default with minimal syntax and Markdown source as the only two editable views. Contextual toolbar and slash commands. Curated adjustable typography; prefer semantic-role fonts (A) and section overrides (B). Optional focus mode. No separate reading mode; arbitrary inline font selection is not selected.
 - **Why:** Comfortable everyday writing with more typographic freedom than fixed page styles while preserving plain Markdown.
 - **Open:** Font catalog, controls, section anchors, inheritance, metadata, sync and export appearance; writing milestones are not approved. See [writing research](WRITING_EXPERIENCE_RESEARCH.md). D-003 and current storage/sync contracts remain intact.
@@ -132,5 +132,13 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Verification:** Match new checks to change risk. Preserve existing safety coverage, independent high-risk reviews, required CI, physical acceptance, synthetic-data restrictions, and owner merge/release approvals. Infrastructure work requires a demonstrated product need or risk. Design feedback should be early and practical.
 - **Scope:** Roadmap order is approved; later specific designs, contracts, new dependencies, provider changes and releases are not. No application or PSC implementation changes in this documentation update.
 - **Why:** Owner-approved development audit, 2026-12-12. Keep user-visible progress moving while reliability work finishes.
+
+Model: GPT-6.2
+
+## D-037 — Continuous visual Markdown and writing motion (2026-12-13, Owner-approved design direction; implementation not authorized)
+- **Decision:** One primary continuous visual Markdown editing surface. Completed inline and block formatting remains visually stable while moving the caret; do not reveal a whole paragraph's Markdown just because it gains focus. Raw Markdown remains editable through a secondary document action rather than a primary two-mode switch. No separate reading mode. Retain Markdown typing, contextual formatting, shortcuts, typography and focus goals.
+- **Motion:** Explore a smooth animated caret inspired by the owner's experience in Word. Exact easing, duration, desktop/mobile behavior and implementation remain open. Visual animation must never delay actual input, selection, or accessibility; respect system reduced motion and fall back to the standard caret when needed. No new motion framework approved.
+- **Scope:** Supersedes D-031's two-primary-view presentation and cursor-dependent syntax revelation, not Markdown ownership, source fidelity, security, existing CodeMirror architecture or native shells. Existing W1 APK is a feasibility baseline, not final UX. Record design sessions before authorizing a consolidated implementation batch. No app, PSC, dependency, format or release changes authorized.
+- **Evidence:** Owner feedback from W1 and writing design session 01; see [writing research](WRITING_EXPERIENCE_RESEARCH.md).
 
 Model: GPT-6.2
