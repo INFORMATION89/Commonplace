@@ -1,5 +1,5 @@
 ## Task
-<!-- e.g. 1.7 from docs/DEVELOPMENT_PLAN.md -->
+<!-- Active batch / approved task in docs/DEVELOPMENT_PLAN.md -->
 
 ## What changed (plain language)
 
@@ -16,3 +16,7 @@
 - [ ] Acceptance criteria met
 - [ ] HANDOFF.md updated
 - [ ] 🔒 task: independent review done
+
+## Model attribution
+<!-- Identify the actual model for this contribution. Each reviewer signs their own review. No generic client signature or guessed version. -->
+Model: <!-- actual model name and version; if unavailable, say version not exposed -->
