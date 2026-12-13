@@ -180,3 +180,12 @@ Model: GPT-6.2
 - **Scope:** Refines D-037–D-040. No implementation, format, dependency, PSC, merge or release authorization. Continue visual identity and focus design.
 
 Model: GPT-6.2
+
+## D-042 — Personalized palettes, automatic document identity and focus (2026-12-13, Owner-approved design; implementation not authorized)
+- **Palettes:** Actual curated Wada combinations plus custom user palettes. Preserve combination provenance and derive legible UI roles. Support accent-only, tinted and expressive document treatments. Independent application and document palettes with optional inheritance; derived dark palettes with optional manual refinement.
+- **Automatic color:** The owner wants diverse document appearances without selecting every color manually; explore automatic palette selection based on title or another stable document attribute. Exact selection algorithm, assignment timing, rename behavior, inheritance precedence, palette catalog changes, and initial treatment remain open. A deterministic assignment from an approved curated pool, stable across devices, with explicit manual override and reset to automatic, is a proposed approach, not an approved algorithm. Avoid analyzing note contents or relying on remote services for assignment. No new metadata or storage design approved.
+- **Decoration:** Optional covers, images and restrained decorative details; no AI-generated artwork or new bundled assets authorized. Keep accessibility and writing comfort central.
+- **Focus:** Independently configurable chrome hiding, sentence/paragraph emphasis and typewriter scrolling. Preserve clear exit, keyboard/touch accessibility, contrast, reduced motion and native selection. Focus changes presentation only; preserve document and undo.
+- **Scope:** Appearance synchronization goal D-040 applies. Preserve actual Markdown, privacy, native shells, and PSC contracts. Palette files, provenance/licensing, contrast derivation, sync representation, asset rights and specific settings remain open. No app implementation, dependency, format, PSC, merge or release authorized. Continue platform adaptations.
+
+Model: GPT-6.2

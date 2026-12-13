@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–05 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system and responsive document composition (D-037–D-041). Detailed design is open; no implementation authorization for the revision.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–06 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system, responsive document composition and personalized palettes/focus (D-037–D-042). Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
@@ -140,12 +140,33 @@ Treat last successful local save and remote synchronization as separate states. 
 
 [Quiet website](https://quiet.md/) · [official README and release history](https://github.com/s1dashu/quiet-md/blob/main/README.md). Website unavailable through research browser; official repository reviewed, not hands-on tested. The README reports native Rust/GPUI rendering, in-place Markdown files alongside DocxXML rich documents, visual Markdown shortcuts, slash commands, folder stacks, boards, theme and font selection, version snapshots, focus/typewriter/paragraph focus. Its 0.2.4–0.2.7 notes (Dec 9–11) describe document info row, tabs/split panes, default page width and sync/conflict refinements. Useful precedents for Commonplace's editor, collapsing metadata, binders and future recovery UI. Keep Commonplace's existing native shells, Markdown-first format, PSC boundary and approved organization. Do not equate self-reported benchmarks with measured Commonplace performance; do not copy proprietary Nucleo assets or other third-party resources. Code MIT; inspect third-party notices before any reuse. No architecture changes or feature scope expansion approved.
 
-## Session 06 — visual identity and focus research (proposals only)
+## Session 06 — approved visual identity and focus (2026-12-13)
 
 - [Wada color combinations archive](https://colorcombinations.org/books/a-dictionary-of-color-combinations/) and [Sanzo Colors](https://sanzocolors.com/) provide digital references for actual numbered combinations. Choose original combinations, retain provenance and derive accessible surface/text/accent roles rather than blindly using every pigment as UI text/background. Digital transcriptions may vary; verify source and license before bundling.
 - [iA Writer focus](https://ia.net/writer/how-to/write-with-focus) and [Windows focus settings](https://ia.net/writer/support/editor/focus-mode?platform=windows) show sentence/paragraph emphasis and typewriter scrolling as useful independent writing aids; Quiet also offers focus and typewriter modes.
 - [Craft contrast adjustment](https://www-staff.craft.do/blog/craft-update-3-6-0) illustrates keeping personalized document colors legible. Explore independent application chrome and document palettes, light/dark adaptation, inheritance under D-040, optional covers/decoration, and composable focus settings.
-- Decisions open: palette source/customization, scope of color inheritance, dark-mode mapping, decoration, focus behavior and persistence. Keep OS accessibility preferences, explicit exit, reduced motion and contrast. No new fonts, images, palette files, formats or implementation approved.
+### Approved behaviors (D-042)
+
+| Area | Decision |
+| --- | --- |
+| Palette source | Verified Wada combinations plus custom user palettes. |
+| Treatments | Accent-only, tinted, expressive. |
+| Scope | Independent app and document palettes, with optional inheritance. |
+| Dark appearance | Derived dark palettes, optional manual refinement. |
+| Decoration | Optional covers, images and restrained details. |
+| Focus | Composable chrome hiding, sentence/paragraph emphasis and typewriter scrolling. |
+
+**Automatic document palettes:** Owner wants visually diverse files by default without manually choosing colors; title-based or another automatic assignment is a design direction. Compare deterministic title mapping (renaming may change color, same titles may share palettes), deterministic stable note-identity mapping (renames preserve identity), and a one-time initial assignment (requires persistence). Proposed default to evaluate: stable automatic selection from verified curated combinations, an explicit user override, optional inherited palette and reset to automatic. Exact seed, assignment behavior for unsaved/legacy/conflict notes, catalog evolution, rename/reassignment behavior and presentation metadata remain open. Avoid remote classification, content scanning, and changes to authoritative Markdown. Do not claim actual palette diversity is guaranteed; collisions are possible. Sync appearance intent consistently under D-040; no new sync schema approved.
+
+Maintain derived accessible text/surface/accent roles and OS accessibility preferences. Covers and images require actual asset rights; no AI artwork. Focus changes presentation without losing caret, selection, edits or accessibility; explicit exit and reduced motion. No new fonts, images, palette files, formats or implementation approved.
+
+## Session 07 — platform adaptation research (proposals only)
+
+- [Android adaptive design guidance](https://developer.android.com/develop/adaptive-apps/guides/adaptive-dos-and-donts) and [adaptive apps](https://developer.android.com/develop/adaptive-apps/guides/get-started-with-adaptive-apps): use available window size, support resizing, multi-window and external keyboard/mouse rather than assuming all Android use is touch-only.
+- [Apple layout](https://developer.apple.com/design/human-interface-guidelines/layout), [iPadOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-ipados) and [virtual keyboards](https://developer.apple.com/design/human-interface-guidelines/virtual-keyboards): adapt to safe areas, system text scaling and multiple input modes; integrate keyboard layout. Future Apple platforms remain later, not a new app assignment.
+- [Windows responsive design](https://learn.microsoft.com/en-us/windows/apps/design/layout/responsive-design) and [breakpoints](https://learn.microsoft.com/windows/apps/design/layout/screen-sizes-and-breakpoints-for-responsive-design): respond to available window size and preserve native Fluent shell.
+- Proposed composition: single-pane compact writing view, optional library/navigation pane on medium widths, optional sidebar/list/editor arrangement at expanded widths. Controls adapt to available space and input modality; mobile placement preference D-039 stays configurable. Keep stable document appearance and logical editing state during resize, keyboard opening, rotation and pane changes. Do not introduce new tabs, split editors, pen drawing or platform apps as W1 prerequisites. Distinguish synchronized appearance intent from local layout, input and OS accessibility context.
+- Open design decisions: pane behavior, input adaptation, metadata collapse on compact layouts, appearance-panel presentation and keyboard/focus behavior. Existing native shells and approved CodeMirror editor boundary remain; no app implementation authorized.
 
 Model: GPT-6.2
 
