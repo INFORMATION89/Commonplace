@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–02 approve continuous visual Markdown, secondary source editing, contextual transformation and continuation, smart structural editing and smooth nearby caret motion (D-038). Detailed design is open; no implementation authorization for the revision.
+**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–03 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion and adaptive formatting controls (D-037–D-039). Detailed design is open; no implementation authorization for the revision.
 
 ## How writing should feel
 
@@ -78,13 +78,36 @@ This is documentation-based research, not a hands-on benchmark. The community fe
 
 Exact boundary navigation, mixed selections, nested lists, link editing, clipboard behavior, animation parameters and mobile feasibility remain open. Preserve source fidelity and ordinary undo. No implementation authorization.
 
-## Session 03 — formatting controls research (proposals only)
+## Session 03 — approved formatting control direction (2026-12-13)
 
 - [Bear editor](https://bear.app/faq/how-to-use-bears-editor/) and [Markdown](https://bear.app/faq/how-to-use-markdown-in-bear/): on-demand formatting bar on desktop and formatting keyboard on mobile, alongside typed Markdown.
 - [Notion writing and editing](https://www.notion.com/help/writing-and-editing-basics) and [shortcuts](https://www.notion.com/help/keyboard-shortcuts): selection menu, searchable slash commands, keyboard navigation and dismissal. Do not adopt its proprietary block model.
 - [Craft quick text styling](https://www.craft.do/getting-started/b/4AECB2AC-447F-4E06-BA03-040007D74E8D/Quick-Text-Styling---Markdown-): familiar Markdown typing shortcuts remain independent of visual tools.
 - [Android ActionMode](https://developer.android.com/reference/android/view/ActionMode) and [accessibility actions](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction): retain platform selection, clipboard and assistive behavior.
-- Explore a compact desktop selection toolbar, mobile keyboard-adjacent controls with explicit access while typing, context-specific actions and a searchable slash menu limited to valid Markdown operations. Avoid intercepting ordinary slashes, paths, URLs or code; support Escape and touch dismissal. Exact toolbar contents, overflow, triggers and placement remain owner decisions. No implementation authorization.
+### Approved behaviors (D-039)
+
+| Area | Decision |
+| --- | --- |
+| Desktop | Contextual floating toolbar plus manual access without selecting text. |
+| Actions | Adapt to content type, retain stable common action positions. |
+| Mobile | Both keyboard-adjacent and floating selection arrangements, configurable. Preserve native selection/clipboard/IME. Default and settings placement remain open. |
+| Slash commands | At the start of an empty paragraph or through explicit invocation; searchable supported Markdown actions. Escape/dismissal must not lose typed text. Avoid ordinary slashes, paths, URLs and code. |
+| Motion | Subtle coordinated transitions, reduced-motion fallback, no delayed input or lost focus. |
+
+Exact icons, overflow, default mobile placement and constrained-screen fallback remain open. No implementation authorization.
+
+## Session 04 — typography research (proposals only)
+
+The previously selected A + B direction (semantic-role typography plus section overrides, no arbitrary per-word fonts) remains intact. Explore a layered style system without rewriting Markdown or turning the application into a word processor.
+
+- [Bear typography](https://bear.app/faq/typography-options/): separate text, heading and code fonts from installed families; useful precedent for role-based controls.
+- [Ulysses editor customization](https://help.ulysses.app/editor-customization-guide) and [export styles](https://help.ulysses.app/customize-an-export-style): writing comfort and export typography are distinct.
+- [Notion page styles](https://www.notion.com/help/customize-and-style-your-content): three page-level typography options and width settings demonstrate simplicity but are too limited for the owner's goals.
+- [Craft customization](https://www.craft.do/customize): document-level visual identity without altering content structure.
+- [Google Fonts licensing requirements](https://googlefonts.github.io/gf-guide/onboarding.html) and [metadata](https://googlefonts.github.io/gf-guide/metadata.html): an offline curated font catalog is feasible in principle; review actual family files, version, license and notices before bundling. Installed/local imported fonts need platform feasibility, permission and fallback checks.
+- [W3C text spacing guidance](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): permit larger text and spacing without content or control loss; do not treat accessibility test values as mandated visual defaults.
+- Proposed hierarchy: application typography defaults → optional binder/notebook defaults → page preset/role overrides → explicit heading-section or paragraph override. Reset restores inherited styles. Presentation remains independent of semantic Markdown; no persistent anchors, sidecar schema, synchronization format or font catalog approved.
+- Decisions to explore: curated editable presets versus manual-only setup; scope of overrides; quick controls versus advanced role editor; bundled/installed/imported font sources; device-local defaults versus portable page style intent. Keep export as a separate design decision. No implementation authorization.
 
 Model: GPT-6.2
 

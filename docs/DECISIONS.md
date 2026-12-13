@@ -151,3 +151,12 @@ Model: GPT-6.2
 - **Scope:** Refines D-037. No application, architecture, dependency, storage, PSC or release changes authorized. Continue design research on controls and commands before a consolidated implementation brief.
 
 Model: GPT-6.2
+
+## D-039 — Contextual formatting controls and command discovery (2026-12-13, Owner-approved design; implementation not authorized)
+- **Desktop:** Floating selection toolbar plus explicit manual access when no text is selected. Adapt secondary actions to content type while keeping common actions and their positions predictable. Preserve keyboard shortcuts and accessibility.
+- **Mobile:** Both keyboard-adjacent and floating selection-control arrangements are configurable. Preserve native selection handles, clipboard and IME; avoid overlap with selection or keyboard. Default, configuration placement and fallback on constrained screens remain design questions.
+- **Slash commands:** Trigger at the beginning of an empty paragraph or via explicit invocation; searchable supported Markdown actions, keyboard/touch navigation and dismissal. Do not intercept ordinary slashes, URLs, paths or code. Cancellation must preserve typed content.
+- **Motion:** Subtle coordinated transitions for toolbars, control states and command menus; respect reduced motion, preserve focus and avoid layout shifts or delayed input. No new animation framework approved.
+- **Scope:** Refines D-037/D-038. No application, dependency, format, PSC, merge or release authorization. Continue typography and document-layout design before consolidated implementation approval.
+
+Model: GPT-6.2
