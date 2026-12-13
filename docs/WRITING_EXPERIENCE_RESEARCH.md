@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** Initial writing design sessions 01–07 consolidated, 13 December 2026 (D-037–D-043, refining D-031). Owner-approved design direction; implementation requires a separate approved batch. The earlier two-primary-mode W1 proposal is superseded where inconsistent. The existing Mac/Android prototype remains feasibility evidence, not final UX.
+**Design status:** Initial writing design sessions 01–07 consolidated, 13 December 2026 (D-037–D-043, refining D-031). Owner-approved design direction; W1 Batch 1 explicitly authorized by D-044. Later batches require separate approval. The earlier two-primary-mode W1 proposal is superseded where inconsistent. The existing Mac/Android prototype remains feasibility evidence, not final UX.
 
 ## Consolidated writing design
 
@@ -20,17 +20,17 @@ This is the current design brief. The session records below preserve decisions a
 | Platform adaptation | Responsive panes, input-aware controls with user preferences, native adaptive appearance panels, prioritized compact metadata. | D-043 |
 | Sync | Synchronize all Commonplace appearance preferences, including local appearance overrides, when a supported opt-in appearance-sync contract exists. Adapt geometry locally, respect OS accessibility, handle missing fonts; font binaries not automatically included. | D-040/D-043 |
 
-### Proposed implementation sequence — owner approval required
+### Implementation sequence — Batch 1 approved
 
-Use existing W1 prototype and native shells; no architecture replacement. Deliver small coherent product batches rather than build the whole appearance system first. These are proposed scope boundaries, not new milestone commitments or authorization.
+Use existing W1 prototype and native shells; no architecture replacement. Deliver small coherent product batches rather than build the whole appearance system first. Batch 1 is authorized by D-044 (2026-12-13); all later scope boundaries are proposals only.
 
-**Next W1 editor batch:** stabilize continuous visual Markdown (including source access, contextual transformations/continuation, structural editing, ordinary undo, hidden-marker boundaries, literal/escaped/unsupported syntax), desktop/mobile formatting controls and contextual slash activation. Add the approved nearby-caret and subtle motion behavior where feasible using maintained existing facilities. Use a minimal reusable role typography/spacing/color foundation, adaptive writing width and automatic margins; simple title/header composition and secondary source action. Preserve native shell and existing approved resizing. A working Mac harness and isolated Android preview with synthetic notes are the feedback checkpoint; reuse existing code and report actual constraints. Do not block this batch on the full preset editor, palette catalog, library panes, sync or new metadata.
+**Batch 1 — W1 editor (authorized):** stabilize continuous visual Markdown (including source access, contextual transformations/continuation, structural editing, ordinary undo, hidden-marker boundaries, literal/escaped/unsupported syntax), desktop/mobile formatting controls and contextual slash activation. Add the approved nearby-caret and subtle motion behavior where feasible using maintained existing facilities. Use a minimal reusable role typography/spacing/color foundation, adaptive writing width and automatic margins; simple title/header composition and secondary source action. Preserve native shell and existing approved resizing. A working Mac harness and isolated Android preview with synthetic notes are the feedback checkpoint; reuse existing code and report actual constraints. Do not block this batch on the full preset editor, palette catalog, library panes, sync or new metadata.
 
 **Everyday notes and document presentation:** after owner approves the editor batch, plan safe native save/reopen integration, accessible collapsing title and optional metadata (actual local-save versus sync evidence), density and basic appearance settings, real curated palette samples with provenance and a limited automatic-color study. Keep navigation tied to existing product slices; no new organization subsystem solely for the editor.
 
 **Extended personalization:** progressively deliver editable/reusable presets, inherited collection/page/section/paragraph styling, safe font import, Wada/custom palettes and all treatments, automatic assignment/regeneration, optional covers and composable focus. Full cross-device appearance is a product requirement, not a prerequisite for basic writing. Specify persistence, anchors, conflict semantics, licensing, fallback and PSC boundary separately before implementing them. Do not defer the approved features indefinitely or quietly reduce them to local-only preferences.
 
-### Candidate acceptance criteria for the next editor batch
+### Batch 1 acceptance criteria
 
 - Opening a note, moving caret, selecting text and viewing/changing presentation without edits never rewrite Markdown. Completed formatting remains visually stable; secondary source editing is reversible in ordinary undo history.
 - Typed Markdown, toolbar actions and shortcuts produce equivalent supported Markdown operations. Completed expressions, explicit format toggles, list continuation/exit and Backspace behave as approved. Preserve literal text, unknown metadata, unsupported syntax, Unicode, line endings and existing save/conflict safeguards.
@@ -44,7 +44,7 @@ Use existing W1 prototype and native shells; no architecture replacement. Delive
 - Automatic colors: reconcile title-informed choice with stable identity. Candidate: use existing explicit/inferred title locally at initial assignment, associate the result with the stable ID; preserve palette on rename unless regenerated. This is a proposed interpretation, not a final algorithm. Determine fallback for untitled notes, same titles, renamed/duplicated notes, legacy IDs and catalog revisions. No remote title classification or additional content scanning assumed.
 - Final font/palette catalog, Wada provenance, exact design tokens, icon placement, timing/easing, title/metadata composition and compact/default mobile control placement remain refinable.
 - Appearance persistence, section anchors, inheritance precedence, font file rights and cross-device synchronization require explicit contracts. Keep appearance separate from authoritative Markdown; no new schema approved.
-- Confirm next implementation scope and acceptance criteria with owner before issuing an implementation brief. Codex owns the editor/product batch, Sonnet continues independent AL-5 work, Opus coordinates shared boundaries; existing agent/CI/merge/release rules apply.
+- The owner has approved Batch 1 and these acceptance criteria (D-044). Codex owns the editor/product batch, Sonnet continues independent AL-5 work, Opus coordinates shared boundaries; existing agent/CI/merge/release rules apply. No later batch, new dependency, schema, sync contract, merge or release is authorized.
 
 ## How writing should feel
 
@@ -57,7 +57,7 @@ Open a page and start typing. Markdown formatting appears as you write, without 
 | Formatting | Contextual toolbar, slash commands, keyboard and touch alternatives. |
 | Typography | Curated adjustable defaults, more options than Notion, and both content-role fonts and section overrides. |
 | Focus | Optional writing environment, not another editor view. |
-| Development | Sessions 01–07 consolidated; proposed next W1 implementation batch still requires explicit owner approval. |
+| Development | Sessions 01–07 consolidated; W1 Batch 1 approved (D-044); later batches remain separate decisions. |
 
 ## Typography: the direction we chose
 
