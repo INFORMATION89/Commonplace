@@ -1,6 +1,50 @@
 # Writing in Commonplace
 
-**Design status:** D-031 revised by D-037 on 13 December 2026. Sessions 01–06 approve continuous visual Markdown, secondary source editing, contextual text interactions, smooth nearby caret motion, adaptive formatting controls and a layered, synchronized typography system, responsive document composition and personalized palettes/focus (D-037–D-042). Detailed design is open; no implementation authorization for the revision.
+**Design status:** Initial writing design sessions 01–07 consolidated, 13 December 2026 (D-037–D-043, refining D-031). Owner-approved design direction; implementation requires a separate approved batch. The earlier two-primary-mode W1 proposal is superseded where inconsistent. The existing Mac/Android prototype remains feasibility evidence, not final UX.
+
+## Consolidated writing design
+
+This is the current design brief. The session records below preserve decisions and research provenance. Where older research conflicts, D-037–D-043 and this summary take precedence. Details remain refinable through owner review.
+
+| Area | Approved direction | Decision |
+| --- | --- | --- |
+| Editing | One continuous visual Markdown writing surface. Completed formatting stays stable during caret movement. Raw source editing is a secondary action, no separate reading mode. | D-037 |
+| Typing | Contextual structural/inline transformation, formatting continuation and smart Enter/Backspace. Preserve literal Markdown, source fidelity and undo. | D-038 |
+| Motion | Smooth nearby caret movement, immediate distant repositioning, subtle coordinated controls, reduced-motion fallback. Actual input never waits for animation. | D-038–D-039 |
+| Formatting controls | Desktop contextual toolbar plus manual access; adaptive actions with stable common positions; mobile floating or keyboard-adjacent placement configurable. Slash commands at empty paragraph start or explicit invocation. | D-039 |
+| Typography | Editable reusable presets, semantic-role typography, application/binder/notebook/page inheritance, section and paragraph overrides. Curated offline fonts, system fonts and optional local imports. Quick plus advanced controls. | D-040 |
+| Layout | Adaptive centered column, automatic margins, editable density presets, collapsing title, contextual wide content. Optional metadata; explore collapsing breadcrumbs and save/sync information. | D-041 |
+| Visual identity | Curated Wada plus custom palettes, accent/tinted/expressive treatments, independent app/document palettes with optional inheritance; derived dark appearance with manual refinement; optional decoration. | D-042 |
+| Automatic palettes | Diverse default note appearances; stable document identity with regenerate/manual override, informed by inferred title. Exact mechanism remains open. | D-043 |
+| Focus | Independently configurable chrome hiding, sentence/paragraph emphasis and typewriter scrolling. | D-042 |
+| Platform adaptation | Responsive panes, input-aware controls with user preferences, native adaptive appearance panels, prioritized compact metadata. | D-043 |
+| Sync | Synchronize all Commonplace appearance preferences, including local appearance overrides, when a supported opt-in appearance-sync contract exists. Adapt geometry locally, respect OS accessibility, handle missing fonts; font binaries not automatically included. | D-040/D-043 |
+
+### Proposed implementation sequence — owner approval required
+
+Use existing W1 prototype and native shells; no architecture replacement. Deliver small coherent product batches rather than build the whole appearance system first. These are proposed scope boundaries, not new milestone commitments or authorization.
+
+**Next W1 editor batch:** stabilize continuous visual Markdown (including source access, contextual transformations/continuation, structural editing, ordinary undo, hidden-marker boundaries, literal/escaped/unsupported syntax), desktop/mobile formatting controls and contextual slash activation. Add the approved nearby-caret and subtle motion behavior where feasible using maintained existing facilities. Use a minimal reusable role typography/spacing/color foundation, adaptive writing width and automatic margins; simple title/header composition and secondary source action. Preserve native shell and existing approved resizing. A working Mac harness and isolated Android preview with synthetic notes are the feedback checkpoint; reuse existing code and report actual constraints. Do not block this batch on the full preset editor, palette catalog, library panes, sync or new metadata.
+
+**Everyday notes and document presentation:** after owner approves the editor batch, plan safe native save/reopen integration, accessible collapsing title and optional metadata (actual local-save versus sync evidence), density and basic appearance settings, real curated palette samples with provenance and a limited automatic-color study. Keep navigation tied to existing product slices; no new organization subsystem solely for the editor.
+
+**Extended personalization:** progressively deliver editable/reusable presets, inherited collection/page/section/paragraph styling, safe font import, Wada/custom palettes and all treatments, automatic assignment/regeneration, optional covers and composable focus. Full cross-device appearance is a product requirement, not a prerequisite for basic writing. Specify persistence, anchors, conflict semantics, licensing, fallback and PSC boundary separately before implementing them. Do not defer the approved features indefinitely or quietly reduce them to local-only preferences.
+
+### Candidate acceptance criteria for the next editor batch
+
+- Opening a note, moving caret, selecting text and viewing/changing presentation without edits never rewrite Markdown. Completed formatting remains visually stable; secondary source editing is reversible in ordinary undo history.
+- Typed Markdown, toolbar actions and shortcuts produce equivalent supported Markdown operations. Completed expressions, explicit format toggles, list continuation/exit and Backspace behave as approved. Preserve literal text, unknown metadata, unsupported syntax, Unicode, line endings and existing save/conflict safeguards.
+- Selection, insertion point, logical scroll anchor and undo history survive supported view changes, keyboard opening and resize. Focus and native selection/IME remain usable. Smooth caret movement is interruptible; distant movement and reduced-motion paths are immediate.
+- Controls have accessible labels/keyboard alternatives; mobile positioning is configurable in the approved design, with a safe fallback under screen constraints. Slash menu does not intercept URLs, paths, ordinary slashes or code, and dismissal does not erase text.
+- Targeted fixture/editor checks and Android emulator/device feedback validate the changed interactions, including source round-trip, clipboard/selection boundaries, IME and rotation. Keep all existing security/data-safety coverage and required release checks; no real notes/credentials or PSC integration in the isolated preview.
+- If a chosen behavior is not feasible with current CodeMirror/native host, document the limitation and propose the smallest alternative for owner review. No custom editor framework, new dependency, data format or architecture change without separate approval.
+
+### Remaining decisions and feasibility questions
+
+- Automatic colors: reconcile title-informed choice with stable identity. Candidate: use existing explicit/inferred title locally at initial assignment, associate the result with the stable ID; preserve palette on rename unless regenerated. This is a proposed interpretation, not a final algorithm. Determine fallback for untitled notes, same titles, renamed/duplicated notes, legacy IDs and catalog revisions. No remote title classification or additional content scanning assumed.
+- Final font/palette catalog, Wada provenance, exact design tokens, icon placement, timing/easing, title/metadata composition and compact/default mobile control placement remain refinable.
+- Appearance persistence, section anchors, inheritance precedence, font file rights and cross-device synchronization require explicit contracts. Keep appearance separate from authoritative Markdown; no new schema approved.
+- Confirm next implementation scope and acceptance criteria with owner before issuing an implementation brief. Codex owns the editor/product batch, Sonnet continues independent AL-5 work, Opus coordinates shared boundaries; existing agent/CI/merge/release rules apply.
 
 ## How writing should feel
 
@@ -13,7 +57,7 @@ Open a page and start typing. Markdown formatting appears as you write, without 
 | Formatting | Contextual toolbar, slash commands, keyboard and touch alternatives. |
 | Typography | Curated adjustable defaults, more options than Notion, and both content-role fonts and section overrides. |
 | Focus | Optional writing environment, not another editor view. |
-| Development | Keep researching before approving the writing milestones; W-1–W-4 is not approved. |
+| Development | Sessions 01–07 consolidated; proposed next W1 implementation batch still requires explicit owner approval. |
 
 ## Typography: the direction we chose
 
@@ -160,13 +204,23 @@ Treat last successful local save and remote synchronization as separate states. 
 
 Maintain derived accessible text/surface/accent roles and OS accessibility preferences. Covers and images require actual asset rights; no AI artwork. Focus changes presentation without losing caret, selection, edits or accessibility; explicit exit and reduced motion. No new fonts, images, palette files, formats or implementation approved.
 
-## Session 07 — platform adaptation research (proposals only)
+## Session 07 — approved platform adaptation and automatic color direction (2026-12-13)
 
 - [Android adaptive design guidance](https://developer.android.com/develop/adaptive-apps/guides/adaptive-dos-and-donts) and [adaptive apps](https://developer.android.com/develop/adaptive-apps/guides/get-started-with-adaptive-apps): use available window size, support resizing, multi-window and external keyboard/mouse rather than assuming all Android use is touch-only.
 - [Apple layout](https://developer.apple.com/design/human-interface-guidelines/layout), [iPadOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-ipados) and [virtual keyboards](https://developer.apple.com/design/human-interface-guidelines/virtual-keyboards): adapt to safe areas, system text scaling and multiple input modes; integrate keyboard layout. Future Apple platforms remain later, not a new app assignment.
 - [Windows responsive design](https://learn.microsoft.com/en-us/windows/apps/design/layout/responsive-design) and [breakpoints](https://learn.microsoft.com/windows/apps/design/layout/screen-sizes-and-breakpoints-for-responsive-design): respond to available window size and preserve native Fluent shell.
 - Proposed composition: single-pane compact writing view, optional library/navigation pane on medium widths, optional sidebar/list/editor arrangement at expanded widths. Controls adapt to available space and input modality; mobile placement preference D-039 stays configurable. Keep stable document appearance and logical editing state during resize, keyboard opening, rotation and pane changes. Do not introduce new tabs, split editors, pen drawing or platform apps as W1 prerequisites. Distinguish synchronized appearance intent from local layout, input and OS accessibility context.
-- Open design decisions: pane behavior, input adaptation, metadata collapse on compact layouts, appearance-panel presentation and keyboard/focus behavior. Existing native shells and approved CodeMirror editor boundary remain; no app implementation authorized.
+### Approved behaviors (D-043)
+
+| Area | Decision |
+| --- | --- |
+| Automatic palettes | Stable document identity, regenerate/manual override, with inferred-title-informed automatic selection (owner comment). Reconciliation and algorithm open. |
+| Navigation | Adapt panes to available window space. |
+| Input | Adapt to available space/input modality, retaining D-039 user preferences. |
+| Appearance settings | Native adaptive panels, sheets and popovers. |
+| Compact metadata | Prioritize essential information; reveal additional details on demand. |
+
+Candidate palette interpretation: choose a palette locally from an explicit or inferred title and associate the result with stable document identity. Renaming need not change the color; a regeneration action can choose again. This is not an approved algorithm, title inference feature, or persistence contract. Preserve privacy and existing title/rename semantics. Synchronized appearance intent remains distinct from physical layout and OS preferences. Exact breakpoints, settings placement, compact status and palette behavior remain open. No app implementation authorized.
 
 Model: GPT-6.2
 

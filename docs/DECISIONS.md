@@ -189,3 +189,12 @@ Model: GPT-6.2
 - **Scope:** Appearance synchronization goal D-040 applies. Preserve actual Markdown, privacy, native shells, and PSC contracts. Palette files, provenance/licensing, contrast derivation, sync representation, asset rights and specific settings remain open. No app implementation, dependency, format, PSC, merge or release authorized. Continue platform adaptations.
 
 Model: GPT-6.2
+
+## D-043 — Adaptive writing environments and automatic color assignment (2026-12-13, Owner-approved design; implementation not authorized)
+- **Automatic palettes:** Owner selected stable document identity, with regenerate and manual override, and added that automatic color assignment should use an inferred title. Retain both requirements: title-informed automatic selection associated with a stable note identity. A candidate is to use an existing explicit/inferred title locally when initially choosing a verified palette and retain that choice for the note; the exact inference, assignment, persistence, rename and regeneration behavior remain open. Do not assume title inference requires AI, remote processing, a new content index or a change to title/file identity. Respect manual and inherited appearance choices. Do not silently upload titles or content.
+- **Responsive navigation:** Adapt panes to available window space rather than fixed device classes; retain user pane preferences and editing state. Compact single-pane, wider optional navigation/list/editor compositions are the intended direction, not new W1 library prerequisites.
+- **Input adaptation:** Adapt formatting controls to available space and input modality while retaining D-039's configurable mobile placements and accessibility alternatives. Native selection, keyboard/IME and pointer behavior take precedence over animation.
+- **Appearance controls:** Native adaptive panels, sheets and popovers with consistent settings semantics. On compact screens prioritize essential metadata and reveal details on demand; save errors and sync conflicts remain discoverable.
+- **Scope:** Synchronize appearance intent under D-040, not physical geometry or OS accessibility preferences. Refines D-041/D-042 without changing Markdown, native shells, CodeMirror boundary or PSC. Sessions 01–07 form the approved initial writing design baseline. See the consolidated design and proposed sequencing in [writing research](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design). No implementation, dependency, metadata, sync, merge or release authorization.
+
+Model: GPT-6.2
