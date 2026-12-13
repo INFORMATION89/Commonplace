@@ -1,7 +1,6 @@
 # Handoff
 
-Updated 2026-12-13. Plan: AL-1–AL-5 in [development plan](DEVELOPMENT_PLAN.md)
-(D-014), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
 
@@ -32,6 +31,10 @@ checks green.
 [checklist](testing/AL-2_OWNER_CHECKLIST.md) on Windows. Decisions D-015 to D-018.
 
 ## Next: AL-4 state (read this first)
+
+1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
+2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
+3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
 
 Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
 Commonplace from here. Opus owns PSC architecture, security, sync safety and independent

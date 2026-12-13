@@ -4,7 +4,7 @@ A native, Markdown-first personal space for writing, collecting ideas and organi
 
 ## Where we are
 
-Windows and Android local-note foundations (AL-1–AL-3) are complete. [AL-4](https://github.com/INFORMATION89/Commonplace/pull/13) is the private GitHub sync milestone under review; AL-5 is stabilization and private beta. macOS comes later. See the [active plan](docs/DEVELOPMENT_PLAN.md) and [handoff](docs/HANDOFF.md) for current scope and acceptance.
+Windows and Android local-note foundations (AL-1–AL-3) are complete. [AL-4](https://github.com/INFORMATION89/Commonplace/pull/13) is the private GitHub sync milestone under review; AL-5 is stabilization and private beta. In parallel, the writing editor and everyday note-taking are the next product priorities. macOS app delivery comes later; the Mac can host an editor prototype now. See the [active plan](docs/DEVELOPMENT_PLAN.md) and [handoff](docs/HANDOFF.md) for current scope and acceptance.
 
 ## Start here
 

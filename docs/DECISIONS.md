@@ -186,3 +186,11 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Every agent must sign its own contributions with its actual model identity, including its version where known. See [rules §14](../rules.md#14-git-and-delivery) for the canonical format and scope. Do not use generic client or provider branding as a substitute, guess versions or rewrite historical attribution.
 - **Why:** Make authorship and independent review traceable across implementation, research, documentation and coordination.
 - **Consequences:** Applies prospectively to all agents, including model-generated commit messages, PRs, reviews, substantive comments and reports. No application behavior or Git history changes.
+
+## D-036 — Parallel product delivery and proportional verification (2026-12-12, Owner-approved methodology)
+- **Decision:** Retain AL-1–AL-5 as the reliability/private-beta track. Proceed independently with approved product slices, starting with W1 and a minimal visual system that evolves with the application. Develop complete user workflows rather than entire technical layers. Preserve the existing W1 proposal and D-035 on its branch; W1 screen approval is separate. Sonnet and Codex own non-overlapping batches; Opus coordinates and reviews.
+- **Verification:** Match new checks to change risk. Preserve existing safety coverage, independent high-risk reviews, required CI, physical acceptance, synthetic-data restrictions, and owner merge/release approvals. Infrastructure work requires a demonstrated product need or risk. Design feedback should be early and practical.
+- **Scope:** Roadmap order is approved; later specific designs, contracts, new dependencies, provider changes and releases are not. No application or PSC implementation changes in this documentation update.
+- **Why:** Owner-approved development audit, 2026-12-12. Keep user-visible progress moving while reliability work finishes.
+
+Model: GPT-6.2
