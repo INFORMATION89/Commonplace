@@ -24,7 +24,16 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
-3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
+3. Codex: W1 product work; retain the [proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). The owner approved the Mac preview's resizing behavior on 2026-12-12, as reported by Codex. Android integration is the next checkpoint; use the existing editor and two editable views. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
+
+### W1 — Android trial (2026-12-12)
+
+- Use the approved responsive Mac preview as the layout baseline, not a finalized visual identity. Reuse the editor bundle inside the existing Android native shell; no separate editor or new platform application.
+- Verify touch selection, formatting-control placement, software keyboard and IME behavior, scrolling, viewport resizing, accessibility and writing comfort. Keep the selection and controls usable above the keyboard; preserve source text, undo history and existing save/conflict safeguards.
+- Use synthetic notes, focused behavior checks and existing Android infrastructure. Prepare an installable APK for owner feedback on Pixel; report the build revision and remaining limitations. The owner will evaluate typography, document spacing, colors and formatting controls in the working editor. Keep these adjustable; no new presentation format, dependency, infrastructure expansion or PSC work is authorized.
+- Status: responsive resizing approval is recorded from the owner's relayed Codex report. The local preview and its evidence have not been independently inspected here; Android device acceptance remains pending. Do not treat this as approval of W1 completion, AL-4/AL-5 acceptance, a merge or release.
+
+Model: GPT-6.2
 
 ## What AL-4 must settle about deleting
 
