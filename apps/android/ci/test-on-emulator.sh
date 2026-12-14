@@ -112,3 +112,8 @@ if ! pwsh "$android/build.ps1" -DeviceTest -Serial "$ANDROID_SERIAL"; then
 fi
 
 bash "$android/ci/check-backup.sh"
+
+# Reuse the accelerated current-API device after all reliability checks.
+if [[ "$api" == "37.0" ]]; then
+    bash "$android/w1/test-on-emulator.sh"
+fi
