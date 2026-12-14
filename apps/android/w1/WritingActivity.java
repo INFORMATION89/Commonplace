@@ -12,7 +12,11 @@ public final class WritingActivity extends Activity {
     private WebView editor;
 
     @Override public void onCreate(Bundle state) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            setTheme(android.R.style.Theme_DeviceDefault_DayNight);
+        }
         super.onCreate(null);
+        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         editor = new WebView(this);
         editor.setSaveEnabled(false);
         WebSettings settings = editor.getSettings();

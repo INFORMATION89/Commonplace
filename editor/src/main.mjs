@@ -1,6 +1,6 @@
 import { EditorState, Compartment, Transaction } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
-import { history, historyKeymap, defaultKeymap, isolateHistory } from "@codemirror/commands";
+import { history, historyKeymap, defaultKeymap, isolateHistory, undo, redo } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { commands, blockChange, inlineChange } from "./format.mjs";
 import { structureEdit } from "./structure.mjs";
@@ -68,6 +68,7 @@ function run(command, slash) {
       if (n !== line.number && current.from >= range.to) break;
       if (!protectedAt(state, current.from)) changes.push(blockChange(current, command, slash));
     }
+    if (!changes.length) return false;
     dispatch({ changes, selection: range.empty ?
       { anchor: changes[0].from + changes[0].insert.length +
         Math.max(0, range.head - changes[0].to) } : undefined });
@@ -95,6 +96,7 @@ function edit(key) {
 function update(update) {
   if (!ui) return;
   const { state, startState } = update;
+  if (raw && (update.docChanged || update.selectionSet)) pending = null;
   if (!raw && !update.view.composing && (update.docChanged || update.selectionSet)) {
     const range = state.selection.main;
     const line = state.doc.lineAt(range.head);
@@ -114,6 +116,34 @@ function update(update) {
   refresh();
 }
 
+// Markdown emphasis cannot end in whitespace. While a toggle is on,
+// keep spaces outside the closing marker until the next word arrives.
+function styledInput(v, from, to, text) {
+  if (raw || v.composing || from !== to || !text) return false;
+  const state = v.state;
+  const trailing = state.field(visual).spans.find(s => s.close.from === from);
+  if (trailing && !text.trim() && trailing.name !== "InlineCode") {
+    pending = commands.find(c => c.node === trailing.name);
+    const after = trailing.close.to;
+    v.dispatch({ changes: { from: after, insert: text },
+      selection: { anchor: after + text.length }, userEvent: "input.type", scrollIntoView: true });
+    return true;
+  }
+  if (!pending || !text.trim()) return false;
+  const line = state.doc.lineAt(from);
+  const spaces = line.text.slice(0, from - line.from).match(/[ \t]+$/)?.[0];
+  const previous = spaces && state.field(visual).spans.find(s =>
+    s.name === pending.node && s.close.to === from - spaces.length);
+  const marker = previous ? state.sliceDoc(previous.close.from, previous.close.to) : pending.marker;
+  const start = previous ? previous.close.from : from;
+  const content = (previous ? spaces : marker) + text;
+  pending = null;
+  v.dispatch({ changes: { from: start, to, insert: content + marker },
+    selection: { anchor: start + content.length },
+    annotations: Transaction.userEvent.of("input.type"), scrollIntoView: true });
+  return true;
+}
+
 const view = new EditorView({
   parent: surface,
   state: EditorState.create({ doc: sample, extensions: [
@@ -121,15 +151,7 @@ const view = new EditorView({
     presentation.of(visual), cursor.of(cursorExtension()), EditorView.lineWrapping,
     EditorView.contentAttributes.of({ "aria-label": "Practice note", spellcheck: "true" }),
     EditorView.updateListener.of(update),
-    EditorView.inputHandler.of((v, from, to, text) => {
-      if (!pending || raw || v.composing || from !== to || !text.trim()) return false;
-      const marker = pending.marker;
-      pending = null;
-      v.dispatch({ changes: { from, to, insert: marker + text + marker },
-        selection: { anchor: from + marker.length + text.length },
-        annotations: Transaction.userEvent.of("input.type"), scrollIntoView: true });
-      return true;
-    }),
+    EditorView.inputHandler.of(styledInput),
     keymap.of([
       ...commands.filter(c => c.key).map(c => ({ key: c.key, run: () => run(c) })),
       ...["Enter", "Backspace", "Delete"].map(key => ({ key, run: () => edit(key) })),
@@ -149,7 +171,7 @@ function refresh() {
       left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) };
     const block = !raw && state.field(visual).blocks.get(state.doc.lineAt(range.head).from);
     ui.position({ selection, empty: range.empty, focused: view.hasFocus,
-      active: c => !raw && (pending === c || spanAt(state, c, range.head) || block?.raw === c.block && !!block),
+      active: c => !raw && (pending === c || spanAt(state, c, range.head) || (block && (block.raw === c.block || (block.number && c.block === "1. ") || (block.kind === "heading" && c.block === "## ")))),
       enabled: c => !raw && (protectedAt(state, range.head) ? !!spanAt(state, c, range.head) :
         c.block !== "" || !!block),
     });
@@ -167,11 +189,11 @@ function refresh() {
   });
 }
 
-ui = controls({ commands, run, focus: () => view.focus(), refresh,
+ui = controls({ commands, run, cancelSlash: () => { slashStart = null; }, focus: () => view.focus(), refresh,
   toggleSource(value) {
     const snapshot = view.scrollSnapshot();
     raw = value;
-    pending = slashStart = painted = null;
+    slashStart = painted = null;
     surface.classList.toggle("raw", raw);
     view.dispatch({ effects: [presentation.reconfigure(raw ? [] : visual), snapshot] });
   },
@@ -179,5 +201,12 @@ ui = controls({ commands, run, focus: () => view.focus(), refresh,
 for (const query of [touch, reduced]) query.addEventListener("change", () =>
   view.dispatch({ effects: cursor.reconfigure(cursorExtension()) }));
 view.scrollDOM.addEventListener("scroll", () => { moved = true; refresh(); });
+for (const [id, command] of Object.entries({ undo, redo })) {
+  document.getElementById(id).onclick = () => {
+    ui.dismiss();
+    view.focus();
+    command(view);
+  };
+}
 if (!touch.matches) view.focus();
 refresh();

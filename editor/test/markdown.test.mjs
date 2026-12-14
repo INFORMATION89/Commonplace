@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EditorState, Compartment } from "@codemirror/state";
+import { history, undo, redo } from "@codemirror/commands";
+import { markdown } from "@codemirror/lang-markdown";
+import { visual, boundaryDelete, markdownText, preserveEndings, protectedAt } from "../src/markdown.mjs";
+
+function documentState(doc, anchor = 0, head = anchor, mode = new Compartment()) {
+  return EditorState.create({ doc, selection: {anchor, head}, extensions: [
+    markdown(), history(), preserveEndings(doc), mode.of(visual),
+  ] });
+}
+test("BOM, unknown metadata, mixed endings, selection and undo across source", () => {
+  const doc = "\uFEFF---\r\ncustom: **unchanged**\r\n---\n\n**café**\r文\r\n";
+  const mode = new Compartment();
+  let state = documentState(doc, 4, 2, mode);
+  const dispatch = tr => {state = tr.state;};
+  assert.equal(markdownText(state),doc);
+  assert.equal(state.field(visual).spans.length,1);
+  const selection = state.selection;
+  dispatch(state.update({effects:mode.reconfigure([])}));
+  assert.deepEqual(state.selection,selection);
+  const pos = state.doc.toString().indexOf("café");
+  dispatch(state.update({changes:{from:pos,to:pos+4,insert:"茶"}}));
+  dispatch(state.update({effects:mode.reconfigure(visual)}));
+  const edited = doc.replace("café","茶");
+  assert.equal(markdownText(state),edited);
+  assert.ok(undo({state,dispatch}));
+  assert.equal(markdownText(state),doc);
+  assert.ok(redo({state,dispatch}));
+  assert.equal(markdownText(state),edited);
+});
+test("syntax protection and stable decoration through caret navigation", () => {
+  const doc = "\\*literal\\*\n\n```\n# hi\n**abc**\n```\n\n*word*";
+  let state = documentState(doc);
+  const rendered = state.field(visual);
+  assert.equal(rendered.spans.length,1);
+  assert.equal(rendered.blocks.size,0);
+  assert.ok(protectedAt(state,doc.indexOf("abc")));
+  for(let i=0;i<=doc.length;i++) {
+    state=state.update({selection:{anchor:i}}).state;
+    assert.equal(state.field(visual),rendered);
+    assert.equal(markdownText(state),doc);
+  }
+});
+test("single grapheme removes paired markers and no neighbors", () => {
+  for(const word of ["🌿","e\u0301","👨‍👧","文"]) {
+    const doc = "a **"+word+"** b";
+    const state = documentState(doc,doc.length-2);
+    assert.equal(state.update({changes:boundaryDelete(state,true)}).state.doc.toString(),"a  b");
+  }
+});
+test("partial selection across one edge leaves no orphan marker", () => {
+  const state = documentState("x **word** y",0,6);
+  assert.equal(state.update({changes:boundaryDelete(state,true)}).state.doc.toString(),"rd y");
+});

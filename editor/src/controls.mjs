@@ -16,7 +16,7 @@ function show(element, visible) {
 
 // Keep keyboard focus in the editor for selection and typed slash actions.
 // Explicit command search instead uses the native input and restores focus.
-export function controls({ commands, run, focus, toggleSource, refresh }) {
+export function controls({ commands, run, focus, toggleSource, refresh, cancelSlash = () => {} }) {
   const sheet = byId("sheet"), tools = byId("tools"), palette = byId("palette");
   const results = byId("results"), filter = byId("filter"), placement = byId("placement");
   const options = byId("options"), format = byId("format");
@@ -28,6 +28,7 @@ export function controls({ commands, run, focus, toggleSource, refresh }) {
     show(sheet, false);
     options.setAttribute("aria-expanded", "false");
     show(palette, false);
+    if (typed) cancelSlash();
     typed = null;
     manual = false;
     show(tools, false);
@@ -47,7 +48,11 @@ export function controls({ commands, run, focus, toggleSource, refresh }) {
     element.onclick = () => invoke(command);
     return element;
   }
-  const buttons = commands.map(command => button(command, command.short));
+  const buttons = commands.map(command => {
+    const item = button(command, command.short);
+    if (command.key) item.title += " (" + command.key.replace("Mod", /Mac/.test(navigator.platform) ? "⌘" : "Ctrl") + ")";
+    return item;
+  });
   tools.append(...buttons);
   function highlight() {
     Array.from(results.children).forEach((child, index) => {
@@ -92,6 +97,7 @@ export function controls({ commands, run, focus, toggleSource, refresh }) {
     dismiss();
     sheet.style.top = options.getBoundingClientRect().bottom + "px";
     show(sheet, open);
+    if (!open) focus();
     options.setAttribute("aria-expanded", String(open));
   };
   byId("source").onclick = () => {
@@ -155,7 +161,7 @@ export function controls({ commands, run, focus, toggleSource, refresh }) {
     if (!visible && palette.hidden) return;
     buttons.forEach((b, i) => {
       b.hidden = !enabled(commands[i]);
-      b.setAttribute("aria-pressed", String(active(commands[i])));
+      b.setAttribute("aria-pressed", String(!!active(commands[i])));
     });
     const bar = visible ? tools : palette;
     bar.style.maxWidth = "";
