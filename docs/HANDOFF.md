@@ -1,6 +1,15 @@
 # Handoff
 
-**M1, Mac app foundation (2026-12-14, branch `claude/m1-macos-foundation`):** `apps/macos/` has the local-notes app (list, create, plain editor with autosave, rename, delete, Recently Deleted), XCTests, one UI smoke test and the `macos-app` CI job (D-052). Built and tested only in CI: the Mac it was written on had no Xcode or Rust. Owner [checklist](testing/MAC_M1_CHECKLIST.md) not yet run. Risks: macOS smart quotes and dashes may change what you *type*; the core's own tests do not run on macOS in CI; not sandboxed or properly signed. Next: owner test, then M2.
+**M1, 2026-12-14 · `claude/m1-macos-foundation` · Model: GPT-6.**
+The native [Mac app](../apps/macos/README.md) is ready for [owner checks](testing/MAC_M1_CHECKLIST.md)
+with synthetic notes. Local Apple Silicon build using Swift 6.4.2, SDK 26.5 and the
+universal Rust core. Core fmt, Clippy and 60 tests passed on macOS. Strict Swift
+formatting and direct Swift compilation passed. Isolated native probes exercised
+editing, undo/redo, switching, recovery, conflicts, delete/restore, large notes and
+mixed breaks. Full Xcode and XCTest require CI. The prior Mac job on c4dc702
+never acquired a runner. Check the new PR head before merge. Independent safety
+review and owner acceptance remain required. The preview is ad-hoc signed and
+unsandboxed. Very large edits still run on the main thread.
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
@@ -25,8 +34,14 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 ## Next
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
-2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
-3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
+2. [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94)
+   preserves the last shared state across reconnect. It awaits review and merge.
+   Commonplace still uses 1107ca2 on AL-4. Follow the pin and Pixel checklist on
+   `claude/al-5-beta-prep` after approval. Windows device acceptance is deferred.
+3. Follow D-051 on `claude/dazzling-galileo-7fiamy` for the temporary Mac priority.
+   [W1 #15](https://github.com/INFORMATION89/Commonplace/pull/15) builds on
+   [#14](https://github.com/INFORMATION89/Commonplace/pull/14). Keep practice
+   notes isolated until Batch 1 and the minimal host contract are approved for M2.
 
 ## What AL-4 must settle about deleting
 

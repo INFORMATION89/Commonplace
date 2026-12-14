@@ -1,27 +1,24 @@
-# Mac app, first test build
+# Mac M1 owner check
 
-Use made-up text only. Nothing below is marked as passed. Tick a step when it
-works; write down what happened when it does not.
+Use made-up notes only. Record the build, macOS version and anything unexpected.
+Stop if text goes missing. These checks still need the owner.
 
-1. [ ] On the CI run page, download **Commonplace-mac-test-build**. Double-click the
-   download, then the `Commonplace.zip` inside it, and move **Commonplace** to
-   Applications.
-2. [ ] Open it. macOS will refuse the first time. Go to **System Settings → Privacy &
-   Security**, scroll down, choose **Open Anyway**, then open it again.
-3. [ ] Press **⌘N**, type a few lines, wait a moment. The window shows **Saved**.
-4. [ ] Press **⌘Q**, open the app again and choose the note. Your text is there.
-5. [ ] Choose **Note → Rename…** (⇧⌘R) and give it a name. Make a second note and try
-   to give it the same name: you are told it is taken and both notes are unchanged.
-6. [ ] Press **⌘⌫** and confirm. The note leaves the list. (While typing, ⌘⌫ also asks
-   to delete the note; it does not delete a line.)
-7. [ ] Open Recently Deleted (⇧⌘D). Restore the note, delete it again, then delete it
-   permanently.
-8. [ ] In Finder, choose **Go → Go to Folder** and enter
-   `~/Library/Application Support/Commonplace/Library`. Open a note in TextEdit,
-   change it, save, and go back to Commonplace: the change shows.
-9. [ ] Do the create, rename and delete steps with the keyboard only.
-10. [ ] Turn on VoiceOver (**⌘F5**). The buttons, the list and the editor are read out
-    by name.
-11. [ ] Switch to Dark mode in **System Settings → Appearance**. Everything is readable.
-12. [ ] Type quotes and `---`. Note whether macOS changes them into curly quotes or long
-    dashes.
+1. [ ] Open **Commonplace M1** from the local evaluation folder. The preview
+   has a separate library under `~/Library/Application Support/Commonplace M1 Preview/Library`.
+   The ordinary CI build uses `Commonplace` instead. Leave security settings alone.
+2. [ ] Press **⌘N**. Below the id lines type straight quotes, `---`, an emoji
+   and accented text. Pause for **Saved**. Try undo and redo. **⌘⌫** should
+   edit the line without asking to delete a note.
+3. [ ] Type more, switch notes immediately, return and check the text. Repeat
+   with another app, then **⌘Q** and reopen. Check the last edit each time.
+4. [ ] **⇧⌘R** renames a note. Try giving two notes the same name. Both should
+   still exist with their original text.
+5. [ ] Choose **Note → Delete…**. Cancel once, then confirm. Use **⇧⌘D**
+   to restore. Delete again and try cancelling permanent deletion before
+   confirming it on a disposable note.
+6. [ ] Change a saved practice file in another plain-text editor. Returning to
+   Commonplace should show the change. If a conflict occurs, check both versions.
+7. [ ] Try a narrow window, keyboard navigation, VoiceOver, Reduce Motion and
+   light and dark appearances. Report any missing labels or clipped controls.
+
+Model: GPT-6

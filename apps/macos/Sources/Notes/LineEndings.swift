@@ -9,12 +9,14 @@ enum LineEndings {
 
     /// The text as the editor holds it.
     static func forEditor(_ text: String) -> String {
-        String(decoding: editorBytes(Array(text.utf8)), as: UTF8.self)
+        guard text.utf8.contains(cr) else { return text }
+        return String(decoding: editorBytes(Array(text.utf8)), as: UTF8.self)
     }
 
     /// The text to save: `original` with only the part the user changed
     /// replaced. Unchanged text keeps its exact bytes.
     static func forFile(original: String, edited: String) -> String {
+        if !original.utf8.contains(cr) { return forEditor(edited) }
         let file = Array(original.utf8)
         let before = editorBytes(file)
         let after = editorBytes(Array(edited.utf8))

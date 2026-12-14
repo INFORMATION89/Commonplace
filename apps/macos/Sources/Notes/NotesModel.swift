@@ -15,6 +15,9 @@ final class NotesModel {
 
     /// The open note as last read from or written to disk.
     private var open: NoteContent?
+    // Apply each edit to the previous draft. Comparing only at save time would
+    // normalize mixed line breaks between two separate edits in one pause.
+    private var draft = ""
 
     private(set) var notes: [NoteMeta] = []
     private(set) var deleted: [DeletedNote] = []
@@ -74,8 +77,8 @@ final class NotesModel {
         return attempt("A new note could not be created") {
             showingDeleted = false
             let note = try store.create()
-            createdID = note.meta.id
             show(note)
+            createdID = note.meta.id
             state = .saved
             try reloadList()
         }
@@ -85,8 +88,10 @@ final class NotesModel {
     func edit(_ text: String) {
         let next = LineEndings.forEditor(text)
         guard open != nil, !same(next, editorText) else { return }
+        draft = LineEndings.forFile(original: draft, edited: next)
         editorText = next
         state = hasUnsavedChanges ? .saving : .saved
+        if state == .saved, let open { draft = open.text }
         autosave?.cancel()
         autosave = Task { [weak self, autosaveDelay] in
             try? await Task.sleep(for: autosaveDelay)
@@ -101,8 +106,7 @@ final class NotesModel {
 
         var outcome = SaveOutcome.failed
         let done = attempt("Not saved yet. Press ⌘S to try again") {
-            let text = LineEndings.forFile(original: current.text, edited: editorText)
-            switch try store.save(current.meta.id, text: text, baseHash: current.hash) {
+            switch try store.save(current.meta.id, text: draft, baseHash: current.hash) {
             case .saved(let note):
                 accept(note)
                 state = .saved
@@ -131,9 +135,9 @@ final class NotesModel {
     /// Last resort when quitting after a failed save. False, with an error
     /// notice, if even this fails: the app must then stay open.
     func keepRecoveryCopy() -> Bool {
-        guard let open, hasUnsavedChanges else { return true }
+        guard hasUnsavedChanges else { return true }
         do {
-            try store.keepRecoveryCopy(LineEndings.forFile(original: open.text, edited: editorText))
+            try store.keepRecoveryCopy(draft)
             return true
         } catch {
             notice = Notice(
@@ -235,7 +239,9 @@ final class NotesModel {
     }
 
     private func show(_ note: NoteContent) {
+        createdID = nil
         open = note
+        draft = note.text
         editorText = LineEndings.forEditor(note.text)
         replacements += 1
     }
@@ -243,6 +249,7 @@ final class NotesModel {
     private func close() {
         autosave?.cancel()
         open = nil
+        draft = ""
         editorText = ""
         state = .none
         replacements += 1
@@ -254,6 +261,7 @@ final class NotesModel {
             show(saved)
         } else {
             open = saved
+            draft = saved.text
         }
         if let index = notes.firstIndex(where: { $0.id == saved.meta.id }) {
             notes[index] = saved.meta

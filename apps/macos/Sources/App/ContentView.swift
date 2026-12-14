@@ -26,7 +26,8 @@ struct ContentView: View {
                         .transition(.opacity)
                 }
                 if model.openID != nil {
-                    EditorView(model: model)
+                    EditorView(model: model, revision: model.replacements)
+                        .id(model.replacements)
                 } else {
                     ContentUnavailableView(
                         model.showingDeleted ? "Recently Deleted" : "No Note Open",
@@ -44,11 +45,11 @@ struct ContentView: View {
         .toolbar { toolbar }
         .alert("Rename Note", isPresented: asking(.rename)) {
             TextField("Title", text: $ui.newTitle)
-            Button("Rename") { model.rename(to: ui.newTitle) }
+            Button("Rename") { if ui.targetID == model.openID { model.rename(to: ui.newTitle) } }
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Delete “\(model.openTitle)”?", isPresented: asking(.delete)) {
-            Button("Delete", role: .destructive) { model.delete() }
+            Button("Delete", role: .destructive) { if ui.targetID == model.openID { model.delete() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The note moves to Recently Deleted, where you can restore it.")
@@ -70,11 +71,11 @@ struct ContentView: View {
             Button("New Note", systemImage: "square.and.pencil") { model.newNote() }
                 .help("New Note (⌘N)")
                 .accessibilityIdentifier("newNote")
-            Button("Rename", systemImage: "pencil") { ui.askRename(model.openTitle) }
+            Button("Rename", systemImage: "pencil") { ui.ask(.rename, for: model) }
                 .help("Rename (⇧⌘R)")
                 .disabled(model.openID == nil)
-            Button("Delete", systemImage: "trash") { ui.prompt = .delete }
-                .help("Delete (⌘⌫)")
+            Button("Delete", systemImage: "trash") { ui.ask(.delete, for: model) }
+                .help("Move to Recently Deleted")
                 .disabled(model.openID == nil)
             Toggle(
                 "Recently Deleted", systemImage: "clock.arrow.circlepath",
@@ -88,7 +89,7 @@ struct ContentView: View {
 
     private func asking(_ prompt: Prompt) -> Binding<Bool> {
         Binding(
-            get: { ui.prompt == prompt },
+            get: { ui.prompt == prompt && ui.targetID == model.openID },
             set: { if !$0 && ui.prompt == prompt { ui.prompt = nil } })
     }
 

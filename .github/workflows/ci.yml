@@ -133,6 +133,9 @@ jobs:
           echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Test the shared core on macOS
+        working-directory: core
+        run: cargo test --locked
       - name: Build the core and Swift bindings
         run: ./build-core.sh
       - name: Generate the Xcode project

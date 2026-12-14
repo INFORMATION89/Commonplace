@@ -15,10 +15,12 @@ final class UIState {
     var prompt: Prompt?
     /// The text of the rename box.
     var newTitle = ""
+    var targetID: String?
 
-    func askRename(_ currentTitle: String) {
-        newTitle = currentTitle
-        prompt = .rename
+    func ask(_ action: Prompt, for model: NotesModel?) {
+        targetID = model?.openID
+        newTitle = model?.openTitle ?? ""
+        prompt = action
     }
 }
 
@@ -62,11 +64,10 @@ struct NoteCommands: Commands {
                 .disabled(model?.openID == nil)
         }
         CommandMenu("Note") {
-            Button("Rename…") { ui.askRename(model?.openTitle ?? "") }
+            Button("Rename…") { ui.ask(.rename, for: model) }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model?.openID == nil)
-            Button("Delete…") { ui.prompt = .delete }
-                .keyboardShortcut(.delete)
+            Button("Delete…") { ui.ask(.delete, for: model) }
                 .disabled(model?.openID == nil)
             Divider()
             Button(model?.showingDeleted == true ? "Show Notes" : "Show Recently Deleted") {

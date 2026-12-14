@@ -18,6 +18,13 @@ final class SmokeTests: XCTestCase {
         editor.click()
         // Below the id lines the new note starts with.
         app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("temporary")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertFalse((editor.value as? String ?? "").hasSuffix("temporary"))
+        app.typeKey("z", modifierFlags: [.shift, .command])
+        XCTAssertTrue((editor.value as? String ?? "").hasSuffix("temporary"))
+        app.typeKey(.delete, modifierFlags: .command)
+        XCTAssertTrue((editor.value as? String ?? "").hasSuffix("---\n"))
         app.typeText("remember the milk")
 
         app.typeKey("q", modifierFlags: .command)

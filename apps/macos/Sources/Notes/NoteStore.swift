@@ -10,6 +10,10 @@ final class NoteStore {
 
     init(paths: AppPaths) throws {
         self.paths = paths
+        // Restrict new libraries and private recovery data to the current user.
+        // Leave permissions on existing folders unchanged.
+        try FileManager.default.createDirectory(
+            at: paths.root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // Opening can move a leftover temporary file, so it counts as a write.
         vault = try Self.write {
             try Vault.open(
@@ -50,12 +54,20 @@ final class NoteStore {
 
     /// Keeps text that could not be saved to its note, outside the library.
     func keepRecoveryCopy(_ text: String) throws {
-        try FileManager.default.createDirectory(at: paths.recovered, withIntermediateDirectories: true)
+        let files = FileManager.default
+        try files.createDirectory(at: paths.recovered, withIntermediateDirectories: true)
+        guard try paths.recovered.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+        else { throw VaultError.UnsafePath }
+        let staging = paths.recovered.appending(path: ".unsaved-\(UUID().uuidString).tmp")
         let file = paths.recovered.appending(path: "unsaved-\(UUID().uuidString).md")
-        try Data(text.utf8).write(to: file, options: .withoutOverwriting)
-        let handle = try FileHandle(forWritingTo: file)
+        try Data(text.utf8).write(to: staging, options: .withoutOverwriting)
+        let handle = try FileHandle(forWritingTo: staging)
         defer { try? handle.close() }
         try handle.synchronize()
+        // Publish the complete file without replacing anything. If publication
+        // fails, keep the staged bytes and let the caller cancel termination.
+        try files.linkItem(at: staging, to: file)
+        try? files.removeItem(at: staging)
     }
 
     // Sync wraps this one method in a later batch.

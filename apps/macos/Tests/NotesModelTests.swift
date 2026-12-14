@@ -105,6 +105,60 @@ final class NotesModelTests: XCTestCase {
         XCTAssertFalse(model.hasUnsavedChanges)
     }
 
+    func testTwoRapidEditsPreserveMixedBreaksBetweenThem() throws {
+        let middle = "\r\n**café**  \n日本語\r👩🏽‍💻\r\n"
+        try write("Mixed.md", "\u{FEFF}first" + middle + "last")
+        let model = try start()
+        model.openNote(try id(model, titled: "Mixed"))
+        model.edit(model.editorText.replacingOccurrences(of: "first", with: "one"))
+        model.edit(model.editorText.replacingOccurrences(of: "last", with: "two"))
+        XCTAssertEqual(model.save(), .saved)
+        let result = try bytes("Mixed.md")
+        XCTAssertTrue(result.starts(with: [0xEF, 0xBB, 0xBF]))
+        XCTAssertTrue(
+            result.suffix(("one" + middle + "two").utf8.count).elementsEqual(
+                ("one" + middle + "two").utf8))
+    }
+
+    func testEmptyLargeAndCanonicallyEquivalentText() throws {
+        try write("Empty.md", "")
+        let model = try start()
+        XCTAssertTrue(model.openNote(try id(model, titled: "Empty")))
+        XCTAssertEqual(model.save(), .clean)
+        XCTAssertEqual(try bytes("Empty.md"), [])
+        let large = String(repeating: "📝 字 **bold**  \n", count: 65536)
+        model.edit(large + "é")
+        XCTAssertEqual(model.save(), .saved)
+        model.edit(String(model.editorText.dropLast()) + "e\u{301}")
+        XCTAssertEqual(model.save(), .saved)
+        XCTAssertTrue(try text("Empty.md").utf8.elementsEqual(model.editorText.utf8))
+        XCTAssertTrue(model.editorText.utf8.suffix(3).elementsEqual("e\u{301}".utf8))
+    }
+
+    func testConflictCancelsPendingDeleteAndKeepsBothNotes() throws {
+        let model = try start()
+        model.newNote()
+        type(model, "unsaved edit")
+        try write("Untitled.md", "external edit")
+        XCTAssertFalse(model.delete())
+        XCTAssertEqual(model.state, .conflict)
+        XCTAssertEqual(try text("Untitled.md"), "external edit")
+        XCTAssertTrue(model.editorText.hasSuffix("unsaved edit"))
+        XCTAssertEqual(model.notes.count, 2)
+        model.showDeleted()
+        XCTAssertTrue(model.deleted.isEmpty)
+    }
+
+    func testRecoveryRefusesALinkIntoTheLibrary() throws {
+        let model = try start()
+        model.newNote()
+        type(model, "private")
+        try FileManager.default.createSymbolicLink(at: paths.recovered, withDestinationURL: paths.library)
+        XCTAssertFalse(model.keepRecoveryCopy())
+        XCTAssertEqual(try noteFiles(), ["Untitled.md"])
+        XCTAssertTrue(model.hasUnsavedChanges)
+    }
+
     func testSwitchingNotesSavesTheFirstOne() throws {
         let model = try start()
         model.newNote()
