@@ -167,3 +167,14 @@ header {
 @media (prefers-reduced-motion: no-preference) {
   .writing button { transition: background-color var(--duration), color var(--duration); }
 }
+.writing .cm-line.heading:first-child {
+  font: var(--title);
+  letter-spacing: -.035em;
+  color: var(--ink);
+  margin-top: 0;
+}
+.writing .cm-cursor { border-left-color: var(--accent); }
+.writing .cm-editor .cm-scroller { overflow-x: hidden; }
+.writing #tools button:first-child { font-weight: bold; }
+.writing #tools button:nth-child(2) { font-style: italic; }
+.writing #tools button[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
