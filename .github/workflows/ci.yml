@@ -147,6 +147,10 @@ jobs:
         run: |
           xcodebuild build -project Commonplace.xcodeproj -scheme Commonplace -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath build/derived
+          app=build/derived/Build/Products/Release/Commonplace.app
+          lipo -info "$app/Contents/MacOS/Commonplace" "$app/Contents/Frameworks/libcommonplace_ffi.dylib"
+          sw_vers
+          xcodebuild -version
           ditto -c -k --keepParent build/derived/Build/Products/Release/Commonplace.app build/Commonplace.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
