@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.
 
 ## Done
 
@@ -24,19 +24,23 @@ Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
-3. Codex: W1 feasibility preview is reported built for Mac and Android; continue the bounded owner-authorized W1 Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
+3. Codex: W1 Batch 1 is in review. Engineering owns verification and follow-up fixes within Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
 ### W1 Batch 1 reconstructed preview (2026-12-14)
 
-Model: GPT-6
+Model: exact executing model identifier and variant unavailable, version not exposed
 
-The owner authorized reconstruction of the unavailable 7bd021e baseline, then approved the five CodeMirror 6 packages and build-only esbuild subject to review. D-037–D-044 otherwise remain in force. The Mac and emulator evidence below applies only to the former prototype.
+The owner authorized reconstruction of the unavailable 7bd021e baseline, then approved the five CodeMirror 6 packages and build-only esbuild subject to review. D-037–D-044 otherwise remain in force. The older reports in the 2026-12-13 checkpoint concern the former prototype.
 
-- Recover [implementation 43307c8](https://github.com/INFORMATION89/Commonplace/commit/43307c8f6fc6fa0ae0f56e7c8363bc98e27009ff) on codex/w1-writing, based on PR #14 at 89c5544. cab77d4 remains on codex/w1-recovery. See the [build instructions and owner checklist](../editor/README.md), [isolated Android host](../apps/android/w1/README.md) and [license inventory](LICENSES.md).
-- One synthetic CodeMirror document supports visual Markdown, secondary source, shared undo, list editing, selection and manual controls, slash search, responsive columns and light/dark tokens. The desktop caret uses CodeMirror drawing and browser animation. Touch and reduced motion use native behavior. There is no persistence, real-note access or PSC integration.
-- A clean GitHub clone passed npm ci --ignore-scripts, npm audit (zero known vulnerabilities), syntax lint, 16 Node tests and both scripted Chromium checks. Coverage includes mixed line endings and metadata, deletion, formatting, source and undo, simulated Japanese composition, touch and resizing. SDK 37.0 with build-tools 36.0.0 verified APK v2/v3 signing, no declared permissions and identical embedded HTML. Java reported obsolete source/target and deprecated API warnings. Clean rebuilds matched both outputs on this host with the same local debug key.
-- Browser HTML SHA-256 `e4dad57853024045f5d8fbbd446706b87cbd0a3ee008ade3806a30e633e94161`. Debug APK SHA-256 `50027e58186f06daa2673fe2a1eff22e1221d17926111d2a43f122c107eb83b3`. A different signing key changes the APK hash.
-- Next evaluate the preview with synthetic content. No Mac, Android emulator or physical device run here. Native IME, selection handles, keyboard insets, TalkBack, complex nested marker boundaries and exact resize parity remain unverified. Chromium checks loaded the built HTML in memory because local file navigation was blocked by browser policy. Full CI and owner acceptance remain outstanding. No release, merge or Batch 2 authorization.
+- Recover [implementation 811f449](https://github.com/INFORMATION89/Commonplace/commit/811f44901452722cb42560e6e4f015c4e8a63873) on `codex/w1-writing`, based on PR #14 at 89c5544. The earlier cab77d4 checkpoint remains on `codex/w1-recovery`. [Build and tests](../editor/README.md) · [Android host](../apps/android/w1/README.md) · [Licenses](LICENSES.md).
+- The offline browser harness and Android Activity use one synthetic CodeMirror document. Source and visual editing share history. Responsive controls, slash search, lists, desktop cursor motion and the reduced-motion fallback are implemented. No persistence, real-note access or PSC changes.
+- Self-review reproduced and fixed unmatched markers across two styles, removing emphasis beyond a selection, wrapping already formatted text twice, and the toolbar disappearing on Tab. Tests now exercise both edges of a replacement, keyboard focus and Escape, plus clipboard events, undo/redo, scroll restoration in 90 paragraphs and selection through 320–1240 px resizing.
+- Across the batch, 18 Node tests passed, including the two new boundary cases. Syntax checks and all three Chromium scripts passed. Browser evidence covers touch emulation, Japanese composition via DevTools, accessible names and reduced motion. Chromium loaded the HTML in memory because local file navigation was blocked. The unchanged lockfile previously passed npm audit with zero known advisories.
+- A second GitHub checkout produced identical HTML and APK with the same local debug key. The build verified the 23 published license texts, APK v2/v3 signing, zero declared permissions and exact HTML payload. Java reported obsolete source/target and deprecated API warnings. Different signing keys change the APK hash.
+- SHA-256 for HTML `35e36c87dc21ddba02843d6033b65ba717941fad0754162494d5928cb29054f3` and APK `3970685bf077f133b3428b79814fab2459f3e690088c145ce5e25355211f7043`.
+- Android 13 (API 33 x86_64, software emulation without KVM, WebView 101.0.4951.61) installed the APK in airplane mode but failed to render the editor. Android system services also timed out. The WebView renderer exited with SIGTRAP at libwebviewchromium.so offset 0x17b026d on both editor attempts and with a separate static paragraph using the same host and no JavaScript. Root cause remains unknown. Before 811f449 the Activity crashed. After the fix it stayed alive and displayed a native recovery dialog explaining loss of the in-memory sample. This verifies failure handling only.
+- Review the accelerated API 37 job on the PR head. Commit 9ea6c02 adds a W1 check after the existing app, core and backup checks. It requires visible sample text and a successful switch to Markdown source. Local syntax and simulated accessibility-tree checks passed. Confirm the actual job result before claiming Android success. If blocked, reproduce on a current accelerated image and compare the WebView version and renderer logs.
+- Engineering retains device and accessibility verification. Mac, physical Android, Gboard, TalkBack and complex nested selections remain unverified. Preserve full CI, independent review and owner acceptance gates. No merge, release or Batch 2 authorization.
 
 ### W1 — design and Android checkpoint (2026-12-13)
 
