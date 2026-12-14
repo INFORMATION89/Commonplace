@@ -1,6 +1,8 @@
 package org.commonplace.writing.preview;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.ViewGroup;
 import android.os.Bundle;
 import android.view.WindowInsets;
 import android.webkit.*;
@@ -25,6 +27,21 @@ public final class WritingActivity extends Activity {
         settings.setBlockNetworkLoads(true);
         settings.setJavaScriptEnabled(true);
         editor.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // Android cannot reuse a WebView whose renderer has exited.
+                // Never auto-reload and silently substitute the original sample.
+                disposeEditor();
+                if (!isFinishing() && !isDestroyed()) {
+                    new AlertDialog.Builder(WritingActivity.this)
+                        .setTitle("Writing preview stopped")
+                        .setMessage("The practice note closed. Its edits were held in memory and cannot be recovered.")
+                        .setPositiveButton("Restart sample", (dialog, which) -> recreate())
+                        .setNegativeButton("Close", (dialog, which) -> finish())
+                        .setOnCancelListener(dialog -> finish())
+                        .show();
+                }
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
             }
@@ -55,9 +72,16 @@ public final class WritingActivity extends Activity {
         }
     }
 
-    @Override protected void onDestroy() {
-        ((android.view.ViewGroup)editor.getParent()).removeView(editor);
+    private void disposeEditor() {
+        if (editor == null) return;
+        ViewGroup parent = (ViewGroup) editor.getParent();
+        if (parent != null) parent.removeView(editor);
         editor.destroy();
+        editor = null;
+    }
+
+    @Override protected void onDestroy() {
+        disposeEditor();
         super.onDestroy();
     }
 }
