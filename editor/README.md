@@ -1,6 +1,6 @@
 # Commonplace W1 practice editor
 
-Model: GPT-6
+Model: exact executing model identifier and variant unavailable, version not exposed
 
 The owner authorized reconstruction of the missing 7bd021e baseline. This branch uses the consolidated design at 89c5544 and the recovered controls at cab77d4. It has a single in-memory Markdown document. Reloading the HTML or destroying the Android Activity discards changes. Use synthetic text only.
 
@@ -16,19 +16,15 @@ npm test
 npm run build
 ```
 
-Open dist/index.html in a current browser. On a Mac, run `open dist/index.html`. No server or runtime network access is needed. Registry access is needed to populate an empty npm cache. The build embeds MIT notices in the HTML. Run `npm audit` separately when online. The lint command checks JavaScript syntax.
+Open dist/index.html in a current browser. On a Mac, run `open dist/index.html`. No server or runtime network access is needed. Registry access is needed to populate an empty npm cache. The build verifies [the MIT notices](THIRD_PARTY_NOTICES.txt) against installed licenses and embeds them in the HTML. After an approved dependency update and license review, regenerate with `node build.mjs --write-notices`. Run `npm audit` separately when online. The lint command checks JavaScript syntax.
 
-With the existing Playwright runner on Node's module path, run `node test/controls.cjs` and `node test/browser.cjs`. CHROMIUM defaults to /usr/bin/chromium. Verification used Node 24.22.3, npm 11.19.1, Playwright 1.62.1 and Chromium 156. The runner is optional and is not shipped or installed by this project.
+With the existing Playwright runner on Node's module path, run `node test/controls.cjs`, `node test/browser.cjs` and `node test/regressions.cjs`. CHROMIUM defaults to /usr/bin/chromium. Verification used Node 24.22.3, npm 11.19.1, Playwright 1.62.1 and Chromium 156. The runner is optional and is not shipped or installed by this project.
 
 For Android follow [the isolated host instructions](../apps/android/w1/README.md) after building HTML. The host verifies the signature, permission list and embedded HTML. Signing identity is local. Never commit debug keys or build outputs.
 
-## Try the editor
+## Controls
 
-- Select words or press Aa. Try Ctrl or Command with B or I. Type a phrase, toggle the style off and keep typing.
-- Start an empty line with / and search for a heading. Escape keeps the typed text. The header slash or Ctrl/Command with / opens explicit search.
-- Use the three dots for source, undo, redo, column width and touch placement. Check your selection after a source round trip.
-- Continue a list with Enter and exit with Enter on the empty item. Try accents, emoji and a non-Latin keyboard.
-- Resize, rotate, change system appearance and try reduced motion. On a phone, compare both toolbar placements with the keyboard open.
+Select text or use Aa for formatting. Ctrl or Command with B or I toggles bold or italic. An initial slash on an empty line searches commands. Escape preserves the typed text. The header slash or Ctrl/Command with / opens explicit search. The three dots contain source, undo, redo, column width and touch placement.
 
 ## Limits
 

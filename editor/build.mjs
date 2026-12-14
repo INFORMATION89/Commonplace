@@ -13,11 +13,18 @@ for (const [path, info] of Object.entries(packages)) {
   const file = readdirSync(path).find(name => /^license(\.md)?$/i.test(name));
   notices.push(path.slice("node_modules/".length) + " " + info.version + "\n" + read(path + "/" + file));
 }
+// Keep a reviewable copy in Git and reject drift after a lockfile update.
+const noticeFile = "THIRD_PARTY_NOTICES.txt";
+const noticeText = notices.join("\n").replace(/[ \t]+$/gm, "").trimEnd() + "\n";
+if (process.argv.includes("--write-notices")) writeFileSync(noticeFile, noticeText);
+if (read(noticeFile).replaceAll("\r\n", "\n") !== noticeText) {
+  throw Error("Review package licenses and refresh " + noticeFile);
+}
 const result = await build({ entryPoints: ["src/main.mjs"], bundle: true,
   write: false, minify: true, target: "es2022", legalComments: "inline" });
 const script = result.outputFiles[0].text;
 const hash = createHash("sha256").update(script).digest("base64");
-const licenses = notices.join("\n").replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const licenses = noticeText.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const html = read("src/index.html").replace("HASH", hash)
   .replace("/*CSS*/", () => read("src/writing.css"))
   .replace("/*JS*/", () => script)
