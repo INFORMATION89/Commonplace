@@ -10,6 +10,7 @@ Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product deliver
 - **Latest CI for AL-5:** run [49052905090](https://github.com/INFORMATION89/Commonplace/actions/runs/49052905090) on `43f6c53`: licences, Core (Ubuntu and Windows), Windows app and Android API 26 and 37 all green. Later commits on the branch are documents only, unless the newest run says otherwise.
 - **.NET 10 (D-045):** Opus reviewed the migration and found it sound. The runtime smoke test (install, launch, sync) needs a Windows machine and is PENDING.
 - **PR #15's Android job fails** in Codex's W1 step ("w1=failed at visible emphasis (IllegalStateException)") after the Commonplace tests pass. That is Codex's to fix; nothing in AL-5 touches it.
+- **Temporary platform priority (D-051, on branch `claude/dazzling-galileo-7fiamy`, not yet in this branch):** for about three weeks macOS is primary, Android secondary, Windows in maintenance. See D-051 and the plan's "Temporary platform priority" section; not copied here. D-051 and D-052 are reserved.
 - **Decision numbers:** AL-5 uses D-045..D-049, Codex's W1 D-037..D-044, E1 search D-050. See the rule at the top of [DECISIONS.md](DECISIONS.md).
 - **Returning note:** cause found and fixed in PSC #94; not yet confirmed on the Pixel because Commonplace is still pinned to `1107ca2`.
 
