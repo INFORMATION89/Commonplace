@@ -26,6 +26,17 @@ Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product deliver
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
 3. Codex: W1 feasibility preview is reported built for Mac and Android; continue the bounded owner-authorized W1 Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
+### W1 reconstruction checkpoint (2026-12-14)
+
+The owner authorized reconstruction only where the original source is unavailable. D-037–D-044 otherwise remain in force. The historical Mac and emulator reports below concern 7bd021e, which was unavailable here.
+
+- Recover from GitHub branch `codex/w1-writing` based on PR #14 at 89c5544. The original partial cab77d4 is also on `codex/w1-recovery`. Verified checkpoints include 56bcebe (rules and recovery), 827bb40 (isolated Android host), and 2caa2e3 (controls). Fetch the latest branch for formatting and tests.
+- [Editor checks](../editor/README.md) cover isolated functions and simulated controls. Twelve Node checks passed. Headless Chromium exercised keyboard, touch emulation and dismissal with synthetic selections. SDK 37.0/build-tools 36.0.0 compiled the isolated Activity and signed a disposable packaging fixture. The fixture declared no permissions. It is not an editor build.
+- Automatic approval review blocked CodeMirror dependency installation without explicit package approval. No editor bundle, runnable preview or owner APK yet. After dependency clearance, review licenses and pin the packages, integrate one CodeMirror state with syntax decorations, source switching, history, input handling and controls, then verify the full writing flow and build the same HTML into [the SDK harness](../apps/android/w1/README.md). No emulator, physical device, Mac, native IME or accessibility acceptance claimed.
+- Owner evaluation once integrated: type and exit bold, edit inside it, continue and exit lists, undo across source access, try both toolbar positions with a keyboard, rotate, resize and check reduced motion. Use only synthetic text.
+
+Model: GPT-6
+
 ### W1 — design and Android checkpoint (2026-12-13)
 
 - Owner approved responsive Mac resizing on 2026-12-12. Codex reports an installable isolated Android sample APK at revision `7bd021e` with edits reset on close. Reported emulator checks: Gboard typing, long-press selection, toolbar above keyboard, source switching, scrolling and rotation; lint and seven editor tests passed. Local build and evidence not independently inspected; physical acceptance, TalkBack and non-Latin input not verified.
