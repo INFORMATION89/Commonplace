@@ -60,7 +60,7 @@ test("both provisional palettes meet normal text contrast on both surfaces", asy
     const [r, g, b] = channels.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
     return .2126 * r + .7152 * g + .0722 * b;
   }
-  const palettes = [...css.matchAll(/\.writing\s*\{([^}]+)\}/g)];
+  const palettes = [...css.matchAll(/\.writing\s*\{([^}]+)\}/g)].filter(([, rules]) => rules.includes("--paper:"));
   assert.equal(palettes.length, 2);
   for (const [, rules] of palettes) {
     const colors = Object.fromEntries([...rules.matchAll(/--(\w+): #([\da-f]{6});/g)]
