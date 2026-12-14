@@ -80,7 +80,7 @@ contract](specs/SYNC_CONTRACT.md).
 ### AL-5 release blockers (do not start AL-5 until the owner authorizes)
 
 - **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
-- Android interrupted-sync test added (equivalent, not a real kill; D-039). Real kill on the Pixel is PENDING.
+- Android interrupted-sync test added (equivalent, not a real kill; D-047). Real kill on the Pixel is PENDING.
 - Revoked or expired sign-in: add a test that also proves the notes stay unchanged (needs PSC's help; the apps only show the message).
 - Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
 - Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
@@ -128,8 +128,8 @@ From AL-4:
   the cause is fixed in PSC PR #94 (network errors are `ProviderError`); not pinned yet.
 - A double press on "Sync now" can stop the sync, because the same button
   becomes Stop. Stopping is safe, so it is not urgent.
-- The Windows app is moved to .NET 10 (D-037) on branch `claude/al-5-beta-prep`; compiled only by CI. Windows .NET 10 smoke test is PENDING HARDWARE.
-- Joining an empty repository now says "set up your first device first" on both apps (D-038). The exact error a live empty GitHub repo raises is unverified, so both `StorageException` and `CorruptMetadata` map to it.
+- The Windows app is moved to .NET 10 (D-045) on branch `claude/al-5-beta-prep`; compiled only by CI. Windows .NET 10 smoke test is PENDING HARDWARE.
+- Joining an empty repository now says "set up your first device first" on both apps (D-046). The exact error a live empty GitHub repo raises is unverified, so both `StorageException` and `CorruptMetadata` map to it.
 - PSC PR #94: an idle sync no longer commits a device status record (not pinned yet).
 - PSC: conflict records are never cleared (no "resolved" call), so the apps work
   out for themselves which conflicts are still waiting.
@@ -229,6 +229,6 @@ without a decision.
 
 ### AL-5 batch status (Model: Claude Sonnet 5.5, 2026-12-13; AL-4 and AL-5 are NOT accepted)
 
-Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-040). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.
+Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-048). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.
 
 **R3 (pin-bump check).** When the PSC pin is bumped (only after the owner merges PSC #94), confirm that `ProviderError{http_status: None}` shows the network wording in both apps. That retires D-029. #94 also keeps the sync base tied to its place (owner/repo@branch or folder path) and discards it when files are removed at disconnect.

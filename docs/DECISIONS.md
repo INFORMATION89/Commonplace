@@ -2,6 +2,8 @@
 
 Each entry: date, decision, why, alternatives, consequences, status. Changing an accepted decision needs a new entry approved by the owner.
 
+**Numbering rule:** before using a number, check `main` and every open PR for the highest D-number in use, and take the next free one. (Several branches ran in parallel and collided at D-037..D-041; AL-5 now uses D-045..D-049, Codex's W1 uses D-037..D-044, E1 search uses D-050.)
+
 ## D-001 — Desktop-first, macOS first, Windows second (2026-11-28, Superseded by D-014)
 - **Decision:** Build the MVP for macOS first, then port it to Windows within the MVP. The owner owns both platforms.
 - **Why:** SwiftUI is mature and AI writes it reliably, and macOS has strong native tooling. Windows follows quickly because the core and editor are shared.
@@ -195,23 +197,23 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 
 Model: GPT-6.2
 
-## D-037 — Windows app moves to .NET 10 (2026-12-13, Owner-authorized AL-5 batch)
+## D-045 — Windows app moves to .NET 10 (2026-12-13, Owner-authorized AL-5 batch)
 - **Decision:** Target `net10.0-windows10.0.19041.0`, SDK 10.0.100 with feature-band roll-forward; CI installs it from `global.json`.
 - **Why:** .NET 8 left Microsoft support on 2026-11-10. Packages were checked on NuGet and flow forward; WindowsAppSDK 2.7.0 compatibility is unconfirmed until CI.
 - **Consequences:** Compiled only by CI (no SDK in the agent container). Windows smoke test is pending hardware.
 
-## D-038 — Joining an empty shared copy (2026-12-13)
+## D-046 — Joining an empty shared copy (2026-12-13)
 - **Decision:** Both apps show "There is nothing to join yet. Set up your first device first…" when joining finds no shared notes, instead of a storage error. Setting up new is unaffected.
 - **Consequences:** The live GitHub error type is unverified, so two error kinds map to the message; nothing is written.
 
-## D-039 — Android interrupted-sync test (2026-12-13)
+## D-047 — Android interrupted-sync test (2026-12-13)
 - **Decision:** Android tests a stop mid-sync plus a restart over the same folders. An instrumented test cannot kill its own process, so this is an equivalent, not a real kill; the real kill stays a Pixel step.
 
-## D-040 — Accessibility outside the editor (2026-12-13)
+## D-048 — Accessibility outside the editor (2026-12-13)
 - **Decision:** Android: per-note descriptions on row buttons, headings, a polite live region for sync progress, 48dp minimum targets, Compose semantics tests. Windows: explicit automation names on dialog fields and choices; existing tokens and theme resources only. Editor screens untouched (W1 belongs to Codex, D-035).
 - **Consequences:** TalkBack, Narrator, keyboard-only and high-contrast checks are pending device.
 
-## D-041 — PSC sync-safety fixes live in PSC PR #94 (2026-12-13)
+## D-049 — PSC sync-safety fixes live in PSC PR #94 (2026-12-13)
 - **Decision:** Reconnecting keeps the base record, network failures are `ProviderError`, idle syncs write no status record, stopping and revoked sign-in are tested. Certificate validation: recommendation only (reqwest 0.13 after a spike); no dependency added without the owner's approval.
 - **Consequences:** Commonplace stays pinned to 1107ca2 until PR #94 is merged.
 
