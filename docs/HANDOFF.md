@@ -26,16 +26,17 @@ Updated 2026-12-13. Plan: parallel reliability (AL-1–AL-5) and product deliver
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
 3. Codex: W1 feasibility preview is reported built for Mac and Android; continue the bounded owner-authorized W1 Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
-### W1 reconstruction checkpoint (2026-12-14)
-
-The owner authorized reconstruction only where the original source is unavailable. D-037–D-044 otherwise remain in force. The historical Mac and emulator reports below concern 7bd021e, which was unavailable here.
-
-- Recover from GitHub branch `codex/w1-writing` based on PR #14 at 89c5544. The original partial cab77d4 is also on `codex/w1-recovery`. Verified checkpoints include 56bcebe (rules and recovery), 827bb40 (isolated Android host), and 2caa2e3 (controls). Fetch the latest branch for formatting and tests.
-- [Editor checks](../editor/README.md) cover isolated functions and simulated controls. Twelve Node checks passed. Headless Chromium exercised keyboard, touch emulation and dismissal with synthetic selections. SDK 37.0/build-tools 36.0.0 compiled the isolated Activity and signed a disposable packaging fixture. The fixture declared no permissions. It is not an editor build.
-- Automatic approval review blocked CodeMirror dependency installation without explicit package approval. No editor bundle, runnable preview or owner APK yet. After dependency clearance, review licenses and pin the packages, integrate one CodeMirror state with syntax decorations, source switching, history, input handling and controls, then verify the full writing flow and build the same HTML into [the SDK harness](../apps/android/w1/README.md). No emulator, physical device, Mac, native IME or accessibility acceptance claimed.
-- Owner evaluation once integrated: type and exit bold, edit inside it, continue and exit lists, undo across source access, try both toolbar positions with a keyboard, rotate, resize and check reduced motion. Use only synthetic text.
+### W1 Batch 1 reconstructed preview (2026-12-14)
 
 Model: GPT-6
+
+The owner authorized reconstruction of the unavailable 7bd021e baseline, then approved the five CodeMirror 6 packages and build-only esbuild subject to review. D-037–D-044 otherwise remain in force. The Mac and emulator evidence below applies only to the former prototype.
+
+- Recover [implementation 43307c8](https://github.com/INFORMATION89/Commonplace/commit/43307c8f6fc6fa0ae0f56e7c8363bc98e27009ff) on codex/w1-writing, based on PR #14 at 89c5544. cab77d4 remains on codex/w1-recovery. See the [build instructions and owner checklist](../editor/README.md), [isolated Android host](../apps/android/w1/README.md) and [license inventory](LICENSES.md).
+- One synthetic CodeMirror document supports visual Markdown, secondary source, shared undo, list editing, selection and manual controls, slash search, responsive columns and light/dark tokens. The desktop caret uses CodeMirror drawing and browser animation. Touch and reduced motion use native behavior. There is no persistence, real-note access or PSC integration.
+- A clean GitHub clone passed npm ci --ignore-scripts, npm audit (zero known vulnerabilities), syntax lint, 16 Node tests and both scripted Chromium checks. Coverage includes mixed line endings and metadata, deletion, formatting, source and undo, simulated Japanese composition, touch and resizing. SDK 37.0 with build-tools 36.0.0 verified APK v2/v3 signing, no declared permissions and identical embedded HTML. Java reported obsolete source/target and deprecated API warnings. Clean rebuilds matched both outputs on this host with the same local debug key.
+- Browser HTML SHA-256 `e4dad57853024045f5d8fbbd446706b87cbd0a3ee008ade3806a30e633e94161`. Debug APK SHA-256 `50027e58186f06daa2673fe2a1eff22e1221d17926111d2a43f122c107eb83b3`. A different signing key changes the APK hash.
+- Next evaluate the preview with synthetic content. No Mac, Android emulator or physical device run here. Native IME, selection handles, keyboard insets, TalkBack, complex nested marker boundaries and exact resize parity remain unverified. Chromium checks loaded the built HTML in memory because local file navigation was blocked by browser policy. Full CI and owner acceptance remain outstanding. No release, merge or Batch 2 authorization.
 
 ### W1 — design and Android checkpoint (2026-12-13)
 
