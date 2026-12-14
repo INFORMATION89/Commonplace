@@ -71,3 +71,28 @@ test("replacing only styled content preserves its style", () => {
   const tr = state.update(state.replaceSelection("文"), {userEvent:"input.type"});
   assert.equal(tr.state.doc.toString(),"**文**");
 });
+
+test("shared vault fixtures survive source switches, edit, undo and redo byte for byte", async () => {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const folder = new URL("../../fixtures/vaults/edge-cases/", import.meta.url);
+  const files = (await readdir(folder)).filter(name => name.endsWith(".md"));
+  assert.ok(files.includes("bom-crlf.md") && files.includes("mixed-endings.md"));
+  for (const file of files) {
+    const bytes = await readFile(new URL(file, folder));
+    const mode = new Compartment();
+    let state = documentState(bytes.toString("utf8"), 0, 0, mode);
+    const dispatch = tr => { state = tr.state; };
+    const check = expected => assert.ok(Buffer.from(markdownText(state)).equals(expected), file);
+    dispatch(state.update({ effects: mode.reconfigure([]) }));
+    check(bytes);
+    const insert = "文 📝 e\u0301  ";
+    dispatch(state.update({ changes: { from: state.doc.length, insert } }));
+    dispatch(state.update({ effects: mode.reconfigure(visual) }));
+    const edited = Buffer.concat([bytes, Buffer.from(insert)]);
+    check(edited);
+    assert.ok(undo({ state, dispatch }));
+    check(bytes);
+    assert.ok(redo({ state, dispatch }));
+    check(edited);
+  }
+});

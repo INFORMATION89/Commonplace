@@ -6,11 +6,11 @@ import android.view.ViewGroup;
 import android.os.Bundle;
 import android.view.WindowInsets;
 import android.webkit.*;
-import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 
 // Isolated synthetic harness. No file chooser, JS bridge, network permission or note store.
 public final class WritingActivity extends Activity {
+    private static final String SAMPLE = "https://w1.invalid/index.html";
     private WebView editor;
 
     @Override public void onCreate(Bundle state) {
@@ -46,6 +46,16 @@ public final class WritingActivity extends Activity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // Some WebViews intercept loadDataWithBaseURL's internal data URL too.
+                // Serve only our exact main document. Never fall through to the network.
+                if (request.isForMainFrame() && "GET".equals(request.getMethod())
+                        && SAMPLE.equals(request.getUrl().toString())) {
+                    try {
+                        return new WebResourceResponse("text/html", "UTF-8", getAssets().open("index.html"));
+                    } catch (IOException missing) {
+                        // Fail closed, like every other request.
+                    }
+                }
                 return new WebResourceResponse("text/plain", "UTF-8", null);
             }
         });
@@ -61,15 +71,7 @@ public final class WritingActivity extends Activity {
             });
         }
         setContentView(frame);
-        try (Reader input = new InputStreamReader(getAssets().open("index.html"), StandardCharsets.UTF_8)) {
-            StringBuilder html = new StringBuilder();
-            char[] buffer = new char[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) html.append(buffer, 0, count);
-            editor.loadDataWithBaseURL("https://w1.invalid/", html.toString(), "text/html", "UTF-8", null);
-        } catch (IOException error) {
-            throw new IllegalStateException("Missing W1 sample", error);
-        }
+        editor.loadUrl(SAMPLE);
     }
 
     private void disposeEditor() {

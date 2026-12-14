@@ -29,6 +29,14 @@ At low tide, a whole second landscape appears. The rocks are slick and dark, the
 Try a new line below. Type / for commands or select a few words to format them.
 
 `;
+// CodeMirror can import dropped files with FileReader. This practice note
+// accepts text editing only, even when the drop is outside the editor.
+window.addEventListener("drop", event => {
+  if (!event.dataTransfer?.files.length) return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
 const surface = document.getElementById("editor");
 const presentation = new Compartment(), cursor = new Compartment();
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");

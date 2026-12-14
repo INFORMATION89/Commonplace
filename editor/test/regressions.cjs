@@ -32,7 +32,20 @@ const assert = require("node:assert/strict");
 
     // The toolbar must stay mounted when Tab moves focus off the editor.
     await page.getByRole("textbox", {name:"Practice note"}).waitFor();
-    await press("Control+Home");
+    // Even a local Markdown file must never reach CodeMirror's file importer.
+    const dropped = await content.evaluate(node => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["sample"], "practice.md", {type:"text/markdown"}));
+      let reachedEditor = false;
+      const observe = () => { reachedEditor = true; };
+      node.addEventListener("drop", observe, true);
+      const event = new DragEvent("drop", {dataTransfer, bubbles:true, cancelable:true});
+      node.dispatchEvent(event);
+      node.removeEventListener("drop", observe, true);
+      return {reachedEditor, canceled:event.defaultPrevented};
+    });
+    assert.deepEqual(dropped, {reachedEditor:false, canceled:true});
+    await press("ControlOrMeta+Home");
     await press("Shift+ArrowRight");
     await page.waitForSelector("#tools:visible");
     await press("Tab");
@@ -48,7 +61,7 @@ const assert = require("node:assert/strict");
     assert.ok(await page.getByRole("button", {name:"Bold"}).evaluate(node => node === document.activeElement));
     await press("Escape");
     await source();
-    await press("Control+a");
+    await press("ControlOrMeta+a");
     await paste("**left** and *right*");
     await press("Home");
     for (let i = 0; i < 4; i++) await press("ArrowRight");
@@ -57,28 +70,28 @@ const assert = require("node:assert/strict");
     await paste("文");
     await source();
     assert.equal(await content.innerText(), "le文ght");
-    await press("Control+z");
+    await press("ControlOrMeta+z");
     assert.equal(await content.innerText(), "**left** and *right*");
-    await press("Control+y");
+    await press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+y");
     assert.equal(await content.innerText(), "le文ght");
 
-    await press("Control+a");
+    await press("ControlOrMeta+a");
     await paste("**left middle right**");
     await press("Home");
     for (let i = 0; i < 7; i++) await press("ArrowRight");
     for (let i = 0; i < 6; i++) await press("Shift+ArrowRight");
     await source();
-    await press("Control+b");
+    await press("ControlOrMeta+b");
     await source();
     assert.equal(await content.innerText(), "**left** middle **right**");
-    await press("Control+a");
+    await press("ControlOrMeta+a");
     await paste("**word**");
     await source();
-    await press("Control+a");
-    await press("Control+b");
+    await press("ControlOrMeta+a");
+    await press("ControlOrMeta+b");
     await source();
     assert.equal(await content.innerText(), "word");
-    await press("Control+a");
+    await press("ControlOrMeta+a");
     const paragraphs = Array.from({length: 90}, (_, i) =>
       "Paragraph " + i + " — **a sheltered bay** in the morning sunlight.");
     await paste(paragraphs.join("\n\n"));
@@ -105,7 +118,7 @@ const assert = require("node:assert/strict");
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     }
     await source();
-    await press("Control+a");
+    await press("ControlOrMeta+a");
     const copied = await content.evaluate(node => {
       const data = new DataTransfer();
       node.dispatchEvent(new ClipboardEvent("copy", {clipboardData:data, bubbles:true, cancelable:true}));

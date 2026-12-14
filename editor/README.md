@@ -29,3 +29,40 @@ Select text or use Aa for formatting. Ctrl or Command with B or I toggles bold o
 ## Limits
 
 This is an isolated preview. The first Markdown heading in the sample receives title styling. No title inference or metadata is written. Lists, headings, quotes, emphasis and inline code form the supported command set. Embedded HTML and images are never rendered. Complex nested syntax, mixed selections and native composition at hidden delimiters still need device testing. CodeMirror draws the animated desktop cursor. Touch and reduced-motion paths keep the native caret. No claim of parity with the lost Mac prototype or previous Android trial.
+
+## Mac practice app
+
+After building the HTML, run `bash mac/build.sh` in this folder with Swift 6 and the
+macOS 26 SDK. Open **dist/Commonplace W1.app**. The build is ad-hoc signed for
+the build machine's architecture. For the local Command Line Tools installation,
+select the 26.5 SDK via `SDKROOT` if the newer SDK lacks the SwiftUI macro plugin.
+Run `bash mac/build.sh --test` with `timeout` available to launch a separate test
+app. It checks emphasis, both source transitions and blocked navigation.
+
+The [Mac host](mac/Preview.swift) grants [WebKit file access](https://developer.apple.com/documentation/webkit/wkwebview/loadfileurl(_:allowingreadaccessto:))
+to the HTML file alone. It uses a temporary website data store. The Android
+host serves that same file only for the initial local document request.
+Both block external navigation. The HTML blocks network loads, uses a script
+hash and rejects dropped files. Restarting after renderer loss discards edits.
+
+### Before M2 integration
+
+These are review criteria for the owner-approved host contract, still pending.
+There is no native note bridge in this preview.
+
+- Keep the library, base hash, save timer, conflict copies and recovery in the
+  native app and core. Accept changes only from the expected main document and
+  active note revision. Test delayed, duplicate and out-of-order replies, note
+  switches, backgrounding and quit with a pending edit. Never report Saved early.
+- Keep one CodeMirror history across source and visual editing. Route native
+  menus to the focused editor once. Verify Command on Mac and Control on Windows,
+  line deletion, plain-text clipboard and drag, composition, screen readers,
+  reduced motion, selection direction and scroll through resize and note switches.
+- Round-trip the shared vault fixtures, including original line endings and BOM
+  ownership in the core. No writes on open or mode switch. After renderer loss,
+  preserve acknowledged text and identify any uncertainty before restarting.
+- Apply the same tests to [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)
+  and Android WebView. Keep host objects, credentials, paths and external origins
+  out of the page. Require safety review before use with personal notes.
+
+Model: GPT-6

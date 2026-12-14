@@ -23,10 +23,19 @@ Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product deliver
 ## Next
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
-2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
+2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
 3. Codex: W1 Batch 1 is in review. Engineering owns verification and follow-up fixes within Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
-### W1 Batch 1 reconstructed preview (2026-12-14)
+### W1 Batch 1 follow-up (2026-12-14)
+
+Model: GPT-6
+
+- The [Mac WebKit preview](../editor/README.md#mac-practice-app) and Android APK use the same synthetic HTML. Neither opens a vault. Original 7bd021e was recovered locally and backed up separately. Keep the current implementation on `codex/w1-writing`.
+- Reproduced the [Android failure](https://github.com/INFORMATION89/Commonplace/actions/runs/49221157837) on API 36, WebView 133. The preview blocked its own document (ERR_INVALID_RESPONSE). Serving just the bundled main file fixed it. The existing instrumentation passed offline, including emphasis and both mode switches. Verified v2/v3 signatures, zero requested permissions and matching HTML. No API 37 rerun yet.
+- Mac WebKit smoke passed including blocked navigation. Lint, 19 Node tests and three headless Chrome suites passed. Added shared vault byte checks, Mac keyboard equivalents and a file-drop guard. HTML SHA-256 `ebfe87c510db8c03af2d1896ab4206056e5977155ff88fdcb5bb28ce10c29547`. Earlier hashes below refer to previous builds.
+- Next, test on Pixel with Gboard and TalkBack, check VoiceOver, input methods and native menus on Mac, and verify CI on the updated head. W1 acceptance and approval of the minimal host contract must precede M2. No real-note access, sync, merge or release approval.
+
+### Earlier W1 Batch 1 reconstruction (2026-12-14)
 
 Model: exact executing model identifier and variant unavailable, version not exposed
 
