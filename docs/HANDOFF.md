@@ -1,6 +1,26 @@
 # Handoff
 
-Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+
+## Current state (2026-12-14; read this first)
+
+**AL-4 and AL-5 are NOT accepted.** Physical tests are pending (see [Pixel checks](testing/PIXEL_ACCEPTANCE.md); [Windows checks](testing/WINDOWS_DEFERRED.md) are all deferred, no Windows machine yet).
+
+- **Open PRs.** Commonplace: [#13](https://github.com/INFORMATION89/Commonplace/pull/13) AL-4 sync (draft, owner merge needed); [#14](https://github.com/INFORMATION89/Commonplace/pull/14) W1 Android trial record (Codex); [#15](https://github.com/INFORMATION89/Commonplace/pull/15) W1 Batch 1 (Codex, based on #14). PSC: [#94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94) AL-5 sync safety (draft, Opus review, owner merge), [#92](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/92) CI robustness (draft). AL-5 work sits on branch `claude/al-5-beta-prep` with no PR yet. E1 (note list and search) is on `claude/e1-everyday-notes`, from `main`; its UI waits for the owner's mockup approval.
+- **Latest CI for AL-5:** run [49052905090](https://github.com/INFORMATION89/Commonplace/actions/runs/49052905090) on `43f6c53`: licences, Core (Ubuntu and Windows), Windows app and Android API 26 and 37 all green. Later commits on the branch are documents only, unless the newest run says otherwise.
+- **.NET 10 (D-045):** Opus reviewed the migration and found it sound. The runtime smoke test (install, launch, sync) needs a Windows machine and is PENDING.
+- **PR #15's Android job fails** in Codex's W1 step ("w1=failed at visible emphasis (IllegalStateException)") after the Commonplace tests pass. That is Codex's to fix; nothing in AL-5 touches it.
+- **Decision numbers:** AL-5 uses D-045..D-049, Codex's W1 D-037..D-044, E1 search D-050. See the rule at the top of [DECISIONS.md](DECISIONS.md).
+- **Returning note:** cause found and fixed in PSC #94; not yet confirmed on the Pixel because Commonplace is still pinned to `1107ca2`.
+
+### When PSC #94 merges
+
+Do not bump the pin before the owner merges #94. Then, in one batch:
+
+1. Change `PSC_REVISION` in `.github/workflows/ci.yml` to the merge commit. Update `PersonalSystemsCoordinator` in `apps/windows/Commonplace.Notes/Commonplace.Notes.csproj` (currently `0.1.0-alpha.g1107ca2f`) and the Android package version to match.
+2. **Error wording (checked 2026-12-14, gap noted):** both apps map `Offline` to "You're offline…" (`SyncMessages.kt`, `SyncMessages.cs`) and `ProviderException` to "GitHub returned an error. Try again later." #94 reports a dropped connection (`HttpError::Failed`) as a provider error with no HTTP status, so after the bump that case will show "GitHub returned an error", not the offline wording. Gap: decide whether a provider error with no status should say "Couldn't reach GitHub. Check your connection" (needs the status in the Kotlin/C# exception; confirm what the binding exposes). This replaces the D-029 workaround.
+3. **Returning-note regression test.** It cannot be added now: the existing tests `ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting` (Windows, `SyncTests.cs`) and `aDeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting` (Android, `SyncTest.kt`) assert the OLD behaviour (the note comes back) and pass at the current pin, so a new test expecting the note to stay deleted would fail until the bump. At the bump, invert both: connect, delete a note, disconnect keeping the files, reconnect, sync; the note must stay deleted on both devices. Also update the comments and D-030 text that call the return a known limit.
+4. Run one CI run, then repeat Pixel steps 8–10 of `PIXEL_ACCEPTANCE.md`.
 
 ## Done
 
@@ -30,19 +50,11 @@ checks green.
 (PR #10, merge commit `0db127b`). The owner tested its
 [checklist](testing/AL-2_OWNER_CHECKLIST.md) on Windows. Decisions D-015 to D-018.
 
-## Next: AL-4 state (read this first)
+## AL-4 state
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause found and reproduced in the PSC test kit (disconnect erased the sync base); the fix is in PSC PR #94, still to be confirmed on the Pixel after the owner merges it and the pin is bumped.
 3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
-
-Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
-Commonplace from here. Opus owns PSC architecture, security, sync safety and independent
-reviews. The owner approves product decisions, merges and releases.
-
-**AL-4 (PSC sync) is implemented but NOT accepted.** PR #13, branch
-`claude/al-4-psc-sync`, is a draft. Do not merge it without the owner. Follow [the sync
-contract](specs/SYNC_CONTRACT.md).
 
 ### Revision and evidence
 
@@ -55,8 +67,8 @@ contract](specs/SYNC_CONTRACT.md).
 
 ### Remaining gates before AL-4 is accepted
 
-1. **Owner, on the Pixel (Mac and Pixel only):** run part A of [the owner checklist](testing/AL-4_OWNER_CHECKLIST.md) on the CI build. The revocation test (A8) is optional and waits for the owner's explicit yes.
-2. **Owner, on a Windows PC (pending, PC not available now):** part B of the checklist, in the order given there. A revoked or expired sign-in must be tested **before** signing in again.
+1. **Owner, on the Pixel (Mac and Pixel only):** run [PIXEL_ACCEPTANCE.md](testing/PIXEL_ACCEPTANCE.md) on the CI build. The revocation test uses a dedicated test account and test repository only.
+2. **Owner, on a Windows PC (deferred, no PC yet):** [WINDOWS_DEFERRED.md](testing/WINDOWS_DEFERRED.md). A revoked or expired sign-in must be tested **before** signing in again.
 3. **Opus independent review** of PR #13 from the review package. Sonnet does not approve its own safety review.
 4. **Owner's approval to merge.** PR #12 is already merged into `main`; this branch has merged `main` (docs-only, no CI run needed).
 
@@ -77,7 +89,7 @@ contract](specs/SYNC_CONTRACT.md).
 - PSC's Android GitHub route had never made a real TLS connection before AL-4. Treat other untried PSC paths with care.
 - Tests that need PSC's simulated GitHub (GitHub changing mid-sync; a removal copy of the old name on a rename receiver) belong in PSC.
 
-### AL-5 release blockers (do not start AL-5 until the owner authorizes)
+### AL-5 release blockers (the owner authorized AL-5 work on 2026-12-13; items stay open until their evidence exists)
 
 - **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
 - Android interrupted-sync test added (equivalent, not a real kill; D-047). Real kill on the Pixel is PENDING.
@@ -85,14 +97,6 @@ contract](specs/SYNC_CONTRACT.md).
 - Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
 - Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
 - The checks listed under "Carried to AL-5" below.
-
-### Next authorized tasks for Codex
-
-Nothing beyond the gates above is authorized yet. Until the owner accepts AL-4:
-
-1. Keep PR #13 consistent: fix anything Opus or the owner finds in review, in one consolidated batch, and ask for CI approval before any new run (the owner's rule: no CI runs just for maintenance; label a failure infrastructure or application before any rerun).
-2. Record the owner's device results in the evidence file and update this file.
-3. After acceptance and merge: wait for the owner to authorize AL-5 (private beta feedback and regression fixes).
 
 Do not recreate `continue.md`. This file is the single continuation point.
 
@@ -232,3 +236,25 @@ without a decision.
 Branch `claude/al-5-beta-prep` (no Commonplace PR while #13 is unmerged). Done in code, verified only by one CI run: .NET 10 migration, empty-repo message, Android interrupted-sync test, accessibility outside the editor (D-048). PSC safety fixes: PSC PR #94 (🔒, draft). Pending device/owner: Pixel confirmation of the returning-note fix, Windows .NET 10 smoke test, TalkBack, Narrator, keyboard-only and high-contrast checks, live credential-revocation test (dedicated test accounts), real process kill on the Pixel. Android certificate validation: recommendation in PSC PR #94 (reqwest 0.13 after a spike); no dependency added, needs the owner's approval.
 
 **R3 (pin-bump check).** When the PSC pin is bumped (only after the owner merges PSC #94), confirm that `ProviderError{http_status: None}` shows the network wording in both apps. That retires D-029. #94 also keeps the sync base tied to its place (owner/repo@branch or folder path) and discards it when files are removed at disconnect.
+
+## History (superseded; kept for the record)
+
+### 2026-12-13 statements, replaced on 2026-12-14
+
+Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
+Commonplace from here. Opus owns PSC architecture, security, sync safety and independent
+reviews. The owner approves product decisions, merges and releases.
+
+**AL-4 (PSC sync) is implemented but NOT accepted.** PR #13, branch
+`claude/al-4-psc-sync`, is a draft. Do not merge it without the owner. Follow [the sync
+contract](specs/SYNC_CONTRACT.md).
+
+### Next authorized tasks for Codex
+
+Nothing beyond the gates above is authorized yet. Until the owner accepts AL-4:
+
+1. Keep PR #13 consistent: fix anything Opus or the owner finds in review, in one consolidated batch, and ask for CI approval before any new run (the owner's rule: no CI runs just for maintenance; label a failure infrastructure or application before any rerun).
+2. Record the owner's device results in the evidence file and update this file.
+3. After acceptance and merge: wait for the owner to authorize AL-5 (private beta feedback and regression fixes).
+
+(At that time the AL-4 checklist was one file, `AL-4_OWNER_CHECKLIST.md`; it was split into the two files linked above, and the old file is now a pointer.)
