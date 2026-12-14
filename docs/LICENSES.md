@@ -62,3 +62,11 @@ checked in PSC's repository, not here.
 Build tools: Android Gradle Plugin 9.2.1 and Gradle 9.4.1 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358
 (Android SDK licence).
+
+## Mac build
+
+| Tool | Version | Licence | Use |
+|---|---|---|---|
+| XcodeGen | 2.49.1 | MIT | Generates the Xcode project at build time; not shipped. |
+
+The Mac app uses no Swift packages.

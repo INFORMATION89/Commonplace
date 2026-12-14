@@ -109,3 +109,48 @@ jobs:
       - name: Test on an API 37 emulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash apps/android/ci/test-on-emulator.sh 37.0
+
+  macos-app:
+    name: Mac app
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      XCODEGEN_VERSION: '2.49.1'
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+    defaults:
+      run:
+        working-directory: apps/macos
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust and both Apple targets
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Install XcodeGen
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Build the core and Swift bindings
+        run: ./build-core.sh
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: Check Swift formatting
+        run: swift format lint --strict --recursive Sources Tests UITests
+      - name: Build and test (warnings are errors)
+        run: |
+          xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace \
+            -destination 'platform=macOS' -derivedDataPath build/derived
+      - name: Build the Release app
+        run: |
+          xcodebuild build -project Commonplace.xcodeproj -scheme Commonplace -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/derived
+          ditto -c -k --keepParent build/derived/Build/Products/Release/Commonplace.app build/Commonplace.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Commonplace-mac-test-build
+          path: apps/macos/build/Commonplace.zip
+          if-no-files-found: error
+          retention-days: 14

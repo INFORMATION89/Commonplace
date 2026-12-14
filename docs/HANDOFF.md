@@ -1,5 +1,7 @@
 # Handoff
 
+**M1, Mac app foundation (2026-12-14, branch `claude/m1-macos-foundation`):** `apps/macos/` has the local-notes app (list, create, plain editor with autosave, rename, delete, Recently Deleted), XCTests, one UI smoke test and the `macos-app` CI job (D-052). Built and tested only in CI: the Mac it was written on had no Xcode or Rust. Owner [checklist](testing/MAC_M1_CHECKLIST.md) not yet run. Risks: macOS smart quotes and dashes may change what you *type*; the core's own tests do not run on macOS in CI; not sandboxed or properly signed. Next: owner test, then M2.
+
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
 ## Done
