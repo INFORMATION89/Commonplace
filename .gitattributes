@@ -1,0 +1,5 @@
+# Keep source and documentation consistent on macOS, Linux and Windows.
+# Git still detects binary files. fixtures/.gitattributes protects test bytes.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
