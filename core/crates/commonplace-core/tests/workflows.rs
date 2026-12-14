@@ -506,7 +506,7 @@ fn a_deleted_note_can_be_restored_from_the_recycle_bin() {
     assert_eq!(library.bytes(&note.meta.path), before);
 }
 
-// ---- search and list rows (D-042) -----------------------------------------
+// ---- search and list rows (D-050) -----------------------------------------
 
 /// Every file under `dir` with its bytes, so a before/after comparison proves
 /// nothing was written, renamed, created or removed.

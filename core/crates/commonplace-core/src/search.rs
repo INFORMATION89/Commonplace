@@ -1,4 +1,4 @@
-//! Read-only text helpers behind the note list and search (decision D-042).
+//! Read-only text helpers behind the note list and search (decision D-050).
 //!
 //! Nothing here touches the disk, keeps state or logs. The functions take text
 //! and return text; display changes never reach the file.

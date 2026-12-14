@@ -117,7 +117,7 @@ impl Vault {
 
     /// Notes whose title or text contain every word of `query`, ignoring case,
     /// newest first, each with a preview. An empty query lists every note.
-    /// Reads files; writes nothing, keeps nothing and logs nothing (D-042).
+    /// Reads files; writes nothing, keeps nothing and logs nothing (D-050).
     /// Notes that are not valid text or vanish mid-search are left out.
     pub fn search_notes(&self, query: &str) -> Result<Vec<NoteHit>> {
         let mut ids = self.lock();
