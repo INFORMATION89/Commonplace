@@ -100,8 +100,14 @@ export function protectedAt(state, pos) {
   return state.field(visual).protectedRanges.some(r => r.from <= pos && pos <= r.to);
 }
 export function spanAt(state, command, pos) {
-  return state.field(visual).spans.find(s =>
-    s.name === command.node && pos >= s.open.to && pos <= s.close.from);
+  const range = state.selection.main;
+  return state.field(visual).spans.find(s => {
+    if (s.name !== command.node) return false;
+    if (range.empty) return pos >= s.open.to && pos <= s.close.from;
+    // A visual selection can include either invisible delimiter, e.g. Select All.
+    return range.from >= s.open.from && range.to <= s.close.to &&
+      range.from < s.close.from && range.to > s.open.to;
+  });
 }
 
 // Both ends of a selection can cross different pairs, including nested

@@ -57,7 +57,7 @@ function run(command, slash) {
       return true;
     }
     pending = null;
-    const spec = inlineChange(command, range, state.sliceDoc(range.from, range.to), span);
+    const spec = inlineChange(command, range, state.sliceDoc(range.from, range.to), span, state.doc);
     if (!spec) return false;
     dispatch(spec);
   } else {

@@ -20,11 +20,21 @@ export function blockChange(line, command, slash) {
 
 // Parse boundaries come from the Markdown tree. Avoid treating literal
 // delimiters on either side of a selection as a matching pair.
-export function inlineChange(command, selection, text, span) {
+export function inlineChange(command, selection, text, span, doc) {
   const { from, to, anchor, head } = selection;
-  if (span && from >= span.open.to && to <= span.close.from) {
-    if (from === to) return { selection: { anchor: span.close.to } };
-    return { changes: [span.open, span.close] };
+  if (span) {
+    const { open, close } = span;
+    if (from === to) return { selection: { anchor: close.to } };
+    // Close and reopen the original style around only the selected words.
+    // Whitespace belongs outside the new delimiters in CommonMark.
+    const left = doc.sliceString(open.to, Math.max(open.to, from)).trimEnd();
+    const right = doc.sliceString(Math.min(close.from, to), close.from).trimStart();
+    const endLeft = open.to + left.length;
+    const startRight = close.from - right.length;
+    return { changes: [
+      left ? { from: endLeft, insert: doc.sliceString(close.from, close.to) } : open,
+      right ? { from: startRight, insert: doc.sliceString(open.from, open.to) } : close,
+    ] };
   }
   if (from === to || /[\r\n]/.test(text)) return null;
   const start = text.length - text.trimStart().length;
