@@ -6,8 +6,12 @@ with synthetic notes. Local Apple Silicon build using Swift 6.4.2, SDK 26.5 and 
 universal Rust core. Core fmt, Clippy and 60 tests passed on macOS. Strict Swift
 formatting and direct Swift compilation passed. Isolated native probes exercised
 editing, undo/redo, switching, recovery, conflicts, delete/restore, large notes and
-mixed breaks. Full Xcode and XCTest require CI. The prior Mac job on c4dc702
-never acquired a runner. Check the new PR head before merge. Independent safety
+mixed breaks. [PR #16 CI on 1fc25ae](https://github.com/INFORMATION89/Commonplace/actions/runs/49352903663)
+passed the five non-Mac jobs and Mac core tests. Xcode could not link the
+test bundle. Added the missing library search path to project.yml. Verified
+Debug and Release paths in the generated project and reproduced the failure
+then linked both architectures locally. Full Xcode and XCTest on the corrected
+head still need CI. Check the PR before merge. Independent safety
 review and owner acceptance remain required. The preview is ad-hoc signed and
 unsandboxed. Very large edits still run on the main thread.
 
