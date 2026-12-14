@@ -1,0 +1,83 @@
+/* Provisional editor-only tokens. The host may set --measure on the wrapper. */
+.writing {
+  color-scheme: light dark;
+  --paper: #fbfaf5;
+  --ink: #282b2a;
+  --accent: #236459;
+  --quiet: #625f58;
+  --panel: #ffffff;
+  --unit: .5rem;
+  --gutter: clamp(calc(2 * var(--unit)), 5vw, calc(8 * var(--unit)));
+  --body: 1.125rem/1.65 ui-serif, Georgia, serif;
+  --title: 600 clamp(1.75rem, 5vw, 2.5rem)/1.2 ui-serif, Georgia, serif;
+  --heading: 600 1.35em/1.35 system-ui, sans-serif;
+  --code: .92em/1.5 ui-monospace, monospace;
+  --label: 500 1rem/1.4 system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  min-width: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .writing {
+    --paper: #202524;
+    --ink: #eeeae1;
+    --accent: #93d4bd;
+    --quiet: #c1bcb3;
+    --panel: #303634;
+  }
+}
+.writing .cm-editor {
+  background: var(--paper);
+  color: var(--ink);
+  height: 100%;
+}
+.writing .cm-scroller {
+  font: var(--body);
+}
+.writing .cm-content {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: calc(var(--measure, 66ch) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: calc(4 * var(--unit)) var(--gutter);
+  caret-color: var(--accent);
+}
+.writing .cm-line {
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+}
+.writing .document-title {
+  font: var(--title);
+  margin-block-end: calc(3 * var(--unit));
+}
+.writing .heading { font: var(--heading); }
+.writing .code { font: var(--code); }
+.writing .quote { color: var(--quiet); }
+.writing [role="toolbar"], .writing [role="menu"] {
+  background: var(--panel);
+  color: var(--ink);
+  font: var(--label);
+  overflow: auto;
+}
+.writing button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  min-height: calc(5 * var(--unit));
+  min-width: calc(5 * var(--unit));
+}
+.writing button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--paper);
+}
+.writing button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (any-pointer: coarse) {
+  .writing button {
+    min-height: calc(6 * var(--unit));
+    min-width: calc(6 * var(--unit));
+  }
+}

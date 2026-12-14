@@ -191,6 +191,8 @@ A passing build is not proof of sync safety, accessibility, or device behavior. 
 
 ## 14. Git and delivery
 
+Push substantive implementation checkpoints to a dedicated GitHub branch per AGENTS.md. Verify remote recovery before handoff.
+
 1. Work on a focused feature branch and use pull requests for changes.
 2. Keep commits cohesive and explain their purpose.
 3. Never commit secrets, user notes, private test data, local configuration, generated build output, or machine-specific paths.
