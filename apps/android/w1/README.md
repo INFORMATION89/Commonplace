@@ -7,6 +7,6 @@ After building the editor, set ANDROID_HOME to the SDK described in ../README.md
 
 ## Verification
 
-The API 37 CI job exercises the synthetic note after its existing reliability checks. To run the W1 portion alone on an unlocked disposable emulator, set ANDROID_SERIAL to its emulator serial and run `bash test-on-emulator.sh` here with the editor and SDK prerequisites, adb and Python 3 available. Keep the guest offline. The host needs npm cache or registry access. The test checks the rendered note and opens source through the accessibility tree. If the renderer exits, the Activity offers to restart the synthetic sample or close. Unsaved edits cannot survive renderer loss.
+The API 37 CI job exercises the synthetic note after its existing reliability checks. To run the W1 portion alone on an unlocked disposable emulator, set ANDROID_SERIAL to its emulator serial and run `bash test-on-emulator.sh` here with the editor and SDK prerequisites, adb and GNU timeout available. Keep the guest offline. The host needs npm cache or registry access. The script builds a separate test-only instrumentation APK signed with the same local key. It checks rendered emphasis, opens Markdown source and returns to visual editing in the actual WebView. No test class is included in the preview or enabled at runtime. If the renderer exits, the Activity offers to restart the synthetic sample or close. Unsaved edits cannot survive renderer loss.
 
 Model: exact executing model identifier and variant unavailable, version not exposed
