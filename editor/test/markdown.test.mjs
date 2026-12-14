@@ -54,3 +54,20 @@ test("partial selection across one edge leaves no orphan marker", () => {
   const state = documentState("x **word** y",0,6);
   assert.equal(state.update({changes:boundaryDelete(state,true)}).state.doc.toString(),"rd y");
 });
+
+test("a selection bridging two styles clears both unmatched delimiters", () => {
+  const state = documentState("**left** and *right*", 4, 16);
+  const changes = boundaryDelete(state, true);
+  assert.equal(state.update({changes}).state.doc.toString(), "leght");
+  for (const userEvent of ["input.paste", "input.type", "delete.cut"]) {
+    const insert = userEvent === "delete.cut" ? "" : "文";
+    const tr = state.update(state.replaceSelection(insert), {userEvent});
+    assert.equal(tr.state.doc.toString(), "le" + insert + "ght");
+    assert.equal(tr.state.selection.main.head, 2 + insert.length);
+  }
+});
+test("replacing only styled content preserves its style", () => {
+  const state = documentState("**word**", 2, 6);
+  const tr = state.update(state.replaceSelection("文"), {userEvent:"input.type"});
+  assert.equal(tr.state.doc.toString(),"**文**");
+});

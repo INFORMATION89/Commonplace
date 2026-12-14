@@ -1,4 +1,4 @@
-import { StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { EditorState, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -78,6 +78,21 @@ export const visual = StateField.define({
   },
   provide: field => [
     EditorView.decorations.from(field, value => value.decorations),
+    // A native paste, cut or replacement can bypass the keymap. Repair
+    // only a single exact selection replacement, never composition or undo.
+    EditorState.transactionFilter.of(tr => {
+      const state = tr.startState, range = state.selection.main;
+      if (range.empty || !tr.docChanged || tr.isUserEvent("input.type.compose") ||
+          !(tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") ||
+            tr.isUserEvent("delete.cut"))) return tr;
+      let repairs = [];
+      tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+        if (from === range.from && to === range.to) {
+          repairs = danglingMarkers(state.field(field).spans, from, to, !inserted.length);
+        }
+      });
+      return repairs.length ? [tr, { changes: repairs }] : tr;
+    }),
     EditorView.atomicRanges.of(view => view.state.field(field).atomic),
   ],
 });
@@ -87,6 +102,20 @@ export function protectedAt(state, pos) {
 export function spanAt(state, command, pos) {
   return state.field(visual).spans.find(s =>
     s.name === command.node && pos >= s.open.to && pos <= s.close.from);
+}
+
+// Both ends of a selection can cross different pairs, including nested
+// emphasis. Collect all stranded partners in original document coordinates.
+function danglingMarkers(spans, from, to, removing) {
+  const extra = [];
+  for (const {open, close} of spans) {
+    const coversOpen = from <= open.from && to >= open.to;
+    const coversClose = from <= close.from && to >= close.to;
+    const empties = removing && from <= open.to && to >= close.from;
+    if (!coversOpen && (coversClose || empties) && from >= open.to) extra.push(open);
+    if (!coversClose && (coversOpen || empties) && to <= close.from) extra.push(close);
+  }
+  return extra;
 }
 
 // Cross an invisible delimiter before deleting a grapheme. Remove both
@@ -116,15 +145,7 @@ export function boundaryDelete(state, backward) {
     if (backward) from = next;
     else to = next;
   }
-  for (const s of [...spans].reverse()) {
-    if (from <= s.open.to && to >= s.close.from) {
-      from = Math.min(from, s.open.from);
-      to = Math.max(to, s.close.to);
-    } else if (from <= s.open.from && to > s.open.from && to <= s.close.from) {
-      return [{ from, to }, s.close];
-    } else if (to >= s.close.to && from < s.close.to && from >= s.open.to) {
-      return [s.open, { from, to }];
-    }
-  }
+  const extra = danglingMarkers(spans, from, to, true);
+  if (extra.length) return [...extra, { from, to }].sort((a, b) => a.from - b.from);
   return from === range.from && to === range.to ? null : { from, to };
 }
