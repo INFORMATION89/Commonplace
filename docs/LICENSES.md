@@ -62,3 +62,7 @@ checked in PSC's repository, not here.
 Build tools: Android Gradle Plugin 9.2.1 and Gradle 9.4.1 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358
 (Android SDK licence).
+
+### W1 isolated preview (2026-12-14, Model: GPT-6)
+
+Owner approved the five CodeMirror 6 modules in editor/package.json and the build-only esbuild tool. The exact inventory including optional platform binaries is editor/package-lock.json. All direct and transitive package declarations are MIT, compatible with redistribution with copyright and permission notices. The build embeds the complete installed license texts in the HTML template third-party-notices, also shipped inside the APK. Platform-specific esbuild executables are never bundled. Installation uses npm ci --ignore-scripts. The build checks registry, integrity metadata and license declarations. npm audit returned zero known advisories at review time. Recheck on version changes. No CDN, remote fonts, loaded Markdown HTML or network service.
