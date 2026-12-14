@@ -30,6 +30,23 @@ const assert = require("node:assert/strict");
       await settle();
     }
 
+    // The toolbar must stay mounted when Tab moves focus off the editor.
+    await page.getByRole("textbox", {name:"Practice note"}).waitFor();
+    await press("Control+Home");
+    await press("Shift+ArrowRight");
+    await page.waitForSelector("#tools:visible");
+    await press("Tab");
+    await settle();
+    assert.ok(await page.getByRole("button", {name:"Bold"}).evaluate(node => node === document.activeElement));
+    await press("Escape");
+    await settle();
+    assert.ok(await page.isHidden("#tools"));
+    assert.ok(await content.evaluate(node => document.activeElement === node));
+    await page.getByRole("button", {name:"Formatting",exact:true}).focus();
+    await press("Enter");
+    await settle();
+    assert.ok(await page.getByRole("button", {name:"Bold"}).evaluate(node => node === document.activeElement));
+    await press("Escape");
     await source();
     await press("Control+a");
     await paste("**left** and *right*");

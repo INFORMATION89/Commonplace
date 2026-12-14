@@ -96,6 +96,7 @@ function edit(key) {
 function update(update) {
   if (!ui) return;
   const { state, startState } = update;
+  if (update.selectionSet || update.docChanged) ui.selectionChanged();
   if (raw && (update.docChanged || update.selectionSet)) pending = null;
   if (!raw && !update.view.composing && (update.docChanged || update.selectionSet)) {
     const range = state.selection.main;

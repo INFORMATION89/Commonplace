@@ -21,7 +21,7 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   const results = byId("results"), filter = byId("filter"), placement = byId("placement");
   const options = byId("options"), format = byId("format");
   let manual = false, source = false, touch = coarse.matches, selected = 0;
-  let typed = null, matches = [];
+  let typed = null, matches = [], dismissed = false;
 
   document.body.style.setProperty("--duration", motion.controlsMs + "ms");
   function dismiss() {
@@ -70,6 +70,7 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   function key(event) {
     if (event.isComposing) return false;
     if (event.key === "Escape" && (!sheet.hidden || !palette.hidden || !tools.hidden)) {
+      dismissed = true;
       dismiss();
       focus();
       return true;
@@ -92,12 +93,13 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
     if (event.pointerType) touch = event.pointerType !== "mouse";
     if (!event.target.closest(".popup,header")) dismiss();
   });
-  options.onclick = () => {
+  options.onclick = event => {
     const open = sheet.hidden;
     dismiss();
     sheet.style.top = options.getBoundingClientRect().bottom + "px";
     show(sheet, open);
     if (!open) focus();
+    else if (event.detail === 0) byId("source").focus();
     options.setAttribute("aria-expanded", String(open));
   };
   byId("source").onclick = () => {
@@ -115,12 +117,16 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   };
   placement.onchange = refresh;
   format.onmousedown = event => event.preventDefault();
-  format.onclick = () => {
+  format.onclick = event => {
     const open = tools.hidden;
     dismiss();
     manual = open;
+    dismissed = !open;
     focus();
     refresh();
+    if (open && event.detail === 0) {
+      requestAnimationFrame(() => buttons.find(button => !button.hidden)?.focus());
+    }
   };
   filter.oninput = () => search(commands.filter(c => c.label.toLowerCase().includes(filter.value.toLowerCase())));
   byId("commands").onclick = () => {
@@ -155,8 +161,9 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
       bottom: Math.min(area.bottom, top + (viewport?.height ?? innerHeight)),
     };
     const docked = touch && placement.value === "dock";
-    const visible = !source && sheet.hidden && palette.hidden &&
-      (manual || focused && (!empty || docked));
+    const keyboardFocus = tools.contains(document.activeElement);
+    const visible = !source && sheet.hidden && palette.hidden && !dismissed &&
+      (manual || keyboardFocus || focused && (!empty || docked));
     show(tools, visible);
     if (!visible && palette.hidden) return;
     buttons.forEach((b, i) => {
@@ -179,5 +186,6 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   window.visualViewport?.addEventListener("resize", refresh);
   window.visualViewport?.addEventListener("scroll", refresh);
   window.addEventListener("resize", refresh);
-  return { slash, position, dismiss };
+  tools.addEventListener("focusout", refresh);
+  return { slash, position, dismiss, selectionChanged() { dismissed = false; } };
 }
