@@ -48,6 +48,18 @@ This is the current design brief. The session records below preserve decisions a
 
 Model: GPT-6.2
 
+#### Session 09 — formatting and insertion inventory (owner-approved design scope)
+
+The owner explicitly approved the following W1 inventory on December 14:
+
+- Inline: bold and italic, strikethrough, inline code, editable hyperlinks.
+- Structure: headings 1–6, bulleted and numbered lists, nested lists and indentation, checklists, blockquotes, horizontal dividers.
+- Insertion: fenced code blocks, editable tables, images and attachments.
+
+This approval supersedes the earlier proposed deferral of images/attachments in the completion backlog below: they belong to the intended W1 design scope, but their safe storage, asset paths, import/export, permissions, previews, and real-note integration contract remain undecided. It is not authorization to change a file format, add dependencies, begin coding or access real notes. Footnotes and math were not selected; highlighting, underlining and callouts remain separate undecided proposals. Standard Markdown/CommonMark plus interoperable extensions (e.g. GFM for tables, task lists and strikethrough) should be evaluated rather than inventing proprietary syntax. Preserve unsupported syntax, source round-trip fidelity, shared undo and native command access. Exact interactions for links, tables, images and attachments still need design decisions.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
@@ -77,7 +89,7 @@ Proposed: preserve supported system actions; add paragraph/inline styles and Mar
 
 | Area | Current state / remaining choices |
 | --- | --- |
-| Formatting | Existing bold, italic, inline code, basic headings, paragraph, bullet/number lists, quote. Candidates: strikethrough, checklists, link editing, nested lists/indentation, horizontal dividers, fenced code blocks, tables. Footnotes optional; highlighting/underline require dialect/representation decision. Images/attachments separate later slice. Preserve literal/unsupported syntax; no proprietary Markdown by assumption. |
+| Formatting | Existing bold, italic, inline code, basic headings, paragraph, bullet/number lists, quote. Candidates: strikethrough, checklists, link editing, nested lists/indentation, horizontal dividers, fenced code blocks, tables. Footnotes optional; highlighting/underline require dialect/representation decision. Images/attachments now included in owner-approved W1 design scope (Session 09); safe asset contracts and implementation sequencing remain open. Preserve literal/unsupported syntax; no proprietary Markdown by assumption. |
 | Native UI | Final top toolbar contents and overflow, Aa popover contents, slash/explicit command interface, context menu inventory, selection-toolbar stable slots, platform keyboard/accessibility, scroll-edge treatment. Prefer SF Symbols and platform controls, no arbitrary hardcoded values. |
 | Search | Fuzzy default confirmed; finalize inspector/compact presentation, matching, excerpts, keyboard navigation, source mapping, exact mode and replacement semantics. |
 | Typography and layout | D-040/D-041 already approve editable presets, semantic roles and scoped overrides, adaptive column, density, collapsing title and optional metadata. Remaining: default font pairing/catalog, quick/advanced panel composition, title vs H1, metadata and layout details. No arbitrary inline font styling. |
