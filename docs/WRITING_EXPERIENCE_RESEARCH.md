@@ -156,6 +156,23 @@ The owner approved all eight proposed choices:
 
 Model: GPT-6.2
 
+#### Session 12.2 — keyboard-first interaction (owner-approved design scope, 2026-12-14)
+
+The owner explicitly approved all ten proposed keyboard-first decisions, with no exceptions or additional comments:
+
+- Searchable native keyboard shortcut settings inspired by Obsidian, including filtering commands by name/alias and assigned/unassigned state.
+- Fuzzy search across available commands.
+- Current shortcut labels alongside command search results, revealed in toolbar tooltips and accessible focus descriptions, plus concise contextual keyboard navigation hints for keyboard-oriented interfaces.
+- Conflict detection when assigning shortcuts; individual and global reset. Preserve native editing, accessibility and reserved OS behavior.
+- Full keyboard navigation throughout writing controls, preserving editor focus and selection when dismissing menus, popovers and inspectors. Use native keyboard conventions and accessible alternatives.
+- One shared semantic command registry for future application features; platform-specific default shortcuts and a single current-binding source for menus, tooltips, command search and settings. Do not implement future library/canvas actions in W1.
+
+These decisions confirm the Session 12 refinement above. Exact key assignments, persistence, cross-device shortcut mapping, contextual conflict resolution, and platform adapters remain engineering/design details to specify. No global keyboard interception, new framework, dependency, storage format, implementation, merge or release authorized.
+
+Next: Session 13 — safe technical contracts and final implementation scope.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
