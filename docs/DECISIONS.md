@@ -227,3 +227,12 @@ Model: GPT-6.2
 - **Why:** Preserve the completed design and reduce fragmented implementation work without bypassing established safety or engineering review.
 
 Model: GPT-6.2
+
+## D-047 — W1 completion implementation authorization (2026-12-14, Owner-approved)
+
+- **Authorization:** The owner authorized one consolidated implementation batch for the [W1 completion brief](WRITING_EXPERIENCE_RESEARCH.md#w1-writing-completion--consolidated-design-brief) (D-037–D-046), taken over from PR #15 on the same branch. Ordered checkpoints: A editor correctness, B Markdown editing, C native macOS interface, D search and keyboard, E typography, palettes and focus.
+- **Deliverable:** A separate, directly runnable Mac evaluation app using synthetic documents, an updated Android preview where feasible, an engineering audit, verification evidence, proposals for open contracts and an owner checklist. Existing M1 and W1 apps are preserved.
+- **Not authorized:** Real-note access, production autosave, persistent attachments, appearance sync, PSC changes, new storage schemas, merge or release. Material dependency, architecture, security and format decisions still return to the owner.
+- **Source:** Explicit owner assignment, 2026-12-14.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
