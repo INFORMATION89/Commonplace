@@ -9,8 +9,9 @@
     // WebKit asks for the physical button state during a drag.
     @objc fileprivate class var testButtons: Int { heldButtons }
   }
-  // Behind a locked screen no window can be key or visible. These stand in
-  // when W1_UNATTENDED is set. Such a run is not a foreground check.
+  // Without the app in front (a locked screen, or another app in use) no window
+  // can be key. These stand in when W1_UNATTENDED is set. Such a run is not a
+  // foreground check.
   extension NSWindow {
     @objc fileprivate var testKey: Bool { self === Checks.front }
   }
@@ -43,6 +44,10 @@
           typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
           unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
         }
+        // Stage Manager shelves a window of an app that is not in front, which left
+        // blank pictures. Present in every Space and on top, without activating.
+        window.window?.collectionBehavior = [.canJoinAllSpaces, .stationary, .auxiliary, .ignoresCycle]
+        window.window?.orderFrontRegardless()
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
         print("Unattended: the window only acts as if it were in front.")
@@ -371,6 +376,22 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         expect(web.url?.isFileURL == true && window.window!.attachedSheet == nil, "the page left the app")
         expect(await js("performance.getEntriesByType('resource').filter(r => !/^(file|data|blob):/.test(r.name)).length") as? Int == 0, "the page used the network")
+      }),
+      ("the toolbar keeps its buttons beside a long note name", {
+        await model.call("note", ["id": "shore"])
+        await model.call("title", ["text": String(repeating: "A very long note name ", count: 6)])
+        _ = await js("scrollTo(0, 600); 1")
+        for width in [Metric.window.width, 520, 480] {
+          window.window!.setContentSize(NSSize(width: width, height: 640))
+          await pause(500)
+          let toolbar = window.window!.toolbar!, shown = Set(toolbar.visibleItems?.map(\.itemIdentifier.rawValue) ?? [])
+          // Whatever is not shown sits behind the » button. Only the name may be missing, and only because it left on purpose.
+          for item in toolbar.items where !shown.contains(item.itemIdentifier.rawValue) && item.itemIdentifier.rawValue != "place" && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") {
+            expect(false, "\(item.itemIdentifier.rawValue) fell into the overflow at \(Int(width)) pt")
+          }
+        }
+        window.window!.setContentSize(Metric.window)
+        await model.call("title", ["text": "At the water’s edge"])
       }),
       ("pictures", {
         guard shots != nil else { return }

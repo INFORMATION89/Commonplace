@@ -83,7 +83,7 @@ struct CommandButton: View {
   var body: some View {
     let state = model.state(id), name = model.command(id)?.name ?? id
     Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id, teach: true) })) {
-      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary) } else { Text(name) }
+      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
     }
     .toggleStyle(.button)
     .modifier(BarButtons())
@@ -119,7 +119,15 @@ struct SelectionTools: View {
       ForEach(["bold", "italic", "strikethrough", "code"], id: \.self) { CommandButton(model: model, id: $0) }
       if !model.inTable { CommandButton(model: model, id: "link") }
     }
+    .modifier(BarSize())
     .fixedSize()
+  }
+}
+
+/// The size of the window toolbar's own controls, where the system has one.
+private struct BarSize: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) { content.controlSize(.extraLarge).font(.title3).frame(height: Metric.barControl) } else { content }
   }
 }
 

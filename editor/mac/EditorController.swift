@@ -6,6 +6,13 @@ import WebKit
 /// clipboard and services stay exactly as the system provides them.
 final class WritingView: WKWebView {
   var extend: (NSMenu) -> Void = { _ in }
+  /// With a transparent title bar the page's own layer shows above the first
+  /// line. It takes the paper colour, so nothing but paper is ever seen there.
+  override func updateLayer() {
+    super.updateLayer()
+    layer?.backgroundColor = underPageBackgroundColor.cgColor
+  }
+  override var underPageBackgroundColor: NSColor! { didSet { needsDisplay = true } }
   private static let browser: Set<String> = ["WKMenuItemIdentifierReload", "WKMenuItemIdentifierGoBack", "WKMenuItemIdentifierGoForward",
     "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage"]
 

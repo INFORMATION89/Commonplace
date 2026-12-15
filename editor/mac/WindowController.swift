@@ -2,7 +2,7 @@ import SwiftUI
 
 private extension NSToolbarItem.Identifier {
   static let format = Self("format"), insert = Self("insert"), options = Self("options"), search = Self("search")
-  static let quickAppearance = Self("quickAppearance"), practice = Self("practice")
+  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), place = Self("place")
 }
 
 /// One window: the writing area, a docked inspector and the toolbar.
@@ -15,6 +15,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private(set) var popoverKind = ""
   private(set) lazy var commandSearch = CommandSearchPanel(model: model)
   private var settings: NSWindowController?
+  private var toolbarVisible: NSKeyValueObservation?
   private var exitFocus: NSTitlebarAccessoryViewController?
   /// Reopen the docked inspector once there is room for it again.
   private var waitingForRoom = false
@@ -31,9 +32,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     super.init(window: window)
     window.isReleasedWhenClosed = false
     window.contentMinSize = Metric.minimumWindow
-    // Since macOS 26 the toolbar is already clear and fades text scrolling
-    // under it. A transparent title bar would switch that fade off.
-    if #unavailable(macOS 26) { window.titlebarAppearsTransparent = true }
+    // Without this AppKit draws its own title-bar background and a line under it.
+    window.titlebarAppearsTransparent = true
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.delegate = self
@@ -58,6 +58,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbar.autosavesConfiguration = false
     toolbar.displayMode = .iconOnly
     window.toolbar = toolbar
+    toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
     model.stateChanged = { [weak self] in self?.refresh() }
     editor.present = { [weak self] in self?.present($0) }
@@ -76,15 +77,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   private func refresh() {
     guard let window else { return }
-    // The large title belongs to the page. Until it scrolls away, the window
-    // shows only where the note is.
-    let name = model.note.title.isEmpty ? "Untitled" : model.note.title, place = "Practice Notes", atTop = model.titleVisible
-    let title = atTop && model.showLocation ? place : name
-    if window.title != title { window.title = title }
-    window.titleVisibility = atTop && !model.showLocation ? .hidden : .visible
-    let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil]
-    let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
-    if window.subtitle != subtitle { window.subtitle = subtitle }
+    refreshTitle()
     if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), window.backgroundColor != paper {
       window.backgroundColor = paper
       editor.web.underPageBackgroundColor = paper
@@ -92,6 +85,25 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
     if model.flags.chrome != (exitFocus != nil) { setFocus(model.flags.chrome) }
+  }
+
+  private func refreshTitle() {
+    guard let window else { return }
+    // The large title belongs to the page. Until it scrolls away, the window
+    // shows only where the note is.
+    let name = model.note.title.isEmpty ? "Untitled" : model.note.title, place = "Practice Notes", atTop = model.titleVisible
+    let title = atTop && model.showLocation ? place : name
+    if window.title != title { window.title = title }
+    let titleHidden = atTop && !model.showLocation
+    let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil]
+    let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
+    if window.subtitle != subtitle { window.subtitle = subtitle }
+    // From macOS 26 the toolbar floats over the text, and the system title
+    // would collide with text scrolling behind it. The same words then sit in
+    // their own capsule in the toolbar. Earlier systems keep the native title.
+    let inToolbar = Self.titleInToolbar && window.toolbar?.isVisible == true
+    window.titleVisibility = inToolbar || titleHidden ? .hidden : .visible
+    showName(title, subtitle, shown: inToolbar && !titleHidden)
   }
 
   private func setFocus(_ hidden: Bool) {
@@ -147,6 +159,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     editor.focus()
   }
   func windowDidResize(_ notification: Notification) {
+    fitName()
     if isCompact, !inspector.isCollapsed {
       inspector.isCollapsed = true
       waitingForRoom = true
@@ -208,14 +221,59 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Toolbar
 
+  static var titleInToolbar: Bool { if #available(macOS 26, *) { true } else { false } }
+  /// The note's name in the toolbar's leading corner, where the system gives
+  /// it a capsule of its own. It shrinks first, then gives way, and clicks pass
+  /// through it so the title bar drags and zooms as usual.
+  private let placeLabel = TitleLabel(labelWithString: "")
+  private lazy var nameWidth = placeLabel.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.widest)
+  /// Whether the name has room beside the other buttons.
+  private var nameFits = true
+  private var nameShown = false
+  private lazy var placeItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .place)
+    placeLabel.font = .titleBarFont(ofSize: 0)
+    placeLabel.lineBreakMode = .byTruncatingTail
+    placeLabel.maximumNumberOfLines = 1
+    placeLabel.cell?.wraps = false
+    placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    let holder = NSStackView(views: [placeLabel])
+    holder.edgeInsets = NSEdgeInsets(top: 0, left: Metric.gap, bottom: 0, right: Metric.gap)
+    nameWidth.isActive = true
+    item.view = holder
+    item.label = "Note"
+    item.paletteLabel = "Note"
+    item.visibilityPriority = .low
+    return item
+  }()
+  private func showName(_ title: String, _ subtitle: String, shown: Bool) {
+    guard Self.titleInToolbar else { return }
+    let text = NSMutableAttributedString(string: title, attributes: [.foregroundColor: NSColor.labelColor])
+    if !subtitle.isEmpty { text.append(NSAttributedString(string: " — " + subtitle, attributes: [.foregroundColor: NSColor.secondaryLabelColor])) }
+    if placeLabel.attributedStringValue != text { placeLabel.attributedStringValue = text }
+    placeLabel.setAccessibilityLabel("Note: " + text.string)
+    nameShown = shown
+    fitName()
+  }
+  /// The name shrinks as the window narrows and leaves before it could push a
+  /// button into the overflow menu. The room is what the buttons leave over.
+  private func fitName() {
+    guard Self.titleInToolbar, let window else { return }
+    let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
+    let room = main - Metric.title.reserve
+    nameWidth.constant = min(Metric.title.widest, max(0, room))
+    nameFits = room >= Metric.title.narrowest
+    if #available(macOS 26, *), placeItem.isHidden == (nameShown && nameFits) { placeItem.isHidden = !(nameShown && nameFits) }
+  }
+
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .search]
+    (Self.titleInToolbar ? [.place] : []) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .search]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .search]
+    [.place, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .search]
   }
-  /// Search always stays, always last.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.search, .inspectorTrackingSeparator] }
+  /// Search always stays, always last. So does the note's name, always first.
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.search, .inspectorTrackingSeparator, .place] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
     itemIdentifier == .search || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
@@ -223,6 +281,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     switch id {
     case .inspectorTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 0)
+    case .place: return placeItem
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .search: return button(id, "Search", "magnifyingglass") { [weak self] in self?.model.run("find", teach: true) }
@@ -331,6 +390,12 @@ private final class ClosureToolbarItem: NSToolbarItem {
   override func validate() {
     isEnabled = (toolbar?.delegate as? WindowController)?.enabled(itemIdentifier) ?? true
   }
+}
+
+/// Draws the name but leaves every click to the title bar behind it.
+private final class TitleLabel: NSTextField {
+  override var mouseDownCanMoveWindow: Bool { true }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 extension NSColor {

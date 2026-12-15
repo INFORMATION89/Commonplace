@@ -26,6 +26,10 @@ enum Metric {
   static let fontList = CGSize(width: 340, height: 420)
   static let fontButton = CGSize(width: 150, height: 22)
   static let settings = CGSize(width: 620, height: 520)
+  /// Height of a button in the selection bar, the size of the window toolbar's own.
+  static let barControl: CGFloat = 28
+  /// The note's name in the toolbar: widest, narrowest, and the width the buttons keep.
+  static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330))
 }
 
 enum Timing {
