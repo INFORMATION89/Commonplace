@@ -99,7 +99,7 @@ export function matchingCommands(input, list = commands) {
     if (term.startsWith(query)) return 1;
     const parts = term.split(/[\s-]+/);
     if (words.every(word => parts.some(part => part.startsWith(word)))) return 2;
-    if (term.includes(query)) return 3;
+    if (query.length > 1 && term.includes(query)) return 3;
     if (query.length >= 3 && words.every(word => parts.some(part =>
       part.startsWith(word) || word.length >= 3 && editDistance(word, part, 1, true) <= 1))) return 4;
     return Infinity;

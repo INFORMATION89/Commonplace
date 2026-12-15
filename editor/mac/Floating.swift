@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// A small panel beside the text. It never takes the keyboard, so the
+/// selection and typing stay in the note.
+final class FloatingPanel: NSPanel {
+  private let host: FirstClickHost
+
+  init<Content: View>(_ content: Content) {
+    host = FirstClickHost(rootView: AnyView(content.modifier(PanelSurface())))
+    super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = true
+    hidesOnDeactivate = true
+    isReleasedWhenClosed = false
+    animationBehavior = .none
+    contentView = host
+  }
+  override var canBecomeKey: Bool { false }
+  override var canBecomeMain: Bool { false }
+
+  /// Place beside `rect` (screen coordinates) inside `bounds`, or hide when
+  /// it would have to cover the text it belongs to.
+  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow) {
+    host.layoutSubtreeIfNeeded()
+    let size = host.fittingSize
+    let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
+    let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
+    guard let y = fits, rect.intersects(bounds) else { return hide() }
+    let wanted = leading ? rect.minX : rect.midX - size.width / 2
+    let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
+    setFrame(NSRect(origin: NSPoint(x: x.rounded(), y: y.rounded()), size: size), display: true)
+    guard !isVisible else { return }
+    window.addChildWindow(self, ordered: .above)
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    alphaValue = 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.fade
+      animator().alphaValue = 1
+    }
+  }
+  func hide() {
+    guard isVisible else { return }
+    parent?.removeChildWindow(self)
+    orderOut(nil)
+    alphaValue = 1
+  }
+}
+
+private final class FirstClickHost: NSHostingView<AnyView> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+private struct PanelSurface: ViewModifier {
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    // Thick enough to read over a heading or a selection behind it.
+    content.padding(4).background(.thickMaterial, in: shape).overlay(shape.strokeBorder(.separator))
+      // This panel never becomes key, but its buttons always work.
+      .environment(\.controlActiveState, .key)
+  }
+}
+
+/// One shared command as a button with its state, symbol and shortcut tip.
+struct CommandButton: View {
+  let model: EditorModel
+  let id: String
+  var body: some View {
+    let state = model.state(id), name = model.command(id)?.name ?? id
+    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id, teach: true) })) {
+      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary) } else { Text(name) }
+    }
+    .toggleStyle(.button)
+    .buttonStyle(.accessoryBar)
+    .disabled(!state.enabled)
+    .help(model.tip(id))
+    .accessibilityLabel(name)
+    .accessibilityValue(state.isMixed ? "Mixed" : state.isOn ? "On" : "Off")
+  }
+}
+
+/// Appears after a selection is complete, with the most common changes.
+struct SelectionTools: View {
+  let model: EditorModel
+  private let styles = ["paragraph", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6"]
+  private let lists = ["bullet", "number", "task", "quote"]
+
+  var body: some View {
+    HStack(spacing: 2) {
+      if !model.inTable {
+        Menu {
+          ForEach(styles + lists, id: \.self) { id in
+            if id == lists.first { Divider() }
+            Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id, teach: true) }))
+              .disabled(!model.state(id).enabled)
+          }
+        } label: {
+          Text((styles + lists).first { model.state($0).isOn }.flatMap { model.command($0)?.name } ?? "Styles")
+        }
+        .menuStyle(.button).buttonStyle(.accessoryBar).fixedSize()
+        .help("Paragraph style")
+        Divider().frame(height: Metric.swatch)
+      }
+      ForEach(["bold", "italic", "strikethrough", "code"], id: \.self) { CommandButton(model: model, id: $0) }
+      if !model.inTable { CommandButton(model: model, id: "link") }
+    }
+    .fixedSize()
+  }
+}
+
+/// Typed slash search. The note keeps the caret; this only shows matches.
+@Observable @MainActor final class SlashModel {
+  var items: [CommandInfo] = []
+  var index = 0
+}
+struct SlashList: View {
+  let model: EditorModel
+  let slash: SlashModel
+
+  var body: some View {
+    ScrollViewReader { scroll in
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(Array(slash.items.enumerated()), id: \.element.id) { index, command in
+            Button { model.send("slashChoose", ["index": index]) } label: {
+              HStack {
+                Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
+                Text(command.name)
+                Spacer()
+                Text(model.shortcut(command.id)).foregroundStyle(.secondary)
+              }
+              .padding(.horizontal, Metric.gap)
+              .frame(height: Metric.slash.row)
+              .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 6))
+              .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(index == slash.index ? .isSelected : [])
+            .id(index)
+          }
+        }
+      }
+      .frame(width: Metric.slash.width, height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
+      .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Insert")
+  }
+}

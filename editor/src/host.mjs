@@ -51,13 +51,10 @@ export class NativeHost {
   // Send only the parts that changed.
   update(snapshot) {
     const parts = {};
-    for (const [name, value] of Object.entries(snapshot)) {
+    const { styles, note, view } = this.writing;
+    for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state) })) {
       const text = JSON.stringify(value ?? null);
       if (this.sent[name] !== text) { this.sent[name] = text; parts[name] = value ?? null; }
-    }
-    if (this.showAppearance) {
-      const value = this.writing.styles.describe(this.writing.note, this.writing.view.state), text = JSON.stringify(value);
-      if (this.sent.appearance !== text) { this.sent.appearance = text; parts.appearance = value; }
     }
     if (Object.keys(parts).length) post({ type: "state", state: parts });
   }
@@ -110,7 +107,6 @@ export class NativeHost {
       case "linkAction": return writing.linkAction(value);
       case "language": writing.setLanguage(value); return writing.view.focus();
       case "sampleAsset": return writing.run(value.kind, { source: value.source, alt: value.alt ?? "", caption: value.caption ?? "" });
-      case "appearanceShown": this.showAppearance = value.shown; this.sent.appearance = null; return writing.publish();
       case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value));
       case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));

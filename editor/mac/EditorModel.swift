@@ -1,0 +1,151 @@
+import AppKit
+import WebKit
+
+/// Plain values from the page. They are created and read on the main actor.
+private struct Reply: @unchecked Sendable { let value: Any? }
+
+/// What the page reports, and the one way to ask it for anything.
+@Observable @MainActor
+final class EditorModel {
+  private(set) var notes: [NoteInfo] = []
+  private(set) var commands: [CommandInfo] = []
+  private(set) var languages: [Language] = []
+  private(set) var catalogue = Catalogue()
+  private(set) var bindings: [String: KeyBinding] = [:]
+  private(set) var note = NoteInfo(id: "", title: "")
+  private(set) var statistics = Statistics()
+  private(set) var flags = Flags()
+  private(set) var outline: [OutlineItem] = []
+  private(set) var section = -1
+  private(set) var states: [String: CommandState] = [:]
+  private(set) var inTable = false
+  private(set) var search = SearchState()
+  private(set) var link: String?
+  private(set) var appearance = Appearance()
+  private(set) var colors: Colors?
+  private(set) var titleVisible = true
+  private(set) var context = ContextTarget()
+  private(set) var ready = false
+
+  var pane = Pane.find
+  var showHints = true
+  var showLocation = true
+  var showDetails = false
+  /// Raised to move focus into the search field, even when already visible.
+  var searchFocus = 0
+  var replacing = false
+
+  @ObservationIgnored weak var web: WKWebView?
+  @ObservationIgnored var received: (Request) -> Void = { _ in }
+  @ObservationIgnored var stateChanged: () -> Void = {}
+  @ObservationIgnored private let decoder = JSONDecoder()
+  @ObservationIgnored private var hints: [String: Int] = [:]
+
+  /// Page requests that need a window, menu or panel.
+  enum Request {
+    case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect)
+    case copy(String), paste(String), preview(String), stored(String, Data), asset(String), open(URL), notice(String), present(String)
+    case hint(CommandInfo, String), bindings
+  }
+
+  func command(_ id: String) -> CommandInfo? { commands.first { $0.id == id } }
+  func state(_ id: String) -> CommandState { states[id] ?? CommandState() }
+  func shortcut(_ id: String) -> String { bindings[id]?.label ?? "" }
+  func tip(_ id: String) -> String {
+    let key = shortcut(id)
+    return (command(id)?.name ?? id) + (key.isEmpty ? "" : " (\(key))")
+  }
+
+  @discardableResult
+  func call(_ name: String, _ value: [String: Any] = [:]) async -> Any? {
+    guard let web else { return nil }
+    let reply: Reply = await withCheckedContinuation { done in
+      web.callAsyncJavaScript("return window.commonplace.call(name, value)", arguments: ["name": name, "value": value], in: nil, in: .page) { result in
+        guard case let .success(value) = result else { return done.resume(returning: Reply(value: nil)) }
+        done.resume(returning: Reply(value: value))
+      }
+    }
+    return reply.value is NSNull ? nil : reply.value
+  }
+  func send(_ name: String, _ value: [String: Any] = [:]) { Task { _ = await call(name, value) } }
+
+  /// Run a shared command. Buttons pass `teach` so a hint can name the key.
+  func run(_ id: String, args: [String: Any] = [:], teach: Bool = false) {
+    send("run", ["id": id, "args": args])
+    let key = shortcut(id), shown = hints[id, default: 0]
+    guard teach, showHints, !key.isEmpty, shown < Timing.hintsPerCommand, let command = command(id) else { return }
+    hints[id] = shown + 1
+    received(.hint(command, key))
+  }
+  func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
+    send("style", ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object])
+  }
+
+  func receive(_ body: Any) {
+    guard let body = body as? [String: Any], let type = body["type"] as? String else { return }
+    let rect = read(ClientRect.self, body["rect"])
+    switch type {
+    case "ready":
+      notes = read([NoteInfo].self, body["notes"]) ?? []
+      commands = read([CommandInfo].self, body["commands"]) ?? []
+      languages = read([Language].self, body["languages"]) ?? []
+      catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
+      ready = true
+      received(.ready)
+    case "bindings":
+      bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
+      received(.bindings)
+    case "state": apply(body["state"] as? [String: Any] ?? [:])
+    case "title": titleVisible = body["visible"] as? Bool ?? true; stateChanged()
+    case "context": context = read(ContextTarget.self, body) ?? ContextTarget()
+    case "tools": received(.tools(rect))
+    case "slash":
+      received(.slash((body["items"] as? [String] ?? []).compactMap(command), body["index"] as? Int ?? 0, rect))
+    case "link": if let draft = read(LinkDraft.self, body["draft"]) { received(.link(draft)) }
+    case "languages": if let rect { received(.languages(body["position"] as? Int ?? 0, body["language"] as? String ?? "", rect)) }
+    case "copy": received(.copy(body["text"] as? String ?? ""))
+    case "paste": received(.paste(body["command"] as? String ?? ""))
+    case "preview": received(.preview(body["source"] as? String ?? ""))
+    case "stored":
+      if let data = Data(base64Encoded: body["data"] as? String ?? "") { received(.stored(body["source"] as? String ?? "", data)) }
+    case "asset": received(.asset(body["kind"] as? String ?? ""))
+    case "open": if let url = URL(string: body["url"] as? String ?? "") { received(.open(url)) }
+    case "notice": received(.notice(body["text"] as? String ?? ""))
+    case "present": received(.present(body["id"] as? String ?? ""))
+    default: break
+    }
+  }
+
+  private func read<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {
+    guard let value, !(value is NSNull) else { return nil }
+    do {
+      return try decoder.decode(type, from: JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed))
+    } catch {
+      // Never print the value. It can contain the note's words.
+      assertionFailure("Unexpected \(type) from the editor")
+      return nil
+    }
+  }
+  private func apply(_ parts: [String: Any]) {
+    for (name, value) in parts {
+      switch name {
+      case "note": if let next = read(NoteInfo.self, value) { note = next; update(next) }
+      case "statistics": statistics = read(Statistics.self, value) ?? statistics
+      case "flags": flags = read(Flags.self, value) ?? flags
+      case "outline": outline = read([OutlineItem].self, value) ?? []
+      case "section": section = value as? Int ?? -1
+      case "commands": states = read([String: CommandState].self, value) ?? states
+      case "table": inTable = value as? Bool ?? false
+      case "search": search = read(SearchState.self, value) ?? search
+      case "link": link = value as? String
+      case "appearance": appearance = read(Appearance.self, value) ?? appearance
+      case "colors": colors = read(Colors.self, value)
+      default: break
+      }
+    }
+    stateChanged()
+  }
+  private func update(_ next: NoteInfo) {
+    if let index = notes.firstIndex(where: { $0.id == next.id }) { notes[index] = next }
+  }
+}

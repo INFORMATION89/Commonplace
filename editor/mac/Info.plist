@@ -2,11 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleExecutable</key><string>Practice</string>
-    <key>CFBundleIdentifier</key><string>org.commonplace.writing.preview.stabilized</string>
-    <key>CFBundleName</key><string>Commonplace W1 Stabilized</string>
+    <key>CFBundleIdentifier</key><string>org.commonplace.writing.preview.complete</string>
+    <key>CFBundleName</key><string>Commonplace W1</string>
+    <key>CFBundleDisplayName</key><string>Commonplace W1 Complete</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>W1 evaluation</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
 </plist>

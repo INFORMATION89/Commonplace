@@ -2,9 +2,13 @@ package org.commonplace.writing.preview;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.view.ViewGroup;
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.*;
 import java.io.IOException;
 
@@ -12,6 +16,7 @@ import java.io.IOException;
 public final class WritingActivity extends Activity {
     private static final String SAMPLE = "https://w1.invalid/index.html";
     private WebView editor;
+    private android.widget.FrameLayout frame;
 
     @Override public void onCreate(Bundle state) {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -59,7 +64,7 @@ public final class WritingActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", null);
             }
         });
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame = new android.widget.FrameLayout(this);
         frame.addView(editor);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -71,7 +76,26 @@ public final class WritingActivity extends Activity {
             });
         }
         setContentView(frame);
+        matchSystemBars(getResources().getConfiguration());
         editor.loadUrl(SAMPLE);
+    }
+
+    // The note stays open when light and dark switch, so the bars follow here.
+    private void matchSystemBars(Configuration now) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        boolean night = (now.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        ContextThemeWrapper theme = new ContextThemeWrapper(createConfigurationContext(now),
+            android.R.style.Theme_DeviceDefault_DayNight);
+        TypedValue background = new TypedValue();
+        theme.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
+        frame.setBackgroundColor(background.resourceId != 0 ? theme.getColor(background.resourceId) : background.data);
+        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : dark, dark);
+    }
+
+    @Override public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        matchSystemBars(now);
     }
 
     private void disposeEditor() {

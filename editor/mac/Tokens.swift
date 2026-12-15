@@ -1,0 +1,44 @@
+import AppKit
+
+// Sizes and timings for the Mac window. Type, colour and writing geometry
+// come from the shared editor; everything else is a system default.
+enum Metric {
+  static let window = CGSize(width: 1040, height: 720)
+  static let minimumWindow = CGSize(width: 480, height: 400)
+  static let minimumEditor: CGFloat = 400
+  static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
+  /// Below this window width the inspector opens as a popover instead.
+  static var compactBelow: CGFloat { minimumEditor + inspector.minimum }
+  static let popover = CGSize(width: 320, height: 460)
+  static let commandSearch = CGSize(width: 460, height: 340)
+  static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
+  static let gap: CGFloat = 8
+  static let swatch: CGFloat = 18
+  static let settings = CGSize(width: 620, height: 520)
+}
+
+enum Timing {
+  static let hint = Duration.seconds(2.2)
+  static let fade = 0.12
+  /// A hint teaches a shortcut. After this many it only distracts.
+  static let hintsPerCommand = 3
+}
+
+/// System symbols for shared commands. Commands without one use their name.
+enum Symbol {
+  static let names: [String: String] = [
+    "bold": "bold", "italic": "italic", "strikethrough": "strikethrough", "code": "chevron.left.forwardslash.chevron.right",
+    "link": "link", "paragraph": "paragraphsign", "heading1": "1.square", "heading2": "2.square", "heading3": "3.square",
+    "heading4": "4.square", "heading5": "5.square", "heading6": "6.square", "bullet": "list.bullet", "number": "list.number",
+    "task": "checklist", "quote": "text.quote", "toggleTask": "checkmark.circle", "indent": "increase.indent",
+    "outdent": "decrease.indent", "table": "tablecells", "codeBlock": "curlybraces", "divider": "minus", "image": "photo",
+    "attachment": "paperclip", "undo": "arrow.uturn.backward", "redo": "arrow.uturn.forward", "find": "magnifyingglass",
+    "outline": "list.bullet.indent", "info": "info.circle", "appearance": "paintpalette", "inspector": "sidebar.trailing",
+    "source": "chevron.left.slash.chevron.right", "commands": "command", "focus.chrome": "rectangle.center.inset.filled",
+    "focus.paragraph": "text.aligncenter", "focus.sentence": "text.line.first.and.arrowtriangle.forward",
+    "focus.typewriter": "arrow.up.and.down.text.horizontal", "focus.off": "xmark.circle",
+  ]
+  static func image(_ id: String, _ label: String) -> NSImage? {
+    names[id].flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: label) }
+  }
+}

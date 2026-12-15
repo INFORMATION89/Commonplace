@@ -71,6 +71,8 @@ main { font-size: var(--body-size); overflow-x: clip; }
 .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--quiet) 30%, transparent); }
 .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--selection); }
 .cm-editor ::selection { background: var(--selection); }
+/* Coloured headings and links would be hard to read on the selection. */
+.cm-editor .cm-line::selection, .cm-editor .cm-line ::selection { color: var(--ink); }
 .cm-editor .cm-foldPlaceholder { border: 0; border-radius: var(--round); padding: 0 .5em; margin-left: .3em; background: var(--wash); color: var(--accent); }
 .raw .cm-line { font-family: var(--codeBlock-family); font-size: calc(var(--body-size) * .9); }
 

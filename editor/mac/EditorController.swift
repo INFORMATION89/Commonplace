@@ -1,0 +1,365 @@
+import Quartz
+import SwiftUI
+import WebKit
+
+/// Adds shared commands to WebKit's own context menu. Spelling, dictionary,
+/// clipboard and services stay exactly as the system provides them.
+final class WritingView: WKWebView {
+  var extend: (NSMenu) -> Void = { _ in }
+  private static let browser: Set<String> = ["WKMenuItemIdentifierReload", "WKMenuItemIdentifierGoBack", "WKMenuItemIdentifierGoForward",
+    "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage"]
+
+  override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+    super.willOpenMenu(menu, with: event)
+    for item in menu.items where Self.browser.contains(item.identifier?.rawValue ?? "") { menu.removeItem(item) }
+    extend(menu)
+  }
+}
+
+/// Owns the writing area and everything anchored to a place in the text.
+final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler, NSPopoverDelegate {
+  let model: EditorModel
+  private(set) var web: WritingView!
+  private let page = Bundle.main.url(forResource: "index", withExtension: "html")
+  private let slash = SlashModel()
+  private(set) lazy var tools = FloatingPanel(SelectionTools(model: model))
+  private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
+  private(set) var linkPopover: NSPopover?
+  private let toast = ToastModel()
+  private var toastTask: Task<Void, Never>?
+  private let files = TemporaryFiles()
+  private var previewed: URL?
+  /// Requests that belong to the window: panels, toolbar and settings.
+  var present: (String) -> Void = { _ in }
+  var isReady: () -> Void = {}
+
+  init(model: EditorModel) {
+    self.model = model
+    super.init(nibName: nil, bundle: nil)
+  }
+  required init?(coder: NSCoder) { nil }
+
+  override func loadView() {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+    configuration.userContentController.add(WeakHandler(self), name: "commonplace")
+    web = WritingView(frame: .zero, configuration: configuration)
+    web.navigationDelegate = self
+    web.allowsLinkPreview = false
+    web.extend = { [weak self] in self?.extend($0) }
+    web.translatesAutoresizingMaskIntoConstraints = false
+    let overlay = PassThroughHost(rootView: Toast(model: toast))
+    overlay.translatesAutoresizingMaskIntoConstraints = false
+    let view = NSView()
+    view.addSubview(web)
+    view.addSubview(overlay)
+    var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+    // Text scrolls beneath the toolbar where the system draws its own edge
+    // effect. Earlier systems keep the text below the toolbar.
+    if #available(macOS 26, *) { top = web.topAnchor.constraint(equalTo: view.topAnchor) }
+    NSLayoutConstraint.activate([
+      top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      overlay.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3 * Metric.gap),
+    ])
+    self.view = view
+    model.web = web
+    model.received = { [weak self] in self?.handle($0) }
+    load()
+  }
+  override func viewDidLayout() {
+    super.viewDidLayout()
+    if #available(macOS 26, *) {
+      let top = view.safeAreaInsets.top
+      if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
+    }
+  }
+  func load() {
+    guard let page else { return fail() }
+    web.loadFileURL(page, allowingReadAccessTo: page)
+  }
+  func focus() { view.window?.makeFirstResponder(web) }
+  var hasFocus: Bool { (view.window?.firstResponder as? NSView)?.isDescendant(of: web) == true }
+
+  // MARK: Places
+
+  private var inset: CGFloat { if #available(macOS 26, *) { web.obscuredContentInsets.top } else { 0 } }
+  /// A rectangle reported by the page, in the web view's coordinates.
+  func local(_ rect: ClientRect) -> NSRect {
+    NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
+  }
+  private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
+  private var visibleText: NSRect {
+    var area = web.bounds
+    area.origin.y += inset
+    area.size.height -= inset
+    return screen(area)
+  }
+  private func place(_ panel: FloatingPanel, _ rect: ClientRect?, above: Bool, leading: Bool) {
+    guard let rect, let window = view.window else { return panel.hide() }
+    panel.show(beside: screen(local(rect)), within: visibleText, above: above, leading: leading, over: window)
+  }
+
+  // MARK: Requests from the page
+
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard message.frameInfo.isMainFrame, message.webView === web else { return }
+    model.receive(message.body)
+  }
+  private func handle(_ request: EditorModel.Request) {
+    switch request {
+    case .ready: isReady()
+    case .tools(let rect): place(tools, rect, above: true, leading: false)
+    case .slash(let items, let index, let rect):
+      slash.items = items
+      slash.index = index
+      place(slashPanel, items.isEmpty ? nil : rect, above: false, leading: true)
+      if let command = items.indices.contains(index) ? items[index] : nil {
+        NSAccessibility.post(element: web as Any, notification: .announcementRequested,
+          userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+      }
+    case .link(let draft): edit(draft)
+    case .languages(let position, let current, let rect): chooseLanguage(position, current, local(rect))
+    case .copy(let text):
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+    case .paste(let command):
+      if let text = NSPasteboard.general.string(forType: .string) { model.run(command, args: ["text": text]) }
+    case .preview(let source): preview(source)
+    case .stored(let source, let data): files.store(source, data)
+    case .asset(let kind): chooseSample(kind)
+    case .open(let url): if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
+    case .notice(let text): say(text)
+    case .hint(let command, let key): say(command.name, key: key)
+    case .present(let id): present(id)
+    case .bindings: model.stateChanged()
+    }
+  }
+  private func say(_ text: String, key: String? = nil) {
+    toastTask?.cancel()
+    toast.message = .init(text: text, key: key)
+    toastTask = Task { [toast] in
+      try? await Task.sleep(for: Timing.hint)
+      if !Task.isCancelled { toast.message = nil }
+    }
+    NSAccessibility.post(element: web as Any, notification: .announcementRequested,
+      userInfo: [.announcement: [text, key].compactMap { $0 }.joined(separator: ", "), .priority: NSAccessibilityPriorityLevel.low.rawValue])
+  }
+
+  private func edit(_ draft: LinkDraft) {
+    let popover = NSPopover()
+    popover.behavior = .transient
+    popover.delegate = self
+    let form = LinkForm(draft: draft) { [weak self, weak popover] action in
+      guard let self else { return false }
+      switch action {
+      case .save(let text, let url):
+        let saved = await model.call("link", ["text": text, "url": url, "from": draft.from, "to": draft.to]) as? Bool == true
+        if !saved { return false }
+      case .perform(let name): await model.call("linkAction", ["action": name, "position": draft.from])
+      case .cancel: break
+      }
+      popover?.close()
+      return true
+    }
+    let host = NSHostingController(rootView: form)
+    host.sizingOptions = .preferredContentSize
+    popover.contentSize = host.view.fittingSize
+    popover.contentViewController = host
+    linkPopover = popover
+    popover.show(relativeTo: draft.rect.map(local) ?? web.bounds, of: web, preferredEdge: .maxY)
+  }
+  func popoverDidClose(_ notification: Notification) {
+    linkPopover = nil
+    focus()
+  }
+
+  private func chooseLanguage(_ position: Int, _ current: String, _ rect: NSRect) {
+    let menu = NSMenu()
+    for language in model.languages {
+      let item = ActionItem(language.label) { [model] in model.send("language", ["position": position, "language": language.id]) }
+      item.state = language.id == current ? .on : .off
+      menu.addItem(item)
+    }
+    menu.popUp(positioning: menu.items.first { $0.state == .on }, at: NSPoint(x: rect.minX, y: rect.maxY), in: web)
+  }
+  private func chooseSample(_ kind: String) {
+    let menu = NSMenu()
+    menu.addItem(.sectionHeader(title: "Sample Files"))
+    for (title, source, caption) in [("Tide Chart (Picture)", "assets/tide-chart.svg", "Tide heights for one day"), ("Tide Table (Spreadsheet)", "assets/tide-table.csv", "")]
+    where kind == "attachment" || source.hasSuffix(".svg") {
+      let link = kind == "attachment"
+      menu.addItem(ActionItem(title) { [model] in
+        model.send("sampleAsset", ["kind": kind, "source": source, "alt": title.components(separatedBy: " (")[0], "caption": link ? "" : caption])
+      })
+    }
+    let note = NSMenuItem(title: "Or drag a file into the note. Copies last until you quit.", action: nil, keyEquivalent: "")
+    note.isEnabled = false
+    menu.addItem(note)
+    let location = view.window.map { web.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
+    menu.popUp(positioning: nil, at: web.bounds.contains(location) ? location : NSPoint(x: web.bounds.midX, y: web.bounds.midY), in: web)
+  }
+
+  // MARK: Context menu
+
+  private func extend(_ menu: NSMenu) {
+    let target = model.context
+    guard target.editor, !model.flags.source else { return }
+    var items: [NSMenuItem] = []
+    if let position = target.link {
+      for (title, action) in [("Open Link", "open"), ("Edit Link…", "edit"), ("Copy Link", "copy"), ("Remove Link", "remove")] {
+        items.append(ActionItem(title) { [model] in model.send("linkAction", ["action": action, "position": position]) })
+      }
+      items.append(.separator())
+    }
+    if target.table && model.inTable { items += [MenuBuilder.submenu("Table", MenuBuilder.ids(model, "Table"), model), .separator()] }
+    items += [MenuBuilder.submenu("Format", MenuBuilder.ids(model, "Format"), model),
+      MenuBuilder.submenu("Paragraph", MenuBuilder.ids(model, "Paragraph"), model), MenuBuilder.submenu("Insert", MenuBuilder.ids(model, "Insert"), model), .separator()]
+    // After the system's spelling and lookup items, before its clipboard group.
+    let copy = menu.items.firstIndex { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" || $0.identifier?.rawValue == "WKMenuItemIdentifierPaste" } ?? 0
+    for (offset, item) in items.enumerated() { menu.insertItem(item, at: copy + offset) }
+  }
+
+  // MARK: Quick Look
+
+  private func preview(_ source: String) {
+    guard let url = files.url(for: source), let panel = QLPreviewPanel.shared() else { return }
+    previewed = url
+    if panel.isVisible { panel.reloadData() } else { panel.makeKeyAndOrderFront(nil) }
+  }
+  // Quick Look calls these on the main thread, but its headers do not say so.
+  override nonisolated func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { MainActor.assumeIsolated { previewed != nil } }
+  override nonisolated func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+    MainActor.assumeIsolated { QLPreviewPanel.shared()?.dataSource = self }
+  }
+  override nonisolated func endPreviewPanelControl(_ panel: QLPreviewPanel!) { MainActor.assumeIsolated { previewed = nil } }
+
+  // MARK: Page safety
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    action.targetFrame?.isMainFrame == true && action.request.url == page && [.other, .reload].contains(action.navigationType) ? .allow : .cancel
+  }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    if (error as? URLError)?.code != .cancelled { fail() }
+  }
+  private func fail() {
+    tools.hide()
+    slashPanel.hide()
+    guard let window = view.window else { return }
+    let alert = NSAlert()
+    alert.messageText = "The practice note stopped"
+    alert.informativeText = "Its temporary edits cannot be recovered. You can start again with the original samples."
+    alert.addButton(withTitle: "Restart Samples")
+    alert.addButton(withTitle: "Quit")
+    alert.beginSheetModal(for: window) { [weak self] in $0 == .alertFirstButtonReturn ? self?.load() : NSApp.terminate(nil) }
+  }
+}
+
+extension EditorController: @preconcurrency QLPreviewPanelDataSource {
+  func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewed == nil ? 0 : 1 }
+  func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { previewed as NSURL? }
+}
+
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+  weak var target: WKScriptMessageHandler?
+  init(_ target: WKScriptMessageHandler) { self.target = target }
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    target?.userContentController(controller, didReceive: message)
+  }
+}
+
+/// Copies for Quick Look in a private temporary folder, removed on quit.
+@MainActor final class TemporaryFiles {
+  private let folder = FileManager.default.temporaryDirectory.appending(path: "CommonplaceW1-" + UUID().uuidString, directoryHint: .isDirectory)
+  private var urls: [String: URL] = [:]
+
+  func store(_ source: String, _ data: Data) {
+    let name = URL(fileURLWithPath: source).lastPathComponent
+    guard !name.isEmpty, name != "/", name != ".." else { return }
+    let url = folder.appending(path: name, directoryHint: .notDirectory)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      try data.write(to: url)
+      urls[source] = url
+    } catch { urls[source] = nil }
+    if urls.count == 1 {
+      NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [folder] _ in
+        try? FileManager.default.removeItem(at: folder)
+      }
+    }
+  }
+  func url(for source: String) -> URL? { urls[source] }
+}
+
+// MARK: Brief messages
+
+@Observable @MainActor final class ToastModel {
+  struct Message: Equatable { let text: String; let key: String? }
+  var message: Message?
+}
+private struct Toast: View {
+  let model: ToastModel
+  @Environment(\.accessibilityReduceMotion) private var still
+  var body: some View {
+    Group {
+      if let message = model.message {
+        HStack(spacing: Metric.gap) {
+          Text(message.text)
+          if let key = message.key { Text(key).fontWeight(.semibold).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 2 * Metric.gap).padding(.vertical, Metric.gap)
+        .background(.regularMaterial, in: .capsule)
+        .transition(.opacity)
+      }
+    }
+    .animation(still ? nil : .easeOut(duration: Timing.fade), value: model.message)
+    .accessibilityHidden(true)
+  }
+}
+private final class PassThroughHost<Content: View>: NSHostingView<Content> {
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+// MARK: Link form
+
+struct LinkForm: View {
+  enum Action { case save(String, String), perform(String), cancel }
+  let draft: LinkDraft
+  let act: (Action) async -> Bool
+  @State private var text = ""
+  @State private var url = ""
+  @State private var invalid = false
+  @FocusState private var editing: Bool
+
+  var body: some View {
+    Form {
+      TextField("Text", text: $text)
+      TextField("Address", text: $url, prompt: Text("example.com")).focused($editing)
+        .onChange(of: url) { invalid = false }
+      if invalid { Text("Enter a web or email address.").foregroundStyle(.red).font(.callout) }
+      HStack {
+        if draft.existing {
+          Button("Open") { perform("open") }
+          Button("Copy") { perform("copy") }
+          Button("Remove", role: .destructive) { perform("remove") }
+        }
+        Spacer()
+        Button("Cancel", role: .cancel) { Task { _ = await act(.cancel) } }.keyboardShortcut(.cancelAction)
+        Button(draft.existing ? "Save" : "Add Link", action: save).keyboardShortcut(.defaultAction).disabled(url.isEmpty)
+      }
+    }
+    .padding()
+    .frame(width: Metric.popover.width + 60)
+    .onAppear {
+      text = draft.text
+      url = draft.url
+      editing = true
+    }
+  }
+  private func perform(_ name: String) { Task { _ = await act(.perform(name)) } }
+  private func save() { Task { invalid = !(await act(.save(text, url))) } }
+}

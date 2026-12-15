@@ -62,7 +62,6 @@ suite({
   },
   async "typography cascades from app to paragraph and resets"({ load, call, state, page, caret }) {
     await load("# One\n\nalpha\n\n# Two\n\nbeta");
-    await call("appearanceShown", { shown: true });
     const set = (scope, role, property, value) => call("style", { scope, role, property, value });
     const weight = text => page.evaluate(t => getComputedStyle([...document.querySelectorAll(".cm-line")].find(line => line.textContent === t)).fontWeight, text);
     await set("application", "body", "weight", 500);
@@ -98,7 +97,6 @@ suite({
   },
   async "palettes: stable identity, regenerate, custom, favorite"({ call, state, load }) {
     await load("x");
-    await call("appearanceShown", { shown: true });
     const first = (await state()).appearance.palette;
     await call("title", { text: "Renamed" });
     assert.equal((await state()).appearance.palette, first);

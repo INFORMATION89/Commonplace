@@ -108,7 +108,9 @@ export class Styles {
     this.note = note;
     const cascade = new Cascade(this.shared(note), this.presets), scheme = this.dark.matches ? "dark" : "light";
     const treatment = cascade.setting("treatment").value;
-    const values = { ...typographyVariables(cascade), ...colorVariables(this.palette(note), treatment, scheme) };
+    const colors = colorVariables(this.palette(note), treatment, scheme);
+    this.colors = { paper: colors["--paper"], accent: colors["--accent"] };
+    const values = { ...typographyVariables(cascade), ...colors };
     for (const [name, value] of Object.entries(values)) this.root.style.setProperty(name, value);
     this.root.dataset.treatment = treatment;
   }

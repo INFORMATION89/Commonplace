@@ -1,0 +1,386 @@
+#if W1_SMOKE
+  import SwiftUI
+  import WebKit
+
+  // Drives the real window: native events, native panels and WebKit layout.
+  // Included only in test builds. Nothing reads or writes the pasteboard.
+  nonisolated(unsafe) private var heldButtons = 0
+  extension NSEvent {
+    // WebKit asks for the physical button state during a drag.
+    @objc fileprivate class var testButtons: Int { heldButtons }
+  }
+
+  @MainActor enum Checks {
+    private static var window: WindowController!
+    private static var model: EditorModel { window.model }
+    private static var web: WritingView { window.editor.web }
+    private static var shots: URL? { ProcessInfo.processInfo.environment["W1_SHOTS"].map { URL(fileURLWithPath: $0) } }
+
+    static func run(_ controller: WindowController) {
+      window = controller
+      let name = #selector(getter: NSEvent.pressedMouseButtons)
+      method_exchangeImplementations(class_getClassMethod(NSEvent.self, name)!, class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.testButtons))!)
+      Task {
+        await until("the editor is ready") { model.ready && !model.states.isEmpty && model.colors != nil }
+        setbuf(stdout, nil)
+        for (title, check) in all {
+          if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !title.contains(only) { continue }
+          failures = []
+          if !NSApp.isActive || window.window?.isKeyWindow != true {
+            NSApp.activate(ignoringOtherApps: true)
+            window.window?.makeKeyAndOrderFront(nil)
+            await pause(300)
+          }
+if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks need an unlocked screen with the app in front") }
+          await check()
+          print(failures.isEmpty ? "✓ \(title)" : "✗ \(title)\n    " + failures.joined(separator: "\n    "))
+          failed = failed || !failures.isEmpty
+        }
+        exit(failed ? 1 : 0)
+      }
+    }
+    private static var failures: [String] = [], failed = false
+    private static func fail(_ message: String) -> Never {
+      print("✗ \(message)")
+      exit(1)
+    }
+    private static func expect(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
+    private static func until(_ message: String, _ condition: () async -> Bool) async {
+      let deadline = ContinuousClock.now + .seconds(4)
+      while ContinuousClock.now < deadline {
+        if await condition() { return }
+        await pause(20)
+      }
+      failures.append("timed out: " + message)
+    }
+    private static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+    private static func js(_ code: String) async -> Any? {
+      do { return try await web.evaluateJavaScript(code) } catch { fail("script: \(code.prefix(80)) \(error.localizedDescription)") }
+    }
+    private static var text: String {
+      get async { await js("[...document.querySelectorAll('.cm-line')].map(l => l.textContent).join('\\n')") as? String ?? "" }
+    }
+    private static func source() async -> String {
+      await model.call("run", ["id": "source"])
+      let value = await text
+      await model.call("run", ["id": "source"])
+      return value
+    }
+    private static func load(_ value: String) async {
+      await model.call("note", ["id": "blank"])
+      window.editor.focus()
+      await model.call("run", ["id": "source"])
+      _ = await js("document.querySelector('.cm-content').focus(); document.execCommand('selectAll'); document.execCommand('delete'); 1")
+      await model.call("run", ["id": "pasteMarkdown", "args": ["text": value]])
+      await model.call("run", ["id": "source"])
+      await pause(80)
+    }
+    private static func key(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async {
+      for type in [NSEvent.EventType.keyDown, .keyUp] {
+        NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: (NSApp.keyWindow ?? window.window!).windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+      }
+      await pause(60)
+    }
+    private static func type(_ text: String) async { for character in text { await key(String(character), 0) } }
+    private static func mouse(_ type: NSEvent.EventType, _ point: CGPoint) {
+      heldButtons = type == .leftMouseUp ? 0 : 1
+      NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: web.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+    }
+    private static func click(_ point: CGPoint) async {
+      mouse(.leftMouseDown, point)
+      mouse(.leftMouseUp, point)
+      await pause(400)
+    }
+    private static func item(_ id: String, _ menu: NSMenu? = nil) -> CommandItem? {
+      guard let menu = menu ?? NSApp.mainMenu else { return nil }
+      for entry in menu.items {
+        if let found = entry as? CommandItem, found.id == id { return found }
+        if let submenu = entry.submenu, let found = item(id, submenu) { return found }
+      }
+      return nil
+    }
+    private static func same(_ value: String, _ expected: String) async {
+      expect(value == expected, "expected \(String(reflecting: expected)), found \(String(reflecting: value))")
+    }
+    /// The first words fully visible below the toolbar.
+    private static func topLine() async -> String {
+      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, 30); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
+    }
+    private static func drag(_ from: CGPoint, _ to: CGPoint) async {
+      mouse(.leftMouseDown, from)
+      for step in 1...12 {
+        let part = CGFloat(step) / 12
+        mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
+        await pause(16)
+      }
+      expect(!window.editor.tools.isVisible, "selection tools appeared before the drag ended")
+      mouse(.leftMouseUp, to)
+      await pause(250)
+    }
+    /// The edge of some visible text, in the web view's coordinates.
+    private static func edge(_ text: String, end: Bool = false) async -> CGPoint {
+      let value = await js("""
+        (() => { const t = \(String(reflecting: text)), w = document.createTreeWalker(document.querySelector('.cm-content'), 4);
+          for (let n; n = w.nextNode();) { const i = n.data.indexOf(t); if (i < 0) continue;
+            const r = document.createRange(), k = \(end ? "i + t.length - 1" : "i"); r.setStart(n, k); r.setEnd(n, k + 1);
+            const b = r.getBoundingClientRect(); return [\(end ? "b.right - 1" : "b.left + 1"), b.top + b.height / 2]; }
+          return null; })()
+        """) as? [Double]
+      guard let value else { fail("text not found: " + text) }
+      let rect = window.editor.local(ClientRect(left: value[0], top: value[1], right: value[0], bottom: value[1]))
+      return rect.origin
+    }
+    private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
+    /// Pictures of this app's own windows only, never the rest of the screen.
+    private static func shoot(_ name: String, _ target: NSWindow? = nil) async {
+      guard let shots, let target = target ?? window.window else { return }
+      await pause(900)
+      typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
+      guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return }
+      let own = [target] + NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= target.level.rawValue && $0 !== window.window && $0 !== target && !target.sheets.contains($0) }
+      // Back to front: panels and popovers last.
+      var numbers = own.sorted { $0.orderedIndex > $1.orderedIndex }.map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
+      let frame = own.reduce(target.frame) { $0.union($1.frame) }, top = NSScreen.screens[0].frame.height
+      guard let list = CFArrayCreate(nil, &numbers, numbers.count, nil),
+        let image = unsafeBitCast(symbol, to: Capture.self)(CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height).insetBy(dx: -20, dy: -20), list, 1)?.takeRetainedValue()
+      else { return }
+      try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
+    }
+
+    private static let all: [(String, @MainActor () async -> Void)] = [
+      ("pictures", {
+        guard shots != nil else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await shot("1-window")
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await shot("2-selection")
+        window.showFormat()
+        await shot("3-styles")
+        window.showFormat()
+        for pane in ["outline", "info", "appearance"] { model.run(pane); await pause(400); await shot("4-" + pane) }
+        model.run("find")
+        await pause(400)
+        await model.call("search", ["text": "shore"])
+        await shot("5-search")
+        window.closeInspector()
+        await pause(400)
+        window.showQuickAppearance()
+        await shot("6-quick")
+        window.showQuickAppearance()
+        await load("")
+        await type("/h")
+        await shot("7-slash")
+        await key("\u{1b}", 53)
+        model.run("commands")
+        await pause(200)
+        await shot("8-commands")
+        window.commandSearch.resignKey()
+        await model.call("note", ["id": "everything"])
+        _ = await js("scrollTo(0, 420); 1")
+        await shot("9-scrolled")
+        model.run("focus.chrome")
+        await pause(300)
+        await shot("10-focus")
+        model.run("focus.chrome")
+        window.showSettings()
+        await pause(300)
+        let settings = NSApp.keyWindow!, tabs = settings.contentViewController as! NSTabViewController
+        for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
+        settings.close()
+        window.window!.setContentSize(NSSize(width: 520, height: 640))
+        await pause(300)
+        model.run("appearance")
+        await shot("12-compact")
+      }),
+      ("typing, Return and undo", {
+        await load("")
+        await type("One")
+        await key("\r", 36)
+        await type("Two")
+        await same(await source(), "One\nTwo")
+        await model.call("run", ["id": "undo"])
+        expect(!(await source()).contains("Two"), "undo kept the last words")
+        await model.call("run", ["id": "redo"])
+        await same(await source(), "One\nTwo")
+      }),
+      ("shortcuts run once and formatting continues", {
+        await load("")
+        await key("b", 11, .command)
+        await type("ab")
+        await key("b", 11, .command)
+        await type(" c")
+        await same(await source(), "**ab** c")
+        await load("plain words")
+        await drag(await edge("plain"), await edge("plain", end: true))
+        for _ in 0..<3 { await key("b", 11, .command); await key("b", 11, .command) }
+        await same(await source(), "plain words")
+        await key("b", 11, .command)
+        await same(await source(), "**plain** words")
+      }),
+      ("Command-Delete, word and line movement", {
+        await load("first line\n\nsecond words here")
+        await click(await edge("here", end: true))
+        await key("\u{f703}", 124, [.command, .function, .numericPad])
+        await key("\u{7f}", 51, .option)
+        await same(await source(), "first line\n\nsecond words ")
+        await key("\u{7f}", 51, .command)
+        await same(await source(), "first line\n\n")
+        await type("new")
+        await same(await source(), "first line\n\nnew")
+      }),
+      ("dragging forward, back and across styles", {
+        await load("## Heading words\n\nBody text with **bold words** inside.\n\n- first item\n- second item")
+        let from = await edge("Body"), to = await edge("inside.", end: true)
+        for pair in [(from, to), (to, from)] {
+          await drag(pair.0, pair.1)
+          await same(await selection(), "Body text with bold words inside.")
+        }
+        await drag(await edge("words"), await edge("first item", end: true))
+        let across = await selection()
+        expect(across.hasPrefix("words") && across.hasSuffix("first item") && !across.contains("**"), "drag across blocks: " + across)
+        expect(window.editor.tools.isVisible, "selection tools did not appear")
+        let place = window.editor.tools.frame
+        await pause(300)
+        expect(window.editor.tools.frame == place, "selection tools moved")
+        await click(to)
+        await until("the selection tools close") { !window.editor.tools.isVisible }
+      }),
+      ("slash commands", {
+        await load("")
+        await type("/head")
+        await until("the command list opens") { window.editor.slashPanel.isVisible }
+        expect(window.window!.isKeyWindow, "the command list took the keyboard")
+        await key("\u{f701}", 125, [.function, .numericPad])
+        await key("\r", 36)
+        expect(!window.editor.slashPanel.isVisible, "the command list stayed open")
+        await type("Title")
+        await same(await source(), "## Title")
+      }),
+      ("accents and composed text", {
+        await load("")
+        web.interpretKeyEvents([])
+        guard let input = web as? any NSTextInputClient else { fail("no text input") }
+        input.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await pause(60)
+        input.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await pause(60)
+        for step in ["に", "にほ", "にほん"] {
+          input.setMarkedText(step, selectedRange: NSRange(location: step.count, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+          await pause(40)
+        }
+        input.insertText("日本", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await pause(100)
+        await type(" 👩‍👩‍👧")
+        await same(await source(), "é日本 👩‍👩‍👧")
+        await key("\u{7f}", 51)
+        await same(await source(), "é日本 ")
+      }),
+      ("native context menu", {
+        await load("See [the pier](https://example.com) today")
+        let point = await edge("the pier")
+        _ = await js("document.elementFromPoint(\(point.x), \(point.y - window.editor.local(ClientRect(left: 0, top: 0, right: 0, bottom: 0)).minY)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: \(point.x), clientY: \(point.y - window.editor.local(ClientRect(left: 0, top: 0, right: 0, bottom: 0)).minY) })); 1")
+        await pause(60)
+        let menu = NSMenu()
+        for name in ["Reload", "Copy"] {
+          let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+          item.identifier = .init("WKMenuItemIdentifier" + name)
+          menu.addItem(item)
+        }
+        let event = NSEvent.mouseEvent(with: .rightMouseDown, location: web.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        web.willOpenMenu(menu, with: event)
+        let titles = menu.items.map(\.title)
+        expect(!titles.contains("Reload") && titles.last == "Copy", "the system's items changed")
+        for title in ["Edit Link…", "Format", "Paragraph", "Insert"] { expect(titles.contains(title), "missing " + title) }
+        let bold = menu.items.first { $0.title == "Format" }!.submenu!.items.compactMap { $0 as? CommandItem }.first { $0.id == "bold" }!
+        expect(bold.keyEquivalent == "b" && bold.keyEquivalentModifierMask == .command, "Bold does not show its shortcut")
+      }),
+      ("toolbar", {
+        let toolbar = window.window!.toolbar!, ids = toolbar.items.map(\.itemIdentifier.rawValue)
+        expect(ids.last == "search", "Search is not last")
+        expect(["format", "task", "insert", "options"].allSatisfy(ids.contains), "a default button is missing")
+        expect(window.toolbarImmovableItemIdentifiers(toolbar).contains { $0.rawValue == "search" }, "Search can be removed")
+        toolbar.insertItem(withItemIdentifier: .init("quote"), at: 1)
+        await pause(50)
+        expect(toolbar.items.contains { $0.itemIdentifier.rawValue == "quote" && $0.label == "Block Quote" }, "cannot add a button")
+        toolbar.removeItem(at: toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "quote" }!)
+        await load("a thing to do")
+        let item = toolbar.items.first { $0.itemIdentifier.rawValue == "task" }!
+        _ = item.target?.perform(item.action)
+        await pause(100)
+        await same(await source(), "- [ ] a thing to do")
+      }),
+      ("inspector gives the text its own space", {
+        await model.call("note", ["id": "long"])
+        _ = await js("scrollTo(0, 3000); 1")
+        await pause(200)
+        let width = web.bounds.width
+        let line = await topLine()
+        model.run("outline")
+        await pause(600)
+        expect(web.bounds.width <= width - Metric.inspector.minimum, "the inspector covers the text")
+        let open = await topLine()
+        expect(open == line, "opening the inspector moved the text: \(line) | \(open)")
+        model.run("outline")
+        await pause(600)
+        let closed = await topLine()
+        expect(web.bounds.width == width && closed == line, "closing the inspector moved the text: \(line) | \(closed)")
+        expect(window.editor.hasFocus, "the keyboard did not return to the text")
+        let frame = window.window!.frame
+        window.window!.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 620, height: frame.height), display: true)
+        await pause(400)
+        let narrow = await topLine()
+        expect(narrow == line, "resizing moved the text: \(line) | \(narrow)")
+        model.run("outline")
+        await pause(400)
+        expect(window.inspector.isCollapsed && window.popover?.isShown == true, "a narrow window did not use a popover")
+        window.closeInspector()
+        window.window!.setFrame(frame, display: true)
+        await pause(300)
+      }),
+      ("search and replace", {
+        await load("Café and cafe and CAFE.\n\nA caffe nearby.")
+        model.run("find")
+        await pause(500)
+        expect(!window.editor.hasFocus, "the search field did not take the keyboard")
+        await type("cafe")
+        await until("results appear") { model.search.count == 4 }
+        expect(model.search.exact == 3, "exact matches are not separate from similar ones")
+        _ = await model.call("replace", ["text": "pier"])
+        await same(await source(), "pier and pier and pier.\n\nA caffe nearby.")
+        window.closeInspector()
+        await pause(300)
+        await model.call("run", ["id": "undo"])
+        await same(await source(), "Café and cafe and CAFE.\n\nA caffe nearby.")
+      }),
+      ("custom shortcuts reach the menus", {
+        let used = await model.call("assignKey", ["id": "outline", "key": "Mod-b", "replace": false]) as? [String: Any]
+        expect(used?["problem"] as? String == "conflict", "a conflict was not reported")
+        _ = await model.call("assignKey", ["id": "outline", "key": "Mod-Alt-j", "replace": false])
+        await until("the menu changes") { item("outline")?.keyEquivalent == "j" }
+        await load("words")
+        await key("j", 38, [.command, .option])
+        await until("the new shortcut works") { window.inspectorVisible && model.pane == .outline }
+        window.closeInspector()
+        await model.call("resetKeys")
+        await until("the default returns") { item("outline")?.keyEquivalent != "j" }
+      }),
+      ("focus hides and restores the window's controls", {
+        await load("Some words")
+        model.run("focus.chrome")
+        await until("the toolbar hides") { window.window!.toolbar!.isVisible == false }
+        await key("\u{1b}", 53)
+        await until("Escape restores it") { window.window!.toolbar!.isVisible }
+      }),
+      ("the page cannot leave the app", {
+        _ = await js("location.href = 'https://example.com'; 1")
+        await pause(300)
+        expect(web.url?.isFileURL == true && window.window!.attachedSheet == nil, "the page left the app")
+        expect(await js("performance.getEntriesByType('resource').filter(r => !/^(file|data|blob):/.test(r.name)).length") as? Int == 0, "the page used the network")
+      }),
+    ]
+  }
+#endif
