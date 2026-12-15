@@ -60,11 +60,14 @@ export class BlockDrag {
     if (!found) return this.hide();
     const first = view.coordsAtPos(found.own.from, 1);
     if (!first) return this.hide();
-    const sample = view.contentDOM.querySelector(".cm-line"), pad = sample ? parseFloat(getComputedStyle(sample).paddingLeft) || 0 : 0;
+    // Left of everything the first line draws, markers and checkboxes included.
+    const line = view.domAtPos(found.own.from).node, row = (line.nodeType === 1 ? line : line.parentElement)?.closest(".cm-line");
+    let left = box.left;
+    if (row) { const range = document.createRange(); range.selectNodeContents(row); left = [...range.getClientRects()].reduce((least, rect) => Math.min(least, rect.left), Infinity); }
     const size = this.handle.offsetWidth || 24;
     this.pos = pos;
     this.handle.hidden = false;
-    this.handle.style.left = Math.max(2, box.left + pad - size - 4) + scrollX + "px";
+    this.handle.style.left = Math.max(2, left - size - 4) + scrollX + "px";
     this.handle.style.top = first.top + scrollY + "px";
     this.handle.style.height = first.bottom - first.top + "px";
   }

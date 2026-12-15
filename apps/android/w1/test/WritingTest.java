@@ -79,6 +79,14 @@ public final class WritingTest extends Instrumentation {
                 "?.innerText.includes('**thin line of white**')");
             toggleSource();
             expect("return to visual", visual);
+            // Back closes an open search panel first and leaves the note open.
+            stage = "open search";
+            evaluate("(document.querySelector('#findopen').click(), true)");
+            expect("search open", "!document.querySelector('#find').hidden");
+            stage = "back closes search";
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            expect("search closed by Back", "document.querySelector('#find').hidden");
+            expect("note still open", visual);
             code = Activity.RESULT_OK;
             report.putString("w1", "passed");
         } catch (Exception error) {

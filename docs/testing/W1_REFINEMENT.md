@@ -1,0 +1,37 @@
+# W1 writing refinement batch
+
+Synthetic notes only. Not merged, not released. Builds: `Commonplace W1 Refined` (Mac app, Android APK, browser page).
+
+## Root causes
+
+| Report | Cause | Fix |
+| --- | --- | --- |
+| Appearance change scrolls the page | The editor put the first visible line back by hand, and rounded a partly hidden line to the top of the window. CodeMirror already keeps that line in place while heights settle | Removed the hand restore from appearance changes. Regression test: the line at the top edge moves under 1 px |
+| No caret glide while typing | Every edit counts as a "geometry change", which cancelled the glide and forgot the old caret position each keystroke. It only worked for arrow keys | Reset only for real layout changes (resize). Caret position is compared in page coordinates so scrolling is never motion |
+| Toolbar flicker (Mac) | The toolbar rewrote every button's image, tip and style on every caret move, so macOS re-animated them | Write only when the value changed. Not observed in slow motion on a screen: please check |
+| Search hard to close | Only a small "Done" button, and Escape only from the page | Visible "Close ✕" button, Escape, Back (Android), and the Find shortcut closes it when focus is in it |
+
+## What was added
+
+- Mac font menu: each typeface drawn in itself with a sample; hover or arrows preview it in the note; Escape or leaving restores. Bundled fonts are drawn by the page (the only place that can read the unmodified WOFF2 files) and tinted natively. Fonts work offline; licences unchanged.
+- Block drag handle (mouse): margin handle, drop line, small preview, edge scrolling, Escape cancels, one undo step. Touch shows the handle beside the caret's block. Keyboard: existing Move Up / Move Down.
+- Drag rules: a block moves among its siblings (top-level blocks, or items of one list with their sub-items). A heading carries its whole section. Tables are not draggable. Lists renumber after a move. Section styling travels with a moved heading.
+- Android: system Back closes an open panel first.
+
+## Verification
+
+Node 60 tests, seven browser suites (new `test/refine.cjs`), Mac self-test 14 checks (unattended), Android instrumentation on an Android 16 emulator including Back closing search. Mac font menu seen in a self-test picture.
+
+## Not verified / limits
+
+- Mac toolbar motion, drag on a real trackpad, and the touch drag handle were not watched live or on a phone.
+- Cross-level list drags (changing nesting) are not supported; use indent / outdent.
+- Android has no appearance controls, so no font preview there.
+- Handle hides when the pointer leaves the text; very narrow windows put it over the margin.
+
+## Audit notes for later
+
+- Toggling the Mac inspector while the font menu is open is untested.
+- Section styling still drops on cut and paste (unchanged, no storage format approved).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

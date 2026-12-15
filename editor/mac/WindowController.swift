@@ -260,14 +260,20 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       item.paletteLabel = command.name
     }
   }
+  /// What each toolbar item last showed. This runs on every caret move, and
+  /// writing an unchanged image, tip or style makes the system re-animate the
+  /// button, which looked like flicker while moving through text.
+  private var shownToolbar: [String: String] = [:]
   private func refreshToolbar() {
     for item in window?.toolbar?.items ?? [] {
       let id = item.itemIdentifier == .search ? "find" : item.itemIdentifier.rawValue
       guard model.command(id) != nil else { continue }
-      item.toolTip = model.tip(id)
-      let on = model.state(id).isOn
-      item.image = Symbol.image(item.itemIdentifier == .search ? "find" : id, item.label)
-      if #available(macOS 26, *) { item.style = on ? .prominent : .plain }
+      let on = model.state(id).isOn, tip = model.tip(id), key = "\(on)|\(tip)|\(item.label)"
+      guard shownToolbar[item.itemIdentifier.rawValue] != key else { continue }
+      shownToolbar[item.itemIdentifier.rawValue] = key
+      item.toolTip = tip
+      if item.image == nil { item.image = Symbol.image(id, item.label) }
+      if #available(macOS 26, *) { let style: NSToolbarItem.Style = on ? .prominent : .plain; if item.style != style { item.style = style } }
       item.menuFormRepresentation?.state = on ? .on : .off
     }
     window?.toolbar?.validateVisibleItems()
