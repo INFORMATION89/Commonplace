@@ -1,4 +1,4 @@
-import { colorRoles, paletteFor } from "./palettes.mjs";
+import { colorRoles } from "./palettes.mjs";
 
 // Semantic typography. A role inherits anything it does not set from its
 // parent role, so "Body" reaches lists, quotes and tables.
@@ -121,4 +121,3 @@ export function colorVariables(palette, treatment, scheme) {
   const colors = colorRoles(palette, treatment, scheme, palette.manual);
   return Object.fromEntries(Object.entries(colors).map(([name, value]) => ["--" + name, value]));
 }
-export { paletteFor };

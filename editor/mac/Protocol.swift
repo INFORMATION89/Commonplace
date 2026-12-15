@@ -37,7 +37,10 @@ struct KeyBinding: Decodable, Equatable { let key: String?; let label: String; l
 struct NoteInfo: Decodable, Identifiable, Equatable { let id, title: String }
 struct Statistics: Decodable, Equatable { var words = 0, characters = 0, minutes = 0 }
 struct Flags: Decodable, Equatable { var source = false, codeLines = false, chrome = false, emphasis = "off", typewriter = false }
-struct OutlineItem: Decodable, Identifiable, Equatable { let from, level: Int; let text: String; let folded: Bool; var id: Int { from } }
+struct FontPreview: Equatable {
+  var size = NSSize.zero, nameSize: CGFloat = 0, sampleSize: CGFloat = 0, nameHeight: CGFloat = 0, sample = ""
+}
+struct OutlineItem: Decodable, Equatable { let level: Int; let text: String; let folded: Bool }
 
 struct SearchQuery: Decodable, Equatable { var text = "", fuzzy = true, matchCase = false, matchAccents = false, wholeWord = false }
 struct SearchHit: Decodable, Identifiable, Equatable {

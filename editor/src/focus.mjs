@@ -6,7 +6,7 @@ const emphasis = Facet.define({ combine: values => values[0] ?? "off" });
 const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 const dimLine = Decoration.line({ class: "dim" }), dimText = Decoration.mark({ class: "dim" });
 
-export function activeRange(state, mode) {
+function activeRange(state, mode) {
   const { doc } = state, { from, to } = state.selection.main;
   let first = doc.lineAt(from), last = doc.lineAt(to);
   while (first.text.trim() && first.number > 1 && doc.line(first.number - 1).text.trim()) first = doc.line(first.number - 1);

@@ -37,7 +37,7 @@ export function parseTable(source) {
   return { header, rule, rows: [header, ...body], lines, columns: header.cells.length, align: rule.cells.map(cell => alignment(cell.text)) };
 }
 
-export const escapeCell = text => text.replace(/\r\n?|\n/g, " ").replace(/\\?\|/g, "\\|").trim();
+const escapeCell = text => text.replace(/\r\n?|\n/g, " ").replace(/\\?\|/g, "\\|").trim();
 const rowText = cells => "| " + cells.join(" | ") + " |";
 const ruleCell = align => (align === "left" ? ":--" : align === "right" ? "--:" : align === "center" ? ":-:" : "---");
 

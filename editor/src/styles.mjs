@@ -27,13 +27,13 @@ export const localStyles = StateField.define({
     ? [setLocal.of(tr.startState.field(field))] : []),
 });
 
-export function sectionAt(state, pos) {
+function sectionAt(state, pos) {
   const { headings } = state.field(visual);
   let found = null;
   for (const heading of headings) if (heading.from <= pos) found = heading; else break;
   return found;
 }
-export function sectionRange(state, heading) {
+function sectionRange(state, heading) {
   const { headings } = state.field(visual);
   const next = headings.find(other => other.from > heading.from && other.level <= heading.level);
   return { from: heading.from, to: next ? next.from - 1 : state.doc.length };

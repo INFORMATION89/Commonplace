@@ -149,15 +149,15 @@ struct OutlinePane: View {
       let top = model.outline.map(\.level).min() ?? 1
       ScrollView {
         LazyVStack(spacing: 0) {
-          ForEach(Array(model.outline.enumerated()), id: \.element.id) { index, item in
+          ForEach(Array(model.outline.enumerated()), id: \.offset) { index, item in
             HStack(spacing: 4) {
-              Button { model.send("foldAt", ["position": item.from]) } label: {
+              Button { model.send("foldAt", ["index": index]) } label: {
                 Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption).frame(width: Metric.swatch)
               }
               .buttonStyle(.plain).foregroundStyle(.secondary)
               .help(item.folded ? "Unfold section" : "Fold section")
               .accessibilityLabel(item.folded ? "Unfold \(item.text)" : "Fold \(item.text)")
-              Button { model.send("goTo", ["position": item.from]) } label: {
+              Button { model.send("goTo", ["index": index]) } label: {
                 Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
               }
               .buttonStyle(.plain)

@@ -66,7 +66,7 @@ export class CodeHeader extends WidgetType {
 
 // Display width as a percentage of the column, kept outside Markdown. It is
 // undoable with the text and lasts as long as this editing session.
-export const resizeImage = StateEffect.define();
+const resizeImage = StateEffect.define();
 export const imageSizes = StateField.define({
   create: () => new Map(),
   update(sizes, tr) {
@@ -138,7 +138,7 @@ export class Picture extends WidgetType {
 }
 
 const units = ["bytes", "KB", "MB"];
-export function fileSize(bytes) {
+function fileSize(bytes) {
   let value = bytes, unit = 0;
   while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit++; }
   return (unit && value < 10 ? value.toFixed(1) : Math.round(value)) + " " + units[unit];

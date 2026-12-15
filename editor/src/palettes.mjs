@@ -67,4 +67,3 @@ export function customPalette(id, name, colors, manual = {}) {
   const hexes = colors.filter(hex => /^#[\da-f]{6}$/i.test(hex)).slice(0, 4);
   return hexes.length ? { id, name, colors: hexes.map(hex => ({ name: hex, hex: hex.toLowerCase() })), manual, custom: true } : null;
 }
-export { contrast };

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import source from "../assets/palettes/wada.json" with { type: "json" };
-import { automatic, assign, catalog, colorRoles, contrast, customPalette } from "../src/palettes.mjs";
+import { automatic, assign, catalog, colorRoles, customPalette } from "../src/palettes.mjs";
+import { contrast } from "../src/color.mjs";
 import { Cascade, initial, presets, roles, typographyVariables } from "../src/appearance.mjs";
 
 test("the catalogue is complete and unaltered", () => {

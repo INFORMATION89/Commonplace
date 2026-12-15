@@ -162,7 +162,7 @@ private struct FontName: View {
       // The page's picture holds name and sample; the name is its top line.
       Text(label).font(.system(size: size)).hidden().overlay(alignment: .leading) {
         Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)
-          .frame(width: image.size.width, height: Metric.fontName, alignment: .topLeading).clipped()
+          .frame(width: image.size.width, height: model.fontPreview.nameHeight, alignment: .topLeading).clipped()
       }
       .accessibilityLabel(label)
     } else { Text(label).font(PreviewFont.font(id, size)) }
@@ -204,11 +204,11 @@ private struct FontList: View {
       if let image = model.fontImages[id] {
         Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit).frame(width: image.size.width, alignment: .leading)
       } else {
-        Text(label).font(PreviewFont.font(id, Metric.fontNameSize)).fontWeight(.semibold)
-        Text(Self.sample).font(PreviewFont.font(id, Metric.fontSampleSize)).foregroundStyle(.secondary).lineLimit(1)
+        Text(label).font(PreviewFont.font(id, model.fontPreview.nameSize)).fontWeight(.semibold)
+        Text(model.fontPreview.sample).font(PreviewFont.font(id, model.fontPreview.sampleSize)).foregroundStyle(.secondary).lineLimit(1)
       }
     }
-    .frame(height: Metric.fontRow, alignment: .leading)
+    .frame(height: model.fontPreview.size.height + Metric.gap / 2, alignment: .leading)
     .contentShape(Rectangle())
     .tag(id)
     .id(id)
@@ -216,7 +216,6 @@ private struct FontList: View {
     .onTapGesture { choose(id) }
     .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(id == current ? .isSelected : [])
   }
-  private static let sample = "Sphinx of black quartz, judge my vow."
   private func choose(_ id: String?) {
     guard let id else { return }
     chosen = true

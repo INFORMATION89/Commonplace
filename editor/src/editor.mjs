@@ -749,7 +749,6 @@ export class Writing {
     if (change) change(this.styles, this.note, this.view);
     this.styles.apply(this.note);
     this.view.dispatch({ effects: rerender.of(null) });
-    this.view.requestMeasure();
     this.publish();
   }
 
@@ -758,6 +757,7 @@ export class Writing {
   search(change) {
     this.query = { ...this.query, ...change };
     this.searching = true;
+    this.stale = false;
     this.results = find(this.view.state, this.query);
     const head = this.view.state.selection.main.from;
     const ordered = this.results.hits, next = ordered.find(hit => hit.exact && hit.ranges[0].from >= head) ?? ordered.find(hit => hit.exact) ?? ordered[0];
@@ -776,12 +776,14 @@ export class Writing {
     view.dispatch({ effects: [...open, EditorView.scrollIntoView(hit.cell ? hit.cell.table : from, { y: "center" })] });
   }
   stepHit(direction) {
+    this.refreshSearch();
     const { hits } = this.results;
     if (!hits.length) return false;
     this.chooseHit((this.hit + direction + hits.length) % hits.length, false);
     return true;
   }
   chooseHit(index, select = true) {
+    this.refreshSearch();
     const hit = this.results.hits[index];
     if (!hit) return false;
     this.hit = index;
@@ -793,6 +795,7 @@ export class Writing {
   }
   // index: one reviewed match of any kind. Without it, all exact matches.
   replaceHits(text, index = null) {
+    this.refreshSearch();
     const hits = index === null ? this.results.hits.filter(hit => hit.exact) : this.results.hits.filter(hit => hit.index === index);
     const changes = replacement(this.view.state, hits, text);
     if (!changes.length) return 0;
@@ -802,7 +805,7 @@ export class Writing {
     return hits.filter(hit => hit.replaceable).length;
   }
   clearSearch() {
-    this.searching = false;
+    this.searching = this.stale = false;
     this.results = { hits: [], groups: [], truncated: false };
     this.hit = -1;
     this.paintHits();
@@ -837,7 +840,7 @@ export class Writing {
     }
     if (update.docChanged) {
       this.recount();
-      if (this.searching) queueMicrotask(() => this.searching && this.search({}));
+      this.stale ||= this.searching;
     }
     if (update.selectionSet) this.host.selectionChanged?.();
     this.moved ||= update.viewportChanged && !update.docChanged;
@@ -856,7 +859,14 @@ export class Writing {
   // Counting reads the whole note, so it waits for a pause in typing.
   recount() {
     clearTimeout(this.counting);
-    this.counting = setTimeout(() => { this.counts = null; this.schedule(); }, reading.countAfterMs);
+    this.counting = setTimeout(() => { this.counts = null; this.refreshSearch(); this.schedule(); }, reading.countAfterMs);
+  }
+  // Results follow the text after a pause in typing, not at every key. Anything
+  // that acts on a result first brings them up to date.
+  refreshSearch() {
+    if (!this.stale) return;
+    this.stale = false;
+    if (this.searching) this.search({});
   }
 
   // Rectangle of a range in client coordinates, or null when off screen.
@@ -889,19 +899,31 @@ export class Writing {
   snapshot() {
     const { state } = this.view;
     this.counts ??= statistics(visibleLines(state));
-    const headings = this.raw ? [] : outline(state), head = state.selection.main.head;
+    const headings = outline(state), head = state.selection.main.head;
     let current = -1;
     headings.forEach((heading, i) => { if (heading.from <= head) current = i; });
     const folded = new Set();
     foldedRanges(state).between(0, state.doc.length, from => { folded.add(state.doc.lineAt(from).from); });
+    // The same lists again while nothing in them changed. Headings are named
+    // by number, never by position, so typing in the text changes neither.
+    const folds = headings.map(heading => folded.has(heading.from)), key = folds.join();
+    if (this.shownOutline?.headings !== headings || this.shownOutline.key !== key) {
+      this.shownOutline = { headings, key, list: headings.map(({ level, text }, i) => ({ level, text, folded: folds[i] })) };
+    }
+    const shown = this.shownSearch;
+    if (shown?.results !== this.results || shown.hit !== this.hit || shown.query !== this.query) {
+      this.shownSearch = { results: this.results, hit: this.hit, query: this.query, value: { query: this.query, hit: this.hit, ...this.results } };
+    }
     return {
       note: { id: this.note.id, title: this.note.title }, statistics: this.counts, flags: { ...this.flags },
-      outline: headings.map(heading => ({ ...heading, folded: folded.has(heading.from) })), section: current,
+      outline: this.shownOutline.list, section: current,
       commands: Object.fromEntries(commands.map(({ id }) => [id, this.status(id)])),
-      table: !!this.cells.active, search: { query: this.query, hit: this.hit, ...this.results },
+      table: !!this.cells.active, search: this.shownSearch.value,
       link: !this.raw && !this.cells.active ? linkAt(state, head)?.url ?? null : null,
     };
   }
+  // Where heading number index begins.
+  headingStart(index) { return outline(this.view.state)[index]?.from ?? null; }
 }
 
 const box = ({ left, top, right, bottom }) => ({ left, top, right, bottom });

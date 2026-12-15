@@ -409,7 +409,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await model.call("note", ["id": "everything"])
         await pause(300)
         for (index, heading) in model.outline.enumerated() where heading.level == 2 && index > 4 {
-          await model.call("goTo", ["position": heading.from])
+          await model.call("goTo", ["index": index])
           await shot("13-section\(index)")
         }
         await load("See the pier")

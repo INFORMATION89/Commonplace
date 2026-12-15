@@ -3,7 +3,7 @@ import { inlineNodes } from "./inline.mjs";
 import { element } from "./widgets.mjs";
 
 // The selection as readers see it, without Markdown characters.
-export function visibleSelection(state) {
+function visibleSelection(state) {
   const { from, to } = state.selection.main;
   let lines = visibleLines(state), out = [], last = null;
   for (const line of lines) {
@@ -24,7 +24,7 @@ export function visibleSelection(state) {
 
 // Enough HTML for other apps to keep headings, emphasis and lists. Built
 // with DOM nodes, so document text can never become markup.
-export function htmlSelection(state) {
+function htmlSelection(state) {
   const { from, to } = state.selection.main, root = element("div");
   const first = state.doc.lineAt(from).number, last = state.doc.lineAt(to).number;
   if (first === last) root.append(...inlineNodes(state.sliceDoc(from, to)));

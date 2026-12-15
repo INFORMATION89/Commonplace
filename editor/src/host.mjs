@@ -14,6 +14,7 @@ const post = message => window.webkit.messageHandlers.commonplace.postMessage(JS
 export class NativeHost {
   constructor() {
     this.sent = {};
+    this.objects = {};
     this.dragging = false;
     this.extending = false;
     document.documentElement.classList.add("native");
@@ -38,7 +39,7 @@ export class NativeHost {
   // Each bundled family drawn in itself, as black-on-clear pictures the
   // window tints to the current text colour. System families the window draws.
   async sendFontPreviews() {
-    const { width, height, scale, nameSize, nameWeight, sampleSize, sample } = fontPreview, images = {};
+    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample } = fontPreview, images = {};
     for (const family of families.filter(({ id }) => !id.startsWith("system"))) {
       await Promise.all([`${nameWeight} ${nameSize}px ${family.css}`, `400 ${sampleSize}px ${family.css}`].map(font => document.fonts.load(font, family.label + sample)));
       const canvas = Object.assign(document.createElement("canvas"), { width: width * scale, height: height * scale }), context = canvas.getContext("2d");
@@ -51,7 +52,7 @@ export class NativeHost {
       context.fillText(sample, 0, height - 8);
       images[family.id] = canvas.toDataURL("image/png").split(",")[1];
     }
-    post({ type: "fontPreviews", images, width, height });
+    post({ type: "fontPreviews", images, width, height, nameSize, sampleSize, nameHeight, sample });
   }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
@@ -74,6 +75,9 @@ export class NativeHost {
     const parts = {};
     const { styles, note, view } = this.writing;
     for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state) })) {
+      // The very same object as last time needs no comparing.
+      if (value !== null && typeof value === "object" && this.objects[name] === value) continue;
+      this.objects[name] = value;
       const text = JSON.stringify(value ?? null);
       if (this.sent[name] !== text) { this.sent[name] = text; parts[name] = value ?? null; }
     }
@@ -122,8 +126,8 @@ export class NativeHost {
       case "endSearch": writing.clearSearch(); return writing.view.focus();
       case "hit": return writing.chooseHit(value.index);
       case "replace": return writing.replaceHits(value.text, value.index ?? null);
-      case "goTo": return writing.goTo(value.position);
-      case "foldAt": writing.fold(value.position); return writing.publish();
+      case "goTo": return writing.goTo(value.index === undefined ? value.position : writing.headingStart(value.index));
+      case "foldAt": writing.fold(value.index === undefined ? value.position : writing.headingStart(value.index)); return writing.publish();
       case "link": return writing.applyLink(value);
       case "linkAction": return writing.linkAction(value);
       case "language": writing.setLanguage(value); return writing.view.focus();

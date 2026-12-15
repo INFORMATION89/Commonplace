@@ -86,12 +86,17 @@ function excerpt(text, ranges) {
   return { text: lead + text.slice(from, to) + (to < text.length ? "…" : ""), marks: ranges.map(([a, b]) => [a - from + lead.length, b - from + lead.length]) };
 }
 
+// The headings of the note, worked out once for each rendering of it.
+const outlines = new WeakMap();
 export function outline(state) {
-  const { headings = [] } = state.field(visual, false) ?? {};
-  return headings.map(({ from, level }) => {
+  const rendered = state.field(visual, false);
+  if (!rendered) return [];
+  let list = outlines.get(rendered);
+  if (!list) outlines.set(rendered, list = rendered.headings.map(({ from, level }) => {
     const text = state.doc.lineAt(from).text.replace(/^[ \t]*#{1,6}[ \t]+|[ \t]+#+[ \t]*$/g, "");
     return { from, level, text: plainText(text) || "Untitled section" };
-  });
+  }));
+  return list;
 }
 
 // Hits in document order, and groups by heading with exact matches first.

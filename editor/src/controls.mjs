@@ -25,7 +25,7 @@ function show(node, visible) {
 export class WebHost {
   attach(writing) {
     this.writing = writing;
-    Object.assign(this, { manual: false, touch: coarse.matches, pointer: null, extending: false, dismissed: false, matches: [], index: 0, searchOpen: false });
+    Object.assign(this, { manual: false, touch: coarse.matches, pointer: null, extending: false, dismissed: false, matches: [], index: 0, searchOpen: false, shown: {} });
     document.documentElement.style.setProperty("--duration", motion.controlsMs + "ms");
     const button = (id, label) => element("button", { type: "button", "data-command": id, title: this.title(id), "aria-label": byId.get(id).label.replace("…", ""),
       onmousedown: event => event.preventDefault(), onclick: () => this.invoke(id) }, label);
@@ -162,7 +162,9 @@ export class WebHost {
       node.hidden = node.dataset.command.startsWith("table.") !== snapshot.table && (node.dataset.command.startsWith("table.") || !byId.get(node.dataset.command).marker);
       node.setAttribute("aria-pressed", String(active || false));
     }
-    if (!$("find").hidden) {
+    // Lists are rebuilt only when what they show changed.
+    if (!$("find").hidden && (this.shown.search !== search.groups || this.shown.hit !== search.hit)) {
+      this.shown.search = search.groups; this.shown.hit = search.hit;
       $("count").textContent = search.query.text ? `${search.hits.length}${search.truncated ? "+" : ""} found` : "";
       $("hits").replaceChildren(...search.groups.flatMap(group => [element("h2", {}, group.heading || "Beginning"), ...group.hits.map(hit => {
         const parts = [];
@@ -171,7 +173,10 @@ export class WebHost {
         return element("button", { type: "button", class: hit.index === search.hit ? "current" : null, onclick: () => this.writing.chooseHit(hit.index) }, ...parts, hit.excerpt.text.slice(at));
       })]));
     }
-    $("headings").replaceChildren(...outline.map(({ from, level, text }) => element("button", { type: "button", style: "padding-left:" + level * 0.75 + "rem", onclick: () => { this.dismiss(); this.writing.goTo(from); } }, text)));
+    if (this.shown.outline !== outline) {
+      this.shown.outline = outline;
+      $("headings").replaceChildren(...outline.map(({ level, text }, index) => element("button", { type: "button", style: "padding-left:" + level * 0.75 + "rem", onclick: () => { this.dismiss(); this.writing.goTo(this.writing.headingStart(index)); } }, text)));
+    }
   }
   place({ selection, empty, focused, source }) {
     const tools = $("tools"), palette = $("palette");

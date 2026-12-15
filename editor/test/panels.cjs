@@ -33,12 +33,12 @@ suite({
     await load("# One\n\nalpha\n\n## Two\n\nbeta\n\n# Three\n\ngamma");
     const { outline } = await state();
     assert.deepEqual(outline.map(({ text, level }) => text + level), ["One1", "Two2", "Three1"]);
-    await call("foldAt", { position: outline[0].from });
+    await call("foldAt", { index: 0 });
     assert.equal((await state()).outline[0].folded, true);
     assert.equal(await page.getByText("beta").count(), 0);
     await call("search", { text: "beta" });
     assert.equal(await page.locator(".hit").count(), 1);
-    await run("foldAll"); await call("goTo", { position: outline[2].from });
+    await run("foldAll"); await call("goTo", { index: 2 });
     assert.equal((await state()).section, 2);
     await run("unfoldAll");
     assert.ok((await state()).outline.every(heading => !heading.folded));

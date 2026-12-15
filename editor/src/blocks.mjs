@@ -5,9 +5,9 @@ const whole = (doc, from, to) => ({ from: doc.lineAt(from).from, to: doc.lineAt(
 
 // The list item, or else the top-level block, around a position.
 function unitAt(state, pos) {
-  const line = state.doc.lineAt(pos);
-  const at = line.from + /^[ \t]*/.exec(line.text)[0].length;
-  let node = syntaxTree(state).resolveInner(Math.min(at, line.to), 1), top = null;
+  const { doc } = state, tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 50) ?? syntaxTree(state);
+  const line = doc.lineAt(pos), at = line.from + /^[ \t]*/.exec(line.text)[0].length;
+  let node = tree.resolveInner(Math.min(at, line.to), 1), top = null;
   for (; node.parent; node = node.parent) {
     if (node.name === "ListItem") return node;
     top = node;
@@ -130,19 +130,11 @@ const heading = node => /^(ATX|Setext)Heading(\d)$/.exec(node.name)?.[2] ?? null
 // The movable blocks around a position, each as whole lines with its node
 // name, plus the unit that holds the position. Null where nothing can move,
 // such as a table cell.
-export function blockUnits(state, pos) {
-  const { doc } = state;
-  const tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 50) ?? syntaxTree(state);
-  const line = doc.lineAt(pos), at = line.from + /^[ \t]*/.exec(line.text)[0].length;
-  let node = tree.resolveInner(Math.min(at, line.to), 1), item = null, top = null;
-  for (; node.parent; node = node.parent) {
-    if (node.name === "ListItem" && !item) item = node;
-    top = node;
-  }
-  const unit = item ?? top;
+function blockUnits(state, pos) {
+  const { doc } = state, unit = unitAt(state, pos);
   if (!unit) return null;
-  const parent = item ? item.parent : tree.topNode, nodes = [];
-  for (let child = parent.firstChild; child; child = child.nextSibling) if (item ? child.name === "ListItem" : true) nodes.push(child);
+  const item = unit.name === "ListItem", nodes = [];
+  for (let child = unit.parent.firstChild; child; child = child.nextSibling) if (!item || child.name === "ListItem") nodes.push(child);
   const index = nodes.findIndex(node => node.from === unit.from && node.to === unit.to);
   if (index < 0) return null;
   const level = heading(unit);

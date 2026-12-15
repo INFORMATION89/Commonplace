@@ -24,6 +24,7 @@ export const dragging = Object.freeze({
 export const fontPreview = Object.freeze({
   width: 300, height: 52, scale: 2,
   nameSize: 18, nameWeight: 600, sampleSize: 13,
+  nameHeight: 26, // the family name's own line, at the top of each picture
   sample: "Sphinx of black quartz, judge my vow.",
 });
 export const placement = Object.freeze({ edge: 8, touchClearance: 32 });

@@ -28,6 +28,8 @@ final class EditorModel {
   private(set) var ready = false
   /// The page's own pictures of its bundled typefaces, keyed by family.
   private(set) var fontImages: [String: NSImage] = [:]
+  /// Sizes and sample sentence of the font pictures, as the page drew them.
+  private(set) var fontPreview = FontPreview()
 
   var pane = Pane.find
   /// Whether the font menu in the Appearance panel is open.
@@ -98,6 +100,8 @@ final class EditorModel {
       received(.ready)
     case "fontPreviews":
       let size = NSSize(width: body["width"] as? Double ?? 0, height: body["height"] as? Double ?? 0)
+      let number = { (name: String) in CGFloat(body[name] as? Double ?? 0) }
+      fontPreview = FontPreview(size: size, nameSize: number("nameSize"), sampleSize: number("sampleSize"), nameHeight: number("nameHeight"), sample: body["sample"] as? String ?? "")
       fontImages = (body["images"] as? [String: String] ?? [:]).compactMapValues { text in
         guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
         image.size = size

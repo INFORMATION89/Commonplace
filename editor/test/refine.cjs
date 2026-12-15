@@ -70,6 +70,35 @@ suite({
     assert.ok(first < 0 && second < 0, "both glides run: " + [first, second]);
     assert.ok(Math.abs(second) > 1.2 * Math.abs(first), `second glide starts from the caret's shown place (${second} vs ${first})`);
   },
+  async "search results follow the text after a pause, and are brought up to date before any use"({ load, call, page, state, settle, key }) {
+    await load("alpha beta alpha\n\nend");
+    await call("search", { text: "alpha" });
+    assert.equal((await state()).search.hits.length, 2);
+    await page.locator(".cm-line", { hasText: "end" }).first().click();
+    await key("End");
+    await page.keyboard.type(" alpha"); await settle();
+    assert.equal((await state()).search.hits.length, 2, "not searched again at every key");
+    assert.equal(await call("replace", { text: "Z" }), 3, "but replacing first looks again");
+    await page.waitForTimeout(450);
+    assert.equal((await state()).search.hits.length, 0);
+    await page.keyboard.type(" Z"); await settle();
+    await call("search", { text: "Z" });
+    await page.keyboard.type(" Z"); await settle();
+    await page.waitForTimeout(450);
+    assert.equal((await state()).search.hits.length, 5, "and by itself after a pause");
+  },
+  async "typing in the text sends nothing about the outline or the results"({ load, call, page, settle, key }) {
+    await load("# One\n\nalpha\n\n## Two\n\nbeta alpha");
+    await call("search", { text: "alpha" });
+    await page.locator(".cm-line", { hasText: "beta" }).first().click();
+    await page.waitForTimeout(450);
+    await page.evaluate(() => { window.parts = []; const post = window.webkit.messageHandlers.commonplace.postMessage; window.webkit.messageHandlers.commonplace.postMessage = m => { if (m.type === "state") parts.push(...Object.keys(m.state)); post(m); }; });
+    await key("End");
+    await page.keyboard.type("xx"); await settle();
+    const parts = await page.evaluate(() => parts);
+    assert.ok(!parts.includes("outline"), "outline not sent: " + parts);
+    assert.ok(!parts.includes("search"), "results not sent: " + parts);
+  },
   async "reduced motion never glides"({ load, page, key, settle }) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await load("Hello world");
