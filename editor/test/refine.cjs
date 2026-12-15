@@ -87,6 +87,18 @@ suite({
     await page.waitForTimeout(450);
     assert.equal((await state()).search.hits.length, 5, "and by itself after a pause");
   },
+  async "a click on a result after an edit never acts on a different match"({ load, call, page, state, settle, source, key }) {
+    await load("alpha beta alpha");
+    await call("search", { text: "alpha" });
+    await page.locator(".cm-line", { hasText: "alpha" }).first().click();
+    await key("ControlOrMeta+Home");
+    await page.keyboard.type("alpha "); await settle();
+    assert.equal(await call("replace", { text: "Z", index: 0 }), 0, "the old first match is now the second");
+    assert.equal(await source(), "alpha alpha beta alpha", "nothing was replaced");
+    assert.equal((await state()).search.hits.length, 3, "the new list is shown");
+    assert.equal(await call("replace", { text: "Z", index: 1 }), 1);
+    assert.equal(await source(), "alpha Z beta alpha");
+  },
   async "typing in the text sends nothing about the outline or the results"({ load, call, page, settle, key }) {
     await load("# One\n\nalpha\n\n## Two\n\nbeta alpha");
     await call("search", { text: "alpha" });

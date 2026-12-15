@@ -80,7 +80,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     refreshTitle()
     if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), window.backgroundColor != paper {
       window.backgroundColor = paper
-      editor.web.underPageBackgroundColor = paper
+      editor.paper = paper
     }
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()

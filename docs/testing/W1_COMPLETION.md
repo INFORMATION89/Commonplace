@@ -81,3 +81,5 @@ The title bar is transparent; the note's name is a toolbar capsule at the left t
 - **M2** can begin with the bridge design as soon as your checklist passes.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+The top edge on macOS 26+ carries a paper-coloured fade (no blur; see W1_REFINEMENT.md) so text leaves softly under the toolbar and, in focus mode, under the title.

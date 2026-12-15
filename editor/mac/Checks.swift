@@ -393,6 +393,52 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.window!.setContentSize(Metric.window)
         await model.call("title", ["text": "At the water’s edge"])
       }),
+      ("floating panels keep their glass whole and let clicks through the clear margin", {
+        await model.call("note", ["id": "shore"])
+        await pause(200)
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await until("the selection tools open") { window.editor.tools.isVisible }
+        let panel = window.editor.tools, glass = panel.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
+        let box = await js("(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()") as? [Double] ?? [0, 0, 0, 0]
+        let local = window.editor.local(ClientRect(left: box[0], top: box[1], right: box[2], bottom: box[3]))
+        let text = window.window!.convertToScreen(web.convert(local, to: nil))
+        let gap = min(abs(glass.minY - text.maxY), abs(text.minY - glass.maxY))
+        expect(abs(gap - Metric.gap) <= 2, "the glass is \(gap) pt from the text, not \(Metric.gap)")
+        expect(panel.frame.height - glass.height == 2 * Metric.panelMargin, "the window is not the glass plus its margin")
+        // A real click in the clear margin, delivered through the window server's own routing.
+        do {
+          let point = CGPoint(x: panel.frame.minX + Metric.panelMargin / 2, y: NSScreen.screens[0].frame.height - panel.frame.midY)
+          // Only post where this app's own windows are on top, so the click cannot land in another app.
+          let stack = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []).filter {
+            guard let bounds = $0[kCGWindowBounds as String] as? [String: CGFloat], ($0[kCGWindowLayer as String] as? Int) == 0 || ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() else { return false }
+            return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+          }
+          guard stack.first.flatMap({ $0[kCGWindowOwnerPID as String] as? Int32 }) == getpid() else { expect(false, "another window is on top at the test point; no click was sent"); return }
+          for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+          }
+          await pause(500)
+          expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
+        }
+      }),
+      ("the top edge: a fade that takes clicks through, over exact paper", {
+        await model.call("note", ["id": "shore"])
+        _ = await js("scrollTo(0, 0); 1")
+        await pause(300)
+        if #available(macOS 26, *) {
+          expect(window.editor.fade.hitTest(NSPoint(x: 20, y: 5)) == nil, "the fade view takes clicks")
+          let configuration = WKSnapshotConfiguration()
+          configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
+          configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
+          let paper = model.colors.flatMap { NSColor(hex: $0.paper) }
+          if let image = try? await web.takeSnapshot(configuration: configuration), let paper, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+            let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB) {
+            let want = paper.usingColorSpace(.sRGB)!
+            let off = [seen.redComponent - want.redComponent, seen.greenComponent - want.greenComponent, seen.blueComponent - want.blueComponent].map { abs($0 * 255) }
+            expect(off.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(off)")
+          } else { expect(false, "could not read the top band") }
+        }
+      }),
       ("pictures", {
         guard shots != nil else { return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
@@ -451,6 +497,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
         for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
         settings.close()
+        await model.call("note", ["id": "shore"])
+        await model.call("style", ["scope": "document", "property": "palette", "value": model.catalogue.palettes[3].id])
+        await model.call("style", ["scope": "document", "property": "treatment", "value": "tinted"])
+        _ = await js("scrollTo(0, 0); 1")
+        await pause(300)
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await shot("15-tinted-selection")
+        _ = await js("getSelection().removeAllRanges(); scrollTo(0, 300); 1")
+        await shot("16-tinted-scrolled")
         window.window!.setContentSize(NSSize(width: 520, height: 640))
         await pause(300)
         model.run("appearance")

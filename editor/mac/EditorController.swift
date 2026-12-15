@@ -23,16 +23,53 @@ final class WritingView: WKWebView {
   }
 }
 
+/// A paper-coloured gradient over the top edge, passing every click through.
+final class EdgeFade: NSView {
+  private let gradient = CAGradientLayer()
+  var paper: NSColor? { didSet { recolor() } }
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.addSublayer(gradient)
+    gradient.startPoint = CGPoint(x: 0.5, y: 1)
+    gradient.endPoint = CGPoint(x: 0.5, y: 0)
+    let last = CGFloat(Metric.edgeFade.count - 1)
+    gradient.locations = Metric.edgeFade.indices.map { NSNumber(value: Double(CGFloat($0) / last)) }
+    setAccessibilityElement(false)
+  }
+  required init?(coder: NSCoder) { nil }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func layout() {
+    super.layout()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    gradient.frame = bounds
+    CATransaction.commit()
+  }
+  private func recolor() {
+    guard let paper else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    gradient.colors = Metric.edgeFade.map { paper.withAlphaComponent($0).cgColor }
+    CATransaction.commit()
+  }
+}
+
 /// Owns the writing area and everything anchored to a place in the text.
 final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler, NSPopoverDelegate {
   let model: EditorModel
   private(set) var web: WritingView!
   private let page = Bundle.main.url(forResource: "index", withExtension: "html")
   private let slash = SlashModel()
-  private(set) lazy var tools = FloatingPanel(SelectionTools(model: model))
+  private(set) lazy var tools = FloatingPanel(SelectionTools(model: model), shape: Capsule())
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
   private let toast = ToastModel()
+  private(set) lazy var fade = EdgeFade()
+  /// The page's own colour, for everything drawn to match it.
+  var paper: NSColor? {
+    didSet { if let paper { web.underPageBackgroundColor = paper; fade.paper = paper } }
+  }
   private var toastTask: Task<Void, Never>?
   private let files = TemporaryFiles()
   private var previewed: URL?
@@ -60,6 +97,17 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     overlay.translatesAutoresizingMaskIntoConstraints = false
     let view = NSView()
     view.addSubview(web)
+    // From macOS 26 text passes under the floating toolbar; a fade in the paper
+    // colour lets it leave the top edge softly. A fade, not a blur: every route
+    // to a blur over web content either did nothing or changed the paper colour.
+    if #available(macOS 26, *) {
+      view.addSubview(fade)
+      fade.translatesAutoresizingMaskIntoConstraints = false
+      NSLayoutConstraint.activate([
+        fade.topAnchor.constraint(equalTo: view.topAnchor), fade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+        fade.trailingAnchor.constraint(equalTo: view.trailingAnchor), fade.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      ])
+    }
     view.addSubview(overlay)
     var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
     // Text scrolls beneath the toolbar where the system draws its own edge

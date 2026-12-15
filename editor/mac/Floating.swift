@@ -5,8 +5,11 @@ import SwiftUI
 final class FloatingPanel: NSPanel {
   private let host: FirstClickHost
 
-  init<Content: View>(_ content: Content) {
-    host = FirstClickHost(rootView: AnyView(content.modifier(PanelSurface())))
+  /// The window is the glass plus a clear margin, so the glass edge is whole.
+  private let margin = Metric.panelMargin
+
+  init<Content: View>(_ content: Content, shape: some Shape = RoundedRectangle(cornerRadius: Metric.corner + Metric.panelPadding, style: .continuous)) {
+    host = FirstClickHost(rootView: AnyView(content.modifier(PanelSurface(shape: AnyShape(shape)))))
     super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     isOpaque = false
     backgroundColor = .clear
@@ -24,13 +27,14 @@ final class FloatingPanel: NSPanel {
   /// it would have to cover the text it belongs to.
   func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow) {
     host.layoutSubtreeIfNeeded()
-    let size = host.fittingSize
+    // Placed by the visible glass, not by the window around it.
+    let full = host.fittingSize, size = NSSize(width: full.width - 2 * margin, height: full.height - 2 * margin)
     let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
     let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
     guard let y = fits, rect.intersects(bounds) else { return hide() }
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
-    setFrame(NSRect(origin: NSPoint(x: x.rounded(), y: y.rounded()), size: size), display: true)
+    setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
     guard !isVisible else { return }
     window.addChildWindow(self, ordered: .above)
     guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
@@ -53,16 +57,16 @@ private final class FirstClickHost: NSHostingView<AnyView> {
 }
 
 private struct PanelSurface: ViewModifier {
+  let shape: AnyShape
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: Metric.panelCorner, style: .continuous)
     // This panel never becomes key, but its buttons always work.
     if #available(macOS 26, *) {
       // The system's own glass, with its own edge. It lets the note show through.
-      GlassEffectContainer { content.padding(4).glassEffect(.regular, in: shape) }
+      GlassEffectContainer { content.padding(Metric.panelPadding).glassEffect(.regular, in: shape).padding(Metric.panelMargin) }
         .environment(\.controlActiveState, .key)
     } else {
       // Thick enough to read over a heading or a selection behind it.
-      content.padding(4).background(.thickMaterial, in: shape).overlay(shape.strokeBorder(.separator))
+      content.padding(Metric.panelPadding).background(.thickMaterial, in: shape).overlay(shape.stroke(.separator)).padding(Metric.panelMargin)
         .environment(\.controlActiveState, .key)
     }
   }
@@ -120,6 +124,8 @@ struct SelectionTools: View {
       if !model.inTable { CommandButton(model: model, id: "link") }
     }
     .modifier(BarSize())
+    // Room for the first and last control inside the capsule's round ends.
+    .padding(.horizontal, Metric.gap)
     .fixedSize()
   }
 }

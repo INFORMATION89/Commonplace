@@ -47,3 +47,9 @@ Fixed: Source crash with section/paragraph styles; moves joining blocks across s
 Automated: Node tests, seven browser suites, Mac self-test (unattended), Android instrumentation. Simulated input only. A person must check: wheel and window drag over the empty title band, Hide/Show Toolbar, full screen, inactive window, real trackpad and phone drag, Reduce Transparency, Increase Contrast.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## W1 Polished batch
+
+Panels: the window is the glass plus a 12 pt clear margin (`Metric.panelMargin`), placed by the glass so gaps are unchanged; clicks in the margin reach the note (checked with a real click through the window server). The selection bar is a Capsule; the slash list a rounded rectangle whose radius is the row radius plus padding. Top edge (macOS 26+): a paper-coloured gradient view above the web view, from the window top to the safe-area top, clicks pass through; stops in `Metric.edgeFade`. It is a fade, not a blur: a scroll-edge accessory did nothing on WKWebView or drew WebKit's hard edge; a blur view changed the paper colour; layer filters and CSS backdrop-filter did not work over web content. Search: a result chosen after an edit acts only if the same place is still that match; otherwise the list refreshes and nothing happens. Seen in pictures (light, dark, tinted, focus, 520 pt). Full screen not captured. The paper band reads within 2/255 of paper (colour conversion).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

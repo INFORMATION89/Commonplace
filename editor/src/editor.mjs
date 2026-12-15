@@ -783,8 +783,7 @@ export class Writing {
     return true;
   }
   chooseHit(index, select = true) {
-    this.refreshSearch();
-    const hit = this.results.hits[index];
+    const hit = this.hitFor(index);
     if (!hit) return false;
     this.hit = index;
     this.paintHits();
@@ -795,8 +794,8 @@ export class Writing {
   }
   // index: one reviewed match of any kind. Without it, all exact matches.
   replaceHits(text, index = null) {
-    this.refreshSearch();
-    const hits = index === null ? this.results.hits.filter(hit => hit.exact) : this.results.hits.filter(hit => hit.index === index);
+    const chosen = index === null ? (this.refreshSearch(), null) : this.hitFor(index);
+    const hits = index === null ? this.results.hits.filter(hit => hit.exact) : chosen ? [chosen] : [];
     const changes = replacement(this.view.state, hits, text);
     if (!changes.length) return 0;
     this.cells.active?.close();
@@ -840,7 +839,7 @@ export class Writing {
     }
     if (update.docChanged) {
       this.recount();
-      this.stale ||= this.searching;
+      if (this.searching) { this.edits = this.stale && this.edits ? this.edits.compose(update.changes) : update.changes; this.stale = true; }
     }
     if (update.selectionSet) this.host.selectionChanged?.();
     this.moved ||= update.viewportChanged && !update.docChanged;
@@ -867,6 +866,16 @@ export class Writing {
     if (!this.stale) return;
     this.stale = false;
     if (this.searching) this.search({});
+  }
+  // The hit with this number, for an action chosen from the list as it was
+  // shown. If the text changed since, the list is brought up to date and the
+  // action goes ahead only when that number still means the same place.
+  hitFor(index) {
+    const old = this.results.hits[index]?.ranges[0], edits = this.edits;
+    if (!this.stale) return this.results.hits[index] ?? null;
+    this.refreshSearch();
+    const hit = this.results.hits[index];
+    return old && hit && hit.ranges[0].from === edits.mapPos(old.from, 1) && hit.ranges[0].to === edits.mapPos(old.to, -1) ? hit : null;
   }
 
   // Rectangle of a range in client coordinates, or null when off screen.
