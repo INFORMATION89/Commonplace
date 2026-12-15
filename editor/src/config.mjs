@@ -14,7 +14,7 @@ export const search = Object.freeze({
   oneEditFrom: 4, // query word length that tolerates one typo
   twoEditsFrom: 8,
 });
-export const reading = Object.freeze({ wordsPerMinute: 238 });
+export const reading = Object.freeze({ wordsPerMinute: 238, countAfterMs: 250 });
 export const assets = Object.freeze({
   folder: "assets/",
   maxBytes: 10 * 1024 * 1024,

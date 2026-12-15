@@ -1,0 +1,119 @@
+// Platform keys, clipboard, composition and formatting history.
+const assert = require("node:assert/strict");
+const { suite } = require("./harness.cjs");
+const mac = process.platform === "darwin";
+const redo = mac ? "Meta+Shift+z" : "Control+y";
+const selection = page => page.evaluate(() => getSelection().toString());
+const text = page => page.evaluate(() => [...document.querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
+
+const cases = {
+  async "copy, cut, paste and undo"({ load, page, key, clipboard, settle }) {
+    await load("copy me");
+    await key("ControlOrMeta+a");
+    assert.equal(await clipboard("copy"), "copy me");
+    assert.equal(await clipboard("cut"), "copy me");
+    await settle();
+    assert.equal((await text(page)).trim(), "");
+    await key("ControlOrMeta+z");
+    assert.equal(await text(page), "copy me");
+    await key(redo);
+    await clipboard("paste", "word");
+    await settle();
+    assert.equal((await text(page)).trim(), "word");
+  },
+  async "replacing across two styles leaves no stray markers"({ load, page, key, source, clipboard, settle }) {
+    await load("**left** and *right*");
+    await key("Home");
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+    for (let i = 0; i < 9; i++) await page.keyboard.press("Shift+ArrowRight");
+    assert.equal(await selection(page), "ft and ri");
+    await clipboard("paste", "文");
+    await settle();
+    assert.equal(await source(), "le文ght");
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), "**left** and *right*");
+    await key(redo);
+    assert.equal(await source(), "le文ght");
+  },
+  async "formatting keeps its selection through undo and redo"({ load, page, key, source, state }) {
+    await load("word");
+    await key("ControlOrMeta+a"); await key("ControlOrMeta+i"); await key("ControlOrMeta+Shift+m");
+    const { commands } = await state();
+    assert.equal(commands.code.active, true);
+    assert.equal(commands.italic.enabled, false);
+    for (let i = 0; i < 4; i++) await key("ControlOrMeta+i");
+    assert.equal(await selection(page), "word");
+    assert.equal(await source(), "`word`");
+    await key("ControlOrMeta+z"); assert.equal(await source(), "*word*");
+    await key(redo); assert.equal(await source(), "`word`");
+  },
+  async "typing continues and ends a style"({ load, type, key, source }) {
+    await load("");
+    await key("ControlOrMeta+b"); await type("one two "); await key("ControlOrMeta+b"); await type("three");
+    assert.equal(await source(), "**one two** three");
+    await load("**text**"); await key("End"); await type("X"); await key("ArrowLeft"); await key("Backspace");
+    assert.equal(await source(), "**texX**");
+  },
+  async "composed input in and beside formatting"({ load, page, source, settle, key }) {
+    await load("a **b** c");
+    const cdp = await page.context().newCDPSession(page);
+    const compose = async (partial, final) => {
+      await cdp.send("Input.imeSetComposition", { text: partial, selectionStart: partial.length, selectionEnd: partial.length });
+      await settle();
+      await cdp.send("Input.insertText", { text: final });
+      await settle();
+    };
+    await key("End"); await compose("かな", "仮名");
+    assert.equal(await source(), "a **b** c仮名");
+    await key("Home"); await key("ArrowRight"); await key("ArrowRight"); await key("ArrowRight"); await compose("´", "é");
+    assert.match(await source(), /^a \*\*b(é\*\*|\*\*é) c仮名$/);
+    await load("- "); await key("End"); await compose("かな", "仮名");
+    assert.equal(await source(), "- 仮名");
+  },
+  async "graphemes, accents and right-to-left text"({ load, page, key, source }) {
+    await load("x 👨‍👧 é שלום");
+    await key("ControlOrMeta+a"); await key("ControlOrMeta+b");
+    assert.equal(await source(), "**x 👨‍👧 é שלום**");
+    await load("a👨‍👧"); await key("End"); await key("Backspace");
+    assert.equal(await source(), "a");
+  },
+  ...(mac && {
+    async "Mac word, line and document keys"({ load, page, key, type, source }) {
+      await load("keep\nalpha beta");
+      await key("Meta+ArrowDown"); await key("Meta+ArrowLeft"); await key("Alt+Shift+ArrowRight");
+      assert.equal(await selection(page), "alpha");
+      await key("Meta+ArrowRight"); await key("Alt+Shift+ArrowLeft");
+      assert.equal(await selection(page), "beta");
+      await key("Meta+ArrowRight"); await key("Alt+Backspace");
+      assert.equal(await text(page), "keep\nalpha ");
+      await key("Meta+Backspace");
+      assert.equal(await text(page), "keep\n");
+      await key("Meta+ArrowUp"); await type("z");
+      assert.equal(await source(), "zkeep\n");
+      await key("Control+e"); await type("!"); await key("Control+a"); await type("?");
+      assert.equal(await source(), "?zkeep!\n");
+    },
+    async "Command-Delete respects wrapped rows and undoes alone"({ load, page, key }) {
+      const full = "keep\n" + "wrapped words ".repeat(21) + "end";
+      await load(full);
+      await key("Meta+ArrowDown"); await key("Meta+Shift+ArrowLeft");
+      const tail = await selection(page);
+      assert.ok(tail.endsWith("end") && tail.length < full.length - 5);
+      await key("ArrowRight"); await key("Meta+Backspace");
+      assert.equal(await text(page), full.slice(0, -tail.length));
+      await key("Meta+z"); assert.equal(await text(page), full);
+      await key(redo); assert.equal(await text(page), full.slice(0, -tail.length));
+    },
+    async "deleting a styled word keeps its neighbours styled"({ load, key, source }) {
+      await load("a **two words**"); await key("End"); await key("Alt+Backspace");
+      assert.equal(await source(), "a **two** ");
+      await load("a **word**"); await key("End"); await key("ArrowLeft"); await key("Meta+Backspace");
+      assert.equal(await source(), "d");
+    },
+    async "Option-Left leaves a list item in one press"({ load, key, type, source }) {
+      await load("one\n- two"); await key("Meta+ArrowDown"); await key("Alt+ArrowLeft"); await key("Alt+ArrowLeft"); await type("!");
+      assert.equal(await source(), "one!\n- two");
+    },
+  }),
+};
+suite(cases, { viewport: { width: 730, height: 680 } });

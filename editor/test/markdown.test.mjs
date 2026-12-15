@@ -1,15 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EditorState, Compartment } from "@codemirror/state";
-import { history, undo, redo } from "@codemirror/commands";
-import { markdown } from "@codemirror/lang-markdown";
-import { visual, boundaryDelete, markdownText, preserveEndings, protectedAt } from "../src/markdown.mjs";
+import { Compartment } from "@codemirror/state";
+import { undo, redo } from "@codemirror/commands";
+import { visual, boundaryDelete, markdownText, protectedAt } from "../src/markdown.mjs";
+import { documentState } from "./support.mjs";
 
-function documentState(doc, anchor = 0, head = anchor, mode = new Compartment()) {
-  return EditorState.create({ doc, selection: {anchor, head}, extensions: [
-    markdown(), history(), preserveEndings(doc), mode.of(visual),
-  ] });
-}
 test("BOM, unknown metadata, mixed endings, selection and undo across source", () => {
   const doc = "\uFEFF---\r\ncustom: **unchanged**\r\n---\n\n**café**\r文\r\n";
   const mode = new Compartment();
@@ -103,5 +98,22 @@ test("word deletion moves stranded whitespace outside emphasis without losing it
     const tr = state.update({changes:{from,to}, userEvent:"delete.backward"});
     assert.equal(tr.state.doc.toString(), expected);
     assert.equal(tr.state.field(visual).spans.length, 1);
+  }
+});
+
+test("only supported syntax is interpreted", () => {
+  const read = text => documentState(text).field(visual);
+  for (const literal of ["H~2~O", "x^2^", ":smile:", "==mark==", "[^1]: note", "$x$"]) assert.equal(read(literal).spans.length, 0, literal);
+  const all = read("# a\n\n~~b~~ [c](https://d.e)\n\n| x |\n| - |\n\n---\n\n```js\n1\n```\n\n![p](assets/p.png)\n\n- [x] t\n");
+  assert.deepEqual([all.headings.length, all.spans.length, all.links.length, all.tables.length, all.codes[0].language, all.images.length], [1, 2, 1, 1, "js", 1]);
+  assert.equal([...all.blocks.values()].at(-1).task, true);
+  // Reference links and HTML stay visible as written.
+  assert.equal(read("[a][b]\n\n[b]: https://example.com").links.filter(link => !link.auto).length, 0);
+  assert.equal(read("<b>x</b>").spans.length, 0);
+});
+test("unfinished or nested blocks keep their source", () => {
+  for (const text of ["```js\nabc", "- a\n\n  ```\n  b\n  ```", "> | a |\n> | - |"]) {
+    const value = documentState(text).field(visual);
+    assert.equal(value.codes.length + value.tables.length, 0, text);
   }
 });

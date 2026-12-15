@@ -1,14 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EditorState } from "@codemirror/state";
-import { markdown } from "@codemirror/lang-markdown";
-import { visual } from "../src/markdown.mjs";
-import { commands, formatting, toggleInline } from "../src/format.mjs";
+import { formatting, toggleInline } from "../src/format.mjs";
+import { command, documentState } from "./support.mjs";
 
-const [bold,italic,code] = commands;
-const selected = (doc,anchor=0,head=doc.length) => EditorState.create({
-  doc,selection:{anchor,head},extensions:[markdown(),visual],
-});
+const [bold, italic, code, strike] = ["bold", "italic", "code", "strikethrough"].map(command);
+const selected = (doc, anchor = 0, head = doc.length) => documentState(doc, anchor, head);
 function apply(state,command) {
   const spec = toggleInline(state,command);
   return spec ? state.update(spec).state : state;
@@ -49,7 +45,7 @@ test("literal backticks and protected Markdown survive toggles", () => {
     const state = apply(selected(value),code);
     assert.equal(apply(state,code).doc.toString(),value);
   }
-  for (const text of ["[`label`](url)","a `b` c","```\nhello\n```"]) {
+  for (const text of ["a `b` c","```\nhello\n```"]) {
     const state = selected(text);
     assert.equal(apply(state,italic),state);
   }
@@ -68,4 +64,12 @@ test("partial crossings and code inside emphasis stay unchanged", () => {
   }
   const state = selected("plain [link](url)", 0, 5);
   assert.equal(apply(state, bold).doc.toString(), "**plain** [link](url)");
+});
+
+test("styles nest inside links, and code never swallows an address", () => {
+  const state = selected("see [tides](https://example.com) now", 5, 10);
+  assert.equal(apply(state, bold).doc.toString(), "see [**tides**](https://example.com) now");
+  const wide = selected("see [tides](https://example.com) now");
+  assert.equal(apply(wide, strike).doc.toString(), "~~see [tides](https://example.com) now~~");
+  assert.equal(formatting(wide).status(code).enabled, false);
 });

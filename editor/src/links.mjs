@@ -1,4 +1,5 @@
 import { visual } from "./markdown.mjs";
+import { formatting } from "./format.mjs";
 import { links as rules } from "./config.mjs";
 
 // Accept ordinary web and mail addresses. Anything else, including script
@@ -26,9 +27,10 @@ export function linkAt(state, pos) {
 export function linkDraft(state) {
   const range = state.selection.main, link = linkAt(state, range.head);
   if (link) return { from: link.from, to: link.to, text: state.sliceDoc(link.labelFrom, link.labelTo).replace(/\\([[\]])/g, "$1"), url: link.url, existing: true, auto: !!link.auto };
-  const text = state.sliceDoc(range.from, range.to);
+  // Leave block markers and half-selected styles outside the link.
+  const { from, to } = range.empty ? range : formatting(state).selection, text = state.sliceDoc(from, to);
   if (/\n/.test(text)) return null;
-  return { from: range.from, to: range.to, text, url: pastedUrl(text) ?? "", existing: false };
+  return { from, to, text, url: pastedUrl(text) ?? "", existing: false };
 }
 export function linkChange(state, draft, text, address) {
   const url = safeUrl(address);

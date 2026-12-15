@@ -15,6 +15,9 @@ export function prefix(text) {
     level: hashes?.length ?? 0, bullet, number, dot, task: box === undefined ? null : box !== " " };
 }
 
+// Where a list inside this prefix begins: after any quote, else the margin.
+const outside = block => block.quote ? block.lead.length + block.quote.length : 0;
+
 // The block command that describes a prefix.
 export function blockId(block) {
   if (!block) return "paragraph";
@@ -36,7 +39,7 @@ export function blockChange(line, command, block, remove) {
   const own = block && block.kind !== "quote";
   const from = line.from + (block ? (own ? block.indent.length : block.raw.length) : /^[ \t]*/.exec(line.text)[0].length);
   // Leaving a list also leaves its nesting.
-  const start = !command.block && own && block.kind === "list" ? line.from + block.lead.length + block.quote.length : from;
+  const start = !command.block && own && block.kind === "list" ? line.from + outside(block) : from;
   return { from: start, to: own ? line.from + block.raw.length : from, insert: remove ? "" : command.block };
 }
 
@@ -47,7 +50,16 @@ export function removePrefix(line, block) {
     const inner = line.from + block.raw.length, last = /(>[ \t]?)$/.exec(block.quote)[0];
     return { from: inner - last.length, to: inner };
   }
-  return { from: line.from + block.lead.length + block.quote.length, to: line.from + block.raw.length };
+  return { from: line.from + outside(block), to: line.from + block.raw.length };
+}
+
+// Text directly below a list or quote still belongs to it in Markdown. When a
+// line leaves one, a blank line makes that true in the file as well.
+export function leaveBlock(doc, line, block, change) {
+  if (!block || block.kind === "heading" || line.number === 1 || !doc.line(line.number - 1).text.trim()) return change;
+  const rest = line.text.slice(0, change.from - line.from) + change.insert + line.text.slice(change.to - line.from);
+  if (prefix(rest)) return change;
+  return { from: line.from, to: change.to, insert: "\n" + rest.slice(0, rest.length - (line.to - change.to)) };
 }
 
 // Use the exact original separators even for mixed files. Changes are in

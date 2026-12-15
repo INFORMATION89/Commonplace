@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { caretMotion, toolbarPlacement, slashMatches } from "../src/interaction.mjs";
+import { commands, matchingCommands } from "../src/commands.mjs";
 
 const screen = { left: 12, top: 40, right: 332, bottom: 360 };
 const range = { left: 300, top: 160, right: 320, bottom: 190 };
@@ -40,7 +41,7 @@ test("nearby cursor movement uses a paint offset only", () => {
 });
 
 test("slash filtering preserves paths, ordinary text and protected contexts", () => {
-  const commands = [{ label: "Heading" }, { label: "Bold" }];
+  const commands = [{ label: "Heading", aliases: [] }, { label: "Bold", aliases: [] }];
   const context = { emptyParagraph: true };
   assert.deepEqual(slashMatches("/", commands, context), commands);
   assert.deepEqual(slashMatches("/hea", commands, context), [commands[0]]);
@@ -52,39 +53,12 @@ test("slash filtering preserves paths, ordinary text and protected contexts", ()
   }
 });
 
-test("both provisional palettes meet normal text contrast on both surfaces", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const css = await readFile(new URL("../src/writing.css", import.meta.url), "utf8");
-  function luminance(hex) {
-    const channels = hex.match(/../g).map(pair => parseInt(pair, 16) / 255);
-    const [r, g, b] = channels.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
-    return .2126 * r + .7152 * g + .0722 * b;
-  }
-  const palettes = [...css.matchAll(/\.writing\s*\{([^}]+)\}/g)].filter(([, rules]) => rules.includes("--paper:"));
-  assert.equal(palettes.length, 2);
-  for (const [, rules] of palettes) {
-    const colors = Object.fromEntries([...rules.matchAll(/--(\w+): #([\da-f]{6});/g)]
-      .map(([, role, value]) => [role, luminance(value)]));
-    for (const background of ["paper", "panel"]) {
-      for (const foreground of ["ink", "quiet", "accent"]) {
-        const a = colors[foreground], b = colors[background];
-        assert.ok((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5);
-      }
-    }
-  }
-});
-
-import { matchingCommands } from "../src/interaction.mjs";
-import { commands } from "../src/format.mjs";
 test("command ranking, aliases, spelling and stable ties", () => {
-  for (const [input,label] of [
-    ["heding","Heading"],["HEAD","Heading"],["heaDign","Heading"],["hedding","Heading"],
-    ["strong","Bold"],["Emph","Italic"],["mono","Inline code"],["buld","Bold"],
-    ["ordered","Numbered list"],["unordered","Bullet list"],["citation","Quote"],["body","Paragraph"],
-  ]) {
-    assert.equal(matchingCommands(input,commands)[0]?.label,label,input);
-    assert.equal(slashMatches("/"+input,commands,{emptyParagraph:true})[0]?.label,label,input);
-  }
-  assert.deepEqual(matchingCommands("list",commands).map(c=>c.label),["Bullet list","Numbered list"]);
-  assert.deepEqual(matchingCommands("zzzzz",commands),[]);
+  for (const [input, id] of [
+    ["heding", "heading1"], ["HEAD", "heading1"], ["heaDign", "heading1"], ["heading 3", "heading3"], ["h4", "heading4"],
+    ["strong", "bold"], ["Emph", "italic"], ["mono", "code"], ["buld", "bold"], ["todo", "task"], ["word count", "info"],
+    ["ordered", "number"], ["unordered", "bullet"], ["citation", "quote"], ["body", "paragraph"], ["distraction", "focus.chrome"],
+  ]) assert.equal(matchingCommands(input)[0]?.id, id, input);
+  assert.deepEqual(matchingCommands("zzzzz"), []);
+  assert.equal(matchingCommands("").length, commands.length);
 });

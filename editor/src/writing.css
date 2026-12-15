@@ -8,7 +8,7 @@
   --accent: #3f6b63;
   --second: var(--accent);
   --body-size: 17px;
-  --measure: 40em;
+  --measure: 680px;
   --unit: 8px;
   --gutter: clamp(calc(2 * var(--unit)), 6vw, calc(8 * var(--unit)));
   --indent: 1.6em;
@@ -34,9 +34,9 @@ main { font-size: var(--body-size); overflow-x: clip; }
 [hidden] { display: none !important; }
 
 /* Title. The hidden copy gives the field its natural height. */
-#heading, .cm-line, .tablewrap, .codeheader {
-  padding-inline: max(var(--gutter), calc((100% - var(--measure)) / 2));
-}
+/* One definition of the writing column's left and right edge. */
+:root { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
+#heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
 #heading { display: grid; padding-top: var(--top-space); }
 #heading::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
 #title, #heading::after {
@@ -75,8 +75,8 @@ main { font-size: var(--body-size); overflow-x: clip; }
 .raw .cm-line { font-family: var(--codeBlock-family); font-size: calc(var(--body-size) * .9); }
 
 /* Semantic roles */
-.cm-line.heading { color: var(--heading-color); }
-.cm-line.h1 {
+.cm-editor .cm-line.heading { color: var(--heading-color); }
+.cm-editor .cm-line.h1 {
   font-family: var(--h1-family);
   font-size: calc(var(--body-size) * var(--h1-scale));
   font-weight: var(--h1-weight);
@@ -84,7 +84,7 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h1-letterSpacing);
   padding-top: calc(var(--h1-spacing));
 }
-.cm-line.h2 {
+.cm-editor .cm-line.h2 {
   font-family: var(--h2-family);
   font-size: calc(var(--body-size) * var(--h2-scale));
   font-weight: var(--h2-weight);
@@ -92,7 +92,7 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h2-letterSpacing);
   padding-top: calc(var(--h2-spacing));
 }
-.cm-line.h3 {
+.cm-editor .cm-line.h3 {
   font-family: var(--h3-family);
   font-size: calc(var(--body-size) * var(--h3-scale));
   font-weight: var(--h3-weight);
@@ -100,7 +100,7 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h3-letterSpacing);
   padding-top: calc(var(--h3-spacing));
 }
-.cm-line.h4 {
+.cm-editor .cm-line.h4 {
   font-family: var(--h4-family);
   font-size: calc(var(--body-size) * var(--h4-scale));
   font-weight: var(--h4-weight);
@@ -108,7 +108,7 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h4-letterSpacing);
   padding-top: calc(var(--h4-spacing));
 }
-.cm-line.h5 {
+.cm-editor .cm-line.h5 {
   font-family: var(--h5-family);
   font-size: calc(var(--body-size) * var(--h5-scale));
   font-weight: var(--h5-weight);
@@ -116,7 +116,7 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h5-letterSpacing);
   padding-top: calc(var(--h5-spacing));
 }
-.cm-line.h6 {
+.cm-editor .cm-line.h6 {
   font-family: var(--h6-family);
   font-size: calc(var(--body-size) * var(--h6-scale));
   font-weight: var(--h6-weight);
@@ -124,21 +124,21 @@ main { font-size: var(--body-size); overflow-x: clip; }
   letter-spacing: var(--h6-letterSpacing);
   padding-top: calc(var(--h6-spacing));
 }
-.cm-line.quote {
+.cm-editor .cm-line.quote {
   font-family: var(--quote-family);
   font-size: calc(var(--body-size) * var(--quote-scale));
   font-weight: var(--quote-weight);
   line-height: var(--quote-lineHeight);
   letter-spacing: var(--quote-letterSpacing);
 }
-.cm-line.list {
+.cm-editor .cm-line.list {
   font-family: var(--list-family);
   font-size: calc(var(--body-size) * var(--list-scale));
   font-weight: var(--list-weight);
   line-height: var(--list-lineHeight);
   letter-spacing: var(--list-letterSpacing);
 }
-.cm-line.codeblock {
+.cm-editor .cm-line.codeblock {
   font-family: var(--codeBlock-family);
   font-size: calc(var(--body-size) * var(--codeBlock-scale));
   font-weight: var(--codeBlock-weight);
@@ -157,30 +157,28 @@ main { font-size: var(--body-size); overflow-x: clip; }
   border-radius: calc(var(--round) / 2);
 }
 .link { color: var(--accent); text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .15em; }
-.cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
+.cm-editor .cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
 
 /* Quotes and lists hang inside the writing column. Both use the line's own
    padding, so wrapped rows and selection bands agree. */
-.cm-line.quote, .cm-line.list { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
-.cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
-.cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
+.cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
+.cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
 .checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
 .checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
-.cm-line.done { color: var(--quiet); }
+.cm-editor .cm-line.done { color: var(--quiet); }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 
 /* Code. The header and each line form one panel. */
-.codeheader, .cm-line.codeblock { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); --panel: var(--wash); }
-.cm-line.codeblock, .codeheader { background: linear-gradient(var(--panel), var(--panel)) center / calc(100% - 2 * var(--column) + 2 * var(--unit)) 100% no-repeat; }
+.cm-editor .cm-line.codeblock, .codeheader { background: linear-gradient(var(--wash), var(--wash)) center / calc(100% - 2 * var(--column) + 2 * var(--unit)) 100% no-repeat; }
 .codeheader { display: flex; justify-content: space-between; padding-top: var(--unit); margin-top: 0; }
 .codeheader button, .filecard small, .missing, .filekind { font: var(--ui); font-size: 12px; }
 .codeheader button { border: 0; background: none; color: var(--quiet); padding: 2px 0; }
 .codeheader button:hover { color: var(--ink); }
-.cm-line.codelast { padding-bottom: var(--unit); }
-.cm-line.numbered { padding-left: calc(var(--column) + 2.6em); }
-.cm-line.numbered::before { content: attr(data-line); display: inline-block; width: 2.2em; margin-left: -2.6em; margin-right: .4em; text-align: right; color: var(--quiet); opacity: .7; }
+.cm-editor .cm-line.codelast { padding-bottom: var(--unit); }
+.cm-editor .cm-line.numbered { padding-left: calc(var(--column) + 2.6em); }
+.cm-editor .cm-line.numbered::before { content: attr(data-line); display: inline-block; width: 2.2em; margin-left: -2.6em; margin-right: .4em; text-align: right; color: var(--quiet); opacity: .7; }
 .codeblock .tok-keyword, .codeblock .tok-operatorKeyword { color: var(--accent); font-weight: 600; }
 .codeblock :is(.tok-string, .tok-string2, .tok-number, .tok-bool, .tok-atom) { color: var(--second); }
 .codeblock .tok-comment { color: var(--quiet); font-style: italic; }

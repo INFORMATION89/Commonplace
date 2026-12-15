@@ -26,12 +26,12 @@ export const properties = Object.freeze({
 export const families = Object.freeze([
   { id: "system", label: "System", css: "system-ui, sans-serif" },
   { id: "systemSerif", label: "System Serif", css: "ui-serif, Georgia, serif" },
-  { id: "systemMono", label: "System Mono", css: "ui-monospace, monospace" },
+  { id: "systemMono", label: "System Mono", css: "ui-monospace, Menlo, monospace" },
   { id: "sourceSans", label: "Source Sans 3", css: "'Source Sans 3', system-ui, sans-serif" },
   { id: "sourceSerif", label: "Source Serif 4", css: "'Source Serif 4', ui-serif, Georgia, serif" },
   { id: "plexSans", label: "IBM Plex Sans", css: "'IBM Plex Sans', system-ui, sans-serif" },
   { id: "plexSerif", label: "IBM Plex Serif", css: "'IBM Plex Serif', ui-serif, Georgia, serif" },
-  { id: "plexMono", label: "IBM Plex Mono", css: "'IBM Plex Mono', ui-monospace, monospace" },
+  { id: "plexMono", label: "IBM Plex Mono", css: "'IBM Plex Mono', ui-monospace, Menlo, monospace" },
 ]);
 const familyCss = id => families.find(family => family.id === id)?.css ??
   // An installed font named by the host. Quote it; fall back if absent.
@@ -114,7 +114,7 @@ export function typographyVariables(cascade, only = null) {
     if (property === "size") values[`--${id}-scale`] = String(value);
   }
   if (!only || only.bodySize !== undefined) values["--body-size"] = cascade.setting("bodySize").value + "px";
-  if (!only) values["--measure"] = (measures[cascade.setting("measure").value]?.em ?? Number(cascade.setting("measure").value)) + "em";
+  if (!only) values["--measure"] = (measures[cascade.setting("measure").value]?.em ?? Number(cascade.setting("measure").value)) * cascade.setting("bodySize").value + "px";
   return values;
 }
 export function colorVariables(palette, treatment, scheme) {

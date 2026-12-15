@@ -70,7 +70,7 @@ export function statistics(lines) {
 // Keep pasted or replacement text literal: the reader should see exactly
 // these characters, not formatting.
 export function literal(text) {
-  return text.replace(/[\\`*~[\]<]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\$&")
-    .replace(/^([ \t]*)(#{1,6}(?=\s)|>|[-+](?=\s)|=+\s*$|-+\s*$)/gm, "$1\\$2")
+  return text.replace(/[\\`*~[\]<]|&(?=#?\w+;)|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\$&")
+    .replace(/^([ \t]*)(#{1,6}(?=\s)|>|\||:?-+:?\s*\||[-+](?=\s)|=+\s*$|-+\s*$)/gm, "$1\\$2")
     .replace(/^([ \t]*\d{1,9})([.)])(?=\s)/gm, "$1\\$2");
 }

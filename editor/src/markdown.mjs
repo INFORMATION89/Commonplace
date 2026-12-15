@@ -262,6 +262,10 @@ function avoidBarriers(tr, field) {
   if (!tr.selection || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
   const range = tr.newSelection.main;
   if (!range.empty) return tr;
+  if (!tr.docChanged) {
+    const settled = settle(tr.startState, range.head, field);
+    if (settled !== range.head) return [tr, { selection: EditorSelection.cursor(settled), sequential: true }];
+  }
   // Map existing ranges rather than building the next state twice per key.
   let { barriers } = tr.startState.field(field);
   if (tr.docChanged) barriers = barriers.map(b => ({ ...b, from: tr.changes.mapPos(b.from, 1), to: tr.changes.mapPos(b.to, -1) }))
@@ -283,9 +287,42 @@ function avoidBarriers(tr, field) {
   return head === range.head ? tr : [tr, { selection: EditorSelection.cursor(head), sequential: true }];
 }
 
+// The caret never rests in front of a list, quote or heading marker, where
+// typing would break the structure. A jump to the end of a line lands after a
+// link rather than inside its label.
+function settle(state, head, field) {
+  const { blocks, spans } = state.field(field), line = state.doc.lineAt(head), block = blocks.get(line.from);
+  const old = state.selection.main.head, text = block ? line.from + block.raw.length : 0;
+  if (block && head < text) return text;
+  const link = Math.abs(head - old) > 1 && spans.find(s => s.name === "Link" && s.close.from === head && s.close.to === line.to);
+  return link ? link.close.to : head;
+}
+
+// Enter inside styled text ends the style on one line and resumes it on the
+// next. At either edge the break goes outside the markers.
+export function splitSpans(state, pos) {
+  const { spans } = state.field(visual);
+  let head = pos;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const { open, close } of spans) {
+      if (head === close.from) { head = close.to; moved = true; } else if (head === open.to) { head = open.from; moved = true; }
+    }
+  }
+  const around = spans.filter(s => s.open.to < head && head < s.close.from);
+  if (!around.length) return head === pos ? null : { selection: { anchor: head } };
+  const line = state.doc.lineAt(head), text = line.text, at = head - line.from;
+  const before = /[ \t]*$/.exec(text.slice(0, at))[0], after = /^[ \t]*/.exec(text.slice(at))[0];
+  const close = around.toReversed().map(s => state.sliceDoc(s.close.from, s.close.to)).join(""), open = around.map(s => state.sliceDoc(s.open.from, s.open.to)).join("");
+  // Both markers go in now; the line break then lands between them.
+  return { changes: { from: head - before.length, to: head + after.length, insert: close + before + after + open },
+    selection: { anchor: head + close.length } };
+}
+
 // Text typed on the blank line beside a table would otherwise become part
 // of the table. Keep one blank line between them.
 function separateFromTables(tr, field) {
+  if (tr.docChanged && (tr.isUserEvent("delete") || tr.isUserEvent("input.paste"))) return keepTableEdges(tr, field);
   if (!tr.docChanged || !tr.isUserEvent("input") || tr.isUserEvent("input.type.compose")) return tr;
   const { doc } = tr.startState, { tables } = tr.startState.field(field);
   if (!tables.length) return tr;
@@ -304,6 +341,27 @@ function separateFromTables(tr, field) {
     changes.push({ from, to, insert: (lead ? "\n" : "") + inserted.toString() + (trail ? "\n" : "") }));
   const head = tr.newSelection.main.head + lead;
   return { changes, selection: { anchor: head }, scrollIntoView: true, userEvent: "input.type" };
+}
+
+// Removing the blank line beside a table would turn the neighbouring text
+// into a row. Put back as many line breaks as the edit took away.
+function keepTableEdges(tr, field) {
+  const { doc } = tr.startState, { newDoc } = tr, changes = [];
+  const blank = (text, n) => n < 1 || n > text.lines || !text.line(n).text.trim();
+  for (const table of tr.startState.field(field).tables) {
+    const from = tr.changes.mapPos(table.from, 1), to = tr.changes.mapPos(table.to, -1);
+    if (newDoc.sliceString(from, to) !== doc.sliceString(table.from, table.to)) continue;
+    const first = newDoc.lineAt(from), last = newDoc.lineAt(to);
+    if (blank(doc, doc.lineAt(table.from).number - 1)) {
+      if (first.from < from) changes.push({ from, insert: first.text.slice(0, from - first.from).trim() ? "\n\n" : "" });
+      else if (!blank(newDoc, first.number - 1)) changes.push({ from, insert: "\n" });
+    }
+    if (blank(doc, doc.lineAt(table.to).number + 1)) {
+      if (last.to > to) changes.push({ from: to, insert: last.text.slice(to - last.from).trim() ? "\n\n" : "" });
+      else if (!blank(newDoc, last.number + 1)) changes.push({ from: to, insert: "\n" });
+    }
+  }
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
 }
 
 export function protectedAt(state, pos) {

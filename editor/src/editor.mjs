@@ -1,6 +1,6 @@
 import { EditorState, EditorSelection, Compartment, Transaction } from "@codemirror/state";
 import { Direction, EditorView, drawSelection, keymap } from "@codemirror/view";
-import { history, historyKeymap, standardKeymap, deleteGroupBackward, isolateHistory, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
+import { history, historyKeymap, standardKeymap, deleteGroupBackward, insertNewline, isolateHistory, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { markdown, markdownLanguage, insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
 import { javascriptLanguage, jsxLanguage, typescriptLanguage, tsxLanguage } from "@codemirror/lang-javascript";
 import { cssLanguage } from "@codemirror/lang-css";
@@ -10,8 +10,8 @@ import { classHighlighter } from "@lezer/highlight";
 import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
-import { blockChange } from "./structure.mjs";
-import { visual, boundaryDelete, protectedAt, preserveEndings, markdownText, rerender } from "./markdown.mjs";
+import { blockChange, leaveBlock, prefix } from "./structure.mjs";
+import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender } from "./markdown.mjs";
 import { environment, imageSizes } from "./widgets.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
@@ -23,7 +23,7 @@ import { statistics, visibleLines, literal } from "./text.mjs";
 import { Styles, localStyles, relocated } from "./styles.mjs";
 import { focusModes } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
-import { assets as assetLimits } from "./config.mjs";
+import { assets as assetLimits, reading } from "./config.mjs";
 import { dialect } from "./inline.mjs";
 
 export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -113,8 +113,10 @@ export class Writing {
         ...["Enter", "Backspace", "Delete", "Tab"].map(key => ({ key, run: () => this.edit(key) })),
         { key: "Shift-Tab", run: () => this.edit("Shift-Tab") },
         ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(key => ({ key, run: () => this.enterBlock(key) })),
-        { key: "Shift-ArrowRight", run: () => this.extendAcrossMarker(true) },
-        { key: "Shift-ArrowLeft", run: () => this.extendAcrossMarker(false) },
+        ...["ArrowLeft", "ArrowRight"].flatMap(key => [{ key, run: () => this.crossMarker(key === "ArrowRight", false) },
+          { key: "Shift-" + key, run: () => this.crossMarker(key === "ArrowRight", true) }]),
+        { mac: "Ctrl-b", run: () => this.crossMarker(false, false) }, { mac: "Ctrl-f", run: () => this.crossMarker(true, false) },
+        { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: () => this.leaveLine(false), shift: () => this.leaveLine(true) },
         { key: "Mod-Backspace", mac: "Alt-Backspace", run: () => this.deleteStyledWord() },
         ...historyKeymap, ...standardKeymap,
       ]),
@@ -168,7 +170,7 @@ export class Writing {
       this.note.top = this.anchor();
     }
     this.note = next;
-    this.slashStart = this.pending = null;
+    this.slashStart = this.pending = this.counts = this.formats = null;
     this.rename(next.title);
     this.styles.apply(next);
     if (this.view.state !== next.state) this.view.setState(next.state ?? this.createState(next));
@@ -313,7 +315,11 @@ export class Writing {
     }
     const remove = context.status(command).active === true && command.block !== "";
     const lines = context.lines.filter(({ line }) => context.lines.length === 1 || line.text.trim());
-    const changes = lines.map(({ line, block }) => blockChange(line, command, block ?? null, remove));
+    const plain = command.block === "" || remove;
+    const changes = lines.map(({ line, block }, i) => {
+      const change = blockChange(line, command, block ?? null, remove);
+      return plain && !i ? leaveBlock(view.state.doc, line, block, change) : change;
+    });
     const set = view.state.changes(changes);
     this.dispatch(view, { changes: set, selection: range.empty ? { anchor: set.mapPos(range.head, 1) } : undefined });
     const { from, to } = view.state.selection.main, numbers = renumber(view.state, from, to);
@@ -453,7 +459,12 @@ export class Writing {
     if (!draft && own === null && !rows) return false;
     event.preventDefault();
     if (draft) this.dispatch(this.view, linkChange(state, draft, draft.text, url), "input.paste");
-    else if (own !== null) this.dispatch(this.view, state.replaceSelection(own), "input.paste");
+    else if (own !== null) {
+      // A copied list item pasted into an empty one replaces its marker.
+      const line = state.doc.lineAt(range.head), block = state.field(visual).blocks.get(line.from);
+      const whole = range.empty && block && line.length === block.raw.length && prefix(own.split("\n", 1)[0]);
+      this.dispatch(this.view, whole ? { changes: { from: line.from, to: line.to, insert: own }, selection: { anchor: line.from + own.length } } : state.replaceSelection(own), "input.paste");
+    }
     else this.insertTable(rows);
     return true;
   }
@@ -522,11 +533,25 @@ export class Writing {
         this.dispatch(view, { changes: { from: line.to, insert: "\n\n" + fence[1] }, selection: { anchor: line.to + 1 } }, "input.type");
         return true;
       }
-      if (protectedAt(state, range.head) || !block) return false;
-      return enterList(view);
+      if (protectedAt(state, range.head) && !splitSpans(state, range.head)) return false;
+      if (block && block.kind !== "heading" && block.depth < 2 && range.empty && line.length === block.raw.length) {
+        this.dispatch(view, { changes: leaveBlock(state.doc, line, block, { from: line.from, to: line.to, insert: "" }) }, "input.type");
+        return true;
+      }
+      const split = range.empty && splitSpans(state, range.head);
+      if (!split && !block) return false;
+      const start = split ? state.update(split) : null, at = start?.state ?? state;
+      let next = null;
+      const ran = (block ? enterList : () => false)({ state: at, dispatch: tr => { next = tr; } });
+      if (!ran && !split) return false;
+      if (!ran) insertNewline({ state: at, dispatch: tr => { next = tr; } });
+      view.dispatch({ changes: start ? start.changes.compose(next.changes) : next.changes, selection: next.newSelection, userEvent: "input.type", scrollIntoView: true });
+      return true;
     }
     if (key === "Backspace" && range.empty && block?.kind === "list" && block.depth > 1 && range.head === line.from + block.raw.length) return this.indent(false) || true;
-    const changes = boundaryDelete(state, key === "Backspace");
+    if (range.empty && line.length && this.acrossBlank(key === "Backspace")) return true;
+    let changes = boundaryDelete(state, key === "Backspace");
+    if (key === "Backspace" && changes && block && range.empty && range.head === line.from + block.raw.length) changes = leaveBlock(state.doc, line, block, { insert: "", ...changes });
     if (changes === null) return false;
     if (changes === false) { if (this.besideTable(key === "Backspace")) return true; this.stepOver(key === "Backspace"); return true; }
     view.dispatch({ changes, userEvent: "delete", scrollIntoView: true });
@@ -537,8 +562,15 @@ export class Writing {
     const edge = backward ? line.from - 1 : line.to + 1;
     return state.field(visual).barriers.find(b => b.from <= edge && edge <= b.to) ?? null;
   }
-  besideTable(backward) {
-    const barrier = this.barrierBeside(backward);
+  // One blank line always stays between text and a table. Deleting towards
+  // it moves into the table instead.
+  acrossBlank(backward) {
+    const { state } = this.view, { head } = state.selection.main, line = state.doc.lineAt(head), step = backward ? -1 : 1, n = line.number + step;
+    if (head !== (backward ? line.from : line.to) || n + step < 1 || n + step > state.doc.lines || state.doc.line(n).length) return false;
+    const { from } = state.doc.line(n + step);
+    return this.besideTable(backward, state.field(visual).barriers.find(b => b.from <= from && from <= b.to));
+  }
+  besideTable(backward, barrier = this.barrierBeside(backward)) {
     if (barrier?.kind !== "table") return false;
     const rows = this.view.state.sliceDoc(barrier.from, barrier.to).split("\n").length - 1;
     const wrap = [...this.view.contentDOM.querySelectorAll(".tablewrap")].find(node => this.view.posAtDOM(node) === barrier.from);
@@ -555,8 +587,10 @@ export class Writing {
   enterBlock(key) {
     const { view } = this;
     if (this.raw || view.composing || !view.state.selection.main.empty) return false;
-    const { state } = view, range = state.selection.main, line = state.doc.lineAt(range.head), backward = key === "ArrowUp" || key === "ArrowLeft";
-    if (key === "ArrowLeft" && range.head !== line.from || key === "ArrowRight" && range.head !== line.to) return false;
+    const { state } = view, range = state.selection.main, line = state.doc.lineAt(range.head);
+    const sideways = !/Up|Down/.test(key), ltr = view.textDirectionAt(range.head) === Direction.LTR;
+    const backward = sideways ? (key === "ArrowLeft") === ltr : key === "ArrowUp";
+    if (sideways && range.head !== (backward ? line.from : line.to)) return false;
     const barrier = this.barrierBeside(backward);
     if (!barrier) return false;
     if (/Up|Down/.test(key)) {
@@ -572,12 +606,24 @@ export class Writing {
     this.stepOver(backward);
     return true;
   }
-  // A replacement is an atomic stop for CodeMirror. When extending across
-  // hidden syntax alone, include the next visible grapheme in the same step.
-  extendAcrossMarker(right) {
+  // From the first visible character of a line, going back means the end of
+  // the line above, never the marker in between.
+  leaveLine(extend) {
+    const { view } = this, range = view.state.selection.main, line = view.state.doc.lineAt(range.head);
+    const block = !this.raw && view.state.field(visual).blocks.get(line.from);
+    if (!block || range.head !== line.from + block.raw.length || (!extend && !range.empty)) return false;
+    const head = Math.max(0, line.from - 1);
+    view.dispatch({ selection: { anchor: extend ? range.anchor : head, head }, scrollIntoView: true, userEvent: "select" });
+    return true;
+  }
+  // A replacement is an atomic stop for CodeMirror. When moving or extending
+  // across hidden syntax alone, include the next visible grapheme, so every
+  // key press has a visible result.
+  crossMarker(right, extend) {
     const { view } = this, { state } = view, range = state.selection.main;
-    if (this.raw || view.composing) return false;
+    if (this.raw || view.composing || (!extend && !range.empty)) return false;
     const forward = right === (view.textDirectionAt(range.head) === Direction.LTR), { atomic } = state.field(visual);
+    if (!forward && this.leaveLine(extend)) return true;
     let current = range;
     while (true) {
       const next = view.moveByChar(current, forward);
@@ -589,7 +635,7 @@ export class Writing {
       });
       if (!hidden) {
         if (current === range) return false;
-        view.dispatch({ selection: { anchor: range.empty ? current.head : range.anchor, head: next.head }, scrollIntoView: true, userEvent: "select" });
+        view.dispatch({ selection: { anchor: !extend ? next.head : range.empty ? current.head : range.anchor, head: next.head }, scrollIntoView: true, userEvent: "select" });
         return true;
       }
       current = next;
@@ -635,7 +681,7 @@ export class Writing {
   toggleSource() {
     const { view } = this, anchor = this.anchor();
     this.cells.active?.close();
-    this.slashStart = this.pending = this.painted = null;
+    this.slashStart = this.pending = this.painted = this.counts = null;
     this.flags.source = !this.flags.source;
     view.dom.parentNode.classList.toggle("raw", this.flags.source);
     view.dispatch({ effects: [this.presentation.reconfigure(this.flags.source ? [] : visual)] });
@@ -768,7 +814,7 @@ export class Writing {
       if (update.transactions.some(tr => tr.isUserEvent("select") || tr.isUserEvent("undo"))) this.pending = null;
     }
     if (update.docChanged) {
-      this.counts = null;
+      this.recount();
       if (this.searching) queueMicrotask(() => this.searching && this.search({}));
     }
     if (update.selectionSet) this.host.selectionChanged?.();
@@ -777,7 +823,7 @@ export class Writing {
   }
   cellChanged(update) {
     this.formats = null;
-    if (update?.docChanged) this.counts = null;
+    if (update?.docChanged) this.recount();
     this.schedule();
   }
   schedule() {
@@ -785,6 +831,11 @@ export class Writing {
     this.frame = requestAnimationFrame(() => { this.frame = 0; this.paint(); });
   }
   publish() { this.schedule(); }
+  // Counting reads the whole note, so it waits for a pause in typing.
+  recount() {
+    clearTimeout(this.counting);
+    this.counting = setTimeout(() => { this.counts = null; this.schedule(); }, reading.countAfterMs);
+  }
 
   // Rectangle of a range in client coordinates, or null when off screen.
   rect(from, to) {

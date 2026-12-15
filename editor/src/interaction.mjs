@@ -47,6 +47,6 @@ export function toolbarPlacement(viewport, selection, bar, { touch, docked }) {
 // Only call for an insertion that began on an empty paragraph. Filter the
 // existing command list without consuming keystrokes or mutating the document.
 export function slashMatches(line, commands, { emptyParagraph, code, composing, source }) {
-  if (!emptyParagraph || code || composing || source || !/^\/[\p{L} ]*$/u.test(line)) return [];
+  if (!emptyParagraph || code || composing || source || !/^\/[\p{L}\p{N} ]*$/u.test(line)) return [];
   return matchingCommands(line.slice(1), commands);
 }
