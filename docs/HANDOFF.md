@@ -24,9 +24,19 @@ Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
-3. Codex: W1 Batch 1 is in review. Engineering owns verification and follow-up fixes within Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
+3. W1 completion (D-047, D-048) is ready for owner evaluation on `codex/w1-writing`. See below. Do not modify PSC or overlap AL-5.
 
-### W1 stabilization
+### W1 completion (2026-12-15)
+
+[PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing` · [results, audit and open contracts](testing/W1_COMPLETION.md) · [owner checklist](testing/W1_OWNER_CHECKLIST.md) · [how to build and test](../editor/README.md)
+
+- Done: editor corrections, full approved Markdown set, native Mac window, search, command and shortcut system, typography, palettes and focus, updated Android preview. Synthetic notes and temporary state only.
+- Next: run `bash mac/build.sh --test` on an unlocked Mac, then the owner checklist, Pixel with Gboard and TalkBack, VoiceOver, independent review and CI.
+- Risks: the assembled Mac app was tested with simulated input behind a locked screen, not by hand. Storage, section anchors, pictures and the real-note bridge need owner decisions before M2. No merge or release.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+
+### W1 stabilization (superseded by the completion above)
 
 December 14, 2026 · [PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing`
 

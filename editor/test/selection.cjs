@@ -1,5 +1,5 @@
 // Pick points from actual glyphs, independently of CodeMirror's height map.
-// Headless pointer input is simulated; mac/Probe.swift repeats the key drags
+// Headless pointer input is simulated; mac/Checks.swift repeats the key drags
 // in a foreground WebKit window.
 const assert = require("node:assert/strict");
 const { open } = require("./harness.cjs");

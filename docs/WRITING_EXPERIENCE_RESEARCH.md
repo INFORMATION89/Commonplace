@@ -4,7 +4,7 @@
 
 ## W1 writing completion — consolidated design brief
 
-**Status (2026-12-14):** Owner-approved product design and planning directions, sessions 01–13. **Not implementation authorization.** D-044 remains the only authorized implementation batch. This section is the current handoff for the next proposed consolidated assignment; earlier session records below preserve decision history. Where they conflict, this brief and the latest explicit owner decisions take precedence. Existing security, dependency, storage and release rules remain in force.
+**Status (2026-12-14):** Owner-approved product design and planning directions, sessions 01–13. **Implementation authorized by D-047 and completed for evaluation 2026-12-15** with synthetic notes only; see [results](testing/W1_COMPLETION.md). This section is the product specification; earlier session records below preserve decision history. Where they conflict, this brief and the latest explicit owner decisions take precedence. Existing security, dependency, storage and release rules remain in force.
 
 ### Product requirements
 

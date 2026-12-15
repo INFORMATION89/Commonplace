@@ -236,3 +236,13 @@ Model: GPT-6.2
 - **Source:** Explicit owner assignment, 2026-12-14.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-048 — W1 completion implementation choices (2026-12-15, engineering, within D-047)
+
+- **Evaluation connection only.** The practice Mac window and page exchange plain messages about invented notes (editor/src/host.mjs). This is not the real-note bridge, which still needs its own approved contract.
+- **No new packages.** Four modules already locked and bundled are named directly. More code languages would need owner approval.
+- **Fonts and palettes** are unmodified files with recorded digests and licences. The Wada set is a licensed transcription, not checked against the printed book.
+- **Page scrolling** moved from the editor to the page, so macOS draws its own toolbar edge effect.
+- **Temporary state.** Appearance, shortcuts, toolbar, positions and added files last until quit. Open storage questions and recommendations are in [W1 results](testing/W1_COMPLETION.md#contracts-that-need-your-decision).
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
