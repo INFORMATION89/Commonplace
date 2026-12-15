@@ -188,8 +188,10 @@ export class Writing {
     const block = this.view.lineBlockAtHeight(Math.max(0, -this.view.documentTop));
     return { from: block.from, offset: this.view.documentTop + block.top };
   }
+  // Put the remembered line back where it was, even when it began above the
+  // window (a negative offset).
   restore({ from, offset }) {
-    this.view.dispatch({ effects: EditorView.scrollIntoView(Math.min(from, this.view.state.doc.length), { y: "start", yMargin: Math.max(0, offset) }) });
+    this.view.dispatch({ effects: EditorView.scrollIntoView(Math.min(from, this.view.state.doc.length), { y: "start", yMargin: offset }) });
   }
 
   // --- Where commands apply ---
@@ -727,13 +729,13 @@ export class Writing {
       selection: { anchor: anchor + (block ? block.raw.length : 0) } });
     if (focus) view.focus();
   }
+  // CodeMirror keeps the first visible line in place while heights change.
+  // Restoring a position by hand was what nudged the page.
   restyle(change = null) {
-    const anchor = this.anchor();
     if (change) change(this.styles, this.note, this.view);
     this.styles.apply(this.note);
     this.view.dispatch({ effects: rerender.of(null) });
     this.view.requestMeasure();
-    this.restore(anchor);
     this.publish();
   }
 
@@ -803,7 +805,7 @@ export class Writing {
     }
     const { state, startState } = update;
     this.formats = null;
-    if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || update.geometryChanged || !state.selection.main.empty || update.view.composing) {
+    if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || (update.geometryChanged && !update.docChanged && !update.selectionSet) || !state.selection.main.empty || update.view.composing) {
       this.animation?.cancel();
       this.painted = null;
     }
@@ -855,7 +857,8 @@ export class Writing {
     const caret = view.dom.querySelector(".cm-cursor");
     if (caret && view.hasFocus && view.state.selection.main.empty) {
       this.animation?.cancel();
-      const rect = caret.getBoundingClientRect();
+      // Compared in page coordinates, so scrolling alone is never caret motion.
+      const box = caret.getBoundingClientRect(), rect = { left: box.left + scrollX, top: box.top + scrollY };
       const args = caretMotion(this.painted, rect, view.defaultLineHeight, { reduced: reduced.matches, composing: view.composing, viewportChanged: this.moved });
       if (args) this.animation = caret.animate(...args);
       this.painted = rect;
