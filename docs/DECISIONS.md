@@ -207,3 +207,23 @@ Model: GPT-6.2
 - **Source:** Explicit owner approval of Batch 1, 2026-12-13. See [consolidated design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design).
 
 Model: GPT-6.2
+
+## D-045 — Native writing controls and fuzzy document search (2026-12-14, Owner-confirmed design directions; implementation not authorized)
+
+- **Native presentation:** The owner requests genuinely native macOS menus and formatting controls, an integrated transparent toolbar without a distinct background, and stable contextual controls without distracting scroll animation. Progressive scroll-edge blur and precise anchoring are design/feasibility proposals. Preserve D-003's shared CodeMirror editing area and D-039's contextual/manual controls.
+- **Formatting:** Owner explicitly chose option B, a native searchable Aa formatting popover with visual style previews. Keep fuzzy formatting/slash command discovery. Standard menu-bar and keyboard access complement the popover. Exact command list and slash-menu presentation remain open.
+- **Find in note:** Owner explicitly wants fuzzy matching enabled by default. Owner prefers the context-rich results inspector (option C) over the compact floating control (B), but has not finalized the layout. The preferred approach to evaluate is a native inspector with excerpts and a compact adaptation; exact search, matching/ranking, keyboard shortcuts and replacement behavior require refinement.
+- **Why:** Native interaction conventions, predictable selection and the ability to inspect the context of a match before navigating. Avoid imitation system menus and duplicated editing logic.
+- **Consequences:** Review the remaining formatting inventory, utility choices, native context menu, toolbar composition and appearance controls before authorizing a consolidated completion batch. The reported selection anomaly remains an acceptance blocker; M1 checklist success is not W1 acceptance. Keep real-note integration gated separately.
+- **Scope:** Design-only refinement of D-037–D-044. No new implementation, dependency, file format, appearance storage, PSC, merge or release authorization. See [December 14 design checkpoint](WRITING_EXPERIENCE_RESEARCH.md#december-14--mac-evaluation-and-writing-completion-design-checkpoint) for owner feedback, proposals, comparison evidence and open issues.
+
+Model: GPT-6.2
+
+## D-046 — Consolidated W1 completion design and safety boundaries (2026-12-14, Owner-approved design; implementation not authorized)
+
+- **Decision:** Approve the product design and final planning directions from sessions 08–13, as consolidated in the [W1 completion brief](WRITING_EXPERIENCE_RESEARCH.md#w1-writing-completion--consolidated-design-brief). This refines D-037–D-045. Native docked inspector, fixed rightmost search, customizable toolbar, approved Markdown inventory and interactions, keyboard-first command system, appearance surfaces and roles, accent-default Wada palettes, title/metadata and focus are confirmed. The brief distinguishes approved choices from open technical contracts.
+- **Data:** Separate Markdown from appearance metadata; property-level inheritance; preserve moved section styling; managed attachment copies and non-destructive resize. Synchronize appearance preferences through PSC as a product goal; toolbar/shortcuts platform-specific, inspector layout and editing position device-local initially. Exact persistence, anchors, asset lifecycle, shortcut mapping, sync and secure bridge contracts remain open and require review.
+- **Delivery:** One consolidated independent Codex assignment after separate implementation authorization; isolated synthetic-note Mac evaluation, Android compatibility, ordered internal checkpoints, focused engineering review and acceptance. Real-note integration is a separate safety gate. No new framework, dependency, format, schema, PSC implementation, real-note access, merge or release authorized by this design decision.
+- **Why:** Preserve the completed design and reduce fragmented implementation work without bypassing established safety or engineering review.
+
+Model: GPT-6.2
