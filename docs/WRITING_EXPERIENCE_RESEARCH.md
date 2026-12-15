@@ -20,6 +20,66 @@ This is the current design brief. The session records below preserve decisions a
 | Platform adaptation | Responsive panes, input-aware controls with user preferences, native adaptive appearance panels, prioritized compact metadata. | D-043 |
 | Sync | Synchronize all Commonplace appearance preferences, including local appearance overrides, when a supported opt-in appearance-sync contract exists. Adapt geometry locally, respect OS accessibility, handle missing fonts; font binaries not automatically included. | D-040/D-043 |
 
+### December 14 — Mac evaluation and writing-completion design checkpoint
+
+**Status:** Ongoing owner design discussion, not authorization for a new implementation batch. The existing D-037–D-044 baseline remains in force; D-045 records the newly confirmed directions. See [W1 PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) at `96e69d2` for implementation evidence. The owner reports the initial M1 checklist passed. W1 remains an isolated synthetic-note evaluation; do not infer W1 acceptance from M1 or the earlier checklist.
+
+#### Confirmed owner feedback and choices
+
+| Topic | Direction |
+| --- | --- |
+| Native first | Application menus and formatting/search controls must use actual macOS controls, not HTML imitations of system menus. Keep CodeMirror for the editing area, shared Markdown state and operations; platform shells own presentation. |
+| Window toolbar | Remove the separate opaque toolbar background; prefer an integrated transparent title/toolbar treatment. Explore a progressive scroll-edge blur; exact material and system API feasibility remain open. |
+| Selection toolbar | Keep contextual formatting, shown only after selection completes. It should feel native and stable, not independently animate or drift while scrolling. Exact anchoring, offscreen behavior and dismissal need validation. |
+| Aa formatting | Owner chose option B: native searchable formatting popover with visual style previews. Fuzzy matching for formatting commands; preserve accessible standard menu/keyboard routes. |
+| Command search | Preserve fuzzy slash-command search (partial queries, aliases and minor typos). A native searchable popover/panel rather than a simulated system menu; exact slash/explicit-search presentation remains open. |
+| Find within note | Fuzzy search on by default. Owner leans toward option C (results inspector) over B (compact floating Find), specifically because excerpts show context before jumping. Inspector is preferred, not yet a final layout approval. |
+| Work sequencing | Consolidate decisions first, then give Codex a substantial independent writing-experience completion assignment; no immediate coding prompt. Mac desktop is current evaluation priority; preserve Android and future Windows portability. |
+
+#### Search proposal to refine
+
+- Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
+- Exact matches first, fuzzy matching enabled by default; exact-only mode available. Case/accent-insensitive matching proposed for English and Spanish, with optional case, accent and whole-word controls. Decide fuzzy ranking, typo tolerance, ordering and no-match behavior.
+- Highlight matching visible text in the editor without changing the document or losing the existing editing position unnecessarily. Map rendered text ranges to authoritative Markdown, including mixed-format phrases; hidden syntax searchable in source mode only (proposed).
+- Proposed Mac bindings: Command-F Find, Command-G next, Shift-Command-G previous, Command-E use selection, Escape close; Option-Command-F Find and Replace proposed, verify system conflicts. Keep library search separate (Shift-Command-F proposed); formatting/slash search is a third distinct function.
+- Find and Replace proposed, exact replacement by default; fuzzy matches require explicit review rather than automatic replace-all. Preserve formatting and ordinary undo. Regex is an advanced candidate only.
+- A shared native inspector for results and future document outline is a candidate; no new generalized panel framework authorized.
+
+#### Evaluation findings and acceptance blockers
+
+Earlier owner feedback: mispositioned click/caret and drag selection, line skips with arrows, formatting toolbar appearing during drag, non-native controls, intermittent Command-Delete no-op, italic/code marker accumulation, fuzzy slash search. The stabilized build reports measured-line layout corrections, release-based toolbar timing, fuzzy search, parsed formatting and native window toolbar/Writing menu; PR #15 records tests and limitations. Do not reopen these as all unfixed or declare all accepted.
+
+New owner observations after the stabilized build:
+- Floating formatting controls still look non-native and animate oddly during scrolling; title/toolbar background is visually separate; command menus still look non-native.
+- A sentence selection sometimes appears to extend into the next sentence/line. The supplied screenshot shows a highlighted rectangle beyond the selected line and below it. Root cause not established: distinguish actual text-range error, selected newline and selection painting; compare copied text/underlying range against visual bounds. Fix and verify on actual foreground macOS WebKit, including both drag directions, wrapped lines, hidden markers and list prefixes. The screenshot also shows low dark-mode selection contrast; system accent with legible foreground is a proposed default.
+- Right-click screenshot already shows a native WebKit/system menu, alongside the floating HTML toolbar. Extend the existing native behavior where supported; do not build a fake context menu. Dismiss competing formatting UI while contextual menu is active (proposed).
+- Reported tests at 96e69d2: 26 Node tests, five browser suites, 78 click checks, native Mac smoke and API 36 emulator. Foreground held-pointer drag, native system clipboard, intermittent delete path, native input methods, VoiceOver, physical Pixel/Gboard/TalkBack, API 37 and Windows remain open per PR. No claim of physical acceptance or independent verification of the evaluation build by this documentation author.
+
+#### Reference inventory — owner-provided Apple Notes and W1 screenshots, December 14
+
+Apple Notes reference shows native grouped toolbar (format, checklist, table, attachment and other system actions), integrated window chrome, legible accent selection, and right-click actions for Look Up, Translate, system web search, cut/copy/paste, Paste and Match Style, Paste as Markdown, paragraph styles, Font, checklist/check state, Move Item, Attachments, Share, spelling, substitutions, transformations, speech, light note background, AutoFill and Services. W1 screenshot shows the existing system menu (including spelling, substitutions, transformations, Font, speech, direction, share and Services), but the app-specific Markdown commands are missing and the floating toolbar remains visible.
+
+Proposed: preserve supported system actions; add paragraph/inline styles and Markdown-aware clipboard actions, links and list commands as supported. Audit native Font and text transformations so they cannot bypass the Markdown state or undo. Attachments, sharing real notes and other library operations are separate scopes. System AI actions are under OS control, not a requirement for a Commonplace AI feature. More owner app screenshots are expected; keep this inventory extensible. No screenshots or private note text copied to the repository.
+
+#### Completion backlog — proposals, not authorized scope
+
+| Area | Current state / remaining choices |
+| --- | --- |
+| Formatting | Existing bold, italic, inline code, basic headings, paragraph, bullet/number lists, quote. Candidates: strikethrough, checklists, link editing, nested lists/indentation, horizontal dividers, fenced code blocks, tables. Footnotes optional; highlighting/underline require dialect/representation decision. Images/attachments separate later slice. Preserve literal/unsupported syntax; no proprietary Markdown by assumption. |
+| Native UI | Final top toolbar contents and overflow, Aa popover contents, slash/explicit command interface, context menu inventory, selection-toolbar stable slots, platform keyboard/accessibility, scroll-edge treatment. Prefer SF Symbols and platform controls, no arbitrary hardcoded values. |
+| Search | Fuzzy default confirmed; finalize inspector/compact presentation, matching, excerpts, keyboard navigation, source mapping, exact mode and replacement semantics. |
+| Typography and layout | D-040/D-041 already approve editable presets, semantic roles and scoped overrides, adaptive column, density, collapsing title and optional metadata. Remaining: default font pairing/catalog, quick/advanced panel composition, title vs H1, metadata and layout details. No arbitrary inline font styling. |
+| Appearance | D-042/D-043 already approve Wada/custom palettes, three treatments, independent app/document colors, derived dark, stable title-informed palette assignment, optional decoration and composable focus. Remaining catalog/provenance, initial presets, assignment/regeneration algorithm, UI placement, persistence/anchors/sync contracts and font licensing/fallback. |
+| Writing utilities | Proposed inventory awaiting owner selection: word/character count, reading time, outline, paragraph/list reordering, automatic URL detection, editable links, Paste and Match Style, Paste as Markdown, Copy as Markdown, restore editing position, spelling/grammar, text transformations, collapsible headings, Find and Replace. |
+| Engineering | Foreground selection/caret and clipboard correctness, undo/redo and source fidelity, native shortcuts, IME/accessibility, large document responsiveness, dark/contrast/reduced motion, audit hardcoded values and custom workarounds. Test interactions, not only unit logic. Shared commands/state and native adapters rather than duplicated platform editor logic. |
+| Real note integration | Separate gate after editor acceptance: minimal secure bridge, save/reopen, conflicts/recovery and note switching. See PR #15 editor README before M2 integration; no PSC/AL-5 changes or real-data access in the practice app. |
+
+#### Next design checkpoint
+
+Finish reference review and approve the exact formatting/utility inventory, toolbar and search/formatting presentation, appearance controls and initial scope. Then consolidate one bounded completion assignment with clear acceptance criteria and an isolated runnable Mac evaluation (Android compatibility preserved). The owner wants substantial independent work, not repeated tiny prompts. Routine engineering choices may be made independently within approved scope; no new dependency, framework, format, storage contract, merge or release without approval. Full inherited/synchronized appearance, imported font handling and persistent paragraph/section overrides need explicit contracts before implementation; do not silently drop earlier commitments or assume they are part of the next batch.
+
+Model: GPT-6.2
+
 ### Implementation sequence — Batch 1 approved
 
 Use existing W1 prototype and native shells; no architecture replacement. Deliver small coherent product batches rather than build the whole appearance system first. Batch 1 is authorized by D-044 (2026-12-13); all later scope boundaries are proposals only.
