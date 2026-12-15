@@ -52,11 +52,20 @@ function render(state) {
     if (Object.hasOwn(roles, name)) {
       const first = node.node.firstChild, last = node.node.lastChild;
       if (!first || !last || first.to >= last.from) return;
-      spans.push({ name, open: { from, to: first.to }, close: { from: last.from, to } });
-      hide(from, first.to);
-      hide(last.from, to);
-      marks.push(Decoration.mark({ class: roles[name] }).range(first.to, last.from));
-      if (name === "InlineCode") protectedRanges.push({ from, to: to - 1 });
+      let start = first.to, end = last.from;
+      // CommonMark removes one padding space on both sides of nonblank code.
+      if (name === "InlineCode") {
+        const literal = doc.sliceString(start, end);
+        if (literal.startsWith(" ") && literal.endsWith(" ") && literal.trim()) {
+          start++;
+          end--;
+        }
+        protectedRanges.push({ from, to: to - 1, inline: true });
+      }
+      spans.push({ name, open: { from, to: start }, close: { from: end, to } });
+      hide(from, start);
+      hide(end, to);
+      marks.push(Decoration.mark({ class: roles[name] }).range(start, end));
     }
     if (!["HeaderMark", "ListMark", "QuoteMark"].includes(name)) return;
     const line = doc.lineAt(from), block = prefix(line.text);
@@ -78,17 +87,19 @@ export const visual = StateField.define({
   },
   provide: field => [
     EditorView.decorations.from(field, value => value.decorations),
-    // A native paste, cut or replacement can bypass the keymap. Repair
-    // only a single exact selection replacement, never composition or undo.
+    // Native cut/paste and platform word/line deletion can cross one side
+    // of a pair. Only repair a single replacement, never composition or undo.
     EditorState.transactionFilter.of(tr => {
       const state = tr.startState, range = state.selection.main;
-      if (range.empty || !tr.docChanged || tr.isUserEvent("input.type.compose") ||
-          !(tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") ||
+      const deletion = tr.isUserEvent("delete.backward") || tr.isUserEvent("delete.forward") ||
+        tr.isUserEvent("delete.selection");
+      if (!tr.docChanged || tr.isUserEvent("input.type.compose") ||
+          !(deletion || tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") ||
             tr.isUserEvent("delete.cut"))) return tr;
       let repairs = [];
       tr.changes.iterChanges((from, to, _a, _b, inserted) => {
-        if (from === range.from && to === range.to) {
-          repairs = danglingMarkers(state.field(field).spans, from, to, !inserted.length);
+        if (deletion || (!range.empty && from === range.from && to === range.to)) {
+          repairs = markerRepairs(state, from, to, !inserted.length);
         }
       });
       return repairs.length ? [tr, { changes: repairs }] : tr;
@@ -99,22 +110,27 @@ export const visual = StateField.define({
 export function protectedAt(state, pos) {
   return state.field(visual).protectedRanges.some(r => r.from <= pos && pos <= r.to);
 }
-export function spanAt(state, command, pos) {
-  const range = state.selection.main;
-  return state.field(visual).spans.find(s => {
-    if (s.name !== command.node) return false;
-    if (range.empty) return pos >= s.open.to && pos <= s.close.from;
-    // A visual selection can include either invisible delimiter, e.g. Select All.
-    return range.from >= s.open.from && range.to <= s.close.to &&
-      range.from < s.close.from && range.to > s.open.to;
-  });
-}
-
 // Both ends of a selection can cross different pairs, including nested
 // emphasis. Collect all stranded partners in original document coordinates.
-function danglingMarkers(spans, from, to, removing) {
+function markerRepairs(state, from, to, removing) {
+  const { spans } = state.field(visual);
   const extra = [];
-  for (const {open, close} of spans) {
+  for (const { name, open, close } of spans) {
+    // Removing the first or last word may leave a space against a marker,
+    // making it literal. Keep that space outside emphasis. Code is literal.
+    if (removing && name !== "InlineCode" && from >= open.to && to <= close.from) {
+      if (to === close.from && from > open.to) {
+        const left = state.sliceDoc(open.to, from);
+        if (left.trimEnd() !== left) {
+          extra.push({ from: open.to + left.trimEnd().length, insert: state.sliceDoc(close.from, close.to) }, close);
+        }
+      } else if (from === open.to && to < close.from) {
+        const right = state.sliceDoc(to, close.from);
+        if (right.trimStart() !== right) {
+          extra.push(open, { from: close.from - right.trimStart().length, insert: state.sliceDoc(open.from, open.to) });
+        }
+      }
+    }
     const coversOpen = from <= open.from && to >= open.to;
     const coversClose = from <= close.from && to >= close.to;
     const empties = removing && from <= open.to && to >= close.from;
@@ -151,7 +167,7 @@ export function boundaryDelete(state, backward) {
     if (backward) from = next;
     else to = next;
   }
-  const extra = danglingMarkers(spans, from, to, true);
+  const extra = markerRepairs(state, from, to, true);
   if (extra.length) return [...extra, { from, to }].sort((a, b) => a.from - b.from);
   return from === range.from && to === range.to ? null : { from, to };
 }

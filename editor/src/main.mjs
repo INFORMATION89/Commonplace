@@ -1,10 +1,10 @@
 import { EditorState, Compartment, Transaction } from "@codemirror/state";
-import { EditorView, drawSelection, keymap } from "@codemirror/view";
-import { history, historyKeymap, defaultKeymap, isolateHistory, undo, redo } from "@codemirror/commands";
+import { Direction, EditorView, drawSelection, keymap } from "@codemirror/view";
+import { history, historyKeymap, standardKeymap, deleteGroupBackward, isolateHistory, undo, redo } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { commands, blockChange, inlineChange } from "./format.mjs";
+import { commands, blockChange, formatting, toggleInline } from "./format.mjs";
 import { structureEdit } from "./structure.mjs";
-import { visual, spanAt, boundaryDelete, protectedAt, preserveEndings } from "./markdown.mjs";
+import { visual, boundaryDelete, protectedAt, preserveEndings } from "./markdown.mjs";
 import { controls } from "./controls.mjs";
 import { caretMotion } from "./interaction.mjs";
 
@@ -42,9 +42,10 @@ const presentation = new Compartment(), cursor = new Compartment();
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const touch = matchMedia("(any-pointer: coarse)");
 const cursorExtension = () => reduced.matches || touch.matches ? [] : drawSelection();
-let raw = false, pending = null, frame = 0, ui, slashStart = null;
+let pending = null, frame = 0, ui, slashStart = null;
 let painted, animation, moved = false;
 const main = () => view.state.selection.main;
+const sourceMode = state => !state.field(visual, false);
 
 function dispatch(spec) {
   view.dispatch({ ...spec, annotations: isolateHistory.of("full"), userEvent: "input",
@@ -52,11 +53,11 @@ function dispatch(spec) {
 }
 
 function run(command, slash) {
-  if (raw || view.composing) return false;
+  if (sourceMode(view.state) || view.composing) return false;
   const { state } = view;
-  const range = main(), line = state.doc.lineAt(range.from);
-  const span = spanAt(state, command, range.from);
-  if (protectedAt(state, range.from) && !span) return false;
+  const range = main(), context = formatting(state);
+  const { enabled, active, span } = context.status(command);
+  if (!enabled && !(slash && command.block === "")) return false;
   if (command.marker) {
     if (slash || (range.empty && !span)) {
       pending = pending === command ? null : command;
@@ -65,18 +66,17 @@ function run(command, slash) {
       return true;
     }
     pending = null;
-    const spec = inlineChange(command, range, state.sliceDoc(range.from, range.to), span, state.doc);
+    const spec = toggleInline(state, command, context);
     if (!spec) return false;
-    dispatch(spec);
+    const tr = state.update(spec, { annotations: isolateHistory.of("full"),
+      userEvent: "input", scrollIntoView: true });
+    // Refuse delimiter collisions that Markdown cannot parse as requested.
+    if (tr.docChanged && formatting(tr.state).status(command).active !== (active !== true)) return false;
+    view.dispatch(tr);
   } else {
     pending = null;
-    const changes = [];
-    for (let n = line.number; n <= state.doc.lines; n++) {
-      const current = state.doc.line(n);
-      if (n !== line.number && current.from >= range.to) break;
-      if (!protectedAt(state, current.from)) changes.push(blockChange(current, command, slash));
-    }
-    if (!changes.length) return false;
+    const changes = context.lines.map(({ line, block }) =>
+      blockChange(line, command, slash, block ?? null, active === true));
     dispatch({ changes, selection: range.empty ?
       { anchor: changes[0].from + changes[0].insert.length +
         Math.max(0, range.head - changes[0].to) } : undefined });
@@ -85,7 +85,7 @@ function run(command, slash) {
 }
 
 function edit(key) {
-  if (raw || view.composing) return false;
+  if (sourceMode(view.state) || view.composing) return false;
   const { state } = view, range = main(), line = state.doc.lineAt(range.head);
   if (range.empty && state.field(visual).blocks.has(line.from)) {
     const change = structureEdit(line, range.head, key);
@@ -101,9 +101,55 @@ function edit(key) {
   return true;
 }
 
+// A replacement is an atomic stop for CodeMirror. When extending across
+// hidden syntax alone, include the next visible grapheme in the same step.
+function extendAcrossMarker(right) {
+  const range = main(), { state } = view;
+  if (sourceMode(state) || view.composing) return false;
+  const forward = right === (view.textDirectionAt(range.head) === Direction.LTR);
+  const { atomic } = state.field(visual);
+  let current = range;
+  while (true) {
+    const next = view.moveByChar(current, forward);
+    const low = Math.min(current.head, next.head), high = Math.max(current.head, next.head);
+    if (next.head === current.head || next.head === range.head) return false;
+    let hidden = false;
+    atomic.between(low, high, (from, to, decoration) => {
+      if (from === low && to === high && !decoration.spec.widget) hidden = true;
+    });
+    if (!hidden) {
+      if (current === range) return false;
+      view.dispatch({ selection: { anchor: range.empty ? current.head : range.anchor, head: next.head },
+        scrollIntoView: true, userEvent: "select" });
+      return true;
+    }
+    current = next;
+  }
+}
+
+// Word deletion should reach the word, even just after a closing marker.
+// Leave word boundaries and platform conventions to CodeMirror.
+function deleteStyledWord(view) {
+  const range = main();
+  if (!range.empty || sourceMode(view.state) || view.composing) return false;
+  let head = range.head;
+  for (const { close } of view.state.field(visual).spans) {
+    if (close.to === head) head = close.from;
+  }
+  if (head === range.head) return false;
+  view.dispatch({ selection: { anchor: head } });
+  return deleteGroupBackward(view);
+}
+
 function update(update) {
   if (!ui) return;
   const { state, startState } = update;
+  const raw = sourceMode(state);
+  if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) ||
+      update.geometryChanged || !state.selection.main.empty || update.view.composing) {
+    animation?.cancel();
+    painted = null;
+  }
   if (update.selectionSet || update.docChanged) ui.selectionChanged();
   if (raw && (update.docChanged || update.selectionSet)) pending = null;
   if (!raw && !update.view.composing && (update.docChanged || update.selectionSet)) {
@@ -128,7 +174,7 @@ function update(update) {
 // Markdown emphasis cannot end in whitespace. While a toggle is on,
 // keep spaces outside the closing marker until the next word arrives.
 function styledInput(v, from, to, text) {
-  if (raw || v.composing || from !== to || !text) return false;
+  if (sourceMode(v.state) || v.composing || from !== to || !text) return false;
   const state = v.state;
   const trailing = state.field(visual).spans.find(s => s.close.from === from);
   if (trailing && !text.trim() && trailing.name !== "InlineCode") {
@@ -156,16 +202,25 @@ function styledInput(v, from, to, text) {
 const view = new EditorView({
   parent: surface,
   state: EditorState.create({ doc: sample, extensions: [
-    history(), markdown({ addKeymap: false }), preserveEndings(sample),
+    history(),
+    // A word or line deletion must undo independently of the preceding typing.
+    EditorState.transactionExtender.of(tr => {
+      if (!tr.isUserEvent("delete") || tr.startState.doc.length - tr.newDoc.length <= 1) return null;
+      return { annotations: isolateHistory.of("full") };
+    }),
+    markdown({ addKeymap: false }), preserveEndings(sample),
     presentation.of(visual), cursor.of(cursorExtension()), EditorView.lineWrapping,
     EditorView.contentAttributes.of({ "aria-label": "Practice note", spellcheck: "true" }),
     EditorView.updateListener.of(update),
     EditorView.inputHandler.of(styledInput),
     keymap.of([
-      ...commands.filter(c => c.key).map(c => ({ key: c.key, run: () => run(c) })),
+      ...commands.filter(c => c.key).map(c => ({ key: c.key, run: () => run(c) || !sourceMode(view.state) })),
       ...["Enter", "Backspace", "Delete"].map(key => ({ key, run: () => edit(key) })),
       { key: "Mod-/", run: () => { document.getElementById("commands").click(); return true; } },
-      ...historyKeymap, ...defaultKeymap,
+      { key: "Shift-ArrowRight", run: () => extendAcrossMarker(true) },
+      { key: "Shift-ArrowLeft", run: () => extendAcrossMarker(false) },
+      { key: "Mod-Backspace", mac: "Alt-Backspace", run: deleteStyledWord },
+      ...historyKeymap, ...standardKeymap,
     ]),
   ] }),
 });
@@ -175,16 +230,15 @@ function refresh() {
   frame = requestAnimationFrame(() => {
     frame = 0;
     const range = main(), { state } = view;
-    const a = view.coordsAtPos(range.from), b = view.coordsAtPos(range.to);
+    const a = view.coordsAtPos(range.from, 1), b = view.coordsAtPos(range.to, range.empty ? 1 : -1);
     const selection = a && b && { top: a.top, bottom: b.bottom,
       left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) };
-    const block = !raw && state.field(visual).blocks.get(state.doc.lineAt(range.head).from);
-    ui.position({ selection, empty: range.empty, focused: view.hasFocus,
-      active: c => !raw && (pending === c || spanAt(state, c, range.head) || (block && (block.raw === c.block || (block.number && c.block === "1. ") || (block.kind === "heading" && c.block === "## ")))),
-      enabled: c => !raw && (protectedAt(state, range.head) ? !!spanAt(state, c, range.head) :
-        c.block !== "" || !!block),
+    const context = sourceMode(state) ? null : formatting(state);
+    ui.position({ selection, empty: range.empty, focused: view.hasFocus, source: !context,
+      active: c => pending === c || context?.status(c).active,
+      enabled: c => context?.status(c).enabled,
     });
-    const caret = view.dom.querySelector(".cm-cursor-primary");
+    const caret = view.dom.querySelector(".cm-cursor");
     if (caret && view.hasFocus && range.empty) {
       animation?.cancel();
       const rect = caret.getBoundingClientRect();
@@ -198,13 +252,19 @@ function refresh() {
   });
 }
 
-ui = controls({ commands, run, cancelSlash: () => { slashStart = null; }, focus: () => view.focus(), refresh,
-  toggleSource(value) {
+ui = controls({ commands, run,
+  available: () => {
+    const context = formatting(view.state);
+    return commands.filter(c => context.status(c).enabled);
+  },
+  cancelSlash: () => { slashStart = null; }, focus: () => view.focus(), refresh,
+  toggleSource() {
+    const value = !sourceMode(view.state);
     const snapshot = view.scrollSnapshot();
-    raw = value;
-    slashStart = painted = null;
-    surface.classList.toggle("raw", raw);
-    view.dispatch({ effects: [presentation.reconfigure(raw ? [] : visual), snapshot] });
+    slashStart = painted = pending = null;
+    surface.classList.toggle("raw", value);
+    view.dispatch({ effects: [presentation.reconfigure(value ? [] : visual), snapshot] });
+    return sourceMode(view.state);
   },
 });
 for (const query of [touch, reduced]) query.addEventListener("change", () =>

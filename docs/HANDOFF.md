@@ -26,6 +26,19 @@ Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product deliver
 2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
 3. Codex: W1 Batch 1 is in review. Engineering owns verification and follow-up fixes within Batch 1. See D-037–D-044 and [writing research](WRITING_EXPERIENCE_RESEARCH.md). Do not modify PSC or overlap AL-5.
 
+### W1 stabilization
+
+December 14, 2026 · [PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing`
+
+- Owner passed the prior Mac checklist and flagged additional W1 issues. M1 and the prior W1 app are untouched. The new **Commonplace W1 Stabilized** uses the M1 window sizes and native SwiftUI toolbar, Writing menu and Edit history. The isolated practice note still resets on close.
+- Reproduced a click landing one line low after headings. External margins were outside CodeMirror's measurements. Internal spacing fixes the offset. Cursor animation is paint-only and cancels on pointer selection and geometry changes. Controls wait for mouse or Shift release. A Shift step at a hidden prefix reaches visible text.
+- The old build handled a plain Command–Delete in the native event test. The owner's intermittent no-op remains unconfirmed. Reproduced stranded bold markers after line deletion. Repaired word/line deletion across delimiters, separated larger deletions in undo, kept the standard platform bindings and added tests. Parsed selection state now drives mixed, nested and code toggles. [Behavior and reproduction](../editor/README.md).
+- Reviewed [CodeMirror keymaps](https://codemirror.net/docs/ref/#commands.standardKeymap), [decoration geometry](https://codemirror.net/examples/decoration/), existing completion support and [Fuse.js](https://www.fusejs.io/). Eight commands share a bounded one-edit matcher and aliases. No dependency added. Kept the approved palette, spacing, column, responsive and motion roles. Removed dead styles and consolidated line, focus, control and layer values. No core, storage, editor bridge or Windows changes.
+- Passed lint, 26 Node tests, 23 license notice checks, build and five offline Chrome suites. Verified 78 click targets over 26 displayed rows, both drag directions, keyboard extension and vertical steps, toolbar timing, light/dark, reduced motion, resizing, formatting, clipboard events and Mac shortcuts. Native test passed click and insertion in a quote, input, both delete modifiers, undo/redo, search, source and navigation rejection. Inspected WebKit content snapshots. Verified signing and launch from Downloads. API 36 WebView 133 offline instrumentation passed with the same HTML, SHA-256 `ad2da9392afffc4c417e0220647a0ed9b7f13657dad27df898804a9b87d1e473`.
+- **Hold M1 integration.** The background test window could not simulate holding a mouse button. Foreground inspection timed out. Physical Mac dragging, the original shortcut path, system clipboard, context menus, native input methods, VoiceOver, Pixel, TalkBack, Gboard, API 37 and Windows remain unverified here. No additional CI dispatch. Obtain current CI, independent review, owner acceptance and separate host contract approval before M2. No merge or release.
+
+Model: GPT-6
+
 ### W1 Batch 1 follow-up (2026-12-14)
 
 Model: GPT-6

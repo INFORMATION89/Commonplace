@@ -73,3 +73,18 @@ test("both provisional palettes meet normal text contrast on both surfaces", asy
     }
   }
 });
+
+import { matchingCommands } from "../src/interaction.mjs";
+import { commands } from "../src/format.mjs";
+test("command ranking, aliases, spelling and stable ties", () => {
+  for (const [input,label] of [
+    ["heding","Heading"],["HEAD","Heading"],["heaDign","Heading"],["hedding","Heading"],
+    ["strong","Bold"],["Emph","Italic"],["mono","Inline code"],["buld","Bold"],
+    ["ordered","Numbered list"],["unordered","Bullet list"],["citation","Quote"],["body","Paragraph"],
+  ]) {
+    assert.equal(matchingCommands(input,commands)[0]?.label,label,input);
+    assert.equal(slashMatches("/"+input,commands,{emptyParagraph:true})[0]?.label,label,input);
+  }
+  assert.deepEqual(matchingCommands("list",commands).map(c=>c.label),["Bullet list","Numbered list"]);
+  assert.deepEqual(matchingCommands("zzzzz",commands),[]);
+});

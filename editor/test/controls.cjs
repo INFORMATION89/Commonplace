@@ -21,7 +21,7 @@ const read = name => readFileSync("src/" + name, "utf8");
         const ui = controls({
           commands: [{label:"Bold",short:"B"},{label:"Italic",short:"I"}],
           refresh, run: (command, range) => window.result = [command.label, range],
-          focus() {}, toggleSource(value) {window.raw = value}
+          focus() {}, toggleSource() { window.raw = !window.raw; return window.raw; }
         });
         window.ui = ui;
       `;

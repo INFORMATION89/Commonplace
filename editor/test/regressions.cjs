@@ -48,6 +48,7 @@ const assert = require("node:assert/strict");
     await press("ControlOrMeta+Home");
     await press("Shift+ArrowRight");
     await page.waitForSelector("#tools:visible");
+    assert.equal(await page.evaluate(() => getSelection().toString()), "A");
     await press("Tab");
     await settle();
     assert.ok(await page.getByRole("button", {name:"Bold"}).evaluate(node => node === document.activeElement));

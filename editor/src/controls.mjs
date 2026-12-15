@@ -1,4 +1,4 @@
-import { motion, toolbarPlacement, slashMatches } from "./interaction.mjs";
+import { motion, toolbarPlacement, slashMatches, matchingCommands } from "./interaction.mjs";
 
 const byId = id => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -16,19 +16,20 @@ function show(element, visible) {
 
 // Keep keyboard focus in the editor for selection and typed slash actions.
 // Explicit command search instead uses the native input and restores focus.
-export function controls({ commands, run, focus, toggleSource, refresh, cancelSlash = () => {} }) {
+export function controls({ commands, run, focus, toggleSource, refresh, cancelSlash = () => {}, available = () => commands }) {
   const sheet = byId("sheet"), tools = byId("tools"), palette = byId("palette");
   const results = byId("results"), filter = byId("filter"), placement = byId("placement");
   const options = byId("options"), format = byId("format");
-  let manual = false, source = false, touch = coarse.matches, selected = 0;
+  let manual = false, touch = coarse.matches, selected = 0;
   let typed = null, matches = [], dismissed = false;
+  let pointer = null, extending = false;
 
   document.body.style.setProperty("--duration", motion.controlsMs + "ms");
   function dismiss() {
     show(sheet, false);
     options.setAttribute("aria-expanded", "false");
     show(palette, false);
-    if (typed) cancelSlash();
+    cancelSlash();
     typed = null;
     manual = false;
     show(tools, false);
@@ -50,6 +51,7 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   }
   const buttons = commands.map(command => {
     const item = button(command, command.short);
+    if (command.node) item.dataset.style = command.node;
     if (command.key) item.title += " (" + command.key.replace("Mod", /Mac/.test(navigator.platform) ? "⌘" : "Ctrl") + ")";
     return item;
   });
@@ -57,6 +59,7 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   function highlight() {
     Array.from(results.children).forEach((child, index) => {
       child.classList.toggle("current", index === selected);
+      child.setAttribute("aria-current", String(index === selected));
       if (index === selected) child.scrollIntoView({ block: "nearest" });
     });
   }
@@ -84,15 +87,39 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
     return true;
   }
   document.addEventListener("keydown", event => {
-    if (event.target.tagName !== "BUTTON" && key(event)) {
+    if (event.shiftKey && event.target.closest(".cm-content") &&
+        /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(event.key)) {
+      extending = true;
+      show(tools, false);
+    }
+    if ((event.target.tagName !== "BUTTON" || event.key === "Escape") && key(event)) {
       event.preventDefault();
       event.stopPropagation();
-    } else if (event.key === "Escape" && event.target.tagName === "BUTTON") key(event);
+    }
   }, true);
   document.addEventListener("pointerdown", event => {
     if (event.pointerType) touch = event.pointerType !== "mouse";
     if (!event.target.closest(".popup,header")) dismiss();
-  });
+    if (event.button === 0 && event.target.closest("#editor") && !touch) {
+      pointer = event.pointerId;
+      show(tools, false);
+    }
+  }, true);
+  function finish(event) {
+    if (event.type === "blur") {
+      pointer = null;
+      extending = false;
+    } else if (event.type === "keyup") {
+      if (!extending || event.key !== "Shift" && event.shiftKey) return;
+      extending = false;
+    } else {
+      if (event.pointerId !== pointer) return;
+      pointer = null;
+    }
+    refresh();
+  }
+  for (const event of ["pointerup", "pointercancel", "keyup", "blur"])
+    window.addEventListener(event, finish, event !== "blur");
   options.onclick = event => {
     const open = sheet.hidden;
     dismiss();
@@ -104,11 +131,10 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   };
   byId("source").onclick = () => {
     dismiss();
-    source = !source;
+    const source = toggleSource();
     byId("source").textContent = source ? "Return to writing" : "Edit Markdown source";
     byId("status").textContent = source ? "Source" : "";
     format.disabled = byId("commands").disabled = source;
-    toggleSource(source);
     focus();
   };
   byId("width").onchange = event => {
@@ -125,16 +151,16 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
     focus();
     refresh();
     if (open && event.detail === 0) {
-      requestAnimationFrame(() => buttons.find(button => !button.hidden)?.focus());
+      requestAnimationFrame(() => buttons.find(button => !button.disabled)?.focus());
     }
   };
-  filter.oninput = () => search(commands.filter(c => c.label.toLowerCase().includes(filter.value.toLowerCase())));
+  filter.oninput = () => search(matchingCommands(filter.value, available()));
   byId("commands").onclick = () => {
     dismiss();
     filter.hidden = false;
     filter.value = "";
     show(palette, true);
-    search(commands);
+    search(available());
     filter.focus();
     refresh();
   };
@@ -142,7 +168,10 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
   function slash(line, context, range) {
     const items = slashMatches(line, commands, context);
     if (!items.length) {
-      if (typed) dismiss();
+      if (!typed) return;
+      // Keep tracking the paragraph while a typo is being corrected.
+      typed = null;
+      show(palette, false);
       return;
     }
     typed = range;
@@ -151,7 +180,7 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
     search(items);
   }
 
-  function position({ selection, empty, active, enabled, focused }) {
+  function position({ selection, empty, active, enabled, focused, source }) {
     const viewport = window.visualViewport;
     const area = byId("editor").getBoundingClientRect();
     const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
@@ -162,13 +191,13 @@ export function controls({ commands, run, focus, toggleSource, refresh, cancelSl
     };
     const docked = touch && placement.value === "dock";
     const keyboardFocus = tools.contains(document.activeElement);
-    const visible = !source && sheet.hidden && palette.hidden && !dismissed &&
+    const visible = pointer === null && !extending && !source && sheet.hidden && palette.hidden && !dismissed &&
       (manual || keyboardFocus || focused && (!empty || docked));
     show(tools, visible);
     if (!visible && palette.hidden) return;
     buttons.forEach((b, i) => {
-      b.hidden = !enabled(commands[i]);
-      b.setAttribute("aria-pressed", String(!!active(commands[i])));
+      b.disabled = !enabled(commands[i]);
+      b.setAttribute("aria-pressed", String(active(commands[i]) || false));
     });
     const bar = visible ? tools : palette;
     bar.style.maxWidth = "";

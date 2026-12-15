@@ -96,3 +96,12 @@ test("shared vault fixtures survive source switches, edit, undo and redo byte fo
     check(edited);
   }
 });
+
+test("word deletion moves stranded whitespace outside emphasis without losing it", () => {
+  for (const [from, to, expected] of [[2,5," **words**"],[6,11,"**two** "]]) {
+    const state = documentState("**two words**", to);
+    const tr = state.update({changes:{from,to}, userEvent:"delete.backward"});
+    assert.equal(tr.state.doc.toString(), expected);
+    assert.equal(tr.state.field(visual).spans.length, 1);
+  }
+});

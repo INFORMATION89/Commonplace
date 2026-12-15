@@ -54,6 +54,37 @@ export function toolbarPlacement(viewport, selection, bar, { touch, docked }) {
 // existing command list without consuming keystrokes or mutating the document.
 export function slashMatches(line, commands, { emptyParagraph, code, composing, source }) {
   if (!emptyParagraph || code || composing || source || !/^\/[\p{L} ]*$/u.test(line)) return [];
-  const query = line.slice(1).toLowerCase();
-  return commands.filter(command => command.label.toLowerCase().includes(query));
+  return matchingCommands(line.slice(1), commands);
+}
+
+// Eight actions. Keep short fragments precise. For longer queries accept one
+// missing, extra, substituted or transposed character in a word or prefix.
+function nearPrefix(query, term) {
+  if (query.length > term.length + 1) return false;
+  let i = 0;
+  while (i < query.length && query[i] === term[i]) i++;
+  const rest = query.slice(i + 1);
+  return term.startsWith(rest, i) || term.startsWith(rest, i + 1) ||
+    term.startsWith(query.slice(i), i + 1) ||
+    (query[i] === term[i + 1] && query[i + 1] === term[i] &&
+      term.startsWith(query.slice(i + 2), i + 2));
+}
+
+export function matchingCommands(input, commands) {
+  const query = input.trim().toLowerCase();
+  if (!query) return commands;
+  function score(term) {
+    if (term === query) return 0;
+    if (term.startsWith(query)) return 1;
+    if (term.includes(query)) return 2;
+    if (query.length >= 3 && nearPrefix(query, term)) return 3;
+    return Infinity;
+  }
+  // Stable ties follow toolbar order. An exact alias outranks a label prefix.
+  return commands.map(command => {
+    const label = command.label.toLowerCase();
+    const terms = [label, ...label.split(" "), ...(command.aliases ?? [])];
+    return { command, rank: Math.min(...terms.map(score)) };
+  }).filter(hit => Number.isFinite(hit.rank))
+    .sort((a,b) => a.rank - b.rank).map(hit => hit.command);
 }

@@ -7,6 +7,14 @@
   --quiet: #625f58;
   --panel: #ffffff;
   --unit: .5rem;
+  --line-inset: calc(var(--unit) / 4);
+  --heading-gap: calc(2 * var(--unit));
+  --end-space: 35vh;
+  --popup-layer: 10;
+  --outline: 2px;
+  --quote-rule: 3px;
+  --control: calc(5 * var(--unit));
+  --touch-control: calc(6 * var(--unit));
   --gutter: clamp(calc(2 * var(--unit)), 5vw, calc(8 * var(--unit)));
   --body: 1.125rem/1.65 ui-serif, Georgia, serif;
   --title: 600 clamp(1.75rem, 5vw, 2.5rem)/1.2 ui-serif, Georgia, serif;
@@ -40,45 +48,31 @@
   min-width: 0;
   max-width: calc(var(--measure, 66ch) + 2 * var(--gutter));
   margin-inline: auto;
-  padding: calc(4 * var(--unit)) var(--gutter);
+  padding: calc(4 * var(--unit)) var(--gutter) var(--end-space);
+  flex-shrink: 1;
   caret-color: var(--accent);
 }
 .writing .cm-line {
-  padding-inline: 0;
+  /* CodeMirror measures line boxes, excluding external margins. */
+  margin: 0;
+  padding: var(--line-inset) 0;
   overflow-wrap: anywhere;
-}
-.writing .document-title {
-  font: var(--title);
-  margin-block-end: calc(3 * var(--unit));
 }
 .writing .heading { font: var(--heading); }
 .writing .code { font: var(--code); }
 .writing .quote { color: var(--quiet); }
-.writing [role="toolbar"], .writing [role="menu"] {
-  background: var(--panel);
-  color: var(--ink);
-  font: var(--label);
-  overflow: auto;
-}
 .writing button {
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  min-height: calc(5 * var(--unit));
-  min-width: calc(5 * var(--unit));
+  min-height: var(--control);
+  min-width: var(--control);
 }
-.writing button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--paper);
-}
-.writing button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.writing :is(button, select, input):focus-visible {
+  outline: var(--outline) solid var(--accent);
+  outline-offset: var(--outline);
 }
 @media (any-pointer: coarse) {
   .writing button {
-    min-height: calc(6 * var(--unit));
-    min-width: calc(6 * var(--unit));
+    min-height: var(--touch-control);
+    min-width: var(--touch-control);
   }
 }
 
@@ -89,7 +83,6 @@
   --shadow: 0 var(--unit) calc(4 * var(--unit)) #0002;
   --small: 500 .84rem/1.4 system-ui, sans-serif;
   --subhead: 600 1.12em/1.45 system-ui, sans-serif;
-  --control: calc(6 * var(--unit));
   --panel-width: 19rem;
   margin: 0;
   height: 100vh;
@@ -100,7 +93,7 @@
   overflow: hidden;
 }
 * { box-sizing: border-box; }
-header, .brand, #sheet label {
+header:not([hidden]), .brand, #sheet label {
   display: flex;
   align-items: center;
   gap: var(--unit);
@@ -117,11 +110,9 @@ header {
 #format { font: var(--body); }
 #editor { flex: 1; min-height: 0; }
 .writing .cm-focused { outline: none; }
-.writing .cm-content { flex-shrink: 1; padding-bottom: 35vh; }
-.writing .cm-line { padding-block: calc(var(--unit) / 4); }
-.writing .cm-line.heading { margin-top: calc(2 * var(--unit)); color: var(--accent); }
+.writing .cm-line.heading { padding-top: calc(var(--line-inset) + var(--heading-gap)); color: var(--accent); }
 .writing .cm-line.subhead { font: var(--subhead); }
-.writing .quote { padding-left: calc(2 * var(--unit)); border-left: 3px solid var(--accent); }
+.writing .quote { padding-left: calc(2 * var(--unit)); border-left: var(--quote-rule) solid var(--accent); }
 .writing .strong { font-weight: bold; }
 .writing .emphasis { font-style: italic; }
 .writing .code { background: var(--chrome); }
@@ -136,10 +127,10 @@ header {
   color: inherit;
   background: var(--chrome);
 }
-.writing button:hover, .writing button.current { background: var(--chrome); color: var(--accent); }
+.writing button:enabled:hover, .writing button.current { background: var(--accent); color: var(--paper); }
 .popup {
   position: fixed;
-  z-index: 10;
+  z-index: var(--popup-layer);
   border: 1px solid var(--rule);
   border-radius: var(--round);
   box-shadow: var(--shadow);
@@ -171,10 +162,12 @@ header {
   font: var(--title);
   letter-spacing: -.035em;
   color: var(--ink);
-  margin-top: 0;
+  padding-top: var(--line-inset);
 }
 .writing .cm-cursor { border-left-color: var(--accent); }
 .writing .cm-editor .cm-scroller { overflow-x: hidden; }
-.writing #tools button:first-child { font-weight: bold; }
-.writing #tools button:nth-child(2) { font-style: italic; }
+.writing #tools [data-style="StrongEmphasis"] { font-weight: bold; }
+.writing #tools [data-style="Emphasis"] { font-style: italic; }
 .writing #tools button[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
+.writing #tools [aria-pressed="mixed"] { box-shadow: inset 0 0 0 var(--outline) var(--accent); }
+.writing #tools button:disabled { background: transparent; color: var(--quiet); cursor: default; }

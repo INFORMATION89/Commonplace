@@ -18,13 +18,19 @@ npm run build
 
 Open dist/index.html in a current browser. On a Mac, run `open dist/index.html`. No server or runtime network access is needed. Registry access is needed to populate an empty npm cache. The build verifies [the MIT notices](THIRD_PARTY_NOTICES.txt) against installed licenses and embeds them in the HTML. After an approved dependency update and license review, regenerate with `node build.mjs --write-notices`. Run `npm audit` separately when online. The lint command checks JavaScript syntax.
 
-With the existing Playwright runner on Node's module path, run `node test/controls.cjs`, `node test/browser.cjs` and `node test/regressions.cjs`. CHROMIUM defaults to /usr/bin/chromium. Verification used Node 24.22.3, npm 11.19.1, Playwright 1.62.1 and Chromium 156. The runner is optional and is not shipped or installed by this project.
+With the existing Playwright runner on Node's module path, run `node test/controls.cjs`, `node test/browser.cjs`, `node test/regressions.cjs`, `node test/selection.cjs` and `node test/shortcuts.cjs`. CHROMIUM defaults to /usr/bin/chromium. Verification used Node 24.22.3, npm 11.19.1, Playwright 1.62.1 and Chromium 156. The runner is optional and is not shipped or installed by this project.
 
 For Android follow [the isolated host instructions](../apps/android/w1/README.md) after building HTML. The host verifies the signature, permission list and embedded HTML. Signing identity is local. Never commit debug keys or build outputs.
 
 ## Controls
 
+Finish a drag or release Shift to show formatting. Use the formatting button for manual access. On Mac, the native toolbar and Writing menu provide command search, column width and Markdown source. Edit provides Undo and Redo. The following header controls apply to the browser and Android hosts.
+
 Select text or use Aa for formatting. Ctrl or Command with B or I toggles bold or italic. An initial slash on an empty line searches commands. Escape preserves the typed text. The header slash or Ctrl/Command with / opens explicit search. The three dots contain source, undo, redo, column width and touch placement.
+
+Both command searches rank labels and aliases by exact match, prefix, substring and then one spelling change for queries of at least three characters. Try `/heding` or search for `strong`. Ties keep command order.
+
+A selected style toggles off. Mixed selections show a ring and applying the same style extends it. Bold and italic can nest. Code replaces a fully selected emphasis span and keeps its contents literal until removed. Partial incompatible crossings, protected syntax and multiline inline commands are restricted. Use source for complex cases. See the [stabilization handoff](../docs/HANDOFF.md#w1-stabilization).
 
 ## Limits
 
@@ -37,7 +43,10 @@ macOS 26 SDK. Open **dist/Commonplace W1.app**. The build is ad-hoc signed for
 the build machine's architecture. For the local Command Line Tools installation,
 select the 26.5 SDK via `SDKROOT` if the newer SDK lacks the SwiftUI macro plugin.
 Run `bash mac/build.sh --test` with `timeout` available to launch a separate test
-app. It checks emphasis, both source transitions and blocked navigation.
+app. It checks emphasis, both source transitions, blocked navigation, a click
+and insertion in a quote, command search, Option–Delete, Command–Delete and
+history. This Mac evaluation uses a separate bundle identifier from the earlier W1.
+No tool installation is needed for the assembled evaluation copy.
 
 The [Mac host](mac/Preview.swift) grants [WebKit file access](https://developer.apple.com/documentation/webkit/wkwebview/loadfileurl(_:allowingreadaccessto:))
 to the HTML file alone. It uses a temporary website data store. The Android
