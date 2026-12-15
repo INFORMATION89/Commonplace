@@ -133,6 +133,29 @@ The owner confirms the recommendations of Session 11.3 and the previously offere
 
 Model: GPT-6.2
 
+#### Session 12 — document composition and keyboard-first direction (owner-approved design scope, 2026-12-14)
+
+The owner approved all eight proposed choices:
+
+- Initial curated font catalog: native system font, Source Sans 3, Source Serif 4, IBM Plex Sans, IBM Plex Serif, IBM Plex Mono; verify actual distributions, glyph coverage, licenses and notices before bundling. Installed and imported fonts remain approved design goals, not authorization for font import implementation.
+- Complete verified Wada collection for manual selection, with a curated eligible subset for automatic palette assignment. Candidate dataset: [dictionary-of-colour-combinations](https://github.com/mattdesl/dictionary-of-colour-combinations); check provenance, edition, completeness and licensing independently before bundling. Accent-only remains the default treatment; Tinted and Expressive optional.
+- Expressive editable document title that collapses into the native window header; separate title identity from Markdown H1, use existing safe rename behavior.
+- Optional metadata and breadcrumb: breadcrumb above title, optional edited/save times, compact sync status when applicable, tags/origin/statistics in Info. Local save and remote sync are distinct; failures/conflicts remain visible.
+- Independent focus controls, disabled by default: hide surrounding chrome, sentence/paragraph emphasis and typewriter scrolling; access through View, document options and configurable shortcuts. Preserve clear exit, selection and text.
+- Visual inline images and compact file attachment cards; safe asset storage, resize/caption representation and native preview contract still open.
+- Resizable docked full-height inspector with native compact adaptation, sharing Search/Outline/Info/Appearance; no floating desktop inspector.
+- Native customizable toolbar with permanently visible, fixed rightmost Search, including when other controls are hidden or reordered.
+
+**Additional owner direction:** Customizable shortcuts with a searchable settings page like Obsidian; keyboard-first interaction for relevant tasks; prominently visible keyboard guidance where helpful, inspired by Arc. Apply this principle across Commonplace, including future application/library/canvas slices, without expanding W1 into their implementation. Writing actions must be usable without a mouse.
+
+**Reference check:** [Obsidian Hotkeys](https://obsidian.md/help/hotkeys) and [Settings](https://obsidian.md/help/settings) document searchable shortcut settings, assigning/removing shortcuts and filtering assigned commands. Its [Command palette](https://obsidian.md/help/Plugins/Command%2Bpalette) supports fuzzy command matching. Arc's [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) describe shortcut-revealing tooltips and action discovery; its [Windows release notes](https://resources.arc.net/hc/en-us/articles/22513842649623-Arc-for-Windows-2023-2026-Release-Notes) explicitly confirm displaying shortcuts in command-bar suggestions as on Mac. Apple's [keyboard guidance](https://developer.apple.com/design/human-interface-guidelines/keyboards/) emphasizes standard shortcuts and Full Keyboard Access; [context menu guidance](https://developer.apple.com/design/human-interface-guidelines/context-menus) discourages adding shortcut labels to native context menus. Documentation-based references, not hands-on tests.
+
+**Proposed refinement (awaiting owner confirmation):** one semantic command catalog with stable command identifiers, labels/aliases, category, availability, default per-platform binding and current user binding. Native menu bar, Aa, slash/command search, toolbar tooltips, inspector and shortcut settings consume the same state/actions. Searchable native Settings → Keyboard Shortcuts page with fuzzy command-name search, assigned/unassigned filters, current/default bindings, recording, clearing, per-command reset, reset all with confirmation and conflict checks (distinguish contexts; reject reserved OS shortcuts where identifiable). Preserve standard text navigation, IME and accessibility; do not map every action by default. Prefer shortcuts in native menu items, command search results and relevant tooltips, and concise contextual key hints during keyboard-oriented workflows; no permanent badges on every toolbar button or custom labels in native context menus. Arrow/Tab/Shift-Tab/Enter/Escape semantics follow native controls and preserve editing focus/selection when dismissed. No global key interception or new shortcut framework by assumption. Windows/Android external keyboards get platform conventions; persistence, sync scope and cross-platform mappings remain open. Later app slices can add library/canvas/quick navigation commands to the same catalog without W1 implementing those screens.
+
+**Scope:** design only. No code, new dependencies, asset acquisition/bundling, storage or bridge format, sync, merge or release authorized. Remaining work: settle keyboard interaction details and technical contracts for appearance, section anchors, assets, editor integration and acceptance criteria.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
