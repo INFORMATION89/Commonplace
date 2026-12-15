@@ -60,6 +60,17 @@ This approval supersedes the earlier proposed deferral of images/attachments in 
 
 Model: GPT-6.2
 
+#### Session 09.2 — advanced editing interactions (owner-approved design scope)
+
+- **Tables:** Directly editable cells rather than visible Markdown pipes; Tab/Shift-Tab navigation, add/remove/reorder rows and columns, column text alignment, native contextual actions, spreadsheet tabular paste, contextual expansion beyond the writing column with constrained-screen fallback. Preserve interoperable Markdown; merged cells, formulas and spreadsheet calculation are excluded.
+- **Links:** Ordinary click positions the editing caret; Command-click opens a link; Command-K creates/edits; pasting a URL over selected text creates a hyperlink; native contextual actions for open/edit/copy/remove; automatic URL detection enabled by default. Preserve safe URL handling, Markdown fidelity and undo. No background link fetching or editor network access authorized.
+- **Code blocks:** Language selection, syntax highlighting, copy-code action and optional line numbers; disable Markdown transformations and slash commands inside code. No execution.
+- **Images:** Drag/drop and clipboard insertion, proportional resizing, optional captions and accessible alternative text. The approved interaction set does not explicitly settle the separate A/B/C attachment-presentation vote; visual inline images with compact file cards (B) remain the recommended default. Presentation customization is a later candidate. Caption/size representation and persistence need a contract rather than invented Markdown syntax.
+- **File attachments:** Native file cards and Quick Look where supported; platform-specific equivalents elsewhere. Safe import, relative vault-bounded asset paths, file limits, missing assets, asset lifecycle, sync and permissions still need a contract. Do not introduce remote requests, arbitrary filesystem access or actual user-note access in the isolated preview.
+- These choices refine the approved Session 09 inventory. No coding, dependency, storage/schema, sync, merge or release authorization. Validate portability to Android and Windows and maintain one shared Markdown model with native platform controls.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
