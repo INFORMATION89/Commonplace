@@ -120,6 +120,19 @@ Additional design/engineering decisions to settle before completion assignment: 
 
 Model: GPT-6.2
 
+#### Session 11.4 — owner confirmation of reference audit and color behavior (2026-12-14)
+
+The owner confirms the recommendations of Session 11.3 and the previously offered palette behavior choices, with a correction to the default treatment: **Accent only is the default; Tinted is an option.** Retain Expressive as an optional treatment under D-042 (not the default).
+
+- **Inspector:** Native docked, resizable, full-height trailing column, not a floating desktop overlay. Share the column between Search, Outline, Info and Appearance. Adapt the presentation natively on narrow windows. The rightmost search button is the fixed transition anchor; prefer supported native transitions and scroll-edge effects, preserve logical scroll/caret/selection and immediate focus, and respect reduced motion.
+- **Toolbar and commands:** Prefer platform toolbar customization; native system menus/popovers, common command registry and standard native shortcuts. Preserve rightmost Search from reordering. Exact compact presentation and toolbar hide rules remain refinable.
+- **Editing interoperability:** Evaluate CommonMark plus GFM for approved formatting; native Quick Look for file attachments; no invented syntax, unapproved dependency or arbitrary local file/network access. The owner confirms the recommendation to limit automatic replace-all to exact matches and review fuzzy matches individually. Define literal matching, Unicode mapping and replacement undo semantics before implementation.
+- **Focus:** Independent presentation controls as previously approved; no separate editor mode.
+- **Palette behavior:** Automatic title-informed local palette assignment for new notes, retain palette on rename and duplication, manual regeneration and manual/custom selection, favorite palettes, light/dark variants, collection appearance inheritance. Untitled notes receive an appropriate curated palette; reset should respect inherited/automatic appearance. Palette assignment stays stable during ordinary editing. The exact algorithm, verified Wada catalog, contrast derivation, defaults and persistence/sync contracts remain to be specified.
+- **Design process:** Owner asks to include an optional free-text comments field in future decision questionnaires so qualifications can be submitted together with selections. Continue design before coding; no new implementation, format, dependency, storage, PSC, merge or release authorization.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
