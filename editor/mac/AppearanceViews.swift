@@ -123,23 +123,107 @@ private struct ResetButton: View {
   }
 }
 
+/// A font menu that shows every typeface in itself and previews it in the
+/// note on hover or arrow keys. Leaving without choosing restores the font.
 private struct FontRow: View {
-  let model: EditorModel
+  @Bindable var model: EditorModel
   let value: String
   let own: Bool
   let change: (Plain) -> Void
-  private static let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
   var body: some View {
     HStack {
-      Picker("Font", selection: Binding(get: { value }, set: { change(.text($0)) })) {
-        ForEach(model.catalogue.families) { Text($0.label).tag($0.id) }
-        Divider()
-        // Installed fonts stay on this Mac. Another device uses its own.
-        ForEach(Self.installed, id: \.self) { Text($0).tag($0) }
+      Text("Font")
+      Spacer()
+      Button { model.fontMenu = true } label: {
+        HStack(spacing: Metric.gap) {
+          FontName(model: model, id: value, size: NSFont.systemFontSize).lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: Metric.fontButton.width, minHeight: Metric.fontButton.height, alignment: .trailing)
+      }
+      .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
+      
+      .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
+        FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
       }
       if own { ResetButton { change(.none) } }
     }
   }
+}
+
+/// The name of a family, drawn in that family.
+private struct FontName: View {
+  let model: EditorModel
+  let id: String
+  let size: CGFloat
+  var body: some View {
+    let label = model.catalogue.families.first { $0.id == id }?.label ?? id
+    if let image = model.fontImages[id] {
+      // The page's picture holds name and sample; the name is its top line.
+      Text(label).font(.system(size: size)).hidden().overlay(alignment: .leading) {
+        Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)
+          .frame(width: image.size.width, height: Metric.fontName, alignment: .topLeading).clipped()
+      }
+      .accessibilityLabel(label)
+    } else { Text(label).font(PreviewFont.font(id, size)) }
+  }
+}
+
+private struct FontList: View {
+  let model: EditorModel
+  let original: String
+  let own: Bool
+  let change: (Plain) -> Void
+  let close: () -> Void
+  @State private var current: String?
+  @State private var chosen = false
+  /// Opening the list must not count as a change of font.
+  @State private var touched = false
+  private static let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
+
+  var body: some View {
+    let bundled = model.catalogue.families.map(\.id)
+    ScrollViewReader { scroll in
+      List(selection: $current) {
+        Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } }
+        // Installed fonts stay on this Mac. Another device uses its own.
+        Section("Installed on This Mac") { ForEach(Self.installed, id: \.self) { row($0) } }
+      }
+      .listStyle(.plain)
+      .onAppear { current = original; DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) } }
+    }
+    .frame(width: Metric.fontList.width, height: Metric.fontList.height)
+    .onChange(of: current) { _, id in if let id, !chosen, id != original || touched { touched = true; change(.text(id)) } }
+    .onKeyPress(.return) { choose(current); return .handled }
+    .onExitCommand { restore(); close() }
+    .onDisappear { if !chosen { restore() } }
+  }
+  private func row(_ id: String) -> some View {
+    let label = model.catalogue.families.first { $0.id == id }?.label ?? id
+    return VStack(alignment: .leading, spacing: 2) {
+      if let image = model.fontImages[id] {
+        Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit).frame(width: image.size.width, alignment: .leading)
+      } else {
+        Text(label).font(PreviewFont.font(id, Metric.fontNameSize)).fontWeight(.semibold)
+        Text(Self.sample).font(PreviewFont.font(id, Metric.fontSampleSize)).foregroundStyle(.secondary).lineLimit(1)
+      }
+    }
+    .frame(height: Metric.fontRow, alignment: .leading)
+    .contentShape(Rectangle())
+    .tag(id)
+    .id(id)
+    .onHover { if $0, !chosen { current = id } }
+    .onTapGesture { choose(id) }
+    .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(id == current ? .isSelected : [])
+  }
+  private static let sample = "Sphinx of black quartz, judge my vow."
+  private func choose(_ id: String?) {
+    guard let id else { return }
+    chosen = true
+    change(.text(id))
+    close()
+  }
+  private func restore() { change(own ? .text(original) : .none) }
 }
 
 private struct NumberRow: View {

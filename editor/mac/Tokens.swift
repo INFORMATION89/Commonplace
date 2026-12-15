@@ -22,6 +22,13 @@ enum Metric {
   static let currentRow = 0.2
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
+  /// The font menu: row height, list size and the type sizes of its samples.
+  static let fontRow: CGFloat = 56
+  static let fontList = CGSize(width: 340, height: 420)
+  static let fontButton = CGSize(width: 150, height: 22)
+  static let fontNameSize: CGFloat = 18, fontSampleSize: CGFloat = 13
+  /// The first line of a page picture: the family name, without its sample.
+  static let fontName: CGFloat = 26
   static let settings = CGSize(width: 620, height: 520)
 }
 

@@ -13,6 +13,13 @@ export const dragging = Object.freeze({
   scrollStep: 18, // largest scroll per frame, at the very edge
   previewChars: 56,
 });
+// Pictures of the bundled typefaces for the native font menu. The page draws
+// them because only the page can read the embedded font files.
+export const fontPreview = Object.freeze({
+  width: 300, height: 52, scale: 2,
+  nameSize: 18, nameWeight: 600, sampleSize: 13,
+  sample: "Sphinx of black quartz, judge my vow.",
+});
 export const placement = Object.freeze({ edge: 8, touchClearance: 32 });
 export const search = Object.freeze({
   contextChars: 42, // either side of a match in an excerpt

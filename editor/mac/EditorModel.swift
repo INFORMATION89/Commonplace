@@ -26,8 +26,12 @@ final class EditorModel {
   private(set) var titleVisible = true
   private(set) var context = ContextTarget()
   private(set) var ready = false
+  /// The page's own pictures of its bundled typefaces, keyed by family.
+  private(set) var fontImages: [String: NSImage] = [:]
 
   var pane = Pane.find
+  /// Whether the font menu in the Appearance panel is open.
+  var fontMenu = false
   var showHints = true
   var showLocation = true
   var showDetails = false
@@ -92,6 +96,14 @@ final class EditorModel {
       catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
       ready = true
       received(.ready)
+    case "fontPreviews":
+      let size = NSSize(width: body["width"] as? Double ?? 0, height: body["height"] as? Double ?? 0)
+      fontImages = (body["images"] as? [String: String] ?? [:]).compactMapValues { text in
+        guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = size
+        image.isTemplate = true
+        return image
+      }
     case "bindings":
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
       received(.bindings)

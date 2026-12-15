@@ -386,6 +386,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("3-styles")
         window.showFormat()
         for pane in ["outline", "info", "appearance"] { model.run(pane); await pause(400); await shot("4-" + pane) }
+        model.fontMenu = true
+        await shot("4b-fonts")
+        model.fontMenu = false
         model.run("find")
         await pause(400)
         await model.call("search", ["text": "shore"])
