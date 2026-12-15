@@ -83,6 +83,16 @@ Model: GPT-6.2
 
 Model: GPT-6.2
 
+#### Session 11 — appearance interface and typography roles (owner-approved design scope)
+
+- **Interface ABC:** A native quick appearance popover for presets, colors, text size, writing width and density; a native appearance inspector for detailed document-specific customization with immediate preview; and dedicated application settings for reusable typography presets, font collections, default appearances, custom palettes and inheritance. Give each surface a distinct responsibility and reuse the same settings model; do not duplicate settings logic or confuse appearance with Markdown formatting.
+- **Independent typography roles:** Document title; individual heading levels H1–H6; body paragraphs; blockquotes; lists; inline code; code blocks; table text; captions. These nine categories are approved, with heading levels individually adjustable. Applicable properties may include family, size, weight, line height, letter spacing and paragraph spacing; exact property constraints per role remain a proposal. Keep application UI typography native, separate from document typography.
+- **Existing constraints:** D-040/D-041 remain in force: editable/reusable presets, inherited appearance, section and paragraph overrides, curated/system/imported font sources, adaptive layout and no arbitrary inline font styling. Missing font fallbacks, font licensing, file import, anchor/persistence and appearance sync contracts remain open.
+- **Illustrative preset concepts:** Everyday (neutral system sans), Editorial (literary serif), Journal (reflective style), Technical (monospaced); names, exact typefaces and pairings are not approved by this selection. Typography and palette selection are independent.
+- **Scope:** Design only. No implementation, dependency, font asset, schema, sync, merge or release authorization. Next: palette selection, automatic identity and treatments, then document title/metadata and focus composition.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
