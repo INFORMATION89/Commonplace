@@ -39,15 +39,19 @@ struct SearchPane: View {
   var body: some View {
     let search = model.search
     VStack(alignment: .leading, spacing: Metric.gap) {
-      SearchField(prompt: "Search This Note", text: $text, focus: model.searchFocus,
-        onMove: { model.run($0 > 0 ? "findNext" : "findPrevious") }, onReturn: { model.run($0 ? "findPrevious" : "findNext") }, onCancel: close)
-        .onChange(of: text) { _, value in
-          guard value != model.search.query.text else { return }
-          replaced = nil
-          model.send("search", ["text": value])
-        }
-        // "Use Selection for Find" also changes the field.
-        .onChange(of: search.query.text, initial: true) { _, value in if value != text { text = value } }
+      HStack(spacing: Metric.gap) {
+        SearchField(prompt: "Search This Note", text: $text, focus: model.searchFocus,
+          onMove: { model.run($0 > 0 ? "findNext" : "findPrevious") }, onReturn: { model.run($0 ? "findPrevious" : "findNext") }, onCancel: close)
+          .onChange(of: text) { _, value in
+            guard value != model.search.query.text else { return }
+            replaced = nil
+            model.send("search", ["text": value])
+          }
+          // "Use Selection for Find" also changes the field.
+          .onChange(of: search.query.text, initial: true) { _, value in if value != text { text = value } }
+        Button(action: close) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+          .buttonStyle(.borderless).help("Close search (Esc)").accessibilityLabel("Close search")
+      }
       HStack {
         Picker("Matching", selection: option("fuzzy", \.fuzzy)) {
           Text("Similar").tag(true)

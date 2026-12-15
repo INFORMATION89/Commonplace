@@ -7,6 +7,12 @@ export const motion = Object.freeze({
   controlsMs: 120,
   easing: "cubic-bezier(.2,0,.2,1)",
 });
+export const dragging = Object.freeze({
+  threshold: 4, // pixels before a press on the handle becomes a drag
+  edge: 56, // pixels from the window edge where dragging scrolls the page
+  scrollStep: 18, // largest scroll per frame, at the very edge
+  previewChars: 56,
+});
 export const placement = Object.freeze({ edge: 8, touchClearance: 32 });
 export const search = Object.freeze({
   contextChars: 42, // either side of a match in an excerpt

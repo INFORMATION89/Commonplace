@@ -16,7 +16,8 @@ import { environment, imageSizes } from "./widgets.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard } from "./clipboard.mjs";
-import { indentItems, moveBlock, renumber } from "./blocks.mjs";
+import { indentItems, moveBlock, moveBlockTo, dropPoints, renumber } from "./blocks.mjs";
+import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink } from "./links.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
@@ -80,6 +81,7 @@ export class Writing {
     this.styles.note = this.note;
     this.view = new EditorView({ parent, state: this.createState(this.note) });
     this.listen();
+    this.drag = new BlockDrag(this);
     this.show(this.note.id);
   }
 
@@ -351,6 +353,16 @@ export class Writing {
     const { view } = this, result = moveBlock(view.state, up);
     if (!result) return false;
     this.dispatch(view, { changes: result.changes, annotations: relocated.of(result.jump) }, "move.line");
+    this.tidyNumbers();
+    return true;
+  }
+  // Drag and drop: where a block may land, and the move itself, which is one
+  // transaction and so one undo step.
+  dropPoints(pos) { return this.raw || this.cells.active ? null : dropPoints(this.view.state, pos); }
+  moveBlockTo(pos, slot) {
+    const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
+    if (!result) return false;
+    this.dispatch(view, { changes: result.changes, selection: result.selection, annotations: relocated.of(result.jump) }, "move.line");
     this.tidyNumbers();
     return true;
   }
@@ -865,6 +877,7 @@ export class Writing {
     } else this.painted = null;
     this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, scrolled: !!this.moved, source: this.raw });
     this.moved = false;
+    this.drag?.follow();
   }
   snapshot() {
     const { state } = this.view;

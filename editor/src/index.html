@@ -43,10 +43,11 @@
   <button>Save link</button>
 </form>
 <section class="popup web" id="find" role="search" aria-label="Find in note" hidden>
+  <button id="findclose" aria-label="Close search" title="Close search (Esc)">Close ✕</button>
   <input id="query" type="search" placeholder="Find in note" aria-label="Find in note" autocomplete="off">
   <label><input id="exact" type="checkbox">Exact matches only</label>
   <input id="replacement" placeholder="Replace with" aria-label="Replace with" autocomplete="off">
-  <button id="replaceall">Replace exact matches</button><button id="findclose">Done</button>
+  <button id="replaceall">Replace exact matches</button>
   <span id="count" role="status"></span>
   <div id="hits"></div>
 </section>

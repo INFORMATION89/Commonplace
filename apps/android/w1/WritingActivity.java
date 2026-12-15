@@ -23,6 +23,11 @@ public final class WritingActivity extends Activity {
             setTheme(android.R.style.Theme_DeviceDefault_DayNight);
         }
         super.onCreate(null);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            // Apps targeting Android 16 get the predictive Back gesture, which never calls onBackPressed.
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         editor = new WebView(this);
         editor.setSaveEnabled(false);
@@ -105,6 +110,17 @@ public final class WritingActivity extends Activity {
         editor.destroy();
         editor = null;
     }
+
+    // Back closes an open panel first, then leaves as usual. Only the page
+    // knows whether one is open, so it answers before the activity decides.
+    private void back() {
+        if (editor == null) { finish(); return; }
+        editor.evaluateJavascript("window.commonplace && window.commonplace.back()", opened -> {
+            if (!"true".equals(opened)) finish();
+        });
+    }
+
+    @Override public void onBackPressed() { back(); }
 
     @Override protected void onDestroy() {
         disposeEditor();

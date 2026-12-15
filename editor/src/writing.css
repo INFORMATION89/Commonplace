@@ -257,3 +257,12 @@ kbd { float: right; font: inherit; opacity: .7; }
 .offscreen { position: fixed; inset: -100% auto auto 0; }
 @media (any-pointer: coarse) { :root { --control: var(--touch-control); } }
 @media (max-width: 23rem) { .brand { display: none; } header { gap: 2px; } #status { margin-right: auto; } }
+
+/* Dragging a block. Overlays only: nothing here takes part in layout. */
+.blockhandle, .dropline, .dragghost { position: absolute; z-index: var(--layer); margin: 0; }
+.blockhandle { display: grid; place-items: center; width: var(--unit); min-width: calc(3 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: none; color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; cursor: grab; touch-action: none; opacity: .65; }
+.blockhandle:hover, .blockhandle:focus-visible { opacity: 1; background: var(--wash); }
+@media (any-pointer: coarse) { .blockhandle { min-width: var(--touch-control); } }
+.dropline { height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.dragghost { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: calc(var(--unit) / 2) var(--unit); border-radius: var(--round); background: var(--paper); color: var(--ink); box-shadow: 0 2px calc(2 * var(--unit)) #0003; font: var(--ui); pointer-events: none; }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }

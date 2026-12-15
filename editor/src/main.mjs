@@ -22,5 +22,6 @@ const writing = new Writing({ parent: document.getElementById("editor"), titleFi
 host.attach(writing, notes.map(({ id, title }) => ({ id, title })));
 if (native) for (const file of sampleFiles) host.stored(file);
 if (native) window.commonplace = { call: (name, value) => host.call(name, value) ?? null };
+else window.commonplace = { back: () => host.back() };
 if (!matchMedia("(any-pointer: coarse)").matches) writing.view.focus();
 writing.publish();

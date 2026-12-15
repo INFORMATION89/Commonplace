@@ -94,3 +94,80 @@ export function renumber(state, from, to) {
   } });
   return changes;
 }
+
+// --- Moving a block anywhere among its siblings ---
+//
+// A block moves among the blocks beside it: top-level blocks, or the items of
+// one list. A heading carries its section, up to the next heading of the same
+// or a higher level. Everything is a plain text move inside the one
+// Markdown document, so undo, search, Source and the note itself stay in step.
+
+const heading = node => /^(ATX|Setext)Heading(\d)$/.exec(node.name)?.[2] ?? null;
+
+// The movable blocks around a position, each as whole lines, plus the unit
+// that holds the position. Null where nothing can move, such as a table cell.
+export function blockUnits(state, pos) {
+  const { doc } = state;
+  const tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 50) ?? syntaxTree(state);
+  const line = doc.lineAt(pos), at = line.from + /^[ \t]*/.exec(line.text)[0].length;
+  let node = tree.resolveInner(Math.min(at, line.to), 1), item = null, top = null;
+  for (; node.parent; node = node.parent) {
+    if (node.name === "ListItem" && !item) item = node;
+    top = node;
+  }
+  const unit = item ?? top;
+  if (!unit) return null;
+  const parent = item ? item.parent : tree.topNode, nodes = [];
+  for (let child = parent.firstChild; child; child = child.nextSibling) if (item ? child.name === "ListItem" : true) nodes.push(child);
+  const index = nodes.findIndex(node => node.from === unit.from && node.to === unit.to);
+  if (index < 0) return null;
+  const level = heading(unit);
+  let last = index;
+  if (!item && level) while (nodes[last + 1] && !(heading(nodes[last + 1]) && heading(nodes[last + 1]) <= level)) last++;
+  const lines = node => whole(doc, node.from, node.to);
+  return { nodes: nodes.map(lines), index, last, own: { from: lines(nodes[index]).from, to: lines(nodes[last]).to }, list: !!item };
+}
+
+// Where a dragged block can land: the start of each sibling outside it, and
+// the end of the last one.
+export function dropPoints(state, pos) {
+  const found = blockUnits(state, pos);
+  if (!found) return null;
+  const { nodes, index, last } = found;
+  const points = [];
+  nodes.forEach((node, i) => { if (i < index || i > last + 1) points.push({ pos: node.from, slot: i }); });
+  if (last + 1 < nodes.length) points.push({ pos: nodes[last + 1].from, slot: last + 1, noop: true });
+  points.push({ pos: nodes.at(-1).to, slot: nodes.length });
+  return { ...found, points: points.filter(point => !point.noop && point.slot !== index) };
+}
+
+// Move the block holding pos in front of sibling number slot (the sibling
+// count means the end). Nothing outside the block, its neighbours and the
+// separators between them is rewritten.
+export function moveBlockTo(state, pos, slot) {
+  const found = blockUnits(state, pos);
+  if (!found) return null;
+  const { doc } = state, { nodes, index, last, own } = found;
+  if (slot < 0 || slot > nodes.length || (slot >= index && slot <= last + 1)) return null;
+  const text = doc.sliceString(own.from, own.to);
+  const gap = (a, b) => doc.sliceString(nodes[a].to, nodes[b].from);
+  let changes, start;
+  if (slot < index) {
+    const target = nodes[slot];
+    changes = [{ from: target.from, insert: text + gap(slot, slot + 1) }, { from: nodes[index - 1].to, to: own.to }];
+    start = target.from;
+  } else {
+    const next = nodes[last + 1], removed = next.from - own.from;
+    if (slot === nodes.length) {
+      const between = gap(nodes.length - 2, nodes.length - 1);
+      changes = [{ from: own.from, to: next.from }, { from: nodes.at(-1).to, insert: between + text }];
+      start = nodes.at(-1).to - removed + between.length;
+    } else {
+      changes = [{ from: own.from, to: next.from }, { from: nodes[slot].from, insert: text + gap(slot - 1, slot) }];
+      start = nodes[slot].from - removed;
+    }
+  }
+  const head = state.selection.main.head;
+  const selection = head >= own.from && head <= own.to ? { anchor: start + head - own.from } : undefined;
+  return { changes, jump: { ...own, start }, selection, list: found.list };
+}

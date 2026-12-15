@@ -161,6 +161,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func present(_ id: String) {
     switch id {
     case "find", "replace":
+      // The shortcut that opened search also closes it, once focus is already in it.
+      if id == "find", inspectorVisible, model.pane == .find, !editor.hasFocus, !model.flags.chrome { closeInspector(); return }
       model.replacing = id == "replace" || model.replacing
       show(.find)
       model.searchFocus += 1
