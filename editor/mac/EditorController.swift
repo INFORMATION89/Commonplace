@@ -353,7 +353,7 @@ struct LinkForm: View {
       }
     }
     .padding()
-    .frame(width: Metric.popover.width + 60)
+    .frame(width: Metric.linkForm)
     .onAppear {
       text = draft.text
       url = draft.url

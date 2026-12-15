@@ -53,7 +53,7 @@ private final class FirstClickHost: NSHostingView<AnyView> {
 
 private struct PanelSurface: ViewModifier {
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: Metric.panelCorner, style: .continuous)
     // Thick enough to read over a heading or a selection behind it.
     content.padding(4).background(.thickMaterial, in: shape).overlay(shape.strokeBorder(.separator))
       // This panel never becomes key, but its buttons always work.
@@ -132,7 +132,7 @@ struct SlashList: View {
               .padding(.horizontal, Metric.gap)
               .frame(height: Metric.slash.row)
               .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: 6))
+              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.corner))
               .contentShape(.rect)
             }
             .buttonStyle(.plain)

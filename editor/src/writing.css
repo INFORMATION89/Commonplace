@@ -18,6 +18,9 @@
   --rule: color-mix(in srgb, var(--quiet) 28%, transparent);
   --wash: color-mix(in srgb, var(--accent) 8%, var(--paper));
   --selection: Highlight;
+  --found: #ffd54a;
+  --found-ink: #222;
+  --found-near: #d9a400;
   --layer: 10;
   --grip: 4px;
   --panel-width: 20rem;
@@ -219,11 +222,11 @@ main { font-size: var(--body-size); overflow-x: clip; }
 .filekind { padding: .7em .5em; border: 1px solid var(--rule); border-radius: calc(var(--round) / 2); background: var(--paper); }
 
 /* Search and focus */
-.hit { background: color-mix(in srgb, #ffd54a 45%, transparent); border-radius: 2px; }
-.hit.near { background: none; box-shadow: inset 0 -2px #d9a400; }
-.hit.current { background: #ffd54a; color: #222; }
-::highlight(hit) { background: #ffd54a73; }
-::highlight(hit-current) { background: #ffd54a; color: #222; }
+.hit { background: color-mix(in srgb, var(--found) 45%, transparent); border-radius: 2px; }
+.hit.near { background: none; box-shadow: inset 0 -2px var(--found-near); }
+.hit.current { background: var(--found); color: var(--found-ink); }
+::highlight(hit) { background: color-mix(in srgb, var(--found) 45%, transparent); }
+::highlight(hit-current) { background: var(--found); color: var(--found-ink); }
 .dim { opacity: .35; }
 :focus-visible:not(.cm-content, #title) { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-contrast: more) {
@@ -249,7 +252,7 @@ header { position: sticky; top: 0; z-index: var(--layer); display: flex; align-i
 .popup label { display: flex; align-items: center; gap: var(--unit); }
 #hits button { height: auto; padding-block: calc(var(--unit) / 2); white-space: normal; }
 #hits h2 { font: 600 12px/1.6 system-ui, sans-serif; color: var(--quiet); margin: var(--unit) 0 0; }
-#hits mark { background: #ffd54a; color: #222; }
+#hits mark { background: var(--found); color: var(--found-ink); }
 kbd { float: right; font: inherit; opacity: .7; }
 .offscreen { position: fixed; inset: -100% auto auto 0; }
 @media (any-pointer: coarse) { :root { --control: var(--touch-control); } }

@@ -9,8 +9,20 @@
     // WebKit asks for the physical button state during a drag.
     @objc fileprivate class var testButtons: Int { heldButtons }
   }
+  // Behind a locked screen no window can be key or visible. These stand in
+  // when W1_UNATTENDED is set. Such a run is not a foreground check.
+  extension NSWindow {
+    @objc fileprivate var testKey: Bool { self === Checks.front }
+  }
+  extension NSApplication {
+    @objc fileprivate var testActive: Bool { true }
+    @objc fileprivate var testKeyWindow: NSWindow? { Checks.front }
+  }
 
   @MainActor enum Checks {
+    fileprivate static var front: NSWindow? { unattended ? (lastKey ?? window?.window) : nil }
+    private static weak var lastKey: NSWindow?
+    private static let unattended = ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     private static var window: WindowController!
     private static var model: EditorModel { window.model }
     private static var web: WritingView { window.editor.web }
@@ -20,13 +32,29 @@
       window = controller
       let name = #selector(getter: NSEvent.pressedMouseButtons)
       method_exchangeImplementations(class_getClassMethod(NSEvent.self, name)!, class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.testButtons))!)
+      if unattended {
+        for (owner, real, stand): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.testKey)),
+          (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.testActive)),
+          (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.testKeyWindow))] {
+          method_exchangeImplementations(class_getInstanceMethod(owner, real)!, class_getInstanceMethod(owner, stand)!)
+        }
+        let visible = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if web.responds(to: visible) {
+          typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
+          unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
+        }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
+        print("Unattended: the window only acts as if it were in front.")
+      }
       Task {
-        await until("the editor is ready") { model.ready && !model.states.isEmpty && model.colors != nil }
+        await until("the editor is ready", within: 30) { model.ready && !model.states.isEmpty && model.colors != nil }
+        if !failures.isEmpty { fail("the editor did not start") }
         setbuf(stdout, nil)
         for (title, check) in all {
           if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !title.contains(only) { continue }
           failures = []
-          if !NSApp.isActive || window.window?.isKeyWindow != true {
+          if !unattended, !NSApp.isActive || window.window?.isKeyWindow != true {
             NSApp.activate(ignoringOtherApps: true)
             window.window?.makeKeyAndOrderFront(nil)
             await pause(300)
@@ -45,8 +73,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       exit(1)
     }
     private static func expect(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
-    private static func until(_ message: String, _ condition: () async -> Bool) async {
-      let deadline = ContinuousClock.now + .seconds(4)
+    private static func until(_ message: String, within seconds: Int = 4, _ condition: () async -> Bool) async {
+      let deadline = ContinuousClock.now + .seconds(seconds)
       while ContinuousClock.now < deadline {
         if await condition() { return }
         await pause(20)
@@ -64,6 +92,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       await model.call("run", ["id": "source"])
       let value = await text
       await model.call("run", ["id": "source"])
+      await pause(60)
       return value
     }
     private static func load(_ value: String) async {
@@ -85,8 +114,14 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func type(_ text: String) async { for character in text { await key(String(character), 0) } }
     private static func mouse(_ type: NSEvent.EventType, _ point: CGPoint) {
       heldButtons = type == .leftMouseUp ? 0 : 1
-      NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: web.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-        windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+      let event = NSEvent.mouseEvent(with: type, location: web.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+      guard unattended else { return NSApp.sendEvent(event) }
+      switch type {
+      case .leftMouseDown: web.mouseDown(with: event)
+      case .leftMouseDragged: web.mouseDragged(with: event)
+      default: web.mouseUp(with: event)
+      }
     }
     private static func click(_ point: CGPoint) async {
       mouse(.leftMouseDown, point)
@@ -150,52 +185,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
-      ("pictures", {
-        guard shots != nil else { return }
-        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
-        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
-        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
-        await shot("1-window")
-        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
-        await shot("2-selection")
-        window.showFormat()
-        await shot("3-styles")
-        window.showFormat()
-        for pane in ["outline", "info", "appearance"] { model.run(pane); await pause(400); await shot("4-" + pane) }
-        model.run("find")
-        await pause(400)
-        await model.call("search", ["text": "shore"])
-        await shot("5-search")
-        window.closeInspector()
-        await pause(400)
-        window.showQuickAppearance()
-        await shot("6-quick")
-        window.showQuickAppearance()
-        await load("")
-        await type("/h")
-        await shot("7-slash")
-        await key("\u{1b}", 53)
-        model.run("commands")
-        await pause(200)
-        await shot("8-commands")
-        window.commandSearch.resignKey()
-        await model.call("note", ["id": "everything"])
-        _ = await js("scrollTo(0, 420); 1")
-        await shot("9-scrolled")
-        model.run("focus.chrome")
-        await pause(300)
-        await shot("10-focus")
-        model.run("focus.chrome")
-        window.showSettings()
-        await pause(300)
-        let settings = NSApp.keyWindow!, tabs = settings.contentViewController as! NSTabViewController
-        for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
-        settings.close()
-        window.window!.setContentSize(NSSize(width: 520, height: 640))
-        await pause(300)
-        model.run("appearance")
-        await shot("12-compact")
-      }),
       ("typing, Return and undo", {
         await load("")
         await type("One")
@@ -314,6 +303,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await same(await source(), "- [ ] a thing to do")
       }),
       ("inspector gives the text its own space", {
+        await model.call("note", ["id": "shore"])
+        await until("the outline lists both headings") { model.outline.map(\.text) == ["A walk along the shore", "Field notes"] }
         await model.call("note", ["id": "long"])
         _ = await js("scrollTo(0, 3000); 1")
         await pause(200)
@@ -380,6 +371,66 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         expect(web.url?.isFileURL == true && window.window!.attachedSheet == nil, "the page left the app")
         expect(await js("performance.getEntriesByType('resource').filter(r => !/^(file|data|blob):/.test(r.name)).length") as? Int == 0, "the page used the network")
+      }),
+      ("pictures", {
+        guard shots != nil else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await model.call("note", ["id": "shore"])
+        await pause(200)
+        await shot("1-window")
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await shot("2-selection")
+        window.showFormat()
+        await shot("3-styles")
+        window.showFormat()
+        for pane in ["outline", "info", "appearance"] { model.run(pane); await pause(400); await shot("4-" + pane) }
+        model.run("find")
+        await pause(400)
+        await model.call("search", ["text": "shore"])
+        await shot("5-search")
+        window.closeInspector()
+        await pause(400)
+        window.showQuickAppearance()
+        await shot("6-quick")
+        window.showQuickAppearance()
+        await load("")
+        await type("/h")
+        await shot("7-slash")
+        await key("\u{1b}", 53)
+        model.run("commands")
+        await pause(200)
+        await shot("8-commands")
+        window.commandSearch.resignKey()
+        await model.call("note", ["id": "everything"])
+        await pause(300)
+        for (index, heading) in model.outline.enumerated() where heading.level == 2 && index > 4 {
+          await model.call("goTo", ["position": heading.from])
+          await shot("13-section\(index)")
+        }
+        await load("See the pier")
+        await drag(await edge("the pier"), await edge("the pier", end: true))
+        model.run("link")
+        await pause(300)
+        await shot("14-link")
+        window.editor.linkPopover?.close()
+        await model.call("note", ["id": "everything"])
+        _ = await js("scrollTo(0, 420); 1")
+        await shot("9-scrolled")
+        model.run("focus.chrome")
+        await pause(300)
+        await shot("10-focus")
+        model.run("focus.chrome")
+        window.showSettings()
+        await pause(300)
+        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
+        for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
+        settings.close()
+        window.window!.setContentSize(NSSize(width: 520, height: 640))
+        await pause(300)
+        model.run("appearance")
+        await shot("12-compact")
       }),
     ]
   }

@@ -5,7 +5,7 @@ import { markdown, markdownLanguage, insertNewlineContinueMarkupCommand } from "
 import { javascriptLanguage, jsxLanguage, typescriptLanguage, tsxLanguage } from "@codemirror/lang-javascript";
 import { cssLanguage } from "@codemirror/lang-css";
 import { htmlLanguage } from "@codemirror/lang-html";
-import { codeFolding, foldable, foldedRanges, foldEffect, unfoldEffect, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { codeFolding, foldable, foldedRanges, foldEffect, forceParsing, unfoldEffect, syntaxHighlighting, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
@@ -178,6 +178,7 @@ export class Writing {
       this.presentation.reconfigure(this.flags.source ? [] : visual), this.cursor.reconfigure(this.cursorExtension()),
       this.keys.reconfigure(keymap.of(this.bound())), ...this.focusing.effects(this.flags), rerender.of(null),
     ] });
+    forceParsing(this.view, next.state ? this.view.viewport.to : this.view.state.doc.length, reading.parseMs);
     if (next.top) this.restore(next.top); else window.scrollTo(0, 0);
     this.clearSearch();
     this.publish();
@@ -795,6 +796,11 @@ export class Writing {
   // --- Updates ---
 
   updated(update) {
+    // A long jump can pass the part that is already parsed. Style it before
+    // the next frame instead of showing its Markdown for a moment.
+    if (update.viewportChanged && !this.flags.source && !syntaxTreeAvailable(update.state, update.view.viewport.to)) {
+      queueMicrotask(() => forceParsing(this.view, this.view.viewport.to, reading.parseMs));
+    }
     const { state, startState } = update;
     this.formats = null;
     if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || update.geometryChanged || !state.selection.main.empty || update.view.composing) {

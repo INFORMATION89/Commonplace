@@ -147,7 +147,7 @@ private struct KeyRecorder: View {
   @State private var monitor: Any?
   var body: some View {
     Button(action: recording ? cancel : begin) {
-      Text(recording ? "Press Keys" : label.isEmpty ? "Add" : label).frame(minWidth: 72)
+      Text(recording ? "Press Keys" : label.isEmpty ? "Add" : label).frame(minWidth: Metric.shortcutField)
         .foregroundStyle(label.isEmpty && !recording ? .secondary : .primary)
     }
     .onChange(of: recording) { _, recording in recording ? listen() : stop() }

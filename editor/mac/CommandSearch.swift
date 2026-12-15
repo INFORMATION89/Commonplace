@@ -80,7 +80,7 @@ private struct CommandSearch: View {
         Text(model.shortcut(id)).foregroundStyle(.secondary)
       }
       .padding(.horizontal, Metric.gap).frame(height: Metric.slash.row)
-      .background(selected ? Color.accentColor.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
+      .background(selected ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

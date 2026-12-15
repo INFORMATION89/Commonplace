@@ -14,6 +14,14 @@ enum Metric {
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
   static let swatch: CGFloat = 18
+  static let corner: CGFloat = 6
+  static let panelCorner: CGFloat = 10
+  static let linkForm: CGFloat = 380
+  static let shortcutField: CGFloat = 72
+  /// The current row in a list that does not own the keyboard.
+  static let currentRow = 0.2
+  /// Style previews stop growing here so the list stays scannable.
+  static let largestPreview: CGFloat = 26
   static let settings = CGSize(width: 620, height: 520)
 }
 

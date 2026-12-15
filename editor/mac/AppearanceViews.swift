@@ -178,8 +178,8 @@ struct Swatches: View {
     HStack(spacing: 0) {
       ForEach(Array(colors.enumerated()), id: \.offset) { Color(nsColor: NSColor(hex: $1.hex) ?? .clear).frame(width: size, height: size) }
     }
-    .clipShape(.rect(cornerRadius: 4))
-    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+    .clipShape(.rect(cornerRadius: Metric.corner))
+    .overlay(RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(.separator))
     .accessibilityHidden(true)
   }
 }
@@ -251,9 +251,9 @@ private struct PaletteMaker: View {
   let model: EditorModel
   let close: () -> Void
   @State private var name = ""
-  @State private var colors = [Color(red: 0.25, green: 0.42, blue: 0.39), Color(red: 0.75, green: 0.45, blue: 0.2)]
+  @State private var colors = [Color.accentColor, Color.orange]
   @State private var adjustsDark = false
-  @State private var dark = Color(red: 0.55, green: 0.78, blue: 0.72)
+  @State private var dark = Color.accentColor
   private let limit = 4
 
   var body: some View {
@@ -387,10 +387,10 @@ struct FormatPopover: View {
         Text(model.shortcut(id)).foregroundStyle(.secondary)
       }
       .padding(.horizontal, Metric.gap).padding(.vertical, 5)
-      .background(highlighted ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 6))
+      .background(highlighted ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
       .contentShape(.rect)
     }
-    .buttonStyle(.plain).disabled(!state.enabled).opacity(state.enabled ? 1 : 0.45)
+    .buttonStyle(.plain).disabled(!state.enabled).foregroundStyle(state.enabled ? .primary : .tertiary)
     .accessibilityAddTraits(state.isOn ? .isSelected : [])
     .id(id)
   }
@@ -399,7 +399,7 @@ struct FormatPopover: View {
     let name = model.command(id)?.name ?? id
     let role = id == "paragraph" ? "body" : id.hasPrefix("heading") ? "h" + id.dropFirst(7) : nil
     if let role, let look = model.appearance.roles[role] {
-      let size = min(26, 14 * (look["size"]?.value.double ?? 1)), weight = look["weight"]?.value.double ?? 400
+      let size = min(Metric.largestPreview, NSFont.systemFontSize * (look["size"]?.value.double ?? 1)), weight = look["weight"]?.value.double ?? 400
       Text(name).font(PreviewFont.font(look["family"]?.value.string ?? "system", size)).fontWeight(weight >= 700 ? .bold : weight >= 600 ? .semibold : .regular)
     } else {
       Label(name, systemImage: Symbol.names[id] ?? "circle")

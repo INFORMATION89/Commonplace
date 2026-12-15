@@ -112,7 +112,7 @@ struct SearchPane: View {
           .controlSize(.small).help("Replace only this match")
       }
     }
-    .listRowBackground(selected ? Color.accentColor.opacity(0.18) : nil)
+    .listRowBackground(selected ? Color.accentColor.opacity(Metric.currentRow) : nil)
   }
   private func option(_ name: String, _ path: KeyPath<SearchQuery, Bool>) -> Binding<Bool> {
     Binding(get: { model.search.query[keyPath: path] }, set: { model.send("search", [name: $0, "text": text]) })
@@ -142,28 +142,31 @@ struct OutlinePane: View {
     if model.outline.isEmpty {
       ContentUnavailableView("No Headings", systemImage: "list.bullet.indent", description: Text("Headings in this note appear here."))
     } else {
-      List {
-        ForEach(Array(model.outline.enumerated()), id: \.element.id) { index, item in
-          HStack(spacing: 4) {
-            Button { model.send("foldAt", ["position": item.from]) } label: {
-              Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption).frame(width: Metric.swatch)
+      let top = model.outline.map(\.level).min() ?? 1
+      ScrollView {
+        LazyVStack(spacing: 0) {
+          ForEach(Array(model.outline.enumerated()), id: \.element.id) { index, item in
+            HStack(spacing: 4) {
+              Button { model.send("foldAt", ["position": item.from]) } label: {
+                Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption).frame(width: Metric.swatch)
+              }
+              .buttonStyle(.plain).foregroundStyle(.secondary)
+              .help(item.folded ? "Unfold section" : "Fold section")
+              .accessibilityLabel(item.folded ? "Unfold \(item.text)" : "Fold \(item.text)")
+              Button { model.send("goTo", ["position": item.from]) } label: {
+                Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+              }
+              .buttonStyle(.plain)
+              .accessibilityHint("Heading level \(item.level)")
+              .accessibilityAddTraits(index == model.section ? .isSelected : [])
             }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
-            .help(item.folded ? "Unfold section" : "Fold section")
-            .accessibilityLabel(item.folded ? "Unfold \(item.text)" : "Fold \(item.text)")
-            Button { model.send("goTo", ["position": item.from]) } label: {
-              Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Heading level \(item.level)")
-            .accessibilityAddTraits(index == model.section ? .isSelected : [])
+            .padding(.leading, CGFloat(item.level - top) * 1.5 * Metric.gap)
+            .padding(Metric.gap / 2)
+            .background(index == model.section ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
           }
-          .padding(.leading, CGFloat(item.level - (model.outline.map(\.level).min() ?? 1)) * 1.5 * Metric.gap)
-          .listRowBackground(index == model.section ? Color.accentColor.opacity(0.18) : nil)
         }
+        .padding(Metric.gap)
       }
-      .listStyle(.inset)
-      .scrollContentBackground(.hidden)
     }
   }
 }
