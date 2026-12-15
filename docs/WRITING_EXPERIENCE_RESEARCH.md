@@ -71,6 +71,18 @@ Model: GPT-6.2
 
 Model: GPT-6.2
 
+#### Session 10 — document search and writing utilities (owner-approved design scope)
+
+**Search:** Owner approved fuzzy matching by default, exact matches ranked first, contextual excerpts, grouping by heading, highlighting matches in the document, case-insensitive and accent-insensitive defaults, optional whole-word matching, and Find and Replace. Advanced regular expressions were not selected. Preserve the rightmost search toolbar anchor, accessible keyboard navigation, and a clear exact-search alternative; replacement safety and mapping between rendered text and Markdown still need technical specification. The context-rich native inspector (C), compact fallback (B), and shared Search/Outline/Info inspector composition remain preferred/proposed presentation rather than separately confirmed layout decisions.
+
+**Writing utilities:** Owner explicitly approved word and character count, estimated reading time, document outline, moving paragraphs and list items, Paste and Match Style, Paste as Markdown, Copy as Markdown, restoring the last editing position, native spelling and grammar, text case transformations, collapsible headings, and customizable keyboard shortcuts.
+
+**Interaction proposals to refine:** Derive the outline from Markdown headings; navigate to heading on activation, nest and expand/collapse outline branches, highlight the current section while scrolling. Outline branch expansion is independent from folding document content. Preserve underlying source and undo when moving or transforming text; distinguish visual folding and navigation from edits. Use platform-standard shortcuts by default, allow user overrides with conflict detection/reset (proposed), and keep accessibility and platform conventions. Word count, reading-time calculation, position restoration and shortcut preference persistence require explicit semantics; do not invent new Markdown syntax or storage contracts.
+
+**Scope:** Design approval only; no implementation, dependency, storage/schema, sync, merge or release authorization. Next: typography and appearance controls, document composition and focus.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
@@ -105,7 +117,7 @@ Proposed: preserve supported system actions; add paragraph/inline styles and Mar
 | Search | Fuzzy default confirmed; finalize inspector/compact presentation, matching, excerpts, keyboard navigation, source mapping, exact mode and replacement semantics. |
 | Typography and layout | D-040/D-041 already approve editable presets, semantic roles and scoped overrides, adaptive column, density, collapsing title and optional metadata. Remaining: default font pairing/catalog, quick/advanced panel composition, title vs H1, metadata and layout details. No arbitrary inline font styling. |
 | Appearance | D-042/D-043 already approve Wada/custom palettes, three treatments, independent app/document colors, derived dark, stable title-informed palette assignment, optional decoration and composable focus. Remaining catalog/provenance, initial presets, assignment/regeneration algorithm, UI placement, persistence/anchors/sync contracts and font licensing/fallback. |
-| Writing utilities | Proposed inventory awaiting owner selection: word/character count, reading time, outline, paragraph/list reordering, automatic URL detection, editable links, Paste and Match Style, Paste as Markdown, Copy as Markdown, restore editing position, spelling/grammar, text transformations, collapsible headings, Find and Replace. |
+| Writing utilities | Owner-approved Session 10 utilities above, including customizable keyboard shortcuts. Automatic URL detection and editable links approved in Session 09.2; Find and Replace approved in Session 10. |
 | Engineering | Foreground selection/caret and clipboard correctness, undo/redo and source fidelity, native shortcuts, IME/accessibility, large document responsiveness, dark/contrast/reduced motion, audit hardcoded values and custom workarounds. Test interactions, not only unit logic. Shared commands/state and native adapters rather than duplicated platform editor logic. |
 | Real note integration | Separate gate after editor acceptance: minimal secure bridge, save/reopen, conflicts/recovery and note switching. See PR #15 editor README before M2 integration; no PSC/AL-5 changes or real-data access in the practice app. |
 
