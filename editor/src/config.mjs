@@ -1,0 +1,26 @@
+// The editor's behavioural limits and timings. Visual roles live in
+// appearance.mjs and writing.css. No other file should introduce a number
+// that a designer or a platform host might want to change.
+export const motion = Object.freeze({
+  nearbyLines: 1.5, // farther caret moves are immediate
+  caretMs: 75,
+  controlsMs: 120,
+  easing: "cubic-bezier(.2,0,.2,1)",
+});
+export const placement = Object.freeze({ edge: 8, touchClearance: 32 });
+export const search = Object.freeze({
+  contextChars: 42, // either side of a match in an excerpt
+  maxHits: 500,
+  oneEditFrom: 4, // query word length that tolerates one typo
+  twoEditsFrom: 8,
+});
+export const reading = Object.freeze({ wordsPerMinute: 238 });
+export const assets = Object.freeze({
+  folder: "assets/",
+  maxBytes: 10 * 1024 * 1024,
+  imageTypes: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"],
+  minWidth: 15, // percent of the writing column
+  widthStep: 5,
+});
+export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000 });
+export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });

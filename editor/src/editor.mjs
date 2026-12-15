@@ -1,0 +1,829 @@
+import { EditorState, EditorSelection, Compartment, Transaction } from "@codemirror/state";
+import { Direction, EditorView, drawSelection, keymap } from "@codemirror/view";
+import { history, historyKeymap, standardKeymap, deleteGroupBackward, isolateHistory, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
+import { markdown, markdownLanguage, insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
+import { javascriptLanguage, jsxLanguage, typescriptLanguage, tsxLanguage } from "@codemirror/lang-javascript";
+import { cssLanguage } from "@codemirror/lang-css";
+import { htmlLanguage } from "@codemirror/lang-html";
+import { codeFolding, foldable, foldedRanges, foldEffect, unfoldEffect, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { classHighlighter } from "@lezer/highlight";
+import { commands, byId } from "./commands.mjs";
+import { Bindings } from "./keys.mjs";
+import { formatting, toggleInline } from "./format.mjs";
+import { blockChange } from "./structure.mjs";
+import { visual, boundaryDelete, protectedAt, preserveEndings, markdownText, rerender } from "./markdown.mjs";
+import { environment, imageSizes } from "./widgets.mjs";
+import { newTable, parseTabular } from "./table.mjs";
+import { Cells } from "./cells.mjs";
+import { Clipboard } from "./clipboard.mjs";
+import { indentItems, moveBlock, renumber } from "./blocks.mjs";
+import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink } from "./links.mjs";
+import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
+import { statistics, visibleLines, literal } from "./text.mjs";
+import { Styles, localStyles, relocated } from "./styles.mjs";
+import { focusModes } from "./focus.mjs";
+import { caretMotion } from "./interaction.mjs";
+import { assets as assetLimits } from "./config.mjs";
+import { dialect } from "./inline.mjs";
+
+export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const touch = matchMedia("(any-pointer: coarse)");
+const enterList = insertNewlineContinueMarkupCommand({ nonTightLists: false });
+
+// Languages the approved Markdown package already brings with it.
+const grammars = { javascript: javascriptLanguage, js: javascriptLanguage, json: javascriptLanguage, jsx: jsxLanguage, typescript: typescriptLanguage,
+  ts: typescriptLanguage, tsx: tsxLanguage, css: cssLanguage, html: htmlLanguage };
+export const codeLanguages = Object.freeze([["", "Plain Text"], ["css", "CSS"], ["html", "HTML"], ["javascript", "JavaScript"], ["json", "JSON"],
+  ["typescript", "TypeScript"], ["bash", "Shell"], ["c", "C"], ["csharp", "C#"], ["java", "Java"], ["kotlin", "Kotlin"], ["markdown", "Markdown"],
+  ["python", "Python"], ["rust", "Rust"], ["sql", "SQL"], ["swift", "Swift"], ["xml", "XML"], ["yaml", "YAML"]]
+  .map(([id, label]) => Object.freeze({ id, label, highlighted: Object.hasOwn(grammars, id) })));
+const language = () => markdown({ base: markdownLanguage, extensions: dialect, addKeymap: false, completeHTMLTags: false, pasteURLAsLink: false,
+  codeLanguages: info => grammars[info.toLowerCase().split(/[\s{]/)[0]] ?? null });
+
+const full = isolateHistory.of("full");
+
+// One writing surface over a set of notes. The host receives state and
+// requests; it never sees CodeMirror. Notes are { id, title, text }.
+export class Writing {
+  constructor({ parent, titleField, notes, host, assets = new Map() }) {
+    Object.assign(this, { host, titleField, assets });
+    this.notes = new Map(notes.map(note => [note.id, { ...note }]));
+    this.bindings = new Bindings(apple);
+    this.styles = new Styles(document.documentElement);
+    this.clipboard = new Clipboard();
+    this.presentation = new Compartment();
+    this.cursor = new Compartment();
+    this.keys = new Compartment();
+    this.focusing = focusModes();
+    this.flags = { source: false, codeLines: false, chrome: false, emphasis: "off", typewriter: false };
+    this.query = { ...searchDefaults };
+    this.results = { hits: [], groups: [], truncated: false };
+    this.hit = -1;
+    this.searching = false;
+    this.pending = null;
+    this.slashStart = null;
+    this.cells = new Cells({ main: () => this.view, language, keys: () => [keymap.of(this.bound(true))], touch: () => touch.matches,
+      input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
+      undo: view => undo(view), redo: view => redo(view) });
+    this.environment = {
+      asset: source => this.assets.get(source) ?? null,
+      codeLines: () => this.flags.codeLines,
+      openCell: (...args) => this.cells.open(...args),
+      toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
+      chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
+      copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
+      preview: source => this.host.preview(source),
+    };
+    for (const note of this.notes.values()) this.styles.adopt(note);
+    this.note = this.notes.values().next().value;
+    this.styles.note = this.note;
+    this.view = new EditorView({ parent, state: this.createState(this.note) });
+    this.listen();
+    this.show(this.note.id);
+  }
+
+  // --- Setup ---
+
+  extensions(text) {
+    return [
+      history(),
+      // A word or line deletion must undo independently of the preceding typing.
+      EditorState.transactionExtender.of(tr => {
+        if (!tr.isUserEvent("delete") || tr.startState.doc.length - tr.newDoc.length <= 1) return null;
+        return { annotations: full };
+      }),
+      language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
+      preserveEndings(text), environment.of(this.environment), imageSizes, localStylesExtension(this.styles), highlights,
+      this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
+      EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
+      EditorView.updateListener.of(update => this.updated(update)),
+      EditorView.inputHandler.of((view, from, to, text) => this.styledInput(view, from, to, text)),
+      EditorView.domEventHandlers({
+        paste: event => this.pasted(event), copy: (event, view) => !this.flags.source && !!this.clipboard.copy(event, view.state),
+        cut: (event, view) => {
+          const range = !this.flags.source && this.clipboard.copy(event, view.state);
+          if (range) view.dispatch({ changes: range, userEvent: "delete.cut", scrollIntoView: true });
+          return !!range;
+        },
+        drop: event => this.dropped(event), click: event => this.clicked(event),
+      }),
+      this.keys.of(keymap.of(this.bound())),
+      keymap.of([
+        ...["Enter", "Backspace", "Delete", "Tab"].map(key => ({ key, run: () => this.edit(key) })),
+        { key: "Shift-Tab", run: () => this.edit("Shift-Tab") },
+        ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(key => ({ key, run: () => this.enterBlock(key) })),
+        { key: "Shift-ArrowRight", run: () => this.extendAcrossMarker(true) },
+        { key: "Shift-ArrowLeft", run: () => this.extendAcrossMarker(false) },
+        { key: "Mod-Backspace", mac: "Alt-Backspace", run: () => this.deleteStyledWord() },
+        ...historyKeymap, ...standardKeymap,
+      ]),
+    ];
+  }
+  createState(note) {
+    return EditorState.create({ doc: note.text, extensions: this.extensions(note.text) });
+  }
+  cursorExtension() { return reduced.matches || touch.matches ? [] : drawSelection(); }
+  bound(cell = false) {
+    return commands.filter(command => this.bindings.get(command.id) && !(cell && /^(undo|redo)$/.test(command.id)))
+      .map(command => ({ key: this.bindings.get(command.id), preventDefault: true, run: () => { this.run(command.id); return true; } }));
+  }
+  rebind() {
+    this.view.dispatch({ effects: this.keys.reconfigure(keymap.of(this.bound())) });
+    this.publish();
+  }
+  listen() {
+    for (const query of [touch, reduced]) query.addEventListener("change", () =>
+      this.view.dispatch({ effects: this.cursor.reconfigure(this.cursorExtension()) }));
+    this.styles.dark.addEventListener("change", () => this.restyle());
+    this.titleField.addEventListener("input", () => {
+      this.rename(this.titleField.value);
+    });
+    this.titleField.addEventListener("keydown", event => {
+      if (event.isComposing || !["Enter", "ArrowDown", "Escape"].includes(event.key)) return;
+      event.preventDefault();
+      this.view.focus();
+      if (event.key !== "Escape") this.view.dispatch({ selection: { anchor: 0 } });
+    });
+    const scrolled = () => { this.moved = true; this.schedule(); };
+    window.addEventListener("scroll", scrolled, { passive: true });
+    window.addEventListener("resize", scrolled);
+  }
+  // The title belongs to the note, never to its Markdown. Renaming keeps the
+  // note's colours.
+  rename(text) {
+    this.note.title = text.replace(/\s+/g, " ").trim();
+    if (this.titleField.value !== text) this.titleField.value = text;
+    this.titleField.parentNode.dataset.value = text;
+    this.publish();
+  }
+
+  // Keep each note's text, undo history and caret while another is open.
+  show(id) {
+    const next = this.notes.get(id);
+    if (!next) return;
+    this.cells.active?.close();
+    if (this.note !== next) {
+      this.note.state = this.view.state;
+      this.note.top = this.anchor();
+    }
+    this.note = next;
+    this.slashStart = this.pending = null;
+    this.rename(next.title);
+    this.styles.apply(next);
+    if (this.view.state !== next.state) this.view.setState(next.state ?? this.createState(next));
+    this.view.dispatch({ effects: [
+      this.presentation.reconfigure(this.flags.source ? [] : visual), this.cursor.reconfigure(this.cursorExtension()),
+      this.keys.reconfigure(keymap.of(this.bound())), ...this.focusing.effects(this.flags), rerender.of(null),
+    ] });
+    if (next.top) this.restore(next.top); else window.scrollTo(0, 0);
+    this.clearSearch();
+    this.publish();
+  }
+  // First visible position and its offset, to survive any reflow.
+  anchor() {
+    const block = this.view.lineBlockAtHeight(Math.max(0, -this.view.documentTop));
+    return { from: block.from, offset: this.view.documentTop + block.top };
+  }
+  restore({ from, offset }) {
+    this.view.dispatch({ effects: EditorView.scrollIntoView(Math.min(from, this.view.state.doc.length), { y: "start", yMargin: Math.max(0, offset) }) });
+  }
+
+  // --- Where commands apply ---
+
+  get raw() { return !this.view.state.field(visual, false); }
+  // Inline formatting works inside the open table cell.
+  get target() { return this.cells.view ?? this.view; }
+  get text() { return markdownText(this.view.state); }
+  codeAt(pos) { return this.view.state.field(visual, false)?.codes.find(code => code.from <= pos && pos <= code.to) ?? null; }
+
+  dispatch(view, spec, event = "input") {
+    view.dispatch({ ...spec, annotations: [...[spec.annotations ?? []].flat(), full], userEvent: event, scrollIntoView: true });
+  }
+
+  status(id) {
+    const command = byId.get(id), { state } = this.view, cell = !!this.cells.active;
+    if (!command) return { enabled: false, active: false };
+    const on = (enabled, active = false) => ({ enabled, active });
+    if (command.category === "Table") return on(cell && !this.raw);
+    if (this.raw && /^(Format|Paragraph|Insert)$/.test(command.category)) return on(false);
+    if (command.marker || command.block !== undefined) {
+      const { enabled, active } = (this.formats ??= formatting(this.target.state)).status(command);
+      return on(enabled, this.pending === command ? !active || active === "mixed" : active);
+    }
+    const line = state.doc.lineAt(state.selection.main.head);
+    const block = !this.raw && !cell && state.field(visual).blocks.get(line.from);
+    switch (id) {
+      case "link": return on(!cell && !!linkDraft(state), !!linkAt(state, state.selection.main.head));
+      case "toggleTask": return on(block?.task != null, !!block?.task);
+      case "indent": case "outdent": return on(block?.kind === "list");
+      case "undo": return on(undoDepth(state) > 0);
+      case "redo": return on(redoDepth(state) > 0);
+      case "source": return on(true, this.flags.source);
+      case "codeLines": return on(!this.raw, this.flags.codeLines);
+      case "fold": case "foldAll": case "unfoldAll": case "outline": return on(!this.raw);
+      case "focus.chrome": return on(true, this.flags.chrome);
+      case "focus.paragraph": return on(true, this.flags.emphasis === "paragraph");
+      case "focus.sentence": return on(true, this.flags.emphasis === "sentence");
+      case "focus.typewriter": return on(true, this.flags.typewriter);
+      case "focus.off": return on(this.flags.chrome || this.flags.typewriter || this.flags.emphasis !== "off");
+      case "copyMarkdown": case "upperCase": case "lowerCase": case "capitalize": case "findSelection": return on(!this.target.state.selection.main.empty);
+      case "findNext": case "findPrevious": return on(this.results.hits.length > 0);
+      case "moveUp": case "moveDown": return on(!cell);
+      default: return on(command.category !== "Insert" || !cell);
+    }
+  }
+
+  // Every route to a command ends here: menus, keys, toolbars and slash.
+  run(id, args = {}) {
+    const command = byId.get(id);
+    if (!command || this.target.composing) return false;
+    this.formats = null;
+    if (!args.slash && !this.status(id).enabled) return false;
+    const done = this.perform(command, args);
+    this.formats = null;
+    this.publish();
+    return done !== false;
+  }
+  perform(command, { slash = null, ...args }) {
+    const { view } = this, { id } = command;
+    if (command.marker) return this.inline(command, slash);
+    if (command.block !== undefined) return this.block(command, slash);
+    if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
+    if (command.category === "Table") return this.cells.edit(id.slice(6)) || (id === "table.delete" && this.deleteTable());
+    switch (id) {
+      case "undo": return undo(view);
+      case "redo": return redo(view);
+      case "link": { const draft = linkDraft(view.state); if (draft) this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); return !!draft; }
+      case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
+      case "indent": case "outdent": return this.indent(id === "indent");
+      case "moveUp": case "moveDown": return this.move(id === "moveUp");
+      case "table": return this.insertTable(args.values);
+      case "codeBlock": return this.insertCode(args.language ?? "");
+      case "divider": return this.insertBlock("---", null);
+      case "image": case "attachment": return args.source ? this.insertAsset(args) : (this.host.chooseAsset(id), true);
+      case "pastePlain": case "pasteMarkdown":
+        if (args.text === undefined) { this.host.readClipboard(id); return true; }
+        return this.insertText(id === "pastePlain" && !this.raw ? this.literalHere(args.text) : args.text);
+      case "copyMarkdown": { const { from, to } = this.target.state.selection.main; this.host.copy(this.target.state.sliceDoc(from, to)); return true; }
+      case "upperCase": return this.transform(text => text.toLocaleUpperCase());
+      case "lowerCase": return this.transform(text => text.toLocaleLowerCase());
+      case "capitalize": return this.transform(text => text.toLocaleLowerCase().replace(/(^|[^\p{L}\p{N}\p{M}'’])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase()));
+      case "source": return this.toggleSource();
+      case "fold": return this.fold();
+      case "foldAll": case "unfoldAll": return this.foldEvery(id === "foldAll");
+      case "codeLines": this.flags.codeLines = !this.flags.codeLines; view.dispatch({ effects: rerender.of(null) }); return true;
+      case "findSelection": { const { from, to } = this.target.state.selection.main; this.search({ text: this.target.state.sliceDoc(from, to) }); return true; }
+      case "findNext": case "findPrevious": return this.stepHit(id === "findNext" ? 1 : -1);
+      case "focus.paragraph": case "focus.sentence": { const mode = id.slice(6); return this.focusOn({ emphasis: this.flags.emphasis === mode ? "off" : mode }); }
+      case "focus.typewriter": return this.focusOn({ typewriter: !this.flags.typewriter });
+      case "focus.chrome": return this.focusOn({ chrome: !this.flags.chrome });
+      case "focus.off": return this.focusOn({ chrome: false, typewriter: false, emphasis: "off" });
+      // Panels, search and settings belong to the platform.
+      default: this.host.present(id); return true;
+    }
+  }
+
+  // --- Text formatting ---
+
+  inline(command, slash) {
+    const view = this.target, { state } = view, range = state.selection.main, context = formatting(state);
+    const { enabled, active, span } = context.status(command);
+    if (!enabled && !slash) return false;
+    if (slash || (range.empty && !span)) {
+      this.pending = this.pending === command ? null : command;
+      if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
+      return true;
+    }
+    this.pending = null;
+    const spec = toggleInline(state, command, context);
+    if (!spec) return false;
+    const tr = state.update(spec, { annotations: full, userEvent: "input", scrollIntoView: true });
+    // Refuse delimiter collisions that Markdown cannot parse as requested.
+    if (tr.docChanged && formatting(tr.state).status(command).active !== (active !== true)) return false;
+    view.dispatch(tr);
+    return true;
+  }
+  block(command, slash) {
+    const { view } = this, range = view.state.selection.main, context = formatting(view.state);
+    this.pending = null;
+    if (slash) {
+      this.dispatch(view, { changes: { ...slash, insert: command.block }, selection: { anchor: slash.from + command.block.length } });
+      return true;
+    }
+    const remove = context.status(command).active === true && command.block !== "";
+    const lines = context.lines.filter(({ line }) => context.lines.length === 1 || line.text.trim());
+    const changes = lines.map(({ line, block }) => blockChange(line, command, block ?? null, remove));
+    const set = view.state.changes(changes);
+    this.dispatch(view, { changes: set, selection: range.empty ? { anchor: set.mapPos(range.head, 1) } : undefined });
+    const { from, to } = view.state.selection.main, numbers = renumber(view.state, from, to);
+    if (command.id === "number" && numbers.length) view.dispatch({ changes: numbers, userEvent: "input" });
+    return true;
+  }
+  toggleTasks(view, lines) {
+    const { blocks } = view.state.field(visual);
+    const tasks = lines.map(line => ({ line, block: blocks.get(line.from) })).filter(({ block }) => block?.task != null);
+    if (!tasks.length) return false;
+    const check = tasks.some(({ block }) => !block.task);
+    this.dispatch(view, { changes: tasks.map(({ line, block }) => {
+      const at = line.from + block.raw.lastIndexOf("[") + 1;
+      return { from: at, to: at + 1, insert: check ? "x" : " " };
+    }) });
+    return true;
+  }
+  indent(deeper) {
+    const changes = indentItems(this.view.state, deeper);
+    if (!changes) return false;
+    this.dispatch(this.view, { changes });
+    this.tidyNumbers();
+    return true;
+  }
+  move(up) {
+    const { view } = this, result = moveBlock(view.state, up);
+    if (!result) return false;
+    this.dispatch(view, { changes: result.changes, annotations: relocated.of(result.jump) }, "move.line");
+    this.tidyNumbers();
+    return true;
+  }
+  // Part of the same undo step as the move that required it.
+  tidyNumbers() {
+    const { view } = this, range = view.state.selection.main;
+    let node = syntaxTree(view.state).resolveInner(view.state.doc.lineAt(range.head).from, 1), list = null;
+    for (; node; node = node.parent) if (/List$/.test(node.name)) list = node;
+    const changes = list ? renumber(view.state, list.from, list.to) : [];
+    if (changes.length) view.dispatch({ changes, userEvent: "move.line" });
+  }
+  transform(change) {
+    const view = this.target, { from, to } = view.state.selection.main, changes = [];
+    // Change visible words only. Markers and addresses keep their spelling.
+    const source = this.raw ? [{ pieces: [{ from, length: to - from }] }] : visibleLines(view.state);
+    for (const line of source) for (const piece of line.pieces) {
+      const a = Math.max(from, piece.from), b = Math.min(to, piece.from + piece.length);
+      if (a >= b) continue;
+      const text = view.state.sliceDoc(a, b), next = change(text);
+      if (next !== text) changes.push({ from: a, to: b, insert: next });
+    }
+    if (!changes.length) return false;
+    const set = view.state.changes(changes);
+    this.dispatch(view, { changes: set, selection: { anchor: set.mapPos(from, -1), head: set.mapPos(to, 1) } });
+    return true;
+  }
+
+  // --- Insertion ---
+
+  // Put a block on its own lines, replacing an empty line.
+  insertBlock(text, caret) {
+    const { view } = this, { doc } = view.state, line = doc.lineAt(view.state.selection.main.to);
+    const empty = !line.text.trim();
+    const before = empty ? (line.number > 1 && doc.line(line.number - 1).text.trim() ? "\n" : "") : "\n\n";
+    const from = empty ? line.from : line.to;
+    const next = line.number < doc.lines ? doc.line(line.number + 1) : null;
+    const after = !next ? "\n" : next.text.trim() ? "\n" : "";
+    const start = from + before.length;
+    this.dispatch(view, { changes: { from, to: line.to, insert: before + text + after },
+      selection: { anchor: caret === null ? Math.min(start + text.length + 1, doc.length - (line.to - from) + before.length + text.length + after.length) : start + caret } });
+    return start;
+  }
+  insertTable(values) {
+    const text = values ? newTable(Math.max(1, values.length - 1), values[0].length, values) : newTable();
+    const start = this.insertBlock(text, null);
+    return this.cells.focus(start, 0, 0);
+  }
+  insertCode(name) {
+    const { view } = this, { from, to } = view.state.selection.main;
+    const selected = view.state.sliceDoc(from, to);
+    if (selected.trim() && view.state.doc.lineAt(from).from === from && view.state.doc.lineAt(to).to === to) {
+      const ticks = "`".repeat(Math.max(3, ...(selected.match(/`+/g) ?? []).map(run => run.length + 1)));
+      this.dispatch(view, { changes: { from, to, insert: ticks + name + "\n" + selected + "\n" + ticks }, selection: { anchor: from + ticks.length + name.length + 1 } });
+      return true;
+    }
+    this.insertBlock("```" + name + "\n\n```", 4 + name.length);
+    return true;
+  }
+  setLanguage({ position, language: name }) {
+    const code = this.codeAt(position);
+    if (!code || !/^[\w#+.-]*$/.test(name)) return false;
+    this.dispatch(this.view, { changes: { from: code.info.from, to: code.info.to, insert: name } });
+    return true;
+  }
+  insertAsset({ source, alt = "", caption = "" }) {
+    const name = source.slice(source.lastIndexOf("/") + 1), asset = this.assets.get(source);
+    const label = (alt || name).replace(/[[\]]/g, "\\$&"), address = /[\s()]/.test(source) ? "<" + source + ">" : source;
+    const title = caption ? ` "${caption.replace(/"/g, "\\\"")}"` : "";
+    this.insertBlock((asset?.image ? "!" : "") + "[" + label + "](" + address + title + ")", null);
+    return true;
+  }
+  // Temporary copies only. The persistent attachment contract is undecided.
+  addAsset({ name, type, bytes }) {
+    if (bytes.byteLength > assetLimits.maxBytes) { this.host.notice("That file is larger than this preview accepts."); return null; }
+    const clean = name.normalize("NFC").replace(/[/\\:*?"<>|\u0000-\u001f]/g, "-").replace(/^\.+/, "") || "file";
+    const dot = clean.lastIndexOf("."), stem = dot > 0 ? clean.slice(0, dot) : clean, extension = dot > 0 ? clean.slice(dot) : "";
+    let source = assetLimits.folder + clean;
+    for (let n = 2; this.assets.has(source); n++) source = assetLimits.folder + stem + "-" + n + extension;
+    const image = assetLimits.imageTypes.includes(type);
+    this.assets.set(source, { url: image ? URL.createObjectURL(new Blob([bytes], { type })) : null, size: bytes.byteLength, image, type });
+    this.host.stored?.({ source, type, bytes });
+    this.view.dispatch({ effects: rerender.of(null) });
+    return source;
+  }
+  async addFiles(files) {
+    for (const file of files) {
+      const source = this.addAsset({ name: file.name, type: file.type, bytes: await file.arrayBuffer() });
+      if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
+    }
+    this.publish();
+  }
+  literalHere(text) {
+    const { state } = this.target;
+    return !this.cells.active && protectedAt(state, state.selection.main.head) ? text : literal(text);
+  }
+  insertText(text) {
+    const view = this.target;
+    this.dispatch(view, view.state.replaceSelection(text.replace(/\r\n?/g, "\n")), "input.paste");
+    return true;
+  }
+  pasted(event) {
+    const data = event.clipboardData;
+    if (!data || this.raw) return false;
+    if (data.files.length) { event.preventDefault(); this.addFiles([...data.files]); return true; }
+    const text = data.getData("text/plain"), { state } = this.view, range = state.selection.main;
+    if (protectedAt(state, range.head)) return false;
+    const url = pastedUrl(text), draft = url && !range.empty && linkDraft(state);
+    const rows = parseTabular(text), own = this.clipboard.markdownFor(text);
+    if (!draft && own === null && !rows) return false;
+    event.preventDefault();
+    if (draft) this.dispatch(this.view, linkChange(state, draft, draft.text, url), "input.paste");
+    else if (own !== null) this.dispatch(this.view, state.replaceSelection(own), "input.paste");
+    else this.insertTable(rows);
+    return true;
+  }
+  dropped(event) {
+    const files = [...event.dataTransfer?.files ?? []];
+    if (!files.length) return false;
+    event.preventDefault();
+    const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
+    if (pos !== null) this.view.dispatch({ selection: { anchor: pos } });
+    if (!this.raw) this.addFiles(files);
+    return true;
+  }
+  deleteTable() {
+    const at = this.cells.position(), { view } = this;
+    if (!at) return false;
+    const block = view.state.field(visual).tables.find(entry => entry.from === at.from);
+    this.cells.active.close();
+    view.focus();
+    const to = Math.min(view.state.doc.length, block.to + 1);
+    this.dispatch(view, { changes: { from: block.from, to }, selection: { anchor: block.from } }, "delete.block");
+    return true;
+  }
+
+  // --- Links ---
+
+  applyLink({ text, url, from, to }) {
+    const { view } = this, draft = linkAt(view.state, from) ? linkDraftAt(view.state, from) : { from, to, text: view.state.sliceDoc(from, to), existing: false };
+    const change = linkChange(view.state, draft, text, url);
+    if (!change) return false;
+    this.dispatch(view, change);
+    view.focus();
+    return true;
+  }
+  linkAction({ action, position }) {
+    const { view } = this, link = linkAt(view.state, position ?? view.state.selection.main.head);
+    if (!link) return false;
+    if (action === "open") { const url = safeUrl(link.url); if (url) this.host.open(url); else this.host.notice("Only web and email links can be opened."); }
+    if (action === "copy") this.host.copy(link.url);
+    if (action === "remove") this.dispatch(view, { changes: unlink(view.state, link) });
+    if (action === "edit") { view.dispatch({ selection: { anchor: link.labelFrom } }); this.run("link"); }
+    return true;
+  }
+  clicked(event) {
+    if (!(apple ? event.metaKey : event.ctrlKey) || event.button !== 0) return false;
+    const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
+    return pos !== null && !!event.target.closest(".link") && this.linkAction({ action: "open", position: pos });
+  }
+
+  // --- Structural keys ---
+
+  edit(key) {
+    const { view } = this;
+    if (this.raw || view.composing) return false;
+    const { state } = view, range = state.selection.main, line = state.doc.lineAt(range.head);
+    const value = state.field(visual), block = value.blocks.get(line.from);
+    if (key === "Tab" || key === "Shift-Tab") {
+      if (block?.kind === "list") { this.indent(key === "Tab"); return true; }
+      if (this.codeAt(range.head) && key === "Tab") { view.dispatch(state.replaceSelection("  "), { userEvent: "input", scrollIntoView: true }); return true; }
+      return false;
+    }
+    if (key === "Enter") {
+      const fence = /^(`{3,}|~{3,})[\w#+.-]*$/.exec(line.text);
+      const node = fence && range.empty && range.head === line.to && syntaxTree(state).resolveInner(line.from, 1);
+      const code = node && (node.name === "FencedCode" ? node : node.parent);
+      if (code?.name === "FencedCode" && code.from === line.from && code.getChildren("CodeMark").length < 2) {
+        this.dispatch(view, { changes: { from: line.to, insert: "\n\n" + fence[1] }, selection: { anchor: line.to + 1 } }, "input.type");
+        return true;
+      }
+      if (protectedAt(state, range.head) || !block) return false;
+      return enterList(view);
+    }
+    if (key === "Backspace" && range.empty && block?.kind === "list" && block.depth > 1 && range.head === line.from + block.raw.length) return this.indent(false) || true;
+    const changes = boundaryDelete(state, key === "Backspace");
+    if (changes === null) return false;
+    if (changes === false) { if (this.besideTable(key === "Backspace")) return true; this.stepOver(key === "Backspace"); return true; }
+    view.dispatch({ changes, userEvent: "delete", scrollIntoView: true });
+    return true;
+  }
+  barrierBeside(backward) {
+    const { state } = this.view, line = state.doc.lineAt(state.selection.main.head);
+    const edge = backward ? line.from - 1 : line.to + 1;
+    return state.field(visual).barriers.find(b => b.from <= edge && edge <= b.to) ?? null;
+  }
+  besideTable(backward) {
+    const barrier = this.barrierBeside(backward);
+    if (barrier?.kind !== "table") return false;
+    const rows = this.view.state.sliceDoc(barrier.from, barrier.to).split("\n").length - 1;
+    const wrap = [...this.view.contentDOM.querySelectorAll(".tablewrap")].find(node => this.view.posAtDOM(node) === barrier.from);
+    return this.cells.focus(barrier.from, backward ? rows - 1 : 0, backward ? wrap.firstChild.rows[0].cells.length - 1 : 0, backward);
+  }
+  stepOver(backward) {
+    const barrier = this.barrierBeside(backward), { doc } = this.view.state;
+    if (!barrier) return;
+    const anchor = backward ? barrier.from - 1 : barrier.to + 1;
+    if (anchor >= 0 && anchor <= doc.length) this.view.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: "select" });
+  }
+  // Arrow keys enter a table and can always leave a code block at the very
+  // end of a note.
+  enterBlock(key) {
+    const { view } = this;
+    if (this.raw || view.composing || !view.state.selection.main.empty) return false;
+    const { state } = view, range = state.selection.main, line = state.doc.lineAt(range.head), backward = key === "ArrowUp" || key === "ArrowLeft";
+    if (key === "ArrowLeft" && range.head !== line.from || key === "ArrowRight" && range.head !== line.to) return false;
+    const barrier = this.barrierBeside(backward);
+    if (!barrier) return false;
+    if (/Up|Down/.test(key)) {
+      // First use the remaining rows of a wrapped line.
+      const { head } = view.moveVertically(range, !backward), row = pos => view.coordsAtPos(pos)?.top;
+      if (head >= line.from && head <= line.to && row(head) !== row(range.head)) return false;
+    }
+    if (barrier.kind === "table") return this.besideTable(backward);
+    if (!backward && barrier.to === state.doc.length) {
+      this.dispatch(view, { changes: { from: barrier.to, insert: "\n" }, selection: { anchor: barrier.to + 1 } });
+      return true;
+    }
+    this.stepOver(backward);
+    return true;
+  }
+  // A replacement is an atomic stop for CodeMirror. When extending across
+  // hidden syntax alone, include the next visible grapheme in the same step.
+  extendAcrossMarker(right) {
+    const { view } = this, { state } = view, range = state.selection.main;
+    if (this.raw || view.composing) return false;
+    const forward = right === (view.textDirectionAt(range.head) === Direction.LTR), { atomic } = state.field(visual);
+    let current = range;
+    while (true) {
+      const next = view.moveByChar(current, forward);
+      const low = Math.min(current.head, next.head), high = Math.max(current.head, next.head);
+      if (next.head === current.head || next.head === range.head) return false;
+      let hidden = false;
+      atomic.between(low, high, (from, to, decoration) => {
+        if (from === low && to === high && !decoration.spec.widget) hidden = true;
+      });
+      if (!hidden) {
+        if (current === range) return false;
+        view.dispatch({ selection: { anchor: range.empty ? current.head : range.anchor, head: next.head }, scrollIntoView: true, userEvent: "select" });
+        return true;
+      }
+      current = next;
+    }
+  }
+  // Word deletion should reach the word, even just after a closing marker.
+  deleteStyledWord() {
+    const { view } = this, range = view.state.selection.main;
+    if (!range.empty || this.raw || view.composing) return false;
+    let head = range.head;
+    for (const { close } of view.state.field(visual).spans) if (close.to === head) head = close.from;
+    if (head === range.head) return false;
+    view.dispatch({ selection: { anchor: head } });
+    return deleteGroupBackward(view);
+  }
+  // Markdown emphasis cannot end in whitespace. While a toggle is on, keep
+  // spaces outside the closing marker until the next word arrives.
+  styledInput(view, from, to, text) {
+    if (!view.state.field(visual, false) || view.composing || from !== to || !text) return false;
+    const { state } = view, { spans } = state.field(visual);
+    const trailing = spans.find(s => s.close.from === from && s.name !== "Link");
+    if (trailing && !text.trim() && trailing.name !== "InlineCode") {
+      this.pending = commands.find(command => command.node === trailing.name);
+      const after = trailing.close.to;
+      view.dispatch({ changes: { from: after, insert: text }, selection: { anchor: after + text.length }, userEvent: "input.type", scrollIntoView: true });
+      return true;
+    }
+    if (!this.pending || !text.trim()) return false;
+    const line = state.doc.lineAt(from);
+    const spaces = line.text.slice(0, from - line.from).match(/[ \t]+$/)?.[0];
+    const previous = spaces && spans.find(s => s.name === this.pending.node && s.close.to === from - spaces.length);
+    const marker = previous ? state.sliceDoc(previous.close.from, previous.close.to) : this.pending.marker;
+    const start = previous ? previous.close.from : from;
+    const content = (previous ? spaces : marker) + text;
+    this.pending = null;
+    view.dispatch({ changes: { from: start, to, insert: content + marker }, selection: { anchor: start + content.length },
+      annotations: Transaction.userEvent.of("input.type"), scrollIntoView: true });
+    return true;
+  }
+
+  // --- View options ---
+
+  toggleSource() {
+    const { view } = this, anchor = this.anchor();
+    this.cells.active?.close();
+    this.slashStart = this.pending = this.painted = null;
+    this.flags.source = !this.flags.source;
+    view.dom.parentNode.classList.toggle("raw", this.flags.source);
+    view.dispatch({ effects: [this.presentation.reconfigure(this.flags.source ? [] : visual)] });
+    this.restore(anchor);
+    view.focus();
+    if (this.searching) this.search({});
+    return true;
+  }
+  focusOn(change) {
+    Object.assign(this.flags, change);
+    this.view.dispatch({ effects: this.focusing.effects(this.flags) });
+    if (change.typewriter) this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head, { y: "center" }) });
+    return true;
+  }
+  fold(position = this.view.state.selection.main.head) {
+    const { view } = this, { state } = view;
+    let heading = null;
+    for (const entry of state.field(visual).headings) if (entry.from <= position) heading = entry; else break;
+    if (!heading) return false;
+    const range = foldable(state, heading.from, state.doc.lineAt(heading.from).to);
+    if (!range) return false;
+    let folded = null;
+    foldedRanges(state).between(range.from, range.from + 1, (from, to) => { if (from === range.from) folded = { from, to }; });
+    view.dispatch({ effects: folded ? unfoldEffect.of(folded) : foldEffect.of(range),
+      // Never leave the caret inside text that is no longer shown.
+      selection: !folded && state.selection.main.head > range.from && state.selection.main.head <= range.to ? { anchor: range.from } : undefined });
+    return true;
+  }
+  foldEvery(close) {
+    const { view } = this, { state } = view, effects = [];
+    if (close) for (const { from } of state.field(visual).headings) { const range = foldable(state, from, state.doc.lineAt(from).to); if (range) effects.push(foldEffect.of(range)); }
+    else foldedRanges(state).between(0, state.doc.length, (from, to) => { effects.push(unfoldEffect.of({ from, to })); });
+    if (!effects.length) return false;
+    view.dispatch({ effects, selection: close ? { anchor: state.doc.lineAt(state.selection.main.head).from } : undefined });
+    return true;
+  }
+  goTo(position, focus = true) {
+    const { view } = this, anchor = Math.min(position, view.state.doc.length), open = [];
+    foldedRanges(view.state).between(anchor, anchor, (from, to) => { if (from < anchor) open.push(unfoldEffect.of({ from, to })); });
+    const block = !this.raw && view.state.field(visual).blocks.get(anchor);
+    view.dispatch({ effects: [...open, EditorView.scrollIntoView(anchor, { y: "start", yMargin: view.defaultLineHeight * 2 })],
+      selection: { anchor: anchor + (block ? block.raw.length : 0) } });
+    if (focus) view.focus();
+  }
+  restyle(change = null) {
+    const anchor = this.anchor();
+    if (change) change(this.styles, this.note, this.view);
+    this.styles.apply(this.note);
+    this.view.dispatch({ effects: rerender.of(null) });
+    this.view.requestMeasure();
+    this.restore(anchor);
+    this.publish();
+  }
+
+  // --- Search. Results never move the caret until one is chosen. ---
+
+  search(change) {
+    this.query = { ...this.query, ...change };
+    this.searching = true;
+    this.results = find(this.view.state, this.query);
+    const head = this.view.state.selection.main.from;
+    const ordered = this.results.hits, next = ordered.find(hit => hit.exact && hit.ranges[0].from >= head) ?? ordered.find(hit => hit.exact) ?? ordered[0];
+    this.hit = next ? next.index : -1;
+    this.paintHits();
+    if (next && change.text !== undefined) this.reveal(next);
+    this.publish();
+  }
+  paintHits() {
+    this.view.dispatch({ effects: setHits.of({ hits: this.results.hits, selected: this.hit }) });
+    highlightCells(this.view, this.results.hits, this.hit);
+  }
+  reveal(hit) {
+    const { view } = this, { from } = hit.ranges[0], open = [];
+    foldedRanges(view.state).between(from, from, (a, b) => { if (a < from) open.push(unfoldEffect.of({ from: a, to: b })); });
+    view.dispatch({ effects: [...open, EditorView.scrollIntoView(hit.cell ? hit.cell.table : from, { y: "center" })] });
+  }
+  stepHit(direction) {
+    const { hits } = this.results;
+    if (!hits.length) return false;
+    this.chooseHit((this.hit + direction + hits.length) % hits.length, false);
+    return true;
+  }
+  chooseHit(index, select = true) {
+    const hit = this.results.hits[index];
+    if (!hit) return false;
+    this.hit = index;
+    this.paintHits();
+    this.reveal(hit);
+    if (select && !hit.cell) this.view.dispatch({ selection: { anchor: hit.ranges[0].from, head: hit.ranges.at(-1).to } });
+    this.publish();
+    return true;
+  }
+  // index: one reviewed match of any kind. Without it, all exact matches.
+  replaceHits(text, index = null) {
+    const hits = index === null ? this.results.hits.filter(hit => hit.exact) : this.results.hits.filter(hit => hit.index === index);
+    const changes = replacement(this.view.state, hits, text);
+    if (!changes.length) return 0;
+    this.cells.active?.close();
+    this.dispatch(this.view, { changes }, "input.replace");
+    this.search({});
+    return hits.filter(hit => hit.replaceable).length;
+  }
+  clearSearch() {
+    this.searching = false;
+    this.results = { hits: [], groups: [], truncated: false };
+    this.hit = -1;
+    this.paintHits();
+    this.publish();
+  }
+
+  // --- Updates ---
+
+  updated(update) {
+    const { state, startState } = update;
+    this.formats = null;
+    if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || update.geometryChanged || !state.selection.main.empty || update.view.composing) {
+      this.animation?.cancel();
+      this.painted = null;
+    }
+    const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
+    if (raw && changed) this.pending = null;
+    if (!raw && !update.view.composing && changed) {
+      const range = state.selection.main, line = state.doc.lineAt(range.head), previous = startState.doc.lineAt(startState.selection.main.head);
+      if (update.docChanged && line.text === "/" && !previous.length && range.head === line.to && update.transactions.some(tr => tr.isUserEvent("input.type"))) this.slashStart = line.from;
+      if (this.slashStart !== null) {
+        const valid = update.docChanged && line.from === this.slashStart && range.empty && range.head === line.to && line.text.startsWith("/") && !protectedAt(state, range.head);
+        this.host.slash(valid ? { query: line.text, rect: () => this.rect(line.from, line.to), range: { from: line.from, to: line.to } } : null);
+        if (!valid) this.slashStart = null;
+      }
+      if (update.transactions.some(tr => tr.isUserEvent("select") || tr.isUserEvent("undo"))) this.pending = null;
+    }
+    if (update.docChanged) {
+      this.counts = null;
+      if (this.searching) queueMicrotask(() => this.searching && this.search({}));
+    }
+    if (update.selectionSet) this.host.selectionChanged?.();
+    this.moved ||= update.viewportChanged && !update.docChanged;
+    this.schedule();
+  }
+  cellChanged(update) {
+    this.formats = null;
+    if (update?.docChanged) this.counts = null;
+    this.schedule();
+  }
+  schedule() {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => { this.frame = 0; this.paint(); });
+  }
+  publish() { this.schedule(); }
+
+  // Rectangle of a range in client coordinates, or null when off screen.
+  rect(from, to) {
+    const view = this.target, a = view.coordsAtPos(from, 1), b = view.coordsAtPos(to, from === to ? 1 : -1);
+    if (!a || !b) return null;
+    return { top: a.top, bottom: b.bottom, left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) };
+  }
+  paint() {
+    const { view } = this, target = this.target, { state } = target, range = state.selection.main;
+    this.host.update(this.snapshot());
+    const caret = view.dom.querySelector(".cm-cursor");
+    if (caret && view.hasFocus && view.state.selection.main.empty) {
+      this.animation?.cancel();
+      const rect = caret.getBoundingClientRect();
+      const args = caretMotion(this.painted, rect, view.defaultLineHeight, { reduced: reduced.matches, composing: view.composing, viewportChanged: this.moved });
+      if (args) this.animation = caret.animate(...args);
+      this.painted = rect;
+    } else this.painted = null;
+    this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, scrolled: !!this.moved, source: this.raw });
+    this.moved = false;
+  }
+  snapshot() {
+    const { state } = this.view;
+    this.counts ??= statistics(visibleLines(state));
+    const headings = this.raw ? [] : outline(state), head = state.selection.main.head;
+    let current = -1;
+    headings.forEach((heading, i) => { if (heading.from <= head) current = i; });
+    const folded = new Set();
+    foldedRanges(state).between(0, state.doc.length, from => { folded.add(state.doc.lineAt(from).from); });
+    return {
+      note: { id: this.note.id, title: this.note.title }, statistics: this.counts, flags: { ...this.flags },
+      outline: headings.map(heading => ({ ...heading, folded: folded.has(heading.from) })), section: current,
+      commands: Object.fromEntries(commands.map(({ id }) => [id, this.status(id)])),
+      table: !!this.cells.active, search: { query: this.query, hit: this.hit, ...this.results },
+      link: !this.raw && !this.cells.active ? linkAt(state, head)?.url ?? null : null,
+    };
+  }
+}
+
+const box = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
+const localStylesExtension = styles => [localStyles, styles.decorations()];
+const linkDraftAt = (state, pos) => linkDraft(state.update({ selection: EditorSelection.cursor(pos) }).state);

@@ -24,9 +24,24 @@ const result = await build({ entryPoints: ["src/main.mjs"], bundle: true,
   write: false, minify: true, target: "es2022", legalComments: "inline" });
 const script = result.outputFiles[0].text;
 const hash = createHash("sha256").update(script).digest("base64");
-const licenses = noticeText.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const assetNotices = readdirSync("assets/licenses").sort().map(file => file.replace(".txt", "") + "\n" + read("assets/licenses/" + file)).join("\n");
+const licenses = (noticeText + "\n" + assetNotices).replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+// Unmodified official font files, checked against the committed digests.
+const fontSums = new Map(read("assets/fonts/SHA256SUMS").trim().split("\n").map(line => line.split(/\s+/).reverse()));
+const face = (family, file, weight, style = "normal") => {
+  const bytes = readFileSync("assets/fonts/" + file);
+  if (createHash("sha256").update(bytes).digest("hex") !== fontSums.get(file)) throw Error("Unexpected font file " + file);
+  return `@font-face{font-family:"${family}";font-weight:${weight};font-style:${style};font-display:block;src:url(data:font/woff2;base64,${bytes.toString("base64")}) format("woff2")}`;
+};
+const plex = name => [["Regular", 400], ["Italic", 400, "italic"], ["SemiBold", "600 700"], ["SemiBoldItalic", "600 700", "italic"]]
+  .map(([cut, weight, style]) => face("IBM Plex " + name, `IBMPlex${name}-${cut}.woff2`, weight, style));
+const fonts = [
+  face("Source Sans 3", "SourceSans3VF-Upright.otf.woff2", "200 900"), face("Source Sans 3", "SourceSans3VF-Italic.otf.woff2", "200 900", "italic"),
+  face("Source Serif 4", "SourceSerif4Variable-Roman.otf.woff2", "200 900"), face("Source Serif 4", "SourceSerif4Variable-Italic.otf.woff2", "200 900", "italic"),
+  ...["Sans", "Serif", "Mono"].flatMap(plex),
+].join("");
 const html = read("src/index.html").replace("HASH", hash)
-  .replace("/*CSS*/", () => read("src/writing.css"))
+  .replace("/*CSS*/", () => fonts + read("src/writing.css"))
   .replace("/*JS*/", () => script)
   .replace("</body>", () => "<template id=third-party-notices>" + licenses + "</template></body>");
 mkdirSync("dist", { recursive: true });

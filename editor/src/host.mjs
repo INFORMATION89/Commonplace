@@ -1,0 +1,129 @@
+import { commands, matchingCommands } from "./commands.mjs";
+import { codeLanguages } from "./editor.mjs";
+import { Slash } from "./slash.mjs";
+import { Styles } from "./styles.mjs";
+import { display } from "./keys.mjs";
+
+// Evaluation-only connection to the Mac practice window. Plain data in both
+// directions, synthetic notes only. It is not the real-note bridge, which
+// needs its own approved contract (see editor/README.md).
+const post = message => window.webkit.messageHandlers.commonplace.postMessage(JSON.parse(JSON.stringify(message)));
+
+export class NativeHost {
+  constructor() {
+    this.sent = {};
+    this.dragging = false;
+    this.extending = false;
+    document.documentElement.classList.add("native");
+  }
+  attach(writing, notes) {
+    this.writing = writing;
+    this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
+      changed: ({ items, index, request }) => post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
+    window.addEventListener("keydown", event => this.keydown(event), true);
+    window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
+    for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
+    window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
+    // The native menu needs to know what was pressed before it opens.
+    window.addEventListener("contextmenu", event => this.context(event), true);
+    window.addEventListener("scrollend", () => writing.publish());
+    new IntersectionObserver(([entry]) => post({ type: "title", visible: entry.isIntersecting })).observe(writing.titleField);
+    post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
+      languages: codeLanguages, appearance: Styles.catalogue() });
+    this.sendBindings();
+  }
+  insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
+  keydown(event) {
+    if (this.slashList.key(event)) return;
+    if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
+    if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); event.preventDefault(); event.stopPropagation(); }
+    else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
+  }
+  context(event) {
+    this.dismissed = true;
+    this.hideTools();
+    const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
+    const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
+    post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
+      table: !!event.target.closest?.(".tablewrap"), file: event.target.closest?.(".filecard") ? true : false });
+  }
+  hideTools() { if (this.tools) { this.tools = false; post({ type: "tools", rect: null }); } }
+  // Send only the parts that changed.
+  update(snapshot) {
+    const parts = {};
+    for (const [name, value] of Object.entries(snapshot)) {
+      const text = JSON.stringify(value ?? null);
+      if (this.sent[name] !== text) { this.sent[name] = text; parts[name] = value ?? null; }
+    }
+    if (this.showAppearance) {
+      const value = this.writing.styles.describe(this.writing.note, this.writing.view.state), text = JSON.stringify(value);
+      if (this.sent.appearance !== text) { this.sent.appearance = text; parts.appearance = value; }
+    }
+    if (Object.keys(parts).length) post({ type: "state", state: parts });
+  }
+  place({ selection, empty, focused, scrolled, source }) {
+    const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
+    const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
+    // The selection scrolls with the text, so its controls step aside and
+    // return beside the selection instead of chasing it.
+    if (scrolled) { this.hideTools(); return; }
+    if (visible) { this.tools = true; post({ type: "tools", rect: selection }); } else this.hideTools();
+  }
+  selectionChanged() { this.dismissed = false; }
+  slash(request) { this.slashList.update(request); }
+  link(draft) { post({ type: "link", draft }); }
+  languages(request) { post({ type: "languages", ...request }); }
+  copy(text) { post({ type: "copy", text }); }
+  readClipboard(command) { post({ type: "paste", command }); }
+  preview(source) { post({ type: "preview", source }); }
+  stored({ source, bytes }) {
+    const data = new Uint8Array(bytes);
+    let text = "";
+    for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
+    post({ type: "stored", source, data: btoa(text) });
+  }
+  chooseAsset(kind) { post({ type: "asset", kind }); }
+  open(url) { post({ type: "open", url }); }
+  notice(text) { post({ type: "notice", text }); }
+  present(id) { post({ type: "present", id }); }
+  sendBindings() {
+    const { bindings } = this.writing;
+    post({ type: "bindings", keys: Object.fromEntries(commands.map(({ id }) => [id, { key: bindings.get(id), label: bindings.label(id), standard: bindings.default(id), custom: bindings.custom.has(id) }])) });
+  }
+
+  // Calls from the window. Unknown names are ignored.
+  call(name, value = {}) {
+    const { writing } = this;
+    switch (name) {
+      case "run": return writing.run(value.id, value.args ?? {});
+      case "slashChoose": return this.slashList.choose(value.index);
+      case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
+      case "note": return writing.show(value.id);
+      case "title": return writing.rename(value.text);
+      case "search": return writing.search(value);
+      case "endSearch": writing.clearSearch(); return writing.view.focus();
+      case "hit": return writing.chooseHit(value.index);
+      case "replace": return writing.replaceHits(value.text, value.index ?? null);
+      case "goTo": return writing.goTo(value.position);
+      case "foldAt": writing.fold(value.position); return writing.publish();
+      case "link": return writing.applyLink(value);
+      case "linkAction": return writing.linkAction(value);
+      case "language": writing.setLanguage(value); return writing.view.focus();
+      case "sampleAsset": return writing.run(value.kind, { source: value.source, alt: value.alt ?? "", caption: value.caption ?? "" });
+      case "appearanceShown": this.showAppearance = value.shown; this.sent.appearance = null; return writing.publish();
+      case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value));
+      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
+      case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
+      case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));
+      case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: "document", property: "palette", value: id }); });
+      case "favorite": { const { favorites } = writing.styles; if (!favorites.delete(value.id)) favorites.add(value.id); return writing.publish(); }
+      case "checkKey": { const result = writing.bindings.check(value.id, value.key); return { ...result, label: display(result.key, writing.bindings.apple) }; }
+      case "assignKey": { const result = writing.bindings.assign(value.id, value.key, value.replace); writing.rebind(); this.sendBindings(); return result; }
+      case "clearKey": writing.bindings.clear(value.id); writing.rebind(); return this.sendBindings();
+      case "resetKey": { const result = writing.bindings.reset(value.id, value.replace); writing.rebind(); this.sendBindings(); return result; }
+      case "resetKeys": writing.bindings.resetAll(); writing.rebind(); return this.sendBindings();
+      case "focus": return writing.target.focus();
+    }
+    return null;
+  }
+}

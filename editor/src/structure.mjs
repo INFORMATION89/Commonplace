@@ -1,22 +1,53 @@
-// Operate only on a line confirmed as editable Markdown by the syntax tree.
-// Return CodeMirror change specs without normalizing the rest of the document.
+// Line structure. Callers confirm a prefix against the syntax tree, so
+// literal "# " inside code or metadata never counts as a heading.
+const pattern = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)(?:(#{1,6})[ \t]+|([-+*])[ \t]+(?:\[([ xX])\][ \t]+)?|(\d{1,9})([.)])[ \t]+(?:\[([ xX])\][ \t]+)?)?/;
+
+// raw: everything before the text. quote: the "> " part, outer: indentation
+// and quote, marker: the innermost structural marker with its space.
 export function prefix(text) {
-  const match = /^( {0,3})(#{1,6}|>|[-+*]|(\d{1,9})[.)])([ \t]+)/.exec(text);
-  if (!match) return null;
-  const [raw, indent, marker, number, space] = match;
-  const kind = marker.startsWith("#") ? "heading" : marker === ">" ? "quote" : "list";
-  return { raw, indent, marker, number, space, kind };
+  const match = pattern.exec(text);
+  const [raw, lead, quote, indent, hashes, bullet, boxA, number, dot, boxB] = match;
+  const box = boxA ?? boxB;
+  const kind = hashes ? "heading" : bullet || number ? "list" : quote ? "quote" : null;
+  if (!kind) return null;
+  const outer = lead + quote + (kind === "quote" ? "" : indent);
+  return { raw: kind === "quote" ? lead + quote : raw, lead, quote, indent: outer, marker: raw.slice(outer.length) || quote, kind,
+    level: hashes?.length ?? 0, bullet, number, dot, task: box === undefined ? null : box !== " " };
 }
 
-export function structureEdit(line, head, key) {
-  const block = prefix(line.text);
-  if (!block || head < line.from + block.raw.length) return null;
-  if (block.raw === line.text && (key === "Backspace" || block.kind === "list")) {
-    return { from: line.from, to: line.to, insert: "" };
+// The block command that describes a prefix.
+export function blockId(block) {
+  if (!block) return "paragraph";
+  if (block.kind === "heading") return "heading" + block.level;
+  if (block.kind === "quote") return "quote";
+  return block.task !== null ? "task" : block.number ? "number" : "bullet";
+}
+
+// Change only the structural marker. A quote wraps whatever is inside it;
+// other block styles replace each other and keep the surrounding quote.
+export function blockChange(line, command, block, remove) {
+  if (command.id === "quote") {
+    if (remove) {
+      const at = line.from + block.lead.length;
+      return { from: at, to: at + /^>[ \t]?/.exec(block.quote)[0].length };
+    }
+    return { from: line.from, insert: "> " };
   }
-  if (key !== "Enter" || block.kind !== "list") return null;
-  const next = block.number ? String(Number(block.number) + 1) + block.marker.at(-1) : block.marker;
-  return { from: head, insert: "\n" + block.indent + next + block.space };
+  const own = block && block.kind !== "quote";
+  const from = line.from + (block ? (own ? block.indent.length : block.raw.length) : /^[ \t]*/.exec(line.text)[0].length);
+  // Leaving a list also leaves its nesting.
+  const start = !command.block && own && block.kind === "list" ? line.from + block.lead.length + block.quote.length : from;
+  return { from: start, to: own ? line.from + block.raw.length : from, insert: remove ? "" : command.block };
+}
+
+// Backspace directly after a structural marker removes that structure. A
+// nested item first moves out one level (handled by the caller).
+export function removePrefix(line, block) {
+  if (block.kind === "quote") {
+    const inner = line.from + block.raw.length, last = /(>[ \t]?)$/.exec(block.quote)[0];
+    return { from: inner - last.length, to: inner };
+  }
+  return { from: line.from + block.lead.length + block.quote.length, to: line.from + block.raw.length };
 }
 
 // Use the exact original separators even for mixed files. Changes are in
@@ -24,7 +55,6 @@ export function structureEdit(line, head, key) {
 export function separators(text) {
   return text.match(/\r\n?|\n/g) ?? [];
 }
-
 export function mapSeparators(previous, transaction) {
   const updated = previous.slice();
   const changes = [];

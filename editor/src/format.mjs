@@ -1,24 +1,6 @@
 import { ChangeSet } from "@codemirror/state";
-import { visual } from "./markdown.mjs";
-import { prefix } from "./structure.mjs";
-
-// One command collection for toolbar, keyboard bindings and slash search.
-export const commands = [
-  { label: "Bold", aliases: ["strong"], short: "B", marker: "**", key: "Mod-b", node: "StrongEmphasis" },
-  { label: "Italic", aliases: ["emphasis", "italics"], short: "I", marker: "*", key: "Mod-i", node: "Emphasis" },
-  { label: "Inline code", aliases: ["monospace", "snippet"], short: "<>", marker: "`", key: "Mod-`", node: "InlineCode" },
-  { label: "Heading", aliases: ["title", "header"], short: "H", block: "## ", key: "Mod-Alt-2" },
-  { label: "Bullet list", aliases: ["unordered", "bullets"], short: "•", block: "- ", key: "Mod-Shift-8" },
-  { label: "Numbered list", aliases: ["ordered", "numbers"], short: "1.", block: "1. ", key: "Mod-Shift-7" },
-  { label: "Quote", aliases: ["blockquote", "citation"], short: "❝", block: "> ", key: "Mod-Shift-." },
-  { label: "Paragraph", aliases: ["body", "plain", "normal"], short: "¶", block: "" },
-];
-
-export function blockChange(line, command, slash, block = prefix(line.text), remove = command.block === block?.raw) {
-  const before = block?.raw ?? "";
-  const insert = (block?.indent ?? "") + (remove ? "" : command.block);
-  return { from: line.from, to: slash?.to ?? line.from + before.length, insert };
-}
+import { visual, inlineOnly } from "./markdown.mjs";
+import { blockId } from "./structure.mjs";
 
 // Parse boundaries come from the Markdown tree. Avoid treating literal
 // delimiters on either side of a selection as a matching pair.
@@ -65,7 +47,7 @@ function direction(range, from, to) {
 // the selected content once for the buttons, shortcuts and command menu.
 export function formatting(state) {
   const range = state.selection.main;
-  const { spans, protectedRanges, blocks } = state.field(visual);
+  const { spans, protectedRanges, blocks } = state.field(visual), inline = state.facet(inlineOnly);
   const first = state.doc.lineAt(range.from);
   const last = state.doc.lineAt(Math.max(range.from, range.to - 1));
   const lines = [];
@@ -85,6 +67,12 @@ export function formatting(state) {
       if (to <= close.to && to > close.from) to = close.from;
     }
   }
+  // A selection that leaves a span on one side keeps the whole span, so new
+  // delimiters never land inside it.
+  for (const { open, close } of [...spans].reverse()) {
+    if (to === close.from && from < open.from) to = close.to;
+    if (from === open.to && to > close.to) from = open.from;
+  }
   const inside = s => from >= s.open.to && to <= s.close.from;
   const touched = spans.filter(s => range.empty ? inside(s) : from < s.close.from && to > s.open.to);
   const code = touched.find(s => s.name === "InlineCode");
@@ -94,13 +82,9 @@ export function formatting(state) {
 
   function status(command) {
     if (!command.marker) {
-      const count = lines.filter(({block}) => {
-        if (!block) return command.block === "";
-        if (block.kind === "list") return command.block === (block.number ? "1. " : "- ");
-        return command.block === (block.kind === "quote" ? "> " : "## ");
-      }).length;
-      return { enabled: !blocked && (!!command.block || lines.some(l => l.block)),
-        active: count === lines.length || (count ? "mixed" : false) };
+      const matching = lines.filter(({ block }) => command.id === "quote" ? !!block?.quote : blockId(block) === command.id).length;
+      const meaningful = lines.length === 1 || lines.some(({ line }) => line.text.trim());
+      return { enabled: !inline && !blocked && meaningful, active: matching === lines.length || (matching ? "mixed" : false) };
     }
     const same = touched.filter(s => s.name === command.node);
     const span = same.find(inside);
@@ -109,6 +93,8 @@ export function formatting(state) {
     const crossing = touched.some(s => {
       if (s.name === command.node) return false;
       const covers = from <= s.open.to && to >= s.close.from;
+      // Code makes its contents literal, which would expose a link's address.
+      if (s.name === "Link" && isCode) return !inside(s);
       return !covers && (isCode || !inside(s));
     });
     const enabled = !protectedText && !incompatible && !crossing && (range.empty || hasText);
@@ -143,7 +129,7 @@ export function toggleInline(state, command, context = formatting(state)) {
     const changes = state.changes(spec.changes);
     return { changes, selection: direction(selection, changes.mapPos(from, 1), changes.mapPos(to, -1)) };
   }
-  const strip = command.node === "InlineCode" ? touched : same;
+  const strip = command.node === "InlineCode" ? touched.filter(s => s.name !== "Link") : same;
   if (!strip.length) return inlineChange(command, selection, state.sliceDoc(from, to));
   const remove = state.changes(strip.flatMap(s => [s.open, s.close]));
   const bare = remove.apply(doc);

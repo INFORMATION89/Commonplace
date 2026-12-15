@@ -1,14 +1,8 @@
+import { motion, placement as spacing } from "./config.mjs";
+import { matchingCommands } from "./commands.mjs";
+
 // CSS pixels, measured relative to the layout viewport. The host supplies
 // the intersection of the editor and the unobscured visual viewport.
-export const motion = Object.freeze({
-  nearbyLines: 1.5,
-  caretMs: 75,
-  controlsMs: 120,
-  easing: "cubic-bezier(.2,0,.2,1)",
-});
-
-const spacing = Object.freeze({ edge: 8, touchClearance: 32 });
-
 // Only animate the rendered cursor after CodeMirror has positioned it.
 // The caller cancels previous motion and passes the current painted rect.
 export function caretMotion(previous, current, lineHeight, {
@@ -55,36 +49,4 @@ export function toolbarPlacement(viewport, selection, bar, { touch, docked }) {
 export function slashMatches(line, commands, { emptyParagraph, code, composing, source }) {
   if (!emptyParagraph || code || composing || source || !/^\/[\p{L} ]*$/u.test(line)) return [];
   return matchingCommands(line.slice(1), commands);
-}
-
-// Eight actions. Keep short fragments precise. For longer queries accept one
-// missing, extra, substituted or transposed character in a word or prefix.
-function nearPrefix(query, term) {
-  if (query.length > term.length + 1) return false;
-  let i = 0;
-  while (i < query.length && query[i] === term[i]) i++;
-  const rest = query.slice(i + 1);
-  return term.startsWith(rest, i) || term.startsWith(rest, i + 1) ||
-    term.startsWith(query.slice(i), i + 1) ||
-    (query[i] === term[i + 1] && query[i + 1] === term[i] &&
-      term.startsWith(query.slice(i + 2), i + 2));
-}
-
-export function matchingCommands(input, commands) {
-  const query = input.trim().toLowerCase();
-  if (!query) return commands;
-  function score(term) {
-    if (term === query) return 0;
-    if (term.startsWith(query)) return 1;
-    if (term.includes(query)) return 2;
-    if (query.length >= 3 && nearPrefix(query, term)) return 3;
-    return Infinity;
-  }
-  // Stable ties follow toolbar order. An exact alias outranks a label prefix.
-  return commands.map(command => {
-    const label = command.label.toLowerCase();
-    const terms = [label, ...label.split(" "), ...(command.aliases ?? [])];
-    return { command, rank: Math.min(...terms.map(score)) };
-  }).filter(hit => Number.isFinite(hit.rank))
-    .sort((a,b) => a.rank - b.rank).map(hit => hit.command);
 }

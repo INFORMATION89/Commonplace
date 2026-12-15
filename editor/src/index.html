@@ -2,30 +2,54 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<title>At the water’s edge · Commonplace</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HASH'; style-src 'unsafe-inline'; font-src data:; img-src blob:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Commonplace practice note</title>
 <style>/*CSS*/</style>
-<body class="writing">
-<header>
-  <span class="brand"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M6 8l3 1M6 12l3 1"/></svg>Commonplace</span>
-  <span class="sample">Practice note · Resets on close</span>
+<body>
+<header class="web">
+  <span class="brand">Commonplace</span>
   <span id="status" role="status"></span>
   <button id="format" aria-label="Formatting" aria-controls="tools" title="Formatting">Aa</button>
   <button id="commands" aria-label="Commands" aria-controls="palette" title="Commands">/</button>
   <button id="options" aria-label="Document options" aria-expanded="false" aria-controls="sheet">•••</button>
+  <button id="findopen" aria-label="Find in note" aria-controls="find">Find</button>
 </header>
-<main id="editor"></main>
-<section id="sheet" class="popup" aria-label="Document options" hidden>
-  <button id="source">Edit Markdown source</button>
-  <button id="undo">Undo</button><button id="redo">Redo</button>
-  <label>Column<select id="width"><option value="50ch">Narrow</option><option selected value="66ch">Regular</option><option value="86ch">Wide</option></select></label>
+<main>
+  <div id="heading"><textarea id="title" rows="1" aria-label="Note title" placeholder="Untitled" spellcheck="true"></textarea></div>
+  <div id="editor"></div>
+</main>
+<section id="sheet" class="popup web" aria-label="Document options" hidden>
+  <label>Note<select id="note"></select></label>
+  <button data-run="source" id="source">Edit Markdown source</button>
+  <button data-run="undo" id="undo">Undo</button><button data-run="redo" id="redo">Redo</button>
+  <button data-run="codeLines">Code line numbers</button>
+  <button data-run="focus.paragraph">Emphasize paragraph</button>
+  <button data-run="focus.typewriter">Typewriter scrolling</button>
+  <label>Column<select id="width"><option value="narrow">Narrow</option><option selected value="regular">Regular</option><option value="wide">Wide</option></select></label>
+  <label>Type style<select id="preset"><option value="everyday">Everyday</option><option value="editorial">Editorial</option><option value="journal">Journal</option><option value="technical">Technical</option></select></label>
+  <label>Color<select id="treatment"><option value="accent">Accent only</option><option value="tinted">Tinted</option><option value="expressive">Expressive</option></select></label>
   <label>Touch tools<select id="placement"><option value="dock">Above keyboard</option><option value="float">Floating</option></select></label>
+  <details><summary>Outline</summary><nav id="headings" aria-label="Outline"></nav></details>
   <small>Practice only. Closing this sample discards your edits.</small>
 </section>
-<div class="popup" id="tools" role="group" aria-label="Formatting" hidden></div>
-<section class="popup" id="palette" aria-label="Markdown commands" hidden>
+<div class="popup web" id="tools" role="group" aria-label="Formatting" hidden></div>
+<section class="popup web" id="palette" aria-label="Commands" hidden>
   <input id="filter" placeholder="Find a command" aria-label="Find a command" autocomplete="off">
-  <div id="results"></div>
+  <div id="results" role="listbox"></div>
 </section>
+<form class="popup web" id="linkform" aria-label="Link" hidden>
+  <label>Text<input id="linktext" autocomplete="off"></label>
+  <label>Address<input id="linkurl" inputmode="url" autocomplete="off"></label>
+  <button>Save link</button>
+</form>
+<section class="popup web" id="find" role="search" aria-label="Find in note" hidden>
+  <input id="query" type="search" placeholder="Find in note" aria-label="Find in note" autocomplete="off">
+  <label><input id="exact" type="checkbox">Exact matches only</label>
+  <input id="replacement" placeholder="Replace with" aria-label="Replace with" autocomplete="off">
+  <button id="replaceall">Replace exact matches</button><button id="findclose">Done</button>
+  <span id="count" role="status"></span>
+  <div id="hits"></div>
+</section>
+<input id="files" type="file" hidden>
 <script>/*JS*/</script>
 </body></html>
