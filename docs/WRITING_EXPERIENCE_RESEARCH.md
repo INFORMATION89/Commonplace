@@ -38,6 +38,16 @@ This is the current design brief. The session records below preserve decisions a
 
 **Confirmed toolbar detail:** The search icon stays rightmost, so the opening search interface can animate from its existing position naturally. Preserve that placement and visual continuity when refining the toolbar. The surrounding control order, exact animation, and inspector/compact presentation remain open; respect reduced motion and immediate search focus.
 
+#### Session 08 — toolbar composition (owner-confirmed, design only)
+
+- Owner selects B (Balanced) as the default toolbar: Aa formatting, checklist, insertion (+), document options (ellipsis), and Find in note (search). Search stays at the far right, maintaining the approved opening-transition anchor.
+- Owner wants toolbar customization: choose which optional controls are visible and explore reordering them. Search is excluded from reordering and stays rightmost. Proposed interpretation: Search is permanently visible; confirm if hiding it should be allowed. Other controls are customizable; exact customization interface, persistence, reset behavior and narrow-window overflow remain open. Prefer native toolbar customization where supported.
+- Keep command access through native menus, shortcuts and the searchable Aa popover regardless of toolbar visibility. No duplicate formatting implementations.
+- Proposed Aa contents: paragraph style previews (title, headings, body), inline emphasis/code/link actions and structural list/quote/code actions. Exact supported elements remain subject to Session 09; this is not authorization for a new Markdown dialect.
+- Proposed grouping: Aa formats content, checklist is a quick action, + inserts supported elements, ellipsis exposes document options/appearance/focus/source, search finds content in the current note. Final insertion and options inventories remain open.
+
+Model: GPT-6.2
+
 #### Search proposal to refine
 
 - Native inspector opened with Command-F, searchable current-note content, contextual excerpts with matched text and nearest heading where applicable, match count and keyboard navigation. A compact floating Find control is a candidate adaptation for narrow windows, not a separate default experience.
