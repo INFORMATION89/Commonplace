@@ -15,6 +15,21 @@ function unitAt(state, pos) {
   return top;
 }
 
+// --- Where two blocks meet ---
+//
+// A move creates new neighbour pairs. Markdown joins neighbours that have no
+// blank line between them (a paragraph runs on, a quote takes the next line,
+// a list takes the next item), so a pair without one gets a blank line, unless
+// a heading is on either side or both are items of one list. Nothing else
+// is changed.
+const blank = gap => /\n[ \t]*\n/.test(gap);
+// A heading ends the block before it, except an HTML block, which only a blank line ends.
+const exempt = (a, b) => /^ATXHeading/.test(a) || (/^ATXHeading/.test(b) && a !== "HTMLBlock") || (a === "ListItem" && b === "ListItem");
+const needsBlank = (a, b, gap) => !exempt(a, b) && !blank(gap);
+// Markdown joins these even with a blank line between: two lists, two indented
+// code blocks, and a list followed by indented code. Moves that would create such a pair are refused.
+const joins = (a, b) => (a === b && /List$|^CodeBlock$/.test(a)) || (/List$/.test(a) && b === "CodeBlock");
+
 // Move the neighbour past the block instead of moving the block itself. The
 // caret, folds and section styling attached to the block then stay with it.
 export function moveBlock(state, up) {
@@ -26,10 +41,18 @@ export function moveBlock(state, up) {
   if (!neighbour) return null;
   const own = whole(doc, first.from, last.to), other = whole(doc, neighbour.from, neighbour.to);
   if (other.from < own.to && own.from < other.to) return null;
-  const text = doc.sliceString(other.from, other.to);
+  const text = doc.sliceString(other.from, other.to), between = up ? doc.sliceString(other.to, own.from) : doc.sliceString(own.to, other.from);
+  // The three seams of the new order: outside above, in the middle, outside below.
+  const before = (up ? neighbour : first).prevSibling, after = (up ? last : neighbour).nextSibling;
+  const gapOf = (a, b) => a && b ? doc.sliceString(a.to, b.from) : "";
+  const seams = up ? [[before, first, gapOf(before, neighbour)], [last, neighbour, between], [neighbour, after, gapOf(last, after)]]
+    : [[before, neighbour, gapOf(before, first)], [neighbour, first, between], [last, after, gapOf(neighbour, after)]];
+  if (seams.some(([a, b]) => a && b && joins(a.name, b.name))) return null;
+  const [fixTop, fixMiddle, fixBottom] = seams.map(([a, b, gap]) => !!a && !!b && needsBlank(a.name, b.name, gap));
+  const gap = fixMiddle ? "\n\n" : between;
   const changes = up
-    ? [{ from: other.from, to: own.from }, { from: own.to, insert: doc.sliceString(other.to, own.from) + text }]
-    : [{ from: own.from, insert: text + doc.sliceString(own.to, other.from) }, { from: own.to, to: other.to }];
+    ? [{ from: other.from, to: own.from, insert: fixTop ? "\n" : "" }, { from: own.to, insert: gap + text + (fixBottom ? "\n" : "") }]
+    : [{ from: own.from, insert: (fixTop ? "\n" : "") + text + gap }, { from: own.to, to: other.to, insert: fixBottom ? "\n" : "" }];
   // Where the neighbour starts afterwards, for anything anchored inside it.
   const start = up ? other.from + (own.to - own.from) + (own.from - other.to) : own.from;
   return { changes, jump: { ...other, start } };
@@ -104,8 +127,9 @@ export function renumber(state, from, to) {
 
 const heading = node => /^(ATX|Setext)Heading(\d)$/.exec(node.name)?.[2] ?? null;
 
-// The movable blocks around a position, each as whole lines, plus the unit
-// that holds the position. Null where nothing can move, such as a table cell.
+// The movable blocks around a position, each as whole lines with its node
+// name, plus the unit that holds the position. Null where nothing can move,
+// such as a table cell.
 export function blockUnits(state, pos) {
   const { doc } = state;
   const tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 50) ?? syntaxTree(state);
@@ -124,21 +148,30 @@ export function blockUnits(state, pos) {
   const level = heading(unit);
   let last = index;
   if (!item && level) while (nodes[last + 1] && !(heading(nodes[last + 1]) && heading(nodes[last + 1]) <= level)) last++;
-  const lines = node => whole(doc, node.from, node.to);
-  return { nodes: nodes.map(lines), index, last, own: { from: lines(nodes[index]).from, to: lines(nodes[last]).to }, list: !!item };
+  const names = nodes.map(node => node.name);
+  const lines = nodes.map(node => whole(doc, node.from, node.to));
+  return { nodes: lines, names, index, last, own: { from: lines[index].from, to: lines[last].to } };
 }
 
+// The neighbour pairs a move creates: the block with what is now above it and
+// below it, and the two blocks it leaves behind, now side by side.
+function seams(names, index, last, slot) {
+  const pairs = [[names[slot - 1], names[index]], [names[last], names[slot]]], closed = [names[index - 1], names[last + 1]];
+  return slot < index ? [pairs[0], pairs[1], closed] : [closed, pairs[0], pairs[1]];
+}
+const allowed = (names, index, last, slot) => !seams(names, index, last, slot).some(([a, b]) => a && b && joins(a, b));
+
 // Where a dragged block can land: the start of each sibling outside it, and
-// the end of the last one.
+// the end of the last one. Landing places that would join two lists are left out.
 export function dropPoints(state, pos) {
   const found = blockUnits(state, pos);
   if (!found) return null;
-  const { nodes, index, last } = found;
-  const points = [];
-  nodes.forEach((node, i) => { if (i < index || i > last + 1) points.push({ pos: node.from, slot: i }); });
-  if (last + 1 < nodes.length) points.push({ pos: nodes[last + 1].from, slot: last + 1, noop: true });
-  points.push({ pos: nodes.at(-1).to, slot: nodes.length });
-  return { ...found, points: points.filter(point => !point.noop && point.slot !== index) };
+  const { nodes, names, index, last } = found, points = [];
+  for (let slot = 0; slot <= nodes.length; slot++) {
+    if (slot >= index && slot <= last + 1) continue;
+    if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot });
+  }
+  return { ...found, points };
 }
 
 // Move the block holding pos in front of sibling number slot (the sibling
@@ -147,27 +180,34 @@ export function dropPoints(state, pos) {
 export function moveBlockTo(state, pos, slot) {
   const found = blockUnits(state, pos);
   if (!found) return null;
-  const { doc } = state, { nodes, index, last, own } = found;
-  if (slot < 0 || slot > nodes.length || (slot >= index && slot <= last + 1)) return null;
+  const { doc } = state, { nodes, names, index, last, own } = found;
+  if (slot < 0 || slot > nodes.length || (slot >= index && slot <= last + 1) || !allowed(names, index, last, slot)) return null;
   const text = doc.sliceString(own.from, own.to);
   const gap = (a, b) => doc.sliceString(nodes[a].to, nodes[b].from);
+  // A blank line is added where the new neighbours lack one they need.
+  const fix = (a, b, between) => !!names[a] && !!names[b] && needsBlank(names[a], names[b], between);
   let changes, start;
   if (slot < index) {
-    const target = nodes[slot];
-    changes = [{ from: target.from, insert: text + gap(slot, slot + 1) }, { from: nodes[index - 1].to, to: own.to }];
-    start = target.from;
+    const target = nodes[slot], after = gap(slot, slot + 1);
+    const above = slot > 0 && fix(slot - 1, index, gap(slot - 1, slot)), closed = last + 1 < nodes.length && fix(index - 1, last + 1, gap(last, last + 1));
+    const middle = fix(last, slot, after) ? "\n\n" : after;
+    changes = [{ from: target.from, insert: (above ? "\n" : "") + text + middle }, { from: nodes[index - 1].to, to: own.to, insert: closed ? "\n" : "" }];
+    start = target.from + (above ? 1 : 0);
   } else {
     const next = nodes[last + 1], removed = next.from - own.from;
+    const closed = index > 0 && fix(index - 1, last + 1, gap(index - 1, index)), kept = removed - (closed ? 1 : 0);
+    const remove = { from: own.from, to: next.from, insert: closed ? "\n" : "" };
     if (slot === nodes.length) {
-      const between = gap(nodes.length - 2, nodes.length - 1);
-      changes = [{ from: own.from, to: next.from }, { from: nodes.at(-1).to, insert: between + text }];
-      start = nodes.at(-1).to - removed + between.length;
+      const between = gap(nodes.length - 2, nodes.length - 1), joint = fix(nodes.length - 1, index, between) ? "\n\n" : between;
+      changes = [remove, { from: nodes.at(-1).to, insert: joint + text }];
+      start = nodes.at(-1).to - kept + joint.length;
     } else {
-      changes = [{ from: own.from, to: next.from }, { from: nodes[slot].from, insert: text + gap(slot - 1, slot) }];
-      start = nodes[slot].from - removed;
+      const between = gap(slot - 1, slot), above = fix(slot - 1, index, between), middle = fix(last, slot, between) ? "\n\n" : between;
+      changes = [remove, { from: nodes[slot].from, insert: (above ? "\n" : "") + text + middle }];
+      start = nodes[slot].from - kept + (above ? 1 : 0);
     }
   }
   const head = state.selection.main.head;
   const selection = head >= own.from && head <= own.to ? { anchor: start + head - own.from } : undefined;
-  return { changes, jump: { ...own, start }, selection, list: found.list };
+  return { changes, jump: { ...own, start }, selection };
 }

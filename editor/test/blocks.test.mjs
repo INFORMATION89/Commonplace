@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moveBlockTo, dropPoints } from "../src/blocks.mjs";
+import { ensureSyntaxTree } from "@codemirror/language";
+import { moveBlockTo, moveBlock, dropPoints } from "../src/blocks.mjs";
 import { documentState } from "./support.mjs";
 
 // Move the block holding the first occurrence of `word` in front of sibling `slot`.
@@ -46,4 +47,56 @@ test("the caret travels with a moved block", () => {
   const text = "One\n\nTwo\n\nThree", state = documentState(text, 10);
   const result = moveBlockTo(state, 10, 0);
   assert.equal(state.update({ changes: result.changes, selection: result.selection }).state.selection.main.head, 0);
+});
+
+// Every block must still be its own block after any move, whether blocks are
+// separated by a blank line or by a single newline.
+const pool = { P: "para one", Q: "> quoted", L: "- a\n- b", N: "1. x\n2. y", H: "## Head", C: "```js\ncode\n```", T: "| a | b |\n| - | - |\n| 1 | 2 |",
+  R: "***", X: "<div>\nhtml\n</div>", I: "![pic](assets/a.png)", P2: "para two\nsecond line", S: "Setext\n===", K: "    indented code" };
+const keys = Object.keys(pool);
+const blocks = state => {
+  const out = [];
+  for (let node = ensureSyntaxTree(state, state.doc.length, 5000).topNode.firstChild; node; node = node.nextSibling) out.push(node.name + ":" + state.sliceDoc(node.from, node.to).trim());
+  return out.sort().join("|");
+};
+for (const [label, sep] of [["a blank line", "\n\n"], ["a single newline", "\n"]]) {
+  test(`moving any block keeps every block whole when they are separated by ${label}`, () => {
+    let moves = 0;
+    for (const a of keys) for (const b of keys) for (const c of keys) {
+      const parts = [a, b, c].map(key => pool[key]), text = parts.join(sep), state = documentState(text);
+      const before = blocks(state);
+      if (before.split("|").length !== 3) continue; // these already read as fewer blocks
+      let at = 0;
+      for (const part of parts) {
+        const pos = at; at += part.length + sep.length;
+        const found = dropPoints(state, pos), points = found?.names[found.index] === "ListItem" ? [] : found?.points ?? [];
+        for (const { slot } of points) {
+          const result = moveBlockTo(state, pos, slot);
+          assert.ok(result, JSON.stringify(text) + " slot " + slot);
+          const next = state.update({ changes: result.changes }).state;
+          assert.equal(blocks(next), before, JSON.stringify(text) + " from " + pos + " to " + slot + " gave " + JSON.stringify(next.doc.toString()));
+          moves++;
+        }
+        for (const up of [true, false]) {
+          const result = found?.names[found.index] === "ListItem" ? null : moveBlock(documentState(text, pos + 1), up);
+          if (!result) continue;
+          const next = documentState(text, pos + 1).update({ changes: result.changes }).state;
+          assert.equal(blocks(next), before, "keyboard " + (up ? "up " : "down ") + JSON.stringify(text) + " gave " + JSON.stringify(next.doc.toString()));
+          moves++;
+        }
+      }
+    }
+    assert.ok(moves > 1000, "tested " + moves);
+  });
+}
+test("moving across a single newline adds only the blank line it needs", () => {
+  const text = "Alpha\n- one\n- two\nBeta\n\nGamma";
+  // Alpha, a list (with Beta running on as part of its last item) and Gamma.
+  assert.equal(move(text, "Gamma", 0), "Gamma\n\nAlpha\n- one\n- two\nBeta");
+  assert.equal(move("# H\nbody\nmore\n\nP", "P", 0), "P\n# H\nbody\nmore");
+});
+test("two lists are never put side by side", () => {
+  const text = "- a\n\npara\n\n- b";
+  assert.deepEqual(slots("- a\n\npara\n\n- b", "para"), []);
+  assert.equal(move(text, "para", 0), null);
 });

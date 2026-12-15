@@ -50,6 +50,26 @@ suite({
     await page.evaluate(() => scrollBy(0, 1)); await settle();
     assert.equal(await page.evaluate(() => glides.length), 5, "scrolling alone is not caret motion");
   },
+  async "a glide interrupted by the next key starts from where the caret is on screen"({ load, page, key, settle }) {
+    await load("Hello world, this is a line");
+    await page.click(".cm-content");
+    await key("ControlOrMeta+End");
+    await page.evaluate(() => {
+      window.glides = [];
+      const animate = Element.prototype.animate;
+      // Freeze each glide half way, so the next key arrives mid-flight.
+      Element.prototype.animate = function (...args) {
+        const glide = animate.apply(this, args);
+        if (this.classList.contains("cm-cursor")) { window.glides.push(parseFloat(args[0][0].transform.slice(10))); glide.pause(); glide.currentTime = args[1].duration / 2; }
+        return glide;
+      };
+    });
+    await page.keyboard.type("a"); await settle();
+    await page.keyboard.type("b"); await settle();
+    const [first, second] = await page.evaluate(() => glides);
+    assert.ok(first < 0 && second < 0, "both glides run: " + [first, second]);
+    assert.ok(Math.abs(second) > 1.2 * Math.abs(first), `second glide starts from the caret's shown place (${second} vs ${first})`);
+  },
   async "reduced motion never glides"({ load, page, key, settle }) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await load("Hello world");
@@ -121,4 +141,72 @@ suite({
     await page.mouse.up(); await settle();
     assert.equal(await source(), original);
   },
+  async "a section or paragraph with its own style still opens Source, and back"({ load, call, page, run, source, settle }) {
+    const text = "# Plan\n\nFirst idea.\n\n## Detail\n\nSecond idea.";
+    for (const scope of ["section", "paragraph"]) {
+      await load(text);
+      await page.locator(".cm-line", { hasText: "First idea." }).first().click();
+      await call("style", { scope, role: "body", property: "weight", value: 700 });
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await run("source");
+      assert.equal(await page.evaluate(() => document.querySelector(".cm-editor").parentNode.classList.contains("raw")), true, scope + ": Source opens");
+      await page.keyboard.type("x"); await settle();
+      await run("source");
+      assert.equal(await page.evaluate(() => document.querySelector(".cm-editor").parentNode.classList.contains("raw")), false, scope + ": and closes");
+      await run("undo"); await settle();
+      assert.deepEqual(errors, [], scope);
+      assert.equal(await source(), text, scope + ": undo restores");
+      page.removeAllListeners("pageerror");
+    }
+  },
+  async "numbered lists renumber after a drag with the caret elsewhere, in one undo step"({ load, page, settle, source, run }) {
+    const original = "1. one\n2. two\n3. three\n\nTail.";
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Tail." }).first().click();
+    const three = await page.locator(".cm-line", { hasText: "three" }).first().boundingBox();
+    await page.mouse.move(three.x + 40, three.y + 8); await settle();
+    const grip = await page.locator(".blockhandle").boundingBox();
+    const one = await page.locator(".cm-line", { hasText: "one" }).first().boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 20, grip.y - 20, { steps: 4 });
+    await page.mouse.move(one.x + 40, one.y + 1, { steps: 6 });
+    await page.mouse.up(); await settle();
+    assert.equal(await source(), "1. three\n2. one\n3. two\n\nTail.");
+    await run("undo");
+    assert.equal(await source(), original, "a single undo restores the numbers too");
+  },
+  async "moving and indenting numbered items are each one undo step"({ load, page, settle, source, run, key }) {
+    const original = "1. one\n2. two\n3. three";
+    for (const [name, act, expected] of [["move down", () => run("moveDown"), "1. two\n2. one\n3. three"], ["move up", () => run("moveUp"), "1. one\n2. two\n3. three"], ["indent", () => key("Tab"), "1. one\n   1. two\n2. three"]]) {
+      await load(name === "move up" ? "1. one\n2. two\n3. three" : original);
+      await page.locator(".cm-line", { hasText: name === "move up" ? "two" : name === "indent" ? "two" : "one" }).first().click();
+      await act(); await settle();
+      const result = await source();
+      if (name === "move up") assert.equal(result, "1. two\n2. one\n3. three"); else assert.equal(result, expected, name);
+      await run("undo");
+      assert.equal(await source(), name === "move up" ? "1. one\n2. two\n3. three" : original, name + ": one undo");
+    }
+  },
 });
+
+// A phone-width screen with touch: the handle may never reach into the text.
+suite({
+  async "on a narrow touch screen the drag handle stays left of the text"({ load, page, settle }) {
+    await load("Plain words here.\n\n> A quoted line.\n\n- [ ] a task\n\n1. numbered");
+    let checked = 0;
+    for (const word of ["Plain words", "A quoted line", "a task", "numbered"]) {
+      await page.locator(".cm-line", { hasText: word }).first().tap(); await settle();
+      const grip = await page.locator(".blockhandle").boundingBox().catch(() => null);
+      if (!grip) continue; // no room for one: nothing to cover the text
+      const text = await page.evaluate(w => {
+        const row = [...document.querySelectorAll(".cm-line")].find(line => line.textContent.includes(w)), range = document.createRange();
+        range.selectNodeContents(row);
+        return Math.min(...[...range.getClientRects()].map(rect => rect.left));
+      }, word);
+      checked++;
+      assert.ok(grip.x + grip.width <= text + 0.5, `${word}: handle ends at ${grip.x + grip.width}, text begins at ${text}`);
+    }
+    assert.ok(checked >= 2, "handles were measured: " + checked);
+  },
+}, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });

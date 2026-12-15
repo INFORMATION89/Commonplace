@@ -325,10 +325,8 @@ export class Writing {
       const change = blockChange(line, command, block ?? null, remove);
       return plain && !i ? leaveBlock(view.state.doc, line, block, change) : change;
     });
-    const set = view.state.changes(changes);
-    this.dispatch(view, { changes: set, selection: range.empty ? { anchor: set.mapPos(range.head, 1) } : undefined });
-    const { from, to } = view.state.selection.main, numbers = renumber(view.state, from, to);
-    if (command.id === "number" && numbers.length) view.dispatch({ changes: numbers, userEvent: "input" });
+    const set = view.state.changes(changes), { changes: all, map } = this.numbered(set, command.id === "number");
+    this.dispatch(view, { changes: all, selection: range.empty ? { anchor: map(set.mapPos(range.head, 1)) } : undefined });
     return true;
   }
   toggleTasks(view, lines) {
@@ -343,36 +341,38 @@ export class Writing {
     return true;
   }
   indent(deeper) {
-    const changes = indentItems(this.view.state, deeper);
-    if (!changes) return false;
-    this.dispatch(this.view, { changes });
-    this.tidyNumbers();
+    const specs = indentItems(this.view.state, deeper);
+    if (!specs) return false;
+    this.dispatch(this.view, { changes: this.numbered(specs).changes });
     return true;
   }
   move(up) {
     const { view } = this, result = moveBlock(view.state, up);
     if (!result) return false;
-    this.dispatch(view, { changes: result.changes, annotations: relocated.of(result.jump) }, "move.line");
-    this.tidyNumbers();
+    const { changes, map } = this.numbered(result.changes);
+    this.dispatch(view, { changes, annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
-  // Drag and drop: where a block may land, and the move itself, which is one
-  // transaction and so one undo step.
+  // Drag and drop: where a block may land, and the move itself.
   dropPoints(pos) { return this.raw || this.cells.active ? null : dropPoints(this.view.state, pos); }
   moveBlockTo(pos, slot) {
     const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
     if (!result) return false;
-    this.dispatch(view, { changes: result.changes, selection: result.selection, annotations: relocated.of(result.jump) }, "move.line");
-    this.tidyNumbers();
+    const { changes, map } = this.numbered(result.changes);
+    this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
+      annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
-  // Part of the same undo step as the move that required it.
-  tidyNumbers() {
-    const { view } = this, range = view.state.selection.main;
-    let node = syntaxTree(view.state).resolveInner(view.state.doc.lineAt(range.head).from, 1), list = null;
-    for (; node; node = node.parent) if (/List$/.test(node.name)) list = node;
-    const changes = list ? renumber(view.state, list.from, list.to) : [];
-    if (changes.length) view.dispatch({ changes, userEvent: "move.line" });
+  // A change plus the renumbering of the ordered lists it touched, as one
+  // change, so one undo takes back both. map moves a position made after the
+  // first part through the second.
+  numbered(specs, renumberAll = true) {
+    const { state } = this.view, first = state.changes(specs);
+    let from = state.doc.length, to = 0;
+    first.iterChangedRanges((a, b) => { from = Math.min(from, a); to = Math.max(to, b); });
+    const next = state.update({ changes: first }).state;
+    const second = next.changes(renumberAll ? renumber(next, first.mapPos(from, -1), first.mapPos(to, 1)) : []);
+    return { changes: first.compose(second), map: pos => second.mapPos(pos) };
   }
   transform(change) {
     const view = this.target, { from, to } = view.state.selection.main, changes = [];
@@ -697,9 +697,11 @@ export class Writing {
     const { view } = this, anchor = this.anchor();
     this.cells.active?.close();
     this.slashStart = this.pending = this.painted = this.counts = null;
-    this.flags.source = !this.flags.source;
-    view.dom.parentNode.classList.toggle("raw", this.flags.source);
-    view.dispatch({ effects: [this.presentation.reconfigure(this.flags.source ? [] : visual)] });
+    const source = !this.flags.source;
+    view.dispatch({ effects: [this.presentation.reconfigure(source ? [] : visual)] });
+    // Only after the state accepted the change.
+    this.flags.source = source;
+    view.dom.parentNode.classList.toggle("raw", source);
     this.restore(anchor);
     view.focus();
     if (this.searching) this.search({});
@@ -819,7 +821,7 @@ export class Writing {
     this.formats = null;
     if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || (update.geometryChanged && !update.docChanged && !update.selectionSet) || !state.selection.main.empty || update.view.composing) {
       this.animation?.cancel();
-      this.painted = null;
+      this.painted = this.flight = null;
     }
     const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
     if (raw && changed) this.pending = null;
@@ -868,13 +870,18 @@ export class Writing {
     this.host.update(this.snapshot());
     const caret = view.dom.querySelector(".cm-cursor");
     if (caret && view.hasFocus && view.state.selection.main.empty) {
+      // Where the caret is on screen now, even half way through a glide that
+      // the next key interrupts: read before cancelling.
+      const progress = this.animation?.effect?.getComputedTiming().progress ?? 1, flight = this.flight;
+      const shown = flight && this.painted ? { left: this.painted.left + (flight.left - this.painted.left) * (1 - progress), top: this.painted.top + (flight.top - this.painted.top) * (1 - progress) } : this.painted;
       this.animation?.cancel();
       // Compared in page coordinates, so scrolling alone is never caret motion.
       const box = caret.getBoundingClientRect(), rect = { left: box.left + scrollX, top: box.top + scrollY };
-      const args = caretMotion(this.painted, rect, view.defaultLineHeight, { reduced: reduced.matches, composing: view.composing, viewportChanged: this.moved });
+      const args = caretMotion(shown, rect, view.defaultLineHeight, { reduced: reduced.matches, composing: view.composing, viewportChanged: this.moved });
       if (args) this.animation = caret.animate(...args);
+      this.flight = args ? shown : null;
       this.painted = rect;
-    } else this.painted = null;
+    } else this.painted = this.flight = null;
     this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, scrolled: !!this.moved, source: this.raw });
     this.moved = false;
     this.drag?.follow();

@@ -40,7 +40,7 @@ export class BlockDrag {
   hover(event) {
     if (this.active || event.pointerType === "touch") return;
     const { view } = this.writing, box = view.contentDOM.getBoundingClientRect();
-    if (event.clientX < box.left - 80) return this.hide();
+    if (event.clientX < box.left - dragging.reach) return this.hide();
     this.place(view.posAtCoords({ x: Math.min(Math.max(event.clientX, box.left + 1), box.right - 1), y: event.clientY }, false));
   }
   // On a touch screen the handle belongs to the block holding the caret.
@@ -64,10 +64,17 @@ export class BlockDrag {
     const line = view.domAtPos(found.own.from).node, row = (line.nodeType === 1 ? line : line.parentElement)?.closest(".cm-line");
     let left = box.left;
     if (row) { const range = document.createRange(); range.selectNodeContents(row); left = [...range.getClientRects()].reduce((least, rect) => Math.min(least, rect.left), Infinity); }
-    const size = this.handle.offsetWidth || 24;
-    this.pos = pos;
+    if (!isFinite(left)) left = box.left;
+    // Never wider than the margin: it must not cover the first letters of the line.
     this.handle.hidden = false;
-    this.handle.style.left = Math.max(2, left - size - 4) + scrollX + "px";
+    this.handle.style.width = this.handle.style.minWidth = "";
+    const room = left - dragging.gap - dragging.margin;
+    if (room < dragging.narrowest) return this.hide();
+    const width = Math.min(this.handle.offsetWidth || dragging.width, room);
+    this.pos = pos;
+    this.handle.style.minWidth = "0";
+    this.handle.style.width = width + "px";
+    this.handle.style.left = left - dragging.gap - width + scrollX + "px";
     this.handle.style.top = first.top + scrollY + "px";
     this.handle.style.height = first.bottom - first.top + "px";
   }
@@ -101,13 +108,13 @@ export class BlockDrag {
     const drag = this.active;
     if (!drag?.started) return;
     const { view } = this.writing;
-    this.ghost.style.left = drag.x + 12 + scrollX + "px";
-    this.ghost.style.top = drag.y + 8 + scrollY + "px";
+    this.ghost.style.left = drag.x + dragging.ghost.x + scrollX + "px";
+    this.ghost.style.top = drag.y + dragging.ghost.y + scrollY + "px";
     // The closest place a block may land, by the vertical distance to it.
     let best = null;
     for (const point of drag.found.points) {
       const end = point.slot === drag.found.nodes.length;
-      const coords = view.coordsAtPos(end ? point.pos : point.pos, end ? -1 : 1);
+      const coords = view.coordsAtPos(point.pos, end ? -1 : 1);
       if (!coords) continue;
       const y = end ? coords.bottom : coords.top, distance = Math.abs(y - drag.y);
       if (!best || distance < best.distance) best = { ...point, y, distance };

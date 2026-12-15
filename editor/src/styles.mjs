@@ -82,8 +82,9 @@ export class Styles {
   // The decoration source reads current document styles through this class.
   decorations() {
     return EditorView.decorations.compute([localStyles, visual, "doc"], state => {
+      // Source removes the visual field, and with it every section.
       const entries = state.field(localStyles);
-      if (!entries.length) return Decoration.none;
+      if (!entries.length || !state.field(visual, false)) return Decoration.none;
       const lines = new Map();
       for (const entry of entries) {
         const scopes = localScopes(state, entry.from), own = scopes.find(scope => scope.from === entry.from && scope.kind === entry.kind);
