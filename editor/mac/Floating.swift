@@ -10,7 +10,8 @@ final class FloatingPanel: NSPanel {
     super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     isOpaque = false
     backgroundColor = .clear
-    hasShadow = true
+    // Glass draws its own edge and depth; older systems get the window shadow.
+    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
     hidesOnDeactivate = true
     isReleasedWhenClosed = false
     animationBehavior = .none
@@ -54,10 +55,24 @@ private final class FirstClickHost: NSHostingView<AnyView> {
 private struct PanelSurface: ViewModifier {
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: Metric.panelCorner, style: .continuous)
-    // Thick enough to read over a heading or a selection behind it.
-    content.padding(4).background(.thickMaterial, in: shape).overlay(shape.strokeBorder(.separator))
-      // This panel never becomes key, but its buttons always work.
-      .environment(\.controlActiveState, .key)
+    // This panel never becomes key, but its buttons always work.
+    if #available(macOS 26, *) {
+      // The system's own glass, with its own edge. It lets the note show through.
+      GlassEffectContainer { content.padding(4).glassEffect(.regular, in: shape) }
+        .environment(\.controlActiveState, .key)
+    } else {
+      // Thick enough to read over a heading or a selection behind it.
+      content.padding(4).background(.thickMaterial, in: shape).overlay(shape.strokeBorder(.separator))
+        .environment(\.controlActiveState, .key)
+    }
+  }
+}
+
+/// The bar style that matches the system: plain buttons on glass, the older
+/// accessory bar before macOS 26.
+private struct BarButtons: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) { content.buttonStyle(.borderless) } else { content.buttonStyle(.accessoryBar) }
   }
 }
 
@@ -71,7 +86,7 @@ struct CommandButton: View {
       if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary) } else { Text(name) }
     }
     .toggleStyle(.button)
-    .buttonStyle(.accessoryBar)
+    .modifier(BarButtons())
     .disabled(!state.enabled)
     .help(model.tip(id))
     .accessibilityLabel(name)
@@ -97,7 +112,7 @@ struct SelectionTools: View {
         } label: {
           Text((styles + lists).first { model.state($0).isOn }.flatMap { model.command($0)?.name } ?? "Styles")
         }
-        .menuStyle(.button).buttonStyle(.accessoryBar).fixedSize()
+        .menuStyle(.button).modifier(BarButtons()).fixedSize()
         .help("Paragraph style")
         Divider().frame(height: Metric.swatch)
       }

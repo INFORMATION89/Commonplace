@@ -18,6 +18,10 @@ Synthetic notes only. Not merged, not released. Builds: `Commonplace W1 Refined`
 - Drag rules: a block moves among its siblings (top-level blocks, or items of one list with their sub-items). A heading carries its whole section. Tables are not draggable. Lists renumber after a move. Section styling travels with a moved heading.
 - Android: system Back closes an open panel first.
 
+## Selection toolbar and slash list: system glass
+
+On macOS 26 the floating bar now uses SwiftUI `glassEffect` in a `GlassEffectContainer` with plain system buttons; the custom border and window shadow are removed there. macOS 14 and 15 keep the material fallback. **Not verified on screen:** the screen was locked or asleep when the pictures were taken (they came out blank), so glass look, whether the note shows through in a separate window, light/dark, Reduce Transparency and Increase Contrast are unchecked. If glass does not pick up the note behind it, host the bar above the web view in the main window.
+
 ## Verification
 
 Node 60 tests, seven browser suites (new `test/refine.cjs`), Mac self-test 14 checks (unattended), Android instrumentation on an Android 16 emulator including Back closing search. Mac font menu seen in a self-test picture.
