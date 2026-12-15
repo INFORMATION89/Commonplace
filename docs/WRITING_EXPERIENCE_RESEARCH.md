@@ -36,7 +36,7 @@ This is the current design brief. The session records below preserve decisions a
 | Find within note | Fuzzy search on by default. Owner leans toward option C (results inspector) over B (compact floating Find), specifically because excerpts show context before jumping. Inspector is preferred, not yet a final layout approval. |
 | Work sequencing | Consolidate decisions first, then give Codex a substantial independent writing-experience completion assignment; no immediate coding prompt. Mac desktop is current evaluation priority; preserve Android and future Windows portability. |
 
-**Confirmed toolbar detail:** The search icon stays leftmost, so the opening search interface can animate from its existing position naturally. Preserve that placement and visual continuity when refining the toolbar. The surrounding control order, exact animation, and inspector/compact presentation remain open; respect reduced motion and immediate search focus.
+**Confirmed toolbar detail:** The search icon stays rightmost, so the opening search interface can animate from its existing position naturally. Preserve that placement and visual continuity when refining the toolbar. The surrounding control order, exact animation, and inspector/compact presentation remain open; respect reduced motion and immediate search focus.
 
 #### Search proposal to refine
 
