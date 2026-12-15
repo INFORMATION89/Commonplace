@@ -175,3 +175,7 @@ without a decision.
 ## W1 refinement batch (Claude Sonnet 5.5)
 
 Done on `codex/w1-writing`: search close/Back, scroll and caret fixes, font previews, block drag, toolbar update fix. Details, causes and limits: [W1 refinement](testing/W1_REFINEMENT.md). Next: owner evaluation, then one CI run (`gh workflow run ci.yml --ref codex/w1-writing`).
+
+## W1 Clear batch (Claude Sonnet 5.5)
+
+Transparent Mac title bar with the note name in a toolbar capsule; larger glass selection bar; Source with styled sections; block moves keep neighbours apart and renumber in one undo; narrow touch handle; caret glide from its shown place; search reruns after a typing pause; outline sent by number. Details: [W1 refinement](testing/W1_REFINEMENT.md), [W1 completion](testing/W1_COMPLETION.md). Next: owner review. Unverified: real trackpad, phone, Windows; real-window wheel/drag/full-screen over the title bar.

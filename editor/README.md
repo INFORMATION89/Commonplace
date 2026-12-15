@@ -16,7 +16,7 @@ The build writes `dist/index.html` with fonts, palettes and licence texts inside
 Browser suites need Playwright 1.62 on `NODE_PATH` and Chrome or `CHROMIUM=<path>`:
 
 ```sh
-for suite in editing keyboard tables panels web selection; do node "test/$suite.cjs"; done
+for suite in refine editing keyboard tables panels web selection; do node "test/$suite.cjs"; done
 ```
 
 Android: see [its README](../apps/android/w1/README.md).
@@ -58,3 +58,5 @@ The page draws the writing area only. Toolbar, menus, popovers, inspector and se
 The real-note bridge needs owner approval and a safety review. The app, never the page, must own files, versions, saving, conflict copies and recovery. Accept changes only from the expected page and the active version of the note. Test late, repeated and reordered messages, switching notes, quitting with an unsaved edit and loss of the page process. Round-trip line endings and the shared vault fixtures. Write nothing on open or on a view change. Repeat on WebView2 and Android WebView. Other open contracts: [W1 results](../docs/testing/W1_COMPLETION.md#contracts-that-need-your-decision).
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+`node test/performance.cjs` prints script milliseconds and bytes sent per action at 20, 200 and 800 sections. It is a report, not a gate.

@@ -63,6 +63,17 @@ Nothing below is implemented as storage. Recommendations only.
 
 Known gaps until these are settled: cutting and pasting a section drops its styling, and table text follows the note rather than the section.
 
+## Windows notes (not built, not tested)
+
+- Shared: `src/`, except the WebKit transport in `host.mjs`. Native per platform: window, title bar, menus, panels. No generic window framework.
+- WinUI 3: `Window.ExtendsContentIntoTitleBar = true`; the system still draws minimise, maximise and close. Title and controls are XAML (`TitleBar` control, Windows App SDK 1.7+). Controls in the drag area need `InputNonClientPointerSource.SetRegionRects(Passthrough)`. Insets and rectangles need DPI scaling; title-bar colours are ignored on Windows 10. Source: https://learn.microsoft.com/windows/apps/develop/title-bar
+- WebView2 has, as far as found, nothing like `obscuredContentInsets`, so the page will need one host-supplied top inset as a CSS variable. Not built.
+- Costly to change later: key names and menus are already platform-neutral; the `window.webkit` call in `host.mjs` is the one Mac-only line and sits behind one `post` function. Pointer handling over WebView2 in the drag area, DPI, snap layouts and high contrast are unverified until a Windows PC is used.
+
+## Mac title bar (macOS 26 and later)
+
+The title bar is transparent; the note's name is a toolbar capsule at the left that shrinks, then leaves, before any button reaches the » menu. macOS 14 and 15 keep the native title with the page starting below the toolbar; no workaround was added.
+
 ## Recommendation
 
 - **M1** stays as it is. This work does not change it.

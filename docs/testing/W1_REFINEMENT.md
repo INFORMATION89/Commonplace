@@ -20,7 +20,7 @@ Synthetic notes only. Not merged, not released. Builds: `Commonplace W1 Refined`
 
 ## Selection toolbar and slash list: system glass
 
-On macOS 26 the floating bar now uses SwiftUI `glassEffect` in a `GlassEffectContainer` with plain system buttons; the custom border and window shadow are removed there. macOS 14 and 15 keep the material fallback. **Not verified on screen:** the screen was locked or asleep when the pictures were taken (they came out blank), so glass look, whether the note shows through in a separate window, light/dark, Reduce Transparency and Increase Contrast are unchecked. If glass does not pick up the note behind it, host the bar above the web view in the main window.
+On macOS 26 the floating panels use SwiftUI `glassEffect` in a `GlassEffectContainer`; the custom border and window shadow are gone there. The selection bar's buttons use the system's extra-large control size and a 28 pt button token so its height matches the window toolbar. macOS 14 and 15 keep the material fallback. Seen in real-window pictures (light and dark): the note shows through the glass, and the slash list does appear. Earlier blank pictures were Stage Manager shelving the test window, not a locked screen; the test path now sets collectionBehavior and uses orderFrontRegardless instead of activating. Reduce Transparency and Increase Contrast are not checked.
 
 ## Verification
 
@@ -37,5 +37,13 @@ Node 60 tests, seven browser suites (new `test/refine.cjs`), Mac self-test 14 ch
 
 - Toggling the Mac inspector while the font menu is open is untested.
 - Section styling still drops on cut and paste (unchanged, no storage format approved).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## W1 Clear batch
+
+Fixed: Source crash with section/paragraph styles; moves joining blocks across single newlines (shared seam rule: a blank line is added unless a heading, except before an HTML block, or two items of one list are involved; moves that would put two lists, two indented code blocks or a list and indented code side by side are refused); renumbering from the moved block as one undo step; touch handle never wider than the margin; glide starts from the shown caret position. Performance: search reruns after the typing pause, outline computed once per rendering and named by number. Removed `requestMeasure` in `restyle` and unused exports. Heading drag takes the section; keyboard move takes only the heading (owner decision).
+
+Automated: Node tests, seven browser suites, Mac self-test (unattended), Android instrumentation. Simulated input only. A person must check: wheel and window drag over the empty title band, Hide/Show Toolbar, full screen, inactive window, real trackpad and phone drag, Reduce Transparency, Increase Contrast.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
