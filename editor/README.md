@@ -19,7 +19,7 @@ Browser suites need Playwright 1.62 on `NODE_PATH` and Chrome or `CHROMIUM=<path
 for suite in refine editing keyboard tables panels web selection; do node "test/$suite.cjs"; done
 ```
 
-CI runs these as the "Shared editor" job (Ubuntu 24.04, Node 24, the runner's Chrome, Playwright 1.62.1 installed outside `package.json` with no browser download). It has not run on GitHub yet.
+CI runs these as the "Shared editor" job (Ubuntu 24.04, Node 24, the runner's Chrome, Playwright 1.62.1 installed outside `package.json` with no browser download).
 
 Android: see [its README](../apps/android/w1/README.md).
 

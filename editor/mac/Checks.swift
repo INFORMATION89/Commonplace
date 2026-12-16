@@ -589,15 +589,20 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         // A bright and a dark picture scrolled under the floating controls.
         await model.call("note", ["id": "everything"])
         await pause(300)
-        for (name, fill) in [("bright", "%23ffffff"), ("dark", "%23101010")] {
+        for (name, fill) in [("bright", "#ffffff"), ("dark", "#101010")] {
           let found = await js("""
             (() => { const image = document.querySelector('.cm-content img'); if (!image) return 0;
-              image.src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='520'><rect width='900' height='520' fill='\(fill)'/><text x='40' y='80' font-size='40' fill='gray'>picture</text></svg>";
+              image.src = URL.createObjectURL(new Blob(["<svg xmlns='http://www.w3.org/2000/svg' width='900' height='520'><rect width='900' height='520' fill='\(fill)'/><text x='40' y='80' font-size='40' fill='gray'>picture</text></svg>"], { type: "image/svg+xml" }));
               image.style.width = '100%'; image.style.height = '520px';
               scrollTo(0, image.getBoundingClientRect().top + scrollY + 60); return 1; })()
             """)
           expect(found as? Int == 1, "no picture in the note")
           await pause(400)
+          // The first scroll ran before the picture had its size.
+          _ = await js("(() => { const image = document.querySelector('.cm-content img'); scrollBy(0, image.getBoundingClientRect().top + 60); return 1; })()")
+          await pause(300)
+          let drawn = await js("document.querySelector('.cm-content img')?.naturalWidth ?? 0") as? Int ?? 0
+          expect(drawn > 0, "the picture did not load")
           await shot("21-image-\(name)")
         }
         // The narrowest window, without and with the inspector, and a panel near each edge.
@@ -612,6 +617,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await shot("23-minimum-selection-\(inspector ? "inspector" : "plain")")
           await load("")
           await type("/h")
+          await until("the slash list opens") { window.editor.slashPanel.isVisible }
           await shot("24-minimum-slash-\(inspector ? "inspector" : "plain")")
           await key("\u{1b}", 53)
           await model.call("note", ["id": "shore"])
