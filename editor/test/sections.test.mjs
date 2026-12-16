@@ -92,3 +92,18 @@ test("a refused move returns nothing", () => {
   assert.equal(moveBlock(documentState("# A\n\na\n\n# B\n\nb", 0), true), null);
   assert.equal(moveBlock(documentState("- a\n\npara\n\n- b", 7), false), null, "would put two lists side by side");
 });
+test("a triple click (the selection ends at the next line's start) moves just that block", () => {
+  const pick = (doc, word, up) => {
+    const from = doc.indexOf(word), to = doc.indexOf("\n", from) + 1, state = documentState(doc, from, to), result = moveBlock(state, up);
+    if (!result) return null;
+    const set = state.changes(result.changes), next = state.update({ changes: set, selection: state.selection.map(set, up ? -1 : 1) }).state;
+    return { text: next.doc.toString(), selected: next.sliceDoc(next.selection.main.from, next.selection.main.to) };
+  };
+  assert.deepEqual(pick("# A\n\nalpha\n\n# B\n\nbeta", "# A", false), { text: "# B\n\nbeta\n\n# A\n\nalpha", selected: "# A\n" });
+  assert.equal(pick("# A\nalpha\nmore\n\nsecond\n\n# B\nbeta", "# A", false)?.text, "# B\nbeta\n\n# A\nalpha\nmore\n\nsecond");
+  assert.equal(pick("one\n\ntwo\n\nthree", "two", false)?.text, "one\n\nthree\n\ntwo");
+  assert.equal(pick("one\n\ntwo\n\nthree", "two", true)?.text, "two\n\none\n\nthree");
+  assert.equal(pick("- a\n- b\n- c", "- a", false)?.text, "- b\n- a\n- c");
+  assert.equal(pick("- a\n- b\n- c\n", "- c", true)?.text, "- a\n- c\n- b\n");
+  assert.equal(pick("one\ntwo\nthree", "two", false), null, "one paragraph has nothing to pass");
+});

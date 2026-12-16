@@ -266,6 +266,16 @@ suite({
       await key("Backspace");
     }
   },
+  async "a triple-clicked heading moves its section, and a triple-clicked paragraph moves alone"({ load, page, run, source, settle }) {
+    await load("# A\nalpha\nmore\n\nsecond\n\n# B\nbeta");
+    await page.locator(".cm-line").first().click({ clickCount: 3 });
+    await run("moveDown"); await settle();
+    assert.equal(await source(), "# B\nbeta\n\n# A\nalpha\nmore\n\nsecond");
+    await load("one\n\ntwo\n\nthree");
+    await page.locator(".cm-line", { hasText: "two" }).first().click({ clickCount: 3 });
+    await run("moveDown"); await settle();
+    assert.equal(await source(), "one\n\nthree\n\ntwo");
+  },
   async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
     for (const folded of [0, 1]) {
       await load("# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma");

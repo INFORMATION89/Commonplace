@@ -180,6 +180,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image = try? await web.takeSnapshot(configuration: configuration),
         let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB),
         let want = paper.usingColorSpace(.sRGB) else { return nil }
+      print("  top band seen \(Int(seen.redComponent * 255)),\(Int(seen.greenComponent * 255)),\(Int(seen.blueComponent * 255)) paper \(Int(want.redComponent * 255)),\(Int(want.greenComponent * 255)),\(Int(want.blueComponent * 255)) appearance \(NSApp.effectiveAppearance.name.rawValue)")
       return [seen.redComponent - want.redComponent, seen.greenComponent - want.greenComponent, seen.blueComponent - want.blueComponent].map { abs($0 * 255) }
     }
     private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
@@ -424,17 +425,21 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
           }
           guard stack.first.flatMap({ $0[kCGWindowOwnerPID as String] as? Int32 }) == getpid() else { expect(false, "another window is on top at the test point; no click was sent"); return }
-          for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+          // The first click on an app that is not active may only activate it, so the click is sent twice.
+          for _ in 0..<2 {
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+              CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+            }
+            await pause(500)
           }
-          await pause(500)
           expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
         }
       }),
       ("the top edge: a fade that takes clicks through, over exact paper", {
         await model.call("note", ["id": "shore"])
         _ = await js("scrollTo(0, 0); 1")
-        await pause(300)
+        NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_BAND"] == "dark" ? .darkAqua : .aqua)
+        await pause(600)
         if #available(macOS 26, *) {
           expect(window.editor.fade.hitTest(NSPoint(x: 20, y: 5)) == nil, "the fade view takes clicks")
           let off = await bandOff()

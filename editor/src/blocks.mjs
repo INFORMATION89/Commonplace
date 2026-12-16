@@ -189,7 +189,9 @@ export function moveBlockTo(state, pos, slot) {
 export function moveBlock(state, up) {
   const range = state.selection.main, found = blockUnits(state, range.from);
   if (!found) return null;
-  const { names, index } = found, end = range.empty ? null : unitAt(state, range.to);
+  // A triple click selects up to the start of the next line: that selection ends on the line before.
+  const stop = range.to > range.from && range.to === state.doc.lineAt(range.to).from ? range.to - 1 : range.to;
+  const { names, index } = found, end = range.empty ? null : unitAt(state, stop);
   if (!range.empty && !end) return null;
   const at = end ? found.raw.findIndex(node => node.from === end.from && node.to === end.to) : index;
   if (at < index) return null;
