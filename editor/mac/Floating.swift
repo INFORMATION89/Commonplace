@@ -147,6 +147,10 @@ struct SlashList: View {
   let slash: SlashModel
 
   var body: some View {
+    // Room for the scroll bar only when the list scrolls: inside the rows when
+    // it floats over them, beside them when it takes its own column.
+    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > Metric.slash.rows
+    let bar = scrolls ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
     ScrollViewReader { scroll in
       ScrollView {
         VStack(spacing: 0) {
@@ -154,9 +158,9 @@ struct SlashList: View {
             Button { model.send("slashChoose", ["index": index]) } label: {
               HStack {
                 Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
-                Text(command.name)
-                Spacer()
-                Text(model.shortcut(command.id)).foregroundStyle(.secondary)
+                Text(command.name).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: Metric.gap)
+                Text(model.shortcut(command.id)).foregroundStyle(.secondary).fixedSize()
               }
               .padding(.horizontal, Metric.gap)
               .frame(height: Metric.slash.row)
@@ -169,8 +173,9 @@ struct SlashList: View {
             .id(index)
           }
         }
+        .padding(.trailing, style == .overlay ? bar : 0)
       }
-      .frame(width: Metric.slash.width, height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
+      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
     }
     .accessibilityElement(children: .contain)
