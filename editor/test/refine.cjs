@@ -217,6 +217,64 @@ suite({
     await run("undo");
     assert.equal(await source(), original, "a single undo restores the numbers too");
   },
+  async "Move Up and Down carry a heading's section, its styling and the caret, in one undo step"({ load, call, page, run, source, settle, key }) {
+    const original = "# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma", moved = "# B\n\nbeta\n\n# A\n\nalpha\n\n# C\n\ngamma";
+    const weight = word => page.locator(".cm-line", { hasText: word }).first().evaluate(line => getComputedStyle(line).fontWeight);
+    for (const [styled, other] of [["A", "alpha"], ["B", "beta"]]) {
+      await load(original);
+      await page.locator(".cm-line", { hasText: new RegExp("^" + styled + "$") }).first().click();
+      await call("style", { scope: "section", role: "body", property: "weight", value: 700 });
+      const word = styled === "A" ? "alpha" : "beta", plain = styled === "A" ? "beta" : "alpha";
+      assert.equal(await weight(word), "700"); assert.notEqual(await weight(plain), "700");
+      await page.locator(".cm-line", { hasText: /^A$/ }).first().click();
+      await key("Home"); await run("moveDown"); await settle();
+      assert.equal(await source(), moved, styled + ": section moved");
+      assert.equal(await weight(word), "700", styled + ": styling went with its section");
+      assert.notEqual(await weight(plain), "700");
+      await run("undo"); await settle();
+      assert.equal(await source(), original, "one undo takes back the move");
+      assert.equal(await weight(word), "700", "and the styling is back where it was");
+      await run("redo"); await settle();
+      assert.equal(await source(), moved, "one redo");
+      assert.equal(await weight(word), "700");
+      await page.keyboard.type("Z"); await settle();
+      assert.match(await source(), /# ZA\n\nalpha/, "the caret stayed at the start of its own heading");
+      await load(original);
+      await page.locator(".cm-line", { hasText: /^B$/ }).first().click();
+      await run("moveUp"); await run("moveDown"); await settle();
+      assert.equal(await source(), original, "up then down restores the exact text");
+    }
+  },
+  async "a move that is refused changes nothing, and a paragraph passing a numbered list leaves it as written"({ load, page, run, source, settle, key }) {
+    await load("# A\n\na\n\n# B\n\nb");
+    await page.locator(".cm-line", { hasText: /^B$/ }).first().click();
+    await key("End");
+    await page.keyboard.type("z"); await settle();
+    await run("moveDown"); await run("undo"); await settle();
+    assert.equal(await source(), "# A\n\na\n\n# B\n\nb", "a refused move adds nothing to the history: one undo takes back the typing");
+    await run("redo"); await page.keyboard.type("y"); await settle();
+    assert.match(await source(), /# Bzy\n\nb/, "selection untouched");
+    await load("para\n\n1. 1\n1. 1\n1. 1");
+    await page.locator(".cm-line", { hasText: "para" }).first().click();
+    await key("Home");
+    await run("moveDown"); await settle();
+    assert.equal(await source(), "1. 1\n1. 1\n1. 1\n\npara");
+    await page.keyboard.type("Q"); await settle();
+    assert.equal(await source(), "1. 1\n1. 1\n1. 1\n\nQpara", "the caret travelled with the paragraph");
+    await key("Backspace");
+    await run("moveDown"); await settle();
+    assert.equal(await source(), "1. 1\n1. 1\n1. 1\n\npara", "it is already last");
+    await run("moveUp"); await settle();
+    assert.equal(await source(), "para\n\n1. 1\n1. 1\n1. 1");
+    await load("1. 1\n1. 1\n1. 1\n\npara");
+    const grip = async word => { const box = await page.locator(".cm-line", { hasText: word }).first().boundingBox(); await page.mouse.move(box.x + 40, box.y + 8); await settle(); return page.locator(".blockhandle").boundingBox(); };
+    const handle = await grip("para"), top = await page.locator(".cm-line", { hasText: "1. 1" }).first().boundingBox().catch(() => null) ?? await page.locator(".cm-line").first().boundingBox();
+    await page.mouse.move(handle.x + 4, handle.y + 4); await page.mouse.down();
+    await page.mouse.move(handle.x + 20, handle.y - 20, { steps: 4 });
+    await page.mouse.move(top.x + 40, top.y + 1, { steps: 6 });
+    await page.mouse.up(); await settle();
+    assert.equal(await source(), "para\n\n1. 1\n1. 1\n1. 1", "a drag leaves the list numbers as written");
+  },
   async "moving and indenting numbered items are each one undo step"({ load, page, settle, source, run, key }) {
     const original = "1. one\n2. two\n3. three";
     for (const [name, act, expected] of [["move down", () => run("moveDown"), "1. two\n2. one\n3. three"], ["move up", () => run("moveUp"), "1. one\n2. two\n3. three"], ["indent", () => key("Tab"), "1. one\n   1. two\n2. three"]]) {

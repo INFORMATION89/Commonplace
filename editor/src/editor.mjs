@@ -349,8 +349,11 @@ export class Writing {
   move(up) {
     const { view } = this, result = moveBlock(view.state, up);
     if (!result) return false;
-    const { changes, map } = this.numbered(result.changes);
-    this.dispatch(view, { changes, annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
+    const { changes, map } = this.numbered(result.changes, result.items);
+    // The neighbour moves, so a caret at the edge of the user's block must be
+    // told which side of the inserted text to stay on.
+    this.dispatch(view, { changes, selection: view.state.selection.map(changes, up ? -1 : 1),
+      annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
   // Drag and drop: where a block may land, and the move itself.
@@ -358,7 +361,7 @@ export class Writing {
   moveBlockTo(pos, slot) {
     const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
     if (!result) return false;
-    const { changes, map } = this.numbered(result.changes);
+    const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;

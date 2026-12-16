@@ -30,34 +30,6 @@ const needsBlank = (a, b, gap) => !exempt(a, b) && !blank(gap);
 // code blocks, and a list followed by indented code. Moves that would create such a pair are refused.
 const joins = (a, b) => (a === b && /List$|^CodeBlock$/.test(a)) || (/List$/.test(a) && b === "CodeBlock");
 
-// Move the neighbour past the block instead of moving the block itself. The
-// caret, folds and section styling attached to the block then stay with it.
-export function moveBlock(state, up) {
-  const { doc } = state, range = state.selection.main;
-  const first = unitAt(state, range.from), last = range.empty ? first : unitAt(state, range.to);
-  if (!first || !last) return null;
-  let neighbour = up ? first.prevSibling : last.nextSibling;
-  while (neighbour && neighbour.name !== "ListItem" && first.name === "ListItem") neighbour = up ? neighbour.prevSibling : neighbour.nextSibling;
-  if (!neighbour) return null;
-  const own = whole(doc, first.from, last.to), other = whole(doc, neighbour.from, neighbour.to);
-  if (other.from < own.to && own.from < other.to) return null;
-  const text = doc.sliceString(other.from, other.to), between = up ? doc.sliceString(other.to, own.from) : doc.sliceString(own.to, other.from);
-  // The three seams of the new order: outside above, in the middle, outside below.
-  const before = (up ? neighbour : first).prevSibling, after = (up ? last : neighbour).nextSibling;
-  const gapOf = (a, b) => a && b ? doc.sliceString(a.to, b.from) : "";
-  const seams = up ? [[before, first, gapOf(before, neighbour)], [last, neighbour, between], [neighbour, after, gapOf(last, after)]]
-    : [[before, neighbour, gapOf(before, first)], [neighbour, first, between], [last, after, gapOf(neighbour, after)]];
-  if (seams.some(([a, b]) => a && b && joins(a.name, b.name))) return null;
-  const [fixTop, fixMiddle, fixBottom] = seams.map(([a, b, gap]) => !!a && !!b && needsBlank(a.name, b.name, gap));
-  const gap = fixMiddle ? "\n\n" : between;
-  const changes = up
-    ? [{ from: other.from, to: own.from, insert: fixTop ? "\n" : "" }, { from: own.to, insert: gap + text + (fixBottom ? "\n" : "") }]
-    : [{ from: own.from, insert: (fixTop ? "\n" : "") + text + gap }, { from: own.to, to: other.to, insert: fixBottom ? "\n" : "" }];
-  // Where the neighbour starts afterwards, for anything anchored inside it.
-  const start = up ? other.from + (own.to - own.from) + (own.from - other.to) : own.from;
-  return { changes, jump: { ...other, start } };
-}
-
 function itemAt(state, pos) {
   let node = syntaxTree(state).resolveInner(pos, 1);
   while (node && node.name !== "ListItem") node = node.parent;
@@ -125,24 +97,27 @@ export function renumber(state, from, to) {
 // or a higher level. Everything is a plain text move inside the one
 // Markdown document, so undo, search, Source and the note itself stay in step.
 
-const heading = node => /^(ATX|Setext)Heading(\d)$/.exec(node.name)?.[2] ?? null;
+const level = name => Number(/^(ATX|Setext)Heading(\d)$/.exec(name)?.[2]) || null;
+// The last sibling of the section that starts at sibling i: up to the next heading of the same or a higher level.
+function sectionEnd(names, i) {
+  let last = i;
+  while (names[last + 1] && !(level(names[last + 1]) && level(names[last + 1]) <= level(names[i]))) last++;
+  return last;
+}
 
 // The movable blocks around a position, each as whole lines with its node
-// name, plus the unit that holds the position. Null where nothing can move,
-// such as a table cell.
+// name, plus the run that holds the position: one block, or a heading with its
+// section. Null where nothing can move, such as a table cell.
 function blockUnits(state, pos) {
   const { doc } = state, unit = unitAt(state, pos);
   if (!unit) return null;
-  const item = unit.name === "ListItem", nodes = [];
-  for (let child = unit.parent.firstChild; child; child = child.nextSibling) if (!item || child.name === "ListItem") nodes.push(child);
-  const index = nodes.findIndex(node => node.from === unit.from && node.to === unit.to);
+  const item = unit.name === "ListItem", raw = [];
+  for (let child = unit.parent.firstChild; child; child = child.nextSibling) if (!item || child.name === "ListItem") raw.push(child);
+  const index = raw.findIndex(node => node.from === unit.from && node.to === unit.to);
   if (index < 0) return null;
-  const level = heading(unit);
-  let last = index;
-  if (!item && level) while (nodes[last + 1] && !(heading(nodes[last + 1]) && heading(nodes[last + 1]) <= level)) last++;
-  const names = nodes.map(node => node.name);
-  const lines = nodes.map(node => whole(doc, node.from, node.to));
-  return { nodes: lines, names, index, last, own: { from: lines[index].from, to: lines[last].to } };
+  const names = raw.map(node => node.name), nodes = raw.map(node => whole(doc, node.from, node.to));
+  const last = !item && level(names[index]) ? sectionEnd(names, index) : index;
+  return { raw, nodes, names, item, index, last, own: { from: nodes[index].from, to: nodes[last].to } };
 }
 
 // The neighbour pairs a move creates: the block with what is now above it and
@@ -166,15 +141,12 @@ export function dropPoints(state, pos) {
   return { ...found, points };
 }
 
-// Move the block holding pos in front of sibling number slot (the sibling
-// count means the end). Nothing outside the block, its neighbours and the
-// separators between them is rewritten.
-export function moveBlockTo(state, pos, slot) {
-  const found = blockUnits(state, pos);
-  if (!found) return null;
-  const { doc } = state, { nodes, names, index, last, own } = found;
+// Move a run of siblings in front of sibling number slot (the sibling count
+// means the end). Nothing outside the run, its neighbours and the separators
+// between them is rewritten. Null where the move would join two lists or code blocks.
+function relocate(state, { nodes, names, index, last, own }, slot) {
   if (slot < 0 || slot > nodes.length || (slot >= index && slot <= last + 1) || !allowed(names, index, last, slot)) return null;
-  const text = doc.sliceString(own.from, own.to);
+  const { doc } = state, text = doc.sliceString(own.from, own.to);
   const gap = (a, b) => doc.sliceString(nodes[a].to, nodes[b].from);
   // A blank line is added where the new neighbours lack one they need.
   const fix = (a, b, between) => !!names[a] && !!names[b] && needsBlank(names[a], names[b], between);
@@ -199,7 +171,56 @@ export function moveBlockTo(state, pos, slot) {
       start = nodes[slot].from - kept + (above ? 1 : 0);
     }
   }
-  const head = state.selection.main.head;
-  const selection = head >= own.from && head <= own.to ? { anchor: start + head - own.from } : undefined;
-  return { changes, jump: { ...own, start }, selection };
+  return { changes, jump: { ...own, start }, start, own, items: names[index] === "ListItem" };
+}
+
+// Drag: move the run holding pos (a block, or a heading with its section) to any landing place.
+export function moveBlockTo(state, pos, slot) {
+  const found = blockUnits(state, pos), result = found && relocate(state, found, slot);
+  if (!result) return null;
+  const { start, own } = result, head = state.selection.main.head;
+  return { ...result, selection: head >= own.from && head <= own.to ? { anchor: start + head - own.from } : undefined };
+}
+
+// Keyboard: Move Up / Down. The neighbour moves past the selected blocks, so the
+// caret, folds and styling of the user's own blocks stay put. A heading moves
+// with its section, but only past a sibling section: the same level under the
+// same parent. Everything else moves past the one block beside it.
+export function moveBlock(state, up) {
+  const range = state.selection.main, found = blockUnits(state, range.from);
+  if (!found) return null;
+  const { names, index } = found, end = range.empty ? null : unitAt(state, range.to);
+  if (!range.empty && !end) return null;
+  const at = end ? found.raw.findIndex(node => node.from === end.from && node.to === end.to) : index;
+  if (at < index) return null;
+  const section = !found.item && !!level(names[index]) && at === index, last = section ? found.last : at;
+  let first = up ? index - 1 : last + 1, through = first;
+  if (first < 0 || first >= names.length) return null;
+  if (section) {
+    const mine = level(names[index]);
+    if (up) {
+      while (first >= 0 && !(level(names[first]) && level(names[first]) <= mine)) first--;
+      if (first < 0 || level(names[first]) !== mine) return null;
+      through = index - 1;
+    } else {
+      if (level(names[first]) !== mine) return null;
+      through = sectionEnd(names, first);
+    }
+  }
+  // Swap the two runs, leaving the separators where they are. The three seams
+  // of the new order get a blank line only where one is needed.
+  const { doc } = state, { nodes } = found, own = { from: nodes[index].from, to: nodes[last].to }, other = { from: nodes[first].from, to: nodes[through].to };
+  const text = doc.sliceString(other.from, other.to), between = up ? doc.sliceString(other.to, own.from) : doc.sliceString(own.to, other.from);
+  const gapOf = (a, b) => nodes[a] && nodes[b] ? doc.sliceString(nodes[a].to, nodes[b].from) : "";
+  const seams = up ? [[first - 1, index, gapOf(first - 1, first)], [last, first, between], [through, last + 1, gapOf(last, last + 1)]]
+    : [[index - 1, first, gapOf(index - 1, index)], [through, index, between], [last, through + 1, gapOf(through, through + 1)]];
+  if (seams.some(([a, b]) => names[a] && names[b] && joins(names[a], names[b]))) return null;
+  const [fixTop, fixMiddle, fixBottom] = seams.map(([a, b, gap]) => !!names[a] && !!names[b] && needsBlank(names[a], names[b], gap));
+  const gap = fixMiddle ? "\n\n" : between;
+  const changes = up
+    ? [{ from: other.from, to: own.from, insert: fixTop ? "\n" : "" }, { from: own.to, insert: gap + text + (fixBottom ? "\n" : "") }]
+    : [{ from: own.from, insert: (fixTop ? "\n" : "") + text + gap }, { from: own.to, to: other.to, insert: fixBottom ? "\n" : "" }];
+  // Where the moved run starts afterwards, for anything anchored inside it.
+  const start = up ? other.from + (own.to - own.from) + (own.from - other.to) : own.from;
+  return { changes, jump: { ...other, start }, items: found.item };
 }
