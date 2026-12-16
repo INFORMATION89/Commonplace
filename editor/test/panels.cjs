@@ -7,7 +7,7 @@ const variable = (page, name) => page.evaluate(n => getComputedStyle(document.do
 suite({
   async "search shows results without moving the caret, then selects one"({ load, call, state, page, run, key, source }) {
     await load("# Tides\n\nThe **harbor** is calm.\n\n# Boats\n\nA harbour and a harbor.\n\n| place |\n| --- |\n| harbor |");
-    await key("ControlOrMeta+ArrowUp");
+    await key("ControlOrMeta+Home");
     await call("search", { text: "harbor" });
     const { search } = await state();
     assert.equal(search.hits.length, 4);
@@ -125,7 +125,7 @@ suite({
   },
   async "focus options are independent and have a way out"({ load, page, run, state, key }) {
     await load("First one. Second one.\n\nOther");
-    await key("ControlOrMeta+ArrowUp");
+    await key("ControlOrMeta+Home");
     await run("focus.sentence"); await run("focus.typewriter"); await run("focus.chrome");
     assert.ok(await page.locator(".dim").count() >= 2);
     await key("Escape");

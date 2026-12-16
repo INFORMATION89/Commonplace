@@ -8,6 +8,14 @@ const firstLine = page => page.evaluate(() => {
   return { text: line.textContent.slice(0, 14), top: line.getBoundingClientRect().top };
 });
 
+// The same, measured at the letters: a line box grows and shrinks around them.
+const firstText = page => page.evaluate(() => {
+  const line = [...document.querySelectorAll(".cm-line")].find(l => l.textContent && l.getBoundingClientRect().bottom > 0);
+  const range = document.createRange(), node = document.createTreeWalker(line, 4).nextNode();
+  range.setStart(node, 0); range.setEnd(node, 1);
+  return { text: line.textContent.slice(0, 14), top: range.getBoundingClientRect().top };
+});
+
 suite({
   async "changing the font keeps the line at the top edge exactly where it was"({ load, call, page, settle }) {
     await load(note);
@@ -19,15 +27,44 @@ suite({
     assert.equal(after.text, before.text);
     assert.ok(Math.abs(after.top - before.top) < 1, `moved ${after.top - before.top}px`);
   },
-  async "returning focus to the page after a style change does not scroll it"({ load, call, page, settle }) {
+  async "a style change keeps the reading place, and focus does not scroll"({ load, call, page, settle }) {
     await load(note);
     await page.evaluate(() => scrollTo(0, 1500)); await settle();
-    const before = await page.evaluate(() => scrollY);
+    const before = await firstText(page);
     await call("style", { scope: "document", property: "density", value: "compact" });
+    const styled = await firstText(page);
+    assert.equal(styled.text, before.text, "the same paragraph is at the top");
+    assert.ok(Math.abs(styled.top - before.top) <= 2, `the paragraph moved ${styled.top - before.top}px`);
+    const scrolled = await page.evaluate(() => scrollY);
     await call("focus");
-    const after = await firstLine(page);
-    assert.ok(after.top > -200);
-    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - before) < 400, "no jump to the caret");
+    assert.equal(await page.evaluate(() => scrollY), scrolled, "focus does not scroll");
+  },
+  async "several style changes deep in a long note do not drift"({ load, call, page, settle }) {
+    await load(note);
+    await page.evaluate(() => scrollTo(0, 6000)); await settle();
+    const before = await firstText(page), start = await page.evaluate(() => scrollY);
+    for (const value of ["compact", "spacious", "compact", "comfortable"]) {
+      await call("style", { scope: "document", property: "density", value });
+      const now = await firstText(page);
+      assert.equal(now.text, before.text, value);
+      assert.ok(Math.abs(now.top - before.top) <= 2, value + ": " + (now.top - before.top));
+    }
+    await call("style", { scope: "application", property: "bodySize", value: 20 });
+    await call("style", { scope: "application", property: "bodySize", value: 17 });
+    assert.ok(Math.abs((await firstText(page)).top - before.top) <= 2);
+    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - start) <= 2, "back where it began");
+    await page.evaluate(() => scrollTo(0, 0)); await settle();
+    await call("style", { scope: "document", property: "density", value: "spacious" });
+    assert.equal(await page.evaluate(() => scrollY), 0, "at the top it stays at the top");
+  },
+  async "resizing the window keeps the reading place"({ load, page, settle }) {
+    await load(note);
+    await page.evaluate(() => scrollTo(0, 4000)); await settle();
+    const before = await firstText(page);
+    for (const width of [520, 1100]) { await page.setViewportSize({ width, height: 800 }); await settle(); await settle(); }
+    const after = await firstText(page);
+    assert.equal(after.text, before.text);
+    assert.ok(Math.abs(after.top - before.top) <= 2, `moved ${after.top - before.top}px`);
   },
   async "the caret glides while typing, deleting and moving, never while scrolling"({ load, page, key, settle }) {
     await load("Hello world, this is a line\n\nAnother paragraph");

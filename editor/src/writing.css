@@ -31,7 +31,8 @@
 }
 [data-treatment="tinted"], [data-treatment="expressive"] { --heading-color: var(--second); }
 * { box-sizing: border-box; }
-html { background: var(--paper); color: var(--ink); }
+/* The editor keeps the reading place itself; the browser's anchoring would move it too. */
+html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
 body { margin: 0; font: var(--ui); }
 main { font-size: var(--body-size); overflow-x: clip; }
 [hidden] { display: none !important; }

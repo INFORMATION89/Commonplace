@@ -42,7 +42,7 @@ suite({
     assert.ok((await source()).includes("| 19 |"), await source());
     await load(start); await caret("before"); await key("End"); await key("Shift+ArrowDown"); await key("Backspace");
     assert.ok((await source()).includes("\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nafter"), await source());
-    await load("| a |\n| --- |\n| 1 |\n"); await key("ControlOrMeta+ArrowDown"); await type("text");
+    await load("| a |\n| --- |\n| 1 |\n"); await key("ControlOrMeta+End"); await type("text");
     assert.equal(await source(), "| a |\n| --- |\n| 1 |\n\ntext");
   },
 });

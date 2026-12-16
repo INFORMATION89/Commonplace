@@ -6,7 +6,7 @@
     <key>CFBundleExecutable</key><string>Practice</string>
     <key>CFBundleIdentifier</key><string>org.commonplace.writing.preview.complete</string>
     <key>CFBundleName</key><string>Commonplace W1</string>
-    <key>CFBundleDisplayName</key><string>Commonplace W1 Complete</string>
+    <key>CFBundleDisplayName</key><string>Commonplace W1</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>W1 evaluation</string>
     <key>CFBundleVersion</key><string>3</string>

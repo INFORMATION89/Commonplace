@@ -187,8 +187,9 @@ export class Writing {
   }
   // First visible position and its offset, to survive any reflow.
   anchor() {
-    const block = this.view.lineBlockAtHeight(Math.max(0, -this.view.documentTop));
-    return { from: block.from, offset: this.view.documentTop + block.top };
+    const { view } = this, block = view.lineBlockAtHeight(Math.max(0, -view.documentTop)), at = view.coordsAtPos(block.from, 1);
+    // The top of the text itself, because that is what scrolling to it aligns.
+    return { from: block.from, offset: at ? at.top : view.documentTop + block.top };
   }
   // Put the remembered line back where it was, even when it began above the
   // window (a negative offset).
@@ -754,12 +755,14 @@ export class Writing {
       selection: { anchor: anchor + (block ? block.raw.length : 0) } });
     if (focus) view.focus();
   }
-  // CodeMirror keeps the first visible line in place while heights change.
-  // Restoring a position by hand was what nudged the page.
+  // Heights change under the reader, so the first visible line is put back
+  // where it was. At the very top the page stays at the top.
   restyle(change = null) {
+    const place = window.scrollY > 0 ? this.anchor() : null;
     if (change) change(this.styles, this.note, this.view);
     this.styles.apply(this.note);
     this.view.dispatch({ effects: rerender.of(null) });
+    if (place) this.restore(place);
     this.publish();
   }
 

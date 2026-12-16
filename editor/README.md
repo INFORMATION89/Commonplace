@@ -28,7 +28,7 @@ Android: see [its README](../apps/android/w1/README.md).
 Swift 6 and a macOS 26 SDK. Command Line Tools are enough.
 
 ```sh
-bash mac/build.sh          # dist/Commonplace W1 Complete.app
+bash mac/build.sh          # dist/Commonplace W1.app
 bash mac/build.sh --test   # a separate app that drives itself, then quits
 ```
 
@@ -62,3 +62,15 @@ The real-note bridge needs owner approval and a safety review. The app, never th
 Model: Claude Opus 5.5 (claude-opus-5-5)
 
 `node test/performance.cjs` prints script milliseconds and bytes sent per action at 20, 200 and 800 sections. It is a report, not a gate.
+
+## Get or rebuild the evaluation builds
+
+Invented notes only; nothing is saved or sent.
+
+**Download.** On GitHub, open the Actions tab, pick a CI run for the change and use the artifacts at the bottom. Each name ends with the commit it was built from. They expire after 90 days.
+
+- `commonplace-w1-mac-…`: GitHub wraps the download in its own zip, which drops file permissions, so it holds a second zip, `Commonplace-W1-mac.zip`. Unzip that one with Finder. The app is not notarised: right-click it and choose Open the first time.
+- `commonplace-w1-browser-…`: open `index.html` in a browser.
+- `commonplace-w1-android-…`: install `Commonplace-W1.apk`. CI signs with a new debug key every time, so uninstall an earlier copy first (`adb uninstall org.commonplace.writing.preview`); its practice notes are only in memory.
+
+**Rebuild from source** (this always works, whatever has expired): clone the repository, then in `editor/` run `npm ci --ignore-scripts && npm run build`, and `bash mac/build.sh` (Swift 6 with the macOS 26 SDK). For Android run `bash apps/android/w1/build.sh` with `ANDROID_HOME` (platform `android-37.0`, build tools 36.0.0) and JDK 17. Outside Git you need only those toolchains; the build makes its own debug key if none exists.

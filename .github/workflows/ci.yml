@@ -75,6 +75,57 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+      - name: Upload the browser preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: commonplace-w1-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            editor/dist/index.html
+            editor/README.md
+          retention-days: 90
+          if-no-files-found: error
+
+  mac-app:
+    name: Mac evaluation app
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: editor
+    env:
+      W1_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: bash mac/build.sh
+      - name: Type-check the self-test sources (not run here)
+        run: swiftc -typecheck -parse-as-library -swift-version 6 -warnings-as-errors -D W1_SMOKE -target "$(uname -m)-apple-macosx14.0" mac/*.swift
+      - name: Verify, zip with permissions kept, and verify the unzipped copy
+        run: |
+          check() {
+            codesign --verify --strict --deep "$1"
+            test -x "$1/Contents/MacOS/Practice"
+            plutil -lint "$1/Contents/Info.plist"
+          }
+          check "dist/Commonplace W1.app"
+          ditto -c -k --keepParent "dist/Commonplace W1.app" dist/Commonplace-W1-mac.zip
+          copy=$(mktemp -d)
+          ditto -x -k dist/Commonplace-W1-mac.zip "$copy"
+          check "$copy/Commonplace W1.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: commonplace-w1-mac-${{ env.W1_COMMIT }}
+          path: |
+            editor/dist/Commonplace-W1-mac.zip
+            editor/README.md
+          retention-days: 90
+          if-no-files-found: error
 
   windows-app:
     name: Windows app
@@ -119,6 +170,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Later runs ask Maven for less.
+          cache: gradle
+          cache-dependency-path: |
+            apps/android/**/*.gradle*
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+            psc/bindings/android/**/*.gradle*
       - name: Install the Android toolchain
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.0' 'build-tools;36.0.0' "ndk;$NDK_VERSION" emulator platform-tools >/dev/null
@@ -143,3 +200,13 @@ jobs:
       - name: Test on an API 37 emulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash apps/android/ci/test-on-emulator.sh 37.0
+      - name: Upload the W1 editor APK (built and tested above)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: commonplace-w1-android-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            editor/dist/Commonplace-W1.apk
+            editor/README.md
+          retention-days: 90
+          if-no-files-found: warn

@@ -494,6 +494,24 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         }
         window.closeInspector()
       }),
+      ("a style change keeps the reading place", {
+        await load((0..<60).map { "Paragraph \($0) " + String(repeating: "lorem ipsum dolor sit amet ", count: 12) }.joined(separator: "\n\n"))
+        _ = await js("scrollTo(0, 2000); 1")
+        await pause(300)
+        let script = """
+          (() => { const line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent && l.getBoundingClientRect().bottom > 0),
+            r = document.createRange(), n = document.createTreeWalker(line, 4).nextNode(); r.setStart(n, 0); r.setEnd(n, 1);
+            return [line.textContent.slice(0, 14), r.getBoundingClientRect().top]; })()
+          """
+        let before = await js(script) as? [Any] ?? []
+        for value in ["compact", "spacious", "comfortable"] {
+          await model.call("style", ["scope": "document", "property": "density", "value": value])
+          await pause(300)
+          let now = await js(script) as? [Any] ?? []
+          expect(now.first as? String == before.first as? String && abs((now.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
+            "\(value) moved the reading place: \(before) then \(now)")
+        }
+      }),
       ("pictures", {
         guard shots != nil else { return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
