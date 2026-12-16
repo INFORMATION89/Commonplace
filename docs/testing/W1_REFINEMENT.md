@@ -71,3 +71,18 @@ Two self-test failures seen while the screen was locked were environmental. "Ins
 **Independent review (Claude Opus 5.5).** 17,638 random non-heading moves matched 8c9a7b0 exactly, and 1,244 section moves changed no block and put no text under a different heading. The first bright and dark picture shots were invalid: the page's security rule blocked the test pictures, so only outlines were drawn. The check now loads them the way the editor does and fails if a picture is missing. With real pictures the toolbar stays readable in all four light and dark combinations. The ragged glass behind the inspector at the narrowest width appears in pictures of our windows alone, with nothing behind them; it needs one look on a real desktop.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## Refinement, 2026-12-16 (preview, still needs testing)
+
+| Area | Change |
+| --- | --- |
+| Reading place | Style changes keep the same line at the same height |
+| Toolbar | On/off buttons stay in the shared capsule; the inspector button replaces Search |
+| Inspector | Information, Outline and Appearance; search is a mode that returns to where you were |
+| Attachments | One "Attach File…" action; accepted kinds and safe names; a picture can be shown as a card; sizes in percent |
+| Appearance | Line spacing, paragraph spacing and column width sliders; font search; redundant overrides are not stored |
+| Slash list | Room for the scroll bar, long names truncate |
+
+Simplifications against the brief: the Mac "Other Size…" uses a system alert with a field rather than a field inside the menu; spacing sliders apply to application, notebook and note, not sections or paragraphs (as density did).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

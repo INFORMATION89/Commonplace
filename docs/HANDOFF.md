@@ -36,6 +36,15 @@ Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
 
+### W1 refinement (2026-12-16)
+
+[PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · [refinement notes](testing/W1_REFINEMENT.md)
+
+- Done: reading place kept on style changes, portable test keys, Mac CI app and build downloads, toolbar toggles and inspector button, one Attach File action with safe names, picture/card switch and size badge, relative spacing and column sliders, font search, slash-list scroll bar.
+- This is a preview that still needs testing. Next: owner testing on the Mac, review, the one full CI run. No merge or release.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
 ### W1 stabilization (superseded by the completion above)
 
 December 14, 2026 · [PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing`

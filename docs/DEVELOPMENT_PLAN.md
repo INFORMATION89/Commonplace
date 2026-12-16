@@ -30,7 +30,7 @@ PSC runs independently in its own repository. Commonplace owns Markdown and loca
 
 ## 0. Product direction after alpha
 
-The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair; macOS follows. No public release date or feature milestone numbering is set by this revision.
+The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair. For the W1 writing work (D-050, 2026-12-16) the macOS desktop is the primary development and evaluation platform: the shared editor stays portable, Android receives applicable shared improvements, and Windows native work follows when hardware is available. The real-note gate is unchanged. No public release date or feature milestone numbering is set by this revision.
 
 - Develop the writing experience and minimal visual system now, independently of AL-4/AL-5 acceptance. Later features remain in the ordered product backlog; detailed scope, contracts and release boundaries require approval.
 - Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
@@ -59,7 +59,7 @@ Each slice delivers an observable end-to-end workflow; build only the core, UI a
 
 | Slice | User outcome | Scope and dependency |
 | --- | --- | --- |
-| W1 — Writing | Open, write and format in a stable visual Markdown editor | Completed in an isolated Mac app and Android preview, under [evaluation](testing/W1_COMPLETION.md). One Markdown document, secondary source, responsive column, contextual controls and reduced-motion fallback. [Approved W1 Batch 1 and acceptance criteria](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design) (D-044); Windows host later. |
+| W1 — Writing | Open, write and format in a stable visual Markdown editor | Completed in an isolated Mac app and Android preview, under [evaluation](testing/W1_COMPLETION.md), refined on the Mac ([refinement](testing/W1_REFINEMENT.md), preview still needing owner testing). One Markdown document, secondary source, responsive column, contextual controls and reduced-motion fallback. [Approved W1 Batch 1 and acceptance criteria](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design) (D-044); Windows host later. |
 | Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |

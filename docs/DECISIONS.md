@@ -254,3 +254,13 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Why.** Moving a heading alone left its text behind, which surprised people. The owner chose the section move on 2026-12-16.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-050 — W1 refinement choices (2026-12-16, owner decisions)
+
+- **Primary platform.** The macOS desktop is where W1 is developed and evaluated. The editor stays portable; Android gets applicable shared improvements; Windows follows when hardware is available. Real notes stay gated.
+- **Mac CI job** builds and checks the evaluation app and keeps builds as downloads for 90 days.
+- **Inspector button** replaces the toolbar's Search. Search stays in Edit > Find, Command-F and the ••• menu.
+- **Relative spacing.** Line and paragraph spacing are percentages of the typography style (100% is the style's own); the three named densities are fixed pairs of them. The column may be a percentage of the available width.
+- **One attachment action.** "Attach File…" covers pictures and files. Only listed kinds are accepted.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

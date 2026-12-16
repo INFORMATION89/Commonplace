@@ -613,6 +613,54 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         model.run("appearance")
         await shot("12-compact")
       }),
+      ("sliders, image size, slash list and the changed panels", {
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light", w = window.window!
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        @MainActor func shot(_ name: String) async { if shots != nil { await shoot(scheme + "-" + name) } }
+        w.setContentSize(Metric.window)
+        window.closeInspector()
+        await model.call("note", ["id": "shore"])
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": 130])
+        await model.call("style", ["scope": "document", "property": "measure", "value": 60])
+        await until("the panel's numbers follow") {
+          model.appearance.settings["lineSpacing"]?.value.double == 130 && model.appearance.settings["column"]?.value.double == 60
+        }
+        model.run("appearance")
+        await until("the Appearance pane opens") { window.inspectorVisible && model.pane == .appearance }
+        await pause(700)
+        await shot("30-appearance")
+        @MainActor func scrollers(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollers) }
+        let forms = scrollers(w.contentView!.superview!).filter { $0.frame.width < Metric.inspector.maximum + 1 && ($0.documentView?.frame.height ?? 0) > $0.frame.height }
+        expect(!forms.isEmpty, "the Appearance pane does not scroll")
+        for form in forms { form.documentView?.scroll(NSPoint(x: 0, y: form.documentView!.isFlipped ? form.documentView!.frame.height : 0)) }
+        await pause(400)
+        await shot("30b-appearance-sliders")
+        window.closeInspector()
+        model.run("find")
+        await until("search opens") { model.pane == .find && window.inspectorVisible }
+        await pause(700)
+        await shot("31-search")
+        window.closeInspector()
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
+        await model.call("style", ["scope": "document", "property": "measure", "value": "regular"])
+        await load("Before\n\n")
+        await type("/")
+        await pause(600)
+        expect(window.editor.slashPanel.isVisible, "the slash list did not open")
+        await shot("32-slash")
+        await key("\u{1B}", 53)
+        await load("Words above.\n\n![Tide chart](assets/tide-chart.svg)\n\nWords below.")
+        await pause(400)
+        let found = await js("""
+          (() => { const p = document.querySelector('.cm-content .picture'); if (!p) return 0; p.scrollIntoView({ block: 'center' }); p.querySelector('.grip').focus(); return 1; })()
+          """)
+        expect(found as? Int == 1, "no picture in the note")
+        await pause(400)
+        await key(String(UnicodeScalar(NSLeftArrowFunctionKey)!), 123)
+        let badge = await js("document.querySelector('.sizebadge')?.textContent ?? ''") as? String ?? ""
+        expect(badge == "95%", "the image size did not follow the arrow: \(badge)")
+        await shot("33-image-size")
+      }),
       ("pictures of the final looks", {
         guard shots != nil else { return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light", w = window.window!
