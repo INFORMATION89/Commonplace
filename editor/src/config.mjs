@@ -43,8 +43,15 @@ export const assets = Object.freeze({
   folder: "assets/",
   maxBytes: 10 * 1024 * 1024,
   imageTypes: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"],
+  // What can be added. Anything else, apps, scripts, installers and folders
+  // included, is refused.
+  extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", // shown as pictures
+    "pdf", "txt", "md", "rtf", "doc", "docx", "odt", "pages", "xls", "xlsx", "ods", "numbers", "csv", "tsv", "json", "ppt", "pptx", "odp", "key",
+    "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "webm", "m4v", "mkv", "zip", "tar", "gz", "tgz", "7z", "rar"],
+  maxName: 120,
   minWidth: 15, // percent of the writing column
-  widthStep: 5,
+  widthStep: 5, // arrow keys; with Shift, one percent
+  widthChoices: [100, 90, 80, 70, 60, 50],
 });
 export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });

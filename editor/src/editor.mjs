@@ -12,13 +12,14 @@ import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, leaveBlock, prefix } from "./structure.mjs";
 import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender } from "./markdown.mjs";
-import { environment, imageSizes } from "./widgets.mjs";
+import { environment, imageSizes, resizeImage } from "./widgets.mjs";
+import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, renumber } from "./blocks.mjs";
 import { BlockDrag } from "./dragging.mjs";
-import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink } from "./links.mjs";
+import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted } from "./links.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Styles, localStyles, relocated } from "./styles.mjs";
@@ -75,6 +76,7 @@ export class Writing {
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
       preview: source => this.host.preview(source),
+      sizes: (view, pos) => this.run("imageSize", { position: pos }),
     };
     for (const note of this.notes.values()) this.styles.adopt(note);
     this.note = this.notes.values().next().value;
@@ -203,13 +205,44 @@ export class Writing {
   // Inline formatting works inside the open table cell.
   get target() { return this.cells.view ?? this.view; }
   get text() { return markdownText(this.view.state); }
+  // The picture, or picture shown as a file, on the line of a position.
+  pictureAt(pos = this.view.state.selection.main.head) {
+    const line = this.view.state.doc.lineAt(Math.min(pos, this.view.state.doc.length));
+    const found = this.view.state.field(visual, false)?.images.find(image => image.from >= line.from && image.from <= line.to);
+    if (!found) return null;
+    const source = found.source ?? found.url;
+    return this.assets.get(source)?.image ? { ...found, source } : null;
+  }
+  // Only the leading "!" differs between the two forms.
+  togglePictureForm(position) {
+    const picture = this.pictureAt(position);
+    if (!picture) return false;
+    this.dispatch(this.view, { changes: picture.file ? { from: picture.from, insert: "!" } : { from: picture.from, to: picture.from + 1 } });
+    return true;
+  }
+  chooseImageSize(position) {
+    const picture = this.pictureAt(position);
+    if (!picture || picture.file) return false;
+    const rect = this.view.coordsAtPos(picture.from);
+    this.host.sizes({ position: picture.from, width: this.view.state.field(imageSizes).get(picture.source) ?? 100,
+      choices: assetLimits.widthChoices, min: assetLimits.minWidth, rect: rect && box(rect) });
+    return true;
+  }
+  setImageWidth({ position, width }) {
+    const picture = this.pictureAt(position);
+    if (!picture || !Number.isFinite(width)) return false;
+    const next = Math.max(assetLimits.minWidth, Math.min(100, Math.round(width)));
+    this.view.dispatch({ effects: resizeImage.of({ source: picture.source, width: next >= 100 ? null : next }), userEvent: "input.resize" });
+    this.publish();
+    return true;
+  }
   codeAt(pos) { return this.view.state.field(visual, false)?.codes.find(code => code.from <= pos && pos <= code.to) ?? null; }
 
   dispatch(view, spec, event = "input") {
     view.dispatch({ ...spec, annotations: [...[spec.annotations ?? []].flat(), full], userEvent: event, scrollIntoView: true });
   }
 
-  status(id) {
+  status(id, at) {
     const command = byId.get(id), { state } = this.view, cell = !!this.cells.active;
     if (!command) return { enabled: false, active: false };
     const on = (enabled, active = false) => ({ enabled, active });
@@ -229,6 +262,8 @@ export class Writing {
       case "redo": return on(redoDepth(state) > 0);
       case "source": return on(true, this.flags.source);
       case "codeLines": return on(!this.raw, this.flags.codeLines);
+      case "pictureForm": return on(!!this.pictureAt(at));
+      case "imageSize": return on(!!this.pictureAt(at) && !this.pictureAt(at).file);
       case "fold": case "foldAll": case "unfoldAll": case "outline": return on(!this.raw);
       case "focus.chrome": return on(true, this.flags.chrome);
       case "focus.paragraph": return on(true, this.flags.emphasis === "paragraph");
@@ -247,7 +282,7 @@ export class Writing {
     const command = byId.get(id);
     if (!command || this.target.composing) return false;
     this.formats = null;
-    if (!args.slash && !this.status(id).enabled) return false;
+    if (!args.slash && !this.status(id, args.position).enabled) return false;
     const done = this.perform(command, args);
     this.formats = null;
     this.publish();
@@ -269,7 +304,7 @@ export class Writing {
       case "table": return this.insertTable(args.values);
       case "codeBlock": return this.insertCode(args.language ?? "");
       case "divider": return this.insertBlock("---", null);
-      case "image": case "attachment": return args.source ? this.insertAsset(args) : (this.host.chooseAsset(id), true);
+      case "attachment": return args.source ? this.insertAsset(args) : (this.host.chooseAsset(id), true);
       case "pastePlain": case "pasteMarkdown":
         if (args.text === undefined) { this.host.readClipboard(id); return true; }
         return this.insertText(id === "pastePlain" && !this.raw ? this.literalHere(args.text) : args.text);
@@ -280,6 +315,8 @@ export class Writing {
       case "source": return this.toggleSource();
       case "fold": return this.fold();
       case "foldAll": case "unfoldAll": return this.foldEvery(id === "foldAll");
+      case "pictureForm": return this.togglePictureForm(args.position);
+      case "imageSize": return this.chooseImageSize(args.position);
       case "codeLines": this.flags.codeLines = !this.flags.codeLines; view.dispatch({ effects: rerender.of(null) }); return true;
       case "findSelection": { const { from, to } = this.target.state.selection.main; this.search({ text: this.target.state.sliceDoc(from, to) }); return true; }
       case "findNext": case "findPrevious": return this.stepHit(id === "findNext" ? 1 : -1);
@@ -441,19 +478,21 @@ export class Writing {
   }
   insertAsset({ source, alt = "", caption = "" }) {
     const name = source.slice(source.lastIndexOf("/") + 1), asset = this.assets.get(source);
-    const label = (alt || name).replace(/[[\]]/g, "\\$&"), address = /[\s()]/.test(source) ? "<" + source + ">" : source;
-    const title = caption ? ` "${caption.replace(/"/g, "\\\"")}"` : "";
-    this.insertBlock((asset?.image ? "!" : "") + "[" + label + "](" + address + title + ")", null);
+    // A file's name is text, never formatting.
+    const words = literal((alt || name).replace(/[\r\n]+/g, " "));
+    const title = caption ? ` "${quoted(caption)}"` : "";
+    this.insertBlock((asset?.image ? "!" : "") + "[" + words + "](" + destination(source) + title + ")", null);
     return true;
   }
   // Temporary copies only. The persistent attachment contract is undecided.
-  addAsset({ name, type, bytes }) {
-    if (bytes.byteLength > assetLimits.maxBytes) { this.host.notice("That file is larger than this preview accepts."); return null; }
-    const clean = name.normalize("NFC").replace(/[/\\:*?"<>|\u0000-\u001f]/g, "-").replace(/^\.+/, "") || "file";
-    const dot = clean.lastIndexOf("."), stem = dot > 0 ? clean.slice(0, dot) : clean, extension = dot > 0 ? clean.slice(dot) : "";
+  addAsset({ name, type, bytes, broken = false }) {
+    const refused = refusal(name, bytes.byteLength);
+    if (refused) { this.host.notice(refused); return null; }
+    const clean = managedName(name), dot = clean.lastIndexOf("."), stem = dot > 0 ? clean.slice(0, dot) : clean, extension = dot > 0 ? clean.slice(dot) : "";
+    const taken = new Set([...this.assets.keys()].map(key => key.toLowerCase()));
     let source = assetLimits.folder + clean;
-    for (let n = 2; this.assets.has(source); n++) source = assetLimits.folder + stem + "-" + n + extension;
-    const image = assetLimits.imageTypes.includes(type);
+    for (let n = 2; taken.has(source.toLowerCase()); n++) source = assetLimits.folder + stem + "-" + n + extension;
+    const image = !broken && assetLimits.imageTypes.includes(type);
     this.assets.set(source, { url: image ? URL.createObjectURL(new Blob([bytes], { type })) : null, size: bytes.byteLength, image, type });
     this.host.stored?.({ source, type, bytes });
     this.view.dispatch({ effects: rerender.of(null) });
@@ -461,7 +500,11 @@ export class Writing {
   }
   async addFiles(files) {
     for (const file of files) {
-      const source = this.addAsset({ name: file.name, type: file.type, bytes: await file.arrayBuffer() });
+      // Size and kind are checked before a byte is read.
+      const refused = refusal(file.name, file.size);
+      if (refused) { this.host.notice(refused); continue; }
+      const bytes = await file.arrayBuffer(), broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
+      const source = this.addAsset({ name: file.name, type: file.type, bytes, broken });
       if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
     }
     this.publish();

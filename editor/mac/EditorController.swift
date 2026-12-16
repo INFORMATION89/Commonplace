@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Quartz
 import SwiftUI
 import WebKit
@@ -177,6 +178,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
     case .link(let draft): edit(draft)
     case .languages(let position, let current, let rect): chooseLanguage(position, current, local(rect))
+    case .sizes(let position, let width, let choices, let least, let rect): chooseSize(position, width, choices, least, local(rect))
     case .copy(let text):
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
@@ -184,7 +186,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       if let text = NSPasteboard.general.string(forType: .string) { model.run(command, args: ["text": text]) }
     case .preview(let source): preview(source)
     case .stored(let source, let data): files.store(source, data)
-    case .asset(let kind): chooseSample(kind)
+    case .asset(let extensions, let limit): chooseFiles(extensions, limit)
     case .open(let url): if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
     case .notice(let text): say(text)
     case .hint(let command, let key): say(command.name, key: key)
@@ -240,21 +242,57 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     }
     menu.popUp(positioning: menu.items.first { $0.state == .on }, at: NSPoint(x: rect.minX, y: rect.maxY), in: web)
   }
-  private func chooseSample(_ kind: String) {
+  private func chooseSize(_ position: Int, _ current: Int, _ choices: [Int], _ least: Int, _ rect: NSRect) {
     let menu = NSMenu()
-    menu.addItem(.sectionHeader(title: "Sample Files"))
-    for (title, source, caption) in [("Tide Chart (Picture)", "assets/tide-chart.svg", "Tide heights for one day"), ("Tide Table (Spreadsheet)", "assets/tide-table.csv", "")]
-    where kind == "attachment" || source.hasSuffix(".svg") {
-      let link = kind == "attachment"
-      menu.addItem(ActionItem(title) { [model] in
-        model.send("sampleAsset", ["kind": kind, "source": source, "alt": title.components(separatedBy: " (")[0], "caption": link ? "" : caption])
-      })
+    let set: @MainActor (Int) -> Void = { [model] width in model.send("imageWidth", ["position": position, "width": width]) }
+    for width in choices {
+      let item = ActionItem("\(width)%") { set(width) }
+      item.state = width == current ? .on : .off
+      menu.addItem(item)
     }
-    let note = NSMenuItem(title: "Or drag a file into the note. Copies last until you quit.", action: nil, keyEquivalent: "")
-    note.isEnabled = false
-    menu.addItem(note)
-    let location = view.window.map { web.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
-    menu.popUp(positioning: nil, at: web.bounds.contains(location) ? location : NSPoint(x: web.bounds.midX, y: web.bounds.midY), in: web)
+    menu.addItem(.separator())
+    menu.addItem(ActionItem("Other Size…") { [weak self] in self?.typeSize(current, least, set) })
+    menu.popUp(positioning: menu.items.first { $0.state == .on }, at: NSPoint(x: rect.minX, y: rect.maxY), in: web)
+  }
+  private func typeSize(_ current: Int, _ least: Int, _ set: @escaping @MainActor (Int) -> Void) {
+    guard let window = view.window else { return }
+    let alert = NSAlert()
+    alert.messageText = "Image Size"
+    alert.informativeText = "Percent of the text width, from \(least) to 100."
+    let field = NSTextField(string: String(current))
+    field.frame = NSRect(origin: .zero, size: field.intrinsicContentSize)
+    field.frame.size.width = Metric.popover.width / 2
+    field.setAccessibilityLabel("Image width in percent")
+    alert.accessoryView = field
+    alert.addButton(withTitle: "Set")
+    alert.addButton(withTitle: "Cancel")
+    alert.window.initialFirstResponder = field
+    alert.beginSheetModal(for: window) { response in
+      MainActor.assumeIsolated { if response == .alertFirstButtonReturn, let width = Int(field.stringValue.trimmingCharacters(in: CharacterSet(charactersIn: " %"))) { set(width) } }
+    }
+  }
+  /// The system's own file panel. The page decides what is accepted; the copy
+  /// stays temporary. A file over the limit is not even read.
+  private func chooseFiles(_ extensions: [String], _ limit: Int) {
+    guard let window = view.window else { return }
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+    panel.prompt = "Attach"
+    panel.message = "A copy is kept until you quit."
+    panel.beginSheetModal(for: window) { [weak self] response in
+      MainActor.assumeIsolated {
+        guard response == .OK else { return }
+        for url in panel.urls { self?.attach(url, limit: limit) }
+      }
+    }
+  }
+  func attach(_ url: URL, limit: Int) {
+    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    // Too large: the page refuses it by size alone and says why.
+    guard size <= limit, let data = try? Data(contentsOf: url) else { return model.send("attachTooLarge", ["name": url.lastPathComponent, "size": size]) }
+    let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
+    model.send("attach", ["name": url.lastPathComponent, "type": type, "data": data.base64EncodedString()])
   }
 
   // MARK: Context menu
@@ -266,6 +304,13 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     if let position = target.link {
       for (title, action) in [("Open Link", "open"), ("Edit Link…", "edit"), ("Copy Link", "copy"), ("Remove Link", "remove")] {
         items.append(ActionItem(title) { [model] in model.send("linkAction", ["action": action, "position": position]) })
+      }
+      items.append(.separator())
+    }
+    if let position = target.picture {
+      items.append(ActionItem(target.asFile == true ? "Show as Picture" : "Show as File") { [model] in model.send("run", ["id": "pictureForm", "args": ["position": position]]) })
+      if target.asFile != true {
+        items.append(ActionItem("Image Size…") { [model] in model.send("run", ["id": "imageSize", "args": ["position": position]]) })
       }
       items.append(.separator())
     }

@@ -25,8 +25,7 @@ export const commands = Object.freeze([
   c("table", "Table", "Insert", "Mod-Alt-t", { aliases: ["grid", "columns"], insert: true }),
   c("codeBlock", "Code Block", "Insert", "Mod-Alt-c", { aliases: ["fence", "program", "snippet"], insert: true }),
   c("divider", "Divider", "Insert", null, { aliases: ["horizontal rule", "line", "separator"], insert: true }),
-  c("image", "Image", "Insert", null, { aliases: ["picture", "photo"], insert: true }),
-  c("attachment", "File Attachment", "Insert", "Mod-Shift-a", { aliases: ["file", "document"], insert: true }),
+  c("attachment", "Attach File…", "Insert", "Mod-Shift-a", { aliases: ["file", "document", "image", "picture", "photo"], insert: true }),
   ...[["Above", "row"], ["Below", "row"], ["Before", "column"], ["After", "column"]].map(([where, what]) =>
     c("table." + what + where, "Add " + (what === "row" ? "Row " : "Column ") + where, "Table")),
   c("table.rowUp", "Move Row Up", "Table"), c("table.rowDown", "Move Row Down", "Table"),
@@ -58,6 +57,8 @@ export const commands = Object.freeze([
   c("foldAll", "Fold All Sections", "View", null, { aliases: ["collapse all"] }),
   c("unfoldAll", "Unfold All Sections", "View", null, { aliases: ["expand all"] }),
   c("codeLines", "Code Line Numbers", "View"),
+  c("pictureForm", "Show as File or Picture", "View", null, { aliases: ["card", "attachment"] }),
+  c("imageSize", "Image Size…", "View", null, { aliases: ["resize", "width", "percent"] }),
   c("focus.chrome", "Hide Toolbar and Panels", "Focus", null, { aliases: ["distraction free", "full focus"] }),
   c("focus.paragraph", "Emphasize Paragraph", "Focus", null, { aliases: ["dim"] }),
   c("focus.sentence", "Emphasize Sentence", "Focus", null, { aliases: ["dim"] }),

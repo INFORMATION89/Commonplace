@@ -313,6 +313,57 @@ suite({
     await run("moveDown"); await settle();
     assert.equal(await source(), "one\n\nthree\n\ntwo");
   },
+  async "attached files keep their names as labels, resolve, and survive Source, undo and redo"({ load, call, page, run, source, settle }) {
+    const names = ["photo\\.pdf", "a [b] (c).pdf", "x &amp; y.pdf", "**bold** _u_ `c`.pdf", "my résumé 😀.pdf", "ملف.pdf", "報告.v2.final.pdf", "he said \"hi\".pdf", "#1 > 2.pdf"];
+    for (const name of names) {
+      await load("");
+      await call("attach", { name, type: "application/pdf", data: "JVBERg==" }); await settle();
+      const card = page.locator(".filecard");
+      assert.equal(await card.count(), 1, name + " :: " + await source());
+      assert.equal(await card.locator("strong").textContent(), name.replace(/\.pdf$/, ""), name + ": the label is the person's own name");
+      assert.ok(!(await card.getAttribute("aria-label")).includes("missing"), name + ": resolves");
+      const text = await source();
+      assert.equal(await page.locator(".filecard").count(), 1, name + ": back from Source");
+      await run("undo"); await settle();
+      assert.equal(await page.locator(".filecard").count(), 0, name + ": undo");
+      await run("redo"); await settle();
+      assert.equal(await source(), text, name + ": redo");
+    }
+    await load("");
+    await call("attach", { name: "tool.sh", type: "text/x-sh", data: "IyE=" }); await settle();
+    assert.equal(await source(), "", "a script is refused");
+    await call("attach", { name: "broken.png", type: "image/png", data: "bm90" }); await settle();
+    assert.equal(await page.locator(".filecard").count(), 1, "a picture that cannot be drawn is a card");
+  },
+  async "a picture becomes a card and back, and takes a percentage size"({ load, call, page, run, source, settle }) {
+    await load("");
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    await call("attach", { name: "photo\\.png", type: "image/png", data: png }); await settle();
+    assert.equal(await page.locator(".picture img").count(), 1, await source());
+    const text = await source(), position = text.indexOf("!");
+    await run("pictureForm", { position }); await settle();
+    assert.equal(await source(), text.replace("![", "["), "only the mark changes");
+    assert.equal(await page.locator(".filecard").count(), 1);
+    await run("pictureForm", { position }); await settle();
+    assert.equal(await source(), text);
+    await call("imageWidth", { position, width: 60 }); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "60%");
+    await page.locator(".grip").focus();
+    await page.keyboard.press("Shift+ArrowRight"); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "61%");
+    await page.locator(".grip").focus();
+    await page.keyboard.press("ArrowRight"); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "66%");
+    await page.locator(".picture").hover();
+    await page.locator(".sizebadge").click(); await settle();
+    const asked = await page.evaluate(() => window.native.sizes);
+    assert.deepEqual([asked.position, asked.width, asked.choices], [position, 66, [100, 90, 80, 70, 60, 50]]);
+    await call("imageWidth", { position, width: 100 }); await settle();
+    assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "");
+    await run("undo"); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "66%");
+    assert.equal(await source(), text, "size is not written into the note");
+  },
   async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
     for (const folded of [0, 1]) {
       await load("# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma");

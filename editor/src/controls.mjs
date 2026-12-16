@@ -1,3 +1,4 @@
+import { assets as assetLimits } from "./config.mjs";
 import { toolbarPlacement } from "./interaction.mjs";
 import { motion } from "./config.mjs";
 import { commands, byId, matchingCommands } from "./commands.mjs";
@@ -218,6 +219,16 @@ export class WebHost {
     show($("palette"), true);
     this.writing.publish();
   }
+  sizes({ position, width, choices, min }) {
+    this.dismiss();
+    $("filter").hidden = true;
+    const choose = value => { this.dismiss(); this.writing.setImageWidth({ position, width: value }); };
+    const field = element("input", { type: "number", class: "sizefield", min, max: 100, step: 1, value: width, "aria-label": "Image width in percent" });
+    field.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); choose(Number(field.value)); } };
+    $("results").replaceChildren(...choices.map(value => element("button", { type: "button", class: value === width ? "current" : null, onclick: () => choose(value) }, value + "%")), field);
+    show($("palette"), true);
+    this.writing.publish();
+  }
   copy(text) {
     const area = element("textarea", { readonly: true, class: "offscreen" });
     area.value = text;
@@ -229,7 +240,7 @@ export class WebHost {
   }
   readClipboard() { this.notice("Use the keyboard or the system menu to paste here."); }
   preview() { this.notice("File previews open in the Mac app."); }
-  chooseAsset() { $("files").click(); }
+  chooseAsset() { $("files").accept = assetLimits.extensions.map(extension => "." + extension).join(); $("files").click(); }
   // This harness never leaves the practice note.
   open(url) { this.notice(url); }
   notice(text) { $("status").textContent = text; }

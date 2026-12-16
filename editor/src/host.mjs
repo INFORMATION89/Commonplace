@@ -1,3 +1,5 @@
+import { assets as assetLimits } from "./config.mjs";
+import { refusal } from "./files.mjs";
 import { commands, matchingCommands } from "./commands.mjs";
 import { codeLanguages } from "./editor.mjs";
 import { Slash } from "./slash.mjs";
@@ -67,7 +69,12 @@ export class NativeHost {
     const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
     const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
     post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
-      table: !!event.target.closest?.(".tablewrap"), file: event.target.closest?.(".filecard") ? true : false });
+      table: !!event.target.closest?.(".tablewrap"), file: event.target.closest?.(".filecard") ? true : false,
+      ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
+  }
+  pictureTarget(node) {
+    const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));
+    return picture ? { picture: picture.from, asFile: !!picture.file } : {};
   }
   hideTools() { if (this.tools) { this.tools = false; post({ type: "tools", rect: null }); } }
   // Send only the parts that changed.
@@ -95,6 +102,7 @@ export class NativeHost {
   slash(request) { this.slashList.update(request); }
   link(draft) { post({ type: "link", draft }); }
   languages(request) { post({ type: "languages", ...request }); }
+  sizes(request) { post({ type: "sizes", ...request }); }
   copy(text) { post({ type: "copy", text }); }
   readClipboard(command) { post({ type: "paste", command }); }
   preview(source) { post({ type: "preview", source }); }
@@ -104,7 +112,7 @@ export class NativeHost {
     for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
     post({ type: "stored", source, data: btoa(text) });
   }
-  chooseAsset(kind) { post({ type: "asset", kind }); }
+  chooseAsset() { post({ type: "asset", extensions: assetLimits.extensions, maxBytes: assetLimits.maxBytes }); }
   open(url) { post({ type: "open", url }); }
   notice(text) { post({ type: "notice", text }); }
   present(id) { post({ type: "present", id }); }
@@ -131,7 +139,9 @@ export class NativeHost {
       case "link": return writing.applyLink(value);
       case "linkAction": return writing.linkAction(value);
       case "language": writing.setLanguage(value); return writing.view.focus();
-      case "sampleAsset": return writing.run(value.kind, { source: value.source, alt: value.alt ?? "", caption: value.caption ?? "" });
+      case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
+      case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
+      case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
       case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value));
       case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));

@@ -66,7 +66,7 @@ export class CodeHeader extends WidgetType {
 
 // Display width as a percentage of the column, kept outside Markdown. It is
 // undoable with the text and lasts as long as this editing session.
-const resizeImage = StateEffect.define();
+export const resizeImage = StateEffect.define();
 export const imageSizes = StateField.define({
   create: () => new Map(),
   update(sizes, tr) {
@@ -105,6 +105,11 @@ export class Picture extends WidgetType {
       const grip = element("span", { class: "grip", role: "slider", tabindex: "0", "aria-label": "Image width",
         "aria-valuemin": limits.minWidth, "aria-valuemax": 100, "aria-valuenow": this.width ?? 100 });
       const commit = width => view.dispatch({ effects: resizeImage.of({ source, width: width >= 100 ? null : width }), userEvent: "input.resize" });
+      // Out of sight until the picture is pointed at, focused or being dragged.
+      const badge = element("button", { type: "button", class: "sizebadge", "aria-label": "Image size " + (this.width ?? 100) + "%, choose a size" },
+        (this.width ?? 100) + "%");
+      badge.onmousedown = event => event.preventDefault();
+      badge.onclick = () => view.state.facet(environment).sizes?.(view, view.posAtDOM(figure));
       const clamp = value => Math.max(limits.minWidth, Math.min(100, Math.round(value)));
       grip.onpointerdown = event => {
         event.preventDefault();
@@ -116,9 +121,12 @@ export class Picture extends WidgetType {
         grip.onpointermove = move => {
           width = clamp((move.clientX - left) / column * 100);
           figure.style.width = width + "%";
+          badge.textContent = width + "%";
+          figure.classList.add("resizing");
         };
         grip.onpointerup = grip.onpointercancel = () => {
           grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+          figure.classList.remove("resizing");
           if (width !== (this.width ?? 100)) commit(width);
         };
       };
@@ -127,14 +135,14 @@ export class Picture extends WidgetType {
         if (!step) return;
         event.preventDefault();
         event.stopPropagation();
-        commit(clamp((this.width ?? 100) + step * limits.widthStep));
+        commit(clamp((this.width ?? 100) + step * (event.shiftKey ? 1 : limits.widthStep)));
       };
-      figure.append(grip);
+      figure.append(grip, badge);
       if (caption) figure.append(element("span", { class: "caption" }, caption));
     }
     return figure;
   }
-  ignoreEvent(event) { return event.target?.classList?.contains("grip"); }
+  ignoreEvent(event) { return !!event.target?.closest?.(".grip, .sizebadge"); }
 }
 
 const units = ["bytes", "KB", "MB"];

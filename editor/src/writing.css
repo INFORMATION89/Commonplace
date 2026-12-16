@@ -215,6 +215,8 @@ main { font-size: var(--body-size); overflow-x: clip; }
 .grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; opacity: 0; }
 .grip::after { content: ""; position: absolute; top: 35%; height: 30%; left: var(--grip); width: var(--grip); border-radius: var(--grip); background: var(--paper); outline: 1px solid var(--quiet); }
 .picture:hover .grip, .grip:focus { opacity: 1; }
+.sizebadge { position: absolute; top: var(--unit); right: var(--unit); font: var(--ui); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 var(--unit); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--round); opacity: 0; }
+.picture:hover .sizebadge, .picture:focus-within .sizebadge, .picture.resizing .sizebadge { opacity: 1; }
 .missing, .filecard { display: inline-flex; align-items: center; gap: calc(var(--unit) * 1.5); max-width: 100%; padding: var(--unit) calc(var(--unit) * 1.5); border: 1px solid var(--rule); border-radius: var(--round); color: var(--ink); cursor: default; }
 .missing { flex-direction: column; align-items: start; gap: 0; border-style: dashed; color: var(--quiet); }
 .filecard { min-width: 16em; background: var(--wash); }

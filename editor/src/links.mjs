@@ -17,8 +17,15 @@ export function safeUrl(text) {
 }
 export const pastedUrl = text => /^(https?:\/\/|mailto:)\S+$/i.test(text.trim()) ? safeUrl(text) : null;
 
-const destination = url => /[()\s<>]/.test(url) ? "<" + url.replace(/[<>]/g, encodeURIComponent) + ">" : url;
-const label = text => text.replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "\\$&");
+// One way to write an address, a label and a title into Markdown, for links,
+// pictures and files alike.
+export const destination = url => {
+  const safe = url.replace(/&(?=#?\w+;)/g, "\\&").replace(/\\(?!&)/g, "\\\\");
+  return /[()\s<>]/.test(safe) ? "<" + safe.replace(/[<>]/g, encodeURIComponent) + ">" : safe;
+};
+// A typed label may hold formatting, so only what would end it early is escaped.
+export const label = text => text.replace(/[\r\n]+/g, " ").replace(/\\(?=[[\]]|$)/g, "\\\\").replace(/[[\]]/g, "\\$&");
+export const quoted = text => text.replace(/[\r\n]+/g, " ").replace(/[\\"]/g, "\\$&");
 
 export function linkAt(state, pos) {
   return state.field(visual, false)?.links.find(link => link.from <= pos && pos <= link.to) ?? null;

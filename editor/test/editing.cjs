@@ -116,7 +116,7 @@ const cases = {
     await run("divider");
     assert.equal(await source(), "top\n\n---\n\nend");
     await page.waitForSelector(".divider");
-    await run("image", { source: "assets/tide-chart.svg", alt: "Waves", caption: "One day" });
+    await run("attachment", { source: "assets/tide-chart.svg", alt: "Waves", caption: "One day" });
     await page.waitForSelector(".picture img");
     assert.ok(await page.evaluate(() => document.querySelector(".picture img").naturalWidth > 0));
     assert.ok((await source()).includes('![Waves](assets/tide-chart.svg "One day")'));

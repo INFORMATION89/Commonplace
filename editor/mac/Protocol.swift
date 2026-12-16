@@ -76,7 +76,7 @@ struct Colors: Decodable, Equatable { let paper, accent: String }
 
 struct LinkDraft: Decodable { let from, to: Int; let text, url: String; let existing: Bool; let rect: ClientRect? }
 struct Language: Decodable { let id, label: String; let highlighted: Bool }
-struct ContextTarget: Decodable { var editor = false, link: Int?, table = false, file = false }
+struct ContextTarget: Decodable { var editor = false, link: Int?, table = false, file = false, picture: Int?, asFile: Bool? }
 
 enum Scope: String, CaseIterable, Identifiable {
   case application, notebook, document, section, paragraph

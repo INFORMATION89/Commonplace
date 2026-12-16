@@ -23,7 +23,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// Whether the panel was already open when search took it over.
   private var openBeforeSearch = false
   /// Commands offered as optional toolbar buttons.
-  private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "image", "undo", "redo",
+  private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "attachment", "undo", "redo",
     "outline", "info", "appearance", "find", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
 
   init(model: EditorModel) {

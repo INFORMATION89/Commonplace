@@ -50,7 +50,7 @@ enum Symbol {
     "link": "link", "paragraph": "paragraphsign", "heading1": "1.square", "heading2": "2.square", "heading3": "3.square",
     "heading4": "4.square", "heading5": "5.square", "heading6": "6.square", "bullet": "list.bullet", "number": "list.number",
     "task": "checklist", "quote": "text.quote", "toggleTask": "checkmark.circle", "indent": "increase.indent",
-    "outdent": "decrease.indent", "table": "tablecells", "codeBlock": "curlybraces", "divider": "minus", "image": "photo",
+    "outdent": "decrease.indent", "table": "tablecells", "codeBlock": "curlybraces", "divider": "minus",
     "attachment": "paperclip", "undo": "arrow.uturn.backward", "redo": "arrow.uturn.forward", "find": "magnifyingglass",
     "outline": "list.bullet.indent", "info": "info.circle", "appearance": "paintpalette", "inspector": "sidebar.trailing",
     "source": "chevron.left.slash.chevron.right", "commands": "command", "focus.chrome": "rectangle.center.inset.filled",
