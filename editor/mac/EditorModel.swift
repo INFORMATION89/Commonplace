@@ -31,7 +31,9 @@ final class EditorModel {
   /// Sizes and sample sentence of the font pictures, as the page drew them.
   private(set) var fontPreview = FontPreview()
 
-  var pane = Pane.find
+  var pane = Pane.info { didSet { if pane != .find { lastPane = pane } } }
+  /// The pane to return to after search.
+  private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
   var showHints = true

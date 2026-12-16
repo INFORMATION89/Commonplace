@@ -1,7 +1,7 @@
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
-  static let format = Self("format"), insert = Self("insert"), options = Self("options"), search = Self("search")
+  static let format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), place = Self("place")
 }
 
@@ -20,9 +20,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// Reopen the docked inspector once there is room for it again.
   private var waitingForRoom = false
   private var inspectorBeforeFocus = false
+  /// Whether the panel was already open when search took it over.
+  private var openBeforeSearch = false
   /// Commands offered as optional toolbar buttons.
   private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "image", "undo", "redo",
-    "outline", "info", "appearance", "inspector", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
+    "outline", "info", "appearance", "find", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
 
   init(model: EditorModel) {
     self.model = model
@@ -148,7 +150,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     model.pane = pane
     if isCompact {
       guard popoverKind != "inspector" || popover == nil else { return }
-      present(Inspector(model: model, window: self).frame(width: Metric.popover.width, height: Metric.popover.height), kind: "inspector", from: .search)
+      present(Inspector(model: model, window: self).frame(width: Metric.popover.width, height: Metric.popover.height), kind: "inspector", from: .inspectorButton)
     } else { setInspector(true) }
   }
   func closeInspector() {
@@ -156,6 +158,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     waitingForRoom = false
     setInspector(false)
     model.send("endSearch")
+    model.pane = model.lastPane
+    editor.focus()
+  }
+  /// Leaving search returns to the pane that was showing, or closes the panel
+  /// that search itself opened.
+  func closeSearch() {
+    guard openBeforeSearch else { return closeInspector() }
+    model.send("endSearch")
+    model.pane = model.lastPane
     editor.focus()
   }
   func windowDidResize(_ notification: Notification) {
@@ -175,14 +186,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     switch id {
     case "find", "replace":
       // The shortcut that opened search also closes it, once focus is already in it.
-      if id == "find", inspectorVisible, model.pane == .find, !editor.hasFocus, !model.flags.chrome { closeInspector(); return }
+      if id == "find", inspectorVisible, model.pane == .find, !editor.hasFocus, !model.flags.chrome { closeSearch(); return }
+      if model.pane != .find || !inspectorVisible { openBeforeSearch = inspectorVisible }
       model.replacing = id == "replace" || model.replacing
       show(.find)
       model.searchFocus += 1
     case "outline", "info", "appearance":
       let pane = Pane(rawValue: id)!
       if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
-    case "inspector": if inspectorVisible { closeInspector() } else { show(model.pane) }
+    case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
     case "commands": if let window { commandSearch.open(over: window) }
     default: break
     }
@@ -267,15 +279,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (Self.titleInToolbar ? [.place] : []) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .search]
+    (Self.titleInToolbar ? [.place] : []) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.place, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .search]
+    [.place, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
-  /// Search always stays, always last. So does the note's name, always first.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.search, .inspectorTrackingSeparator, .place] }
+  /// The inspector button always stays, always last. So does the note's name, always first.
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .place] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
-    itemIdentifier == .search || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
+    itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     switch id {
@@ -284,17 +296,29 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .place: return placeItem
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
-    case .search: return button(id, "Search", "magnifyingglass") { [weak self] in self?.model.run("find", teach: true) }
+    case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector", teach: true) }
     case .insert: return menu(id, "Insert", "plus")
     case .options: return menu(id, "Note Options", "ellipsis")
     default:
       guard optional.contains(id.rawValue) else { return nil }
-      return button(id, model.command(id.rawValue)?.name ?? id.rawValue, Symbol.names[id.rawValue] ?? "circle") { [weak self] in self?.model.run(id.rawValue, teach: true) }
+      return toggle(id, model.command(id.rawValue)?.name ?? id.rawValue, Symbol.names[id.rawValue] ?? "circle")
     }
   }
   private func button(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String, run: @escaping @MainActor () -> Void) -> NSToolbarItem {
     let item = ClosureToolbarItem(itemIdentifier: id, run: run)
     return name(item, label, symbol)
+  }
+  /// A command button that can show "on". It is a view so it stays in the shared
+  /// glass capsule; a prominent item moves into its own. The page's state decides
+  /// what it shows: pressing it only runs the command.
+  private func toggle(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
+    let item = ToggleToolbarItem(itemIdentifier: id, image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()) { [weak self] in
+      self?.model.run(id.rawValue, teach: true)
+    }
+    item.label = label
+    item.paletteLabel = label
+    item.toolTip = label
+    return item
   }
   private func menu(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
     let item = NSMenuToolbarItem(itemIdentifier: id)
@@ -325,15 +349,14 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private var shownToolbar: [String: String] = [:]
   private func refreshToolbar() {
     for item in window?.toolbar?.items ?? [] {
-      let id = item.itemIdentifier == .search ? "find" : item.itemIdentifier.rawValue
+      let id = item.itemIdentifier == .inspectorButton ? "inspector" : item.itemIdentifier.rawValue
       guard model.command(id) != nil else { continue }
-      let on = model.state(id).isOn, tip = model.tip(id), key = "\(on)|\(tip)|\(item.label)"
+      let on = model.state(id).isOn, tip = model.tip(id), key = "\(on)|\(tip)|\(item.label)|\(enabled(item.itemIdentifier))"
       guard shownToolbar[item.itemIdentifier.rawValue] != key else { continue }
       shownToolbar[item.itemIdentifier.rawValue] = key
       item.toolTip = tip
-      if item.image == nil { item.image = Symbol.image(id, item.label) }
-      if #available(macOS 26, *) { let style: NSToolbarItem.Style = on ? .prominent : .plain; if item.style != style { item.style = style } }
-      item.menuFormRepresentation?.state = on ? .on : .off
+      if let item = item as? ToggleToolbarItem { item.show(on: on, enabled: enabled(item.itemIdentifier), tip: tip) }
+      else if item.image == nil { item.image = Symbol.image(id, item.label) }
     }
     window?.toolbar?.validateVisibleItems()
   }
@@ -355,7 +378,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       menu.addItem(MenuBuilder.notes(model))
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
-      MenuBuilder.add(["outline", "info", ""], to: menu, model)
+      MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
       menu.addItem(MenuBuilder.submenu("Focus", MenuBuilder.ids(model, "Focus"), model))
       MenuBuilder.add(["codeLines", "source", "", "copyMarkdown", "pasteMarkdown"], to: menu, model)
       menu.addItem(.separator())
@@ -375,6 +398,39 @@ extension WindowController: NSPopoverDelegate {
     if popoverKind == "inspector" { model.send("endSearch") }
     popover = nil
     popoverKind = ""
+  }
+}
+
+private final class ToggleToolbarItem: NSToolbarItem {
+  private let run: @MainActor () -> Void
+  private let button = NSButton()
+  private var on = false
+  init(itemIdentifier: NSToolbarItem.Identifier, image: NSImage, run: @escaping @MainActor () -> Void) {
+    self.run = run
+    super.init(itemIdentifier: itemIdentifier)
+    button.image = image
+    button.imagePosition = .imageOnly
+    button.bezelStyle = .toolbar
+    button.setButtonType(.pushOnPushOff)
+    button.target = self
+    button.action = #selector(choose)
+    view = button
+    let entry = NSMenuItem(title: "", action: #selector(choose), keyEquivalent: "")
+    entry.target = self
+    menuFormRepresentation = entry
+  }
+  override var label: String { didSet { menuFormRepresentation?.title = label; button.setAccessibilityLabel(label) } }
+  @objc private func choose() {
+    button.state = on ? .on : .off
+    run()
+  }
+  func show(on: Bool, enabled: Bool, tip: String) {
+    self.on = on
+    button.state = on ? .on : .off
+    button.isEnabled = enabled
+    button.toolTip = tip
+    menuFormRepresentation?.state = on ? .on : .off
+    menuFormRepresentation?.isEnabled = enabled
   }
 }
 

@@ -305,18 +305,47 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }),
       ("toolbar", {
         let toolbar = window.window!.toolbar!, ids = toolbar.items.map(\.itemIdentifier.rawValue)
-        expect(ids.last == "search", "Search is not last")
+        expect(ids.last == "inspectorButton", "the inspector button is not last")
         expect(["format", "task", "insert", "options"].allSatisfy(ids.contains), "a default button is missing")
-        expect(window.toolbarImmovableItemIdentifiers(toolbar).contains { $0.rawValue == "search" }, "Search can be removed")
+        expect(window.toolbarImmovableItemIdentifiers(toolbar).contains { $0.rawValue == "inspectorButton" }, "the inspector button can be removed")
         toolbar.insertItem(withItemIdentifier: .init("quote"), at: 1)
         await pause(50)
         expect(toolbar.items.contains { $0.itemIdentifier.rawValue == "quote" && $0.label == "Block Quote" }, "cannot add a button")
         toolbar.removeItem(at: toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "quote" }!)
         await load("a thing to do")
         let item = toolbar.items.first { $0.itemIdentifier.rawValue == "task" }!
-        _ = item.target?.perform(item.action)
-        await pause(100)
+        @MainActor func frames() -> [NSRect] { window.window!.toolbar!.items.compactMap(\.view).map { $0.convert($0.bounds, to: nil) } }
+        let button = item.view as! NSButton, before = frames()
+        button.performClick(nil)
+        await until("the button shows on") { button.state == .on }
         await same(await source(), "- [ ] a thing to do")
+        expect(frames() == before, "toggling moved the toolbar: \(before) then \(frames())")
+        expect(window.window!.toolbar!.items.map(\.itemIdentifier.rawValue) == ids, "the toolbar items changed")
+        button.performClick(nil)
+        await until("the button shows off") { button.state == .off }
+      }),
+      ("search is a mode of the inspector, and leaving it returns to where it was", {
+        await model.call("note", ["id": "shore"])
+        window.closeInspector()
+        model.run("find")
+        await until("search opens") { window.inspectorVisible && model.pane == .find }
+        window.closeSearch()
+        await until("a panel that search opened closes with it") { !window.inspectorVisible }
+        // Let the panel finish sliding shut before asking for it again.
+        await pause(500)
+        model.run("outline")
+        await until("the outline opens") { window.inspectorVisible && model.pane == .outline }
+        model.run("find")
+        await until("search takes over") { model.pane == .find }
+        window.closeSearch()
+        await until("back to the outline") { window.inspectorVisible && model.pane == .outline }
+        window.closeInspector()
+        await until("closed") { !window.inspectorVisible }
+        await pause(500)
+        model.run("inspector")
+        await until("the inspector button reopens the last pane, not search") { window.inspectorVisible && model.pane == .outline }
+        window.closeInspector()
+        await pause(400)
       }),
       ("inspector gives the text its own space", {
         await model.call("note", ["id": "shore"])

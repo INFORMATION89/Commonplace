@@ -7,17 +7,20 @@ struct Inspector: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Picker("Panel", selection: $model.pane) {
-        ForEach(Pane.allCases) { pane in
-          Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
+      // Search has its own field at the top, so the picker steps aside for it.
+      if model.pane != .find {
+        Picker("Panel", selection: $model.pane) {
+          ForEach([Pane.info, .outline, .appearance]) { pane in
+            Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
+          }
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal).padding(.vertical, Metric.gap)
+        Divider()
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .padding(.horizontal).padding(.vertical, Metric.gap)
-      Divider()
       switch model.pane {
-      case .find: SearchPane(model: model) { window?.closeInspector() }
+      case .find: SearchPane(model: model) { window?.closeSearch() }
       case .outline: OutlinePane(model: model)
       case .info: InfoPane(model: model)
       case .appearance: AppearancePane(model: model)
