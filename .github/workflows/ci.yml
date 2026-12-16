@@ -198,10 +198,12 @@ jobs:
       - name: Test on an API 26 emulator
         run: bash apps/android/ci/test-on-emulator.sh 26
       - name: Test on an API 37 emulator
+        id: api37
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash apps/android/ci/test-on-emulator.sh 37.0
       - name: Upload the W1 editor APK (built and tested above)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # The API 37 step is the one that builds the APK (apps/android/w1/test-on-emulator.sh).
+        if: ${{ !cancelled() && steps.api37.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: commonplace-w1-android-${{ github.event.pull_request.head.sha || github.sha }}
@@ -209,4 +211,4 @@ jobs:
             editor/dist/Commonplace-W1.apk
             editor/README.md
           retention-days: 90
-          if-no-files-found: warn
+          if-no-files-found: error

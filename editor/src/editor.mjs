@@ -208,7 +208,7 @@ export class Writing {
   // The picture, or picture shown as a file, on the line of a position.
   pictureAt(pos = this.view.state.selection.main.head) {
     const line = this.view.state.doc.lineAt(Math.min(pos, this.view.state.doc.length));
-    const found = this.view.state.field(visual, false)?.images.find(image => image.from >= line.from && image.from <= line.to);
+    const found = this.view.state.field(visual, false)?.images.find(image => image.solo && image.from >= line.from && image.from <= line.to);
     if (!found) return null;
     const source = found.source ?? found.url;
     return this.assets.get(source)?.image ? { ...found, source } : null;
@@ -503,7 +503,13 @@ export class Writing {
       // Size and kind are checked before a byte is read.
       const refused = refusal(file.name, file.size);
       if (refused) { this.host.notice(refused); continue; }
-      const bytes = await file.arrayBuffer(), broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
+      let bytes;
+      try { bytes = await file.arrayBuffer(); } catch {
+        // A folder dressed as a document, or a file gone since it was chosen.
+        this.host.notice(`“${file.name}” could not be read.`);
+        continue;
+      }
+      const broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
       const source = this.addAsset({ name: file.name, type: file.type, bytes, broken });
       if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
     }

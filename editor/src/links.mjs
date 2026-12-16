@@ -24,7 +24,9 @@ export const destination = url => {
   return /[()\s<>]/.test(safe) ? "<" + safe.replace(/[<>]/g, encodeURIComponent) + ">" : safe;
 };
 // A typed label may hold formatting, so only what would end it early is escaped.
-export const label = text => text.replace(/[\r\n]+/g, " ").replace(/\\(?=[[\]]|$)/g, "\\\\").replace(/[[\]]/g, "\\$&");
+export const label = text => text.replace(/[\r\n]+/g, " ").replace(/\\+(?=[[\]]|$)/g, run => run + run).replace(/[[\]]/g, "\\$&");
+// Exactly what label() added comes off again.
+export const unlabel = text => text.replace(/\\+(?=[[\]]|$)/g, run => run.slice(0, Math.floor(run.length / 2)));
 export const quoted = text => text.replace(/[\r\n]+/g, " ").replace(/[\\"]/g, "\\$&");
 
 export function linkAt(state, pos) {
@@ -33,7 +35,7 @@ export function linkAt(state, pos) {
 // What ⌘K starts with: the link under the caret, or the selected words.
 export function linkDraft(state) {
   const range = state.selection.main, link = linkAt(state, range.head);
-  if (link) return { from: link.from, to: link.to, text: state.sliceDoc(link.labelFrom, link.labelTo).replace(/\\([[\]])/g, "$1"), url: link.url, existing: true, auto: !!link.auto };
+  if (link) return { from: link.from, to: link.to, text: unlabel(state.sliceDoc(link.labelFrom, link.labelTo)), url: link.url, existing: true, auto: !!link.auto };
   // Leave block markers and half-selected styles outside the link.
   const { from, to } = range.empty ? range : formatting(state).selection, text = state.sliceDoc(from, to);
   if (/\n/.test(text)) return null;

@@ -77,6 +77,53 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       print("✗ \(message)")
       exit(1)
     }
+    private static func views<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
+      guard let view else { return [] }
+      return ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
+    }
+    /// Controls SwiftUI draws itself are reachable only as accessibility elements.
+    private static func elements(_ root: Any?, _ label: String, depth: Int = 0) -> [NSObject] {
+      guard depth < 60, let object = root as? NSObject else { return [] }
+      func value(_ name: String) -> Any? { object.responds(to: NSSelectorFromString(name)) ? object.value(forKey: name) : nil }
+      let own = value("accessibilityLabel") as? String == label || value("accessibilityTitle") as? String == label
+      return (own ? [object] : []) + (value("accessibilityChildren") as? [Any] ?? []).flatMap { elements($0, label, depth: depth + 1) }
+    }
+    private static func press(_ element: NSObject?) { _ = element?.perform(NSSelectorFromString("accessibilityPerformPress")) }
+    private static var whole: NSView? { window.window?.contentView?.superview }
+    private static func appearancePane(scrolled: Bool = true) async {
+      window.window!.setContentSize(Metric.window)
+      window.closeInspector()
+      await model.call("note", ["id": "shore"])
+      await pause(400)
+      model.run("appearance")
+      await until("the Appearance pane opens") { window.inspectorVisible && model.pane == .appearance }
+      await pause(700)
+      // The pane keeps its place between checks, so say which end is wanted.
+      for form in views(NSScrollView.self, in: whole) where form.frame.width < Metric.inspector.maximum + 1 {
+        form.documentView?.scroll(NSPoint(x: 0, y: scrolled ? form.documentView!.frame.height : 0))
+      }
+      await pause(400)
+    }
+    private static func event(_ type: NSEvent.EventType, _ point: NSPoint, _ target: NSWindow) {
+      target.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: target.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!)
+    }
+    private static func press(at point: NSPoint, in target: NSWindow? = nil) async {
+      let target = target ?? window.window!
+      event(.leftMouseDown, point, target)
+      event(.leftMouseUp, point, target)
+      await pause(300)
+    }
+    private static func drag(window from: NSPoint, to: NSPoint) async {
+      let target = window.window!
+      event(.leftMouseDown, from, target)
+      for step in 1...8 {
+        event(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * CGFloat(step) / 8, y: from.y), target)
+        await pause(30)
+      }
+      event(.leftMouseUp, to, target)
+      await pause(400)
+    }
     private static func expect(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
     private static func until(_ message: String, within seconds: Int = 4, _ condition: () async -> Bool) async {
       let deadline = ContinuousClock.now + .seconds(seconds)
@@ -660,6 +707,212 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let badge = await js("document.querySelector('.sizebadge')?.textContent ?? ''") as? String ?? ""
         expect(badge == "95%", "the image size did not follow the arrow: \(badge)")
         await shot("33-image-size")
+      }),
+      ("the real spacing sliders, fields and reset arrow", {
+        await appearancePane()
+        @MainActor func value(_ name: String) -> Double { model.appearance.settings[name]?.value.double ?? -1 }
+        @MainActor func fields() -> [NSTextField] {
+          // Top to bottom: line spacing, paragraph spacing, column.
+          views(NSTextField.self, in: whole).filter(\.isEditable).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+        }
+        expect(fields().count == 3, "expected three percentage fields, found \(fields().count)")
+        guard fields().count == 3 else { return }
+        let panel = views(NSScrollView.self, in: whole).map { $0.convert($0.bounds, to: nil) }.first { $0.width < Metric.inspector.maximum + 1 } ?? .zero
+        for (index, name) in ["lineSpacing", "paragraphSpacing", "column"].enumerated() {
+          await model.call("style", ["scope": "document", "property": name == "column" ? "measure" : name, "value": name == "column" ? 70 : 100])
+          await pause(300)
+          let box = fields()[index].convert(fields()[index].bounds, to: nil), before = value(name)
+          // The track sits under its number.
+          await press(at: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - Metric.sliderDrop))
+          await until("\(name): a click on the track moves it") { value(name) != before }
+          let clicked = value(name)
+          await drag(window: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - Metric.sliderDrop), to: NSPoint(x: panel.minX + panel.width * 0.85, y: box.midY - Metric.sliderDrop))
+          await until("\(name): dragging moves it further") { value(name) > clicked }
+          await pause(300)
+          expect(fields()[index].stringValue == String(Int(value(name))), "\(name): the field says \(fields()[index].stringValue), the page \(value(name))")
+          let field = fields()[index]
+          window.window!.makeFirstResponder(field)
+          await pause(100)
+          let typed = name == "paragraphSpacing" ? "200" : "90"
+          (field.currentEditor() as? NSTextView)?.selectAll(nil)
+          (field.currentEditor() as? NSTextView)?.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+          await key("\r", 36)
+          await until("\(name): a typed number applies") { value(name) == Double(typed) }
+          await pause(300)
+          expect(fields()[index].stringValue == typed, "\(name): the field kept \(fields()[index].stringValue)")
+          window.window!.makeFirstResponder(nil)
+          let row = fields()[index].convert(fields()[index].bounds, to: nil)
+          await press(at: NSPoint(x: panel.maxX - Metric.resetInset, y: row.midY))
+          await until("\(name): the arrow returns to the inherited value") { model.appearance.settings[name == "column" ? "measure" : name]?.from != "document" }
+          await pause(300)
+          if name != "column" { expect(fields()[index].stringValue == "100", "\(name): the field shows \(fields()[index].stringValue) after reset") }
+        }
+        window.closeInspector()
+      }),
+      ("the real font list: filter, arrows, Return, Escape", {
+        await appearancePane(scrolled: false)
+        @MainActor func family() -> String { model.appearance.roles["body"]?["family"]?.value.string ?? "" }
+        @MainActor func search() -> NSSearchField? { NSApp.windows.filter { $0.isVisible && $0 !== window.window }.flatMap { views(NSSearchField.self, in: $0.contentView) }.first }
+        @MainActor func rows() -> Int { NSApp.windows.filter { $0.isVisible && $0 !== window.window }.flatMap { views(NSTableView.self, in: $0.contentView) }.first?.numberOfRows ?? -1 }
+        @MainActor func command(_ selector: Selector) async { (search()?.currentEditor() as? NSTextView)?.doCommand(by: selector); await pause(250) }
+        @MainActor func enter(_ text: String) async {
+          guard let field = search() else { fail("no font search field") }
+          if field.currentEditor() == nil { field.window?.makeFirstResponder(field) }
+          (field.currentEditor() as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+          await pause(300)
+        }
+        let original = family()
+        model.fontMenu = true
+        await until("the font list opens") { search() != nil && rows() > 8 }
+        let all = rows()
+        await enter("Plex")
+        expect(rows() > 0 && rows() < all, "filtering left \(rows()) of \(all) rows")
+        await command(#selector(NSResponder.moveDown(_:)))
+        await until("an arrow previews a filtered font") { family().hasPrefix("plex") }
+        let chosen = family()
+        await command(#selector(NSResponder.insertNewline(_:)))
+        await until("Return chooses and closes") { !model.fontMenu && family() == chosen }
+        model.fontMenu = true
+        await until("it opens again") { search() != nil }
+        await pause(300)
+        await enter("zzzz")
+        expect(rows() == 0, "no match still lists \(rows()) rows")
+        await command(#selector(NSResponder.cancelOperation(_:)))
+        expect(model.fontMenu && search()?.stringValue == "" && rows() > 8, "the first Escape did not just clear the search")
+        await command(#selector(NSResponder.moveDown(_:)))
+        await command(#selector(NSResponder.cancelOperation(_:)))
+        await until("the second Escape closes and keeps the chosen font") { !model.fontMenu && family() == chosen }
+        await model.call("style", ["scope": "document", "role": "body", "property": "family", "value": original == "system" ? NSNull() : original])
+        window.closeInspector()
+      }),
+      ("Quick Appearance's palette button opens the picker and a choice applies", {
+        window.closeInspector()
+        await pause(400)
+        window.showQuickAppearance()
+        await pause(700)
+        @MainActor func popovers() -> [NSWindow] { NSApp.windows.filter { $0.isVisible && $0 !== window.window } }
+        let button = popovers().flatMap { elements($0, "Palette") }.first
+        expect(button != nil, "no Palette button")
+        press(button)
+        await until("the picker opens") { popovers().flatMap { views(NSSearchField.self, in: $0.contentView) }.count == 1 }
+        let target = model.catalogue.palettes.last!
+        guard let field = popovers().flatMap({ views(NSSearchField.self, in: $0.contentView) }).first else { return }
+        field.window?.makeFirstResponder(field)
+        await pause(100)
+        (field.currentEditor() as? NSTextView)?.insertText(target.name, replacementRange: NSRange(location: NSNotFound, length: 0))
+        await pause(600)
+        // Its name is unique, so it is the list's last row.
+        guard let table = popovers().flatMap({ views(NSTableView.self, in: $0.contentView) }).first, let home = table.window else { fail("no palette list") }
+        table.scrollRowToVisible(table.numberOfRows - 1)
+        await pause(300)
+        let last = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil)
+        await press(at: NSPoint(x: last.minX + last.width * 0.3, y: last.midY), in: home)
+        await until("the choice applies") { model.appearance.palette == target.id }
+        for popover in popovers() { popover.close() }
+        window.closePopover()
+        await model.call("style", ["scope": "document", "property": "palette", "value": NSNull()])
+      }),
+      ("real files attach in order, and what is refused says nothing into the note", {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "w1-attach-\(ProcessInfo.processInfo.processIdentifier)")
+        try? FileManager.default.createDirectory(at: folder.appending(path: "folder.pages"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
+        let svg = Data("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='40' height='20' fill='teal'/></svg>".utf8)
+        let files: [(String, Data)] = [("drawing.svg", svg), ("back\\slash.pdf", Data("%PDF".utf8)), ("dot.png", png), ("huge.zip", Data(count: 10 * 1024 * 1024 + 1)), ("run.sh", Data("#!".utf8))]
+        for (name, data) in files { try? data.write(to: folder.appending(path: name)) }
+        await load("")
+        for name in ["drawing.svg", "back\\slash.pdf", "folder.pages", "dot.png", "huge.zip", "run.sh"] {
+          await window.editor.attach(folder.appending(path: name), limit: 10 * 1024 * 1024)
+        }
+        await pause(400)
+        let written = await source()
+        let found = written.components(separatedBy: "](").dropFirst().map { String($0.prefix { $0 != ")" }) }
+        expect(found == ["assets/drawing.svg", "assets/back-slash.pdf", "assets/dot.png"], "attached \(written)")
+        expect(written.contains("[back\\\\slash]"), "the label lost the person's name: \(written)")
+        let drawn = await js("[...document.querySelectorAll('.cm-content .picture img')].filter(i => i.complete && i.naturalWidth > 0).length") as? Int
+        expect(drawn == 2, "WebKit drew \(drawn ?? 0) of the two pictures")
+      }),
+      ("the slash list with a scroll bar that is always shown, in the narrowest window", {
+        // Only this process is told the style; no system setting changes.
+        let method = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!, real = method_getImplementation(method)
+        for (name, style) in [("legacy", NSScroller.Style.legacy), ("overlay", .overlay)] {
+          let forced: @convention(block) (AnyObject) -> Int = { _ in style.rawValue }
+          method_setImplementation(method, imp_implementationWithBlock(forced))
+          NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+          window.window!.setContentSize(Metric.minimumWindow)
+          await load("")
+          await type("/")
+          await pause(500)
+          expect(NSScroller.preferredScrollerStyle == style, "the style was not forced to \(name)")
+          await until("the slash list has commands") { !window.editor.slash.items.isEmpty }
+          guard let view = window.editor.slashPanel.contentView else { fail("no slash list") }
+          let longest = "A command with a name far too long to fit on one line of this list"
+          let long = try! JSONDecoder().decode(CommandInfo.self, from: Data("{\"id\":\"long-name\",\"label\":\"\(longest)\",\"category\":\"Format\"}".utf8))
+          window.editor.slash.items.insert(long, at: 0)
+          await pause(500)
+          await pause(200)
+          // Down past the fold and back: the selected row has to stay in view.
+          for step in [10, 0] {
+            window.editor.slash.index = step
+            await pause(400)
+            let clip = views(NSScrollView.self, in: view).first!.contentView.bounds, top = CGFloat(step) * Metric.slash.row
+            expect(top >= clip.minY - 1 && top + Metric.slash.row <= clip.maxY + 1, "row \(step) is out of view: \(clip)")
+          }
+          if let shots, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: shots.appending(path: "slash-\(name)-scroll-bar.png"))
+          }
+          if name == "legacy" { expect(views(NSScroller.self, in: view).contains { !$0.isHidden && $0.frame.height > $0.frame.width }, "no scroll bar is shown") }
+          await key("\u{1B}", 53)
+        }
+        method_setImplementation(method, real)
+        NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        window.window!.setContentSize(Metric.window)
+      }),
+      ("tightest line spacing in every bundled family", {
+        window.window!.setContentSize(Metric.window)
+        await load("Áçcénts Ågÿpq, jumping quickly.\nÉ Ñ Ő ç ģ ǰ ß fjord.\n\nSecond paragraph with ÄÖÜ and gjpqy.")
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": 80])
+        for family in model.catalogue.families {
+          await model.call("style", ["scope": "document", "role": "body", "property": "family", "value": family.id])
+          await model.call("style", ["scope": "document", "role": "title", "property": "family", "value": family.id])
+          await model.call("run", ["id": "source"]); await model.call("run", ["id": "source"])
+          await pause(300)
+          let measured = await js("""
+            (() => { const line = document.querySelector('.cm-content > .cm-line'), style = getComputedStyle(line), title = document.getElementById('title');
+              return [parseFloat(style.lineHeight) / parseFloat(style.fontSize), title.scrollHeight - title.clientHeight]; })()
+            """) as? [Double] ?? [0, 99]
+          expect(measured[0] >= 1.149, "\(family.id): line height \(measured[0])")
+          expect(measured[1] <= 0, "\(family.id): the title hides \(measured[1]) points")
+          let configuration = WKSnapshotConfiguration()
+          configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 320)
+          if let shots, let image = try? await web.takeSnapshot(configuration: configuration), let tiff = image.tiffRepresentation {
+            try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: shots.appending(path: "tight-\(family.id).png"))
+          }
+        }
+        for role in ["body", "title"] { await model.call("style", ["scope": "document", "role": role, "property": "family", "value": NSNull()]) }
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
+      }),
+      ("a toolbar button added back shows its state", {
+        let toolbar = window.window!.toolbar!
+        await load("- [ ] a task")
+        let position = toolbar.items.firstIndex { $0.itemIdentifier.rawValue == "task" }!
+        await until("the button shows on") { (toolbar.items[position].view as? NSButton)?.state == .on }
+        toolbar.removeItem(at: position)
+        toolbar.insertItem(withItemIdentifier: .init("task"), at: position)
+        await pause(200)
+        expect((toolbar.items[position].view as? NSButton)?.state == .on, "the button added back shows off")
+      }),
+      ("opening another pane ends the search", {
+        await model.call("note", ["id": "shore"])
+        model.run("find")
+        await until("search opens") { model.pane == .find && window.inspectorVisible }
+        await model.call("search", ["text": "the"])
+        await until("matches are marked") { await js("document.querySelectorAll('.cm-content .hit').length") as? Int ?? 0 > 0 }
+        model.run("outline")
+        await until("the outline shows") { model.pane == .outline }
+        await until("the highlights are gone") { await js("document.querySelectorAll('.cm-content .hit').length") as? Int == 0 }
+        window.closeInspector()
       }),
       ("pictures of the final looks", {
         guard shots != nil else { return }

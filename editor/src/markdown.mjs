@@ -94,7 +94,7 @@ function render(state) {
     const info = { from, to, labelFrom: open.to, labelTo: close.from, url: source, title: title ? doc.sliceString(title.from + 1, title.to - 1) : "" };
     if (source.startsWith(assets.folder) && solo(from, to)) {
       hide(from, to, new FileCard(unescape(label), source, env.asset?.(source)));
-      images.push({ ...info, file: true });
+      images.push({ ...info, file: true, solo: true });
       return false;
     }
     links.push(info);
@@ -112,8 +112,9 @@ function render(state) {
     const source = unescape(doc.sliceString(address.from, address.to).replace(/^<(.*)>$/, "$1"));
     const info = { from, to, source, alt: unescape(doc.sliceString(from + 2, close.from)),
       caption: title ? unescape(doc.sliceString(title.from + 1, title.to - 1)) : "" };
+    info.solo = solo(from, to);
     images.push(info);
-    hide(from, to, new Picture({ ...info, asset: env.asset?.(source) ?? null, width: sizesOf(state)?.get(source), solo: solo(from, to) }));
+    hide(from, to, new Picture({ ...info, asset: env.asset?.(source) ?? null, width: sizesOf(state)?.get(source) }));
   }
 
   function code(node) {

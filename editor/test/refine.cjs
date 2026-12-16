@@ -405,6 +405,46 @@ suite({
     await style("document", "measure", "regular");
     assert.ok((await look()).column.value > 40);
   },
+  async "a table is as wide as the text at every column width"({ load, call, page }) {
+    const text = "A paragraph long enough to fill the whole column of the note, twice over if it has to, so its width is the column's.\n\n| a | b |\n| - | - |\n| 1 | 2 |";
+    for (const width of [1100, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await load(text);
+      for (const value of [40, 70, 100, "regular"]) {
+        await call("style", { scope: "document", property: "measure", value });
+        const [column, table] = await page.evaluate(() => {
+          const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
+          return [line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), document.querySelector(".tablewrap table").getBoundingClientRect().width];
+        });
+        assert.ok(Math.abs(column - table) <= 2, width + "px at " + value + ": text " + column + ", table " + table);
+      }
+    }
+  },
+  async "files attached together keep their order, an unreadable one does not stop the rest"({ load, page, source, settle }) {
+    await load("");
+    await page.evaluate(() => {
+      const real = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function () { return this.name === "gone.pdf" ? Promise.reject(Error("gone")) : real.call(this); };
+    });
+    await page.evaluate(() => window.commonplace.call("attach", { name: "gone.pdf", type: "application/pdf", data: "JVBERg==" }));
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    for (const [i, name] of ["1.png", "2.pdf", "3.png", "4.pdf"].entries())
+      await page.evaluate(([n, d]) => window.commonplace.call("attach", { name: n, type: n.endsWith("png") ? "image/png" : "application/pdf", data: d }), [name, png]);
+    await settle();
+    assert.deepEqual((await source()).match(/assets\/\d\.\w+/g), ["assets/1.png", "assets/2.pdf", "assets/3.png", "assets/4.pdf"]);
+  },
+  async "a picture inside a line offers no size or card"({ load, call, page }) {
+    await load("Words ![dot](assets/tide-chart.svg) more words.");
+    for (const id of ["imageSize", "pictureForm"]) assert.equal(await call("run", { id, args: { position: 8 } }), false, id);
+  },
+  async "spacing numbers that match no name are called custom, and a name can be chosen again"({ load, call, state }) {
+    await load("Words.");
+    const look = async () => (await state()).appearance.settings;
+    await call("style", { scope: "document", property: "lineSpacing", value: 130 });
+    assert.equal((await look()).density.value, "custom");
+    await call("style", { scope: "document", property: "density", value: "comfortable" });
+    assert.deepEqual(await look().then(s => [s.density.value, s.lineSpacing.value]), ["comfortable", 100]);
+  },
   async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
     for (const folded of [0, 1]) {
       await load("# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma");

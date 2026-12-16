@@ -62,7 +62,7 @@ struct AppearanceControls<Header: View>: View {
           if let size = look.settings["bodySize"]?.value.double {
             NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize"), format: .points) { model.style(scope, "bodySize", $0) }
           }
-          choice("Spacing", "density", model.catalogue.densities)
+          choice("Spacing", "density", densities(model))
           SpacingRows(model: model, scope: scope)
         }
         Section("Color") {
@@ -92,7 +92,7 @@ struct AppearanceControls<Header: View>: View {
   private func owned(_ property: String) -> Bool { value(property).own && value(property).from == scope.rawValue }
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { model.style(scope, name, .text($0)) })
+    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { if $0 != "custom" { model.style(scope, name, .text($0)) } })
   }
   private func choice(_ label: String, _ name: String, _ choices: [Choice]) -> some View {
     HStack {
@@ -103,6 +103,11 @@ struct AppearanceControls<Header: View>: View {
   @ViewBuilder private func reset(_ name: String) -> some View {
     if owns(name) { ResetButton { model.style(scope, name, .none) } }
   }
+}
+
+/// "Custom" is listed only while the numbers match no named spacing.
+@MainActor private func densities(_ model: EditorModel) -> [Choice] {
+  model.catalogue.densities + (model.appearance.settings["density"]?.value.string == "custom" ? [Choice(id: "custom", label: "Custom")] : [])
 }
 
 extension EditorModel {
@@ -172,6 +177,8 @@ private struct FontList: View {
   let close: () -> Void
   @State private var current: String?
   @State private var chosen = false
+  /// The font when the list opened. The values passed in follow the previews.
+  @State private var opened: (font: String, own: Bool)?
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
@@ -195,12 +202,16 @@ private struct FontList: View {
         }
         .listStyle(.plain)
         .overlay { if shown.isEmpty { Text("No matching fonts").foregroundStyle(.secondary) } }
-        .onAppear { current = original; DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) } }
+        .onAppear {
+          if opened == nil { opened = (original, own) }
+          current = original
+          DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) }
+        }
         .onChange(of: current) { _, id in if let id { scroll.scrollTo(id) } }
       }
     }
     .frame(width: Metric.fontList.width, height: Metric.fontList.height)
-    .onChange(of: current) { _, id in if let id, !chosen, id != original || touched { touched = true; change(.text(id)) } }
+    .onChange(of: current) { _, id in if let id, !chosen, id != opened?.font || touched { touched = true; change(.text(id)) } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
     .onDisappear { if !chosen { restore() } }
@@ -244,7 +255,10 @@ private struct FontList: View {
     change(.text(id))
     close()
   }
-  private func restore() { change(own ? .text(original) : .none) }
+  private func restore() {
+    guard touched, let opened else { return }
+    change(opened.own ? .text(opened.font) : .none)
+  }
 }
 
 private struct NumberRow: View {
@@ -308,6 +322,7 @@ private struct PercentRow: View {
   @State private var dragged: Double?
   @State private var waiting: Double?
   @State private var sending = false
+  @State private var held = false
 
   var body: some View {
     let shown = dragged ?? value
@@ -316,10 +331,13 @@ private struct PercentRow: View {
         Text(label)
         if let named, dragged == nil { Text(named).foregroundStyle(.secondary) }
         Spacer()
-        TextField(label, value: Binding(get: { shown }, set: { send(min(range.upperBound, max(range.lowerBound, $0.rounded()))) }), format: .number)
-          .labelsHidden().multilineTextAlignment(.trailing).monospacedDigit().frame(width: Metric.percentField)
-          .accessibilityLabel(label + " percentage")
-        Text("%").foregroundStyle(.secondary)
+        // The number and its sign read as one value.
+        HStack(spacing: 0) {
+          TextField(label, value: Binding(get: { shown }, set: { change(to: $0) }), format: .number)
+            .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit().frame(width: Metric.percentField)
+            .accessibilityLabel(label + " percentage")
+          Text("%").foregroundStyle(.secondary)
+        }
         if !presets.isEmpty {
           Menu {
             ForEach(presets) { choice in Button(choice.label) { model.style(scope, property, .text(choice.id)) } }
@@ -329,13 +347,23 @@ private struct PercentRow: View {
         }
         if own { ResetButton { model.style(scope, property, .none) } }
       }
-      Slider(value: Binding(get: { shown }, set: { dragged = $0.rounded(); send($0.rounded()) }), in: range) { Text(label) } onEditingChanged: { editing in
-        if !editing { dragged = nil }
+      Slider(value: Binding(get: { shown }, set: {
+        // The controls write their old value back while a new one is on its way.
+        guard $0.rounded() != shown else { return }
+        dragged = $0.rounded()
+        send($0.rounded())
+      }), in: range) { Text(label) } onEditingChanged: { editing in
+        held = editing
+        if !editing, !sending { dragged = nil }
       }
       .labelsHidden()
       .accessibilityLabel(label).accessibilityValue("\(Int(shown)) percent")
-      .accessibilityAdjustableAction { send(min(range.upperBound, max(range.lowerBound, shown + ($0 == .increment ? 1 : -1)))) }
+      .accessibilityAdjustableAction { change(to: shown + ($0 == .increment ? 1 : -1)) }
     }
+  }
+  private func change(to number: Double) {
+    let next = min(range.upperBound, max(range.lowerBound, number.rounded()))
+    if next != dragged ?? value { send(next) }
   }
   /// At most one change is on its way; the newest waiting value goes next.
   private func send(_ next: Double) {
@@ -348,6 +376,7 @@ private struct PercentRow: View {
         _ = await model.call("style", ["scope": scope.rawValue, "role": NSNull(), "property": property, "value": value])
       }
       sending = false
+      if !held { dragged = nil }
     }
   }
 }
@@ -506,7 +535,7 @@ struct QuickAppearance: View {
         Stepper("\(Int(size)) pt", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
           in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step)
       }
-      Picker("Spacing", selection: setting("density")) { ForEach(model.catalogue.densities) { Text($0.label).tag($0.id) } }
+      Picker("Spacing", selection: setting("density")) { ForEach(densities(model)) { Text($0.label).tag($0.id) } }
       SpacingRows(model: model, scope: .document)
       Picker("Color Use", selection: setting("treatment")) { ForEach(model.catalogue.treatments) { Text($0.label).tag($0.id) } }
       PaletteRow(model: model, scope: .document)
@@ -516,7 +545,7 @@ struct QuickAppearance: View {
     .frame(width: Metric.popover.width)
   }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
+    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { if $0 != "custom" { model.style(.document, name, .text($0)) } })
   }
 }
 

@@ -192,3 +192,5 @@ Transparent Mac title bar with the note name in a toolbar capsule; larger glass 
 W1 Polished (Claude Sonnet 5.5): panel margins and shapes, top-edge colour fade (not blur, why in W1_REFINEMENT.md), search-race fix.
 
 W1 Final (Claude Sonnet 5.5): Move Up/Down moves a heading's section (D-049), caret-at-edge and list-renumbering fixes, a Linux "Shared editor" CI job, more Mac self-test checks. See [W1 refinement](testing/W1_REFINEMENT.md). Needs the owner: Reduce Transparency, Increase Contrast, a real trackpad, a phone. See the [PR checks](https://github.com/INFORMATION89/Commonplace/pull/15) for the CI result.
+
+W1 review corrections (2026-12-16, Claude Sonnet 5.5, `claude-sonnet-5-5`): see the last section of [W1 refinement](testing/W1_REFINEMENT.md). Next: full Mac self-test unlocked, owner checklist, CI. No merge or release.

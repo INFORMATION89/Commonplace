@@ -86,3 +86,15 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 Simplifications against the brief: the Mac "Other Size…" uses a system alert with a field rather than a field inside the menu; spacing sliders apply to application, notebook and note, not sections or paragraphs (as density did).
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## Review corrections to 6d27c9c (2026-12-16)
+
+- Files chosen together are attached one at a time, in order; one that cannot be read gives a notice and the rest follow.
+- A table is as wide as the text at every column width. Link names with backslashes survive repeated editing.
+- Image Size is offered only for a picture on its own line. Spacing shows "Custom" when the numbers match no name. Opening another panel ends the search.
+- Mac: a typed percentage is no longer overwritten by the slider, and closing the font list with Escape restores the font it opened with (both found by the new checks). A toolbar button added back shows its state; the slash highlight runs the full width; the percent sign sits with its number.
+- CI: the W1 APK was already built by `apps/android/w1/test-on-emulator.sh`; a missing file now fails the upload.
+- Mac checks now drive the real sliders (synthetic clicks; macOS 26 has no `NSSlider` inside them), fields, reset arrows, font list, palette button, attachments, slash list with each scroll bar style and tight line spacing in every font.
+- With the screen locked, "a click in the clear margin" fails and "a style change keeps the reading place" sometimes moves 2.3 pt. Both happen on 6d27c9c too. They need a run on an unlocked Mac.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

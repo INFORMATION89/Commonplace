@@ -137,8 +137,14 @@ export function typographyVariables(cascade, only = null) {
 // A named column adapts in ems; a number is a share of the available width.
 function measureValue(measure, size) {
   if (measures[measure]) return measures[measure].em * size + "px";
-  const room = "(100% - 2 * var(--gutter))";
+  // Against the writing area, not the box it lands in, so text and tables agree.
+  const room = "(100cqi - 2 * var(--gutter))";
   return `clamp(min(calc${room}, ${leastColumnEm * size}px), calc(${room} * ${Number(measure) / 100}), calc${room})`;
+}
+// The named density these numbers make, if any.
+export function densityName(cascade) {
+  const line = cascade.spacing("lineSpacing").value, paragraph = cascade.spacing("paragraphSpacing").value;
+  return Object.keys(densities).find(id => densities[id].lineSpacing === line && densities[id].paragraphSpacing === paragraph) ?? "custom";
 }
 export function colorVariables(palette, treatment, scheme) {
   const colors = colorRoles(palette, treatment, scheme, palette.manual);

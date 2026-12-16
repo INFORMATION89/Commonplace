@@ -2,7 +2,7 @@ import { Annotation, MapMode, StateEffect, StateField } from "@codemirror/state"
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { visual } from "./markdown.mjs";
-import { Cascade, initial, typographyVariables, colorVariables, roles, properties, presets, families, densities, measures, treatments, bodySize, adjustments } from "./appearance.mjs";
+import { Cascade, initial, typographyVariables, colorVariables, roles, properties, presets, families, densities, measures, treatments, bodySize, adjustments, densityName } from "./appearance.mjs";
 import { assign, automatic, catalog, customPalette, paletteFor } from "./palettes.mjs";
 
 // --- Section and paragraph overrides. Held beside the text for this
@@ -219,6 +219,7 @@ export class Styles {
           const { value, from } = cascade.spacing(name);
           return [name, { value, from: scopes.find(scope => scope === from)?.[name] !== undefined ? names.get(from) : null }];
         })),
+        density: { value: densityName(cascade), from: setting("density").from },
         column: { value: this.column(cascade) },
       },
       roles: Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(Object.keys(properties).map(name => {

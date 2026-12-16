@@ -143,7 +143,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   private func setInspector(_ open: Bool) {
     guard inspector.isCollapsed == open else { return }
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if W1_SMOKE
+    // A locked screen draws no animation frames, so a test run would never see the panel arrive.
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    if still { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
   }
   func show(_ pane: Pane) {
     if model.flags.chrome { model.run("focus.chrome"); inspectorBeforeFocus = false }
@@ -216,7 +221,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let anchor = window?.toolbar?.visibleItems?.first(where: { $0.itemIdentifier == item }) { next.show(relativeTo: anchor) }
     else { next.show(relativeTo: NSRect(x: editor.view.bounds.midX, y: editor.view.safeAreaRect.maxY, width: 1, height: 1), of: editor.view, preferredEdge: .minY) }
   }
-  private func closePopover() {
+  func closePopover() {
     popover?.close()
     popover = nil
   }
@@ -318,6 +323,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     item.label = label
     item.paletteLabel = label
     item.toolTip = label
+    // A button added back shows the state now, not the one it left with.
+    shownToolbar[id.rawValue] = nil
+    if model.command(id.rawValue) != nil { item.show(on: model.state(id.rawValue).isOn, enabled: enabled(id), tip: model.tip(id.rawValue)) }
     return item
   }
   private func menu(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {

@@ -34,7 +34,7 @@
 /* The editor keeps the reading place itself; the browser's anchoring would move it too. */
 html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
 body { margin: 0; font: var(--ui); }
-main { font-size: var(--body-size); overflow-x: clip; }
+main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; }
 [hidden] { display: none !important; }
 
 /* Title. The hidden copy gives the field its natural height. */

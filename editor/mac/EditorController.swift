@@ -61,7 +61,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   let model: EditorModel
   private(set) var web: WritingView!
   private let page = Bundle.main.url(forResource: "index", withExtension: "html")
-  private let slash = SlashModel()
+  let slash = SlashModel()
   private(set) lazy var tools = FloatingPanel(SelectionTools(model: model), shape: Capsule())
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
@@ -283,16 +283,18 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     panel.beginSheetModal(for: window) { [weak self] response in
       MainActor.assumeIsolated {
         guard response == .OK else { return }
-        for url in panel.urls { self?.attach(url, limit: limit) }
+        let urls = panel.urls
+        // One after another, so they arrive in the order chosen.
+        Task { for url in urls { await self?.attach(url, limit: limit) } }
       }
     }
   }
-  func attach(_ url: URL, limit: Int) {
+  func attach(_ url: URL, limit: Int) async {
     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
     // Too large: the page refuses it by size alone and says why.
-    guard size <= limit, let data = try? Data(contentsOf: url) else { return model.send("attachTooLarge", ["name": url.lastPathComponent, "size": size]) }
+    guard size <= limit, let data = try? Data(contentsOf: url) else { _ = await model.call("attachTooLarge", ["name": url.lastPathComponent, "size": size]); return }
     let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
-    model.send("attach", ["name": url.lastPathComponent, "type": type, "data": data.base64EncodedString()])
+    _ = await model.call("attach", ["name": url.lastPathComponent, "type": type, "data": data.base64EncodedString()])
   }
 
   // MARK: Context menu

@@ -163,6 +163,8 @@ struct SlashList: View {
                 Text(model.shortcut(command.id)).foregroundStyle(.secondary).fixedSize()
               }
               .padding(.horizontal, Metric.gap)
+              // Inside the row, so the highlight runs the full width under a floating bar.
+              .padding(.trailing, style == .overlay ? bar : 0)
               .frame(height: Metric.slash.row)
               .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
               .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.corner))
@@ -173,7 +175,6 @@ struct SlashList: View {
             .id(index)
           }
         }
-        .padding(.trailing, style == .overlay ? bar : 0)
       }
       .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
