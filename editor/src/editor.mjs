@@ -353,8 +353,15 @@ export class Writing {
     // The neighbour moves, so a caret at the edge of the user's block must be
     // told which side of the inserted text to stay on.
     this.dispatch(view, { changes, selection: view.state.selection.map(changes, up ? -1 : 1),
+      effects: this.refolded(result.jump, map(result.jump.start)),
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
+  }
+  // Folds inside moved text are deleted with it, so fold them again where the text lands.
+  refolded({ from, to }, start) {
+    const effects = [];
+    foldedRanges(this.view.state).between(from, to, (a, b) => { if (a >= from && b <= to) effects.push(foldEffect.of({ from: a - from + start, to: b - from + start })); });
+    return effects;
   }
   // Drag and drop: where a block may land, and the move itself.
   dropPoints(pos) { return this.raw || this.cells.active ? null : dropPoints(this.view.state, pos); }
@@ -363,6 +370,7 @@ export class Writing {
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
+      effects: this.refolded(result.jump, map(result.jump.start)),
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }

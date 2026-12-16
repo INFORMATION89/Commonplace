@@ -245,6 +245,36 @@ suite({
       assert.equal(await source(), original, "up then down restores the exact text");
     }
   },
+  async "contrast, forced colours and reduced motion (simulated by the browser) keep text readable and editing working"({ load, page, settle, source, key, type }) {
+    await load("# Title\n\nBody text with **bold** and a [link](https://example.com/x).\n\n- one\n- two");
+    const ratio = () => page.evaluate(() => {
+      const parse = value => value.match(/[\d.]+/g).map(Number);
+      const luminance = ([r, g, b]) => [r, g, b].map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const line = [...document.querySelectorAll(".cm-line")].find(node => node.textContent.startsWith("Body"));
+      let back = line;
+      for (; back; back = back.parentElement) { const c = getComputedStyle(back).backgroundColor; if (parse(c).length < 4 || parse(c)[3] > 0.99) break; }
+      const a = luminance(parse(getComputedStyle(line).color)), b = luminance(parse(getComputedStyle(back ?? document.documentElement).backgroundColor));
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+    for (const [name, media] of [["more contrast", { contrast: "more" }], ["forced colours", { forcedColors: "active" }], ["reduced motion", { reducedMotion: "reduce" }], ["dark and more contrast", { colorScheme: "dark", contrast: "more" }]]) {
+      await page.emulateMedia(media); await settle();
+      assert.ok(await ratio() >= 4.5, name + ": text contrast " + await ratio());
+      await page.locator(".cm-line", { hasText: "Body" }).first().click();
+      await key("End"); await type("!");
+      assert.match(await source(), /\[link\]\(https:\/\/example.com\/x\)\.!/, name + ": still editing");
+      if (name === "reduced motion") { await key("ArrowUp"); assert.equal(await page.evaluate(() => document.getAnimations().length), 0, "no caret glide with reduced motion"); }
+      await key("Backspace");
+    }
+  },
+  async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
+    for (const folded of [0, 1]) {
+      await load("# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma");
+      await call("foldAt", { index: folded }); await settle();
+      await page.locator(".cm-line").first().click({ position: { x: 5, y: 5 } });
+      await run("moveDown"); await settle();
+      assert.deepEqual((await state()).outline.map(heading => heading.text + (heading.folded ? "*" : "")), folded === 0 ? ["B", "A*", "C"] : ["B*", "A", "C"]);
+    }
+  },
   async "a move that is refused changes nothing, and a paragraph passing a numbered list leaves it as written"({ load, page, run, source, settle, key }) {
     await load("# A\n\na\n\n# B\n\nb");
     await page.locator(".cm-line", { hasText: /^B$/ }).first().click();

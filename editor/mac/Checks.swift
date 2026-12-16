@@ -172,6 +172,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       let rect = window.editor.local(ClientRect(left: value[0], top: value[1], right: value[0], bottom: value[1]))
       return rect.origin
     }
+    /// How far, out of 255, the top band of the page is from the paper colour.
+    private static func bandOff() async -> [CGFloat]? {
+      let configuration = WKSnapshotConfiguration()
+      configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
+      configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
+      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image = try? await web.takeSnapshot(configuration: configuration),
+        let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB),
+        let want = paper.usingColorSpace(.sRGB) else { return nil }
+      return [seen.redComponent - want.redComponent, seen.greenComponent - want.greenComponent, seen.blueComponent - want.blueComponent].map { abs($0 * 255) }
+    }
     private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
     /// Pictures of this app's own windows only, never the rest of the screen.
     private static func shoot(_ name: String, _ target: NSWindow? = nil) async {
@@ -427,17 +437,57 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         if #available(macOS 26, *) {
           expect(window.editor.fade.hitTest(NSPoint(x: 20, y: 5)) == nil, "the fade view takes clicks")
-          let configuration = WKSnapshotConfiguration()
-          configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
-          configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
-          let paper = model.colors.flatMap { NSColor(hex: $0.paper) }
-          if let image = try? await web.takeSnapshot(configuration: configuration), let paper, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-            let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB) {
-            let want = paper.usingColorSpace(.sRGB)!
-            let off = [seen.redComponent - want.redComponent, seen.greenComponent - want.greenComponent, seen.blueComponent - want.blueComponent].map { abs($0 * 255) }
-            expect(off.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(off)")
-          } else { expect(false, "could not read the top band") }
+          let off = await bandOff()
+          expect(off != nil && off!.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(String(describing: off))")
         }
+      }),
+      ("full screen keeps the toolbar, the fade and the caret", {
+        let w = window.window!
+        await load("one two three")
+        await pause(200)
+        @MainActor func look() async -> (toolbar: Bool, top: Int, fade: Int, caret: Int) {
+          let caret = await js("getSelection().anchorOffset") as? Int ?? -1
+          return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), Int(window.editor.fade.frame.height.rounded()), caret)
+        }
+        let before = await look()
+        w.collectionBehavior.insert(.fullScreenPrimary)
+        w.toggleFullScreen(nil)
+        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
+        guard w.styleMask.contains(.fullScreen) else { print("  note: the window did not enter full screen here, so that part was not checked"); return }
+        await pause(1500)
+        let during = await look()
+        await shoot("full-screen")
+        w.toggleFullScreen(nil)
+        for _ in 0..<80 where w.styleMask.contains(.fullScreen) { await pause(100) }
+        expect(!w.styleMask.contains(.fullScreen), "the window did not leave full screen")
+        await pause(1500)
+        let after = await look()
+        print("  full screen before \(before), during \(during), after \(after)")
+        for (name, phase) in [("before", before), ("during", during), ("after", after)] where phase.fade != phase.top { if #available(macOS 26, *) { expect(false, "the fade is \(phase.fade) pt but the top inset is \(phase.top) pt \(name) full screen") } }
+        expect(before.toolbar == after.toolbar && before.toolbar == during.toolbar, "the toolbar changed visibility: \(before.toolbar) \(during.toolbar) \(after.toolbar)")
+        expect(before.caret == during.caret && during.caret == after.caret, "the caret moved: \(before.caret) \(during.caret) \(after.caret)")
+        expect(before.top == after.top, "the top inset differs after: \(before.top) \(after.top)")
+      }),
+      ("at the minimum width the selection bar and slash list stay inside the window", {
+        let w = window.window!, size = w.contentView!.frame.size
+        defer { w.setContentSize(size) }
+        for inspector in [false, true] {
+          if inspector { model.run("appearance") } else { window.closeInspector() }
+          w.setContentSize(Metric.minimumWindow)
+          await pause(500)
+          await load("A short line that ends near the right edge of a narrow window, with more words after it.")
+          await drag(await edge("narrow window"), await edge("right edge", end: true))
+          await until("the selection tools open") { window.editor.tools.isVisible }
+          let box = w.frame.insetBy(dx: -1, dy: -1), bar = window.editor.tools.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
+          expect(box.contains(bar), "the selection bar \(bar) leaves the window \(w.frame), inspector \(inspector)")
+          await load("")
+          await type("/h")
+          await until("the slash list opens") { window.editor.slashPanel.isVisible }
+          let list = window.editor.slashPanel.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
+          expect(box.contains(list), "the slash list \(list) leaves the window \(w.frame), inspector \(inspector)")
+          await key("\u{1b}", 53)
+        }
+        window.closeInspector()
       }),
       ("pictures", {
         guard shots != nil else { return }
@@ -510,6 +560,65 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         model.run("appearance")
         await shot("12-compact")
+      }),
+      ("pictures of the final looks", {
+        guard shots != nil else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light", w = window.window!
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        w.setContentSize(Metric.window)
+        window.closeInspector()
+        await pause(400)
+        // Four palettes, one of them custom, with the three treatments in turn.
+        await model.call("note", ["id": "shore"])
+        await model.call("savePalette", ["name": "Custom", "colors": ["#1d4e5f", "#e07a5f", "#f2cc8f", "#81b29a"]])
+        let ids = model.catalogue.palettes.prefix(3).map(\.id) + ["custom-1"]
+        for (index, (id, treatment)) in zip(ids, ["accent", "tinted", "expressive", "tinted"]).enumerated() {
+          await model.call("style", ["scope": "document", "property": "palette", "value": id])
+          await model.call("style", ["scope": "document", "property": "treatment", "value": treatment])
+          _ = await js("scrollTo(0, 300); 1")
+          await pause(300)
+          await shot("20-palette\(index)-\(treatment)")
+        }
+        await model.call("style", ["scope": "document", "property": "treatment", "value": "accent"])
+        // A bright and a dark picture scrolled under the floating controls.
+        await model.call("note", ["id": "everything"])
+        await pause(300)
+        for (name, fill) in [("bright", "%23ffffff"), ("dark", "%23101010")] {
+          let found = await js("""
+            (() => { const image = document.querySelector('.cm-content img'); if (!image) return 0;
+              image.src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='520'><rect width='900' height='520' fill='\(fill)'/><text x='40' y='80' font-size='40' fill='gray'>picture</text></svg>";
+              image.style.width = '100%'; image.style.height = '520px';
+              scrollTo(0, image.getBoundingClientRect().top + scrollY + 60); return 1; })()
+            """)
+          expect(found as? Int == 1, "no picture in the note")
+          await pause(400)
+          await shot("21-image-\(name)")
+        }
+        // The narrowest window, without and with the inspector, and a panel near each edge.
+        await model.call("note", ["id": "shore"])
+        _ = await js("scrollTo(0, 0); 1")
+        for inspector in [false, true] {
+          if inspector { model.run("appearance") } else { window.closeInspector() }
+          w.setContentSize(Metric.minimumWindow)
+          await pause(500)
+          await shot("22-minimum-\(inspector ? "inspector" : "plain")")
+          await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+          await shot("23-minimum-selection-\(inspector ? "inspector" : "plain")")
+          await load("")
+          await type("/h")
+          await shot("24-minimum-slash-\(inspector ? "inspector" : "plain")")
+          await key("\u{1b}", 53)
+          await model.call("note", ["id": "shore"])
+        }
+        window.closeInspector()
+        w.setContentSize(Metric.window)
+        await pause(400)
+        // The system's increased-contrast look, simulated through the window's appearance.
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await shot("25-high-contrast")
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
       }),
     ]
   }

@@ -95,7 +95,7 @@ const cases = {
     await load("go [there](https://example.com/x) ok");
     await page.locator(".link").click();
     assert.equal(await message("open"), undefined);
-    await page.locator(".link").click({ modifiers: ["Meta"] });
+    await page.locator(".link").click({ modifiers: ["ControlOrMeta"] });
     await settle();
     assert.equal((await message("open"))?.url, "https://example.com/x");
   },

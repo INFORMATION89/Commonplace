@@ -246,3 +246,11 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Temporary state.** Appearance, shortcuts, toolbar, positions and added files last until quit. Open storage questions and recommendations are in [W1 results](testing/W1_COMPLETION.md#contracts-that-need-your-decision).
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-049 — Move Up/Down on a heading moves its section (2026-12-16, owner decision)
+
+- **Rule.** With the caret (or a selection inside the heading line) on an ATX or Setext heading, Move Up/Down moves the whole section, as dragging does. It swaps only with the neighbouring sibling section: same level, same parent. A higher heading, a skipped level, the note's intro text or the end of the note means nothing moves, so no text changes which heading it belongs to.
+- **Unchanged.** A paragraph, item, quote, code block or several selected blocks move exactly as before. A heading inside a quote or list item is not a section. Dragging can still land anywhere.
+- **Why.** Moving a heading alone left its text behind, which surprised people. The owner chose the section move on 2026-12-16.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

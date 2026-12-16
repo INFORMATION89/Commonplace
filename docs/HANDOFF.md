@@ -181,3 +181,5 @@ Done on `codex/w1-writing`: search close/Back, scroll and caret fixes, font prev
 Transparent Mac title bar with the note name in a toolbar capsule; larger glass selection bar; Source with styled sections; block moves keep neighbours apart and renumber in one undo; narrow touch handle; caret glide from its shown place; search reruns after a typing pause; outline sent by number. Details: [W1 refinement](testing/W1_REFINEMENT.md), [W1 completion](testing/W1_COMPLETION.md). Next: owner review. Unverified: real trackpad, phone, Windows; real-window wheel/drag/full-screen over the title bar.
 
 W1 Polished (Claude Sonnet 5.5): panel margins and shapes, top-edge colour fade (not blur, why in W1_REFINEMENT.md), search-race fix.
+
+W1 Final (Claude Sonnet 5.5): Move Up/Down moves a heading's section (D-049), caret-at-edge and list-renumbering fixes, a Linux "Shared editor" CI job, more Mac self-test checks. See [W1 refinement](testing/W1_REFINEMENT.md). Unverified: real Linux Actions run, pictures of the final looks (screen was locked), full-screen look by eye, Reduce Transparency.
