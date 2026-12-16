@@ -63,6 +63,7 @@ struct Catalogue: Decodable {
   struct Range: Decodable { let min, max, step: Double }
   var roles: [Choice] = [], properties: [String: Property] = [:], families: [Choice] = [], densities: [Choice] = []
   var measures: [Choice] = [], treatments: [Choice] = [], bodySize = Range(min: 13, max: 28, step: 1)
+  var adjustments: [String: Property] = [:]
   var palettes: [Palette] = [], automatic: [String] = []
 }
 struct Appearance: Decodable, Equatable {

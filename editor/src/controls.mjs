@@ -1,3 +1,4 @@
+import { adjustments } from "./appearance.mjs";
 import { assets as assetLimits } from "./config.mjs";
 import { toolbarPlacement } from "./interaction.mjs";
 import { motion } from "./config.mjs";
@@ -47,6 +48,14 @@ export class WebHost {
     $("note").append(...[...writing.notes.values()].map(note => element("option", { value: note.id }, note.title || "Untitled")));
     $("note").onchange = event => { this.dismiss(); writing.show(event.target.value); };
     $("width").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "measure", value: event.target.value }));
+    for (const [id, { min, max, step }] of Object.entries(adjustments)) {
+      const input = $(id);
+      Object.assign(input, { min, max, step });
+      input.oninput = () => {
+        input.previousElementSibling.value = input.value + "%";
+        writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: id === "column" ? "measure" : id, value: Number(input.value) }));
+      };
+    }
     $("preset").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "preset", value: event.target.value }));
     $("treatment").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "treatment", value: event.target.value }));
     $("placement").onchange = () => writing.publish();
@@ -143,6 +152,11 @@ export class WebHost {
     const open = $("sheet").hidden;
     this.dismiss();
     $("sheet").style.top = $("options").getBoundingClientRect().bottom + "px";
+    const { settings } = this.writing.styles.describe(this.writing.note, this.writing.view.state);
+    for (const id of Object.keys(adjustments)) {
+      $(id).value = settings[id].value;
+      $(id).previousElementSibling.value = $(id).value + "%";
+    }
     show($("sheet"), open);
     $("options").setAttribute("aria-expanded", String(open));
     if (!open) this.writing.target.focus();

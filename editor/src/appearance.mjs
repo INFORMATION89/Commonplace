@@ -60,11 +60,22 @@ export const presets = Object.freeze([
     inlineCode: { family: "plexMono", size: 0.92 }, table: { family: "plexSans" } }) },
 ]);
 
+// Percentages of the typography style's own spacing. A density is a named
+// pair of them; a number set beside it wins.
 export const densities = Object.freeze({
-  compact: { label: "Compact", line: 0.92, paragraph: 0.05 },
-  comfortable: { label: "Comfortable", line: 1, paragraph: 0.15 },
-  spacious: { label: "Spacious", line: 1.12, paragraph: 0.4 },
+  compact: { label: "Compact", lineSpacing: 92, paragraphSpacing: 33 },
+  comfortable: { label: "Comfortable", lineSpacing: 100, paragraphSpacing: 100 },
+  spacious: { label: "Spacious", lineSpacing: 112, paragraphSpacing: 267 },
 });
+export const adjustments = Object.freeze({
+  lineSpacing: { label: "Line Spacing", min: 80, max: 150, step: 1 },
+  paragraphSpacing: { label: "Paragraph Spacing", min: 0, max: 400, step: 1 },
+  // Share of the width between the page's margins.
+  column: { label: "Column", min: 40, max: 100, step: 1 },
+});
+const paragraphEm = 0.15; // extra space between paragraphs at 100%
+const leastLineHeight = 1.15; // tighter clips accents and descenders
+const leastColumnEm = 20; // a narrow window keeps a readable column
 export const measures = Object.freeze({ narrow: { label: "Narrow", em: 32 }, regular: { label: "Regular", em: 40 }, wide: { label: "Wide", em: 54 } });
 export const treatments = Object.freeze({ accent: "Accent Only", tinted: "Tinted", expressive: "Expressive" });
 export const bodySize = Object.freeze({ min: 13, max: 28, step: 1 });
@@ -82,6 +93,13 @@ export class Cascade {
   setting(name) {
     for (const scope of this.scopes) if (scope[name] !== undefined) return { value: scope[name], from: scope };
     return { value: undefined, from: null };
+  }
+  spacing(name) {
+    for (const scope of this.scopes) {
+      if (scope[name] !== undefined) return { value: scope[name], from: scope };
+      if (scope.density) return { value: (densities[scope.density] ?? densities.comfortable)[name], from: scope };
+    }
+    return { value: densities.comfortable[name], from: null };
   }
   role(role, property) {
     for (const scope of this.scopes) {
@@ -103,19 +121,24 @@ const roleVariables = {
 // CSS variables for one cascade. With only, emit just what that scope
 // changes: this is how a section or paragraph differs from its document.
 export function typographyVariables(cascade, only = null) {
-  const density = cascade.setting("density").value, values = {};
-  const { line, paragraph } = { ...densities[density] ?? densities.comfortable, ...cascade.setting("densityValues").value };
+  const values = {}, line = cascade.spacing("lineSpacing").value / 100, paragraph = paragraphEm * cascade.spacing("paragraphSpacing").value / 100;
   for (const { id } of roles) for (const property of Object.keys(properties)) {
     const { value, from } = cascade.role(id, property);
     if (value === undefined || (only && from !== only)) continue;
-    const adjusted = property === "lineHeight" ? Math.round(value * line * 1000) / 1000 : property === "spacing" && !/^(title|h\d|caption)$/.test(id) ? value + paragraph : value;
+    const adjusted = property === "lineHeight" ? Math.round(Math.max(value * line, Math.min(value, leastLineHeight)) * 1000) / 1000 : property === "spacing" && !/^(title|h\d|caption)$/.test(id) ? value + paragraph : value;
     values[`--${id}-${property}`] = roleVariables[property](adjusted);
     // Block roles scale from the body size; inline roles from their line.
     if (property === "size") values[`--${id}-scale`] = String(value);
   }
   if (!only || only.bodySize !== undefined) values["--body-size"] = cascade.setting("bodySize").value + "px";
-  if (!only) values["--measure"] = (measures[cascade.setting("measure").value]?.em ?? Number(cascade.setting("measure").value)) * cascade.setting("bodySize").value + "px";
+  if (!only) values["--measure"] = measureValue(cascade.setting("measure").value, cascade.setting("bodySize").value);
   return values;
+}
+// A named column adapts in ems; a number is a share of the available width.
+function measureValue(measure, size) {
+  if (measures[measure]) return measures[measure].em * size + "px";
+  const room = "(100% - 2 * var(--gutter))";
+  return `clamp(min(calc${room}, ${leastColumnEm * size}px), calc(${room} * ${Number(measure) / 100}), calc${room})`;
 }
 export function colorVariables(palette, treatment, scheme) {
   const colors = colorRoles(palette, treatment, scheme, palette.manual);

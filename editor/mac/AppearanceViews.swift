@@ -32,7 +32,6 @@ struct AppearanceControls<Header: View>: View {
   @State private var role = "body"
   @State private var saving = false
   @State private var presetName = ""
-  @State private var choosing = false
 
   private var look: Appearance { model.appearance }
   /// Sections and paragraphs change type only.
@@ -64,14 +63,11 @@ struct AppearanceControls<Header: View>: View {
             NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize"), format: .points) { model.style(scope, "bodySize", $0) }
           }
           choice("Spacing", "density", model.catalogue.densities)
-          choice("Column", "measure", model.catalogue.measures)
+          SpacingRows(model: model, scope: scope)
         }
         Section("Color") {
           choice("Color Use", "treatment", model.catalogue.treatments)
-          LabeledContent("Palette") {
-            Button { choosing = true } label: { HStack { Swatches(colors: current?.colors ?? []); Text(look.automatic ? "Automatic" : current?.name ?? "") } }
-              .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
-          }
+          PaletteRow(model: model, scope: scope)
           Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
         }
       } else {
@@ -90,7 +86,6 @@ struct AppearanceControls<Header: View>: View {
     } message: { Text("Keeps this note’s typography as a style you can reuse until you quit.") }
   }
 
-  private var current: Palette? { model.palette(look.palette) }
   private func value(_ property: String) -> Appearance.RoleValue {
     look.roles[role]?[property] ?? .init(value: .none, from: nil, own: false)
   }
@@ -179,24 +174,47 @@ private struct FontList: View {
   @State private var chosen = false
   /// Opening the list must not count as a change of font.
   @State private var touched = false
+  @State private var filter = ""
+  /// Where the pointer last chose a row: rows that slide under it do not count.
+  @State private var pointer = NSEvent.mouseLocation
   private static let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
 
   var body: some View {
-    let bundled = model.catalogue.families.map(\.id)
-    ScrollViewReader { scroll in
-      List(selection: $current) {
-        Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } }
-        // Installed fonts stay on this Mac. Another device uses its own.
-        Section("Installed on This Mac") { ForEach(Self.installed, id: \.self) { row($0) } }
+    let bundled = model.catalogue.families.map(\.id).filter(matches), installed = Self.installed.filter(matches)
+    let shown = bundled + installed
+    VStack(spacing: 0) {
+      SearchField(prompt: "Find a Font", text: $filter, focus: 1,
+        onMove: { move($0, in: shown) }, onReturn: { _ in choose(shown.contains(current ?? "") ? current : shown.first) },
+        onCancel: { if filter.isEmpty { restore(); close() } else { filter = "" } })
+        .padding(Metric.gap)
+      ScrollViewReader { scroll in
+        List(selection: $current) {
+          if !bundled.isEmpty { Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } } }
+          // Installed fonts stay on this Mac. Another device uses its own.
+          if !installed.isEmpty { Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } } }
+        }
+        .listStyle(.plain)
+        .overlay { if shown.isEmpty { Text("No matching fonts").foregroundStyle(.secondary) } }
+        .onAppear { current = original; DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) } }
+        .onChange(of: current) { _, id in if let id { scroll.scrollTo(id) } }
       }
-      .listStyle(.plain)
-      .onAppear { current = original; DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) } }
     }
     .frame(width: Metric.fontList.width, height: Metric.fontList.height)
     .onChange(of: current) { _, id in if let id, !chosen, id != original || touched { touched = true; change(.text(id)) } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
     .onDisappear { if !chosen { restore() } }
+  }
+  /// By family or by the name this Mac shows for it.
+  private func matches(_ id: String) -> Bool {
+    guard !filter.isEmpty else { return true }
+    let label = model.catalogue.families.first { $0.id == id }?.label ?? NSFontManager.shared.localizedName(forFamily: id, face: nil)
+    return id.localizedCaseInsensitiveContains(filter) || label.localizedCaseInsensitiveContains(filter)
+  }
+  private func move(_ step: Int, in shown: [String]) {
+    guard !shown.isEmpty else { return }
+    let index = shown.firstIndex(of: current ?? "") ?? (step > 0 ? -1 : shown.count)
+    current = shown[min(shown.count - 1, max(0, index + step))]
   }
   private func row(_ id: String) -> some View {
     let label = model.catalogue.families.first { $0.id == id }?.label ?? id
@@ -212,7 +230,11 @@ private struct FontList: View {
     .contentShape(Rectangle())
     .tag(id)
     .id(id)
-    .onHover { if $0, !chosen { current = id } }
+    .onContinuousHover { phase in
+      guard case .active = phase, !chosen, NSEvent.mouseLocation != pointer else { return }
+      pointer = NSEvent.mouseLocation
+      current = id
+    }
     .onTapGesture { choose(id) }
     .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(id == current ? .isSelected : [])
   }
@@ -252,7 +274,108 @@ private struct NumberRow: View {
   }
 }
 
+/// Line spacing, paragraph spacing and column width, the same wherever they appear.
+private struct SpacingRows: View {
+  let model: EditorModel
+  let scope: Scope
+
+  var body: some View {
+    row("lineSpacing", "lineSpacing")
+    row("paragraphSpacing", "paragraphSpacing")
+    let measure = model.appearance.settings["measure"]?.value.string
+    row("column", "measure", named: model.catalogue.measures.first { $0.id == measure }?.label, presets: model.catalogue.measures)
+  }
+  @ViewBuilder private func row(_ name: String, _ property: String, named: String? = nil, presets: [Choice] = []) -> some View {
+    if let range = model.catalogue.adjustments[name], let value = model.appearance.settings[name]?.value.double {
+      PercentRow(model: model, scope: scope, property: property, label: range.label, value: value,
+        range: (range.min ?? 0)...(range.max ?? 100), named: named, presets: presets,
+        own: scope != .application && model.appearance.settings[property]?.from == scope.rawValue)
+    }
+  }
+}
+
+private struct PercentRow: View {
+  let model: EditorModel
+  let scope: Scope
+  let property: String
+  let label: String
+  let value: Double
+  let range: ClosedRange<Double>
+  /// The automatic width in use, shown beside what it currently comes to.
+  let named: String?
+  let presets: [Choice]
+  let own: Bool
+  @State private var dragged: Double?
+  @State private var waiting: Double?
+  @State private var sending = false
+
+  var body: some View {
+    let shown = dragged ?? value
+    VStack(alignment: .leading, spacing: Metric.gap / 2) {
+      HStack {
+        Text(label)
+        if let named, dragged == nil { Text(named).foregroundStyle(.secondary) }
+        Spacer()
+        TextField(label, value: Binding(get: { shown }, set: { send(min(range.upperBound, max(range.lowerBound, $0.rounded()))) }), format: .number)
+          .labelsHidden().multilineTextAlignment(.trailing).monospacedDigit().frame(width: Metric.percentField)
+          .accessibilityLabel(label + " percentage")
+        Text("%").foregroundStyle(.secondary)
+        if !presets.isEmpty {
+          Menu {
+            ForEach(presets) { choice in Button(choice.label) { model.style(scope, property, .text(choice.id)) } }
+          } label: { Image(systemName: "chevron.down") }
+          .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+          .help("Automatic widths").accessibilityLabel("Automatic widths")
+        }
+        if own { ResetButton { model.style(scope, property, .none) } }
+      }
+      Slider(value: Binding(get: { shown }, set: { dragged = $0.rounded(); send($0.rounded()) }), in: range) { Text(label) } onEditingChanged: { editing in
+        if !editing { dragged = nil }
+      }
+      .labelsHidden()
+      .accessibilityLabel(label).accessibilityValue("\(Int(shown)) percent")
+      .accessibilityAdjustableAction { send(min(range.upperBound, max(range.lowerBound, shown + ($0 == .increment ? 1 : -1)))) }
+    }
+  }
+  /// At most one change is on its way; the newest waiting value goes next.
+  private func send(_ next: Double) {
+    waiting = next
+    guard !sending else { return }
+    sending = true
+    Task {
+      while let value = waiting {
+        waiting = nil
+        _ = await model.call("style", ["scope": scope.rawValue, "role": NSNull(), "property": property, "value": value])
+      }
+      sending = false
+    }
+  }
+}
+
 // MARK: Palettes
+
+/// The palette in use, opening the full list; favorites come first there.
+private struct PaletteRow: View {
+  let model: EditorModel
+  let scope: Scope
+  @State private var choosing = false
+  var body: some View {
+    let look = model.appearance, current = model.palette(look.palette)
+    LabeledContent("Palette") {
+      HStack {
+        Button { choosing = true } label: {
+          HStack { Swatches(colors: current?.colors ?? []); Text(look.automatic ? "Automatic" : current?.name ?? "").lineLimit(1) }
+        }
+        .accessibilityLabel("Palette").accessibilityValue(current?.name ?? "")
+        .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
+        if scope == .document {
+          Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
+        }
+      }
+    }
+  }
+}
 
 struct Swatches: View {
   let colors: [PaletteColor]
@@ -384,15 +507,9 @@ struct QuickAppearance: View {
           in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step)
       }
       Picker("Spacing", selection: setting("density")) { ForEach(model.catalogue.densities) { Text($0.label).tag($0.id) } }
-      Picker("Column", selection: setting("measure")) { ForEach(model.catalogue.measures) { Text($0.label).tag($0.id) } }
+      SpacingRows(model: model, scope: .document)
       Picker("Color Use", selection: setting("treatment")) { ForEach(model.catalogue.treatments) { Text($0.label).tag($0.id) } }
-      LabeledContent("Palette") {
-        HStack {
-          Swatches(colors: model.palette(look.palette)?.colors ?? [])
-          Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
-        }
-      }
+      PaletteRow(model: model, scope: .document)
       Button("All Appearance Options…", action: more)
     }
     .padding()

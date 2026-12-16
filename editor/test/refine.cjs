@@ -364,6 +364,47 @@ suite({
     assert.equal(await page.locator(".sizebadge").textContent(), "66%");
     assert.equal(await source(), text, "size is not written into the note");
   },
+  async "spacing numbers, densities and redundant choices at every scope"({ load, call, state, page }) {
+    await load("# Head\n\nOne paragraph that is here.");
+    const style = (scope, property, value, role) => call("style", { scope, property, value, role });
+    const look = async () => (await state()).appearance.settings;
+    const line = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--body-lineHeight"));
+    await style("document", "density", "compact");
+    assert.equal((await look()).lineSpacing.value, 92);
+    await style("document", "lineSpacing", 120.4);
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.lineSpacing.from]), [120, "document"], "a number beats its scope's density, on its step");
+    await style("application", "lineSpacing", 140);
+    assert.equal((await look()).lineSpacing.value, 120, "nearer wins");
+    await style("document", "density", "spacious");
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.paragraphSpacing.value]), [112, 267], "choosing a preset clears the numbers");
+    await style("document", "density", null);
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.paragraphSpacing.value]), [140, 100], "a nearer scope's nothing follows the farther number");
+    await style("document", "lineSpacing", 140);
+    assert.equal((await look()).lineSpacing.from, "application", "the same as inherited is not stored");
+    await style("application", "lineSpacing", 150);
+    assert.equal((await look()).lineSpacing.value, 150, "so it follows a later change");
+    await style("application", "lineSpacing", null);
+    await style("document", "lineSpacing", 80);
+    assert.equal(await line(), "1.28");
+    await style("document", "bodySize", 17);
+    assert.equal((await look()).bodySize.from, "application", "a redundant size is not stored");
+    for (const scope of ["notebook", "document", "section", "paragraph"]) {
+      await page.locator(".cm-line", { hasText: "One paragraph" }).click();
+      await style(scope, "weight", 400, "body");
+      assert.notEqual((await state()).appearance.roles.body.weight.from, scope, scope + " stored a redundant value");
+      await style(scope, "weight", 600, "body");
+      assert.equal((await state()).appearance.roles.body.weight.from, scope);
+      await style(scope, "weight", null, "body");
+    }
+    await style("document", "measure", 70);
+    assert.equal((await look()).column.value, 70);
+    const share = () => page.evaluate(() => { const l = document.querySelector(".cm-line:last-child"), s = getComputedStyle(l); return l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); });
+    const seventy = await share();
+    await style("document", "measure", 100);
+    assert.ok(await share() > seventy * 1.3, "the column follows its percentage");
+    await style("document", "measure", "regular");
+    assert.ok((await look()).column.value > 40);
+  },
   async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
     for (const folded of [0, 1]) {
       await load("# A\n\nalpha\n\n# B\n\nbeta\n\n# C\n\ngamma");
