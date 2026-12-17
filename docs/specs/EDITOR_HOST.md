@@ -2,7 +2,8 @@
 
 How the shared writing editor (`editor/`) and a native app work on stored notes.
 Mac first; nothing here may assume a Mac unless it says so. Based on D-003, D-006
-and [CORE_API](CORE_API.md). Changing this contract needs owner approval.
+and [CORE_API](CORE_API.md). Approved by the owner on 2026-12-17 for the evaluation library only.
+Changing it needs owner approval.
 
 ## One owner for each thing
 
@@ -33,7 +34,7 @@ App to page (each returns a reply):
 | --- | --- | --- |
 | `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?` | ready, with `revision` 0 |
 | `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note |
-| `saved` | `session`, `revision`, `hash` | none |
+| `saved` | `session`, `revision`, `id`, `hash`, `text?` | none |
 | `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
 | `close` | `session` | none |
 
@@ -70,6 +71,11 @@ Android preview keep their invented notes.
    note from disk and says that the last moments may be missing. It never saves an empty
    or partial reply.
 8. Text identical to the file is not written. Opening a note writes nothing.
+
+The core adds the id line on a note's first real edit (D-006), so the saved text can differ
+from the text taken. Only then does `saved` carry `text`. The page applies just that difference
+around anything typed since, outside undo history, without moving the caret and without
+reporting a change.
 
 Front matter (the block at the top that holds the id) stays in the text, hidden in the
 visual editor. Select All, deleting, pasting and block moves in the visual editor cannot

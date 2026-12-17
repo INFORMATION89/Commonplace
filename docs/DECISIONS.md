@@ -284,6 +284,7 @@ Number chosen to avoid D-045–D-052, which open branches use more than once; re
 - **Pictures:** one shared `attachments` folder. The core already reserves it (D-004 and the original plan), quiet.md uses the same shape, and renaming a note then changes no file or link. A folder per note needs every rename to move files and rewrite links; Obsidian users rely on plugins for that. Cost: the folder is one flat list.
 - **One editor, one window.** The approved W1 window, toolbar and panels become the app. M1 supplies the notes model, storage, recovery and list. The M1 plain editor and its line-ending code, and the separate W1 practice app, are removed once their tests are carried over.
 - **The page owns open text; the app asks for it when saving.** No second live copy to disagree with. Contract: [EDITOR_HOST](specs/EDITOR_HOST.md).
+- **Approved by the owner:** the five core additions and the editor messages in that contract, for the evaluation library only.
 - **Not included:** real notes, sync, folders, several windows or tabs, spatial Home. The real library needs the owner's approval after the safety checks.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
