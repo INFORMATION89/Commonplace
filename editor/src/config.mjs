@@ -50,9 +50,13 @@ export const assets = Object.freeze({
     "pdf", "txt", "md", "rtf", "doc", "docx", "odt", "pages", "xls", "xlsx", "ods", "numbers", "csv", "tsv", "json", "ppt", "pptx", "odp", "key",
     "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "webm", "m4v", "mkv", "zip", "tar", "gz", "tgz", "7z", "rar"],
   maxName: 120,
-  minWidth: 15, // percent of the writing column
-  widthStep: 5, // arrow keys; with Shift, one percent
-  widthChoices: [100, 90, 80, 70, 60, 50],
+  // A picture's width is a percent of the writing column, in steps. Without a
+  // chosen width it is Automatic: its natural size, never wider than the
+  // column, never enlarged and never taller than maxHeight.
+  minWidth: 20,
+  widthStep: 5,
+  maxHeight: 60, // percent of the window's height, Automatic only
+  sizes: [{ label: "Small", width: 40 }, { label: "Medium", width: 70 }, { label: "Full", width: 100 }],
 });
 export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });

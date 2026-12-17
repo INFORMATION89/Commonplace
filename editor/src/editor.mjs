@@ -236,15 +236,16 @@ export class Writing {
     const picture = this.pictureAt(position);
     if (!picture || picture.file) return false;
     const rect = this.view.coordsAtPos(picture.from);
-    this.host.sizes({ position: picture.from, width: this.view.state.field(imageSizes).get(picture.source) ?? 100,
-      choices: assetLimits.widthChoices, min: assetLimits.minWidth, rect: rect && box(rect) });
+    this.host.sizes({ position: picture.from, width: this.view.state.field(imageSizes).get(picture.source) ?? null,
+      choices: [{ label: "Automatic", width: null }, ...assetLimits.sizes], rect: rect && box(rect) });
     return true;
   }
   setImageWidth({ position, width }) {
     const picture = this.pictureAt(position);
-    if (!picture || !Number.isFinite(width)) return false;
-    const next = Math.max(assetLimits.minWidth, Math.min(100, Math.round(width)));
-    this.view.dispatch({ effects: resizeImage.of({ source: picture.source, width: next >= 100 ? null : next }), userEvent: "input.resize" });
+    if (!picture || (width !== null && !Number.isFinite(width))) return false;
+    const { widthStep: step, minWidth: least } = assetLimits;
+    const next = width === null ? null : Math.max(least, Math.min(100, Math.round(width / step) * step));
+    this.view.dispatch({ effects: resizeImage.of({ source: picture.source, width: next }), userEvent: "input.resize" });
     this.publish();
     return true;
   }

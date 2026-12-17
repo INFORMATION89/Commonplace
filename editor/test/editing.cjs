@@ -123,11 +123,12 @@ const cases = {
     await run("attachment", { source: "assets/tide-table.csv", alt: "Tide table" });
     await page.waitForSelector(".filecard");
     const before = await source();
-    const box = await page.locator(".grip").boundingBox();
+    const box = await page.locator(".grip:not(.left)").boundingBox();
     await page.locator(".picture").hover();
     await page.mouse.move(box.x + 5, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x - 200, box.y + 20, { steps: 5 }); await page.mouse.up();
     const width = await page.evaluate(() => document.querySelector(".picture").style.width);
-    assert.match(width, /^\d\d%$/);
+    assert.match(width, /^\d+%$/);
+    assert.equal(parseInt(width) % 5, 0, "a drag snaps to steps of five");
     assert.equal(await source(), before, "resizing never touches Markdown");
     await run("undo");
     assert.equal(await page.evaluate(() => document.querySelector(".picture").style.width), "");

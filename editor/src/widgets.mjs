@@ -64,8 +64,9 @@ export class CodeHeader extends WidgetType {
 
 // --- Images and files ---
 
-// Display width as a percentage of the column, kept outside Markdown. It is
-// undoable with the text and lasts as long as this editing session.
+// Display width as a percentage of the column, kept outside Markdown. A
+// picture without one is Automatic. It is undoable with the text and lasts as
+// long as this editing session.
 export const resizeImage = StateEffect.define();
 export const imageSizes = StateField.define({
   create: () => new Map(),
@@ -73,7 +74,7 @@ export const imageSizes = StateField.define({
     for (const effect of tr.effects) if (effect.is(resizeImage)) {
       sizes = new Map(sizes);
       const { source, width } = effect.value;
-      if (width) sizes.set(source, width); else sizes.delete(source);
+      if (width != null) sizes.set(source, width); else sizes.delete(source);
     }
     return sizes;
   },
@@ -98,61 +99,77 @@ export class Picture extends WidgetType {
     }
     const image = element("img", { src: asset.url, alt, draggable: "false" });
     const figure = element("span", { class: solo ? "picture solo" : "picture", tabindex: "-1" }, image);
-    // Reserve space once the natural size is known.
-    image.onload = () => view.requestMeasure();
+    // The page does not move when a picture above the reading place gets its size.
+    figure.drawn = 0;
+    image.onload = () => {
+      const { top, height } = figure.getBoundingClientRect(), grown = height - figure.drawn;
+      figure.drawn = height;
+      if (grown && top + figure.drawn < 0) window.scrollBy(0, grown);
+      view.requestMeasure();
+    };
     if (solo) {
+      // Centred, so both edges can be pulled; only the right one is for assistive technology.
       const grip = element("span", { class: "grip", role: "slider", tabindex: "0", "aria-label": "Image width",
         "aria-valuemin": limits.minWidth, "aria-valuemax": 100 });
-      const commit = width => view.dispatch({ effects: resizeImage.of({ source, width: width >= 100 ? null : width }), userEvent: "input.resize" });
+      const other = element("span", { class: "grip left", "aria-hidden": "true" });
+      const commit = width => view.dispatch({ effects: resizeImage.of({ source, width }), userEvent: "input.resize" });
       // Out of sight until the picture is pointed at, focused or being dragged.
       const badge = element("button", { type: "button", class: "sizebadge" });
       badge.onmousedown = event => event.preventDefault();
       badge.onclick = () => view.state.facet(environment).sizes?.(view, view.posAtDOM(figure));
-      const clamp = value => Math.max(limits.minWidth, Math.min(100, Math.round(value)));
-      grip.onpointerdown = event => {
+      const column = () => { const line = figure.parentNode, style = getComputedStyle(line); return line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight); };
+      const snap = value => Math.max(limits.minWidth, Math.min(100, Math.round(value / limits.widthStep) * limits.widthStep));
+      // The width as drawn now, on its step: where a drag or an arrow key starts.
+      const drawn = () => snap(figure.getBoundingClientRect().width / column() * 100);
+      for (const side of [grip, other]) side.onpointerdown = event => {
         event.preventDefault();
         event.stopPropagation();
-        grip.setPointerCapture(event.pointerId);
-        const left = figure.getBoundingClientRect().left, full = figure.parentNode.getBoundingClientRect();
-        const column = full.right - parseFloat(getComputedStyle(figure.parentNode).paddingRight) - left;
-        let width = figure.size;
-        grip.onpointermove = move => {
-          width = clamp((move.clientX - left) / column * 100);
+        side.setPointerCapture(event.pointerId);
+        const line = figure.parentNode.getBoundingClientRect(), style = getComputedStyle(figure.parentNode), size = column();
+        const centre = line.left + parseFloat(style.paddingLeft) + size / 2;
+        let width = drawn();
+        side.onpointermove = move => {
+          width = snap(2 * Math.abs(move.clientX - centre) / size * 100);
           this.resize(figure, width);
           figure.classList.add("resizing");
         };
-        grip.onpointerup = grip.onpointercancel = () => {
-          grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+        side.onpointerup = side.onpointercancel = () => {
+          side.onpointermove = side.onpointerup = side.onpointercancel = null;
           figure.classList.remove("resizing");
-          if (width !== figure.size) commit(width);
+          commit(width);
         };
       };
       grip.onkeydown = event => {
-        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
         if (!step) return;
         event.preventDefault();
         event.stopPropagation();
-        commit(clamp(figure.size + step * (event.shiftKey ? 1 : limits.widthStep)));
+        commit(snap(drawn() + step * limits.widthStep));
       };
-      figure.append(grip, badge);
+      figure.append(other, grip, badge);
       if (caption) figure.append(element("span", { class: "caption" }, caption));
-      figure.size = this.width ?? 100;
-      this.resize(figure, figure.size);
+      this.resize(figure, this.width);
     }
     return figure;
   }
+  // width is a percent, or null for Automatic.
   resize(figure, width) {
-    figure.style.width = width < 100 ? width + "%" : "";
-    figure.querySelector(".grip").setAttribute("aria-valuenow", width);
+    const image = figure.querySelector("img"), auto = width == null;
+    figure.style.width = auto ? "" : width + "%";
+    // Only Automatic is held to a height; a width that was chosen is kept.
+    image.style.maxHeight = auto ? limits.maxHeight + "vh" : "";
+    figure.classList.toggle("automatic", auto);
+    const grip = figure.querySelector(".grip:not(.left)");
+    if (auto) grip.removeAttribute("aria-valuenow"); else grip.setAttribute("aria-valuenow", width);
+    grip.setAttribute("aria-valuetext", auto ? "Automatic" : width + "%");
     const badge = figure.querySelector(".sizebadge");
-    badge.textContent = width + "%";
-    badge.setAttribute("aria-label", "Image size " + width + "%, choose a size");
+    badge.textContent = auto ? "Auto" : width + "%";
+    badge.setAttribute("aria-label", "Image size " + (auto ? "automatic" : width + "%") + ", choose a size");
   }
   // A new size keeps the same picture, so its handle keeps the keyboard.
   updateDOM(figure, view, from) {
     if (!this.solo || !this.asset || !from || ["source", "alt", "caption", "asset", "solo"].some(key => from[key] !== this[key])) return false;
-    figure.size = this.width ?? 100;
-    this.resize(figure, figure.size);
+    this.resize(figure, this.width);
     return true;
   }
   ignoreEvent(event) { return !!event.target?.closest?.(".grip, .sizebadge"); }

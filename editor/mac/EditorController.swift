@@ -178,7 +178,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
     case .link(let draft): edit(draft)
     case .languages(let position, let current, let rect): chooseLanguage(position, current, local(rect))
-    case .sizes(let position, let width, let choices, let least, let rect): chooseSize(position, width, choices, least, local(rect))
+    case .sizes(let position, let width, let choices, let rect): chooseSize(position, width, choices, local(rect))
     case .copy(let text):
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
@@ -242,34 +242,15 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     }
     menu.popUp(positioning: menu.items.first { $0.state == .on }, at: NSPoint(x: rect.minX, y: rect.maxY), in: web)
   }
-  private func chooseSize(_ position: Int, _ current: Int, _ choices: [Int], _ least: Int, _ rect: NSRect) {
+  /// A picture's width: Automatic, then the named sizes the page offers.
+  private func chooseSize(_ position: Int, _ current: Int?, _ choices: [SizeChoice], _ rect: NSRect) {
     let menu = NSMenu()
-    let set: @MainActor (Int) -> Void = { [model] width in model.send("imageWidth", ["position": position, "width": width]) }
-    for width in choices {
-      let item = ActionItem("\(width)%") { set(width) }
-      item.state = width == current ? .on : .off
+    for choice in choices {
+      let item = ActionItem(choice.label) { [model] in model.send("imageWidth", ["position": position, "width": choice.width as Any? ?? NSNull()]) }
+      item.state = choice.width == current ? .on : .off
       menu.addItem(item)
     }
-    menu.addItem(.separator())
-    menu.addItem(ActionItem("Other Size…") { [weak self] in self?.typeSize(current, least, set) })
     menu.popUp(positioning: menu.items.first { $0.state == .on }, at: NSPoint(x: rect.minX, y: rect.maxY), in: web)
-  }
-  private func typeSize(_ current: Int, _ least: Int, _ set: @escaping @MainActor (Int) -> Void) {
-    guard let window = view.window else { return }
-    let alert = NSAlert()
-    alert.messageText = "Image Size"
-    alert.informativeText = "Percent of the text width, from \(least) to 100."
-    let field = NSTextField(string: String(current))
-    field.frame = NSRect(origin: .zero, size: field.intrinsicContentSize)
-    field.frame.size.width = Metric.popover.width / 2
-    field.setAccessibilityLabel("Image width in percent")
-    alert.accessoryView = field
-    alert.addButton(withTitle: "Set")
-    alert.addButton(withTitle: "Cancel")
-    alert.window.initialFirstResponder = field
-    alert.beginSheetModal(for: window) { response in
-      MainActor.assumeIsolated { if response == .alertFirstButtonReturn, let width = Int(field.stringValue.trimmingCharacters(in: CharacterSet(charactersIn: " %"))) { set(width) } }
-    }
   }
   /// The system's own file panel. The page decides what is accepted; the copy
   /// stays temporary. A file over the limit is not even read.

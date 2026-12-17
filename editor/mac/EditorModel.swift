@@ -57,7 +57,7 @@ final class EditorModel {
 
   /// Page requests that need a window, menu or panel.
   enum Request {
-    case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int, [Int], Int, ClientRect)
+    case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case hint(CommandInfo, String), bindings
   }
@@ -126,7 +126,10 @@ final class EditorModel {
     case "slash":
       received(.slash((body["items"] as? [String] ?? []).compactMap(command), body["index"] as? Int ?? 0, rect))
     case "link": if let draft = read(LinkDraft.self, body["draft"]) { received(.link(draft)) }
-    case "sizes": if let rect { received(.sizes(body["position"] as? Int ?? 0, body["width"] as? Int ?? 100, body["choices"] as? [Int] ?? [], body["min"] as? Int ?? 1, rect)) }
+    case "sizes": if let rect {
+      let choices = (body["choices"] as? [[String: Any]] ?? []).map { SizeChoice(label: $0["label"] as? String ?? "", width: $0["width"] as? Int) }
+      received(.sizes(body["position"] as? Int ?? 0, body["width"] as? Int, choices, rect))
+    }
     case "languages": if let rect { received(.languages(body["position"] as? Int ?? 0, body["language"] as? String ?? "", rect)) }
     case "copy": received(.copy(body["text"] as? String ?? ""))
     case "paste": received(.paste(body["command"] as? String ?? ""))

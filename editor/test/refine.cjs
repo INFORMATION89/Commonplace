@@ -374,23 +374,85 @@ suite({
     assert.equal(await page.locator(".filecard").count(), 1);
     await run("pictureForm", { position }); await settle();
     assert.equal(await source(), text);
-    await call("imageWidth", { position, width: 60 }); await settle();
-    assert.equal(await page.locator(".sizebadge").textContent(), "60%");
-    await page.locator(".grip").focus();
-    await page.keyboard.press("Shift+ArrowRight"); await settle();
-    assert.equal(await page.locator(".sizebadge").textContent(), "61%");
+    assert.equal(await page.locator(".sizebadge").textContent(), "Auto", "a new picture is Automatic");
+    await call("imageWidth", { position, width: 62 }); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "60%", "a width is kept on its step");
+    await page.locator(".grip:not(.left)").focus();
+    await page.keyboard.press("ArrowRight"); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "65%");
     // The handle keeps the keyboard, so steps can follow each other.
     await page.keyboard.press("ArrowRight"); await settle();
-    assert.equal(await page.locator(".sizebadge").textContent(), "66%");
+    assert.equal(await page.locator(".sizebadge").textContent(), "70%");
     await page.locator(".picture").hover();
     await page.locator(".sizebadge").click(); await settle();
     const asked = await page.evaluate(() => window.native.sizes);
-    assert.deepEqual([asked.position, asked.width, asked.choices], [position, 66, [100, 90, 80, 70, 60, 50]]);
+    assert.deepEqual([asked.position, asked.width, asked.choices], [position, 70, [{ label: "Automatic", width: null }, { label: "Small", width: 40 }, { label: "Medium", width: 70 }, { label: "Full", width: 100 }]]);
     await call("imageWidth", { position, width: 100 }); await settle();
-    assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "");
+    assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "100%", "Full is a real width");
+    await call("imageWidth", { position, width: null }); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "Auto");
     await run("undo"); await settle();
-    assert.equal(await page.locator(".sizebadge").textContent(), "66%");
+    assert.equal(await page.locator(".sizebadge").textContent(), "100%", "undo returns to Full, not Automatic");
+    await run("undo"); await settle();
+    assert.equal(await page.locator(".sizebadge").textContent(), "70%");
     assert.equal(await source(), text, "size is not written into the note");
+  },
+  async "pictures are centred; Automatic is natural, never enlarged, never taller than the window share"({ load, call, page, settle, source }) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await load("");
+    const make = (w, h) => page.evaluate(([w, h]) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h); return c.toDataURL().split(",")[1]; }, [w, h]);
+    for (const [name, w, h] of [["small.png", 200, 100], ["tall.png", 300, 1800], ["wide.png", 4000, 100]])
+      await call("attach", { name, type: "image/png", data: await make(w, h) });
+    await settle();
+    await page.waitForFunction(() => [...document.querySelectorAll(".picture img")].every(i => i.complete && i.naturalWidth));
+    await settle();
+    const boxes = await page.evaluate(() => {
+      const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
+      const column = [line.getBoundingClientRect().left + parseFloat(style.paddingLeft), line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)];
+      return { column, pictures: [...document.querySelectorAll(".picture")].map(p => { const r = p.querySelector("img").getBoundingClientRect(); return [r.left, r.width, r.height]; }) };
+    });
+    const [left, width] = boxes.column, [small, tall, wide] = boxes.pictures;
+    assert.deepEqual([small[1], small[2]], [200, 100], "natural size, not enlarged");
+    assert.ok(Math.abs(small[0] + small[1] / 2 - (left + width / 2)) <= 1, "centred");
+    assert.ok(tall[2] <= 0.6 * 800 + 1 && Math.abs(tall[1] / tall[2] - 300 / 1800) < 0.01, "a tall picture stops at the height share with its proportions: " + tall);
+    assert.ok(Math.abs(wide[1] - width) <= 1, "a wide picture fills the column and no more: " + wide[1] + " of " + width);
+    // A chosen width is kept even when it makes the picture taller than the window.
+    const text = await source(), at = text.indexOf("tall.png");
+    const position = text.lastIndexOf("![", at);
+    await call("imageWidth", { position, width: 100 }); await settle();
+    const full = await page.locator(".picture").nth(1).locator("img").boundingBox();
+    assert.ok(full.height > 800, "an explicit width ignores the height limit: " + full.height);
+  },
+  async "picture width moves in steps of five from either edge, starting from what is drawn"({ load, call, page, settle, source }) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await load("");
+    const data = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; return c.toDataURL().split(",")[1]; });
+    await call("attach", { name: "p.png", type: "image/png", data }); await settle();
+    await page.waitForFunction(() => document.querySelector(".picture img")?.naturalWidth);
+    const geometry = () => page.evaluate(() => { const line = document.querySelector(".cm-content > .cm-line"), s = getComputedStyle(line), r = line.getBoundingClientRect(); const w = line.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); return { centre: r.left + parseFloat(s.paddingLeft) + w / 2, column: w }; });
+    const { centre, column } = await geometry();
+    await page.locator(".picture").hover();
+    const badge = () => page.locator(".sizebadge").textContent();
+    for (const [side, factor, expected] of [["right", 0.3, "60%"], ["left", 0.2, "40%"], ["right", 0.2203, "45%"]]) {
+      const grip = await page.locator(side === "right" ? ".grip:not(.left)" : ".grip.left").boundingBox();
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      const x = centre + (side === "right" ? 1 : -1) * factor * column;
+      await page.mouse.move(x, grip.y + 5, { steps: 6 });
+      assert.equal(await badge(), expected, "while dragging the " + side + " edge");
+      await page.mouse.up(); await settle();
+      assert.equal(await badge(), expected);
+    }
+    // Arrows start from the width drawn, which for an untouched picture is its natural share (400 px of the column).
+    await call("imageWidth", { position: (await source()).indexOf("!["), width: null }); await settle();
+    await page.locator(".grip:not(.left)").focus();
+    await page.keyboard.press("ArrowLeft"); await settle();
+    assert.equal(await badge(), Math.round(400 / column * 100 / 5) * 5 - 5 + "%", "one step from the natural share, " + 400 / column * 100 + "%");
+    for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowLeft");
+    await settle();
+    assert.equal(await badge(), "20%", "never narrower than the least width");
+    assert.equal(await page.locator(".grip.left").getAttribute("aria-hidden"), "true", "one slider for assistive technology");
+    assert.equal(await page.locator('.picture [role="slider"]').count(), 1);
   },
   async "named choices at every scope, redundant ones are not stored"({ load, call, state, page }) {
     await load("# Head\n\nOne paragraph that is here.");

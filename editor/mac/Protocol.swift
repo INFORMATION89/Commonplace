@@ -56,6 +56,8 @@ struct SearchState: Decodable, Equatable {
   var exact: Int { groups.reduce(0) { $0 + $1.hits.filter(\.exact).count } }
 }
 
+/// A named picture width; nil is Automatic.
+struct SizeChoice { let label: String; let width: Int? }
 struct Choice: Decodable, Identifiable, Hashable { let id, label: String }
 struct PaletteColor: Decodable, Hashable { let name, hex: String }
 struct Palette: Decodable, Identifiable, Hashable { let id, name: String; let colors: [PaletteColor] }

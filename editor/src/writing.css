@@ -210,9 +210,13 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 /* Pictures and files */
 .picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; }
 .picture img { display: block; max-width: 100%; border-radius: var(--round); }
-.picture.solo, .picture.solo img { width: 100%; }
+/* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */
+.picture.solo { display: block; width: fit-content; margin-inline: auto; }
+.picture.solo:not(.automatic) img { width: 100%; }
+.picture.solo.automatic img { width: auto; height: auto; max-width: 100%; }
 .caption { display: block; text-align: center; color: var(--quiet); font-family: var(--caption-family); font-size: calc(var(--body-size) * var(--caption-scale)); font-weight: var(--caption-weight); line-height: var(--caption-lineHeight); letter-spacing: var(--caption-letterSpacing); padding-top: calc(var(--unit) / 2); }
 .grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; opacity: 0; }
+.grip.left { right: auto; left: 0; }
 .grip::after { content: ""; position: absolute; top: 35%; height: 30%; left: var(--grip); width: var(--grip); border-radius: var(--grip); background: var(--paper); outline: 1px solid var(--quiet); }
 .picture:hover .grip, .grip:focus { opacity: 1; }
 .sizebadge { position: absolute; top: var(--unit); right: var(--unit); font: var(--ui); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 var(--unit); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--round); opacity: 0; }
