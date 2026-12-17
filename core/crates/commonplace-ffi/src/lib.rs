@@ -43,6 +43,24 @@ pub struct DeletedNote {
     pub deleted_ms: i64,
 }
 
+#[derive(uniffi::Record)]
+pub struct LooksFile {
+    pub text: String,
+    pub hash: String,
+}
+
+#[derive(uniffi::Enum)]
+pub enum LooksSave {
+    Saved { file: LooksFile },
+    Changed { file: LooksFile },
+}
+
+#[derive(uniffi::Record)]
+pub struct Attachment {
+    pub path: String,
+    pub link: String,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum VaultError {
     #[error("the note could not be found")]
@@ -57,6 +75,8 @@ pub enum VaultError {
     NotText,
     #[error("the path leaves the library or goes through a link")]
     UnsafePath,
+    #[error("the file is larger than the {limit} byte limit")]
+    TooLarge { limit: u64 },
     // Not named `message`: that clashes with `Exception.Message` in C#.
     #[error("file operation failed: {detail}")]
     Io { detail: String },
@@ -71,6 +91,7 @@ impl From<core::Error> for VaultError {
             core::Error::InvalidName { reason } => Self::InvalidName { reason },
             core::Error::NotText => Self::NotText,
             core::Error::UnsafePath => Self::UnsafePath,
+            core::Error::TooLarge { limit } => Self::TooLarge { limit },
             core::Error::Io { message } => Self::Io { detail: message },
         }
     }
@@ -112,6 +133,33 @@ impl From<core::SaveResult> for SaveResult {
         match result {
             core::SaveResult::Saved { note } => Self::Saved { note: note.into() },
             core::SaveResult::Conflict { copy } => Self::Conflict { copy: copy.into() },
+        }
+    }
+}
+
+impl From<core::LooksFile> for LooksFile {
+    fn from(file: core::LooksFile) -> Self {
+        Self {
+            text: file.text,
+            hash: file.hash,
+        }
+    }
+}
+
+impl From<core::LooksSave> for LooksSave {
+    fn from(result: core::LooksSave) -> Self {
+        match result {
+            core::LooksSave::Saved { file } => Self::Saved { file: file.into() },
+            core::LooksSave::Changed { file } => Self::Changed { file: file.into() },
+        }
+    }
+}
+
+impl From<core::Attachment> for Attachment {
+    fn from(attachment: core::Attachment) -> Self {
+        Self {
+            path: attachment.path,
+            link: attachment.link,
         }
     }
 }
@@ -190,6 +238,27 @@ impl Vault {
 
     pub fn purge_deleted(&self, deletion_id: String) -> Result<(), VaultError> {
         Ok(self.0.purge_deleted(&deletion_id)?)
+    }
+
+    pub fn read_looks(&self) -> Result<LooksFile, VaultError> {
+        Ok(self.0.read_looks()?.into())
+    }
+
+    pub fn save_looks(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
+        Ok(self.0.save_looks(&text, &base_hash)?.into())
+    }
+
+    pub fn add_attachment(
+        &self,
+        name: String,
+        bytes: Vec<u8>,
+        note_id: String,
+    ) -> Result<Attachment, VaultError> {
+        Ok(self.0.add_attachment(&name, &bytes, &note_id)?.into())
+    }
+
+    pub fn read_attachment(&self, path: String) -> Result<Vec<u8>, VaultError> {
+        Ok(self.0.read_attachment(&path)?)
     }
 }
 

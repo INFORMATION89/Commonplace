@@ -12,6 +12,10 @@ use crate::frontmatter::{self, IdState};
 use crate::names::{collision_key, safe_stem};
 use crate::{deleted, fsio, search, time, Error, Result};
 
+mod library;
+
+pub use library::{Attachment, LooksFile, LooksSave};
+
 const BOM: &str = "\u{FEFF}";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

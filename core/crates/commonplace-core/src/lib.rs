@@ -15,4 +15,7 @@ mod time;
 mod vault;
 
 pub use error::{Error, Result};
-pub use vault::{DeletedNote, NoteContent, NoteHit, NoteMeta, SaveResult, Vault};
+pub use vault::{
+    Attachment, DeletedNote, LooksFile, LooksSave, NoteContent, NoteHit, NoteMeta, SaveResult,
+    Vault,
+};

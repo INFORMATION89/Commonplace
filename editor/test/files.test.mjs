@@ -20,3 +20,12 @@ test("programs, scripts, installers and unknown kinds are refused, large files t
   assert.match(refusal("big.pdf", 11 * 1024 * 1024), /larger than 10 MB/);
   assert.equal(refusal("Report.PDF", 100), null);
 });
+
+test("the picker's file types are the ones the core keeps", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../../core/crates/commonplace-core/src/config.rs", import.meta.url), "utf8");
+  const list = source.match(/ATTACHMENT_EXTENSIONS: &\[&str\] = &\[([^\]]*)\]/)[1].match(/"([a-z0-9]+)"/g).map(item => item.slice(1, -1));
+  const { assets } = await import("../src/config.mjs");
+  assert.deepEqual([...assets.extensions].sort(), [...list].sort());
+  assert.equal(assets.maxBytes, Number(source.match(/MAX_ATTACHMENT_BYTES: usize = (\d+) \* 1024 \* 1024/)[1]) * 1024 * 1024);
+});

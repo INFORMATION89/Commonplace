@@ -39,3 +39,27 @@ pub const REPLACE_RETRY_DELAY: Duration = Duration::from_millis(40);
 pub const PREVIEW_MAX_CHARS: usize = 140;
 /// How many lines of a note the preview looks through before giving up.
 pub const PREVIEW_MAX_LINES: usize = 40;
+
+/// Where the app keeps its private per-library files, inside the library. A name
+/// starting with a dot is never a note.
+pub const APP_FOLDER: &str = ".commonplace";
+/// The one file of looks in `APP_FOLDER`. The core stores it and never reads its meaning.
+pub const LOOKS_FILE: &str = "looks.json";
+/// Largest looks file the core will write, in bytes.
+pub const MAX_LOOKS_BYTES: usize = 4 * 1024 * 1024;
+/// Folder in `RECOVERED_FOLDER` for looks files this app did not write and has replaced.
+pub const LOOKS_RECOVERED_FOLDER: &str = "looks";
+
+/// Largest attachment, in bytes.
+pub const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
+/// File name stem for an attachment whose name has nothing usable in it.
+pub const DEFAULT_ATTACHMENT_STEM: &str = "Attachment";
+/// What can be kept as an attachment, lower case. Anything else, apps, scripts,
+/// installers and folders included, is refused. `editor/src/config.mjs` lists the
+/// same types for its file picker; a test keeps the two equal.
+pub const ATTACHMENT_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "txt", "md", "rtf", "doc", "docx", "odt",
+    "pages", "xls", "xlsx", "ods", "numbers", "csv", "tsv", "json", "ppt", "pptx", "odp", "key",
+    "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "webm", "m4v", "mkv", "zip", "tar",
+    "gz", "tgz", "7z", "rar",
+];

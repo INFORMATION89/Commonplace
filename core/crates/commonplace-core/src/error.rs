@@ -15,6 +15,8 @@ pub enum Error {
     NotText,
     #[error("the path leaves the library or goes through a link")]
     UnsafePath,
+    #[error("the file is larger than the {limit} byte limit")]
+    TooLarge { limit: u64 },
     #[error("file operation failed: {message}")]
     Io { message: String },
 }

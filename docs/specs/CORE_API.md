@@ -44,6 +44,11 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | `list_deleted()` | Recently Deleted, newest first. Only complete entries. |
 | `restore_deleted(deletion_id)` | Puts the exact bytes back at the original path and returns the note's `meta`. `Conflict` if a file is there now; the entry stays. |
 | `purge_deleted(deletion_id)` | Removes the entry for good. Apps ask the user first. |
+| `search_notes(query)` | Notes whose title or text contain every word, newest first, each with a preview (D-050, E1). Read-only. |
+| `read_looks()` | The text of `.commonplace/looks.json` and its `hash`. A missing file, or one that is not text, reads as empty text. The core never interprets the file. |
+| `save_looks(text, base_hash)` | `Saved { file }` if the file is still the version `base_hash` names (atomic write); `Changed { file }`, with nothing written, if not. A file this app did not write is first kept in `State/recovered/looks/<hash>.json`. Over 4 MiB is refused. |
+| `add_attachment(name, bytes, note_id)` | Keeps `bytes` in `attachments/` under a readable name (a taken name, in any letter case, gets a number) and returns `path` (inside the library) and `link` (from the note's folder, percent-encoded). Flushed before it returns. Only the listed file types, up to 10 MiB. |
+| `read_attachment(path)` | The bytes of a file in `attachments/`. A path that leaves the folder, has empty, `.` or `..` parts or a backslash, or passes through a link, is `UnsafePath`. |
 
 ### Saving
 
@@ -101,7 +106,7 @@ overwritten.
 ## Errors
 
 `NotFound`, `AlreadyExists`, `Conflict` (a restore found its place taken),
-`InvalidName { reason }`, `NotText`, `UnsafePath`, `Io { message }`. Messages never contain note text. Across the FFI `Io` carries
+`InvalidName { reason }`, `NotText`, `UnsafePath`, `TooLarge { limit }`, `Io { message }`. Messages never contain note text. Across the FFI `Io` carries
 `detail` instead of `message`.
 
 ## Title to file name
@@ -110,6 +115,17 @@ overwritten.
 direction marks are dropped; control characters become spaces. Leading and
 trailing dots and spaces are trimmed. Windows device names such as `CON` get a
 `_`. Titles are cut to 120 characters / 200 bytes.
+
+## Looks and attachments
+
+Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053).
+
+- `.commonplace/looks.json` sits in the library; a name starting with a dot is never a note.
+  The temporary file of its atomic write is next to it, in that folder.
+- `attachments/` is the top-level folder the core already skips when listing notes. Nothing
+  in it is ever replaced, renamed or removed by the core. The attachment types are
+  `ATTACHMENT_EXTENSIONS` in `config.rs`; `editor/src/config.mjs` lists the same ones for its
+  file picker and a test keeps the two equal.
 
 ## Rules for apps
 
