@@ -213,7 +213,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 /* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */
 /* One line box around the picture, so it keeps the paragraph rhythm; the line centres it. */
 .cm-line:has(> .picture.solo) { text-align: center; }
-.picture.solo { display: inline-block; vertical-align: bottom; width: 100%; text-align: start; }
+.picture.solo { display: inline-block; vertical-align: bottom; width: 100%; text-align: center; }
 .picture.solo img { width: 100%; height: auto; margin: 0; }
 /* Automatic: the picture's own width (raster only), the column, or what the height share allows at its proportions. */
 .picture.solo.automatic { width: min(100%, calc(var(--height-share) * var(--ratio, 1))); }

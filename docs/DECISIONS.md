@@ -271,6 +271,7 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Column** Narrow, Regular, Wide = 50, 70, 90% of the available width (Narrow and Regular also stop at 34 and 44 em). **Line Spacing** Tight, Regular, Loose = 90, 100, 115%. **Paragraph Spacing** Small, Regular, Large = 50, 100, 250%. Each is a three-stop slider.
 - **Text Size** and each style's size are percentages in steps of 5 (80–160). Per style: Weight Regular, Semibold, Bold; Letter Spacing Tight, Regular, Wide; Space Above (headings) Small, Regular, Large = 50, 100, 150% of the style's own. Line Height is no longer a panel control.
 - **Pictures** are centred. "Automatic" (no stored width) is natural size, never wider than the column, never enlarged, never taller than 60% of the window. Widths move in steps of 5% (20–100) from either edge; the Size menu offers Automatic, Small 40, Medium 70, Full 100.
+- **Full screen (Mac).** With a full-height inspector AppKit's transparent toolbar shows a differently coloured rectangle at the far left, and the window background has no effect on it (measured on a real screen). The title bar is therefore a standard, non-transparent one while in full screen and transparent again when windowed; the switch is made in the window's full-screen callbacks.
 - **Block handle** appears on hover, a click selects the block (or section), a drag shows a card and an open slot, and Escape or leaving the writing area cancels. A heading's section lands only before a heading of the same or higher level, or at the end.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

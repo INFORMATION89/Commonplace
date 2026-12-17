@@ -239,13 +239,23 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     /// Leaves full screen; a request made while the window is still settling is ignored, so ask again.
     private static func leaveFullScreen(_ w: NSWindow) async {
       for _ in 0..<3 where w.styleMask.contains(.fullScreen) {
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
         w.toggleFullScreen(nil)
         for _ in 0..<50 where w.styleMask.contains(.fullScreen) { await pause(100) }
+        print("  leave full screen: still \(w.styleMask.contains(.fullScreen)), active \(NSApp.isActive), key \(w.isKeyWindow), space \(w.isOnActiveSpace), visible \(w.isVisible)")
       }
       await pause(1000)
     }
     private static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
       typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
+      // In full screen the picture is the screen itself, as a person sees it.
+      if target.styleMask.contains(.fullScreen), let screen = target.screen {
+        typealias Screen = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+          let image = unsafeBitCast(symbol, to: Screen.self)(CGRect(x: screen.frame.minX, y: NSScreen.screens[0].frame.height - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height), 1, 0, 0)?.takeRetainedValue() else { return nil }
+        return (image, screen.frame)
+      }
       guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
       let own = [target] + NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= target.level.rawValue && $0 !== window.window && $0 !== target && !target.sheets.contains($0) }
       // Back to front: panels and popovers last.
@@ -261,14 +271,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       await pause(900)
       guard let (image, _) = capture(target) else { return }
       try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
-    }
-
-    /// A picture of a view as it draws itself. Unlike a window capture it
-    /// works while the screen is locked, though without what lies behind the glass.
-    private static func drawn(_ name: String, _ view: NSView?) {
-      guard let shots, let view, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-      view.cacheDisplay(in: view.bounds, to: image)
-      try? image.representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
@@ -552,73 +554,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(off != nil && off!.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(String(describing: off))")
         }
       }),
-      ("full screen keeps the toolbar, the fade and the caret", {
-        let w = window.window!
-        await load("one two three")
-        await pause(200)
-        @MainActor func look() async -> (toolbar: Bool, top: Int, fade: Int, caret: Int) {
-          let caret = await js("getSelection().anchorOffset") as? Int ?? -1
-          return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), Int(window.editor.fade.frame.height.rounded()), caret)
-        }
-        let before = await look()
-        w.collectionBehavior.insert(.fullScreenPrimary)
-        w.toggleFullScreen(nil)
-        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
-        guard w.styleMask.contains(.fullScreen) else { print("  note: the window did not enter full screen here, so that part was not checked"); return }
-        await pause(3000)
-        let during = await look()
-        await shoot("full-screen")
-        await leaveFullScreen(w)
-        expect(!w.styleMask.contains(.fullScreen), "the window did not leave full screen")
-        await pause(3000)
-        let after = await look()
-        print("  full screen before \(before), during \(during), after \(after)")
-        for (name, phase) in [("before", before), ("during", during), ("after", after)] where phase.fade != phase.top { if #available(macOS 26, *) { expect(false, "the fade is \(phase.fade) pt but the top inset is \(phase.top) pt \(name) full screen") } }
-        expect(before.toolbar == after.toolbar && before.toolbar == during.toolbar, "the toolbar changed visibility: \(before.toolbar) \(during.toolbar) \(after.toolbar)")
-        expect(before.caret == during.caret && during.caret == after.caret, "the caret moved: \(before.caret) \(during.caret) \(after.caret)")
-        expect(before.top == after.top, "the top inset differs after: \(before.top) \(after.top)")
-      }),
-      ("full screen: the toolbar band is one even colour at every sample, inspector open or closed", {
-        let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
-        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
-        await load("one two three")
-        w.collectionBehavior.insert(.fullScreenPrimary)
-        w.toggleFullScreen(nil)
-        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
-        guard w.styleMask.contains(.fullScreen) else { print("  NOT RUN: the window did not enter full screen here"); return }
-        await pause(3000)
-        defer { Task { @MainActor in await leaveFullScreen(w) } }
-        func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
-        var compared = 0, blank = 0
-        for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
-          await model.call("style", ["scope": "document", "property": "palette", "value": palette])
-          await model.call("style", ["scope": "document", "property": "treatment", "value": treatment])
-          for inspector in [false, true] {
-            if inspector { model.run("appearance") } else { window.closeInspector() }
-            await pause(900)
-            guard let (image, frame) = capture(w) else { continue }
-            let rep = NSBitmapImageRep(cgImage: image), scale = CGFloat(rep.pixelsWide) / frame.width
-            // A capture of a locked screen shows no window: nothing in it differs from its first pixel, where a real one has the toolbar's controls and the text.
-            let grid = stride(from: 0, to: rep.pixelsWide, by: max(1, rep.pixelsWide / 40)).flatMap { x in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)).compactMap { y in rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) } }
-            guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > Metric.bandTolerance } }) else { blank += 1; continue }
-            let points = [4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep, frame.width / 2].map { CGFloat($0) }
-            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int(Metric.bandSample * scale))?.usingColorSpace(.sRGB) }
-            expect(samples.count == points.count, "\(palette), inspector \(inspector): the band could not be sampled")
-            let name = "\(palette), inspector \(inspector ? "open" : "closed"), \(scheme)"
-            for (a, b) in zip(samples, samples.dropFirst()) {
-              compared += 1
-              expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
-            }
-            await shoot("full-screen-\(scheme)-\(palette)-\(inspector ? "panel" : "plain")")
-          }
-        }
-        window.closeInspector()
-        await model.call("style", ["scope": "document", "property": "palette", "value": NSNull()])
-        await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
-        print("  \(scheme): compared \(compared) of 12 neighbouring pairs in the band")
-        if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) of 12 pairs.") }
-        else { expect(compared == 12, "only \(compared) of 12 neighbouring pairs were compared") }
-      }),
       ("at the minimum width the selection bar and slash list stay inside the window", {
         let w = window.window!, size = w.contentView!.frame.size
         defer { w.setContentSize(size) }
@@ -810,7 +745,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           // The middle stop is the inherited look, so it is not stored.
           expect(model.appearance.settings[name]?.from != "document", "\(label): the regular stop was stored")
         }
-        drawn("quick-appearance", target.contentView)
+        await shoot("quick-appearance", target)
         window.closePopover()
       }),
       ("the Font row matches the pop-up rows beside it", {
@@ -880,9 +815,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }),
       ("the Appearance panel, drawn", {
         await appearancePane(scrolled: false)
-        drawn("panel-top", whole)
+        await shoot("panel-top")
         await appearancePane()
-        drawn("panel-bottom", whole)
+        await shoot("panel-bottom")
         window.closeInspector()
       }),
       ("the real font list: filter, arrows, Return, Escape", {
@@ -1116,6 +1051,75 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
         await shot("25-high-contrast")
         NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+      }),
+      ("full screen keeps the toolbar, the fade and the caret", {
+        let w = window.window!
+        await load("one two three")
+        await pause(200)
+        @MainActor func look() async -> (toolbar: Bool, top: Int, fade: Int, caret: Int) {
+          let caret = await js("getSelection().anchorOffset") as? Int ?? -1
+          return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), Int(window.editor.fade.frame.height.rounded()), caret)
+        }
+        let before = await look()
+        w.collectionBehavior.insert(.fullScreenPrimary)
+        w.toggleFullScreen(nil)
+        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
+        guard w.styleMask.contains(.fullScreen) else { print("  note: the window did not enter full screen here, so that part was not checked"); return }
+        await pause(3000)
+        let during = await look()
+        await shoot("full-screen")
+        await leaveFullScreen(w)
+        expect(!w.styleMask.contains(.fullScreen), "the window did not leave full screen")
+        await pause(3000)
+        let after = await look()
+        print("  full screen before \(before), during \(during), after \(after)")
+        for (name, phase) in [("before", before), ("during", during), ("after", after)] where phase.fade != phase.top { if #available(macOS 26, *) { expect(false, "the fade is \(phase.fade) pt but the top inset is \(phase.top) pt \(name) full screen") } }
+        expect(before.toolbar == after.toolbar && before.toolbar == during.toolbar, "the toolbar changed visibility: \(before.toolbar) \(during.toolbar) \(after.toolbar)")
+        expect(before.caret == during.caret && during.caret == after.caret, "the caret moved: \(before.caret) \(during.caret) \(after.caret)")
+        expect(before.top == after.top, "the top inset differs after: \(before.top) \(after.top)")
+      }),
+      ("full screen: the toolbar band is one even colour at every sample, inspector open or closed", {
+        let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        await load("one two three")
+        w.collectionBehavior.insert(.fullScreenPrimary)
+        w.toggleFullScreen(nil)
+        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
+        guard w.styleMask.contains(.fullScreen) else { print("  NOT RUN: the window did not enter full screen here"); return }
+        await pause(3000)
+        // Entering can be requested and never carried out (no display session); the window must really fill the screen.
+        guard let screen = w.screen, abs(w.frame.width - screen.frame.width) < 2, abs(w.frame.height - screen.frame.height) < 2 else { print("  NOT RUN: the window never filled the screen (\(w.frame))"); await leaveFullScreen(w); return }
+        defer { Task { @MainActor in await leaveFullScreen(w) } }
+        func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
+        var compared = 0, blank = 0
+        for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
+          await model.call("style", ["scope": "document", "property": "palette", "value": palette])
+          await model.call("style", ["scope": "document", "property": "treatment", "value": treatment])
+          for inspector in [false, true] {
+            if inspector { model.run("appearance") } else { window.closeInspector() }
+            await pause(900)
+            guard let (image, frame) = capture(w) else { continue }
+            let rep = NSBitmapImageRep(cgImage: image), scale = CGFloat(rep.pixelsWide) / frame.width
+            // A capture of a locked screen shows no window: nothing in it differs from its first pixel, where a real one has the toolbar's controls and the text.
+            let grid = stride(from: 0, to: rep.pixelsWide, by: max(1, rep.pixelsWide / 40)).flatMap { x in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)).compactMap { y in rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) } }
+            guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > Metric.bandTolerance } }) else { blank += 1; continue }
+            let points = [4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep, frame.width / 2].map { CGFloat($0) }
+            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int(Metric.bandSample * scale))?.usingColorSpace(.sRGB) }
+            expect(samples.count == points.count, "\(palette), inspector \(inspector): the band could not be sampled")
+            let name = "\(palette), inspector \(inspector ? "open" : "closed"), \(scheme)"
+            for (a, b) in zip(samples, samples.dropFirst()) {
+              compared += 1
+              expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
+            }
+            await shoot("full-screen-\(scheme)-\(palette)-\(inspector ? "panel" : "plain")")
+          }
+        }
+        window.closeInspector()
+        await model.call("style", ["scope": "document", "property": "palette", "value": NSNull()])
+        await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
+        print("  \(scheme): compared \(compared) of 12 neighbouring pairs in the band")
+        if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) of 12 pairs.") }
+        else { expect(compared == 12, "only \(compared) of 12 neighbouring pairs were compared") }
       }),
     ]
   }
