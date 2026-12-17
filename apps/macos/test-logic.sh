@@ -13,6 +13,8 @@ fi
 run() { swift test --jobs 1 --scratch-path "${TMPDIR:-/tmp}/commonplace-logic-build" -Xlinker -rpath -Xlinker "$PWD/build/core" "$@" 2>&1; }
 # The Command Line Tools sometimes fail to load the test macros on a rebuild; the second try works.
 out=$(run "$@") || true
-if grep -q "plugin for module 'TestingMacros' not found" <<<"$out"; then out=$(run "$@") || true; fi
+for _ in 1 2; do
+    if grep -q "plugin for module 'TestingMacros' not found" <<<"$out"; then out=$(run "$@") || true; fi
+done
 echo "$out"
 grep -q "Test run with .* passed" <<<"$out"

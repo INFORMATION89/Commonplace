@@ -37,7 +37,10 @@ targets:
   Commonplace:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: ../../editor/dist/index.html
+        buildPhase: resources
     dependencies:
       - target: CommonplaceCore
       - framework: build/core/libcommonplace_ffi.dylib
@@ -46,14 +49,15 @@ targets:
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: Commonplace
+        CFBundleDisplayName: Commonplace Evaluation
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # One app instance per data folder (docs/specs/CORE_API.md).
         LSMultipleInstancesProhibited: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.commonplace.mac
+        PRODUCT_BUNDLE_IDENTIFIER: org.commonplace.mac.evaluation
+        PRODUCT_NAME: Commonplace Evaluation
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
   # No host app: the tests compile the note logic themselves, so they can never
   # start the app against real notes.

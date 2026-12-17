@@ -226,7 +226,8 @@ struct ModelFailureTests {
         let rig = Rig()
         rig.note("a")
         await rig.model.openNote("a")
-        rig.store.looks = LooksFile(text: "{\"format\":1,\"theirs\":true}", hash: FakeStore.hash("{\"format\":1,\"theirs\":true}"))
+        rig.store.looks = LooksFile(
+            text: "{\"format\":1,\"theirs\":true}", hash: FakeStore.hash("{\"format\":1,\"theirs\":true}"))
         rig.page.looks = "{\"format\":1}"
         rig.page.type("x")
         await rig.model.save()

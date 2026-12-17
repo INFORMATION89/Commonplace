@@ -15,7 +15,9 @@ enum DateGroups {
         let year = calendar.component(.year, from: now)
         var groups: [NoteGroup] = []
         for note in notes {
-            let title = heading(for: Date(timeIntervalSince1970: Double(note.meta.modifiedMs) / 1000), today: today, year: year, calendar: calendar)
+            let title = heading(
+                for: Date(timeIntervalSince1970: Double(note.meta.modifiedMs) / 1000), today: today,
+                year: year, calendar: calendar)
             if let last = groups.last, last.title == title {
                 groups[groups.count - 1] = NoteGroup(title: title, notes: last.notes + [note])
             } else if let index = groups.firstIndex(where: { $0.title == title }) {

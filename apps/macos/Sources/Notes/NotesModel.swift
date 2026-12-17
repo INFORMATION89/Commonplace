@@ -141,7 +141,9 @@ final class NotesModel {
     func start() async {
         await enqueue {
             self.attempt("Your notes could not be listed") { try self.reloadList() }
-            guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else { return }
+            guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
+                return
+            }
             await self.performOpen(last.id, place: last.place)
         }
     }
@@ -191,7 +193,8 @@ final class NotesModel {
         let session = makeSession()
         let looks = loadLooks()
         let request = OpenRequest(
-            session: session, id: note.meta.id, title: note.meta.title, text: note.text, hash: note.hash, looks: looks, place: place)
+            session: session, id: note.meta.id, title: note.meta.title, text: note.text, hash: note.hash,
+            looks: looks, place: place)
         // Set before the page answers, so nothing it reports about this session can arrive first.
         reset()
         open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session)
@@ -248,10 +251,12 @@ final class NotesModel {
                     return await self.page.attached(request: file.request, link: nil, message: nil)
                 }
                 do {
-                    let added = try self.store.addAttachment(name: file.name, bytes: file.data, noteID: current.meta.id)
+                    let added = try self.store.addAttachment(
+                        name: file.name, bytes: file.data, noteID: current.meta.id)
                     await self.page.attached(request: file.request, link: added.link, message: nil)
                 } catch {
-                    await self.page.attached(request: file.request, link: nil, message: self.attachMessage(error))
+                    await self.page.attached(
+                        request: file.request, link: nil, message: self.attachMessage(error))
                 }
             }
         }
@@ -309,7 +314,9 @@ final class NotesModel {
             state = .failed
             notice = Notice(
                 kind: .error, title: "Not saved yet",
-                message: "The editor sent something unexpected, so nothing was written. Your text is still in the editor.")
+                message:
+                    "The editor sent something unexpected, so nothing was written. Your text is still in the editor."
+            )
             return .failed
         }
         reported = max(reported, taken.revision)
@@ -349,7 +356,8 @@ final class NotesModel {
                 open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)
                 clean = taken.revision
                 unsavedCopy = nil
-                await page.adopt(session: current.session, id: copy.meta.id, title: copy.meta.title, hash: copy.hash)
+                await page.adopt(
+                    session: current.session, id: copy.meta.id, title: copy.meta.title, hash: copy.hash)
                 await page.saved(
                     session: current.session, revision: taken.revision, id: copy.meta.id, hash: copy.hash,
                     text: same(copy.text, taken.text) ? nil : copy.text)
@@ -364,7 +372,8 @@ final class NotesModel {
         } catch {
             unsavedCopy = taken.text
             state = .failed
-            notice = Notice(kind: .error, title: "Not saved yet. Press ⌘S to try again", message: describe(error))
+            notice = Notice(
+                kind: .error, title: "Not saved yet. Press ⌘S to try again", message: describe(error))
             return .failed
         }
     }
@@ -408,17 +417,22 @@ final class NotesModel {
     private func pageNotAnswering() async {
         state = .failed
         guard keepRecoveryCopy() else { return }
-        await recoverPage(message: "The editor stopped answering, so the last moments you typed may be missing.")
+        await recoverPage(
+            message: "The editor stopped answering, so the last moments you typed may be missing.")
     }
 
-    private func recoverPage(message: String = "The editor restarted, so the last moments you typed may be missing.") async {
+    private func recoverPage(
+        message: String = "The editor restarted, so the last moments you typed may be missing."
+    ) async {
         guard let current = open else { return }
         page.restart()
         var note: NoteContent?
         do { note = try store.read(current.meta.id) } catch { note = nil }
         reset()
         guard let note else {
-            notice = Notice(kind: .error, title: "The note could not be reopened", message: "Open it again from the list.")
+            notice = Notice(
+                kind: .error, title: "The note could not be reopened", message: "Open it again from the list."
+            )
             return
         }
         if await show(note, place: places.load()?.place) {
@@ -460,17 +474,22 @@ final class NotesModel {
             // After a conflict the open note is the copy, not the one being renamed.
             guard let target = self.open?.meta.id else { return }
             let outcome = await self.performSave()
-            guard outcome == .clean || outcome == .saved, let current = self.open, current.meta.id == target else { return }
+            guard outcome == .clean || outcome == .saved, let current = self.open, current.meta.id == target
+            else { return }
             do {
                 let meta = try self.store.rename(target, to: title)
                 self.open?.meta = meta
-                await self.page.adopt(session: current.session, id: meta.id, title: meta.title, hash: current.hash)
+                await self.page.adopt(
+                    session: current.session, id: meta.id, title: meta.title, hash: current.hash)
                 self.attempt("Your notes could not be listed") { try self.reloadList() }
                 done = true
             } catch {
-                self.notice = Notice(kind: .error, title: "The note was not renamed", message: self.describe(error))
+                self.notice = Notice(
+                    kind: .error, title: "The note was not renamed", message: self.describe(error))
                 // Put the title back the way it is.
-                await self.page.adopt(session: current.session, id: current.meta.id, title: current.meta.title, hash: current.hash)
+                await self.page.adopt(
+                    session: current.session, id: current.meta.id, title: current.meta.title,
+                    hash: current.hash)
             }
         }
         return done
@@ -481,7 +500,8 @@ final class NotesModel {
         await enqueue {
             guard let target = self.open?.meta.id else { return }
             let outcome = await self.performSave()
-            guard outcome == .clean || outcome == .saved, let current = self.open, current.meta.id == target else { return }
+            guard outcome == .clean || outcome == .saved, let current = self.open, current.meta.id == target
+            else { return }
             do {
                 let gone = try self.store.delete(target)
                 await self.page.close(session: current.session)
@@ -493,7 +513,8 @@ final class NotesModel {
                         kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
                         undo: .delete(deletionId: gone.deletionId)))
             } catch {
-                self.notice = Notice(kind: .error, title: "The note was not deleted", message: self.describe(error))
+                self.notice = Notice(
+                    kind: .error, title: "The note was not deleted", message: self.describe(error))
             }
         }
     }
@@ -571,7 +592,9 @@ final class NotesModel {
                     _ = await self.show(latest, place: place)
                 } else if latest.meta.title != current.meta.title {
                     self.open?.meta = latest.meta
-                    await self.page.adopt(session: current.session, id: latest.meta.id, title: latest.meta.title, hash: latest.hash)
+                    await self.page.adopt(
+                        session: current.session, id: latest.meta.id, title: latest.meta.title,
+                        hash: latest.hash)
                 }
             } catch VaultError.NotFound {
                 await self.page.close(session: current.session)
@@ -580,7 +603,8 @@ final class NotesModel {
                     kind: .warning, title: "The open note is gone",
                     message: "“\(current.meta.title)” was moved or deleted outside the app.")
             } catch {
-                self.notice = Notice(kind: .error, title: "The open note could not be read", message: self.describe(error))
+                self.notice = Notice(
+                    kind: .error, title: "The open note could not be read", message: self.describe(error))
             }
         }
     }

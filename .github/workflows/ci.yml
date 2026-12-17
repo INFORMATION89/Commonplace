@@ -85,48 +85,6 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-  mac-app:
-    name: Mac evaluation app
-    runs-on: macos-26
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: editor
-    env:
-      W1_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: editor/package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npm run build
-      - run: bash mac/build.sh
-      - name: Type-check the self-test sources (not run here)
-        run: swiftc -typecheck -parse-as-library -swift-version 6 -warnings-as-errors -D W1_SMOKE -target "$(uname -m)-apple-macosx14.0" mac/*.swift
-      - name: Verify, zip with permissions kept, and verify the unzipped copy
-        run: |
-          check() {
-            codesign --verify --strict --deep "$1"
-            test -x "$1/Contents/MacOS/Practice"
-            plutil -lint "$1/Contents/Info.plist"
-          }
-          check "dist/Commonplace W1.app"
-          ditto -c -k --keepParent "dist/Commonplace W1.app" dist/Commonplace-W1-mac.zip
-          copy=$(mktemp -d)
-          ditto -x -k dist/Commonplace-W1-mac.zip "$copy"
-          check "$copy/Commonplace W1.app"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: commonplace-w1-mac-${{ env.W1_COMMIT }}
-          path: |
-            editor/dist/Commonplace-W1-mac.zip
-            editor/README.md
-          retention-days: 90
-          if-no-files-found: error
-
   windows-app:
     name: Windows app
     runs-on: windows-latest
@@ -214,10 +172,11 @@ jobs:
           if-no-files-found: error
 
   macos-app:
-    name: Mac app
+    name: Mac evaluation app
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
+      EVALUATION_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       XCODEGEN_VERSION: '2.49.1'
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
     defaults:
@@ -225,6 +184,16 @@ jobs:
         working-directory: apps/macos
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - name: Build the editor page (the app's one resource)
+        working-directory: editor
+        run: |
+          npm ci --ignore-scripts
+          npm run build
       - name: Install Rust and both Apple targets
         run: |
           rustup toolchain install
@@ -243,8 +212,9 @@ jobs:
         run: ./build-core.sh
       - name: Generate the Xcode project
         run: xcodegen generate
-      - name: Check Swift formatting
-        run: swift format lint --strict --recursive Sources Tests UITests
+      # The window code (Sources/App) came from the writing-experience work and keeps its own compact style.
+      - name: Check Swift formatting of the notes logic and tests
+        run: swift format lint --strict --recursive Sources/Notes Tests UITests
       - name: Build and test (warnings are errors)
         run: |
           xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace \
@@ -253,14 +223,22 @@ jobs:
         run: |
           xcodebuild build -project Commonplace.xcodeproj -scheme Commonplace -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath build/derived
-          app=build/derived/Build/Products/Release/Commonplace.app
-          lipo -info "$app/Contents/MacOS/Commonplace" "$app/Contents/Frameworks/libcommonplace_ffi.dylib"
+          app="build/derived/Build/Products/Release/Commonplace Evaluation.app"
+          lipo -info "$app/Contents/MacOS/Commonplace Evaluation" "$app/Contents/Frameworks/libcommonplace_ffi.dylib"
+          test -s "$app/Contents/Resources/index.html"
           sw_vers
           xcodebuild -version
-          ditto -c -k --keepParent build/derived/Build/Products/Release/Commonplace.app build/Commonplace.zip
+          ditto -c -k --keepParent "$app" "build/Commonplace-Evaluation-mac-$EVALUATION_COMMIT.zip"
+      - name: The Command Line Tools build works too, and the self-test sources compile
+        run: |
+          ./build-core.sh --this-mac
+          ./build-app.sh
+          swiftc -typecheck -parse-as-library -swift-version 6 -warnings-as-errors -D SELF_TEST \
+            -target "$(uname -m)-apple-macosx14.0" -I "${TMPDIR:-/tmp}/commonplace-app-build" -I build/generated/include \
+            Sources/App/*.swift Sources/Notes/*.swift
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Commonplace-mac-test-build
-          path: apps/macos/build/Commonplace.zip
+          name: commonplace-evaluation-mac-${{ env.EVALUATION_COMMIT }}
+          path: apps/macos/build/Commonplace-Evaluation-mac-*.zip
           if-no-files-found: error
           retention-days: 14

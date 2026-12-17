@@ -85,9 +85,12 @@ final class FakeStore: NoteStoring {
     }
 
     @discardableResult
-    func add(_ id: String, title: String, text: String, hasId: Bool = true, modified: Int64? = nil) -> NoteContent {
+    func add(_ id: String, title: String, text: String, hasId: Bool = true, modified: Int64? = nil)
+        -> NoteContent
+    {
         clock += 1
-        let meta = NoteMeta(id: id, path: "\(title).md", title: title, modifiedMs: modified ?? clock, hasStableId: hasId)
+        let meta = NoteMeta(
+            id: id, path: "\(title).md", title: title, modifiedMs: modified ?? clock, hasStableId: hasId)
         notes[id] = Entry(meta: meta, text: text)
         return NoteContent(meta: meta, text: text, hash: Self.hash(text))
     }
@@ -110,7 +113,11 @@ final class FakeStore: NoteStoring {
         try check("search")
         let words = query.lowercased().split(separator: " ")
         return notes.values
-            .filter { entry in words.allSatisfy { entry.text.lowercased().contains($0) || entry.meta.title.lowercased().contains($0) } }
+            .filter { entry in
+                words.allSatisfy {
+                    entry.text.lowercased().contains($0) || entry.meta.title.lowercased().contains($0)
+                }
+            }
             .sorted { $0.meta.modifiedMs > $1.meta.modifiedMs }
             .map { NoteHit(meta: $0.meta, preview: String($0.text.prefix(40))) }
     }
@@ -154,7 +161,9 @@ final class FakeStore: NoteStoring {
     func rename(_ id: String, to title: String) throws -> NoteMeta {
         try check("rename")
         guard var entry = notes[id] else { throw VaultError.NotFound }
-        if notes.values.contains(where: { $0.meta.title == title && $0.meta.id != id }) { throw VaultError.AlreadyExists }
+        if notes.values.contains(where: { $0.meta.title == title && $0.meta.id != id }) {
+            throw VaultError.AlreadyExists
+        }
         entry.meta.title = title
         entry.meta.path = "\(title).md"
         notes[id] = entry
@@ -172,7 +181,10 @@ final class FakeStore: NoteStoring {
 
     func listDeleted() throws -> [DeletedNote] {
         try check("listDeleted")
-        return trash.map { DeletedNote(deletionId: $0.key, path: $0.value.meta.path, title: $0.value.meta.title, deletedMs: 1) }
+        return trash.map {
+            DeletedNote(
+                deletionId: $0.key, path: $0.value.meta.path, title: $0.value.meta.title, deletedMs: 1)
+        }
     }
 
     func restore(_ deletionId: String) throws -> NoteMeta {
@@ -207,7 +219,9 @@ final class FakeStore: NoteStoring {
 
     func readAttachment(_ path: String) throws -> Data {
         try check("readAttachment")
-        guard let data = attachments[String(path.dropFirst("attachments/".count))] else { throw VaultError.NotFound }
+        guard let data = attachments[String(path.dropFirst("attachments/".count))] else {
+            throw VaultError.NotFound
+        }
         return data
     }
 
@@ -270,7 +284,8 @@ final class FakePage: EditorPage {
     func take(session: String) async -> Taken? {
         calls.append("take")
         guard answers, session == self.session else { return nil }
-        let reply = Taken(revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place)
+        let reply = Taken(
+            revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place)
         looks = nil
         afterTake?()
         return reply

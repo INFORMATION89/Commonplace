@@ -45,7 +45,9 @@ struct AppPaths: Equatable {
     private static func resolved(_ url: URL) -> URL {
         var existing = url.standardizedFileURL
         var rest: [String] = []
-        while !FileManager.default.fileExists(atPath: existing.path(percentEncoded: false)), existing.pathComponents.count > 1 {
+        while !FileManager.default.fileExists(atPath: existing.path(percentEncoded: false)),
+            existing.pathComponents.count > 1
+        {
             rest.insert(existing.lastPathComponent, at: 0)
             existing.deleteLastPathComponent()
         }

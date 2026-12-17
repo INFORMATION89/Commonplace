@@ -210,7 +210,10 @@ struct ModelOrderTests {
         #expect(rig.store.notes["a"] == nil)
         #expect(rig.model.openID == nil)
         #expect(rig.model.notes.isEmpty)
-        guard case .delete? = rig.model.notice?.undo else { Issue.record("no Undo offered"); return }
+        guard case .delete? = rig.model.notice?.undo else {
+            Issue.record("no Undo offered")
+            return
+        }
         await rig.model.undoDelete()
         #expect(rig.model.openID == "a")
         #expect(rig.page.text.hasSuffix("unsaved words"))
@@ -313,7 +316,8 @@ struct ModelOrderTests {
         let rig = Rig()
         rig.note("a")
         await rig.model.openNote("a")
-        rig.model.pageAttach(AttachRequest(session: rig.page.session!, request: 7, name: "pic.png", data: Data([1, 2, 3])))
+        rig.model.pageAttach(
+            AttachRequest(session: rig.page.session!, request: 7, name: "pic.png", data: Data([1, 2, 3])))
         await rig.model.idle()
         #expect(rig.store.attachments["pic.png"] == Data([1, 2, 3]))
         #expect(rig.page.attachedReplies.first?.request == 7)
@@ -337,7 +341,8 @@ struct ModelOrderTests {
         rig.note("a")
         await rig.model.openNote("a")
         rig.store.failing = ["addAttachment"]
-        rig.model.pageAttach(AttachRequest(session: rig.page.session!, request: 2, name: "bad.png", data: Data([1])))
+        rig.model.pageAttach(
+            AttachRequest(session: rig.page.session!, request: 2, name: "bad.png", data: Data([1])))
         await rig.model.idle()
         #expect(rig.page.attachedReplies.first?.link == nil)
         #expect(rig.page.attachedReplies.first?.message?.isEmpty == false)

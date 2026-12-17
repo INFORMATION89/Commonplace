@@ -20,7 +20,9 @@ final class DefaultsLastPlace: LastPlaceStoring {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func load() -> LastPlace? {
-        defaults.data(forKey: AppConfig.lastPlaceKey).flatMap { try? JSONDecoder().decode(LastPlace.self, from: $0) }
+        defaults.data(forKey: AppConfig.lastPlaceKey).flatMap {
+            try? JSONDecoder().decode(LastPlace.self, from: $0)
+        }
     }
 
     func save(_ place: LastPlace?) {

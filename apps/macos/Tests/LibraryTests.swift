@@ -16,7 +16,8 @@ struct Folder {
     let paths: AppPaths
 
     init() throws {
-        root = FileManager.default.temporaryDirectory.appending(path: "commonplace-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+        root = FileManager.default.temporaryDirectory.appending(
+            path: "commonplace-test-\(UUID().uuidString)", directoryHint: .isDirectory)
         paths = try AppPaths(root: root)
     }
 
@@ -49,11 +50,16 @@ struct LibraryTests {
         ("combining", "e\u{0301} versus \u{00E9}, and a\u{030A}\u{0323}\n"),
         ("empty", ""),
         ("no final newline", "last line has no break"),
-        ("one megabyte", String(repeating: "A line of ordinary words, long enough to count.\r\n", count: 21_800)),
+        (
+            "one megabyte",
+            String(repeating: "A line of ordinary words, long enough to count.\r\n", count: 21_800)
+        ),
     ]
 
     @Test(arguments: bodies)
-    func anEditedNoteIsWrittenWithExactlyTheTextThePageHolds(_ example: (name: String, text: String)) async throws {
+    func anEditedNoteIsWrittenWithExactlyTheTextThePageHolds(_ example: (name: String, text: String))
+        async throws
+    {
         let folder = try Folder()
         defer { folder.remove() }
         let (model, page, store) = try real(folder)
@@ -79,14 +85,20 @@ struct LibraryTests {
         let original = Data(example.text.utf8)
         try original.write(to: file)
         let date = Date(timeIntervalSince1970: 1_600_000_000)
-        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path(percentEncoded: false))
+        try FileManager.default.setAttributes(
+            [.modificationDate: date], ofItemAtPath: file.path(percentEncoded: false))
         await model.start()
-        guard let id = model.notes.first?.meta.id else { Issue.record("not listed: \(example.name)"); return }
+        guard let id = model.notes.first?.meta.id else {
+            Issue.record("not listed: \(example.name)")
+            return
+        }
         await model.openNote(id)
         #expect(await model.prepareToQuit())
         _ = store
         #expect(folder.bytes("Untouched.md") == original, "\(example.name)")
-        let kept = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.modificationDate] as? Date
+        let kept =
+            try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[
+                .modificationDate] as? Date
         #expect(kept == date, "\(example.name)")
     }
 
@@ -152,8 +164,10 @@ struct LibraryTests {
         await model.start()
         await model.openNote(made.meta.id)
         let bytes = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
-        model.pageAttach(AttachRequest(session: page.session!, request: 1, name: "Holiday photo.png", data: bytes))
-        model.pageAttach(AttachRequest(session: page.session!, request: 2, name: "holiday photo.PNG", data: Data([9])))
+        model.pageAttach(
+            AttachRequest(session: page.session!, request: 1, name: "Holiday photo.png", data: bytes))
+        model.pageAttach(
+            AttachRequest(session: page.session!, request: 2, name: "holiday photo.PNG", data: Data([9])))
         await model.idle()
         let links = page.attachedReplies.compactMap(\.link)
         #expect(links.count == 2)
@@ -175,8 +189,12 @@ struct LibraryTests {
             #expect(folder.bytes(kept.path) == Data([1]), "\(name)")
         }
         // Nothing was written next to the library.
-        #expect(!FileManager.default.fileExists(atPath: folder.root.appending(path: "escape.png").path(percentEncoded: false)))
-        #expect(!FileManager.default.fileExists(atPath: folder.root.appending(path: "b.png").path(percentEncoded: false)))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: folder.root.appending(path: "escape.png").path(percentEncoded: false)))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: folder.root.appending(path: "b.png").path(percentEncoded: false)))
         for name in ["", "x\0.png", ".png"] {
             if let kept = try? store.addAttachment(name: name, bytes: Data([1]), noteID: made.meta.id) {
                 #expect(kept.path.hasPrefix("attachments/"), "\(name)")
@@ -193,9 +211,12 @@ struct LibraryTests {
         defer { folder.remove() }
         let (_, _, store) = try real(folder)
         let made = try store.create(title: "Limits")
-        #expect(throws: (any Error).self) { try store.addAttachment(name: "run.sh", bytes: Data([1]), noteID: made.meta.id) }
         #expect(throws: (any Error).self) {
-            try store.addAttachment(name: "huge.png", bytes: Data(count: 11 * 1024 * 1024), noteID: made.meta.id)
+            try store.addAttachment(name: "run.sh", bytes: Data([1]), noteID: made.meta.id)
+        }
+        #expect(throws: (any Error).self) {
+            try store.addAttachment(
+                name: "huge.png", bytes: Data(count: 11 * 1024 * 1024), noteID: made.meta.id)
         }
     }
 
@@ -207,7 +228,8 @@ struct LibraryTests {
         try Data("secret".utf8).write(to: secret)
         let attachments = folder.paths.library.appending(path: "attachments", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: attachments, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: attachments.appending(path: "link.png"), withDestinationURL: secret)
+        try FileManager.default.createSymbolicLink(
+            at: attachments.appending(path: "link.png"), withDestinationURL: secret)
         #expect(throws: (any Error).self) { try store.readAttachment("attachments/link.png") }
     }
 
@@ -253,7 +275,9 @@ struct LibraryTests {
         "/tmp/anything/Commonplace/State",
     ])
     func noWayOfNamingAnotherBuildsFolderIsAccepted(_ path: String) {
-        #expect(throws: AppPaths.Failure.otherLibrary) { try AppPaths(root: URL(filePath: path, directoryHint: .isDirectory)) }
+        #expect(throws: AppPaths.Failure.otherLibrary) {
+            try AppPaths(root: URL(filePath: path, directoryHint: .isDirectory))
+        }
         #expect(throws: AppPaths.Failure.otherLibrary) {
             try AppPaths.evaluation(environment: [AppConfig.dataDirectoryVariable: path])
         }
@@ -264,7 +288,8 @@ struct LibraryTests {
         defer { folder.remove() }
         let other = folder.root.appending(path: "Commonplace", directoryHint: .isDirectory)
         // The name is only in the target: the link itself is innocent.
-        let target = FileManager.default.temporaryDirectory.appending(path: "target-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let target = FileManager.default.temporaryDirectory.appending(
+            path: "target-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         _ = target
         let innocent = FileManager.default.temporaryDirectory.appending(path: "innocent-\(UUID().uuidString)")
@@ -274,7 +299,9 @@ struct LibraryTests {
     }
 
     @Test func anotherFolderForTestingIsAccepted() throws {
-        let paths = try AppPaths.evaluation(environment: [AppConfig.dataDirectoryVariable: "/tmp/commonplace-uitest-1"])
+        let paths = try AppPaths.evaluation(environment: [
+            AppConfig.dataDirectoryVariable: "/tmp/commonplace-uitest-1"
+        ])
         #expect(paths.root.lastPathComponent == "commonplace-uitest-1")
         #expect(paths.library.lastPathComponent == "Library")
     }
@@ -327,7 +354,9 @@ struct DateGroupTests {
 
     private func hit(_ id: String, daysAgo: Int, from now: Date) -> NoteHit {
         let date = now.addingTimeInterval(-Double(daysAgo) * 86_400 - 60)
-        let meta = NoteMeta(id: id, path: "\(id).md", title: id, modifiedMs: Int64(date.timeIntervalSince1970 * 1000), hasStableId: true)
+        let meta = NoteMeta(
+            id: id, path: "\(id).md", title: id, modifiedMs: Int64(date.timeIntervalSince1970 * 1000),
+            hasStableId: true)
         return NoteHit(meta: meta, preview: id)
     }
 
@@ -341,16 +370,50 @@ struct DateGroupTests {
             hit("old", daysAgo: 31, from: now), hit("older", daysAgo: 400, from: now),
         ]
         let groups = DateGroups.group(notes, now: now, calendar: calendar)
-        #expect(groups.map(\.title) == ["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "November", "November 2025"])
-        #expect(groups.map { $0.notes.map(\.meta.id) } == [["today"], ["yesterday"], ["three", "seven"], ["eight", "thirty"], ["old"], ["older"]])
+        #expect(
+            groups.map(\.title) == [
+                "Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "November", "November 2025",
+            ])
+        #expect(
+            groups.map { $0.notes.map(\.meta.id) } == [
+                ["today"], ["yesterday"], ["three", "seven"], ["eight", "thirty"], ["old"], ["older"],
+            ])
     }
 
     @Test func aDateInTheFutureCountsAsToday() {
         let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
-        #expect(DateGroups.group([hit("soon", daysAgo: -3, from: now)], now: now, calendar: calendar).map(\.title) == ["Today"])
+        #expect(
+            DateGroups.group([hit("soon", daysAgo: -3, from: now)], now: now, calendar: calendar).map(\.title)
+                == ["Today"])
     }
 
     @Test func noNotesMeansNoGroups() {
         #expect(DateGroups.group([], now: Date(), calendar: calendar).isEmpty)
+    }
+}
+
+@MainActor
+struct SpeedTests {
+    /// A measurement with a generous limit, so a real slowdown fails: listing and searching 1,000 notes.
+    @Test func listingAndSearchingAThousandNotesIsQuick() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let store = try NoteStore(paths: folder.paths)
+        for number in 0..<1000 {
+            let made = try store.create(title: "Note \(number)")
+            _ = try store.save(
+                made.meta.id, text: made.text + "Some words about topic\(number % 50) and more.\n",
+                baseHash: made.hash)
+        }
+        let clock = ContinuousClock()
+        var all: [NoteHit] = []
+        var some: [NoteHit] = []
+        let list = try clock.measure { all = try store.search("") }
+        let found = try clock.measure { some = try store.search("topic7") }
+        #expect(all.count == 1000)
+        #expect(some.count == 20)
+        print("1000 notes: list \(list), search \(found)")
+        #expect(list < .seconds(2))
+        #expect(found < .seconds(2))
     }
 }
