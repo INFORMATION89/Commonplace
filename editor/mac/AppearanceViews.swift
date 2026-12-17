@@ -49,10 +49,17 @@ struct AppearanceControls<Header: View>: View {
         }
         Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
         FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
-        ForEach(["size", "weight", "lineHeight", "letterSpacing", "spacing"], id: \.self) { name in
-          if let property = model.catalogue.properties[name], let current = value(name).value.double {
-            NumberRow(label: property.label, value: current, range: (property.min ?? 0)...(property.max ?? 1), step: property.step ?? 1, own: owned(name),
-              format: name == "weight" || name == "lineHeight" ? .plain : .relative) { model.style(scope, role: role, name, $0) }
+        ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
+          if let options = model.catalogue.choices[name] {
+            if options.roles?.contains(role) ?? true {
+              HStack {
+                Picker(options.label, selection: roleChoice(name)) { ForEach(options.options) { Text($0.label).tag($0.id) } }
+                if owned(name) { ResetButton { model.style(scope, role: role, name, .none) } }
+              }
+            }
+          } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
+            // A size is shown as a percentage of the body text.
+            NumberRow(label: property.label, value: current * 100, range: (property.min ?? 0) * 100...(property.max ?? 1) * 100, step: (property.step ?? 0.05) * 100, own: owned(name)) { model.style(scope, role: role, name, $0.scaled(0.01)) }
           }
         }
         if whole { Button("Save as Style…") { presetName = ""; saving = true } }
@@ -60,10 +67,9 @@ struct AppearanceControls<Header: View>: View {
       if whole {
         Section("Layout") {
           if let size = look.settings["bodySize"]?.value.double {
-            NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize"), format: .points) { model.style(scope, "bodySize", $0) }
+            NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize")) { model.style(scope, "bodySize", $0) }
           }
-          choice("Spacing", "density", densities(model))
-          SpacingRows(model: model, scope: scope)
+          LookSliders(model: model, scope: scope)
         }
         Section("Color") {
           choice("Color Use", "treatment", model.catalogue.treatments)
@@ -92,7 +98,10 @@ struct AppearanceControls<Header: View>: View {
   private func owned(_ property: String) -> Bool { value(property).own && value(property).from == scope.rawValue }
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { if $0 != "custom" { model.style(scope, name, .text($0)) } })
+    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { model.style(scope, name, .text($0)) })
+  }
+  private func roleChoice(_ name: String) -> Binding<String> {
+    Binding(get: { value(name).value.string ?? "regular" }, set: { model.style(scope, role: role, name, .text($0)) })
   }
   private func choice(_ label: String, _ name: String, _ choices: [Choice]) -> some View {
     HStack {
@@ -103,11 +112,6 @@ struct AppearanceControls<Header: View>: View {
   @ViewBuilder private func reset(_ name: String) -> some View {
     if owns(name) { ResetButton { model.style(scope, name, .none) } }
   }
-}
-
-/// "Custom" is listed only while the numbers match no named spacing.
-@MainActor private func densities(_ model: EditorModel) -> [Choice] {
-  model.catalogue.densities + (model.appearance.settings["density"]?.value.string == "custom" ? [Choice(id: "custom", label: "Custom")] : [])
 }
 
 extension EditorModel {
@@ -131,22 +135,22 @@ private struct FontRow: View {
   let own: Bool
   let change: (Plain) -> Void
   var body: some View {
-    HStack {
-      Text("Font")
-      Spacer()
-      Button { model.fontMenu = true } label: {
-        HStack(spacing: Metric.gap) {
-          FontName(model: model, id: value, size: NSFont.systemFontSize).lineLimit(1)
-          Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+    // The same shape as the pop-up rows beside it: a plain value and a chevron.
+    LabeledContent("Font") {
+      HStack {
+        Button { model.fontMenu = true } label: {
+          HStack(spacing: Metric.gap / 2) {
+            FontName(model: model, id: value, size: NSFont.systemFontSize).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+          }
         }
-        .frame(minWidth: Metric.fontButton.width, minHeight: Metric.fontButton.height, alignment: .trailing)
-      }
-      .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
-      
-      .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
-        FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
-      }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
+        .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
+          FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
+        }
       if own { ResetButton { change(.none) } }
+      }
     }
   }
 }
@@ -261,122 +265,63 @@ private struct FontList: View {
   }
 }
 
+/// A value in steps, shown as a percentage, adjusted with a stepper.
 private struct NumberRow: View {
-  enum Format { case relative, plain, points }
   let label: String
   let value: Double
   let range: ClosedRange<Double>
   let step: Double
   let own: Bool
-  let format: Format
   let change: (Plain) -> Void
   var body: some View {
     LabeledContent(label) {
       HStack {
-        Text(shown).monospacedDigit()
+        Text("\(Int(value.rounded()))%").monospacedDigit()
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
         if own { ResetButton { change(.none) } }
       }
     }
   }
-  private var shown: String {
-    switch format {
-    case .relative: value.formatted(.percent.precision(.fractionLength(0...1)))
-    case .plain: value.formatted(.number.precision(.fractionLength(0...2)))
-    case .points: value.formatted() + " pt"
-    }
-  }
 }
 
-/// Line spacing, paragraph spacing and column width, the same wherever they appear.
-private struct SpacingRows: View {
+/// Column, line spacing and paragraph spacing: a slider with three stops, the
+/// same wherever it appears. Everything comes from the catalogue.
+struct LookSliders: View {
   let model: EditorModel
   let scope: Scope
-
   var body: some View {
-    row("lineSpacing", "lineSpacing")
-    row("paragraphSpacing", "paragraphSpacing")
-    let measure = model.appearance.settings["measure"]?.value.string
-    row("column", "measure", named: model.catalogue.measures.first { $0.id == measure }?.label, presets: model.catalogue.measures)
-  }
-  @ViewBuilder private func row(_ name: String, _ property: String, named: String? = nil, presets: [Choice] = []) -> some View {
-    if let range = model.catalogue.adjustments[name], let value = model.appearance.settings[name]?.value.double {
-      PercentRow(model: model, scope: scope, property: property, label: range.label, value: value,
-        range: (range.min ?? 0)...(range.max ?? 100), named: named, presets: presets,
-        own: scope != .application && model.appearance.settings[property]?.from == scope.rawValue)
+    ForEach(["column", "lineSpacing", "paragraphSpacing"], id: \.self) { name in
+      if let choice = model.catalogue.choices[name], !choice.options.isEmpty {
+        let current = model.appearance.settings[name]?.value.string
+        ThreeStops(label: choice.label, options: choice.options, selection: current ?? "regular",
+          own: scope != .application && model.appearance.settings[name]?.from == scope.rawValue,
+          change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
+      }
     }
   }
 }
-
-private struct PercentRow: View {
-  let model: EditorModel
-  let scope: Scope
-  let property: String
+private struct ThreeStops: View {
   let label: String
-  let value: Double
-  let range: ClosedRange<Double>
-  /// The automatic width in use, shown beside what it currently comes to.
-  let named: String?
-  let presets: [Choice]
+  let options: [Choice]
+  let selection: String
   let own: Bool
-  @State private var dragged: Double?
-  @State private var waiting: Double?
-  @State private var sending = false
-  @State private var held = false
-
+  let change: (String) -> Void
+  let reset: () -> Void
   var body: some View {
-    let shown = dragged ?? value
+    let index = options.firstIndex { $0.id == selection } ?? 0
     VStack(alignment: .leading, spacing: Metric.gap / 2) {
       HStack {
         Text(label)
-        if let named, dragged == nil { Text(named).foregroundStyle(.secondary) }
         Spacer()
-        // The number and its sign read as one value.
-        HStack(spacing: 0) {
-          TextField(label, value: Binding(get: { shown }, set: { change(to: $0) }), format: .number)
-            .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit().frame(width: Metric.percentField)
-            .accessibilityLabel(label + " percentage")
-          Text("%").foregroundStyle(.secondary).fixedSize()
-        }
-        if !presets.isEmpty {
-          Menu {
-            ForEach(presets) { choice in Button(choice.label) { model.style(scope, property, .text(choice.id)) } }
-          } label: { Image(systemName: "chevron.down") }
-          .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-          .help("Automatic widths").accessibilityLabel("Automatic widths")
-        }
-        if own { ResetButton { model.style(scope, property, .none) } }
+        Text(options[index].label).foregroundStyle(.secondary)
+        if own { ResetButton(action: reset) }
       }
-      Slider(value: Binding(get: { shown }, set: {
-        // The controls write their old value back while a new one is on its way.
-        guard $0.rounded() != shown else { return }
-        dragged = $0.rounded()
-        send($0.rounded())
-      }), in: range) { Text(label) } onEditingChanged: { editing in
-        held = editing
-        if !editing, !sending { dragged = nil }
-      }
-      .labelsHidden()
-      .accessibilityLabel(label).accessibilityValue("\(Int(shown)) percent")
-      .accessibilityAdjustableAction { change(to: shown + ($0 == .increment ? 1 : -1)) }
-    }
-  }
-  private func change(to number: Double) {
-    let next = min(range.upperBound, max(range.lowerBound, number.rounded()))
-    if next != dragged ?? value { send(next) }
-  }
-  /// At most one change is on its way; the newest waiting value goes next.
-  private func send(_ next: Double) {
-    waiting = next
-    guard !sending else { return }
-    sending = true
-    Task {
-      while let value = waiting {
-        waiting = nil
-        _ = await model.call("style", ["scope": scope.rawValue, "role": NSNull(), "property": property, "value": value])
-      }
-      sending = false
-      if !held { dragged = nil }
+      Slider(value: Binding(get: { Double(index) }, set: {
+        // The control writes its old stop back while a new one is on its way.
+        let next = Int($0.rounded())
+        if next != index { change(options[next].id) }
+      }), in: 0...Double(options.count - 1), step: 1)
+      .labelsHidden().accessibilityLabel(label).accessibilityValue(options[index].label)
     }
   }
 }
@@ -531,12 +476,11 @@ struct QuickAppearance: View {
     Form {
       Picker("Style", selection: setting("preset")) { ForEach(look.presets) { Text($0.label).tag($0.id) } }
       LabeledContent("Text Size") {
-        let size = look.settings["bodySize"]?.value.double ?? model.catalogue.bodySize.min
-        Stepper("\(Int(size)) pt", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
+        let size = look.settings["bodySize"]?.value.double ?? 100
+        Stepper("\(Int(size))%", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
           in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step)
       }
-      Picker("Spacing", selection: setting("density")) { ForEach(densities(model)) { Text($0.label).tag($0.id) } }
-      SpacingRows(model: model, scope: .document)
+      LookSliders(model: model, scope: .document)
       Picker("Color Use", selection: setting("treatment")) { ForEach(model.catalogue.treatments) { Text($0.label).tag($0.id) } }
       PaletteRow(model: model, scope: .document)
       Button("All Appearance Options…", action: more)
@@ -545,7 +489,7 @@ struct QuickAppearance: View {
     .frame(width: Metric.popover.width)
   }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { if $0 != "custom" { model.style(.document, name, .text($0)) } })
+    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
   }
 }
 

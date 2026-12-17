@@ -13,7 +13,6 @@ enum Metric {
   static let commandSearch = CGSize(width: 460, height: 340)
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
-  static let percentField: CGFloat = 48
   static let swatch: CGFloat = 18
   static let corner: CGFloat = 6
   /// Floating panels: clear room around the glass so its edge is not cut off,
@@ -27,9 +26,8 @@ enum Metric {
   static let currentRow = 0.2
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
-  /// The font menu: list and button size. Sample sizes come with the page's pictures.
+  /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
-  static let fontButton = CGSize(width: 150, height: 22)
   static let settings = CGSize(width: 620, height: 520)
   /// Height of a button in the selection bar, the size of the window toolbar's own.
   static let barControl: CGFloat = 28

@@ -1,4 +1,4 @@
-import { adjustments } from "./appearance.mjs";
+import { choices } from "./appearance.mjs";
 import { assets as assetLimits } from "./config.mjs";
 import { toolbarPlacement } from "./interaction.mjs";
 import { motion } from "./config.mjs";
@@ -11,6 +11,7 @@ import { element } from "./widgets.mjs";
 // Mac window draws its own with AppKit and SwiftUI. Both read the same
 // command catalogue and editor state.
 const $ = id => document.getElementById(id);
+const looks = ["column", "lineSpacing", "paragraphSpacing"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const coarse = matchMedia("(pointer: coarse)");
 const toolbar = { bold: "B", italic: "I", strikethrough: "S", code: "<>", link: "Link", heading1: "H1", heading2: "H2", heading3: "H3", paragraph: "¶",
@@ -47,14 +48,11 @@ export class WebHost {
     for (const id of ["source", "undo", "redo", "codeLines", "focus.paragraph", "focus.typewriter"]) document.querySelector(`[data-run="${id}"]`).onclick = () => this.invoke(id);
     $("note").append(...[...writing.notes.values()].map(note => element("option", { value: note.id }, note.title || "Untitled")));
     $("note").onchange = event => { this.dismiss(); writing.show(event.target.value); };
-    $("width").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "measure", value: event.target.value }));
-    for (const [id, { min, max, step }] of Object.entries(adjustments)) {
-      const input = $(id);
-      Object.assign(input, { min, max, step });
-      input.oninput = () => {
-        input.previousElementSibling.value = input.value + "%";
-        writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: id === "column" ? "measure" : id, value: Number(input.value) }));
-      };
+    // One pop-up for each named choice, drawn from the catalogue.
+    for (const name of looks) {
+      const select = element("select", { id: name }, ...choices[name].options.map(({ id, label }) => element("option", { value: id }, label)));
+      select.onchange = () => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: name, value: select.value }));
+      $("looks").append(element("label", {}, choices[name].label, select));
     }
     $("preset").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "preset", value: event.target.value }));
     $("treatment").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "treatment", value: event.target.value }));
@@ -153,10 +151,7 @@ export class WebHost {
     this.dismiss();
     $("sheet").style.top = $("options").getBoundingClientRect().bottom + "px";
     const { settings } = this.writing.styles.describe(this.writing.note, this.writing.view.state);
-    for (const id of Object.keys(adjustments)) {
-      $(id).value = settings[id].value;
-      $(id).previousElementSibling.value = $(id).value + "%";
-    }
+    for (const name of looks) $(name).value = settings[name].value;
     show($("sheet"), open);
     $("options").setAttribute("aria-expanded", String(open));
     if (!open) this.writing.target.focus();

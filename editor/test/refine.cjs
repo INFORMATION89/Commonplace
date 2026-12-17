@@ -42,7 +42,7 @@ suite({
     await load(marked);
     await page.evaluate(() => scrollTo(0, 1500)); await settle();
     const before = await firstText(page);
-    await call("style", { scope: "document", property: "density", value: "compact" });
+    await call("style", { scope: "document", property: "lineSpacing", value: "tight" });
     const styled = await firstText(page, before);
     assert.equal(styled.text, before.text, "the same paragraph is at the top");
     assert.ok(Math.abs(styled.top - before.top) <= 2, `the paragraph moved ${styled.top - before.top}px`);
@@ -54,30 +54,30 @@ suite({
     await load(marked);
     await page.evaluate(() => scrollTo(0, 6000)); await settle();
     const before = await firstText(page);
-    for (const value of ["compact", "spacious", "compact", "comfortable"]) {
-      await call("style", { scope: "document", property: "density", value });
+    for (const value of ["tight", "loose", "tight", "regular"]) {
+      await call("style", { scope: "document", property: "lineSpacing", value });
       const now = await firstText(page, before);
       assert.equal(now.text, before.text, value);
       assert.ok(Math.abs(now.top - before.top) <= 2, value + ": " + (now.top - before.top));
     }
-    await call("style", { scope: "application", property: "bodySize", value: 20 });
-    await call("style", { scope: "application", property: "bodySize", value: 17 });
+    await call("style", { scope: "application", property: "bodySize", value: 115 });
+    await call("style", { scope: "application", property: "bodySize", value: 100 });
     assert.ok(Math.abs((await firstText(page, before)).top - before.top) <= 2);
     await page.evaluate(() => scrollTo(0, 0)); await settle();
-    await call("style", { scope: "document", property: "density", value: "spacious" });
+    await call("style", { scope: "document", property: "lineSpacing", value: "loose" });
     assert.equal(await page.evaluate(() => scrollY), 0, "at the top it stays at the top");
   },
   async "the line being read holds in any typeface, in short and very long paragraphs"({ load, call, page, settle }) {
     // Installed fonts differ between systems, and so do the guessed heights.
     for (const text of [marked, giant]) for (const font of ["Verdana, 'DejaVu Sans'", "'Arial Narrow', 'Liberation Sans Narrow', serif"]) {
       const style = await page.addStyleTag({ content: `.cm-editor .cm-line { font-family: ${font} !important; }` });
-      await call("style", { scope: "document", property: "density", value: "comfortable" });
+      await call("style", { scope: "document", property: "lineSpacing", value: "regular" });
       await load(text);
       for (const y of [700, 1500, 2036, 3000, 4032]) {
         await page.evaluate(to => scrollTo(0, to), y); await settle();
         const before = await firstText(page);
-        for (const value of ["compact", "spacious", "comfortable"]) {
-          await call("style", { scope: "document", property: "density", value });
+        for (const value of ["tight", "loose", "regular"]) {
+          await call("style", { scope: "document", property: "lineSpacing", value });
           const moved = (await firstText(page, before)).top - before.top;
           assert.ok(Math.abs(moved) <= 2, `${font} ${y} ${value}, ${before.text}: ${moved}`);
         }
@@ -288,7 +288,7 @@ suite({
     for (const [styled, other] of [["A", "alpha"], ["B", "beta"]]) {
       await load(original);
       await page.locator(".cm-line", { hasText: new RegExp("^" + styled + "$") }).first().click();
-      await call("style", { scope: "section", role: "body", property: "weight", value: 700 });
+      await call("style", { scope: "section", role: "body", property: "weight", value: "bold" });
       const word = styled === "A" ? "alpha" : "beta", plain = styled === "A" ? "beta" : "alpha";
       assert.equal(await weight(word), "700"); assert.notEqual(await weight(plain), "700");
       await page.locator(".cm-line", { hasText: /^A$/ }).first().click();
@@ -392,54 +392,51 @@ suite({
     assert.equal(await page.locator(".sizebadge").textContent(), "66%");
     assert.equal(await source(), text, "size is not written into the note");
   },
-  async "spacing numbers, densities and redundant choices at every scope"({ load, call, state, page }) {
+  async "named choices at every scope, redundant ones are not stored"({ load, call, state, page }) {
     await load("# Head\n\nOne paragraph that is here.");
     const style = (scope, property, value, role) => call("style", { scope, property, value, role });
     const look = async () => (await state()).appearance.settings;
     const line = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--body-lineHeight"));
-    await style("document", "density", "compact");
-    assert.equal((await look()).lineSpacing.value, 92);
-    await style("document", "lineSpacing", 120.4);
-    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.lineSpacing.from]), [120, "document"], "a number beats its scope's density, on its step");
-    await style("application", "lineSpacing", 140);
-    assert.equal((await look()).lineSpacing.value, 120, "nearer wins");
-    await style("document", "density", "spacious");
-    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.paragraphSpacing.value]), [112, 267], "choosing a preset clears the numbers");
-    await style("document", "density", null);
-    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.paragraphSpacing.value]), [140, 100], "a nearer scope's nothing follows the farther number");
-    await style("document", "lineSpacing", 140);
+    assert.deepEqual(await look().then(s => [s.column.value, s.lineSpacing.value, s.paragraphSpacing.value, s.bodySize.value]), ["regular", "regular", "regular", 100]);
+    await style("document", "lineSpacing", "tight");
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.lineSpacing.from]), ["tight", "document"]);
+    assert.equal(await line(), "1.44", "90 percent of 1.6");
+    await style("application", "lineSpacing", "loose");
+    assert.equal((await look()).lineSpacing.value, "tight", "nearer wins");
+    await style("document", "lineSpacing", "loose");
     assert.equal((await look()).lineSpacing.from, "application", "the same as inherited is not stored");
-    await style("application", "lineSpacing", 150);
-    assert.equal((await look()).lineSpacing.value, 150, "so it follows a later change");
-    await style("application", "lineSpacing", null);
-    await style("document", "lineSpacing", 80);
-    assert.equal(await line(), "1.28");
-    await style("document", "bodySize", 17);
+    await style("application", "lineSpacing", "regular");
+    assert.equal((await look()).lineSpacing.value, "regular", "so it follows a later change");
+    assert.equal(await style("document", "lineSpacing", "nonsense"), null, "an unknown choice is refused");
+    assert.equal(await style("document", "column", 70), null, "a number is not a choice");
+    await style("document", "bodySize", 100);
     assert.equal((await look()).bodySize.from, "application", "a redundant size is not stored");
     for (const scope of ["notebook", "document", "section", "paragraph"]) {
       await page.locator(".cm-line", { hasText: "One paragraph" }).click();
-      await style(scope, "weight", 400, "body");
+      await style(scope, "weight", "regular", "body");
       assert.notEqual((await state()).appearance.roles.body.weight.from, scope, scope + " stored a redundant value");
-      await style(scope, "weight", 600, "body");
+      await style(scope, "weight", "semibold", "body");
       assert.equal((await state()).appearance.roles.body.weight.from, scope);
+      assert.equal((await state()).appearance.roles.body.weight.value, "semibold");
       await style(scope, "weight", null, "body");
     }
-    await style("document", "measure", 70);
-    assert.equal((await look()).column.value, 70);
+    assert.equal(await style("document", "spacingScale", "large", "body"), null, "Space Above is for headings only");
+    await style("document", "spacingScale", "large", "h1");
+    assert.equal((await state()).appearance.roles.h2.spacingScale.value, "large", "the lower headings follow");
     const share = () => page.evaluate(() => { const l = document.querySelector(".cm-line:last-child"), s = getComputedStyle(l); return l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); });
-    const seventy = await share();
-    await style("document", "measure", 100);
-    assert.ok(await share() > seventy * 1.3, "the column follows its percentage");
-    await style("document", "measure", "regular");
-    assert.ok((await look()).column.value > 40);
+    await page.setViewportSize({ width: 1600, height: 800 });
+    const widths = [];
+    for (const value of ["narrow", "regular", "wide"]) { await style("document", "column", value); widths.push(await share()); }
+    assert.ok(widths[0] < widths[1] && widths[1] < widths[2], "the column grows with its choice: " + widths);
+    assert.ok(widths[1] <= 44 * 17 + 1, "Regular stops at its ceiling: " + widths[1]);
   },
   async "a table is as wide as the text at every column width"({ load, call, page }) {
     const text = "A paragraph long enough to fill the whole column of the note, twice over if it has to, so its width is the column's.\n\n| a | b |\n| - | - |\n| 1 | 2 |";
     for (const width of [1100, 360]) {
       await page.setViewportSize({ width, height: 800 });
       await load(text);
-      for (const value of [40, 70, 100, "regular"]) {
-        await call("style", { scope: "document", property: "measure", value });
+      for (const value of ["narrow", "regular", "wide"]) {
+        await call("style", { scope: "document", property: "column", value });
         const [column, table] = await page.evaluate(() => {
           const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
           return [line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), document.querySelector(".tablewrap table").getBoundingClientRect().width];
@@ -464,14 +461,6 @@ suite({
   async "a picture inside a line offers no size or card"({ load, call, page }) {
     await load("Words ![dot](assets/tide-chart.svg) more words.");
     for (const id of ["imageSize", "pictureForm"]) assert.equal(await call("run", { id, args: { position: 8 } }), false, id);
-  },
-  async "spacing numbers that match no name are called custom, and a name can be chosen again"({ load, call, state }) {
-    await load("Words.");
-    const look = async () => (await state()).appearance.settings;
-    await call("style", { scope: "document", property: "lineSpacing", value: 130 });
-    assert.equal((await look()).density.value, "custom");
-    await call("style", { scope: "document", property: "density", value: "comfortable" });
-    assert.deepEqual(await look().then(s => [s.density.value, s.lineSpacing.value]), ["comfortable", 100]);
   },
   async "folded sections stay folded when they move or when a section moves past them"({ load, call, page, run, state, settle }) {
     for (const folded of [0, 1]) {

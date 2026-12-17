@@ -11,15 +11,40 @@ export const roles = Object.freeze([
 ].map(([id, label, parent]) => Object.freeze({ id, label, parent })));
 const parentOf = new Map(roles.map(role => [role.id, role.parent]));
 
-// size: multiple of the body size. spacing: space above, in lines of em.
+// size: multiple of the body size, shown as a percentage. The look of a role
+// is these values plus the relative choices below.
 export const properties = Object.freeze({
   family: { label: "Font" },
   size: { label: "Size", min: 0.7, max: 3.5, step: 0.05 },
-  weight: { label: "Weight", min: 400, max: 700, step: 100 },
-  lineHeight: { label: "Line Height", min: 1, max: 2.2, step: 0.05 },
-  letterSpacing: { label: "Letter Spacing", min: -0.06, max: 0.12, step: 0.005 },
-  spacing: { label: "Space Above", min: 0, max: 2.5, step: 0.1 },
+  weight: { label: "Weight" },
+  lineHeight: { label: "Line Height" },
+  letterSpacing: { label: "Letter Spacing" },
+  spacing: { label: "Space Above" },
+  // Relative to the style's own value; nothing is stored until one is chosen.
+  letterShift: { label: "Letter Spacing" },
+  spacingScale: { label: "Space Above" },
 });
+// What the panels offer for a role, in order.
+export const typography = Object.freeze(["family", "size", "weight", "letterShift", "spacingScale"]);
+
+// Every named choice the panels offer. A choice is stored by id (settings) or
+// by value (role properties); the panels only ever draw this table.
+const option = (id, label, value, more = {}) => Object.freeze({ id, label, value, ...more });
+export const choices = Object.freeze({
+  // Share of the width between the margins. ceiling: most em of the body size.
+  column: { label: "Column", options: [option("narrow", "Narrow", 50, { ceiling: 34 }), option("regular", "Regular", 70, { ceiling: 44 }), option("wide", "Wide", 90)] },
+  // Percent of the typography style's own line height and paragraph space.
+  lineSpacing: { label: "Line Spacing", options: [option("tight", "Tight", 90), option("regular", "Regular", 100), option("loose", "Loose", 115)] },
+  paragraphSpacing: { label: "Paragraph Spacing", options: [option("small", "Small", 50), option("regular", "Regular", 100), option("large", "Large", 250)] },
+  weight: { label: "Weight", options: [option("regular", "Regular", 400), option("semibold", "Semibold", 600), option("bold", "Bold", 700)] },
+  // em added to the style's own letter spacing.
+  letterShift: { label: "Letter Spacing", options: [option("tight", "Tight", -0.02), option("regular", "Regular", 0), option("wide", "Wide", 0.03)] },
+  // Times the style's own space above; for headings only.
+  spacingScale: { label: "Space Above", roles: ["h1", "h2", "h3", "h4", "h5", "h6"], options: [option("small", "Small", 0.5), option("regular", "Regular", 1), option("large", "Large", 1.5)] },
+});
+export const optionFor = (name, id) => choices[name].options.find(entry => entry.id === id) ?? choices[name].options.find(entry => entry.id === "regular");
+// The option nearest a stored value.
+export const choiceOf = (name, value) => choices[name].options.reduce((a, b) => Math.abs(b.value - (value ?? 0)) < Math.abs(a.value - (value ?? 0)) ? b : a).id;
 
 // Bundled families are listed with their true weights. System families use
 // whatever the platform provides and double as the fallback.
@@ -60,28 +85,15 @@ export const presets = Object.freeze([
     inlineCode: { family: "plexMono", size: 0.92 }, table: { family: "plexSans" } }) },
 ]);
 
-// Percentages of the typography style's own spacing. A density is a named
-// pair of them; a number set beside it wins.
-export const densities = Object.freeze({
-  compact: { label: "Compact", lineSpacing: 92, paragraphSpacing: 33 },
-  comfortable: { label: "Comfortable", lineSpacing: 100, paragraphSpacing: 100 },
-  spacious: { label: "Spacious", lineSpacing: 112, paragraphSpacing: 267 },
-});
-export const adjustments = Object.freeze({
-  lineSpacing: { label: "Line Spacing", min: 80, max: 150, step: 1 },
-  paragraphSpacing: { label: "Paragraph Spacing", min: 0, max: 400, step: 1 },
-  // Share of the width between the page's margins.
-  column: { label: "Column", min: 40, max: 100, step: 1 },
-});
 const paragraphEm = 0.15; // extra space between paragraphs at 100%
 const leastLineHeight = 1.15; // tighter clips accents and descenders
 const leastColumnEm = 20; // a narrow window keeps a readable column
-export const measures = Object.freeze({ narrow: { label: "Narrow", em: 32 }, regular: { label: "Regular", em: 40 }, wide: { label: "Wide", em: 54 } });
 export const treatments = Object.freeze({ accent: "Accent Only", tinted: "Tinted", expressive: "Expressive" });
-export const bodySize = Object.freeze({ min: 13, max: 28, step: 1 });
+// Text Size is a percentage of the default size.
+export const bodySize = Object.freeze({ min: 80, max: 160, step: 5, base: 17 });
 
 // Application-wide defaults. Every narrower scope starts empty.
-export const initial = () => ({ preset: "everyday", bodySize: 17, density: "comfortable", measure: "regular", palette: "auto", treatment: "accent", roles: {} });
+export const initial = () => ({ preset: "everyday", bodySize: 100, column: "regular", lineSpacing: "regular", paragraphSpacing: "regular", palette: "auto", treatment: "accent", roles: {} });
 
 // Scopes run from nearest to farthest. Each property is found on its own,
 // so a section can change one value and still follow the document.
@@ -93,13 +105,6 @@ export class Cascade {
   setting(name) {
     for (const scope of this.scopes) if (scope[name] !== undefined) return { value: scope[name], from: scope };
     return { value: undefined, from: null };
-  }
-  spacing(name) {
-    for (const scope of this.scopes) {
-      if (scope[name] !== undefined) return { value: scope[name], from: scope };
-      if (scope.density) return { value: (densities[scope.density] ?? densities.comfortable)[name], from: scope };
-    }
-    return { value: densities.comfortable[name], from: null };
   }
   role(role, property) {
     for (const scope of this.scopes) {
@@ -118,33 +123,39 @@ const roleVariables = {
   family: value => familyCss(value), size: value => value + "em", weight: String, lineHeight: String,
   letterSpacing: value => value + "em", spacing: value => value + "em",
 };
+// A role's value with the relative choices applied.
+export function resolve(cascade, id, property) {
+  const { value, from } = cascade.role(id, property);
+  const shift = property === "letterSpacing" ? cascade.role(id, "letterShift") : property === "spacing" ? cascade.role(id, "spacingScale") : null;
+  const froms = [from, shift?.from];
+  if (value === undefined) return { value, froms };
+  const own = shift?.value;
+  const exact = property === "letterSpacing" ? value + (own ?? 0) : property === "spacing" ? value * (own ?? 1) : value;
+  return { value: typeof exact === "number" ? Math.round(exact * 1e6) / 1e6 : exact, froms };
+}
 // CSS variables for one cascade. With only, emit just what that scope
 // changes: this is how a section or paragraph differs from its document.
 export function typographyVariables(cascade, only = null) {
-  const values = {}, line = cascade.spacing("lineSpacing").value / 100, paragraph = paragraphEm * cascade.spacing("paragraphSpacing").value / 100;
-  for (const { id } of roles) for (const property of Object.keys(properties)) {
-    const { value, from } = cascade.role(id, property);
-    if (value === undefined || (only && from !== only)) continue;
+  const values = {}, line = optionFor("lineSpacing", cascade.setting("lineSpacing").value).value / 100;
+  const paragraph = paragraphEm * optionFor("paragraphSpacing", cascade.setting("paragraphSpacing").value).value / 100;
+  for (const { id } of roles) for (const property of ["family", "size", "weight", "lineHeight", "letterSpacing", "spacing"]) {
+    const { value, froms } = resolve(cascade, id, property);
+    if (value === undefined || (only && !froms.includes(only))) continue;
     const adjusted = property === "lineHeight" ? Math.round(Math.max(value * line, Math.min(value, leastLineHeight)) * 1000) / 1000 : property === "spacing" && !/^(title|h\d|caption)$/.test(id) ? value + paragraph : value;
     values[`--${id}-${property}`] = roleVariables[property](adjusted);
     // Block roles scale from the body size; inline roles from their line.
     if (property === "size") values[`--${id}-scale`] = String(value);
   }
-  if (!only || only.bodySize !== undefined) values["--body-size"] = cascade.setting("bodySize").value + "px";
-  if (!only) values["--measure"] = measureValue(cascade.setting("measure").value, cascade.setting("bodySize").value);
+  const size = bodySize.base * cascade.setting("bodySize").value / 100;
+  if (!only || only.bodySize !== undefined) values["--body-size"] = size + "px";
+  if (!only) values["--measure"] = measureValue(optionFor("column", cascade.setting("column").value), size);
   return values;
 }
-// A named column adapts in ems; a number is a share of the available width.
-function measureValue(measure, size) {
-  if (measures[measure]) return measures[measure].em * size + "px";
+// A share of the available width, kept readable at both ends.
+function measureValue({ value, ceiling }, size) {
   // Against the writing area, not the box it lands in, so text and tables agree.
-  const room = "(100cqi - 2 * var(--gutter))";
-  return `clamp(min(calc${room}, ${leastColumnEm * size}px), calc(${room} * ${Number(measure) / 100}), calc${room})`;
-}
-// The named density these numbers make, if any.
-export function densityName(cascade) {
-  const line = cascade.spacing("lineSpacing").value, paragraph = cascade.spacing("paragraphSpacing").value;
-  return Object.keys(densities).find(id => densities[id].lineSpacing === line && densities[id].paragraphSpacing === paragraph) ?? "custom";
+  const room = "(100cqi - 2 * var(--gutter))", share = `calc(${room} * ${value / 100})`;
+  return `clamp(min(calc${room}, ${leastColumnEm * size}px), ${ceiling ? `min(${share}, ${ceiling * size}px)` : share}, calc${room})`;
 }
 export function colorVariables(palette, treatment, scheme) {
   const colors = colorRoles(palette, treatment, scheme, palette.manual);

@@ -73,8 +73,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }
     }
     private static var failures: [String] = [], failed = false
-    /// Where a slider row's track and reset arrow are, from its number field.
-    private static let sliderDrop: CGFloat = 19, resetInset: CGFloat = 28
     private static func fail(_ message: String) -> Never {
       print("✗ \(message)")
       exit(1)
@@ -251,6 +249,14 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let image = unsafeBitCast(symbol, to: Capture.self)(CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height).insetBy(dx: -20, dy: -20), list, 1)?.takeRetainedValue()
       else { return }
       try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
+    }
+
+    /// A picture of a view as it draws itself. Unlike a window capture it
+    /// works while the screen is locked, though without what lies behind the glass.
+    private static func drawn(_ name: String, _ view: NSView?) {
+      guard let shots, let view, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+      view.cacheDisplay(in: view.bounds, to: image)
+      try? image.representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
@@ -592,15 +598,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             return [line.textContent.slice(0, 14), r.getBoundingClientRect().top]; })()
           """
         let before = await js(script) as? [Any] ?? []
-        for value in ["compact", "spacious", "comfortable"] {
-          await model.call("style", ["scope": "document", "property": "density", "value": value])
+        for value in ["tight", "loose", "regular"] {
+          await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
           await pause(300)
           let now = await js(script) as? [Any] ?? []
           expect(now.first as? String == before.first as? String && abs((now.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
             "\(value) moved the reading place: \(before) then \(now)")
         }
         // A slider sends many small changes. Their roundings must not add up.
-        for value in stride(from: 100, through: 150, by: 1) {
+        for value in Array(repeating: ["tight", "regular", "loose"], count: 12).flatMap({ $0 }) {
           await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
         }
         await pause(300)
@@ -687,10 +693,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         w.setContentSize(Metric.window)
         window.closeInspector()
         await model.call("note", ["id": "shore"])
-        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": 130])
-        await model.call("style", ["scope": "document", "property": "measure", "value": 60])
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": "loose"])
+        await model.call("style", ["scope": "document", "property": "column", "value": "narrow"])
         await until("the panel's numbers follow") {
-          model.appearance.settings["lineSpacing"]?.value.double == 130 && model.appearance.settings["column"]?.value.double == 60
+          model.appearance.settings["lineSpacing"]?.value.string == "loose" && model.appearance.settings["column"]?.value.string == "narrow"
         }
         model.run("appearance")
         await until("the Appearance pane opens") { window.inspectorVisible && model.pane == .appearance }
@@ -709,7 +715,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("31-search")
         window.closeInspector()
         await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
-        await model.call("style", ["scope": "document", "property": "measure", "value": "regular"])
+        await model.call("style", ["scope": "document", "property": "column", "value": NSNull()])
         await load("Before\n\n")
         await type("/")
         await pause(600)
@@ -728,45 +734,38 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(badge == "95%", "the image size did not follow the arrow: \(badge)")
         await shot("33-image-size")
       }),
-      ("the real spacing sliders, fields and reset arrow", {
+      ("the three-stop sliders: real mouse clicks on Quick Appearance, names follow, reset returns", {
+        window.closeInspector()
+        await pause(400)
+        window.showQuickAppearance()
+        await pause(700)
+        @MainActor func popover() -> NSWindow? { NSApp.windows.first { $0.isVisible && $0 !== window.window && !($0 is FloatingPanel) } }
+        @MainActor func frame(_ label: String) -> NSRect? {
+          guard let popover = popover(), let element = elements(popover, label).first,
+            let rect = (element as AnyObject).value(forKey: "accessibilityFrame") as? NSRect else { return nil }
+          return popover.convertFromScreen(rect)
+        }
+        guard let target = popover() else { fail("no Quick Appearance popover") }
+        for (name, label, stops) in [("column", "Column", ["narrow", "wide", "regular"]), ("lineSpacing", "Line Spacing", ["tight", "loose", "regular"]), ("paragraphSpacing", "Paragraph Spacing", ["small", "large", "regular"])] {
+          await model.call("style", ["scope": "document", "property": name, "value": NSNull()])
+          await pause(200)
+          guard let box = frame(label) else { expect(false, "\(label): no slider found"); continue }
+          // Left end, right end, middle: the three stops.
+          for (fraction, stop) in zip([0.02, 0.98, 0.5], stops) {
+            await press(at: NSPoint(x: box.minX + box.width * fraction, y: box.midY), in: target)
+            await until("\(label): a click at \(Int(fraction * 100))% chooses \(stop)") { model.appearance.settings[name]?.value.string == stop }
+          }
+          // The middle stop is the inherited look, so it is not stored.
+          expect(model.appearance.settings[name]?.from != "document", "\(label): the regular stop was stored")
+        }
+        drawn("quick-appearance", target.contentView)
+        for popover in NSApp.windows where popover.isVisible && popover !== window.window && !(popover is FloatingPanel) { popover.close() }
+      }),
+      ("the Appearance panel, drawn", {
+        await appearancePane(scrolled: false)
+        drawn("panel-top", whole)
         await appearancePane()
-        @MainActor func value(_ name: String) -> Double { model.appearance.settings[name]?.value.double ?? -1 }
-        @MainActor func fields() -> [NSTextField] {
-          // Top to bottom: line spacing, paragraph spacing, column.
-          views(NSTextField.self, in: whole).filter(\.isEditable).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
-        }
-        expect(fields().count == 3, "expected three percentage fields, found \(fields().count)")
-        guard fields().count == 3 else { return }
-        let panel = views(NSScrollView.self, in: whole).map { $0.convert($0.bounds, to: nil) }.first { $0.width < Metric.inspector.maximum + 1 } ?? .zero
-        for (index, name) in ["lineSpacing", "paragraphSpacing", "column"].enumerated() {
-          await model.call("style", ["scope": "document", "property": name == "column" ? "measure" : name, "value": name == "column" ? 70 : 100])
-          await pause(300)
-          let box = fields()[index].convert(fields()[index].bounds, to: nil), before = value(name)
-          // The track sits under its number.
-          await press(at: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - sliderDrop))
-          await until("\(name): a click on the track moves it") { value(name) != before }
-          let clicked = value(name)
-          await drag(window: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - sliderDrop), to: NSPoint(x: panel.minX + panel.width * 0.85, y: box.midY - sliderDrop))
-          await until("\(name): dragging moves it further") { value(name) > clicked }
-          await pause(300)
-          expect(fields()[index].stringValue == String(Int(value(name))), "\(name): the field says \(fields()[index].stringValue), the page \(value(name))")
-          let field = fields()[index]
-          window.window!.makeFirstResponder(field)
-          await pause(100)
-          let typed = name == "paragraphSpacing" ? "200" : "90"
-          (field.currentEditor() as? NSTextView)?.selectAll(nil)
-          (field.currentEditor() as? NSTextView)?.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
-          await key("\r", 36)
-          await until("\(name): a typed number applies") { value(name) == Double(typed) }
-          await pause(300)
-          expect(fields()[index].stringValue == typed, "\(name): the field kept \(fields()[index].stringValue)")
-          window.window!.makeFirstResponder(nil)
-          let row = fields()[index].convert(fields()[index].bounds, to: nil)
-          await press(at: NSPoint(x: panel.maxX - resetInset, y: row.midY))
-          await until("\(name): the arrow returns to the inherited value") { model.appearance.settings[name == "column" ? "measure" : name]?.from != "document" }
-          await pause(300)
-          if name != "column" { expect(fields()[index].stringValue == "100", "\(name): the field shows \(fields()[index].stringValue) after reset") }
-        }
+        drawn("panel-bottom", whole)
         window.closeInspector()
       }),
       ("the real font list: filter, arrows, Return, Escape", {
@@ -892,7 +891,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       ("tightest line spacing in every bundled family", {
         window.window!.setContentSize(Metric.window)
         await load("Áçcénts Ågÿpq, jumping quickly.\nÉ Ñ Ő ç ģ ǰ ß fjord.\n\nSecond paragraph with ÄÖÜ and gjpqy.")
-        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": 80])
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": "tight"])
         for family in model.catalogue.families {
           await model.call("style", ["scope": "document", "role": "body", "property": "family", "value": family.id])
           await model.call("style", ["scope": "document", "role": "title", "property": "family", "value": family.id])

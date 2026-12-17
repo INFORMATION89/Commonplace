@@ -16,6 +16,7 @@ enum Plain: Codable, Equatable, Hashable {
   }
   func encode(to encoder: Encoder) throws {}
   var string: String? { if case .text(let value) = self { value } else { nil } }
+  func scaled(_ factor: Double) -> Plain { if case .number(let value) = self { .number((value * factor * 1000).rounded() / 1000) } else { self } }
   var double: Double? { if case .number(let value) = self { value } else { nil } }
   /// The form JavaScript receives.
   var object: Any {
@@ -61,9 +62,10 @@ struct Palette: Decodable, Identifiable, Hashable { let id, name: String; let co
 struct Catalogue: Decodable {
   struct Property: Decodable { let label: String; let min, max, step: Double? }
   struct Range: Decodable { let min, max, step: Double }
-  var roles: [Choice] = [], properties: [String: Property] = [:], families: [Choice] = [], densities: [Choice] = []
-  var measures: [Choice] = [], treatments: [Choice] = [], bodySize = Range(min: 13, max: 28, step: 1)
-  var adjustments: [String: Property] = [:]
+  /// A named choice: its label, the roles it applies to (nil for all) and its options in order.
+  struct Options: Decodable { let label: String; let roles: [String]?; let options: [Choice] }
+  var roles: [Choice] = [], properties: [String: Property] = [:], families: [Choice] = [], typography: [String] = []
+  var choices: [String: Options] = [:], treatments: [Choice] = [], bodySize = Range(min: 80, max: 160, step: 5)
   var palettes: [Palette] = [], automatic: [String] = []
 }
 struct Appearance: Decodable, Equatable {

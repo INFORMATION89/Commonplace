@@ -64,18 +64,18 @@ suite({
     await load("# One\n\nalpha\n\n# Two\n\nbeta");
     const set = (scope, role, property, value) => call("style", { scope, role, property, value });
     const weight = text => page.evaluate(t => getComputedStyle([...document.querySelectorAll(".cm-line")].find(line => line.textContent === t)).fontWeight, text);
-    await set("application", "body", "weight", 500);
-    assert.deepEqual([await weight("alpha"), await weight("beta")], ["500", "500"]);
+    await set("application", "body", "weight", "semibold");
+    assert.deepEqual([await weight("alpha"), await weight("beta")], ["600", "600"]);
     await caret("alpha");
-    await set("section", "body", "weight", 600);
-    assert.deepEqual([await weight("alpha"), await weight("beta")], ["600", "500"]);
+    await set("section", "body", "weight", "bold");
+    assert.deepEqual([await weight("alpha"), await weight("beta")], ["700", "600"]);
     assert.equal((await state()).appearance.roles.body.weight.from, "section");
-    await set("paragraph", "body", "weight", 700);
-    assert.equal(await weight("alpha"), "700");
+    await set("paragraph", "body", "weight", "regular");
+    assert.equal(await weight("alpha"), "400");
     await call("styleReset", { scope: "paragraph" });
-    assert.equal(await weight("alpha"), "600");
+    assert.equal(await weight("alpha"), "700");
     await call("styleReset", { scope: "section" });
-    assert.equal(await weight("alpha"), "500");
+    assert.equal(await weight("alpha"), "600");
     assert.equal(await call("style", { scope: "document", role: "constructor", property: "x", value: 1 }), null);
   },
   async "appearance changes hold the reading position and never touch the note"({ call, run, key, message, page, settle }) {
@@ -87,12 +87,12 @@ suite({
     await settle();
     const visible = () => page.evaluate(() => [...document.querySelectorAll(".cm-line")].find(line => line.getBoundingClientRect().bottom > 4 && line.textContent.trim())?.textContent);
     const text = await visible();
-    for (const [property, value] of [["preset", "editorial"], ["measure", "narrow"], ["density", "spacious"], ["bodySize", 22], ["treatment", "expressive"], ["palette", "wada-1"]]) {
+    for (const [property, value] of [["preset", "editorial"], ["column", "narrow"], ["lineSpacing", "loose"], ["bodySize", 120], ["treatment", "expressive"], ["palette", "wada-1"]]) {
       await call("style", { scope: "document", property, value });
       await page.waitForTimeout(60);
       assert.equal(await visible(), text, property);
     }
-    assert.equal(await variable(page, "--body-size"), "22px");
+    assert.equal(await variable(page, "--body-size"), "20.4px");
     assert.equal(await source(), before);
   },
   async "palettes: stable identity, regenerate, custom, favorite"({ call, state, load }) {

@@ -45,3 +45,28 @@ test("presets and font names are complete and cannot escape their variable", () 
   const css = typographyVariables(new Cascade([{ roles: { body: { family: name } } }, initial()]))["--body-family"];
   assert.equal(css, '"Evil  body  color: red", system-ui, sans-serif');
 });
+
+test("every named choice is in the table, three options with a regular one", async () => {
+  const { choices, optionFor, choiceOf, initial, bodySize, typographyVariables, Cascade } = await import("../src/appearance.mjs");
+  for (const [name, { options }] of Object.entries(choices)) {
+    assert.equal(options.length, 3, name);
+    assert.ok(options.some(entry => entry.id === "regular"), name);
+    assert.equal(new Set(options.map(({ id }) => id)).size, 3, name);
+  }
+  assert.deepEqual(choices.column.options.map(entry => entry.value), [50, 70, 90]);
+  assert.deepEqual(choices.lineSpacing.options.map(entry => entry.value), [90, 100, 115]);
+  assert.deepEqual(choices.paragraphSpacing.options.map(entry => entry.value), [50, 100, 250]);
+  assert.deepEqual(choices.weight.options.map(entry => entry.value), [400, 600, 700]);
+  assert.equal(optionFor("column", "nonsense").id, "regular");
+  assert.equal(choiceOf("weight", 600), "semibold");
+  assert.equal(choiceOf("letterShift", undefined), "regular");
+  // Text Size is a percentage of the default, in steps of five.
+  assert.deepEqual([bodySize.min, bodySize.max, bodySize.step], [80, 160, 5]);
+  assert.equal((160 - 80) % 5, 0);
+  const variables = typographyVariables(new Cascade([{ ...initial(), bodySize: 120 }]));
+  assert.equal(variables["--body-size"], "20.4px");
+  // Relative choices change the style's own value, not replace it.
+  const shifted = typographyVariables(new Cascade([{ ...initial(), roles: { h1: { letterShift: 0.03, spacingScale: 1.5 } } }]));
+  assert.equal(shifted["--h1-letterSpacing"], "0.02em");
+  assert.equal(shifted["--h1-spacing"], "1.65em");
+});
