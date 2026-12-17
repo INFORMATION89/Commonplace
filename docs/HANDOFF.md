@@ -34,6 +34,13 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   loses its per-line endings on history restore (uniform endings are safe).
 - **Decision numbers:** D-050 appears twice in `docs/DECISIONS.md` (W1 refinement choices 2026-12-16, and E1 "Note list
   previews and local search" 2026-12-13). Renumber one.
+- **Review corrections (same day):** leaving, quitting and reloading always ask the page for text, title and place (`take`);
+  `open`/`close` carry `leaving` and the page answers `behind` if it holds anything newer; queued steps check their session when
+  they run; Undo is never replaced by a later open; text kept from a failed save is written to a recovery copy before the page
+  restarts; quitting with a silent page is cancelled once; no looks are written after a failed read, and text goes before looks;
+  messages and Undo show over the writing area; the sidebar has the standard toggle; the search words live in the model; a save
+  updates one list row (its preview is read again when the app becomes active, on search or on a new note). Each fix has a test
+  that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
 ## Done
@@ -59,6 +66,8 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
 3. W1 completion (D-047, D-048) is ready for owner evaluation on `codex/w1-writing`. See below. Do not modify PSC or overlap AL-5.
+
+4. M2, the usable Mac app, is in [PR #17](https://github.com/INFORMATION89/Commonplace/pull/17) on `claude/m2-mac-writing-app` (D-053; see the M2 entry at the top). Keep practice notes and the evaluation library isolated; D-051's temporary Mac priority applies.
 
 ### W1 completion (2026-12-15)
 
@@ -132,14 +141,6 @@ The owner authorized reconstruction of the unavailable 7bd021e baseline, then ap
 - Sessions 01–07 are consolidated in [writing design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design). Owner approved W1 Batch 1 on 2026-12-13 (D-044): implement the bounded editor redesign and deliver a working Mac harness and isolated Android APK with synthetic notes. Batch 2 and later work remain unauthorized. Device builds validate approved designs rather than substitute for design decisions. Keep AL-4/AL-5 and all safety/release gates unchanged.
 
 Model: GPT-6.2
-2. [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94)
-   preserves the last shared state across reconnect. It awaits review and merge.
-   Commonplace still uses 1107ca2 on AL-4. Follow the pin and Pixel checklist on
-   `claude/al-5-beta-prep` after approval. Windows device acceptance is deferred.
-3. Follow D-051 on `claude/dazzling-galileo-7fiamy` for the temporary Mac priority.
-   [W1 #15](https://github.com/INFORMATION89/Commonplace/pull/15) builds on
-   [#14](https://github.com/INFORMATION89/Commonplace/pull/14). Keep practice
-   notes isolated until Batch 1 and the minimal host contract are approved for M2.
 
 ## What AL-4 must settle about deleting
 

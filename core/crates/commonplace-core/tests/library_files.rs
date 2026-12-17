@@ -221,7 +221,11 @@ fn reading_an_attachment_cannot_leave_the_folder() {
         vault.read_attachment("attachments/missing.png"),
         Err(Error::NotFound)
     ));
-    assert_eq!(vault.read_attachment("Attachments/a.png").unwrap(), b"x");
+    // A different letter case names the same file on a disk that ignores case and no file on one that does not.
+    // Either way it can only ever give this folder's own file.
+    if let Ok(bytes) = vault.read_attachment("Attachments/a.png") {
+        assert_eq!(bytes, b"x");
+    }
 }
 
 #[cfg(unix)]
