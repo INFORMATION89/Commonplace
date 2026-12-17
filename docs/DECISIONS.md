@@ -288,3 +288,10 @@ Number chosen to avoid D-045–D-052, which open branches use more than once; re
 - **Not included:** real notes, sync, folders, several windows or tabs, spatial Home. The real library needs the owner's approval after the safety checks.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+## D-052 — Mac app project, core linking and storage (2026-12-14, Accepted for M1)
+- **Decision:** `apps/macos/project.yml`, built with XcodeGen 2.49.1 (checksum-verified in CI, MIT, build time only); SwiftUI `NavigationSplitView`; macOS 14 or later; Swift 6 language mode. The core is the existing `commonplace-ffi` cdylib, universal (arm64 and x86_64), install name `@rpath/libcommonplace_ffi.dylib`, embedded in `Contents/Frameworks`. Swift bindings are generated into build output (module `CommonplaceCore`), compiled as their own static target in Swift 5 mode. Notes live in `~/Library/Application Support/Commonplace/Library`, private copies in `.../State`. Development builds are ad-hoc signed and not sandboxed. Line-ending preservation is ported to Swift (`LineEndings.swift`) until a shared core version is approved. No read-only mode: the Mac text view holds any UTF-8 text.
+- **Why:** A dynamic library matches Windows and Android and avoids two static Rust libraries (with PSC) in one app in M4.
+- **Alternatives:** Static linking (duplicate runtime symbol risk); committing an Xcode project (ruled out by D-008).
+- **Consequences:** Sandboxing, a hardened runtime, real signing and notarisation are needed before distribution. Recently Deleted is used for delete; the system Trash is not.
+
+Model: Claude Sonnet 5.5

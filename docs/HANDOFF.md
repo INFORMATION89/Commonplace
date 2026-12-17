@@ -1,6 +1,21 @@
 # Handoff
 
 Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.
+**M1, 2026-12-14 · `claude/m1-macos-foundation` · Model: GPT-6.**
+The native [Mac app](../apps/macos/README.md) is ready for [owner checks](testing/MAC_M1_CHECKLIST.md)
+with synthetic notes. Local Apple Silicon build using Swift 6.4.2, SDK 26.5 and the
+universal Rust core. Core fmt, Clippy and 60 tests passed on macOS. Strict Swift
+formatting and direct Swift compilation passed. Isolated native probes exercised
+editing, undo/redo, switching, recovery, conflicts, delete/restore, large notes and
+mixed breaks. [PR #16 CI on 1fc25ae](https://github.com/INFORMATION89/Commonplace/actions/runs/49352903663)
+passed the five non-Mac jobs and Mac core tests. Xcode could not link the
+test bundle. Added the missing library search path to project.yml. Verified
+Debug and Release paths in the generated project and reproduced the failure
+then linked both architectures locally. Full Xcode and XCTest on the corrected
+head still need CI. Check the PR before merge. Independent safety
+review and owner acceptance remain required. The preview is ad-hoc signed and
+unsandboxed. Very large edits still run on the main thread.
+
 
 ## Done
 
@@ -98,6 +113,14 @@ The owner authorized reconstruction of the unavailable 7bd021e baseline, then ap
 - Sessions 01–07 are consolidated in [writing design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design). Owner approved W1 Batch 1 on 2026-12-13 (D-044): implement the bounded editor redesign and deliver a working Mac harness and isolated Android APK with synthetic notes. Batch 2 and later work remain unauthorized. Device builds validate approved designs rather than substitute for design decisions. Keep AL-4/AL-5 and all safety/release gates unchanged.
 
 Model: GPT-6.2
+2. [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94)
+   preserves the last shared state across reconnect. It awaits review and merge.
+   Commonplace still uses 1107ca2 on AL-4. Follow the pin and Pixel checklist on
+   `claude/al-5-beta-prep` after approval. Windows device acceptance is deferred.
+3. Follow D-051 on `claude/dazzling-galileo-7fiamy` for the temporary Mac priority.
+   [W1 #15](https://github.com/INFORMATION89/Commonplace/pull/15) builds on
+   [#14](https://github.com/INFORMATION89/Commonplace/pull/14). Keep practice
+   notes isolated until Batch 1 and the minimal host contract are approved for M2.
 
 ## What AL-4 must settle about deleting
 

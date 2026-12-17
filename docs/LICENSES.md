@@ -78,3 +78,10 @@ Owner approved the five CodeMirror 6 modules in editor/package.json and the buil
 | Wada colour combinations | MIT, [mattdesl/dictionary-of-colour-combinations](https://github.com/mattdesl/dictionary-of-colour-combinations) at c142bd0 | A transcription of Sanzo Wada's book. Not compared with the printed book |
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+## Mac build
+
+| Tool | Version | Licence | Use |
+|---|---|---|---|
+| XcodeGen | 2.49.1 | MIT | Generates the Xcode project at build time; not shipped. |
+
+The Mac app uses no Swift packages.
