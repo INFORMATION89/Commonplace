@@ -57,7 +57,10 @@ export function landingTop(view, point, drag) {
 // A picture of the run as the note draws it: the rendered lines, cloned into
 // an inert overlay that carries the editor's classes so the same styles apply.
 export function makeCard(view, run) {
-  const lines = [...view.contentDOM.children].filter(node => { try { const pos = view.posAtDOM(node); return pos >= run.from && pos <= run.to; } catch { return false; } });
+  const lines = [...view.contentDOM.children].filter(node => {
+    if (node.matches(".cm-gap, .dropslot, .dragvoid")) return false;
+    try { const pos = view.posAtDOM(node); return pos >= run.from && pos <= run.to; } catch { return false; }
+  });
   const editor = document.createElement("div"), content = document.createElement("div"), box = view.contentDOM.getBoundingClientRect();
   editor.className = view.dom.className.replace(/\bcm-focused\b/, "").trim();
   content.className = view.contentDOM.className;

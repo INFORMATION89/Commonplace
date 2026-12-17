@@ -100,11 +100,19 @@ export class Picture extends WidgetType {
     const image = element("img", { src: asset.url, alt, draggable: "false" });
     const figure = element("span", { class: solo ? "picture solo" : "picture", tabindex: "-1" }, image);
     // The page does not move when a picture above the reading place gets its size.
-    figure.drawn = 0;
+    // Only the picture's own height counts: a caption was already there.
+    let before = 0;
+    const vector = /svg/i.test(asset.type ?? "");
     image.onload = () => {
-      const { top, height } = figure.getBoundingClientRect(), grown = height - figure.drawn;
-      figure.drawn = height;
-      if (grown && top + figure.drawn < 0) window.scrollBy(0, grown);
+      // Every size is definite, from the picture's proportions: nothing depends on how the browser sizes a picture
+      // that has only a ratio. A raster picture is never enlarged; a vector one has no natural size and fills the column.
+      figure.style.setProperty("--ratio", image.naturalWidth / (image.naturalHeight || 1));
+      figure.classList.toggle("natural", !vector && image.naturalWidth > 0);
+      figure.style.setProperty("--natural", image.naturalWidth + "px");
+      const { top } = image.getBoundingClientRect(), grown = image.getBoundingClientRect().height - before;
+      before += grown;
+      if (grown && top + before < 0) window.scrollBy(0, grown);
+      this.report(figure);
       view.requestMeasure();
     };
     if (solo) {
@@ -120,24 +128,31 @@ export class Picture extends WidgetType {
       const column = () => { const line = figure.parentNode, style = getComputedStyle(line); return line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight); };
       const snap = value => Math.max(limits.minWidth, Math.min(100, Math.round(value / limits.widthStep) * limits.widthStep));
       // The width as drawn now, on its step: where a drag or an arrow key starts.
-      const drawn = () => snap(figure.getBoundingClientRect().width / column() * 100);
+      const drawn = () => snap(image.getBoundingClientRect().width / column() * 100);
+      figure.column = column;
       for (const side of [grip, other]) side.onpointerdown = event => {
         event.preventDefault();
         event.stopPropagation();
         side.setPointerCapture(event.pointerId);
         const line = figure.parentNode.getBoundingClientRect(), style = getComputedStyle(figure.parentNode), size = column();
         const centre = line.left + parseFloat(style.paddingLeft) + size / 2;
-        let width = drawn();
+        const start = drawn();
+        let width = start, moved = false;
         side.onpointermove = move => {
           width = snap(2 * Math.abs(move.clientX - centre) / size * 100);
+          if (width === start && !moved) return;
+          moved = true;
           this.resize(figure, width);
           figure.classList.add("resizing");
         };
-        side.onpointerup = side.onpointercancel = () => {
+        const done = commitIt => {
           side.onpointermove = side.onpointerup = side.onpointercancel = null;
           figure.classList.remove("resizing");
-          commit(width);
+          // Only a real change is a new size; a click, or a cancelled pointer, leaves things as they were.
+          if (commitIt && moved && width !== start) commit(width); else this.resize(figure, this.width);
         };
+        side.onpointerup = () => done(true);
+        side.onpointercancel = () => done(false);
       };
       grip.onkeydown = event => {
         const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
@@ -146,6 +161,7 @@ export class Picture extends WidgetType {
         event.stopPropagation();
         commit(snap(drawn() + step * limits.widthStep));
       };
+      grip.onfocus = figure.onpointerenter = () => this.report(figure);
       figure.append(other, grip, badge);
       if (caption) figure.append(element("span", { class: "caption" }, caption));
       this.resize(figure, this.width);
@@ -157,14 +173,20 @@ export class Picture extends WidgetType {
     const image = figure.querySelector("img"), auto = width == null;
     figure.style.width = auto ? "" : width + "%";
     // Only Automatic is held to a height; a width that was chosen is kept.
-    image.style.maxHeight = auto ? limits.maxHeight + "vh" : "";
+    figure.style.setProperty("--height-share", limits.maxHeight + "vh");
     figure.classList.toggle("automatic", auto);
-    const grip = figure.querySelector(".grip:not(.left)");
-    if (auto) grip.removeAttribute("aria-valuenow"); else grip.setAttribute("aria-valuenow", width);
-    grip.setAttribute("aria-valuetext", auto ? "Automatic" : width + "%");
-    const badge = figure.querySelector(".sizebadge");
-    badge.textContent = auto ? "Auto" : width + "%";
-    badge.setAttribute("aria-label", "Image size " + (auto ? "automatic" : width + "%") + ", choose a size");
+    this.report(figure);
+  }
+  // What the slider and the badge say: the share of the column the picture covers now.
+  report(figure) {
+    const image = figure.querySelector("img"), size = figure.parentNode ? figure.column?.() : 0;
+    if (!size) return;
+    const shown = figure.classList.contains("resizing") ? Math.round(figure.getBoundingClientRect().width / size * 100) : this.width ?? Math.round(image.getBoundingClientRect().width / size * 100);
+    const grip = figure.querySelector(".grip:not(.left)"), badge = figure.querySelector(".sizebadge");
+    grip.setAttribute("aria-valuenow", shown);
+    grip.setAttribute("aria-valuetext", (this.width == null && !figure.classList.contains("resizing") ? "Automatic, " : "") + shown + "%");
+    badge.textContent = shown + "%";
+    badge.setAttribute("aria-label", "Image size " + (this.width == null && !figure.classList.contains("resizing") ? "automatic, " : "") + shown + "%, choose a size");
   }
   // A new size keeps the same picture, so its handle keeps the keyboard.
   updateDOM(figure, view, from) {

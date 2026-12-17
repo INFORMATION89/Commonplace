@@ -63,10 +63,12 @@ export class BlockDrag {
     if (writing.raw || writing.cells.active || view.composing) return this.hide();
     const found = pos === null ? null : writing.dropPoints(pos);
     if (!found) return this.hide();
-    const first = view.coordsAtPos(found.own.from, 1);
-    if (!first) return this.hide();
+    // A block drawn as a widget (a table, a code block's header) has no text position: its own box stands in.
+    const block = view.lineBlockAt(found.own.from), top = view.documentTop + block.top;
+    const first = view.coordsAtPos(found.own.from, 1) ?? { top, bottom: top + Math.min(block.height, view.defaultLineHeight) };
     // Left of everything the first line draws, markers and checkboxes included.
-    const line = view.domAtPos(found.own.from).node, row = (line.nodeType === 1 ? line : line.parentElement)?.closest(".cm-line");
+    const at = view.domAtPos(found.own.from), node = at.node === view.contentDOM ? at.node.childNodes[at.offset] : at.node;
+    const row = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(".cm-line, .tablewrap, .codeheader, .picture");
     let left = box.left;
     if (row) { const range = document.createRange(); range.selectNodeContents(row); left = [...range.getClientRects()].reduce((least, rect) => Math.min(least, rect.left), Infinity); }
     if (!isFinite(left)) left = box.left;
@@ -102,8 +104,6 @@ export class BlockDrag {
     const drag = this.active;
     if (!drag) return;
     drag.x = event.clientX; drag.y = event.clientY;
-    // Released outside the writing area: over the inspector, or off the window.
-    if (drag.started && (drag.x < 0 || drag.y < 0 || drag.x > innerWidth || drag.y > innerHeight)) return this.finish(event, false);
     if (!drag.started) {
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < dragging.threshold) return;
       this.lift(drag);
@@ -160,6 +160,8 @@ export class BlockDrag {
     if (!drag) return;
     this.active = null;
     cancelAnimationFrame(drag.frame);
+    // Overshooting the edge while pressed is fine; letting go outside the writing area cancels.
+    if (drop && event && drag.started && (event.clientX < 0 || event.clientY < 0 || event.clientX > innerWidth || event.clientY > innerHeight)) drop = false;
     const { view } = this.writing;
     if (event && this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
     if (!drag.started) {
@@ -173,8 +175,9 @@ export class BlockDrag {
     const target = drag.target;
     if (drop && target && !target.own) {
       // One transaction: the text moves and the slot goes.
-      this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)]);
-      this.glide(card, slot);
+      this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false);
+      // The card's edges are the lines' own, so it lands on the text: the slot only differs by the column margin.
+      this.glide(card, slot && { left: drag.left, top: slot.top });
     } else {
       // Nothing changes. The card goes back to where the block is, if that is in view.
       holdReading(view, () => view.dispatch({ effects: setDrag.of(null) }));
@@ -191,7 +194,7 @@ export class BlockDrag {
     const now = getComputedStyle(card).transform, options = { duration: dragging.dropMs, easing: motion.easing, fill: "forwards" };
     const animation = rect
       ? card.animate([{ transform: now }, { transform: `translate(${rect.left}px, ${rect.top}px)` }], options)
-      : card.animate([{ opacity: card.classList.contains("capped") ? 1 : 1 }, { opacity: 0 }], options);
+      : card.animate([{ opacity: 1 }, { opacity: 0 }], options);
     animation.onfinish = animation.oncancel = done;
   }
 }

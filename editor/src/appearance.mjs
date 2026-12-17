@@ -26,6 +26,11 @@ export const properties = Object.freeze({
 });
 // What the panels offer for a role, in order.
 export const typography = Object.freeze(["family", "size", "weight", "letterShift", "spacingScale"]);
+// The choices that apply to a whole note, in the order the panels draw them.
+export const layout = Object.freeze(["column", "lineSpacing", "paragraphSpacing"]);
+// What a style resolves to (and a saved preset keeps), and every setting a note carries.
+export const resolved = Object.freeze(["family", "size", "weight", "lineHeight", "letterSpacing", "spacing"]);
+export const settingNames = Object.freeze(["preset", "bodySize", ...layout, "palette", "treatment"]);
 
 // Every named choice the panels offer. A choice is stored by id (settings) or
 // by value (role properties); the panels only ever draw this table.
@@ -138,7 +143,7 @@ export function resolve(cascade, id, property) {
 export function typographyVariables(cascade, only = null) {
   const values = {}, line = optionFor("lineSpacing", cascade.setting("lineSpacing").value).value / 100;
   const paragraph = paragraphEm * optionFor("paragraphSpacing", cascade.setting("paragraphSpacing").value).value / 100;
-  for (const { id } of roles) for (const property of ["family", "size", "weight", "lineHeight", "letterSpacing", "spacing"]) {
+  for (const { id } of roles) for (const property of resolved) {
     const { value, froms } = resolve(cascade, id, property);
     if (value === undefined || (only && !froms.includes(only))) continue;
     const adjusted = property === "lineHeight" ? Math.round(Math.max(value * line, Math.min(value, leastLineHeight)) * 1000) / 1000 : property === "spacing" && !/^(title|h\d|caption)$/.test(id) ? value + paragraph : value;

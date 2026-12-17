@@ -211,10 +211,13 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; }
 .picture img { display: block; max-width: 100%; border-radius: var(--round); }
 /* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */
-.picture.solo { display: block; width: fit-content; margin-inline: auto; }
-.picture.solo:not(.automatic) img { width: 100%; }
-.picture.solo.automatic img { width: auto; height: auto; max-width: 100%; }
-.caption { display: block; text-align: center; color: var(--quiet); font-family: var(--caption-family); font-size: calc(var(--body-size) * var(--caption-scale)); font-weight: var(--caption-weight); line-height: var(--caption-lineHeight); letter-spacing: var(--caption-letterSpacing); padding-top: calc(var(--unit) / 2); }
+/* One line box around the picture, so it keeps the paragraph rhythm; the line centres it. */
+.cm-line:has(> .picture.solo) { text-align: center; }
+.picture.solo { display: inline-block; vertical-align: bottom; width: 100%; text-align: start; }
+.picture.solo img { width: 100%; height: auto; margin: 0; }
+/* Automatic: the picture's own width (raster only), the column, or what the height share allows at its proportions. */
+.picture.solo.automatic { width: min(100%, calc(var(--height-share) * var(--ratio, 1))); }
+.picture.solo.automatic.natural { width: min(var(--natural), 100%, calc(var(--height-share) * var(--ratio, 1))); }
 .grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; opacity: 0; }
 .grip.left { right: auto; left: 0; }
 .grip::after { content: ""; position: absolute; top: 35%; height: 30%; left: var(--grip); width: var(--grip); border-radius: var(--grip); background: var(--paper); outline: 1px solid var(--quiet); }
@@ -279,7 +282,8 @@ kbd { float: right; font: inherit; opacity: .7; }
 /* The lifted sheet is the width of the writing column; the lines keep their own place inside it. */
 .dragcard::before { content: ""; position: absolute; inset-block: 0; inset-inline: calc(var(--column) - 1em); background: var(--paper); border-radius: var(--round); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; }
 .dragcard > * { position: relative; }
-.dragcard.capped { overflow: hidden; max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
+/* A tall block is cut short and its words fade; the sheet and its shadow stay one whole rounded card. */
+.dragcard.capped > .cm-editor { overflow: hidden; max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
 .dragcard .cm-content { padding: 0; }
 .dropslot { box-sizing: border-box; border-radius: var(--round); background: var(--wash); outline: 1px dashed var(--rule); outline-offset: -1px; margin-inline: var(--column); }
 .dragvoid { height: 0; }

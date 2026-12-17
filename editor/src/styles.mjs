@@ -2,7 +2,7 @@ import { Annotation, MapMode, StateEffect, StateField } from "@codemirror/state"
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { visual } from "./markdown.mjs";
-import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, roles, properties, presets, families, treatments, bodySize } from "./appearance.mjs";
+import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize } from "./appearance.mjs";
 import { assign, automatic, catalog, customPalette, paletteFor } from "./palettes.mjs";
 
 // --- Section and paragraph overrides. Held beside the text for this
@@ -147,7 +147,7 @@ export class Styles {
       const chosen = choices[property].options.find(entry => entry.id === value);
       if (!chosen || (role && choices[property].roles && !choices[property].roles.includes(role))) return false;
       if (role) value = chosen.value;
-    } else if (!role && value !== null && ["column", "lineSpacing", "paragraphSpacing"].includes(property)) return false;
+    } else if (!role && value !== null && layout.includes(property)) return false;
     const write = writer({ scope, role, property }), next = tidy(value, role, property);
     const change = (target, parents) => {
       const chosen = write(target, next);
@@ -187,7 +187,7 @@ export class Styles {
   }
   savePreset(note, label) {
     const cascade = new Cascade(this.shared(note), this.presets);
-    const saved = Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(["family", "size", "weight", "lineHeight", "letterSpacing", "spacing"]
+    const saved = Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(resolved
       .map(name => [name, resolve(cascade, id, name).value]).filter(([, value]) => value !== undefined))]));
     const preset = { id: "custom-" + (this.presets.length + 1), label: label.trim() || "My Preset", roles: saved, custom: true };
     this.presets.push(preset);
@@ -209,7 +209,7 @@ export class Styles {
     const cascade = new Cascade(scopes, this.presets);
     const setting = name => { const { value, from } = cascade.setting(name); return { value, from: names.get(from) }; };
     return {
-      settings: Object.fromEntries(["preset", "bodySize", "column", "lineSpacing", "paragraphSpacing", "palette", "treatment"].map(name => [name, setting(name)])),
+      settings: Object.fromEntries(settingNames.map(name => [name, setting(name)])),
       roles: Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(typography.map(name => {
         const { value, from, preset } = cascade.role(id, name), own = !preset && value !== undefined;
         // A relative choice is shown by name; a size as a percentage.
@@ -225,7 +225,7 @@ export class Styles {
   // Fixed lists, sent once.
   static catalogue() {
     const named = Object.fromEntries(Object.entries(choices).map(([name, { label, roles, options }]) => [name, { label, roles: roles ?? null, options: options.map(({ id, label }) => ({ id, label })) }]));
-    return { scopes: order, roles, properties, typography, choices: named, families: families.map(({ id, label }) => ({ id, label })),
+    return { scopes: order, roles, properties, typography, layout, choices: named, families: families.map(({ id, label }) => ({ id, label })),
       treatments: Object.entries(treatments).map(([id, label]) => ({ id, label })), bodySize, palettes: catalog, automatic };
   }
 }

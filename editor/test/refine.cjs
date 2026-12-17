@@ -329,6 +329,118 @@ suite({
     await page.focus(".cm-content"); await key("ControlOrMeta+a"); await run("copyMarkdown");
     assert.equal((await message("copy")).text, original);
   },
+  async "a pointer drop does not move the page to the caret, wherever the caret is"({ load, page, settle, source, key, run }) {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    const paragraphs = Array.from({ length: 50 }, (_, i) => "Paragraph " + i + " " + "lorem ipsum dolor ".repeat(6));
+    const original = paragraphs.join("\n\n");
+    for (const caret of ["end", "start"]) {
+      await load(original);
+      await page.focus(".cm-content");
+      await key(caret === "end" ? "ControlOrMeta+ArrowDown" : "ControlOrMeta+ArrowUp");
+      await page.evaluate(() => scrollTo(0, 1500)); await settle();
+      const line = await page.evaluate(() => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.textContent.startsWith("Paragraph") && x.getBoundingClientRect().top > 150); return l.textContent.slice(0, 12); });
+      const box = await page.locator(".cm-line", { hasText: line }).first().boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const grip = await page.locator(".blockhandle").boundingBox(), scrolled = await page.evaluate(() => scrollY);
+      await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+      await page.mouse.move(grip.x + 4, grip.y + 200, { steps: 8 });
+      await page.mouse.up(); await settle();
+      await page.waitForFunction(() => !document.querySelector(".dragcard"));
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - scrolled) <= 1, caret + ": the page stayed where it was: " + scrolled + " -> " + await page.evaluate(() => scrollY));
+      const moved = await page.evaluate(text => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.textContent.startsWith(text)); return l.getBoundingClientRect().top; }, line);
+      assert.ok(moved > 0 && moved < 700, caret + ": the dropped block is in view where the slot was: " + moved);
+      await run("undo");
+    }
+  },
+  async "the card glides straight down onto the text, and lands within a pixel of it"({ load, page, settle }) {
+    await load("One.\n\nTwo.\n\nThree.\n\nFour.");
+    const two = await page.locator(".cm-line", { hasText: "Two." }).first().boundingBox();
+    await page.mouse.move(two.x + 30, two.y + 5); await page.mouse.move(two.x + 40, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await page.locator(".cm-line", { hasText: "Four." }).first().boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, four.y + 40, { steps: 8 }); await settle();
+    await page.evaluate(() => { window.lefts = []; const tick = () => { const l = document.querySelector(".dragcard .cm-line"); if (l) { const r = document.createRange(); r.selectNodeContents(l); window.lefts.push(r.getBoundingClientRect().left); requestAnimationFrame(tick); } }; tick(); });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    const lefts = await page.evaluate(() => window.lefts);
+    const real = await page.evaluate(() => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.textContent === "Two."), r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().left; });
+    assert.ok(lefts.length > 2, "the card was drawn while it settled");
+    assert.ok(lefts.every(x => Math.abs(x - real) <= 1), "no sideways travel: " + lefts.map(Math.round) + " vs " + real);
+  },
+  async "overshooting the window edge while pressed keeps dragging; only letting go outside cancels"({ load, page, settle, source }) {
+    const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
+    await load(original);
+    const two = await page.locator(".cm-line", { hasText: "Two." }).first().boundingBox();
+    await page.mouse.move(two.x + 30, two.y + 5); await page.mouse.move(two.x + 40, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await page.locator(".cm-line", { hasText: "Four." }).first().boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, four.y + 40, { steps: 6 });
+    await page.mouse.move(-20, four.y + 40, { steps: 3 }); await settle();
+    assert.equal(await page.locator(".dragcard").count(), 1, "still carrying while outside");
+    await page.mouse.move(grip.x + 4, four.y + 40, { steps: 3 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "One.\n\nThree.\n\nFour.\n\nTwo.", "released inside: it moved");
+  },
+  async "a capped card is a whole rounded sheet; only its words fade"({ load, page, settle }) {
+    const body = Array.from({ length: 12 }, (_, i) => "Paragraph " + i + " " + "lorem ipsum dolor ".repeat(8)).join("\n\n");
+    await load("# Tall\n\n" + body + "\n\n# Other\n\nend");
+    await page.evaluate(() => scrollTo(0, 0)); await settle();
+    const head = await page.locator(".cm-line", { hasText: "Tall" }).first().boundingBox();
+    await page.mouse.move(head.x + 30, head.y + 5); await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 60, { steps: 4 });
+    const styles = await page.evaluate(() => { const c = document.querySelector(".dragcard"), e = c.querySelector(".cm-editor"); return { card: getComputedStyle(c).maskImage, words: getComputedStyle(e).maskImage, capped: c.classList.contains("capped"), lines: c.querySelectorAll(".cm-gap, .dropslot, .dragvoid").length }; });
+    assert.equal(styles.capped, true);
+    assert.equal(styles.card, "none", "the sheet and its shadow are not masked");
+    assert.notEqual(styles.words, "none", "the words fade");
+    assert.equal(styles.lines, 0, "no gaps or slots in the card");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+  },
+  async "every kind of block has a handle that selects it and drags it, widgets included"({ load, page, settle, run, message, source }) {
+    await page.setViewportSize({ width: 1000, height: 1300 });
+    const blocks = { table: "| a | b |\n|---|---|\n| 1 | 2 |", code: "```js\nlet x = 1;\n```", picture: "![Waves](assets/tide-chart.svg)", quote: "> quoted text", divider: "---",
+      task: "- [ ] a task\n- [ ] b task", numbered: "1. first\n2. second", nested: "- outer\n  - nested\n- other" };
+    // An item moves among its own list's items (taking its children), so those are swapped; the rest go to the end.
+    const moved = { task: "- [ ] b task\n- [ ] a task", numbered: "1. second\n2. first", nested: "- other\n- outer\n  - nested" };
+    const picked = { task: "- [ ] a task", numbered: "1. first", nested: "- outer\n  - nested" };
+    for (const [name, text] of Object.entries(blocks)) {
+      const original = ["Intro.", text, "Outro."].join("\n\n");
+      await load(original);
+      await page.waitForFunction(() => [...document.querySelectorAll(".picture img")].every(i => i.complete)); await settle();
+      await page.evaluate(() => scrollTo(0, 0));
+      // The block's own drawing: its first element after the intro.
+      const target = async () => page.evaluate(() => { const kids = [...document.querySelector(".cm-content").children].filter(c => c.getBoundingClientRect().height > 0); const i = kids.findIndex(c => c.textContent.startsWith("Intro.")); const c = kids[i + 2]; const r = c.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(c); const left = [...range.getClientRects()].reduce((m, q) => Math.min(m, q.left), Infinity); return { x: r.left + Math.min(r.width / 2, 60) + (c.classList.contains("tablewrap") ? 300 : 0), y: r.top + Math.min(r.height / 2, 12), left: isFinite(left) ? left : r.left }; });
+      const at = await target();
+      await page.mouse.move(at.x - 30, at.y); await page.mouse.move(at.x, at.y);
+      await page.waitForSelector(".blockhandle[data-shown]", { timeout: 3000 }).catch(() => assert.fail(name + ": no handle"));
+      const grip = await page.locator(".blockhandle").boundingBox();
+      assert.ok(grip.x + grip.width <= at.left + 1, name + ": the handle is in the margin");
+      // Click selects the block.
+      await page.mouse.click(grip.x + grip.width / 2, grip.y + grip.height / 2); await settle();
+      await run("copyMarkdown");
+      assert.equal((await message("copy")).text.replace(/\s+$/, ""), picked[name] ?? text, name + ": click selects exactly the block");
+      // A drag to the end moves it, as one piece.
+      await page.mouse.move(at.x - 30, at.y); await page.mouse.move(at.x, at.y);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const g = await page.locator(".blockhandle").boundingBox(), outro = await page.locator(".cm-line", { hasText: "Outro." }).first().boundingBox();
+      await page.mouse.move(g.x + g.width / 2, g.y + 4); await page.mouse.down();
+      await page.mouse.move(g.x + g.width / 2, g.y + 40, { steps: 3 });
+      assert.equal(await page.locator(".dragcard").count(), 1, name + ": a card");
+      const lastItem = await page.evaluate(() => { const l = [...document.querySelector(".cm-content").children].filter(c => c.classList.contains("list")); const r = l.at(-1)?.getBoundingClientRect(); return r && r.bottom; });
+      await page.mouse.move(g.x + g.width / 2, moved[name] ? lastItem + 6 : outro.y + outro.height + 30, { steps: 10 });
+      await page.mouse.up(); await settle();
+      await page.waitForFunction(() => !document.querySelector(".dragcard"));
+      assert.equal(await source(), moved[name] ? ["Intro.", moved[name], "Outro."].join("\n\n") : ["Intro.", "Outro.", text].join("\n\n"), name + ": moved whole");
+      await run("undo"); await settle();
+      assert.equal(await source(), original, name + ": one undo");
+    }
+  },
   async "a heading can be grabbed and put back, and only lands where it keeps what belongs to it"({ load, page, settle, source, key }) {
     const original = "# A\n\nalpha\n\n# B\n\nbeta\n\n## B1\n\nsub\n\n# C\n\ngamma";
     await load(original);
@@ -567,7 +679,8 @@ suite({
     assert.equal(await page.locator(".filecard").count(), 1);
     await run("pictureForm", { position }); await settle();
     assert.equal(await source(), text);
-    assert.equal(await page.locator(".sizebadge").textContent(), "Auto", "a new picture is Automatic");
+    assert.match(await page.locator(".grip:not(.left)").getAttribute("aria-valuetext"), /^Automatic, \d+%$/, "a new picture is Automatic, and says how wide it is");
+    assert.ok(await page.locator(".grip:not(.left)").getAttribute("aria-valuenow") !== null, "the slider has a value in Automatic too");
     await call("imageWidth", { position, width: 62 }); await settle();
     assert.equal(await page.locator(".sizebadge").textContent(), "60%", "a width is kept on its step");
     await page.locator(".grip:not(.left)").focus();
@@ -583,7 +696,7 @@ suite({
     await call("imageWidth", { position, width: 100 }); await settle();
     assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "100%", "Full is a real width");
     await call("imageWidth", { position, width: null }); await settle();
-    assert.equal(await page.locator(".sizebadge").textContent(), "Auto");
+    assert.match(await page.locator(".grip:not(.left)").getAttribute("aria-valuetext"), /^Automatic, /);
     await run("undo"); await settle();
     assert.equal(await page.locator(".sizebadge").textContent(), "100%", "undo returns to Full, not Automatic");
     await run("undo"); await settle();
@@ -615,6 +728,50 @@ suite({
     await call("imageWidth", { position, width: 100 }); await settle();
     const full = await page.locator(".picture").nth(1).locator("img").boundingBox();
     assert.ok(full.height > 800, "an explicit width ignores the height limit: " + full.height);
+  },
+  async "the sample picture without a width of its own is visible; small, wide, tall and broken pictures are sized"({ load, call, page, settle, run }) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await load("Before.\n\n![Waves](assets/tide-chart.svg \"Tide\")\n\nAfter.");
+    await page.waitForFunction(() => [...document.querySelectorAll(".picture img")].every(i => i.complete)); await settle();
+    const column = () => page.evaluate(() => { const l = document.querySelector(".cm-content > .cm-line"), s = getComputedStyle(l); return l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); });
+    const box = await page.locator(".picture img").first().boundingBox(), width = await column();
+    assert.ok(box.width > 100 && box.height > 40, "the SVG sample is drawn: " + JSON.stringify(box));
+    assert.ok(Math.abs(box.width - width) <= 1 && Math.abs(box.width / box.height - 960 / 420) < 0.03, "it fills the column at its proportions");
+    const figure = await page.locator(".picture").first().boundingBox();
+    // The row is a paragraph's rhythm, not a paragraph's rhythm plus a line above and below.
+    const rows = await page.evaluate(() => { const l = document.querySelector(".picture").closest(".cm-line"), r = l.getBoundingClientRect(), f = document.querySelector(".picture").getBoundingClientRect(); return [f.top - r.top, r.bottom - f.bottom]; });
+    assert.ok(rows[0] <= 4 && rows[1] <= 4, "no empty lines around the picture: " + rows);
+    // One arrow from Automatic moves one step from what is drawn.
+    await page.locator(".grip:not(.left)").first().focus();
+    const before = Number(await page.locator(".grip:not(.left)").first().getAttribute("aria-valuenow"));
+    await page.keyboard.press("ArrowLeft"); await settle();
+    const after = await page.locator(".picture img").first().boundingBox();
+    assert.ok(Math.abs(after.width / width * 100 - (Math.round(before / 5) * 5 - 5)) <= 1, "one step left from the drawn width: " + after.width / width * 100);
+    // A broken picture does not break the row.
+    await load("");
+    await call("attach", { name: "broken.png", type: "image/png", data: "bm90" }); await settle();
+    assert.ok((await page.locator(".cm-content").boundingBox()).height > 20);
+  },
+  async "a click on a picture's edge, or a cancelled pointer, keeps Automatic; only a real change is a size"({ load, call, page, settle, source }) {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await load("");
+    const data = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; return c.toDataURL().split(",")[1]; });
+    await call("attach", { name: "p.png", type: "image/png", data }); await settle();
+    await page.waitForFunction(() => document.querySelector(".picture img")?.naturalWidth);
+    const kind = () => page.locator(".picture").evaluate(node => node.classList.contains("automatic"));
+    await page.locator(".picture").hover();
+    const grip = await page.locator(".grip:not(.left)").boundingBox();
+    await page.mouse.click(grip.x + grip.width / 2, grip.y + grip.height / 2); await settle();
+    assert.equal(await kind(), true, "a plain click leaves Automatic alone");
+    await page.mouse.move(grip.x + 2, grip.y + grip.height / 2); await page.mouse.down();
+    await page.mouse.move(grip.x - 80, grip.y + grip.height / 2, { steps: 4 });
+    await page.locator(".grip:not(.left)").evaluate(node => node.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true })));
+    await page.mouse.up(); await settle();
+    assert.equal(await kind(), true, "a cancelled pointer puts the picture back");
+    const geometry = await page.evaluate(() => { const l = document.querySelector(".cm-content > .cm-line"), s = getComputedStyle(l); return { centre: l.getBoundingClientRect().left + parseFloat(s.paddingLeft) + (l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / 2 }; });
+    await page.mouse.move(grip.x + 2, grip.y + grip.height / 2); await page.mouse.down();
+    await page.mouse.move(geometry.centre + 100, grip.y + grip.height / 2, { steps: 4 }); await page.mouse.up(); await settle();
+    assert.equal(await kind(), false, "a real change is a size");
   },
   async "picture width moves in steps of five from either edge, starting from what is drawn"({ load, call, page, settle, source }) {
     await page.setViewportSize({ width: 1000, height: 800 });

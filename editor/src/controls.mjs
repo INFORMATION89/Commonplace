@@ -1,4 +1,4 @@
-import { choices } from "./appearance.mjs";
+import { choices, layout } from "./appearance.mjs";
 import { assets as assetLimits } from "./config.mjs";
 import { toolbarPlacement } from "./interaction.mjs";
 import { motion } from "./config.mjs";
@@ -11,7 +11,6 @@ import { element } from "./widgets.mjs";
 // Mac window draws its own with AppKit and SwiftUI. Both read the same
 // command catalogue and editor state.
 const $ = id => document.getElementById(id);
-const looks = ["column", "lineSpacing", "paragraphSpacing"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const coarse = matchMedia("(pointer: coarse)");
 const toolbar = { bold: "B", italic: "I", strikethrough: "S", code: "<>", link: "Link", heading1: "H1", heading2: "H2", heading3: "H3", paragraph: "¶",
@@ -49,7 +48,7 @@ export class WebHost {
     $("note").append(...[...writing.notes.values()].map(note => element("option", { value: note.id }, note.title || "Untitled")));
     $("note").onchange = event => { this.dismiss(); writing.show(event.target.value); };
     // One pop-up for each named choice, drawn from the catalogue.
-    for (const name of looks) {
+    for (const name of layout) {
       const select = element("select", { id: name }, ...choices[name].options.map(({ id, label }) => element("option", { value: id }, label)));
       select.onchange = () => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: name, value: select.value }));
       $("looks").append(element("label", {}, choices[name].label, select));
@@ -151,7 +150,7 @@ export class WebHost {
     this.dismiss();
     $("sheet").style.top = $("options").getBoundingClientRect().bottom + "px";
     const { settings } = this.writing.styles.describe(this.writing.note, this.writing.view.state);
-    for (const name of looks) $(name).value = settings[name].value;
+    for (const name of layout) $(name).value = settings[name].value;
     show($("sheet"), open);
     $("options").setAttribute("aria-expanded", String(open));
     if (!open) this.writing.target.focus();
@@ -228,13 +227,12 @@ export class WebHost {
     show($("palette"), true);
     this.writing.publish();
   }
-  sizes({ position, width, choices, min }) {
+  // The host sends the named sizes; null is Automatic.
+  sizes({ position, width, choices: named }) {
     this.dismiss();
     $("filter").hidden = true;
     const choose = value => { this.dismiss(); this.writing.setImageWidth({ position, width: value }); };
-    const field = element("input", { type: "number", class: "sizefield", min, max: 100, step: 1, value: width, "aria-label": "Image width in percent" });
-    field.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); choose(Number(field.value)); } };
-    $("results").replaceChildren(...choices.map(value => element("button", { type: "button", class: value === width ? "current" : null, onclick: () => choose(value) }, value + "%")), field);
+    $("results").replaceChildren(...named.map(({ label, width: value }) => element("button", { type: "button", class: value === width || (value === null && width === null) ? "current" : null, onclick: () => choose(value) }, value === null ? label : `${label}, ${value}%`)));
     show($("palette"), true);
     this.writing.publish();
   }

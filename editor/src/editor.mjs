@@ -252,8 +252,8 @@ export class Writing {
   }
   codeAt(pos) { return this.view.state.field(visual, false)?.codes.find(code => code.from <= pos && pos <= code.to) ?? null; }
 
-  dispatch(view, spec, event = "input") {
-    view.dispatch({ ...spec, annotations: [...[spec.annotations ?? []].flat(), full], userEvent: event, scrollIntoView: true });
+  dispatch(view, spec, event = "input", follow = true) {
+    view.dispatch({ ...spec, annotations: [...[spec.annotations ?? []].flat(), full], userEvent: event, scrollIntoView: follow });
   }
 
   status(id, at) {
@@ -427,13 +427,14 @@ export class Writing {
     view.dispatch({ selection: { anchor: Math.min(from, run.from), head: Math.max(to, run.to) }, userEvent: "select", scrollIntoView: false });
     return true;
   }
-  moveBlockTo(pos, slot, effects = []) {
+  // follow: the page goes to the caret. A drop with the pointer does not: the block lands where the slot was.
+  moveBlockTo(pos, slot, effects = [], follow = true) {
     const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
       effects: [this.refolded(result.jump, map(result.jump.start)), effects].flat(),
-      annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
+      annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line", follow);
     return true;
   }
   // A change plus the renumbering of the ordered lists it touched, as one

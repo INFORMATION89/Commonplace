@@ -66,7 +66,7 @@ struct Catalogue: Decodable {
   struct Range: Decodable { let min, max, step: Double }
   /// A named choice: its label, the roles it applies to (nil for all) and its options in order.
   struct Options: Decodable { let label: String; let roles: [String]?; let options: [Choice] }
-  var roles: [Choice] = [], properties: [String: Property] = [:], families: [Choice] = [], typography: [String] = []
+  var roles: [Choice] = [], properties: [String: Property] = [:], families: [Choice] = [], typography: [String] = [], layout: [String] = []
   var choices: [String: Options] = [:], treatments: [Choice] = [], bodySize = Range(min: 80, max: 160, step: 5)
   var palettes: [Palette] = [], automatic: [String] = []
 }

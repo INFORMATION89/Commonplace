@@ -290,7 +290,7 @@ struct LookSliders: View {
   let model: EditorModel
   let scope: Scope
   var body: some View {
-    ForEach(["column", "lineSpacing", "paragraphSpacing"], id: \.self) { name in
+    ForEach(model.catalogue.layout, id: \.self) { name in
       if let choice = model.catalogue.choices[name], !choice.options.isEmpty {
         let current = model.appearance.settings[name]?.value.string
         ThreeStops(label: choice.label, options: choice.options, selection: current ?? "regular",
