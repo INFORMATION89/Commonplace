@@ -133,7 +133,7 @@ struct ModelFailureTests {
         rig.model.pageLooksChanged(session: rig.page.session!)
         rig.page.forgedText = ""
         let outcome = await rig.model.save()
-        #expect(outcome == .failed)
+        #expect(outcome == .unanswered)
         #expect(rig.store.saves.isEmpty)
         #expect(rig.store.notes["a"]?.text.hasPrefix("---") == true)
     }
@@ -147,7 +147,7 @@ struct ModelFailureTests {
         rig.page.forgedRevision = 1
         rig.page.forgedText = "---\nid: a\n---\nBody\none"
         let outcome = await rig.model.save()
-        #expect(outcome == .failed)
+        #expect(outcome == .unanswered)
         #expect(rig.store.saves.isEmpty)
     }
 
@@ -159,7 +159,7 @@ struct ModelFailureTests {
         rig.page.answers = false
         rig.page.revives = true
         let outcome = await rig.model.save()
-        #expect(outcome == .failed)
+        #expect(outcome == .unanswered)
         #expect(rig.page.restarts == 1)
         #expect(rig.store.saves.isEmpty)
         #expect(rig.store.notes["a"]?.text.contains("will be missing") == false)
@@ -249,16 +249,13 @@ struct ModelFailureTests {
         #expect(rig.store.saves.isEmpty)
     }
 
-    @Test func aChangeOutsideIsNotLoadedOverUnsavedTypingAndTheNextSaveMakesACopy() async {
+    @Test func aChangeOutsideIsNeverLoadedOverTypingAndTheTypingGoesToACopyAtOnce() async {
         let rig = Rig()
         rig.note("a")
         await rig.model.openNote("a")
         rig.page.type("mine")
         rig.store.changeOutside("a", text: "---\nid: a\n---\nTheirs\n")
         await rig.model.refresh()
-        #expect(rig.page.openRequests.count == 1)
-        let outcome = await rig.model.save()
-        #expect(outcome == .conflict)
         // Theirs is untouched; mine is in a copy; the page now holds the copy, with its history.
         #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\nTheirs\n")
         let copy = rig.store.notes.values.first { $0.meta.id.hasPrefix("copy") }

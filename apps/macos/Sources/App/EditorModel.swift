@@ -64,7 +64,7 @@ final class EditorModel {
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case hint(CommandInfo, String), bindings
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
-    case changed(session: String, revision: Int), titled(session: String, title: String), looks(session: String), attach(AttachRequest)
+    case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
 
   /// Marks the page as not ready: it is being loaded again.
@@ -145,7 +145,7 @@ final class EditorModel {
     case "changed":
       if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
     case "title":
-      if let session = body["session"] as? String, let title = body["title"] as? String { received(.titled(session: session, title: title)) }
+      if let session = body["session"] as? String { received(.titled(session: session)) }
     case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }
     case "attach":
       if let session = body["session"] as? String, let request = body["request"] as? Int, let name = body["name"] as? String,

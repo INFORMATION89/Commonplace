@@ -38,11 +38,11 @@ struct ModelReviewTests {
         // The queue is busy saving "a" while the person asks for "b"; then a title message for "a" arrives.
         rig.page.holdNextTake = true
         let saving = Task { await rig.model.save() }
-        await Task.yield()
+        await waitUntil { rig.page.isHolding }
         let toB = Task { await rig.model.openNote("b") }
-        await Task.yield()
-        rig.model.pageTitled(session: "s1", title: "Renamed late")
-        await Task.yield()
+        await waitUntil { rig.model.waiting == 1 }
+        rig.model.pageTitled(session: "s1")
+        await waitUntil { rig.model.waiting == 2 }
         rig.page.release()
         _ = await saving.value
         await toB.value
@@ -71,11 +71,11 @@ struct ModelReviewTests {
         await rig.model.deleteOpenNote()
         rig.page.holdNextOpen = true
         let first = Task { await rig.model.openNote("b") }
-        await Task.yield()
+        await waitUntil { rig.page.isHolding }
         let undo = Task { await rig.model.undoDelete() }
-        await Task.yield()
+        await waitUntil { rig.model.waiting == 1 }
         let later = Task { await rig.model.openNote("c") }
-        await Task.yield()
+        await waitUntil { rig.model.waiting == 2 }
         rig.page.release()
         await first.value
         await undo.value
@@ -138,5 +138,53 @@ struct ModelReviewTests {
         rig.page.type("x")
         _ = await rig.model.save()
         #expect(rig.store.log == ["save", "saveLooks"])
+    }
+
+    @Test func aTitleTypedThenAnotherNoteClickedKeepsTheTitle() async {
+        let rig = Rig()
+        rig.note("a", "Old")
+        rig.note("b")
+        await rig.model.openNote("a")
+        rig.page.typedTitle = "Fresh name"
+        await rig.model.openNote("b")
+        #expect(rig.store.notes["a"]?.meta.title == "Fresh name")
+    }
+
+    @Test func aTitleTypedThenQuitKeepsTheTitle() async {
+        let rig = Rig()
+        rig.note("a", "Old")
+        await rig.model.openNote("a")
+        rig.page.typedTitle = "Fresh name"
+        #expect(await rig.model.prepareToQuit())
+        #expect(rig.store.notes["a"]?.meta.title == "Fresh name")
+    }
+
+    @Test func typingWhileTheSwitchRunsIsSavedAndTheSwitchRepeated() async {
+        let rig = Rig()
+        rig.note("a")
+        rig.note("b")
+        await rig.model.openNote("a")
+        rig.page.holdNextOpen = true
+        let switching = Task { await rig.model.openNote("b") }
+        await waitUntil { rig.page.isHolding }
+        // 34 letters arrive while the page is being handed the other note.
+        for _ in 0..<34 { rig.page.type("x") }
+        rig.page.release()
+        await switching.value
+        #expect(rig.store.notes["a"]?.text.hasSuffix(String(repeating: "x", count: 34)) == true)
+        #expect(rig.model.openID == "b")
+    }
+
+    @Test func typingWhileADeleteRunsIsSavedBeforeTheNoteGoes() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.afterTake = { [page = rig.page] in
+            page.afterTake = nil
+            page.type("late")
+        }
+        await rig.model.deleteOpenNote()
+        let deleted = rig.store.trash.values.first?.text
+        #expect(deleted?.hasSuffix("late") == true)
     }
 }

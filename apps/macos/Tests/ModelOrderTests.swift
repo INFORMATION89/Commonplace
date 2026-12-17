@@ -94,7 +94,7 @@ struct ModelOrderTests {
         await rig.model.openNote("b")
         rig.model.pageChanged(session: old, revision: 5)
         rig.model.pageLooksChanged(session: old)
-        rig.model.pageTitled(session: old, title: "Hijacked")
+        rig.model.pageTitled(session: old)
         await rig.model.idle()
         #expect(!rig.model.hasUnsavedChanges)
         #expect(rig.store.notes["b"]?.meta.title == "Note b")
@@ -169,11 +169,8 @@ struct ModelOrderTests {
         rig.note("b")
         await rig.model.openNote("a")
         rig.page.type("typed")
-        async let renamed = rig.model.rename(to: "New")
-        async let moved: Void = rig.model.openNote("b")
-        let done = await renamed
-        await moved
-        #expect(done)
+        rig.page.typedTitle = "New"
+        await rig.model.openNote("b")
         #expect(rig.store.notes["a"]?.meta.title == "New")
         #expect(rig.store.notes["a"]?.text.hasSuffix("typed") == true)
         #expect(rig.model.openID == "b")
@@ -182,23 +179,27 @@ struct ModelOrderTests {
     @Test func aTitleFromThePageRenamesThroughTheQueue() async {
         let rig = Rig()
         rig.note("a", "Old")
+        await rig.model.start()
         await rig.model.openNote("a")
-        rig.model.pageTitled(session: rig.page.session!, title: "Brand new")
+        rig.page.typedTitle = "Brand new"
+        rig.model.pageTitled(session: rig.page.session!)
         await rig.model.idle()
         #expect(rig.store.notes["a"]?.meta.title == "Brand new")
         #expect(rig.page.title == "Brand new")
         #expect(rig.model.notes.first?.meta.title == "Brand new")
     }
 
-    @Test func aRenameThatFailsPutsTheOldTitleBack() async {
+    @Test func aRenameThatFailsKeepsTheTypedTitleAndTheNoteOpen() async {
         let rig = Rig()
         rig.note("a", "Old")
         rig.note("b", "Taken")
         await rig.model.openNote("a")
-        let done = await rig.model.rename(to: "Taken")
-        #expect(!done)
-        #expect(rig.page.title == "Old")
+        rig.page.typedTitle = "Taken"
+        #expect(await rig.model.save() == .failed)
+        #expect(rig.page.typedTitle == "Taken")
         #expect(rig.model.notice?.kind == .error)
+        await rig.model.openNote("b")
+        #expect(rig.model.openID == "a")
     }
 
     @Test func deletingActsAtOnceAndUndoBringsBackTheTypedText() async {

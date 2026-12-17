@@ -46,10 +46,21 @@ import Foundation
     return plain
   }
 
-  func open(_ request: OpenRequest) async -> Bool {
+  private func object(_ leaving: Leaving?) -> Any {
+    guard let leaving else { return NSNull() }
+    return ["session": leaving.session, "revision": leaving.revision, "title": leaving.title]
+  }
+
+  private func answer(_ reply: Any?, session: String, opened: Bool) -> PageAnswer {
+    guard let reply = reply as? [String: Any] else { return reply as? Bool == true && !opened ? .ready : .silent }
+    if reply["behind"] as? Bool == true { return .behind }
+    return reply["session"] as? String == session && reply["revision"] as? Int == 0 ? .ready : .silent
+  }
+
+  func open(_ request: OpenRequest) async -> PageAnswer {
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
-      "hash": request.hash, "looks": request.looks, "place": object(request.place)]) as? [String: Any]
-    return reply?["session"] as? String == request.session && reply?["revision"] as? Int == 0
+      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving)])
+    return answer(reply, session: request.session, opened: true)
   }
 
   func take(session: String) async -> Taken? {
@@ -63,7 +74,7 @@ import Foundation
       }
       place = Place(head: head, top: top)
     }
-    return Taken(revision: revision, text: text, looks: reply["looks"] as? String, place: place)
+    return Taken(revision: revision, text: text, looks: reply["looks"] as? String, place: place, title: reply["title"] as? String)
   }
 
   func saved(session: String, revision: Int, id: String, hash: String, text: String?) async {
@@ -76,7 +87,9 @@ import Foundation
     _ = await call("adopt", ["session": session, "id": id, "title": title, "hash": hash])
   }
 
-  func close(session: String) async { _ = await call("close", ["session": session]) }
+  func close(session: String, leaving: Leaving?) async -> PageAnswer {
+    answer(await call("close", ["session": session, "leaving": object(leaving)]), session: session, opened: false)
+  }
 
   func attached(request: Int, link: String?, message: String?) async {
     _ = await call("attached", ["request": request, "link": link ?? NSNull(), "message": message ?? NSNull()])

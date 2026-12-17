@@ -24,6 +24,8 @@ enum AppConfig {
     static let pageAnswer: Duration = .seconds(5)
     /// How long the message after deleting a note, with its Undo, stays up.
     static let undoMessage: Duration = .seconds(10)
+    /// How many times leaving a note saves again when the page says it holds something newer.
+    static let leaveAttempts = 8
     /// How long a search waits for typing to pause.
     static let searchPause: Duration = .milliseconds(250)
 

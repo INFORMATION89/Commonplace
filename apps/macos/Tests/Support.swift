@@ -229,9 +229,10 @@ final class FakeStore: NoteStoring {
         return data
     }
 
-    func keepRecoveryCopy(_ text: String) throws {
+    func keepRecoveryCopy(_ text: String) throws -> String {
         try check("keepRecoveryCopy")
         recovered.append(text)
+        return "unsaved-\(recovered.count).md"
     }
 }
 
@@ -264,25 +265,39 @@ final class FakePage: EditorPage {
     var holdNextOpen = false
     private(set) var held: CheckedContinuation<Void, Never>?
 
+    /// True while a held call waits.
+    var isHolding: Bool { held != nil }
+
     func release() {
         held?.resume()
         held = nil
     }
 
-    func open(_ request: OpenRequest) async -> Bool {
+    /// A title the person typed that has not been reported: the page's field holds it.
+    var typedTitle: String?
+
+    /// What the page does for `leaving`: it refuses if it holds anything newer.
+    private func isBehind(_ leaving: Leaving?) -> Bool {
+        guard let leaving, leaving.session == session else { return false }
+        return revision != leaving.revision || (typedTitle != nil && typedTitle != leaving.title)
+    }
+
+    func open(_ request: OpenRequest) async -> PageAnswer {
         calls.append("open \(request.id)")
         openRequests.append(request)
         if holdNextOpen {
             holdNextOpen = false
             await withCheckedContinuation { held = $0 }
         }
-        guard answers else { return false }
+        guard answers else { return .silent }
+        if isBehind(request.leaving) { return .behind }
+        typedTitle = nil
         session = request.session
         id = request.id
         title = request.title
         text = request.text
         revision = 0
-        return true
+        return .ready
     }
 
     /// The next `take` waits here until `release()`.
@@ -296,7 +311,8 @@ final class FakePage: EditorPage {
         }
         guard answers, session == self.session else { return nil }
         let reply = Taken(
-            revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place)
+            revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place,
+            title: typedTitle)
         looks = nil
         afterTake?()
         return reply
@@ -314,13 +330,16 @@ final class FakePage: EditorPage {
         guard session == self.session else { return }
         self.id = id
         self.title = title
+        typedTitle = nil
     }
 
-    func close(session: String) async {
+    func close(session: String, leaving: Leaving?) async -> PageAnswer {
         calls.append("close")
-        guard session == self.session else { return }
+        guard answers, session == self.session else { return .silent }
+        if isBehind(leaving) { return .behind }
         self.session = nil
         id = nil
+        return .ready
     }
 
     func attached(request: Int, link: String?, message: String?) async {
@@ -356,6 +375,12 @@ final class MemoryPlaces: LastPlaceStoring {
     var value: LastPlace?
     func load() -> LastPlace? { value }
     func save(_ place: LastPlace?) { value = place }
+}
+
+/// Lets other work run until `condition` holds. For tests that queue work behind a held call.
+@MainActor
+func waitUntil(_ condition: () -> Bool) async {
+    while !condition() { await Task.yield() }
 }
 
 /// Everything a model test needs, wired together.

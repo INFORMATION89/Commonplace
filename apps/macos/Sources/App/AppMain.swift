@@ -62,7 +62,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       controller.editor.onPageEvent = { request in
         switch request {
         case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)
-        case .titled(let session, let title): notes.pageTitled(session: session, title: title)
+        case .titled(let session): notes.pageTitled(session: session)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
         default: break

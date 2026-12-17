@@ -19,8 +19,8 @@ protocol NoteStoring: AnyObject {
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment
     func readAttachment(_ path: String) throws -> Data
-    /// Keeps text that could not be saved to its note, outside the library.
-    func keepRecoveryCopy(_ text: String) throws
+    /// Keeps text that could not be saved to its note, outside the library. Returns the file's name.
+    func keepRecoveryCopy(_ text: String) throws -> String
 }
 
 /// The only door to the note library. Every call that can change a file goes
@@ -86,7 +86,7 @@ final class NoteStore: NoteStoring {
 
     func readAttachment(_ path: String) throws -> Data { try vault.readAttachment(path: path) }
 
-    func keepRecoveryCopy(_ text: String) throws {
+    func keepRecoveryCopy(_ text: String) throws -> String {
         let files = FileManager.default
         try files.createDirectory(at: paths.recovered, withIntermediateDirectories: true)
         guard try paths.recovered.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
@@ -101,6 +101,7 @@ final class NoteStore: NoteStoring {
         // fails, keep the staged bytes and let the caller cancel termination.
         try files.linkItem(at: staging, to: file)
         try? files.removeItem(at: staging)
+        return file.lastPathComponent
     }
 
     // Sync wraps this one method in a later batch.
