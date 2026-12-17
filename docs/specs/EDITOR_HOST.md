@@ -1,0 +1,128 @@
+# Editor and app contract (M2, isolated evaluation library)
+
+How the shared writing editor (`editor/`) and a native app work on stored notes.
+Mac first; nothing here may assume a Mac unless it says so. Based on D-003, D-006
+and [CORE_API](CORE_API.md). Changing this contract needs owner approval.
+
+## One owner for each thing
+
+| Thing | Owner | Everyone else |
+| --- | --- | --- |
+| A note's bytes on disk, its id, name, history, deletion | Rust core | Ask the core |
+| Text of the open note while it is being edited, selection, undo, line endings | Editor page | The app holds no second draft. It asks for the text when it saves |
+| Which note is open, when to save, errors, quitting | Native app (one notes model) | The page only reports and answers |
+| Meaning of looks (palette, type, spacing, picture sizes) and their JSON | Shared editor code | Core stores the file without interpreting it; native panels draw the catalogue |
+| Picture and attachment bytes | Core, under `attachments/` | Page asks by path; app serves |
+| Windows, menus, dialogs, panels | Native app | |
+
+The page never reads or writes files and has no network access.
+
+## Identity of an edit
+
+- Opening a note starts a **session**: a new token made by the app for every open.
+- Each change to the text raises the page's **revision** by one within its session.
+- Every message about text carries `session` and `revision`. Either side ignores a
+  message whose session is not the current one. This is what stops a late message
+  from changing the wrong note.
+
+## Messages
+
+App to page (each returns a reply):
+
+| Call | Carries | Reply |
+| --- | --- | --- |
+| `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?` | ready, with `revision` 0 |
+| `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note |
+| `saved` | `session`, `revision`, `hash` | none |
+| `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
+| `close` | `session` | none |
+
+Page to app:
+
+| Message | Meaning |
+| --- | --- |
+| `changed {session, revision}` | The text changed. Small, sent once per change, never the text itself |
+| `title {session, title}` | The person finished editing the title (Return, or leaving the field), not each letter |
+| `looks {session}` | Looks changed without a text change |
+| `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
+
+The existing command, state, search and panel messages stay as they are. Notes no
+longer come from the page: a native host starts with none. The browser preview and
+Android preview keep their invented notes.
+
+## Saving
+
+1. `changed` marks the note unsaved. Autosave runs after a pause (800 ms) and at
+   the latest after a maximum wait while typing continues. Both values are configuration.
+2. The app calls `take`, gives the text and the last known hash to `save_note`, then
+   answers `saved`. The note is clean only if the page's revision is still the saved one.
+3. **One operation at a time.** Open, save, rename, delete, restore and quit go through
+   one queue in the notes model. While several opens wait, only the last is carried out,
+   and the note being left is always saved first.
+4. Leaving the note, the window or the app, sleep, and quit save at once. Quit waits for
+   the save (`terminateLater`). A failed save keeps the note open and says so; quitting
+   then keeps a recovery copy, and is cancelled if even that fails.
+5. Conflict: the core writes the person's text as a copy. The page `adopt`s the copy and
+   keeps its undo history.
+6. A change from outside is loaded only when there is nothing unsaved; otherwise the next
+   save makes a conflict copy. Nothing is ever overwritten silently.
+7. If the page stops answering or its process ends, the app reloads the page, reopens the
+   note from disk and says that the last moments may be missing. It never saves an empty
+   or partial reply.
+8. Text identical to the file is not written. Opening a note writes nothing.
+
+Front matter (the block at the top that holds the id) stays in the text, hidden in the
+visual editor. Select All, deleting, pasting and block moves in the visual editor cannot
+change it. Markdown Source shows it.
+
+## Switching notes
+
+One web view for the life of the window. The page keeps the editor state (undo, caret,
+place) of recently open notes, up to a configured number, and reuses it only if the hash
+from disk is the one it was left with. Otherwise it starts fresh. Undo never crosses notes.
+
+## Looks
+
+One file, `.commonplace/looks.json` in the library, written by the core atomically with the
+same base-hash rule as notes. Keyed by note id. Contains app-wide looks, custom palettes and
+styles, and per note its own looks, picture widths, and section and paragraph looks with the
+hash of the text they were placed on.
+
+- `format` is a number. A newer format is left untouched and not written. An unreadable file
+  is set aside under `State/recovered`, never deleted. Unknown keys are kept.
+- Section and paragraph looks return exactly where they were if the text hash matches. If the
+  note was changed elsewhere, a section look follows a heading with the same level and words
+  if there is exactly one; anything else falls back to the note's look.
+- A failure to read or write looks never blocks or delays saving text.
+- The file is not synced yet (sync carries `.md` only).
+
+## Attachments
+
+- One folder, `attachments/`, already reserved by the core. Readable names; a taken name gets a
+  number; nothing is replaced. The Markdown link is the standard path relative to the note's file.
+- The core writes the file and flushes it before the link is inserted. Existing type and size
+  limits stay. Paths cannot leave the library or pass through links.
+- The app serves pictures to the page by a private address that reads only this folder. Missing
+  files show the existing placeholder; the link is kept as written.
+- Nothing is removed automatically. Finding unused files is later work.
+
+## Core additions
+
+`search_notes(query)` (from the approved Everyday notes work, D-050 there), `read_looks()`,
+`save_looks(text, base_hash)`, `add_attachment(name, bytes, note_id)`, `read_attachment(path)`.
+Existing operations and formats do not change.
+
+## Evaluation storage
+
+Every build uses `~/Library/Application Support/Commonplace Evaluation`, with its own app id,
+until the owner approves the real library. No build in this milestone can open the
+`Commonplace` or `Commonplace M1 Preview` folders. Invented starter notes are added only when
+the evaluation library is first created.
+
+## What Windows will need
+
+The messages, editor, looks and core are shared. Windows supplies a WebView2 transport, a virtual
+host limited to `attachments/`, its own queue around the same steps, and its window events for
+leaving, sleep and closing. Not built or tested here.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)

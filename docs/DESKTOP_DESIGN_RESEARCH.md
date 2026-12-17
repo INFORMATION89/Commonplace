@@ -126,3 +126,34 @@ Review a focused flow after the active batch’s scope allows it. From Home, cap
 This is desk research. Competitor apps and extensions were reviewed through documentation and community reports. Windows SDK compatibility, runtime behavior and physical-device accessibility remain for the appropriate future verification. This design handoff lives here so the active alpha handoff still serves the ongoing implementation batch.
 
 Original research dated 7 December 2026; layout and wording consolidated 9 December 2026. Model: GPT-6.2.
+
+## Everyday Mac workflow: what reference apps do (2026-12-17)
+
+Read from official help, and for quiet.md its public source documents (0.2.x beta, MIT). Not tested by hand unless stated. No code was copied.
+
+| Question | Apple Notes | Obsidian | Notion | quiet.md | Others | Commonplace |
+| --- | --- | --- | --- | --- | --- | --- |
+| Where notes live | Its own store | Plain files in a folder [1] | Its own service | Plain files, real folders [2] | Typora, iA Writer: files. Bear: database [3] | **Keep** plain files |
+| Title | Not checked | The file name; new notes are named first, then Return to write [4] | Not checked | The file name [2] | Typora proposes title, then first heading or line [5] | **Adopt** title = file name, title first |
+| Finding a note | Sort by date, group by Today, Yesterday, Previous 30 Days [6] | File tree | Page tree | Folders, search in titles and lines | iA Writer: optional excerpt, sort by date modified [7] | **Adopt** date groups, title, one-line preview, search |
+| Saving | Not checked | Not checked | Not checked | After 500 ms; failure stops switching and quitting, offers a recovery copy [8] | iA Writer saves always; Typora auto-saves on Mac [5][7] | **Keep** autosave; **add** a maximum wait |
+| Deleting | Recently Deleted, up to 30 days [9] | Not checked | Trash, 30 days by default [10] | Trash, period chosen by the user | Bear: trash until removed | **Adapt** delete at once with Undo; nothing expires |
+| Earlier versions | Not checked | Snapshots every 5 minutes, 7 days, stored outside the notes [11] | Page history | Snapshot of the replaced text, at most one per 5 minutes [8] | Typora: macOS versions | **Already have** 50 versions, 30 days; a screen for it is later |
+| Changes from outside | Not applicable | Reloads automatically [1] | Not applicable | Detects them; offers reload or a copy [8] | | **Keep** conflict copies, never overwrite |
+| Pictures | Inside the store | Folder is a setting [12] | Uploaded | One hidden shared folder, standard relative links [13] | Typora: off by default, choose a folder | **Adopt** one shared folder, visible |
+| Looks | Not checked | Themes | Font, small text, full width per page [14] | App themes; per-page data in an index | | **Keep** our richer per-note looks, stored beside the notes |
+
+**Evidence from others' problems.** Obsidian users reported an inline title showing the previous note's name after switching [15]. Renames here carry the note's session and finish before a switch. quiet.md needed much memory for text kept for search and previews (about 10 KB per note); we keep only list rows.
+
+**Engineering practice.** CodeMirror's forum guidance is one editor state per file, kept so undo stays with its note [16]. Apple's guidance for saving at quit is to answer later and finish within two minutes [17]. WebKit apps must handle the page's process ending, and reloading alone loses content [18]. A safe write is a temporary file, flush, then replace; our core already does this.
+
+**Where our plan was off**
+
+- *Wrong order:* editor polish ran far ahead of storage. Integration comes next, before more writing features.
+- *Too much:* two Mac shells, two editors and line-ending code in each app. One of each from now on.
+- *Too little:* no maximum autosave wait, no plan for the page process ending, no persistent looks or pictures.
+- *Postponed too long:* many unmerged branches reuse decision numbers. Merge in order soon.
+
+Sources: 1 [Obsidian storage](https://obsidian.md/help/Files+and+folders/How+Obsidian+stores+data) · 2 [quiet.md](https://github.com/s1dashu/quiet-md) · 3 [Bear](https://bear.app/faq/where-are-bears-notes-located/) · 4 [Obsidian notes](https://obsidian.md/help/manage-notes) · 5 [Typora files](https://docs.typora.io/guide/files-and-folders) · 6 [Apple Notes view](https://support.apple.com/guide/notes/apd8b73d28be/mac) · 7 [iA Writer settings](https://ia.net/writer/support/basics/settings/settings-mac) · 8 [quiet.md architecture](https://github.com/s1dashu/quiet-md/blob/main/docs/ARCHITECTURE.md) · 9 [Apple Notes delete](https://support.apple.com/guide/notes/delete-a-note-not5585d71a8/mac) · 10 [Notion delete](https://www.notion.com/help/duplicate-delete-and-restore-content) · 11 [Obsidian recovery](https://obsidian.md/help/plugins/file-recovery) · 12 [Obsidian attachments](https://obsidian.md/help/attachments) · 13 [quiet.md format](https://github.com/s1dashu/quiet-md/blob/main/docs/FORMAT.md) · 14 [Notion page style](https://www.notion.com/help/customize-and-style-your-content) · 15 [forum report](https://forum.obsidian.md/t/changed-file-name-remains-as-inline-title-after-clicking-to-open-another-file/57117) · 16 [CodeMirror](https://discuss.codemirror.net/t/preserving-state-when-switching-between-files/2946) · 17 [Apple termination](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/AppArchitecture/Tasks/GracefulAppTermination.html) · 18 [Apple forum](https://developer.apple.com/forums/thread/741088)
+
+Model: Claude Opus 5.5 (claude-opus-5-5)

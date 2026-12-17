@@ -275,3 +275,15 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Block handle** appears on hover, a click selects the block (or section), a drag shows a card and an open slot, and Escape or leaving the writing area cancels. A heading's section lands only before a heading of the same or higher level, or at the end.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-053 — Mac app with the writing editor, on an evaluation library (2026-12-17, owner decisions and engineering)
+
+Number chosen to avoid D-045–D-052, which open branches use more than once; reconcile those when they merge.
+
+- **Owner decisions.** A new note starts with the cursor in its title. Deleting acts at once and offers Undo; notes stay in Recently Deleted until removed. Each note's look is remembered in one small file in the notes folder. The owner asked for research before choosing where pictures live.
+- **Pictures:** one shared `attachments` folder. The core already reserves it (D-004 and the original plan), quiet.md uses the same shape, and renaming a note then changes no file or link. A folder per note needs every rename to move files and rewrite links; Obsidian users rely on plugins for that. Cost: the folder is one flat list.
+- **One editor, one window.** The approved W1 window, toolbar and panels become the app. M1 supplies the notes model, storage, recovery and list. The M1 plain editor and its line-ending code, and the separate W1 practice app, are removed once their tests are carried over.
+- **The page owns open text; the app asks for it when saving.** No second live copy to disagree with. Contract: [EDITOR_HOST](specs/EDITOR_HOST.md).
+- **Not included:** real notes, sync, folders, several windows or tabs, spatial Home. The real library needs the owner's approval after the safety checks.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
