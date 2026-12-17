@@ -759,7 +759,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await appearancePane(scrolled: false)
         await pause(600)
         let w = window.window!
-        func frame(_ role: String, _ value: String) -> NSRect? {
+        @MainActor func frame(_ role: String, _ value: String) -> NSRect? {
           var found: NSRect?
           func walk(_ root: Any?, _ depth: Int = 0) {
             guard depth < 40, found == nil, let o = root as? NSObject else { return }
