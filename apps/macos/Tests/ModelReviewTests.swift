@@ -34,18 +34,19 @@ struct ModelReviewTests {
         let rig = Rig()
         rig.note("a", "Alpha")
         rig.note("b", "Beta")
-        rig.note("c", "Gamma")
         await rig.model.openNote("a")
-        rig.page.holdNextOpen = true
+        // The queue is busy saving "a" while the person asks for "b"; then a title message for "a" arrives.
+        rig.page.holdNextTake = true
+        let saving = Task { await rig.model.save() }
+        await Task.yield()
         let toB = Task { await rig.model.openNote("b") }
         await Task.yield()
-        // A message for the note being left arrives while the switch runs, then another note is asked for.
-        let toC = Task { await rig.model.openNote("c") }
         rig.model.pageTitled(session: "s1", title: "Renamed late")
+        await Task.yield()
         rig.page.release()
+        _ = await saving.value
         await toB.value
-        await toC.value
-        #expect(rig.store.notes["c"]?.meta.title == "Gamma")
+        await rig.model.idle()
         #expect(rig.store.notes["b"]?.meta.title == "Beta")
     }
 

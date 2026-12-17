@@ -285,8 +285,15 @@ final class FakePage: EditorPage {
         return true
     }
 
+    /// The next `take` waits here until `release()`.
+    var holdNextTake = false
+
     func take(session: String) async -> Taken? {
         calls.append("take")
+        if holdNextTake {
+            holdNextTake = false
+            await withCheckedContinuation { held = $0 }
+        }
         guard answers, session == self.session else { return nil }
         let reply = Taken(
             revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place)
