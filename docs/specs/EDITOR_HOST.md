@@ -33,7 +33,7 @@ App to page (each returns a reply):
 | Call | Carries | Reply |
 | --- | --- | --- |
 | `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?` | ready, with `revision` 0 |
-| `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note |
+| `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note, `place` (`{head, top:{from, offset}}`) |
 | `saved` | `session`, `revision`, `id`, `hash`, `text?` | none |
 | `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
 | `close` | `session` | none |
