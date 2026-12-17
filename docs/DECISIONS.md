@@ -260,7 +260,17 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Primary platform.** The macOS desktop is where W1 is developed and evaluated. The editor stays portable; Android gets applicable shared improvements; Windows follows when hardware is available. Real notes stay gated.
 - **Mac CI job** builds and checks the evaluation app and keeps builds as downloads for 90 days.
 - **Inspector button** replaces the toolbar's Search. Search stays in Edit > Find, Command-F and the ••• menu.
-- **Relative spacing.** Line and paragraph spacing are percentages of the typography style (100% is the style's own); the three named densities are fixed pairs of them. The column may be a percentage of the available width.
+- **Relative spacing.** (Replaced in part by D-051: the named densities, free percentages and measures are gone.) Line and paragraph spacing are percentages of the typography style (100% is the style's own); the three named densities are fixed pairs of them. The column may be a percentage of the available width.
 - **One attachment action.** "Attach File…" covers pictures and files. Only listed kinds are accepted.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-051 — Appearance values are a few named choices (2026-12-17, owner decision)
+
+- **One table** (`editor/src/appearance.mjs`) defines every choice; the Mac panel, Quick Appearance, Settings and the browser panel draw from it. Nothing is stored between sessions.
+- **Column** Narrow, Regular, Wide = 50, 70, 90% of the available width (Narrow and Regular also stop at 34 and 44 em). **Line Spacing** Tight, Regular, Loose = 90, 100, 115%. **Paragraph Spacing** Small, Regular, Large = 50, 100, 250%. Each is a three-stop slider.
+- **Text Size** and each style's size are percentages in steps of 5 (80–160). Per style: Weight Regular, Semibold, Bold; Letter Spacing Tight, Regular, Wide; Space Above (headings) Small, Regular, Large = 50, 100, 150% of the style's own. Line Height is no longer a panel control.
+- **Pictures** are centred. "Automatic" (no stored width) is natural size, never wider than the column, never enlarged, never taller than 60% of the window. Widths move in steps of 5% (20–100) from either edge; the Size menu offers Automatic, Small 40, Medium 70, Full 100.
+- **Block handle** appears on hover, a click selects the block (or section), a drag shows a card and an open slot, and Escape or leaving the writing area cancels. A heading's section lands only before a heading of the same or higher level, or at the end.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

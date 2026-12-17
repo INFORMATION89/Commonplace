@@ -106,3 +106,16 @@ The first full online run ([49965511277](https://github.com/INFORMATION89/Common
 The second run ([49969594205](https://github.com/INFORMATION89/Commonplace/actions/runs/49969594205)) pointed at a third cause. The editor held the start of the paragraph, or a blank line above it, instead of the row being read. In a very long paragraph a spacing change could therefore move the text by more than a screen. It now holds the first visible row. The browser suite follows the same letters through short and very long paragraphs; a one-time sweep of 1,224 changes over six typefaces moved none of them by more than 2 pixels.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## Refined 3, 2026-12-17 (preview, still needs testing)
+
+Decision: [D-051](../DECISIONS.md). One batch from the owner's feedback on Refined 2.
+
+- **Full screen:** the window background is the system colour only while in full screen (set in the full-screen window callbacks), so the toolbar's own background layer is no longer a different colour. A new Mac check samples the band at the far left, either side of the inspector edge and the middle, inspector open and closed, Everyday and a tinted palette. **It could not run here (screen locked, captures blank), so this is not verified.**
+- **Block handle:** hover only, fades by opacity, goes on leave, typing, scroll and blur. Click selects what a drag carries (one function, `carried`); Shift-click extends; "Select Block" is a command (Edit menu, command search).
+- **Dragging:** a card of the real block lifts from where it is; a slot opens at the landing place; neighbours slide (transforms only). Dropping on its own place makes no undo step. Escape, pointer cancel, window blur and release outside the writing area cancel; the card glides back or fades. Sections land only where they keep their text (unit-tested).
+- **Appearance:** three-stop sliders, percent steppers, small pop-ups from one table (see D-051). The old density picker, Custom, number fields and Line Height are removed.
+- **Pictures:** centred, Automatic default, 5% steps, both edges draggable, new Size menu. **Font row** is now an ordinary row; its edge alignment within 1 pt was not measured (the drawn pictures omit stepper and chevron).
+- **Tested:** lint, 81 unit tests, all seven browser suites, Android emulator test; Mac self-test passes in light and dark except "floating panels … clear margin" (fails with the screen locked, also on 6d27c9c). The "reading place" check was flaky before and passed in both runs.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

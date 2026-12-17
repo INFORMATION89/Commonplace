@@ -183,6 +183,10 @@ without a decision.
   or publication without owner approval.
 - PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.
 
+## W1 Refined 3 (Claude Sonnet 5.5)
+
+Six items on `codex/w1-writing` (D-051; details and gaps in [W1 refinement](testing/W1_REFINEMENT.md#refined-3-2026-12-17-preview-still-needs-testing)). Not verified: full-screen band colours and font-row alignment (need an unlocked screen). Next: owner tries Refined 3 on a real screen; Opus review.
+
 ## W1 refinement batch (Claude Sonnet 5.5)
 
 Done on `codex/w1-writing`: search close/Back, scroll and caret fixes, font previews, block drag, toolbar update fix. Details, causes and limits: [W1 refinement](testing/W1_REFINEMENT.md). Next: owner evaluation, then one CI run (`gh workflow run ci.yml --ref codex/w1-writing`).
