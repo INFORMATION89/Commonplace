@@ -927,7 +927,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await model.call("note", ["id": "shore"])
         model.run("find")
         await until("search opens") { model.pane == .find && window.inspectorVisible }
-        await model.call("search", ["text": "the"])
+        // Typed over the last search's words, which the field selects.
+        await until("the search field has the keyboard") { !window.editor.hasFocus }
+        await type("the")
         await until("matches are marked") { await js("document.querySelectorAll('.cm-content .hit').length") as? Int ?? 0 > 0 }
         model.run("outline")
         await until("the outline shows") { model.pane == .outline }

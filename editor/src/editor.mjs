@@ -194,9 +194,15 @@ export class Writing {
     return { from: block.from, offset: at ? at.top : view.documentTop + block.top };
   }
   // Put the remembered line back where it was, even when it began above the
-  // window (a negative offset).
+  // window (a negative offset). Lines out of sight have estimated heights, so
+  // look where it really landed and correct again. Two passes usually do.
   restore({ from, offset }) {
-    this.view.dispatch({ effects: EditorView.scrollIntoView(Math.min(from, this.view.state.doc.length), { y: "start", yMargin: offset }) });
+    const { view } = this, at = Math.min(from, view.state.doc.length);
+    for (let pass = 0; pass < reading.restorePasses; pass++) {
+      view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: offset }) });
+      const top = view.coordsAtPos(at, 1)?.top;
+      if (top !== undefined && Math.abs(top - offset) <= 1) break;
+    }
   }
 
   // --- Where commands apply ---

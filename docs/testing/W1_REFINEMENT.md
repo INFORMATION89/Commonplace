@@ -101,4 +101,6 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 **Independent review (Claude Opus 5.5).** The occasional 2.3 pt was real, not a screen effect. The Mac rounds each scroll position, so one slider drag of 50 small changes moved the text about 20 pt. While nothing is typed or scrolled, every change now returns to the same remembered place. The Mac check covers a whole drag.
 
+The first full online run ([49965511277](https://github.com/INFORMATION89/Commonplace/actions/runs/49965511277)) then found a second cause on Linux: a single correction trusts estimated heights, and with wider typefaces it landed up to two paragraphs away. The editor now checks where the text landed and corrects again. This reproduces on the Mac with Verdana, and the browser suite covers wide and narrow typefaces. One assertion was replaced: the scroll number need not return to its start, because estimates above the window change; the text itself must.
+
 Model: Claude Opus 5.5 (claude-opus-5-5)

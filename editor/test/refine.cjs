@@ -42,7 +42,7 @@ suite({
   async "several style changes deep in a long note do not drift"({ load, call, page, settle }) {
     await load(note);
     await page.evaluate(() => scrollTo(0, 6000)); await settle();
-    const before = await firstText(page), start = await page.evaluate(() => scrollY);
+    const before = await firstText(page);
     for (const value of ["compact", "spacious", "compact", "comfortable"]) {
       await call("style", { scope: "document", property: "density", value });
       const now = await firstText(page);
@@ -52,10 +52,28 @@ suite({
     await call("style", { scope: "application", property: "bodySize", value: 20 });
     await call("style", { scope: "application", property: "bodySize", value: 17 });
     assert.ok(Math.abs((await firstText(page)).top - before.top) <= 2);
-    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - start) <= 2, "back where it began");
     await page.evaluate(() => scrollTo(0, 0)); await settle();
     await call("style", { scope: "document", property: "density", value: "spacious" });
     assert.equal(await page.evaluate(() => scrollY), 0, "at the top it stays at the top");
+  },
+  async "the reading place holds in wide and narrow typefaces, whatever the heights were guessed to be"({ load, call, page, settle }) {
+    // Installed fonts differ between systems, and so do the guesses.
+    for (const font of ["Verdana, 'DejaVu Sans'", "'Arial Narrow', 'Liberation Sans Narrow', serif"]) {
+      const style = await page.addStyleTag({ content: `.cm-editor .cm-line { font-family: ${font} !important; }` });
+      await call("style", { scope: "document", property: "density", value: "comfortable" });
+      await load(note);
+      for (const y of [700, 1500, 3000, 6000]) {
+        await page.evaluate(to => scrollTo(0, to), y); await settle();
+        const before = await firstText(page);
+        for (const value of ["compact", "spacious", "comfortable"]) {
+          await call("style", { scope: "document", property: "density", value });
+          const now = await firstText(page);
+          assert.equal(now.text, before.text, `${font} ${y} ${value}`);
+          assert.ok(Math.abs(now.top - before.top) <= 2, `${font} ${y} ${value}: ${now.top - before.top}`);
+        }
+      }
+      await style.evaluate(node => node.remove());
+    }
   },
   async "resizing the window keeps the reading place"({ load, page, settle }) {
     await load(note);
