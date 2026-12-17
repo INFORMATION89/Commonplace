@@ -82,6 +82,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// background is). A standard toolbar there is one even band, so the transparent
   /// title bar is only for the windowed look.
   func windowWillEnterFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = false }
+  /// True once the system has finished entering full screen, false once it has finished leaving.
+  private(set) var isInFullScreen = false
+  func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true }
+  func windowDidExitFullScreen(_ notification: Notification) { isInFullScreen = false }
   func windowDidFailToEnterFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = true }
   func windowWillExitFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = true }
   func windowDidFailToExitFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = false }

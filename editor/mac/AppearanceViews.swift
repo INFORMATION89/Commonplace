@@ -484,8 +484,11 @@ struct QuickAppearance: View {
       Picker("Style", selection: setting("preset")) { ForEach(look.presets) { Text($0.label).tag($0.id) } }
       LabeledContent("Text Size") {
         let size = look.settings["bodySize"]?.value.double ?? 100
-        Stepper("\(Int(size))%", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
-          in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step)
+        HStack {
+          Text("\(Int(size))%").monospacedDigit()
+          Stepper("Text Size", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
+            in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step).labelsHidden()
+        }
       }
       LookSliders(model: model, scope: .document)
       Picker("Color Use", selection: setting("treatment")) { ForEach(model.catalogue.treatments) { Text($0.label).tag($0.id) } }
