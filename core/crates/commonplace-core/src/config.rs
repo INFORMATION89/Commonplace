@@ -34,3 +34,8 @@ pub const HISTORY_MIN_INTERVAL: Duration = Duration::from_secs(2 * 60);
 /// indexer) is briefly blocking, and how long to wait between tries.
 pub const REPLACE_ATTEMPTS: u32 = 5;
 pub const REPLACE_RETRY_DELAY: Duration = Duration::from_millis(40);
+
+/// Longest note preview shown in a list row, in characters.
+pub const PREVIEW_MAX_CHARS: usize = 140;
+/// How many lines of a note the preview looks through before giving up.
+pub const PREVIEW_MAX_LINES: usize = 40;

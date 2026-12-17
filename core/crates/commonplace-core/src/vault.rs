@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::config::*;
 use crate::frontmatter::{self, IdState};
 use crate::names::{collision_key, safe_stem};
-use crate::{deleted, fsio, time, Error, Result};
+use crate::{deleted, fsio, search, time, Error, Result};
 
 const BOM: &str = "\u{FEFF}";
 
@@ -24,6 +24,14 @@ pub struct NoteMeta {
     pub modified_ms: i64,
     /// False while the id lives only in memory: the file has no `id:` yet.
     pub has_stable_id: bool,
+}
+
+/// A note as a list row: its details and a short plain-text preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteHit {
+    pub meta: NoteMeta,
+    /// First non-heading line with Markdown marks removed. Display only.
+    pub preview: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +113,28 @@ impl Vault {
     pub fn list_notes(&self) -> Result<Vec<NoteMeta>> {
         let mut ids = self.lock();
         self.scan(&mut ids)
+    }
+
+    /// Notes whose title or text contain every word of `query`, ignoring case,
+    /// newest first, each with a preview. An empty query lists every note.
+    /// Reads files; writes nothing, keeps nothing and logs nothing (D-050).
+    /// Notes that are not valid text or vanish mid-search are left out.
+    pub fn search_notes(&self, query: &str) -> Result<Vec<NoteHit>> {
+        let mut ids = self.lock();
+        let mut hits = Vec::new();
+        for meta in self.scan(&mut ids)? {
+            let Ok(Some(bytes)) = self.read(&meta.path) else {
+                continue;
+            };
+            let Ok(text) = strip_bom_str(&bytes) else {
+                continue;
+            };
+            if search::matches(&meta.title, text, query) {
+                let preview = search::preview(text);
+                hits.push(NoteHit { meta, preview });
+            }
+        }
+        Ok(hits)
     }
 
     pub fn read_note(&self, id: &str) -> Result<NoteContent> {

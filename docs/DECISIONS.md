@@ -293,5 +293,9 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Why:** A dynamic library matches Windows and Android and avoids two static Rust libraries (with PSC) in one app in M4.
 - **Alternatives:** Static linking (duplicate runtime symbol risk); committing an Xcode project (ruled out by D-008).
 - **Consequences:** Sandboxing, a hardened runtime, real signing and notarisation are needed before distribution. Recently Deleted is used for delete; the system Trash is not.
+## D-050 — Note list previews and local search (2026-12-13, Owner-approved E1 scope)
+- **Decision:** One read-only core function, `search_notes(query)`, returns note rows with a plain-text preview. An empty query is the full list. Matching is plain substring matching per word with Unicode lowercase folding; every whitespace-separated word must appear in the title or the text. No fuzzy matching or ranking; results are newest first, as in the list. Notes that cannot be read (not valid text, deleted mid-search) are skipped, never an error and never quoting note text. No index, no new files or state, no note text in logs.
+- **Why:** The note list and search are the first everyday-use screens. Scanning files on demand is simple and safe for the library sizes in scope.
+- **Consequences:** Matching reads every note on each query, which is fine for hundreds of notes; an index would need a new decision if libraries grow far beyond that. The `id:` block is not searchable. The preview strips Markdown for display only.
 
 Model: Claude Sonnet 5.5
