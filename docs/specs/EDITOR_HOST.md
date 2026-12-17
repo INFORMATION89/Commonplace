@@ -32,11 +32,16 @@ App to page (each returns a reply):
 
 | Call | Carries | Reply |
 | --- | --- | --- |
-| `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?` | ready, with `revision` 0 |
-| `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note, `place` (`{head, top:{from, offset}}`) |
+| `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?`, `leaving?` | ready, with `revision` 0, or `behind` |
+| `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note, `place` (`{head, top:{from, offset}}`), `title?` if the field holds a name not yet reported |
 | `saved` | `session`, `revision`, `id`, `hash`, `text?` | none |
 | `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
-| `close` | `session` | none |
+| `close` | `session`, `leaving?` | done, or `behind` |
+
+`leaving` is `{session, revision, title}`: what the app last made safe for the note being left.
+If the page has anything newer, it changes nothing and answers `behind`. The app then takes and
+saves again and repeats the call. The page checks and switches in one step, so nothing typed is lost
+between the last save and the switch.
 
 Page to app:
 
@@ -67,10 +72,19 @@ Android preview keep their invented notes.
    keeps its undo history.
 6. A change from outside is loaded only when there is nothing unsaved; otherwise the next
    save makes a conflict copy. Nothing is ever overwritten silently.
-7. If the page stops answering or its process ends, the app reloads the page, reopens the
+   Reloading an outside change uses `leaving` too.
+7. The app's own record of unsaved changes can lag behind the page. Leaving a note, quitting and
+   reloading always ask the page (`take`), even if the app believes nothing changed. This also
+   carries the title and the reading place.
+8. A message or a queued step acts only on the session it was made for, checked again when it
+   runs. A queued open may be replaced by a later open. No other step is ever replaced.
+9. Text goes to disk before looks.
+10. If the page stops answering or its process ends, the app reloads the page, reopens the
    note from disk and says that the last moments may be missing. It never saves an empty
-   or partial reply.
-8. Text identical to the file is not written. Opening a note writes nothing.
+   or partial reply. Text kept from a failed save is first
+   written to a recovery copy. Quitting without an answer from the page, or with text that is in no
+   file, is cancelled once with an explanation; the person can then choose to quit anyway.
+11. Text identical to the file is not written. Opening a note writes nothing.
 
 The core adds the id line on a note's first real edit (D-006), so the saved text can differ
 from the text taken. Only then does `saved` carry `text`. The page applies just that difference
