@@ -3,7 +3,6 @@ import SwiftUI
 
 /// What the note list remembers between redraws.
 @Observable @MainActor final class SidebarState {
-  var query = ""
   /// Raised to move focus into the search field.
   var searchFocus = 0
   var purging: DeletedNote?
@@ -17,13 +16,11 @@ struct Sidebar: View {
   var body: some View {
     VStack(spacing: 0) {
       if !notes.showingDeleted {
-        SearchField(prompt: "Search Notes", text: $state.query, focus: state.searchFocus, onCancel: { state.query = "" })
+        SearchField(prompt: "Search Notes", text: query, focus: state.searchFocus, onCancel: { notes.search("") })
           .padding(.horizontal, Metric.gap)
           .padding(.vertical, Metric.gap)
-          .onChange(of: state.query) { _, text in notes.search(text) }
       }
       if notes.showingDeleted { deleted } else { list }
-      if let notice = notes.notice { NoticeBar(notice: notice, notes: notes) }
       footer
     }
     .confirmationDialog(
@@ -36,10 +33,13 @@ struct Sidebar: View {
     }
   }
 
+  /// The search words live in the notes model only; the field reads and writes them there.
+  private var query: Binding<String> { Binding(get: { notes.query }, set: { notes.search($0) }) }
+
   private var list: some View {
     let selection = Binding<String?>(get: { notes.openID }, set: { id in if let id, id != notes.openID { Task { await notes.openNote(id) } } })
     return List(selection: selection) {
-      if state.query.isEmpty {
+      if notes.query.isEmpty {
         ForEach(DateGroups.group(notes.notes, now: Date(), calendar: .current)) { group in
           Section(group.title) { ForEach(group.notes, id: \.meta.id) { Row(hit: $0) } }
         }
@@ -50,8 +50,8 @@ struct Sidebar: View {
     .listStyle(.sidebar)
     .overlay {
       if notes.notes.isEmpty {
-        ContentUnavailableView(state.query.isEmpty ? "No Notes" : "No Results", systemImage: state.query.isEmpty ? "note.text" : "magnifyingglass",
-          description: Text(state.query.isEmpty ? "Press ⌘N to write one." : "Try other words."))
+        ContentUnavailableView(notes.query.isEmpty ? "No Notes" : "No Results", systemImage: notes.query.isEmpty ? "note.text" : "magnifyingglass",
+          description: Text(notes.query.isEmpty ? "Press ⌘N to write one." : "Try other words."))
       }
     }
     .accessibilityIdentifier("noteList")
@@ -103,26 +103,5 @@ struct Sidebar: View {
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("noteRow.\(hit.meta.id)")
     }
-  }
-}
-
-/// A message from the app, with Undo when there is something to undo.
-private struct NoticeBar: View {
-  let notice: Notice
-  let notes: NotesModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Metric.rowGap) {
-      Divider()
-      Text(notice.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-      if !notice.message.isEmpty { Text(notice.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-      HStack {
-        if notice.undo != nil { Button("Undo") { Task { await notes.undoDelete() } }.accessibilityIdentifier("undoDelete") }
-        Button("Dismiss") { notes.dismissNotice() }
-      }
-    }
-    .padding(Metric.gap)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("notice")
   }
 }

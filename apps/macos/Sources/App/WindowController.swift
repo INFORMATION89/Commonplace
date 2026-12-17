@@ -68,6 +68,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     window.contentViewController = split
     window.setContentSize(Metric.window)
     window.center()
+    // The list opens at its ideal width, not the least it may have.
+    if sidebar != nil {
+      split.view.layoutSubtreeIfNeeded()
+      split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
+    }
+    editor.notices = library?.notes
 
     let toolbar = NSToolbar(identifier: "writing")
     toolbar.delegate = self
@@ -128,7 +134,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let title = atTop && model.showLocation ? place : name
     if window.title != title { window.title = title }
     let titleHidden = atTop && !model.showLocation
-    let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil]
+    let saved = library?.notes.stateText ?? ""
+    let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
     let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
     if window.subtitle != subtitle { window.subtitle = subtitle }
     // From macOS 26 the toolbar floats over the text, and the system title
@@ -316,10 +323,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (library == nil ? [] : [.toggleSidebar]) + (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
   func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .place] }

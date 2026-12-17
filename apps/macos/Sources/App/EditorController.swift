@@ -66,6 +66,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
   private let toast = ToastModel()
+  /// Failures and Undo, drawn over the writing area so they show with the note list hidden or in focus mode.
+  var notices: NotesModel? { didSet { installNotices() } }
+  private var noticeHost: NSView?
   private(set) lazy var fade = EdgeFade()
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
@@ -143,9 +146,24 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3 * Metric.gap),
     ])
     self.view = view
+    installNotices()
     model.web = web
     model.received = { [weak self] in self?.handle($0) }
     load()
+  }
+  private func installNotices() {
+    noticeHost?.removeFromSuperview()
+    noticeHost = nil
+    guard let notices, isViewLoaded else { return }
+    let host = NSHostingView(rootView: NoticeBar(notes: notices))
+    host.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(host)
+    NSLayoutConstraint.activate([
+      host.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      host.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Metric.gap),
+      host.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -4 * Metric.gap),
+    ])
+    noticeHost = host
   }
   override func viewDidLayout() {
     super.viewDidLayout()
@@ -475,4 +493,32 @@ struct LinkForm: View {
   }
   private func perform(_ name: String) { Task { _ = await act(.perform(name)) } }
   private func save() { Task { invalid = !(await act(.save(text, url))) } }
+}
+
+// MARK: Messages from the app
+
+/// A failure, warning or Undo from the notes model. It stays until dismissed (an Undo goes by itself) and takes clicks
+/// only on itself.
+private struct NoticeBar: View {
+  let notes: NotesModel
+
+  var body: some View {
+    Group {
+      if let notice = notes.notice {
+        VStack(alignment: .leading, spacing: Metric.rowGap) {
+          Text(notice.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+          if !notice.message.isEmpty { Text(notice.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+          HStack {
+            if notice.undo != nil { Button("Undo") { Task { await notes.undoDelete() } }.accessibilityIdentifier("undoDelete") }
+            Button("Dismiss") { notes.dismissNotice() }
+          }
+        }
+        .padding(Metric.gap)
+        .frame(maxWidth: Metric.notice, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metric.gap))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("notice")
+      }
+    }
+  }
 }

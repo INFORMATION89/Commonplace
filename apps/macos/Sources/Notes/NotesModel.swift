@@ -72,7 +72,7 @@ final class NotesModel {
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
-    private(set) var state = SaveState.none
+    private(set) var state = SaveState.none { didSet { if state != oldValue { changed() } } }
     private(set) var notice: Notice?
     /// Raised whenever the person should see the title field: after making a note.
     private(set) var titleFocus = 0

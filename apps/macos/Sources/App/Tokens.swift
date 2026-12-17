@@ -10,6 +10,8 @@ enum Metric {
   /// The note list on the left.
   static let sidebar = (minimum: CGFloat(200), ideal: CGFloat(260), maximum: CGFloat(380))
   static let rowGap: CGFloat = 2
+  /// The widest a message from the app grows.
+  static let notice: CGFloat = 420
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)
   static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum }
