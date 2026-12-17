@@ -275,8 +275,11 @@ kbd { float: right; font: inherit; opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } }
 
 /* Dragging a block: a card showing the block, and a slot where it will land. */
-.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; overflow: hidden; border-radius: var(--round); background: var(--paper); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; will-change: transform; }
-.dragcard.capped { max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
+.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; will-change: transform; }
+/* The lifted sheet is the width of the writing column; the lines keep their own place inside it. */
+.dragcard::before { content: ""; position: absolute; inset-block: 0; inset-inline: calc(var(--column) - 1em); background: var(--paper); border-radius: var(--round); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; }
+.dragcard > * { position: relative; }
+.dragcard.capped { overflow: hidden; max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
 .dragcard .cm-content { padding: 0; }
 .dropslot { box-sizing: border-box; border-radius: var(--round); background: var(--wash); outline: 1px dashed var(--rule); outline-offset: -1px; margin-inline: var(--column); }
 .dragvoid { height: 0; }
