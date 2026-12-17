@@ -17,6 +17,25 @@ review and owner acceptance remain required. The preview is ad-hoc signed and
 unsandboxed. Very large edits still run on the main thread.
 
 
+**M2, 2026-12-17 · `claude/m2-mac-writing-app` · Model: Claude Sonnet 5.5.**
+One native Mac app for everyday writing on an isolated evaluation library ([README](../apps/macos/README.md),
+contract [EDITOR_HOST.md](specs/EDITOR_HOST.md), D-053). Core adds looks and attachment files; the editor
+implements the contract (sessions, revisions, `take`/`saved`, looks, pictures); the Mac app has the W1 window plus
+a native sidebar with date groups, search and Recently Deleted, and one asynchronous notes queue.
+- **Deleted:** the NSTextView editor, `LineEndings.swift`, the separate `editor/mac` app, the old XCTest model tests.
+- **Checked here (Command Line Tools):** core fmt, clippy, tests; editor lint, build, 82 unit tests and the browser suites
+  (24 new library tests); 73 logic tests; the self-test app (34 window checks, simulated input and real mouse clicks);
+  the built app run on a throwaway library by hand through the accessibility tools: browse, open, type, quit from the menu,
+  relaunch, text and last note return. Full screen: NOT RUN (this Mac never finished entering it).
+- **Not checked here:** Xcode project, XCUITest (`UITests/SmokeTests.swift`, the M1 CI failure is fixed by using identifiers
+  instead of the combined row text) and the Release build run only in CI.
+- **Contract gaps found:** `take` also returns `place` (needed to restore the reading place); the looks-file `Changed` result is
+  handled by adopting the new base and warning, so `saved` needs no `looksFile`; a note without an id whose line endings are mixed
+  loses its per-line endings on history restore (uniform endings are safe).
+- **Decision numbers:** D-050 appears twice in `docs/DECISIONS.md` (W1 refinement choices 2026-12-16, and E1 "Note list
+  previews and local search" 2026-12-13). Renumber one.
+- **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
+
 ## Done
 
 **AL-3.1, Android storage foundation and minimal app** (PR #11 merged with owner approval, commit `135e8e4`; [PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed):

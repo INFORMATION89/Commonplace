@@ -1,47 +1,47 @@
-# Commonplace for Mac
+# Commonplace Evaluation for Mac
 
-A native SwiftUI app over the shared Rust core. Local notes only; no sync and no
-network access.
+A native Mac writing app over the shared Rust core and the shared editor page. Local notes only; no
+sync and no network. It works on its own **evaluation library**, never on another version's notes.
 
-## Requirements
+## What it does
 
-- macOS 14 or later to run.
-- To build: a Mac with Xcode 26, [Rust](https://rustup.rs) (the version comes from
-  `rust-toolchain.toml`) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.49.1.
-
-## Build and run
-
-From this folder:
-
-```sh
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-./build-core.sh
-xcodegen generate
-xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace -destination 'platform=macOS'
-open Commonplace.xcodeproj
-```
-
-Then press Run in Xcode. Run `build-core.sh` again after changing the core. Check
-formatting with `swift format lint --strict --recursive Sources Tests UITests`.
-
-A successful Mac CI job also uploads a test build named `Commonplace-mac-test-build`.
+A sidebar lists notes by date (Today, Yesterday, Previous 7 Days, Previous 30 Days, then months) with a
+title and one line of text, a search field and Recently Deleted. One window writes the open note.
+⌘N starts a note with the cursor in the title; Return moves to the text. ⌥⌘⌫ deletes at once with an
+Undo message; permanent deletion asks. Looks and pictures are kept with the library. The last note
+and place come back at launch (a per-device setting).
 
 ## Where notes are stored
 
-| Folder | Holds |
+| Folder (under `~/Library/Application Support/Commonplace Evaluation`) | Holds |
 |---|---|
-| `~/Library/Application Support/Commonplace/Library` | Your notes, as `.md` files. |
-| `~/Library/Application Support/Commonplace/State` | Recovery copies, Recently Deleted and crash logs. |
+| `Library` | Notes as `.md` files, `.commonplace/looks.json`, `attachments/`. |
+| `State` | Recovery copies, Recently Deleted and crash logs. |
 
-Set `COMMONPLACE_DATA_DIR` to use another folder for testing. The local
-Apple Silicon evaluation build uses the `M1_PREVIEW` compilation condition,
-a separate bundle id and `Commonplace M1 Preview` in Application Support.
-The environment override takes precedence in both builds. A failed save at
-quit leaves a copy under `State/recovered`. If that fails, quitting is cancelled.
+The app refuses to open `Commonplace` or `Commonplace M1 Preview`. `COMMONPLACE_DATA_DIR` picks another
+folder for testing (same refusal). Invented starter notes are added only when the library is first created.
 
-Use **Note → Delete…** to move a note to Recently Deleted. **⌘⌫** stays with
-the text editor. Automatic quote, dash, spelling and text replacements are
-disabled in the editor. Note files still display their Markdown id lines.
+## Build
 
-Development builds are ad-hoc signed and not sandboxed. Sandboxing and real
-signing come before the app is given to anyone else.
+Two ways; both need Rust (version from `rust-toolchain.toml`) and `npm run build` in `../../editor`.
+
+**Command Line Tools only (no Xcode), to run it yourself:**
+
+```sh
+./build-core.sh --this-mac
+./build-app.sh            # dist/Commonplace Evaluation.app
+./build-app.sh --test     # self-test: drives its own window on practice notes, never a library
+./test-logic.sh           # the logic tests (model, store, paths, dates)
+```
+
+**Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.49.1 (CI):**
+
+```sh
+./build-core.sh && xcodegen generate
+xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace -destination 'platform=macOS'
+```
+
+CI uploads `commonplace-evaluation-mac-<commit>` with the built app. Check formatting of the logic and
+tests with `swift format lint --strict --recursive Sources/Notes Tests UITests`.
+
+The build is ad-hoc signed and not sandboxed.
