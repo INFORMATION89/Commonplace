@@ -41,7 +41,9 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 [PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · [refinement notes](testing/W1_REFINEMENT.md)
 
 - Done: reading place kept on style changes, portable test keys, Mac CI app and build downloads, toolbar toggles and inspector button, one Attach File action with safe names, picture/card switch and size badge, relative spacing and column sliders, font search, slash-list scroll bar.
-- This is a preview that still needs testing. Next: owner testing on the Mac, review, the one full CI run. No merge or release.
+- Reviewed and corrected at `db57b12`: the line being read holds through spacing changes, search always takes the keyboard, the picture handle keeps it. [All seven CI jobs passed](https://github.com/INFORMATION89/Commonplace/actions/runs/49972512446), with Mac, browser and Android downloads kept until 2027-03-17.
+- Next: owner testing on the Mac ([checklist](testing/W1_OWNER_CHECKLIST.md)), then W1 acceptance. Risk: the last full unlocked Mac run was at `dce4521`; later ones ran behind a locked screen, where the real-click check cannot pass. No merge or release.
+- Correction review: Model: Claude Opus 5.5 (claude-opus-5-5)
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
