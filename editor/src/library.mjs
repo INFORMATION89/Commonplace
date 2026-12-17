@@ -34,9 +34,10 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
+    if (this.behind(leaving)) return { behind: true };
     this.leave();
     this.session = session;
     this.revision = 0;
@@ -66,7 +67,21 @@ export class Library {
     const { writing } = this, text = markdownText(writing.view.state);
     this.taken.set(this.revision, { text, since: null });
     const looks = this.pendingLooks(text);
-    return { session, revision: this.revision, text, looks, place: this.place() };
+    return { session, revision: this.revision, text, looks, place: this.place(), title: this.pendingTitle() };
+  }
+
+  // The title the person has typed that the app has not been told of: not yet finished with Return, or still being edited.
+  pendingTitle() {
+    if (!this.session) return null;
+    const clean = this.writing.titleField.value.replace(/\s+/g, " ").trim();
+    return clean && clean !== this.writing.note.committed ? clean : null;
+  }
+  // Whether the open note holds anything newer than what the app says it made safe (`leaving`). Checked and acted on
+  // in one step, so nothing typed between the last save and the switch can be lost.
+  behind(leaving) {
+    if (!leaving || !this.current(leaving.session)) return false;
+    const title = this.pendingTitle();
+    return this.revision !== leaving.revision || (title !== null && title !== leaving.title);
   }
 
   // The note was saved: the file now has `hash`. If the core had to add the id line, apply just that difference.
@@ -97,8 +112,9 @@ export class Library {
     return true;
   }
 
-  close({ session }) {
+  close({ session, leaving = null }) {
     if (!this.current(session)) return null;
+    if (this.behind(leaving)) return { behind: true };
     this.leave();
     this.session = null;
     this.id = null;

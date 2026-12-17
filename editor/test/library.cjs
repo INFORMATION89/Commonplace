@@ -361,6 +361,37 @@ suite({
     assert.equal(await page.evaluate(() => document.querySelector(".picture")?.style.width), "55%");
   },
 
+  async "take carries a typed title that the app has not been told of, and nothing else changes"({ call, page, settle }) {
+    await open(call);
+    assert.equal((await take(call)).title, null);
+    await page.fill("#title", "New name");
+    await settle();
+    assert.equal((await take(call)).title, "New name");
+    await call("adopt", { session: "s1", id: ID, title: "New name", hash: "h1" });
+    assert.equal((await take(call)).title, null);
+  },
+
+  async "leaving: a switch or close is refused with behind when the note holds anything newer, and changes nothing"({ call, page, settle }) {
+    await open(call);
+    const safe = { session: "s1", revision: 0, title: "Alpha" };
+    const next = { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "B\n", hash: "hb", looks: null };
+    await typeAtEnd({ page, settle }, "newer");
+    assert.deepEqual(await call("open", { ...next, leaving: safe }), { behind: true });
+    assert.deepEqual(await call("close", { session: "s1", leaving: safe }), { behind: true });
+    assert.ok((await take(call)).text.endsWith("newer"), "still the same note, with the typing");
+    const { revision } = await take(call);
+    assert.deepEqual(await call("open", { ...next, leaving: { session: "s1", revision, title: "Alpha" } }), { session: "s2", revision: 0 });
+  },
+
+  async "leaving: a title typed after the last save is behind too"({ call, page, settle }) {
+    await open(call);
+    await page.fill("#title", "Typed title");
+    await settle();
+    const leaving = { session: "s1", revision: 0, title: "Alpha" };
+    assert.deepEqual(await call("close", { session: "s1", leaving }), { behind: true });
+    assert.equal(await call("close", { session: "s1", leaving: { ...leaving, title: "Typed title" } }), true);
+  },
+
   async "a file is kept through the app and the link is written only after it answers; an error writes nothing"({ call, page, settle, sent }) {
     await open(call, { text: front(ID) });
     await page.focus(".cm-content");
