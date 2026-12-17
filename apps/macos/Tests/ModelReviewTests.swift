@@ -187,4 +187,30 @@ struct ModelReviewTests {
         let deleted = rig.store.trash.values.first?.text
         #expect(deleted?.hasSuffix("late") == true)
     }
+
+    @Test func aSaveUpdatesOneRowAndNeverRereadsTheLibrary() async {
+        let rig = Rig()
+        rig.note("a", "Alpha")
+        rig.note("b", "Beta")
+        await rig.model.start()
+        await rig.model.openNote("a")
+        let listed = rig.store.listings
+        rig.page.type("more")
+        rig.page.typedTitle = "Alpha two"
+        #expect(await rig.model.save() == .saved)
+        #expect(rig.store.listings == listed)
+        #expect(rig.model.notes.first?.meta.title == "Alpha two")
+        #expect(rig.model.notes.count == 2)
+    }
+
+    @Test func theSearchWordsAreOneCopyAndNewNoteClearsThem() async {
+        let rig = Rig()
+        rig.note("a", "Alpha")
+        await rig.model.start()
+        rig.model.search("beta")
+        await rig.model.idle()
+        #expect(rig.model.query == "beta")
+        await rig.model.newNote()
+        #expect(rig.model.query.isEmpty)
+    }
 }

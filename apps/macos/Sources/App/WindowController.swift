@@ -85,6 +85,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.notes.changed = { [weak self] in self?.refresh() }
+    library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
     editor.present = { [weak self] in self?.present($0) }
     editor.isReady = { [weak self] in self?.connected() }
   }
@@ -125,6 +126,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let notes = library?.notes { editor.isEmpty = notes.openID == nil }
   }
 
+  /// The saved state last drawn in the subtitle.
+  private var shownState = ""
+
   private func refreshTitle() {
     guard let window else { return }
     // The large title belongs to the page. Until it scrolls away, the window
@@ -135,6 +139,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if window.title != title { window.title = title }
     let titleHidden = atTop && !model.showLocation
     let saved = library?.notes.stateText ?? ""
+    shownState = saved
     let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
     let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
     if window.subtitle != subtitle { window.subtitle = subtitle }

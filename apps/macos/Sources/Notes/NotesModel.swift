@@ -45,6 +45,8 @@ final class NotesModel {
     private var open: Open? { didSet { changed() } }
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
+    /// Called when only the saved state changes, for the window's subtitle.
+    @ObservationIgnored var stateChanged: () -> Void = {}
     /// The page's latest revision we were told of, and the one known to be on disk.
     private var reported = 0
     private var clean = 0
@@ -72,7 +74,7 @@ final class NotesModel {
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
-    private(set) var state = SaveState.none { didSet { if state != oldValue { changed() } } }
+    private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     private(set) var notice: Notice?
     /// Raised whenever the person should see the title field: after making a note.
     private(set) var titleFocus = 0
@@ -96,7 +98,8 @@ final class NotesModel {
     var hasUnsavedChanges: Bool { open != nil && (reported > clean || looksChanged || looksPending != nil) }
 
     var stateText: String {
-        switch state {
+        guard open != nil else { return "" }
+        return switch state {
         case .none: ""
         case .saved: "Saved"
         case .saving: "Saving…"
@@ -260,7 +263,6 @@ final class NotesModel {
         reported = 0
         clean = 0
         looksChanged = false
-        state = .none
     }
 
     // MARK: Messages from the page
@@ -366,7 +368,8 @@ final class NotesModel {
         // for a note nobody changed is not the text.
         var reply: Taken?
         for _ in 0..<AppConfig.leaveAttempts {
-            guard let answer = await page.take(session: current.session), open?.session == current.session else {
+            guard let answer = await page.take(session: current.session), open?.session == current.session
+            else {
                 guard open?.session == current.session else { return .clean }
                 if forQuit {
                     state = .failed
@@ -375,7 +378,9 @@ final class NotesModel {
                 await pageNotAnswering()
                 return .unanswered
             }
-            if answer.revision >= reported, !(answer.text.isEmpty && answer.revision == 0 && !current.text.isEmpty) {
+            if answer.revision >= reported,
+                !(answer.text.isEmpty && answer.revision == 0 && !current.text.isEmpty)
+            {
                 reply = answer
                 break
             }
@@ -532,8 +537,8 @@ final class NotesModel {
             return
         }
         if await show(note, place: places.load()?.place) {
-            let where_ = kept.map { " Your unsaved text was kept as “\($0)” in the recovery folder." } ?? ""
-            notice = Notice(kind: .warning, title: "The editor restarted", message: message + where_)
+            let location = kept.map { " Your unsaved text was kept as “\($0)” in the recovery folder." } ?? ""
+            notice = Notice(kind: .warning, title: "The editor restarted", message: message + location)
         }
     }
 
@@ -573,7 +578,9 @@ final class NotesModel {
                     allowed = false
                     self.notice = Notice(
                         kind: .error, title: "The editor is not answering",
-                        message: "What you typed in the last moments may not be saved. Quit again to leave anyway.")
+                        message:
+                            "What you typed in the last moments may not be saved. Quit again to leave anyway."
+                    )
                 }
             case .failed:
                 allowed = self.keepRecoveryCopy()
@@ -696,7 +703,9 @@ final class NotesModel {
             }
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.
-            guard self.open != nil, await self.performSave() == .clean, let current = self.open else { return }
+            guard self.open != nil, await self.performSave() == .clean, let current = self.open else {
+                return
+            }
             do {
                 let latest = try self.store.read(current.meta.id)
                 if latest.hash != current.hash {

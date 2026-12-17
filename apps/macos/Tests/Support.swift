@@ -79,6 +79,8 @@ final class FakeStore: NoteStoring {
     /// Writes in the order they happened.
     var log: [String] = []
     var writes = 0
+    /// How often the whole library was listed.
+    var listings = 0
     private var counter = 0
     private var clock: Int64 = 1_000_000
 
@@ -113,6 +115,7 @@ final class FakeStore: NoteStoring {
 
     func search(_ query: String) throws -> [NoteHit] {
         try check("search")
+        listings += 1
         let words = query.lowercased().split(separator: " ")
         return notes.values
             .filter { entry in
