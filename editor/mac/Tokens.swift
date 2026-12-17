@@ -31,6 +31,10 @@ enum Metric {
   static let settings = CGSize(width: 620, height: 520)
   /// Height of a button in the selection bar, the size of the window toolbar's own.
   static let barControl: CGFloat = 28
+  /// Full screen's toolbar band, as the checks sample it: how far down, the
+  /// distance either side of the inspector's edge, and how many levels of
+  /// 255 two neighbours or the paper may differ by.
+  static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
   /// The note's name in the toolbar: widest, narrowest, and the width the buttons keep.
   static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330))
 }

@@ -77,13 +77,30 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Title, colour and focus
 
-  private func refresh() {
+  /// The note's paper colour. Windowed, it is also the window's background; in
+  /// full screen AppKit hosts the toolbar in its own window whose background
+  /// layer would show as a differently coloured rectangle, so the system's own
+  /// colour is used there (the page still paints the paper under the text).
+  private var paper: NSColor?
+  private var fullScreen = false
+  private func applyBackground() {
     guard let window else { return }
+    let wanted = fullScreen ? NSColor.windowBackgroundColor : (paper ?? window.backgroundColor)
+    if window.backgroundColor != wanted { window.backgroundColor = wanted }
+  }
+  func windowWillEnterFullScreen(_ notification: Notification) { fullScreen = true; applyBackground() }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { fullScreen = false; applyBackground() }
+  func windowWillExitFullScreen(_ notification: Notification) { fullScreen = false; applyBackground() }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { fullScreen = true; applyBackground() }
+
+  private func refresh() {
+    guard window != nil else { return }
     refreshTitle()
-    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), window.backgroundColor != paper {
-      window.backgroundColor = paper
+    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), paper != self.paper {
+      self.paper = paper
       editor.paper = paper
     }
+    applyBackground()
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
     if model.flags.chrome != (exitFocus != nil) { setFocus(model.flags.chrome) }

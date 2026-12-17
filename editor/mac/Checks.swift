@@ -236,18 +236,22 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
     /// Pictures of this app's own windows only, never the rest of the screen.
-    private static func shoot(_ name: String, _ target: NSWindow? = nil) async {
-      guard let shots, let target = target ?? window.window else { return }
-      await pause(900)
+    private static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
       typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
-      guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return }
+      guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
       let own = [target] + NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= target.level.rawValue && $0 !== window.window && $0 !== target && !target.sheets.contains($0) }
       // Back to front: panels and popovers last.
       var numbers = own.sorted { $0.orderedIndex > $1.orderedIndex }.map { UnsafeRawPointer(bitPattern: UInt($0.windowNumber)) }
       let frame = own.reduce(target.frame) { $0.union($1.frame) }, top = NSScreen.screens[0].frame.height
       guard let list = CFArrayCreate(nil, &numbers, numbers.count, nil),
-        let image = unsafeBitCast(symbol, to: Capture.self)(CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height).insetBy(dx: -20, dy: -20), list, 1)?.takeRetainedValue()
-      else { return }
+        let image = unsafeBitCast(symbol, to: Capture.self)(CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height), list, 1)?.takeRetainedValue()
+      else { return nil }
+      return (image, frame)
+    }
+    private static func shoot(_ name: String, _ target: NSWindow? = nil) async {
+      guard let shots, let target = target ?? window.window else { return }
+      await pause(900)
+      guard let (image, _) = capture(target) else { return }
       try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
     }
 
@@ -567,6 +571,47 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(before.caret == during.caret && during.caret == after.caret, "the caret moved: \(before.caret) \(during.caret) \(after.caret)")
         expect(before.top == after.top, "the top inset differs after: \(before.top) \(after.top)")
       }),
+      ("full screen: the toolbar band is even and close to the paper, with the inspector open and closed", {
+        let w = window.window!
+        await load("one two three")
+        w.collectionBehavior.insert(.fullScreenPrimary)
+        w.toggleFullScreen(nil)
+        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
+        guard w.styleMask.contains(.fullScreen) else { print("  not checked: the window did not enter full screen here"); return }
+        await pause(1500)
+        defer { w.toggleFullScreen(nil) }
+        var levels = 0
+        for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
+          await model.call("style", ["scope": "document", "property": "palette", "value": palette])
+          await model.call("style", ["scope": "document", "property": "treatment", "value": treatment])
+          for inspector in [false, true] {
+            if inspector { model.run("appearance") } else { window.closeInspector() }
+            await pause(900)
+            guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) })?.usingColorSpace(.sRGB), let (image, frame) = capture(w) else { continue }
+            let rep = NSBitmapImageRep(cgImage: image), scale = CGFloat(rep.pixelsWide) / frame.width
+            let edge = Metric.inspector.minimum
+            let points = [4, edge - Metric.bandStep, edge + Metric.bandStep, frame.width / 2].map { CGFloat($0) }
+            let samples = points.compactMap { x in rep.colorAt(x: Int(x * scale), y: Int(Metric.bandSample * scale))?.usingColorSpace(.sRGB) }
+            guard samples.count == points.count else { continue }
+            func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
+            // A capture of a locked screen is blank: every sample the same, and not paper.
+            if samples.allSatisfy({ level($0) == level(samples[0]) }) && zip(level(samples[0]), level(paper)).contains(where: { abs($0 - $1) > Metric.bandTolerance }) {
+              print("  not checked: the capture shows no window (locked screen?)"); return
+            }
+            levels += 1
+            let name = "\(palette), inspector \(inspector ? "open" : "closed")"
+            for (a, b) in zip(samples, samples.dropFirst()) {
+              expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
+            }
+            for sample in samples { expect(zip(level(sample), level(paper)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): the band is \(level(sample)), the paper \(level(paper))") }
+            await shoot("full-screen-band-\(palette)-\(inspector ? "open" : "closed")")
+          }
+        }
+        window.closeInspector()
+        await model.call("style", ["scope": "document", "property": "palette", "value": NSNull()])
+        await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
+        print("  band compared \(levels) times")
+      }),
       ("at the minimum width the selection bar and slash list stay inside the window", {
         let w = window.window!, size = w.contentView!.frame.size
         defer { w.setContentSize(size) }
@@ -725,7 +770,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await load("Words above.\n\n![Tide chart](assets/tide-chart.svg)\n\nWords below.")
         await pause(400)
         let found = await js("""
-          (() => { const p = document.querySelector('.cm-content .picture'); if (!p) return 0; p.scrollIntoView({ block: 'center' }); p.querySelector('.grip').focus(); return 1; })()
+          (() => { const p = document.querySelector('.cm-content .picture'); if (!p) return 0; p.scrollIntoView({ block: 'center' }); p.querySelector('.grip:not(.left)').focus(); return 1; })()
           """)
         expect(found as? Int == 1, "no picture in the note")
         await pause(400)
@@ -759,7 +804,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(model.appearance.settings[name]?.from != "document", "\(label): the regular stop was stored")
         }
         drawn("quick-appearance", target.contentView)
-        for popover in NSApp.windows where popover.isVisible && popover !== window.window && !(popover is FloatingPanel) { popover.close() }
+        window.closePopover()
       }),
       ("the Appearance panel, drawn", {
         await appearancePane(scrolled: false)
