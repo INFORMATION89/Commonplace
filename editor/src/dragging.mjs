@@ -112,15 +112,19 @@ export class BlockDrag {
   }
   // The block is lifted from exactly where it is, keeping the point it was grabbed by.
   lift(drag) {
-    const { view } = this.writing, { own, points, nodes } = drag.found;
+    const { view } = this.writing, { own, nodes, index, last } = drag.found, next = nodes[last + 1], prev = nodes[index - 1];
     const top = view.documentTop + view.lineBlockAt(own.from).top, run = view.lineBlockAt(own.to).bottom - view.lineBlockAt(own.from).top;
+    // The separator that travels with the block (the blank line after it, or before it for the last one) goes with it, so the
+    // preview has the layout the move will have: the same space is taken out at the source and opened at the landing place.
+    const region = next ? { from: own.from, to: next.from - 1 } : prev ? { from: prev.to + 1, to: own.to } : own;
+    const total = view.lineBlockAt(region.to).bottom - view.lineBlockAt(region.from).top;
     const made = makeCard(view, own);
     Object.assign(drag, { started: true, card: made.card, grab: { x: drag.startX - made.left, y: drag.startY - top }, left: made.left,
-      run, height: made.height, count: nodes.length, points, at: own.from });
+      run: total, height: total, sep: total - run, count: nodes.length, points: drag.found.points, at: own.from });
     moveCard(made.card, made.left, top);
     document.documentElement.classList.add("dragging");
     this.handle.removeAttribute("data-shown");
-    view.dispatch({ effects: setDrag.of({ from: own.from, to: own.to, at: own.from, end: false, own: true, run, height: made.height }) });
+    view.dispatch({ effects: setDrag.of({ from: region.from, to: region.to, at: own.from, end: false, own: true, run: total, height: total }) });
     this.scrolling();
   }
   retarget() {
@@ -177,7 +181,8 @@ export class BlockDrag {
       // One transaction: the text moves and the slot goes.
       this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false);
       // The card's edges are the lines' own, so it lands on the text: the slot only differs by the column margin.
-      this.glide(card, slot && { left: drag.left, top: slot.top });
+      // At the end the separator comes before the block; anywhere else it follows it.
+      this.glide(card, slot && { left: drag.left, top: slot.top + (target.slot === drag.count ? drag.sep : 0) });
     } else {
       // Nothing changes. The card goes back to where the block is, if that is in view.
       holdReading(view, () => view.dispatch({ effects: setDrag.of(null) }));

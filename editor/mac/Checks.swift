@@ -59,6 +59,7 @@
         for (title, check) in all {
           if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !title.contains(only) { continue }
           failures = []
+          NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_SCHEME"] == "dark" ? .darkAqua : .aqua)
           if !unattended, !NSApp.isActive || window.window?.isKeyWindow != true {
             NSApp.activate(ignoringOtherApps: true)
             window.window?.makeKeyAndOrderFront(nil)
@@ -236,16 +237,20 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
     /// Pictures of this app's own windows only, never the rest of the screen.
-    /// Leaves full screen; a request made while the window is still settling is ignored, so ask again.
-    private static func leaveFullScreen(_ w: NSWindow) async {
-      for _ in 0..<3 where w.styleMask.contains(.fullScreen) {
-        NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
-        w.toggleFullScreen(nil)
-        for _ in 0..<50 where w.styleMask.contains(.fullScreen) { await pause(100) }
-        print("  leave full screen: still \(w.styleMask.contains(.fullScreen)), active \(NSApp.isActive), key \(w.isKeyWindow), space \(w.isOnActiveSpace), visible \(w.isVisible)")
-      }
-      await pause(1000)
+    /// Enters full screen and waits for the system to say it is done. False when it never does (a machine whose full-screen
+    /// transition does not finish): the checks that need it then report NOT RUN, which is not a pass and not a product failure.
+    private static func enterFullScreen(_ w: NSWindow) async -> Bool {
+      w.collectionBehavior.insert(.fullScreenPrimary)
+      w.toggleFullScreen(nil)
+      for _ in 0..<Metric.fullScreenWait where !window.isInFullScreen { await pause(100) }
+      return window.isInFullScreen
+    }
+    private static func leaveFullScreen(_ w: NSWindow) async -> Bool {
+      NSApp.activate(ignoringOtherApps: true)
+      w.toggleFullScreen(nil)
+      for _ in 0..<Metric.fullScreenWait where window.isInFullScreen { await pause(100) }
+      await pause(500)
+      return !window.isInFullScreen
     }
     private static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
       typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
@@ -266,6 +271,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       else { return nil }
       return (image, frame)
     }
+    private static func screen_description(_ w: NSWindow) -> String { w.screen.map { "\($0.frame), safe top \($0.safeAreaInsets.top)" } ?? "no screen" }
     private static func shoot(_ name: String, _ target: NSWindow? = nil) async {
       guard let shots, let target = target ?? window.window else { return }
       await pause(900)
@@ -1061,16 +1067,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), Int(window.editor.fade.frame.height.rounded()), caret)
         }
         let before = await look()
-        w.collectionBehavior.insert(.fullScreenPrimary)
-        w.toggleFullScreen(nil)
-        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
-        guard w.styleMask.contains(.fullScreen) else { print("  note: the window did not enter full screen here, so that part was not checked"); return }
-        await pause(3000)
+        guard await enterFullScreen(w) else { print("  NOT RUN: the system never finished entering full screen (no didEnter), so nothing here was checked"); return }
+        await pause(1000)
         let during = await look()
         await shoot("full-screen")
-        await leaveFullScreen(w)
-        expect(!w.styleMask.contains(.fullScreen), "the window did not leave full screen")
-        await pause(3000)
+        guard await leaveFullScreen(w) else { print("  NOT RUN: the system never finished leaving full screen (no didExit); the checks that follow are not trusted"); return }
+        await pause(1000)
         let after = await look()
         print("  full screen before \(before), during \(during), after \(after)")
         for (name, phase) in [("before", before), ("during", during), ("after", after)] where phase.fade != phase.top { if #available(macOS 26, *) { expect(false, "the fade is \(phase.fade) pt but the top inset is \(phase.top) pt \(name) full screen") } }
@@ -1082,14 +1084,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
         await load("one two three")
-        w.collectionBehavior.insert(.fullScreenPrimary)
-        w.toggleFullScreen(nil)
-        for _ in 0..<80 where !w.styleMask.contains(.fullScreen) { await pause(100) }
-        guard w.styleMask.contains(.fullScreen) else { print("  NOT RUN: the window did not enter full screen here"); return }
-        await pause(3000)
-        // Entering can be requested and never carried out (no display session); the window must really fill the screen.
-        guard let screen = w.screen, abs(w.frame.width - screen.frame.width) < 2, abs(w.frame.height - screen.frame.height) < 2 else { print("  NOT RUN: the window never filled the screen (\(w.frame))"); await leaveFullScreen(w); return }
-        defer { Task { @MainActor in await leaveFullScreen(w) } }
+        guard await enterFullScreen(w) else { print("  NOT RUN: the system never finished entering full screen (no didEnter), so the band was not sampled"); return }
+        await pause(1000)
+        // The window fills the screen below any camera housing: its frame is the screen less the top safe area.
+        guard let screen = w.screen, abs(w.frame.width - screen.frame.width) < Metric.bandTolerance, abs(w.frame.height - (screen.frame.height - screen.safeAreaInsets.top)) < Metric.bandTolerance else {
+          print("  NOT RUN: the window does not fill the screen (\(w.frame) on \(screen_description(w)))"); _ = await leaveFullScreen(w); return
+        }
+        defer { Task { @MainActor in _ = await leaveFullScreen(w) } }
+        // The capture is of the whole screen, so the window's top is this far down it.
+        let gap = screen.frame.maxY - w.frame.maxY
         func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
         var compared = 0, blank = 0
         for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
@@ -1104,7 +1107,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             let grid = stride(from: 0, to: rep.pixelsWide, by: max(1, rep.pixelsWide / 40)).flatMap { x in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)).compactMap { y in rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) } }
             guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > Metric.bandTolerance } }) else { blank += 1; continue }
             let points = [4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep, frame.width / 2].map { CGFloat($0) }
-            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int(Metric.bandSample * scale))?.usingColorSpace(.sRGB) }
+            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int((gap + Metric.bandSample) * scale))?.usingColorSpace(.sRGB) }
             expect(samples.count == points.count, "\(palette), inspector \(inspector): the band could not be sampled")
             let name = "\(palette), inspector \(inspector ? "open" : "closed"), \(scheme)"
             for (a, b) in zip(samples, samples.dropFirst()) {

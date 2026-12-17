@@ -369,6 +369,54 @@ suite({
     assert.ok(lefts.length > 2, "the card was drawn while it settled");
     assert.ok(lefts.every(x => Math.abs(x - real) <= 1), "no sideways travel: " + lefts.map(Math.round) + " vs " + real);
   },
+  async "a picture's caption follows the Captions style"({ load, call, page, settle }) {
+    await load("Before.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")\n\nAfter.");
+    await page.waitForFunction(() => document.querySelector(".picture img")?.complete); await settle();
+    const read = () => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".caption")); return { size: c.fontSize, weight: c.fontWeight, family: c.fontFamily, line: c.lineHeight, pad: c.paddingTop, color: c.color, align: c.textAlign }; });
+    const first = await read();
+    assert.equal(first.align, "center");
+    assert.ok(parseFloat(first.pad) > 0, "caption has space above: " + first.pad);
+    assert.notEqual(first.color, await page.evaluate(() => getComputedStyle(document.querySelector(".cm-line")).color), "quiet colour");
+    for (const [property, value] of [["size", 1.4], ["weight", "bold"], ["lineHeight", 2.2], ["spacing", 1.2]]) {
+      await call("style", { scope: "application", role: "caption", property, value }); await settle();
+      const next = await read(), key = { size: "size", weight: "weight", lineHeight: "line", spacing: "pad" }[property];
+      assert.notEqual(next[key], first[key], `${property} changes the caption (${first[key]} to ${next[key]})`);
+    }
+  },
+  async "the preview has the layout the move will have: the card lands on the final line and nothing shifts on release"({ load, page, settle, source }) {
+    await page.setViewportSize({ width: 1100, height: 1250 });
+    const doc = "# Intro\n\nAlpha para.\n\nBeta para.\n\nGamma para.\n\nDelta para.\n\n- i1\n- i2\n- i3\n\n## S1\n\ntext s1\n\n## S2\n\ntext s2";
+    const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].filter(l => l.textContent.trim()).map(l => [l.textContent.replace(/^•\s*/, ""), l.getBoundingClientRect().top])));
+    const cases = [
+      ["Alpha para.", "Gamma para.", "after", "down"], ["Delta para.", "Beta para.", "before", "up"], ["Alpha para.", "Beta para.", "after", "adjacent"],
+      ["Gamma para.", "Intro", "before", "first"], ["Alpha para.", "text s2", "after", "last"], ["i1", "i2", "after", "list item"], ["S1", "text s2", "after", "section down"], ["S2", "S1", "before", "section up"],
+    ];
+    for (const [grab, target, where, name] of cases) {
+      await load(doc);
+      await page.evaluate(() => scrollTo(0, 0)); await settle();
+      const box = await page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + grab.replace(".", "\\.") + "$") }).first().boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const g = await page.locator(".blockhandle").boundingBox();
+      await page.mouse.move(g.x + 4, g.y + 4); await page.mouse.down(); await page.mouse.move(g.x + 4, g.y + 30, { steps: 3 });
+      const t = await page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + target.replace(".", "\\.") + "$") }).first().boundingBox();
+      const lift = box.y - g.y;
+      const y = (where === "after" ? t.y + t.height + 4 : t.y - 4) - lift + 4;
+      await page.mouse.move(g.x + 4, y, { steps: 10 });
+      await page.waitForFunction(() => !document.getAnimations().some(a => a.effect?.target?.parentNode?.classList.contains("cm-content")));
+      const before = await lines();
+      await page.evaluate(() => { window.cardTop = null; const tick = () => { const l = document.querySelector(".dragcard .cm-line"); if (l) { window.cardTop = l.getBoundingClientRect().top; requestAnimationFrame(tick); } }; tick(); });
+      const scrollBefore = await page.evaluate(() => scrollY);
+      await page.mouse.up(); await settle();
+      await page.waitForFunction(() => !document.querySelector(".dragcard"));
+      const cardTop = await page.evaluate(() => window.cardTop), after = await lines(), scrollAfter = await page.evaluate(() => scrollY);
+      assert.notEqual(await source(), doc, name + ": it moved");
+      assert.ok(Math.abs(scrollAfter - scrollBefore) <= 1, name + ": the page scrolled " + scrollBefore + " to " + scrollAfter);
+      const key = grab;
+      assert.ok(Math.abs(after[key] - cardTop) <= 1, `${name}: the card's last frame ${cardTop} against the real line ${after[key]}`);
+      for (const text of Object.keys(before)) if (text !== key && text !== "Untitled") assert.ok(Math.abs(before[text] - after[text]) <= 1, `${name}: "${text}" shifted on release, ${before[text]} to ${after[text]}`);
+    }
+  },
   async "overshooting the window edge while pressed keeps dragging; only letting go outside cancels"({ load, page, settle, source }) {
     const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
     await load(original);
