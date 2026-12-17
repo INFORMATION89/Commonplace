@@ -65,3 +65,11 @@ export const assets = Object.freeze({
 });
 export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });
+// The editor's side of the notes contract (docs/specs/EDITOR_HOST.md).
+export const library = Object.freeze({
+  rememberedNotes: 8, // notes whose undo history and place are kept while others are open
+  attachments: "attachments/", // where pictures and files live in the library
+  looksFormat: 1, // the looks file; a newer one is left alone
+  untitled: "Untitled", // a note without a name of its own
+  scheme: "commonplace-attachment:", // where the app serves attachment pictures from; reads only that folder
+});

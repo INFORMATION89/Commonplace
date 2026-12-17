@@ -11,7 +11,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, leaveBlock, prefix } from "./structure.mjs";
-import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender } from "./markdown.mjs";
+import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -23,10 +23,11 @@ import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted } from "./links.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
-import { Styles, localStyles, relocated } from "./styles.mjs";
+import { Library } from "./library.mjs";
+import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
-import { assets as assetLimits, reading } from "./config.mjs";
+import { assets as assetLimits, reading, library as libraryLimits } from "./config.mjs";
 import { dialect } from "./inline.mjs";
 
 export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -49,9 +50,12 @@ const full = isolateHistory.of("full");
 // One writing surface over a set of notes. The host receives state and
 // requests; it never sees CodeMirror. Notes are { id, title, text }.
 export class Writing {
-  constructor({ parent, titleField, notes, host, assets = new Map() }) {
+  // notes: the notes to start with. None is a window whose notes come from the app (Library): the editor then waits,
+  // empty, until it is given one.
+  constructor({ parent, titleField, notes, host, assets = new Map(), library = false }) {
     Object.assign(this, { host, titleField, assets });
-    this.notes = new Map(notes.map(note => [note.id, { ...note }]));
+    this.app = library ? new Library(this, message => host.send(message)) : null;
+    this.notes = new Map((notes.length ? notes : [{ id: "", title: "", text: "" }]).map(note => [note.id, { ...note }]));
     this.bindings = new Bindings(apple);
     this.styles = new Styles(document.documentElement);
     this.clipboard = new Clipboard();
@@ -70,13 +74,14 @@ export class Writing {
       input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
       undo: view => undo(view), redo: view => redo(view) });
     this.environment = {
-      asset: source => this.assets.get(source) ?? null,
+      asset: source => this.assetFor(source),
+      attachment: source => this.app ? this.app.attachment(source) : source.startsWith(assetLimits.folder) ? source : null,
       codeLines: () => this.flags.codeLines,
       openCell: (...args) => this.cells.open(...args),
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
-      preview: source => this.host.preview(source),
+      preview: source => this.host.preview(this.app?.attachment(source) ?? source),
       sizes: (view, pos) => this.run("imageSize", { position: pos }),
     };
     for (const note of this.notes.values()) this.styles.adopt(note);
@@ -86,6 +91,13 @@ export class Writing {
     this.listen();
     this.drag = new BlockDrag(this);
     this.show(this.note.id);
+    this.empty(!notes.length);
+  }
+
+  // No note open: the page shows nothing to edit.
+  empty(on) {
+    document.documentElement.classList.toggle("empty", on);
+    this.view.contentDOM.contentEditable = on ? "false" : "true";
   }
 
   // --- Setup ---
@@ -146,6 +158,8 @@ export class Writing {
     this.titleField.addEventListener("input", () => {
       this.rename(this.titleField.value);
     });
+    // Leaving the field, or Return, is the person finishing the title.
+    this.titleField.addEventListener("change", () => this.app?.titled(this.titleField.value));
     this.titleField.addEventListener("keydown", event => {
       if (event.isComposing || !["Enter", "ArrowDown", "Escape"].includes(event.key)) return;
       event.preventDefault();
@@ -159,7 +173,7 @@ export class Writing {
   // The title belongs to the note, never to its Markdown. Renaming keeps the
   // note's colours.
   rename(text) {
-    this.note.title = text.replace(/\s+/g, " ").trim();
+    this.note.title = text.replace(/\s+/g, " ").trim() || (this.app ? libraryLimits.untitled : "");
     if (this.titleField.value !== text) this.titleField.value = text;
     this.titleField.parentNode.dataset.value = text;
     this.publish();
@@ -176,7 +190,7 @@ export class Writing {
     }
     this.note = next;
     this.slashStart = this.pending = this.counts = this.formats = null;
-    this.rename(next.title);
+    this.rename(this.app && next.title === libraryLimits.untitled ? "" : next.title);
     this.styles.apply(next);
     if (this.view.state !== next.state) this.view.setState(next.state ?? this.createState(next));
     this.view.dispatch({ effects: [
@@ -224,7 +238,7 @@ export class Writing {
     const found = this.view.state.field(visual, false)?.images.find(image => image.solo && image.from >= line.from && image.from <= line.to);
     if (!found) return null;
     const source = found.source ?? found.url;
-    return this.assets.get(source)?.image ? { ...found, source } : null;
+    return this.assetFor(source)?.image ? { ...found, source } : null;
   }
   // Only the leading "!" differs between the two forms.
   togglePictureForm(position) {
@@ -502,14 +516,15 @@ export class Writing {
     return true;
   }
   insertAsset({ source, alt = "", caption = "" }) {
-    const name = source.slice(source.lastIndexOf("/") + 1), asset = this.assets.get(source);
+    const name = decodeURIComponent(source.slice(source.lastIndexOf("/") + 1)), asset = this.assetFor(source);
     // A file's name is text, never formatting.
     const words = literal((alt || name).replace(/[\r\n]+/g, " "));
     const title = caption ? ` "${quoted(caption)}"` : "";
     this.insertBlock((asset?.image ? "!" : "") + "[" + words + "](" + destination(source) + title + ")", null);
     return true;
   }
-  // Temporary copies only. The persistent attachment contract is undecided.
+  assetFor(source) { return this.app ? this.app.asset(source) : this.assets.get(source) ?? null; }
+  // The browser preview keeps temporary copies. A window with notes from the app keeps files in the library, through the app.
   addAsset({ name, type, bytes, broken = false }) {
     const refused = refusal(name, bytes.byteLength);
     if (refused) { this.host.notice(refused); return null; }
@@ -535,7 +550,7 @@ export class Writing {
         continue;
       }
       const broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
-      const source = this.addAsset({ name: file.name, type: file.type, bytes, broken });
+      const source = this.app ? await this.app.keep({ name: file.name, type: file.type, bytes }) : this.addAsset({ name: file.name, type: file.type, bytes, broken });
       if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
     }
     this.publish();
@@ -836,7 +851,7 @@ export class Writing {
     // to the same place each time, or a slider's many small steps add up.
     const held = this.held?.doc === this.view.state.doc && this.held.scroll === window.scrollY ? this.held.place : null;
     const place = window.scrollY > 0 ? held ?? this.anchor() : null;
-    if (change) change(this.styles, this.note, this.view);
+    if (change) { change(this.styles, this.note, this.view); this.app?.looksChanged(); }
     this.styles.apply(this.note);
     this.view.dispatch({ effects: rerender.of(null) });
     if (place) this.restore(place);
@@ -935,6 +950,8 @@ export class Writing {
       if (this.searching) { this.edits = this.stale && this.edits ? this.edits.compose(update.changes) : update.changes; this.stale = true; }
     }
     if (update.selectionSet) this.host.selectionChanged?.();
+    if (update.docChanged) this.app?.edited(update);
+    if (update.transactions.some(tr => !tr.annotation(trusted) && tr.effects.some(effect => effect.is(setLocal) || effect.is(resizeImage)))) this.app?.looksChanged();
     this.moved ||= update.viewportChanged && !update.docChanged;
     this.schedule();
   }

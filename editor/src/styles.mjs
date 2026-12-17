@@ -1,14 +1,16 @@
-import { Annotation, MapMode, StateEffect, StateField } from "@codemirror/state";
+import { Annotation, MapMode, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
-import { visual } from "./markdown.mjs";
+import { visual, trusted } from "./markdown.mjs";
 import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize } from "./appearance.mjs";
 import { assign, automatic, catalog, customPalette, paletteFor } from "./palettes.mjs";
 
 // --- Section and paragraph overrides. Held beside the text for this
 // session, anchored to a line and undone with the edits around it. ---
 
-const setLocal = StateEffect.define();
+export const setLocal = StateEffect.define();
+// Section and paragraph looks, read and put back whole (for the looks file), outside undo.
+export const setLocals = (view, list) => view.dispatch({ effects: setLocal.of(list), annotations: [Transaction.addToHistory.of(false), trusted.of(true)] });
 // A command that relocates text reports where its anchors went.
 export const relocated = Annotation.define();
 export const localStyles = StateField.define({
@@ -86,9 +88,27 @@ export class Styles {
     this.dark = matchMedia("(prefers-color-scheme: dark)");
   }
   // Colour identity is chosen once from the title and then kept.
-  adopt(note) {
-    note.style ??= { document: {}, seed: 0, automatic: assign(note.title, note.id) };
+  adopt(note, stored = null) {
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    note.style ??= {
+      document: plain(stored?.document) ? stored.document : {}, seed: Number.isInteger(stored?.seed) ? stored.seed : 0,
+      automatic: typeof stored?.automatic === "string" ? stored.automatic : assign(note.title, note.id, Number.isInteger(stored?.seed) ? stored.seed : 0),
+    };
   }
+  // Looks as they are stored in the looks file, and back. What is not the right shape is left out.
+  exportApp() {
+    return { application: this.application, notebook: this.notebook, presets: this.presets, favorites: [...this.favorites],
+      palettes: this.palettes.map(({ id, name, colors, manual }) => ({ id, name, colors: colors.map(({ hex }) => hex), manual })) };
+  }
+  importApp(stored) {
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    this.application = plain(stored.application) ? { ...initial(), ...stored.application } : initial();
+    this.notebook = plain(stored.notebook) ? stored.notebook : {};
+    this.presets = Array.isArray(stored.presets) ? stored.presets.filter(entry => plain(entry) && typeof entry.id === "string") : [];
+    this.favorites = new Set(Array.isArray(stored.favorites) ? stored.favorites.filter(id => typeof id === "string") : []);
+    this.palettes = (Array.isArray(stored.palettes) ? stored.palettes : []).map(entry => plain(entry) && Array.isArray(entry.colors) && customPalette(String(entry.id), String(entry.name ?? ""), entry.colors, plain(entry.manual) ? entry.manual : {})).filter(Boolean);
+  }
+  exportNote(note) { return { document: note.style.document, automatic: note.style.automatic, seed: note.style.seed }; }
   shared(note) { return [note.style.document, this.notebook, this.application]; }
   paletteId(note) {
     const { value } = new Cascade(this.shared(note), this.presets).setting("palette");

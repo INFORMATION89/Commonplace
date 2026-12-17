@@ -289,3 +289,5 @@ kbd { float: right; font: inherit; opacity: .7; }
 .dropslot { box-sizing: border-box; border-radius: var(--round); background: var(--wash); outline: 1px dashed var(--rule); outline-offset: -1px; margin-inline: var(--column); }
 .dragvoid { height: 0; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+/* No note open: nothing to edit, nothing to type in. */
+html.empty #heading, html.empty #editor { visibility: hidden; }

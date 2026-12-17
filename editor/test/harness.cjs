@@ -6,14 +6,17 @@ const path = require("node:path");
 const { existsSync } = require("node:fs");
 const candidates = [process.env.CHROMIUM, "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
 
-async function open({ native = true, ...options } = {}) {
+async function open({ native = true, library = false, ...options } = {}) {
   const browser = await chromium.launch({ executablePath: candidates.find(file => file && existsSync(file)) });
   const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 }, ...options });
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.stack ?? error.message));
-  page.on("console", message => { if (message.type() === "error") errors.push(message.text().slice(0, 300)); });
-  page.on("request", request => { if (!/^(file|blob|data):/.test(request.url())) errors.push("request " + request.url()); });
+  // A library window draws attachment pictures from the app's own address, which a browser cannot open.
+  const own = /^commonplace-attachment:/;
+  page.on("console", message => { if (message.type() === "error" && !(library && /ERR_UNKNOWN_URL_SCHEME/.test(message.text()))) errors.push(message.text().slice(0, 300)); });
+  page.on("request", request => { if (!/^(file|blob|data):/.test(request.url()) && !(library && own.test(request.url()))) errors.push("request " + request.url()); });
+  if (library) await page.addInitScript(() => { window.commonplaceLibrary = true; });
   if (native) await page.addInitScript(() => {
     window.sent = [];
     window.native = { state: {} };
@@ -24,7 +27,7 @@ async function open({ native = true, ...options } = {}) {
     } } } };
   });
   await page.goto("file://" + path.resolve(__dirname, "../dist/index.html"));
-  await page.waitForSelector(".cm-content");
+  await page.waitForSelector(".cm-content", { state: "attached" });
   const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
   const call = async (name, value) => { const result = await page.evaluate(([n, v]) => window.commonplace.call(n, v), [name, value]); await settle(); return result; };
   const run = (id, args) => call("run", { id, args });
@@ -37,6 +40,8 @@ async function open({ native = true, ...options } = {}) {
     await run("source");
     return text;
   };
+  // Messages the page has posted of one kind, in order.
+  const sent = type => page.evaluate(name => window.sent.filter(message => message.type === name), type);
   const key = async name => { await page.keyboard.press(name); await settle(); };
   const type = async text => { await page.keyboard.type(text); await settle(); };
   const load = async text => {
@@ -77,7 +82,7 @@ async function open({ native = true, ...options } = {}) {
     document.activeElement.dispatchEvent(new ClipboardEvent(name, { clipboardData: data, bubbles: true, cancelable: true }));
     return data.getData("text/plain");
   }, [action, text]);
-  return { browser, page, clipboard, errors, call, run, state, message, source, key, type, load, caret, settle };
+  return { browser, page, clipboard, errors, call, run, state, message, sent, source, key, type, load, caret, settle };
 }
 
 // Each case gets a fresh page. A page error fails it.

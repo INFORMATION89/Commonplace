@@ -1,18 +1,23 @@
-import { EditorSelection, EditorState, Facet, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { assets } from "./config.mjs";
 
 const restore = StateEffect.define();
+// Text added on the app's behalf brings its own line breaks: { index, list }, the breaks from line `index` on.
+export const endingsAt = StateEffect.define();
 const endings = StateField.define({
   create: () => [],
   update(value, tr) {
     const saved = tr.effects.find(effect => effect.is(restore));
-    return saved ? saved.value : tr.docChanged ? mapSeparators(value, tr) : value;
+    if (saved) return saved.value;
+    if (!tr.docChanged) return value;
+    const next = mapSeparators(value, tr);
+    for (const effect of tr.effects) if (effect.is(endingsAt)) next.splice(effect.value.index, effect.value.list.length, ...effect.value.list);
+    return next;
   },
 });
 export function preserveEndings(text) {
@@ -53,9 +58,11 @@ function render(state) {
     decorations.push(Decoration.line({ class: name, attributes }).range(line.from));
   const hide = (from, to, widget) => { if (from < to) hidden.push(Decoration.replace({ widget }).range(from, to)); };
   const protect = (from, to, extra) => protectedRanges.push({ from, to, ...extra });
+  // The block at the top that holds the note's id is the note's own bookkeeping: it is not drawn and
+  // nothing in the visual editor can reach it. Markdown Source shows it as the text it is.
   if (end) {
     protect(0, end);
-    for (let n = 1; n <= doc.lineAt(end).number; n++) lineClass(doc.line(n), "metadata");
+    hidden.push(Decoration.replace({ block: true }).range(0, end));
   }
   // A construct alone on its line can use the width of the column.
   const solo = (from, to) => {
@@ -92,7 +99,7 @@ function render(state) {
     const source = unescape(doc.sliceString(address.from, address.to).replace(/^<(.*)>$/, "$1"));
     const label = doc.sliceString(open.to, close.from);
     const info = { from, to, labelFrom: open.to, labelTo: close.from, url: source, title: title ? doc.sliceString(title.from + 1, title.to - 1) : "" };
-    if (source.startsWith(assets.folder) && solo(from, to)) {
+    if (env.attachment?.(source) && solo(from, to)) {
       hide(from, to, new FileCard(unescape(label), source, env.asset?.(source)));
       images.push({ ...info, file: true, solo: true });
       return false;
@@ -219,7 +226,9 @@ function render(state) {
       lineClass(line, "list", { style: "--depth:" + depth });
     }
   }
-  return { decorations: Decoration.set([...decorations, ...hidden], true), atomic: Decoration.set(hidden, true),
+  // Where the text a person can edit begins, and whether a line break has to be added before text that follows.
+  const metadata = end ? { body: Math.min(end + 1, doc.length), needsBreak: end === doc.length } : null;
+  return { decorations: Decoration.set([...decorations, ...hidden], true), atomic: Decoration.set(hidden, true), metadata,
     spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes };
 }
 
@@ -253,6 +262,7 @@ export const visual = StateField.define({
       return repairs.length ? [tr, { changes: repairs }] : tr;
     }),
     EditorState.transactionFilter.of(tr => avoidBarriers(tr, field)),
+    EditorState.transactionFilter.of(tr => keepMetadata(tr, field)),
     EditorView.atomicRanges.of(view => view.state.field(field).atomic),
   ],
 });
@@ -363,6 +373,39 @@ function keepTableEdges(tr, field) {
     }
   }
   return changes.length ? [tr, { changes, sequential: true }] : tr;
+}
+
+// Changes the app makes on its own account, such as the id line the core adds, are not held back.
+export const trusted = Annotation.define();
+
+// Nothing a person does in the visual editor changes or selects the metadata block: Select All, deleting,
+// pasting and moving blocks all stop at its edge.
+function keepMetadata(tr, field) {
+  const found = tr.startState.field(field, false)?.metadata;
+  if (!found || tr.annotation(trusted)) return tr;
+  const { body, needsBreak } = found;
+  if (tr.docChanged) {
+    const changes = [];
+    let touched = false, last = body;
+    tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+      if (from >= body) { changes.push({ from, to, insert: inserted }); last = to; return; }
+      touched = true;
+      if (to <= body && !(from === to && from === body)) return;
+      changes.push({ from: body, to: Math.max(to, body), insert: inserted });
+      last = Math.max(to, body);
+    });
+    const breakNeeded = needsBreak && changes.some(change => change.from === body && change.insert.length);
+    if (breakNeeded) { const first = changes.find(change => change.from === body && change.insert.length); first.insert = "\n" + first.insert.toString(); touched = true; }
+    if (!touched) return tr;
+    const set = ChangeSet.of(changes, tr.startState.doc.length);
+    const caret = Math.min(set.mapPos(last, 1), set.newLength);
+    return { changes: set, selection: EditorSelection.cursor(caret), effects: tr.effects, annotations: tr.annotations, scrollIntoView: tr.scrollIntoView };
+  }
+  if (tr.selection && tr.selection.ranges.some(range => range.from < body)) {
+    const clamp = pos => Math.max(pos, body);
+    return [tr, { selection: EditorSelection.create(tr.selection.ranges.map(range => EditorSelection.range(clamp(range.anchor), clamp(range.head))), tr.selection.mainIndex) }];
+  }
+  return tr;
 }
 
 export function protectedAt(state, pos) {

@@ -32,7 +32,7 @@ export class NativeHost {
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
-    new IntersectionObserver(([entry]) => post({ type: "title", visible: entry.isIntersecting })).observe(writing.titleField);
+    new IntersectionObserver(([entry]) => post({ type: "titleVisible", visible: entry.isIntersecting })).observe(writing.titleField);
     post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
@@ -63,6 +63,7 @@ export class NativeHost {
     }
     post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
   }
+  send(message) { post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
     if (this.slashList.key(event)) return;
@@ -135,8 +136,16 @@ export class NativeHost {
       case "run": return writing.run(value.id, value.args ?? {});
       case "slashChoose": return this.slashList.choose(value.index);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
-      case "note": return writing.show(value.id);
-      case "title": return writing.rename(value.text);
+      // The contract with the app that owns the notes (docs/specs/EDITOR_HOST.md).
+      case "open": return writing.app?.open(value) ?? null;
+      case "take": return writing.app?.take(value) ?? null;
+      case "saved": return writing.app?.saved(value) ?? null;
+      case "adopt": return writing.app?.adopt(value) ?? null;
+      case "close": return writing.app?.close(value) ?? null;
+      case "attached": return writing.app?.attached(value) ?? null;
+      case "focusTitle": writing.titleField.focus(); return writing.titleField.select();
+      case "note": return writing.app ? null : writing.show(value.id);
+      case "title": return writing.app ? null : writing.rename(value.text);
       case "search": return writing.search(value);
       case "endSearch": writing.clearSearch(); return writing.view.focus();
       case "hit": return writing.chooseHit(value.index);

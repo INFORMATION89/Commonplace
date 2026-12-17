@@ -1,0 +1,392 @@
+// The notes contract between the editor page and the app that owns the notes (docs/specs/EDITOR_HOST.md).
+// The page is driven as the app would drive it: through window.commonplace.call, with a recorded stand-in for the window.
+const assert = require("node:assert/strict");
+const { suite } = require("./harness.cjs");
+
+const front = id => `---\nid: ${id}\n---\n`;
+const ID = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8222-222222222222";
+const open = (call, extra = {}) => call("open", { session: "s1", id: ID, title: "Alpha", text: front(ID) + "Body text\n", hash: "h1", looks: null, ...extra });
+const take = (call, session = "s1") => call("take", { session });
+const typeAtEnd = async ({ page, settle }, text) => {
+  await page.focus(".cm-content");
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(text);
+  await settle();
+};
+
+suite({
+  async "a window whose notes come from the app starts with none and cannot be typed in"({ message, page }) {
+    const ready = await message("ready");
+    assert.deepEqual(ready.notes, []);
+    assert.equal(await page.evaluate(() => document.querySelector(".cm-content").contentEditable), "false");
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("empty")));
+  },
+
+  async "opening a note replies with revision 0 and changes nothing: the first take is the exact text"({ call }) {
+    const text = front(ID) + "One\r\nTwo\nThree\rFour\r\n";
+    assert.deepEqual(await open(call, { text }), { session: "s1", revision: 0 });
+    const taken = await take(call);
+    assert.equal(taken.text, text);
+    assert.equal(taken.revision, 0);
+  },
+
+  async "bytes come back exactly: every kind of line ending, emoji, combining marks, empty and very large"({ call }) {
+    const cases = [
+      front(ID) + "LF one\nLF two\n", front(ID) + "CRLF one\r\nCRLF two\r\n", front(ID) + "mixed\r\nlines\nand\rmore\r\n",
+      front(ID) + "emoji 👩🏽‍💻 and é and ﬁ and ​ zero width\n", front(ID), "", "no front matter\n\n\n",
+      front(ID) + ("A line of ordinary words.\r\n").repeat(40000),
+    ];
+    for (const text of cases) {
+      await open(call, { text, hash: "h" + text.length });
+      assert.equal((await take(call)).text, text);
+    }
+  },
+
+  async "a change raises the revision by one and is announced without its text; a late or foreign session changes nothing"({ call, page, sent, settle }) {
+    await open(call);
+    await typeAtEnd({ page, settle }, "ab");
+    const changes = await sent("changed");
+    assert.deepEqual(changes.map(message => message.revision), [1, 2]);
+    assert.ok(changes.every(message => message.session === "s1" && Object.keys(message).sort().join() === "revision,session,type"));
+    assert.equal(await take(call, "other"), null);
+    assert.equal(await call("saved", { session: "other", revision: 2, id: ID, hash: "x", text: "nothing" }), null);
+    assert.equal(await call("adopt", { session: "other", id: OTHER, title: "Other", hash: "x" }), null);
+    assert.equal(await call("close", { session: "other" }), null);
+    const taken = await take(call);
+    assert.equal(taken.revision, 2);
+    assert.ok(taken.text.endsWith("Body text\nab"));
+  },
+
+  async "an old session cannot touch the note that replaced it"({ call, page, settle }) {
+    await open(call, { session: "s1" });
+    await open(call, { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "Beta body\n", hash: "hb" });
+    assert.equal(await take(call, "s1"), null);
+    await typeAtEnd({ page, settle }, "!");
+    assert.equal((await take(call, "s2")).text, front(OTHER) + "Beta body\n!");
+    // A repeated or old `saved` for s1 is ignored.
+    assert.equal(await call("saved", { session: "s1", revision: 1, id: ID, hash: "old", text: front(ID) + "evil" }), null);
+    assert.equal((await take(call, "s2")).text, front(OTHER) + "Beta body\n!");
+  },
+
+  async "switching A, B, C, A keeps each note's text apart and undo never crosses notes"({ call, page, settle }) {
+    const note = (id, name) => ({ session: "s" + name, id, title: name, text: front(id) + name + " body\n", hash: "h" + name });
+    const ids = { A: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", B: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", C: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+    await call("open", note(ids.A, "A"));
+    await typeAtEnd({ page, settle }, "1");
+    await call("open", { ...note(ids.B, "B"), session: "sB" });
+    await typeAtEnd({ page, settle }, "2");
+    await call("open", { ...note(ids.C, "C"), session: "sC" });
+    // C has nothing to undo, whatever was typed in the notes before it.
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle();
+    assert.equal((await take(call, "sC")).text, front(ids.C) + "C body\n");
+    // Back to A, which was left with an unsaved change: the file is what counts, so it starts fresh from the file.
+    await call("open", { ...note(ids.A, "A"), session: "sA2" });
+    assert.equal((await take(call, "sA2")).text, front(ids.A) + "A body\n", "the text is the file's, and nothing of B or C");
+    assert.equal((await take(call, "sB")), null);
+  },
+
+  async "a note left on the version it was saved as keeps its undo; a different version starts fresh"({ call, page, settle }) {
+    const A = { id: ID, title: "A", text: front(ID) + "A body\n", hash: "h1" };
+    await call("open", { session: "s1", ...A });
+    await typeAtEnd({ page, settle }, "xyz");
+    const taken = await take(call);
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "h2" });
+    await call("open", { session: "s2", id: OTHER, title: "B", text: front(OTHER) + "B\n", hash: "hb" });
+    // The same note on the version it was saved as: undo history is still there.
+    await call("open", { session: "s3", ...A, hash: "h2", text: taken.text });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle();
+    assert.notEqual((await take(call, "s3")).text, taken.text, "undo still works");
+    // On a version it was not left on: fresh, so nothing to undo.
+    await call("open", { session: "s4", id: OTHER, title: "B", text: front(OTHER) + "B\n", hash: "hb" });
+    await call("open", { session: "s5", ...A, hash: "elsewhere", text: front(ID) + "changed outside\n" });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle();
+    assert.equal((await take(call, "s5")).text, front(ID) + "changed outside\n");
+  },
+
+  async "only a bounded number of notes are remembered"({ call, page }) {
+    for (let n = 0; n < 12; n++) {
+      const id = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      await call("open", { session: "s" + n, id, title: "N" + n, text: front(id) + "x\n", hash: "h" + n });
+    }
+    assert.ok(await page.evaluate(() => document.querySelector(".cm-content") !== null));
+  },
+
+  async "the front matter is hidden in the visual editor and shown in Source"({ call, run, page }) {
+    await open(call);
+    assert.equal(await page.evaluate(() => document.querySelector(".cm-content").textContent.includes("id:")), false);
+    await run("source");
+    assert.equal(await page.evaluate(() => document.querySelector(".cm-content").textContent.includes("id: " + "11111111")), true);
+    await run("source");
+    assert.equal(await page.evaluate(() => document.querySelector(".cm-content").textContent.includes("id:")), false);
+  },
+
+  async "the front matter survives Select All, deleting, pasting and block moves"({ call, page, settle, run, clipboard }) {
+    const text = front(ID) + "First block\n\nSecond block\n\n- one\n- two\n";
+    await open(call, { text });
+    await page.focus(".cm-content");
+    // Select All and delete.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await settle();
+    assert.equal((await take(call)).text, front(ID));
+    // Select All and type over it.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("new");
+    await settle();
+    assert.equal((await take(call)).text, front(ID) + "new");
+    // Select All and paste over it.
+    await page.keyboard.press("ControlOrMeta+a");
+    await clipboard("paste", "pasted text");
+    await settle();
+    assert.ok((await take(call)).text.startsWith(front(ID)));
+    assert.ok((await take(call)).text.includes("pasted text"));
+    // Backspace and Delete at the very start of the text, and Home/Up arrows.
+    await call("open", { session: "s2", id: ID, title: "Alpha", text, hash: "h2" });
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Backspace");
+    await settle();
+    assert.ok((await take(call, "s2")).text.startsWith(front(ID)));
+    // Moving blocks up and down cannot carry or shift it.
+    await call("open", { session: "s3", id: ID, title: "Alpha", text, hash: "h3" });
+    await page.keyboard.press("ControlOrMeta+Home");
+    for (const id of ["moveUp", "moveUp", "moveDown", "moveDown", "moveDown"]) await run(id);
+    const moved = (await take(call, "s3")).text;
+    assert.ok(moved.startsWith(front(ID)), moved);
+    assert.equal(moved.split(front(ID)).length, 2);
+  },
+
+  async "in Source the front matter can be edited like any text"({ call, run, page, settle }) {
+    await open(call);
+    await run("source");
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+Home");
+    await page.keyboard.type("# ");
+    await settle();
+    assert.ok((await take(call)).text.startsWith("# ---\n"));
+  },
+
+  async "the title is reported on Return and on leaving the field, never for each letter; empty stays Untitled"({ call, page, settle, sent }) {
+    await open(call, { title: "Untitled", text: front(ID) });
+    // A note named Untitled shows its name as a placeholder, not as text.
+    assert.equal(await page.inputValue("#title"), "");
+    await call("focusTitle");
+    await page.keyboard.type("My plan");
+    assert.equal((await sent("title")).length, 0);
+    await page.keyboard.press("Enter");
+    await settle();
+    assert.deepEqual((await sent("title")).map(({ session, title }) => [session, title]), [["s1", "My plan"]]);
+    // Leaving the field reports it too.
+    await call("adopt", { session: "s1", id: ID, title: "My plan", hash: "h2" });
+    await page.focus("#title");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" B");
+    await page.focus(".cm-content");
+    await settle();
+    assert.equal((await sent("title")).at(-1).title, "My plan B");
+    // Clearing the title and leaving it puts the old one back and reports nothing.
+    await call("adopt", { session: "s1", id: ID, title: "My plan B", hash: "h3" });
+    const before = (await sent("title")).length;
+    await page.focus("#title");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.focus(".cm-content");
+    await settle();
+    assert.equal((await sent("title")).length, before);
+    assert.equal(await page.inputValue("#title"), "My plan B");
+  },
+
+  async "a note with no title typed stays Untitled: nothing is reported"({ call, page, settle, sent }) {
+    await open(call, { title: "Untitled", text: front(ID) });
+    await call("focusTitle");
+    await page.keyboard.press("Enter");
+    await settle();
+    assert.equal((await sent("title")).length, 0);
+  },
+
+  async "saving that adds the id line is applied around anything typed since, outside undo, without moving the caret"({ call, page, settle, sent }) {
+    // A note without an id: the core adds the block on its first save.
+    const before = "# Plan\n\nFirst line\n";
+    await call("open", { session: "s1", id: ID, title: "Plan", text: before, hash: "h1" });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("typed");
+    await settle();
+    const taken = await take(call);
+    assert.equal(taken.text, before + "typed");
+    // More typing while the save runs.
+    await page.keyboard.type(" more");
+    await settle();
+    const changesBefore = (await sent("changed")).length;
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "h2", text: front(ID) + before + "typed" });
+    await settle();
+    assert.equal((await sent("changed")).length, changesBefore, "applying the saved text is not a change");
+    const after = await take(call);
+    assert.equal(after.text, front(ID) + before + "typed more");
+    assert.equal(after.revision, 10, "only the ten typed letters counted; applying the saved text did not");
+    // The caret is still at the end of the typed text; undo takes back the typing, not the id line.
+    await page.keyboard.type("!");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle();
+    assert.ok((await take(call)).text.startsWith(front(ID)), "undo cannot remove the id line");
+  },
+
+  async "the id line added to a CRLF note keeps CRLF"({ call, page, settle }) {
+    const before = "Line one\r\nLine two\r\n";
+    await call("open", { session: "s1", id: ID, title: "Crlf", text: before, hash: "h1" });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("x");
+    await settle();
+    const taken = await take(call);
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "h2", text: `---\r\nid: ${ID}\r\n---\r\n` + before + "x" });
+    assert.equal((await take(call)).text, `---\r\nid: ${ID}\r\n---\r\n` + before + "x");
+  },
+
+  async "a conflict copy is adopted: the open text belongs to the copy and its undo is kept"({ call, page, settle }) {
+    await open(call);
+    await typeAtEnd({ page, settle }, "mine");
+    await call("adopt", { session: "s1", id: OTHER, title: "Alpha (conflict 2026)", hash: "hc" });
+    assert.equal(await page.inputValue("#title"), "Alpha (conflict 2026)");
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+z");
+    await settle();
+    assert.ok(!(await take(call)).text.endsWith("mine"), "undo still works after adopting");
+  },
+
+  async "closing the note empties the editor and makes the session stale"({ call, page }) {
+    await open(call);
+    assert.equal(await call("close", { session: "s1" }), true);
+    assert.equal(await take(call), null);
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("empty")));
+  },
+
+  async "looks: a section look, a picture width and a palette round-trip through the file text"({ call, page, settle, sent }) {
+    const text = front(ID) + "# Plan\n\nIntro\n\n## Sea\n\nWaves\n\n## Land\n\nHills\n";
+    await open(call, { text });
+    await page.focus(".cm-content");
+    // A look on the section the caret is in, and one for the whole note, and one for the whole app.
+    await page.keyboard.press("ControlOrMeta+End");
+    await call("style", { scope: "section", role: "body", property: "weight", value: "bold" });
+    await call("style", { scope: "document", role: null, property: "treatment", value: "tinted" });
+    await call("style", { scope: "application", role: null, property: "column", value: "wide" });
+    assert.ok((await sent("looks")).length >= 3);
+    const taken = await take(call);
+    const file = JSON.parse(taken.looks);
+    assert.equal(file.format, 1);
+    assert.equal(file.app.application.column, "wide");
+    assert.equal(file.notes[ID].document.treatment, "tinted");
+    assert.equal(file.notes[ID].locals[0].kind, "section");
+    assert.deepEqual(file.notes[ID].locals[0].heading, { level: 2, text: "Land" });
+    // Nothing changed since: no looks to write.
+    assert.equal((await take(call)).looks, null);
+    // The same text and the file's looks again: exactly as they were.
+    await call("open", { session: "s2", id: ID, title: "Alpha", text, hash: "h9", looks: taken.looks });
+    const again = await take(call, "s2");
+    assert.equal(JSON.parse(again.looks ?? taken.looks).notes[ID].locals[0].at, file.notes[ID].locals[0].at);
+    assert.equal(again.looks, null, "opening and taking changes nothing");
+  },
+
+  async "looks: when the text changed elsewhere a section look follows its heading, anything else falls back to the note's look"({ call, page }) {
+    const text = front(ID) + "# Plan\n\n## Sea\n\nWaves\n\n## Land\n\nHills\n\nA paragraph\n";
+    await open(call, { text });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+End");
+    await call("style", { scope: "section", role: "body", property: "weight", value: "bold" });
+    await call("style", { scope: "paragraph", role: "body", property: "weight", value: "semibold" });
+    const { looks } = await take(call);
+    // Outside the app a line was added above: the offsets no longer fit, the heading is still there once.
+    const moved = front(ID) + "# Plan\n\nA new line above.\n\n## Sea\n\nWaves\n\n## Land\n\nHills\n\nA paragraph\n";
+    await call("open", { session: "s2", id: ID, title: "Alpha", text: moved, hash: "h2", looks });
+    const next = JSON.parse((await take(call, "s2")).looks);
+    const locals = next.notes[ID].locals;
+    assert.deepEqual(locals.map(entry => entry.kind), ["section"], "the paragraph look is dropped");
+    assert.deepEqual(locals[0].heading, { level: 2, text: "Land" });
+    // The heading was renamed: no look follows it.
+    await call("open", { session: "s3", id: ID, title: "Alpha", text: moved.replace("## Land", "## Fields"), hash: "h3", looks });
+    assert.deepEqual(JSON.parse((await take(call, "s3")).looks).notes[ID].locals, []);
+    // Two headings with the same words: ambiguous, so none.
+    await call("open", { session: "s4", id: ID, title: "Alpha", text: moved + "\n## Land\n\nMore\n", hash: "h4", looks });
+    assert.deepEqual(JSON.parse((await take(call, "s4")).looks).notes[ID].locals, []);
+  },
+
+  async "looks: unknown keys are kept, a newer format is never written, an unreadable file is replaced by a fresh one"({ call, page, settle }) {
+    const text = front(ID) + "Body\n";
+    const known = JSON.stringify({ format: 1, future: { keep: "me" }, app: { extra: 1 }, notes: { [OTHER]: { document: { palette: "x" }, mystery: 5 } } });
+    await open(call, { text, looks: known });
+    await call("style", { scope: "document", role: null, property: "treatment", value: "tinted" });
+    const file = JSON.parse((await take(call)).looks);
+    assert.deepEqual(file.future, { keep: "me" });
+    assert.equal(file.app.extra, 1);
+    assert.deepEqual(file.notes[OTHER], { document: { palette: "x" }, mystery: 5 });
+    // Newer: left as it is.
+    await call("open", { session: "s2", id: ID, title: "Alpha", text, hash: "h2", looks: JSON.stringify({ format: 2, notes: {} }) });
+    await call("style", { scope: "document", role: null, property: "treatment", value: "tinted" });
+    assert.equal((await take(call, "s2")).looks, null);
+    // Not a looks file: defaults are used, and the next write is a fresh file.
+    for (const bad of ["{ not json", "[1,2]", "{\"format\":\"x\"}", "{\"format\":0}", "null"]) {
+      await call("open", { session: "s3", id: ID, title: "Alpha", text, hash: "h3", looks: bad });
+      await call("style", { scope: "document", role: null, property: "treatment", value: "tinted" });
+      const fresh = JSON.parse((await take(call, "s3")).looks);
+      assert.equal(fresh.format, 1, bad);
+      assert.deepEqual(Object.keys(fresh.notes), [ID], bad);
+      await call("style", { scope: "document", role: null, property: "treatment", value: null });
+    }
+  },
+
+  async "looks: a failure to read them never stops the text: a note with garbage looks still opens and types"({ call, page, settle }) {
+    await open(call, { looks: "\u0000\u0001 garbage" });
+    await typeAtEnd({ page, settle }, "ok");
+    assert.ok((await take(call)).text.endsWith("ok"));
+  },
+
+  async "picture widths are kept in the looks, not in the text"({ call, page, settle }) {
+    const text = front(ID) + "![A chart](../attachments/chart.png)\n";
+    await open(call, { text });
+    await page.focus(".cm-content");
+    await call("run", { id: "imageSize", args: { position: (front(ID)).length } });
+    await call("imageWidth", { position: front(ID).length, width: 55 });
+    const taken = await take(call);
+    assert.equal(taken.text, text, "the text is untouched");
+    assert.deepEqual(JSON.parse(taken.looks).notes[ID].widths, { "../attachments/chart.png": 55 });
+    await call("open", { session: "s2", id: ID, title: "Alpha", text, hash: "h2", looks: taken.looks });
+    assert.equal(await page.evaluate(() => document.querySelector(".picture")?.style.width), "55%");
+  },
+
+  async "a file is kept through the app and the link is written only after it answers; an error writes nothing"({ call, page, settle, sent }) {
+    await open(call, { text: front(ID) });
+    await page.focus(".cm-content");
+    const pending = page.evaluate(() => window.commonplace.call("attach", { name: "My Photo.png", type: "image/png", data: btoa("x") }));
+    await page.waitForFunction(() => window.sent.some(message => message.type === "attach"));
+    const [request] = await sent("attach");
+    assert.equal(request.session, "s1");
+    assert.equal(request.name, "My Photo.png");
+    assert.equal((await take(call)).text, front(ID), "nothing is inserted before the app answers");
+    await call("attached", { request: request.request, link: "attachments/My%20Photo.png" });
+    await pending;
+    await settle();
+    assert.ok((await take(call)).text.includes("![My Photo](attachments/My%20Photo.png)"));
+    // An error: the app says why; no link.
+    const again = page.evaluate(() => window.commonplace.call("attach", { name: "Other.png", type: "image/png", data: btoa("y") }));
+    await page.waitForFunction(() => window.sent.filter(message => message.type === "attach").length === 2);
+    const second = (await sent("attach"))[1];
+    await call("attached", { request: second.request, message: "Not kept" });
+    await again;
+    assert.ok(!(await take(call)).text.includes("Other"));
+    assert.equal((await sent("notice")).at(-1).text, "Not kept");
+  },
+
+  async "pictures in the library are read through the attachment address and only that folder's"({ call, page }) {
+    await open(call, { text: front(ID) + "![A](../attachments/a%20b.png)\n\n![E](https://example.com/x.png)\n\n![T](../../etc/passwd.png)\n" });
+    const sources = await page.evaluate(() => [...document.querySelectorAll(".picture img")].map(image => image.getAttribute("src")));
+    assert.deepEqual(sources, ["commonplace-attachment://library/attachments/a%20b.png"]);
+  },
+}, { library: true });

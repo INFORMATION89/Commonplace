@@ -28,3 +28,16 @@ export async function decodes(file) {
   image.src = url;
   try { await image.decode(); return true; } catch { return false; } finally { URL.revokeObjectURL(url); }
 }
+
+// The library path a link points at: percent-decoded, without the "../" that climbs out of a note's folder, and only
+// if it is inside `folder` (such as "attachments/"). Web addresses, absolute paths and anything with "." or ".." inside are not.
+export function attachmentPath(source, folder) {
+  let path;
+  try { path = decodeURIComponent(source); } catch { return null; }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return null;
+  const parts = path.split("/");
+  while (parts[0] === ".." || parts[0] === ".") parts.shift();
+  if (parts.length < 2 || parts.some(part => part === "" || part === "." || part === "..")) return null;
+  const joined = parts.join("/");
+  return joined.slice(0, folder.length).toLowerCase() === folder.toLowerCase() ? joined : null;
+}

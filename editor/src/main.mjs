@@ -18,9 +18,12 @@ const early = new Proxy(host, { get: (target, name) => {
   const value = target[name];
   return typeof value !== "function" ? value : target.writing ? value.bind(target) : () => {};
 } });
-const writing = new Writing({ parent: document.getElementById("editor"), titleField: document.getElementById("title"), notes, host: early, assets });
-host.attach(writing, notes.map(({ id, title }) => ({ id, title })));
-if (native) for (const file of sampleFiles) host.stored(file);
+// A window whose notes come from the app starts with none; the browser and Android previews keep invented ones.
+const library = native && !!window.commonplaceLibrary;
+const shown = library ? [] : notes;
+const writing = new Writing({ parent: document.getElementById("editor"), titleField: document.getElementById("title"), notes: shown, host: early, assets, library });
+host.attach(writing, shown.map(({ id, title }) => ({ id, title })));
+if (native && !library) for (const file of sampleFiles) host.stored(file);
 if (native) window.commonplace = { call: (name, value) => host.call(name, value) ?? null };
 else window.commonplace = { back: () => host.back() };
 if (!matchMedia("(any-pointer: coarse)").matches) writing.view.focus();
