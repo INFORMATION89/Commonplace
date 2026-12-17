@@ -222,6 +222,7 @@ suite({
     await page.mouse.down();
     await page.mouse.move(grip.x + 30, grip.y + 30, { steps: 4 });
     assert.equal(await page.locator(".dragcard").count(), 1, "a card shows the block");
+    assert.equal(await page.locator(".blockhandle[data-shown]").count(), 0, "the handle is hidden while the block is carried");
     assert.match(await page.locator(".dragcard").textContent(), /Second idea/, "the card is the real block");
     assert.equal(await page.locator(".dropslot").count(), 1, "one slot is open");
     await page.mouse.move(box.x + 60, target.y + target.height + 40, { steps: 8 });

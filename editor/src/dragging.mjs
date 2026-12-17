@@ -119,6 +119,7 @@ export class BlockDrag {
       run, height: made.height, count: nodes.length, points, at: own.from });
     moveCard(made.card, made.left, top);
     document.documentElement.classList.add("dragging");
+    this.handle.removeAttribute("data-shown");
     view.dispatch({ effects: setDrag.of({ from: own.from, to: own.to, at: own.from, end: false, own: true, run, height: made.height }) });
     this.scrolling();
   }
