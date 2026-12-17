@@ -336,7 +336,7 @@ private struct PercentRow: View {
           TextField(label, value: Binding(get: { shown }, set: { change(to: $0) }), format: .number)
             .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit().frame(width: Metric.percentField)
             .accessibilityLabel(label + " percentage")
-          Text("%").foregroundStyle(.secondary)
+          Text("%").foregroundStyle(.secondary).fixedSize()
         }
         if !presets.isEmpty {
           Menu {

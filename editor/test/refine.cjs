@@ -351,7 +351,7 @@ suite({
     await page.locator(".grip").focus();
     await page.keyboard.press("Shift+ArrowRight"); await settle();
     assert.equal(await page.locator(".sizebadge").textContent(), "61%");
-    await page.locator(".grip").focus();
+    // The handle keeps the keyboard, so steps can follow each other.
     await page.keyboard.press("ArrowRight"); await settle();
     assert.equal(await page.locator(".sizebadge").textContent(), "66%");
     await page.locator(".picture").hover();
