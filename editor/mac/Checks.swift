@@ -73,6 +73,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }
     }
     private static var failures: [String] = [], failed = false
+    /// Where a slider row's track and reset arrow are, from its number field.
+    private static let sliderDrop: CGFloat = 19, resetInset: CGFloat = 28
     private static func fail(_ message: String) -> Never {
       print("✗ \(message)")
       exit(1)
@@ -151,7 +153,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       await model.call("note", ["id": "blank"])
       window.editor.focus()
       await model.call("run", ["id": "source"])
-      _ = await js("document.querySelector('.cm-content').focus(); document.execCommand('selectAll'); document.execCommand('delete'); 1")
+      _ = await js("document.querySelector('.cm-content').focus(); document.execCommand('selectAll'); 1")
+      // The editor hears of a new selection only after the script that made it.
+      await until("the whole note is selected") { await js("(() => { const s = getSelection(), n = document.querySelector('.cm-content'); return s.containsNode(n.firstChild, true) && s.containsNode(n.lastChild, true); })()") as? Bool == true }
+      await pause(50)
+      _ = await js("document.execCommand('delete'); 1")
       await model.call("run", ["id": "pasteMarkdown", "args": ["text": value]])
       await model.call("run", ["id": "source"])
       await pause(80)
@@ -384,6 +390,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("the outline opens") { window.inspectorVisible && model.pane == .outline }
         model.run("find")
         await until("search takes over") { model.pane == .find }
+        await model.call("search", ["text": "pier"])
+        await until("matches are listed") { model.search.count > 0 }
+        model.run("outline")
+        await until("the outline replaces search") { model.pane == .outline && model.search.count == 0 }
+        model.run("find")
+        await until("reopened search still lists the matches for its words") { model.pane == .find && model.search.count > 0 }
         window.closeSearch()
         await until("back to the outline") { window.inspectorVisible && model.pane == .outline }
         window.closeInspector()
@@ -587,6 +599,14 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(now.first as? String == before.first as? String && abs((now.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
             "\(value) moved the reading place: \(before) then \(now)")
         }
+        // A slider sends many small changes. Their roundings must not add up.
+        for value in stride(from: 100, through: 150, by: 1) {
+          await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
+        }
+        await pause(300)
+        let dragged = await js(script) as? [Any] ?? []
+        expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
+          "a slider drag moved the reading place: \(before) then \(dragged)")
       }),
       ("pictures", {
         guard shots != nil else { return }
@@ -723,10 +743,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await pause(300)
           let box = fields()[index].convert(fields()[index].bounds, to: nil), before = value(name)
           // The track sits under its number.
-          await press(at: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - Metric.sliderDrop))
+          await press(at: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - sliderDrop))
           await until("\(name): a click on the track moves it") { value(name) != before }
           let clicked = value(name)
-          await drag(window: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - Metric.sliderDrop), to: NSPoint(x: panel.minX + panel.width * 0.85, y: box.midY - Metric.sliderDrop))
+          await drag(window: NSPoint(x: panel.minX + panel.width * 0.6, y: box.midY - sliderDrop), to: NSPoint(x: panel.minX + panel.width * 0.85, y: box.midY - sliderDrop))
           await until("\(name): dragging moves it further") { value(name) > clicked }
           await pause(300)
           expect(fields()[index].stringValue == String(Int(value(name))), "\(name): the field says \(fields()[index].stringValue), the page \(value(name))")
@@ -742,7 +762,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(fields()[index].stringValue == typed, "\(name): the field kept \(fields()[index].stringValue)")
           window.window!.makeFirstResponder(nil)
           let row = fields()[index].convert(fields()[index].bounds, to: nil)
-          await press(at: NSPoint(x: panel.maxX - Metric.resetInset, y: row.midY))
+          await press(at: NSPoint(x: panel.maxX - resetInset, y: row.midY))
           await until("\(name): the arrow returns to the inherited value") { model.appearance.settings[name == "column" ? "measure" : name]?.from != "document" }
           await pause(300)
           if name != "column" { expect(fields()[index].stringValue == "100", "\(name): the field shows \(fields()[index].stringValue) after reset") }

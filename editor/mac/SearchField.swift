@@ -11,21 +11,21 @@ struct SearchField: NSViewRepresentable {
   var onCancel: () -> Void = {}
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
-  func makeNSView(context: Context) -> NSSearchField {
-    let field = NSSearchField()
+  func makeNSView(context: Context) -> FocusingSearchField {
+    let field = FocusingSearchField()
     field.placeholderString = prompt
     field.setAccessibilityLabel(prompt)
     field.sendsWholeSearchString = false
     field.delegate = context.coordinator
     return field
   }
-  func updateNSView(_ field: NSSearchField, context: Context) {
+  func updateNSView(_ field: FocusingSearchField, context: Context) {
     context.coordinator.parent = self
     if field.stringValue != text { field.stringValue = text }
     guard focus != context.coordinator.focused else { return }
     context.coordinator.focused = focus
-    // The field may still be joining its window.
-    DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
+    field.awaitsFocus = true
+    DispatchQueue.main.async { field.takeFocus() }
   }
   @MainActor final class Coordinator: NSObject, NSSearchFieldDelegate {
     var parent: SearchField
@@ -45,5 +45,23 @@ struct SearchField: NSViewRepresentable {
       }
       return true
     }
+  }
+}
+
+/// Takes the keyboard when asked, or as soon as it has joined its window and
+/// is visible. A panel that is still opening may not be ready when asked.
+final class FocusingSearchField: NSSearchField {
+  var awaitsFocus = false
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    takeFocus()
+  }
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    takeFocus()
+  }
+  func takeFocus() {
+    guard awaitsFocus, !isHiddenOrHasHiddenAncestor, let window, window.makeFirstResponder(self) else { return }
+    awaitsFocus = false
   }
 }

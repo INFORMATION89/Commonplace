@@ -98,3 +98,7 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - With the screen locked, "a click in the clear margin" fails and "a style change keeps the reading place" sometimes moves 2.3 pt. Both happen on 6d27c9c too. They need a run on an unlocked Mac.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+**Independent review (Claude Opus 5.5).** The occasional 2.3 pt was real, not a screen effect. The Mac rounds each scroll position, so one slider drag of 50 small changes moved the text about 20 pt. While nothing is typed or scrolled, every change now returns to the same remembered place. The Mac check covers a whole drag.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)

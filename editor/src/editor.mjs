@@ -807,12 +807,17 @@ export class Writing {
   // Heights change under the reader, so the first visible line is put back
   // where it was. At the very top the page stays at the top.
   restyle(change = null) {
-    const place = window.scrollY > 0 ? this.anchor() : null;
+    // Scroll positions are rounded. While nothing was typed or scrolled, go back
+    // to the same place each time, or a slider's many small steps add up.
+    const held = this.held?.doc === this.view.state.doc && this.held.scroll === window.scrollY ? this.held.place : null;
+    const place = window.scrollY > 0 ? held ?? this.anchor() : null;
     if (change) change(this.styles, this.note, this.view);
     this.styles.apply(this.note);
     this.view.dispatch({ effects: rerender.of(null) });
     if (place) this.restore(place);
     this.publish();
+    if (place) this.view.coordsAtPos(place.from); // finishes the layout, and with it the scroll
+    this.held = place && { doc: this.view.state.doc, place, scroll: window.scrollY };
   }
 
   // --- Search. Results never move the caret until one is chosen. ---
