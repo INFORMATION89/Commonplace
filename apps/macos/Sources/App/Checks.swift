@@ -1,4 +1,4 @@
-#if W1_SMOKE
+#if SELF_TEST
   import SwiftUI
   import WebKit
 

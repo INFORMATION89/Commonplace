@@ -1,0 +1,362 @@
+import CommonplaceCore
+import Foundation
+
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
+
+/// Time that only moves when a test says so.
+@MainActor
+final class ManualClock {
+    private struct Waiter {
+        let id: Int
+        let deadline: Duration
+        let wake: CheckedContinuation<Void, any Error>
+    }
+
+    private var waiters: [Waiter] = []
+    private var now = Duration.zero
+    private var next = 0
+
+    var sleeping: Int { waiters.count }
+
+    func sleep(_ duration: Duration) async throws {
+        let id = next
+        next += 1
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { wake in
+                waiters.append(Waiter(id: id, deadline: now + duration, wake: wake))
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: Int) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).wake.resume(throwing: CancellationError())
+    }
+
+    /// How often the woken tasks are given the main actor, so each runs to its next wait.
+    private static let hops = 8
+
+    /// Lets every task that is about to sleep begin, then moves time, wakes every sleeper whose time has
+    /// come and lets what they start run as far as it can.
+    func advance(_ duration: Duration) async {
+        for _ in 0..<Self.hops { await Task.yield() }
+        now += duration
+        let due = waiters.filter { $0.deadline <= now }
+        waiters.removeAll { $0.deadline <= now }
+        for waiter in due { waiter.wake.resume() }
+        for _ in 0..<Self.hops { await Task.yield() }
+    }
+}
+
+struct Failure: Error {}
+
+/// The note library in memory, with failures on demand.
+@MainActor
+final class FakeStore: NoteStoring {
+    struct Entry {
+        var meta: NoteMeta
+        var text: String
+    }
+
+    var notes: [String: Entry] = [:]
+    var trash: [String: Entry] = [:]
+    var looks = LooksFile(text: "", hash: FakeStore.hash(""))
+    var attachments: [String: Data] = [:]
+    var recovered: [String] = []
+    /// Operations that fail the next time they are called, by name.
+    var failing: Set<String> = []
+    /// Operations that fail every time.
+    var broken: Set<String> = []
+    /// Runs inside `save`, as if typing went on while the file was being written.
+    var duringSave: (() -> Void)?
+    /// The core adds the id line to a note that has none, on its first save.
+    var addsIdLine = false
+    var saves: [(id: String, text: String)] = []
+    var writes = 0
+    private var counter = 0
+    private var clock: Int64 = 1_000_000
+
+    static func hash(_ text: String) -> String {
+        "h" + String(text.utf8.reduce(UInt64(5381)) { ($0 &* 33) &+ UInt64($1) })
+    }
+
+    @discardableResult
+    func add(_ id: String, title: String, text: String, hasId: Bool = true, modified: Int64? = nil) -> NoteContent {
+        clock += 1
+        let meta = NoteMeta(id: id, path: "\(title).md", title: title, modifiedMs: modified ?? clock, hasStableId: hasId)
+        notes[id] = Entry(meta: meta, text: text)
+        return NoteContent(meta: meta, text: text, hash: Self.hash(text))
+    }
+
+    /// Someone else changes the file.
+    func changeOutside(_ id: String, text: String) {
+        notes[id]?.text = text
+        clock += 1
+        notes[id]?.meta.modifiedMs = clock
+    }
+
+    func removeOutside(_ id: String) { notes[id] = nil }
+
+    private func check(_ operation: String) throws {
+        if broken.contains(operation) { throw Failure() }
+        if failing.remove(operation) != nil { throw Failure() }
+    }
+
+    func search(_ query: String) throws -> [NoteHit] {
+        try check("search")
+        let words = query.lowercased().split(separator: " ")
+        return notes.values
+            .filter { entry in words.allSatisfy { entry.text.lowercased().contains($0) || entry.meta.title.lowercased().contains($0) } }
+            .sorted { $0.meta.modifiedMs > $1.meta.modifiedMs }
+            .map { NoteHit(meta: $0.meta, preview: String($0.text.prefix(40))) }
+    }
+
+    func read(_ id: String) throws -> NoteContent {
+        try check("read")
+        guard let entry = notes[id] else { throw VaultError.NotFound }
+        return NoteContent(meta: entry.meta, text: entry.text, hash: Self.hash(entry.text))
+    }
+
+    func create(title: String?) throws -> NoteContent {
+        try check("create")
+        counter += 1
+        let id = "new-\(counter)"
+        return add(id, title: title ?? "Untitled", text: "---\nid: \(id)\n---\n")
+    }
+
+    func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
+        try check("save")
+        duringSave?()
+        guard var entry = notes[id] else { throw VaultError.NotFound }
+        if Self.hash(entry.text) != baseHash {
+            counter += 1
+            let copy = add("copy-\(counter)", title: "\(entry.meta.title) (conflict \(counter))", text: text)
+            return .conflict(copy: copy)
+        }
+        var written = text
+        if addsIdLine, !entry.meta.hasStableId {
+            written = "---\nid: \(id)\n---\n" + text
+            entry.meta.hasStableId = true
+        }
+        saves.append((id, text))
+        if written != entry.text { writes += 1 }
+        entry.text = written
+        clock += 1
+        entry.meta.modifiedMs = clock
+        notes[id] = entry
+        return .saved(note: NoteContent(meta: entry.meta, text: written, hash: Self.hash(written)))
+    }
+
+    func rename(_ id: String, to title: String) throws -> NoteMeta {
+        try check("rename")
+        guard var entry = notes[id] else { throw VaultError.NotFound }
+        if notes.values.contains(where: { $0.meta.title == title && $0.meta.id != id }) { throw VaultError.AlreadyExists }
+        entry.meta.title = title
+        entry.meta.path = "\(title).md"
+        notes[id] = entry
+        return entry.meta
+    }
+
+    func delete(_ id: String) throws -> DeletedNote {
+        try check("delete")
+        guard let entry = notes.removeValue(forKey: id) else { throw VaultError.NotFound }
+        counter += 1
+        let deletion = "del-\(counter)"
+        trash[deletion] = entry
+        return DeletedNote(deletionId: deletion, path: entry.meta.path, title: entry.meta.title, deletedMs: 1)
+    }
+
+    func listDeleted() throws -> [DeletedNote] {
+        try check("listDeleted")
+        return trash.map { DeletedNote(deletionId: $0.key, path: $0.value.meta.path, title: $0.value.meta.title, deletedMs: 1) }
+    }
+
+    func restore(_ deletionId: String) throws -> NoteMeta {
+        try check("restore")
+        guard let entry = trash.removeValue(forKey: deletionId) else { throw VaultError.NotFound }
+        notes[entry.meta.id] = entry
+        return entry.meta
+    }
+
+    func purge(_ deletionId: String) throws {
+        try check("purge")
+        trash[deletionId] = nil
+    }
+
+    func readLooks() throws -> LooksFile {
+        try check("readLooks")
+        return looks
+    }
+
+    func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
+        try check("saveLooks")
+        if baseHash != looks.hash { return .changed(file: looks) }
+        looks = LooksFile(text: text, hash: Self.hash(text))
+        return .saved(file: looks)
+    }
+
+    func addAttachment(name: String, bytes: Data, noteID: String) throws -> CommonplaceCore.Attachment {
+        try check("addAttachment")
+        attachments[name] = bytes
+        return CommonplaceCore.Attachment(path: "attachments/\(name)", link: "attachments/\(name)")
+    }
+
+    func readAttachment(_ path: String) throws -> Data {
+        try check("readAttachment")
+        guard let data = attachments[String(path.dropFirst("attachments/".count))] else { throw VaultError.NotFound }
+        return data
+    }
+
+    func keepRecoveryCopy(_ text: String) throws {
+        try check("keepRecoveryCopy")
+        recovered.append(text)
+    }
+}
+
+/// The page, as the app sees it: it holds the text and counts revisions.
+@MainActor
+final class FakePage: EditorPage {
+    weak var model: NotesModel?
+    private(set) var session: String?
+    private(set) var id: String?
+    private(set) var title = ""
+    var text = ""
+    var revision = 0
+    var looks: String?
+    var place: Place? = Place(head: 3, top: nil)
+    /// False: it does not answer.
+    var answers = true
+    /// Runs inside `take`, after the reply is made: typing while the app is saving.
+    var afterTake: (() -> Void)?
+    var calls: [String] = []
+    var openRequests: [OpenRequest] = []
+    var savedTexts: [String?] = []
+    var attachedReplies: [(request: Int, link: String?, message: String?)] = []
+    var restarts = 0
+    var titleFocuses = 0
+    /// What `take` replies with instead of the text, to try bad replies.
+    var forgedText: String?
+    var forgedRevision: Int?
+
+    /// The next `open` waits here until `release()`, so a test can queue more work behind it.
+    var holdNextOpen = false
+    private(set) var held: CheckedContinuation<Void, Never>?
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+
+    func open(_ request: OpenRequest) async -> Bool {
+        calls.append("open \(request.id)")
+        openRequests.append(request)
+        if holdNextOpen {
+            holdNextOpen = false
+            await withCheckedContinuation { held = $0 }
+        }
+        guard answers else { return false }
+        session = request.session
+        id = request.id
+        title = request.title
+        text = request.text
+        revision = 0
+        return true
+    }
+
+    func take(session: String) async -> Taken? {
+        calls.append("take")
+        guard answers, session == self.session else { return nil }
+        let reply = Taken(revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place)
+        looks = nil
+        afterTake?()
+        return reply
+    }
+
+    func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
+        calls.append("saved \(taken)")
+        savedTexts.append(saved)
+        guard session == self.session else { return }
+        if let saved, taken == revision { text = saved }
+    }
+
+    func adopt(session: String, id: String, title: String, hash: String) async {
+        calls.append("adopt \(id)")
+        guard session == self.session else { return }
+        self.id = id
+        self.title = title
+    }
+
+    func close(session: String) async {
+        calls.append("close")
+        guard session == self.session else { return }
+        self.session = nil
+        id = nil
+    }
+
+    func attached(request: Int, link: String?, message: String?) async {
+        attachedReplies.append((request, link, message))
+    }
+
+    func focusTitle() async { titleFocuses += 1 }
+
+    /// A page that answers again once it has been restarted.
+    var revives = false
+
+    func restart() {
+        restarts += 1
+        if revives { answers = true }
+    }
+
+    /// The person types.
+    func type(_ more: String) {
+        text += more
+        revision += 1
+        if let session { model?.pageChanged(session: session, revision: revision) }
+    }
+}
+
+@MainActor
+final class MemoryPlaces: LastPlaceStoring {
+    var value: LastPlace?
+    func load() -> LastPlace? { value }
+    func save(_ place: LastPlace?) { value = place }
+}
+
+/// Everything a model test needs, wired together.
+@MainActor
+struct Rig {
+    let store = FakeStore()
+    let page = FakePage()
+    let clock = ManualClock()
+    let places = MemoryPlaces()
+    let model: NotesModel
+
+    init() {
+        var count = 0
+        let clock = clock
+        model = NotesModel(
+            store: store, page: page, places: places,
+            sleep: { try await clock.sleep($0) },
+            makeSession: {
+                count += 1
+                return "s\(count)"
+            })
+        page.model = model
+    }
+
+    /// A note as the core makes it: its id in front matter.
+    @discardableResult
+    func note(_ id: String, _ title: String = "Note", body: String = "Body\n") -> NoteContent {
+        store.add(id, title: title == "Note" ? "Note \(id)" : title, text: "---\nid: \(id)\n---\n" + body)
+    }
+
+    /// Lets the pause after typing run out, and waits for the save it starts.
+    func autosave() async {
+        await clock.advance(AppConfig.autosavePause)
+        await model.idle()
+    }
+}

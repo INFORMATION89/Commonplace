@@ -7,7 +7,6 @@ private struct Reply: @unchecked Sendable { let value: Any? }
 /// What the page reports, and the one way to ask it for anything.
 @Observable @MainActor
 final class EditorModel {
-  private(set) var notes: [NoteInfo] = []
   private(set) var commands: [CommandInfo] = []
   private(set) var languages: [Language] = []
   private(set) var catalogue = Catalogue()
@@ -52,6 +51,8 @@ final class EditorModel {
   var replacing = false
 
   @ObservationIgnored weak var web: WKWebView?
+  /// Callers waiting for the page to say it is ready.
+  @ObservationIgnored private var waitingForReady: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored var received: (Request) -> Void = { _ in }
   @ObservationIgnored var stateChanged: () -> Void = {}
   @ObservationIgnored private let decoder = JSONDecoder()
@@ -62,6 +63,17 @@ final class EditorModel {
     case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case hint(CommandInfo, String), bindings
+    /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
+    case changed(session: String, revision: Int), titled(session: String, title: String), looks(session: String), attach(AttachRequest)
+  }
+
+  /// Marks the page as not ready: it is being loaded again.
+  func reloading() { ready = false }
+
+  /// Returns once the page has said it is ready.
+  func untilReady() async {
+    if ready { return }
+    await withCheckedContinuation { waitingForReady.append($0) }
   }
 
   func command(_ id: String) -> CommandInfo? { commands.first { $0.id == id } }
@@ -102,12 +114,13 @@ final class EditorModel {
     let rect = read(ClientRect.self, body["rect"])
     switch type {
     case "ready":
-      notes = read([NoteInfo].self, body["notes"]) ?? []
       commands = read([CommandInfo].self, body["commands"]) ?? []
       languages = read([Language].self, body["languages"]) ?? []
       catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
       ready = true
       received(.ready)
+      for waiter in waitingForReady { waiter.resume() }
+      waitingForReady = []
     case "fontPreviews":
       let size = NSSize(width: body["width"] as? Double ?? 0, height: body["height"] as? Double ?? 0)
       let number = { (name: String) in CGFloat(body[name] as? Double ?? 0) }
@@ -128,7 +141,17 @@ final class EditorModel {
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
       received(.bindings)
     case "state": apply(body["state"] as? [String: Any] ?? [:])
-    case "title": titleVisible = body["visible"] as? Bool ?? true; stateChanged()
+    case "titleVisible": titleVisible = body["visible"] as? Bool ?? true; stateChanged()
+    case "changed":
+      if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
+    case "title":
+      if let session = body["session"] as? String, let title = body["title"] as? String { received(.titled(session: session, title: title)) }
+    case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }
+    case "attach":
+      if let session = body["session"] as? String, let request = body["request"] as? Int, let name = body["name"] as? String,
+        let data = Data(base64Encoded: body["data"] as? String ?? "") {
+        received(.attach(AttachRequest(session: session, request: request, name: name, data: data)))
+      }
     case "context": context = read(ContextTarget.self, body) ?? ContextTarget()
     case "tools": received(.tools(rect))
     case "slash":
@@ -165,7 +188,7 @@ final class EditorModel {
   private func apply(_ parts: [String: Any]) {
     for (name, value) in parts {
       switch name {
-      case "note": if let next = read(NoteInfo.self, value) { note = next; update(next) }
+      case "note": if let next = read(NoteInfo.self, value) { note = next }
       case "statistics": statistics = read(Statistics.self, value) ?? statistics
       case "flags": flags = read(Flags.self, value) ?? flags
       case "outline": outline = read([OutlineItem].self, value) ?? []
@@ -180,8 +203,5 @@ final class EditorModel {
       }
     }
     stateChanged()
-  }
-  private func update(_ next: NoteInfo) {
-    if let index = notes.firstIndex(where: { $0.id == next.id }) { notes[index] = next }
   }
 }

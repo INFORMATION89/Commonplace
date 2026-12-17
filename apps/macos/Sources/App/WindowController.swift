@@ -1,7 +1,7 @@
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
-  static let format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
+  static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), place = Self("place")
 }
 
@@ -9,7 +9,10 @@ private extension NSToolbarItem.Identifier {
 final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuDelegate, NSToolbarItemValidation {
   let model: EditorModel
   let editor: EditorController
+  /// The notes of the library; nil in the self-test build, which writes on the page's practice notes.
+  let library: Library?
   let split = NSSplitViewController()
+  private(set) var sidebar: NSSplitViewItem?
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
@@ -26,9 +29,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "attachment", "undo", "redo",
     "outline", "info", "appearance", "find", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
 
-  init(model: EditorModel) {
+  init(model: EditorModel, library: Library?) {
     self.model = model
-    editor = EditorController(model: model)
+    self.library = library
+    editor = EditorController(model: model, pictures: library?.pictures)
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: Metric.window),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     super.init(window: window)
@@ -49,7 +53,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     inspector.maximumThickness = Metric.inspector.maximum
     inspector.canCollapse = true
     inspector.isCollapsed = true
-    split.splitViewItems = [main, inspector]
+    if let library {
+      let list = NSHostingController(rootView: Sidebar(notes: library.notes, state: library.sidebar))
+      list.sizingOptions = []
+      let item = NSSplitViewItem(sidebarWithViewController: list)
+      item.minimumThickness = Metric.sidebar.minimum
+      item.maximumThickness = Metric.sidebar.maximum
+      item.canCollapse = true
+      sidebar = item
+      split.splitViewItems = [item, main, inspector]
+    } else {
+      split.splitViewItems = [main, inspector]
+    }
     window.contentViewController = split
     window.setContentSize(Metric.window)
     window.center()
@@ -63,6 +78,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
     model.stateChanged = { [weak self] in self?.refresh() }
+    library?.notes.changed = { [weak self] in self?.refresh() }
     editor.present = { [weak self] in self?.present($0) }
     editor.isReady = { [weak self] in self?.connected() }
   }
@@ -100,13 +116,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
     if model.flags.chrome != (exitFocus != nil) { setFocus(model.flags.chrome) }
+    if let notes = library?.notes { editor.isEmpty = notes.openID == nil }
   }
 
   private func refreshTitle() {
     guard let window else { return }
     // The large title belongs to the page. Until it scrolls away, the window
     // shows only where the note is.
-    let name = model.note.title.isEmpty ? "Untitled" : model.note.title, place = "Practice Notes", atTop = model.titleVisible
+    let shown = library?.notes.openTitle ?? model.note.title
+    let name = shown.isEmpty ? "Untitled" : shown, place = library == nil ? "Practice Notes" : AppConfig.appName, atTop = model.titleVisible
     let title = atTop && model.showLocation ? place : name
     if window.title != title { window.title = title }
     let titleHidden = atTop && !model.showLocation
@@ -157,7 +175,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func setInspector(_ open: Bool) {
     guard inspector.isCollapsed == open else { return }
     var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    #if W1_SMOKE
+    #if SELF_TEST
     // A locked screen draws no animation frames, so a test run would never see the panel arrive.
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
@@ -290,6 +308,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func fitName() {
     guard Self.titleInToolbar, let window else { return }
     let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
+      - (sidebar.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
     let room = main - Metric.title.reserve
     nameWidth.constant = min(Metric.title.widest, max(0, room))
     nameFits = room >= Metric.title.narrowest
@@ -297,10 +316,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (Self.titleInToolbar ? [.place] : []) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.place, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
   func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .place] }
@@ -310,8 +329,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     switch id {
     case .inspectorTrackingSeparator:
-      return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 0)
+      return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
     case .place: return placeItem
+    case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector", teach: true) }
@@ -389,14 +409,13 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     switch menu.title {
-    case "File":
-      if menu.items.first?.submenu != nil { menu.removeItem(at: 0); menu.insertItem(MenuBuilder.notes(model), at: 0) }
+    case "File": break
     case "Insert":
       menu.removeAllItems()
       MenuBuilder.add(MenuBuilder.ids(model, "Insert") + ["", "link"], to: menu, model)
     case "Note Options":
       menu.removeAllItems()
-      menu.addItem(MenuBuilder.notes(model))
+      for item in MenuBuilder.noteActions(self) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
       MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
@@ -407,6 +426,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     default: break
     }
   }
+  // MARK: Notes
+
+  func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
+  func deleteNote() { if let notes = library?.notes { Task { await notes.deleteOpenNote() } } }
+  func renameNote() { model.send("focusTitle") }
+  func focusSearch() {
+    guard let library else { return }
+    if sidebar?.isCollapsed == true { sidebar?.isCollapsed = false }
+    library.sidebar.searchFocus += 1
+  }
+  func toggleDeleted() {
+    guard let notes = library?.notes else { return }
+    Task { if notes.showingDeleted { await notes.hideDeleted() } else { await notes.showDeleted() } }
+  }
+  /// Leaving the window saves at once.
+  func windowDidResignKey(_ notification: Notification) { if let notes = library?.notes { Task { await notes.save() } } }
+
   func windowWillClose(_ notification: Notification) {
     editor.tools.hide()
     editor.slashPanel.hide()

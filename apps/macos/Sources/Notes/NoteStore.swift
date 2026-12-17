@@ -1,10 +1,32 @@
 import CommonplaceCore
 import Foundation
 
+/// What the notes model needs from the note library. The vault is the only real
+/// one; tests supply others to make failures happen on purpose.
+@MainActor
+protocol NoteStoring: AnyObject {
+    /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
+    func search(_ query: String) throws -> [NoteHit]
+    func read(_ id: String) throws -> NoteContent
+    func create(title: String?) throws -> NoteContent
+    func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
+    func rename(_ id: String, to title: String) throws -> NoteMeta
+    func delete(_ id: String) throws -> DeletedNote
+    func listDeleted() throws -> [DeletedNote]
+    func restore(_ deletionId: String) throws -> NoteMeta
+    func purge(_ deletionId: String) throws
+    func readLooks() throws -> LooksFile
+    func saveLooks(_ text: String, baseHash: String) throws -> LooksSave
+    func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment
+    func readAttachment(_ path: String) throws -> Data
+    /// Keeps text that could not be saved to its note, outside the library.
+    func keepRecoveryCopy(_ text: String) throws
+}
+
 /// The only door to the note library. Every call that can change a file goes
 /// through `write`.
 @MainActor
-final class NoteStore {
+final class NoteStore: NoteStoring {
     private let vault: Vault
     private let paths: AppPaths
 
@@ -22,12 +44,12 @@ final class NoteStore {
         }
     }
 
-    func list() throws -> [NoteMeta] { try vault.listNotes() }
+    func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
-    func create() throws -> NoteContent {
-        try Self.write { try vault.createNote(title: nil) }
+    func create(title: String?) throws -> NoteContent {
+        try Self.write { try vault.createNote(title: title) }
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
@@ -38,21 +60,32 @@ final class NoteStore {
         try Self.write { try vault.renameNote(id: id, newTitle: title) }
     }
 
-    func delete(_ id: String) throws {
-        _ = try Self.write { try vault.deleteNote(id: id) }
+    func delete(_ id: String) throws -> DeletedNote {
+        try Self.write { try vault.deleteNote(id: id) }
     }
 
     func listDeleted() throws -> [DeletedNote] { try vault.listDeleted() }
 
-    func restore(_ deletionId: String) throws {
-        _ = try Self.write { try vault.restoreDeleted(deletionId: deletionId) }
+    func restore(_ deletionId: String) throws -> NoteMeta {
+        try Self.write { try vault.restoreDeleted(deletionId: deletionId) }
     }
 
     func purge(_ deletionId: String) throws {
         try Self.write { try vault.purgeDeleted(deletionId: deletionId) }
     }
 
-    /// Keeps text that could not be saved to its note, outside the library.
+    func readLooks() throws -> LooksFile { try vault.readLooks() }
+
+    func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
+        try Self.write { try vault.saveLooks(text: text, baseHash: baseHash) }
+    }
+
+    func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment {
+        try Self.write { try vault.addAttachment(name: name, bytes: bytes, noteId: noteID) }
+    }
+
+    func readAttachment(_ path: String) throws -> Data { try vault.readAttachment(path: path) }
+
     func keepRecoveryCopy(_ text: String) throws {
         let files = FileManager.default
         try files.createDirectory(at: paths.recovered, withIntermediateDirectories: true)

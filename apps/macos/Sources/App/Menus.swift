@@ -65,15 +65,18 @@ import AppKit
   static func add(_ ids: [String], to menu: NSMenu, _ model: EditorModel, live: Bool = false) {
     for id in ids { menu.addItem(id.isEmpty ? .separator() : CommandItem(id, model, live: live)) }
   }
-  static func notes(_ model: EditorModel) -> NSMenuItem {
-    let item = NSMenuItem(title: "Open Practice Note", action: nil, keyEquivalent: "")
-    item.submenu = NSMenu(title: item.title)
-    for note in model.notes {
-      let choice = ActionItem(note.title.isEmpty ? "Untitled" : note.title) { model.send("note", ["id": note.id]) }
-      choice.state = note.id == model.note.id ? .on : .off
-      item.submenu!.addItem(choice)
-    }
-    return item
+  /// What can be done to the note list and the open note.
+  static func noteActions(_ window: WindowController) -> [NSMenuItem] {
+    guard window.library != nil else { return [] }
+    let delete = ActionItem("Delete Note", key: "\u{8}") { window.deleteNote() }
+    delete.keyEquivalentModifierMask = [.command, .option]
+    let rename = ActionItem("Rename Note", key: "r") { window.renameNote() }
+    rename.keyEquivalentModifierMask = [.command, .shift]
+    let search = ActionItem("Search Notes", key: "f") { window.focusSearch() }
+    search.keyEquivalentModifierMask = [.command, .option]
+    let deleted = ActionItem("Show Recently Deleted", key: "d") { window.toggleDeleted() }
+    deleted.keyEquivalentModifierMask = [.command, .shift]
+    return [ActionItem("New Note", key: "n") { window.newNote() }, rename, delete, .separator(), search, deleted]
   }
 
   static func bar(_ model: EditorModel, _ window: WindowController) -> NSMenu {
@@ -97,8 +100,8 @@ import AppKit
     }
     func shared(_ menu: NSMenu, _ ids: [String]) { add(ids, to: menu, model, live: true) }
 
-    menu("Commonplace W1") {
-      system($0, "About Commonplace W1", "orderFrontStandardAboutPanel:")
+    menu(AppConfig.appName) {
+      system($0, "About \(AppConfig.appName)", "orderFrontStandardAboutPanel:")
       $0.addItem(.separator())
       $0.addItem(ActionItem("Settings…", key: ",") { window.showSettings() })
       $0.addItem(.separator())
@@ -107,16 +110,16 @@ import AppKit
       NSApp.servicesMenu = services.submenu
       $0.addItem(services)
       $0.addItem(.separator())
-      system($0, "Hide Commonplace W1", "hide:", "h")
+      system($0, "Hide \(AppConfig.appName)", "hide:", "h")
       system($0, "Hide Others", "hideOtherApplications:", "h", [.command, .option])
       system($0, "Show All", "unhideAllApplications:")
       $0.addItem(.separator())
-      system($0, "Quit Commonplace W1", "terminate:", "q")
+      system($0, "Quit \(AppConfig.appName)", "terminate:", "q")
     }
     menu("File") {
       $0.delegate = window
-      $0.addItem(notes(model))
-      $0.addItem(.separator())
+      for item in noteActions(window) { $0.addItem(item) }
+      if window.library != nil { $0.addItem(.separator()) }
       system($0, "Close", "performClose:", "w")
     }
     menu("Edit") {

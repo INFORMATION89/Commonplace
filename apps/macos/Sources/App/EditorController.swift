@@ -77,9 +77,18 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   /// Requests that belong to the window: panels, toolbar and settings.
   var present: (String) -> Void = { _ in }
   var isReady: () -> Void = {}
+  /// What the page reports about the open note (docs/specs/EDITOR_HOST.md), and the end of its process.
+  var onPageEvent: (EditorModel.Request) -> Void = { _ in }
+  var onProcessEnded: () -> Void = {}
+  /// Said in the middle of the window while no note is open.
+  private let emptyNote = NSTextField(labelWithString: "No note open.\nPress ⌘N to write one.")
+  var isEmpty = false { didSet { emptyNote.isHidden = !isEmpty } }
+  /// Serves the library's pictures. Present when the page works on a library; absent for the self-test's practice notes.
+  private let pictures: AttachmentScheme?
 
-  init(model: EditorModel) {
+  init(model: EditorModel, pictures: AttachmentScheme?) {
     self.model = model
+    self.pictures = pictures
     super.init(nibName: nil, bundle: nil)
   }
   required init?(coder: NSCoder) { nil }
@@ -89,6 +98,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     configuration.websiteDataStore = .nonPersistent()
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     configuration.userContentController.add(WeakHandler(self), name: "commonplace")
+    if let pictures {
+      // The page starts with no notes and takes them from the app; its pictures come from the app's own address.
+      configuration.userContentController.addUserScript(
+        WKUserScript(source: "window.commonplaceLibrary = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+      configuration.setURLSchemeHandler(pictures, forURLScheme: AppConfig.attachmentScheme)
+    }
     web = WritingView(frame: .zero, configuration: configuration)
     web.navigationDelegate = self
     web.allowsLinkPreview = false
@@ -110,6 +125,13 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       ])
     }
     view.addSubview(overlay)
+    emptyNote.alignment = .center
+    emptyNote.font = .preferredFont(forTextStyle: .title3)
+    emptyNote.textColor = .secondaryLabelColor
+    emptyNote.isHidden = true
+    emptyNote.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(emptyNote)
+    NSLayoutConstraint.activate([emptyNote.centerXAnchor.constraint(equalTo: view.centerXAnchor), emptyNote.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
     var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
     // Text scrolls beneath the toolbar where the system draws its own edge
     // effect. Earlier systems keep the text below the toolbar.
@@ -135,6 +157,11 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   func load() {
     guard let page else { return fail() }
     web.loadFileURL(page, allowingReadAccessTo: page)
+  }
+  /// Starts the page afresh, after it stopped or stopped answering.
+  func reloadPage() {
+    model.reloading()
+    load()
   }
   func focus() { view.window?.makeFirstResponder(web) }
   var hasFocus: Bool { (view.window?.firstResponder as? NSView)?.isDescendant(of: web) == true }
@@ -192,6 +219,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .hint(let command, let key): say(command.name, key: key)
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
+    case .changed, .titled, .looks, .attach: onPageEvent(request)
     }
   }
   private func say(_ text: String, key: String? = nil) {
@@ -260,7 +288,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     panel.allowsMultipleSelection = true
     panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
     panel.prompt = "Attach"
-    panel.message = "A copy is kept until you quit."
+    panel.message = pictures == nil ? "A copy is kept until you quit." : "A copy is kept in the library's attachments folder."
     panel.beginSheetModal(for: window) { [weak self] response in
       MainActor.assumeIsolated {
         guard response == .OK else { return }
@@ -324,7 +352,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     action.targetFrame?.isMainFrame == true && action.request.url == page && [.other, .reload].contains(action.navigationType) ? .allow : .cancel
   }
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
+  // With a library the app reloads the page and reopens the note from disk; the practice notes cannot be recovered.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { pictures == nil ? fail() : onProcessEnded() }
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail() }
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
     if (error as? URLError)?.code != .cancelled { fail() }
@@ -334,9 +363,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     slashPanel.hide()
     guard let window = view.window else { return }
     let alert = NSAlert()
-    alert.messageText = "The practice note stopped"
-    alert.informativeText = "Its temporary edits cannot be recovered. You can start again with the original samples."
-    alert.addButton(withTitle: "Restart Samples")
+    alert.messageText = pictures == nil ? "The practice note stopped" : "The editor could not start"
+    alert.informativeText = pictures == nil ? "Its temporary edits cannot be recovered. You can start again with the original samples."
+      : "Nothing was changed in your notes. Quit and open Commonplace again."
+    alert.addButton(withTitle: pictures == nil ? "Restart Samples" : "Try Again")
     alert.addButton(withTitle: "Quit")
     alert.beginSheetModal(for: window) { [weak self] in $0 == .alertFirstButtonReturn ? self?.load() : NSApp.terminate(nil) }
   }

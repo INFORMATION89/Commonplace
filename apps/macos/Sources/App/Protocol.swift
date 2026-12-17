@@ -1,7 +1,7 @@
 import Foundation
 
-// Values exchanged with the bundled practice editor. Evaluation only: this
-// is not the bridge for real notes, which needs its own approved contract.
+// Values exchanged with the bundled editor page. The notes contract itself
+// (open, take, saved, ...) is in docs/specs/EDITOR_HOST.md and WebTransport.swift.
 
 struct ClientRect: Codable, Equatable { var left, top, right, bottom: Double }
 

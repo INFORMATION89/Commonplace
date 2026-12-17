@@ -7,8 +7,12 @@ enum Metric {
   static let minimumWindow = CGSize(width: 480, height: 400)
   static let minimumEditor: CGFloat = 400
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
+  /// The note list on the left.
+  static let sidebar = (minimum: CGFloat(200), ideal: CGFloat(260), maximum: CGFloat(380))
+  static let rowGap: CGFloat = 2
   /// Below this window width the inspector opens as a popover instead.
-  static var compactBelow: CGFloat { minimumEditor + inspector.minimum }
+  /// (The note list takes room on the left too.)
+  static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum }
   static let popover = CGSize(width: 320, height: 460)
   static let commandSearch = CGSize(width: 460, height: 340)
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
