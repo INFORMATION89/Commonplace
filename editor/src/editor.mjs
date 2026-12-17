@@ -187,11 +187,17 @@ export class Writing {
     this.clearSearch();
     this.publish();
   }
-  // First visible position and its offset, to survive any reflow.
+  // First row of text in the window and its offset, to survive any reflow. The
+  // row, not its paragraph: a long paragraph may begin far above the window.
   anchor() {
-    const { view } = this, block = view.lineBlockAtHeight(Math.max(0, -view.documentTop)), at = view.coordsAtPos(block.from, 1);
+    const { view } = this, { doc } = view.state, x = view.contentDOM.getBoundingClientRect().left;
+    const block = view.lineBlockAtHeight(Math.max(0, -view.documentTop));
+    // Half a row at a time, so that none is passed over.
+    const step = view.defaultLineHeight / 2, shown = pos => doc.lineAt(pos).text.trim() && view.coordsAtPos(pos, 1)?.bottom > 0;
+    let from = block.from;
+    for (let y = 0; y < window.innerHeight && !shown(from); y += step) from = Math.max(from, view.posAtCoords({ x, y }, false));
     // The top of the text itself, because that is what scrolling to it aligns.
-    return { from: block.from, offset: at ? at.top : view.documentTop + block.top };
+    return { from, offset: view.coordsAtPos(from, 1)?.top ?? view.documentTop + view.lineBlockAt(from).top };
   }
   // Put the remembered line back where it was, even when it began above the
   // window (a negative offset). Lines out of sight have estimated heights, so

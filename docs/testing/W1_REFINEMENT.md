@@ -103,4 +103,6 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 The first full online run ([49965511277](https://github.com/INFORMATION89/Commonplace/actions/runs/49965511277)) then found a second cause on Linux: a single correction trusts estimated heights, and with wider typefaces it landed up to two paragraphs away. The editor now checks where the text landed and corrects again. This reproduces on the Mac with Verdana, and the browser suite covers wide and narrow typefaces. One assertion was replaced: the scroll number need not return to its start, because estimates above the window change; the text itself must.
 
+The second run ([49969594205](https://github.com/INFORMATION89/Commonplace/actions/runs/49969594205)) pointed at a third cause. The editor held the start of the paragraph, or a blank line above it, instead of the row being read. In a very long paragraph a spacing change could therefore move the text by more than a screen. It now holds the first visible row. The browser suite follows the same letters through short and very long paragraphs; a one-time sweep of 1,224 changes over six typefaces moved none of them by more than 2 pixels.
+
 Model: Claude Opus 5.5 (claude-opus-5-5)

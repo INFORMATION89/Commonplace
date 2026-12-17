@@ -8,13 +8,24 @@ const firstLine = page => page.evaluate(() => {
   return { text: line.textContent.slice(0, 14), top: line.getBoundingClientRect().top };
 });
 
-// The same, measured at the letters: a line box grows and shrinks around them.
-const firstText = page => page.evaluate(() => {
-  const line = [...document.querySelectorAll(".cm-line")].find(l => l.textContent && l.getBoundingClientRect().bottom > 0);
-  const range = document.createRange(), node = document.createTreeWalker(line, 4).nextNode();
-  range.setStart(node, 0); range.setEnd(node, 1);
-  return { text: line.textContent.slice(0, 14), top: range.getBoundingClientRect().top };
-});
+// The first row of letters on screen: what a reader is looking at. Give it back
+// as `mark` to find the same letters later.
+const firstText = (page, mark = null) => page.evaluate(mark => {
+  const range = document.createRange();
+  for (const line of document.querySelectorAll(".cm-line")) {
+    if (line.getBoundingClientRect().bottom <= 0) continue;
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) for (const word of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, word.index); range.setEnd(node, word.index + 1);
+      const box = range.getBoundingClientRect(), text = line.textContent.slice(0, 14) + "|" + word[0];
+      if (mark ? text === mark.text : box.width && box.bottom > 0) return { text, top: box.top };
+    }
+  }
+  return { text: "not on screen", top: NaN };
+}, mark);
+const words = (name, count) => Array.from({ length: count }, (_, i) => name + i).join(" ");
+const marked = Array.from({ length: 80 }, (_, i) => words(`p${i}w`, 55)).join("\n\n");
+const giant = Array.from({ length: 10 }, (_, i) => words(`p${i}w`, 600)).join("\n\n");
 
 suite({
   async "changing the font keeps the line at the top edge exactly where it was"({ load, call, page, settle }) {
@@ -28,11 +39,11 @@ suite({
     assert.ok(Math.abs(after.top - before.top) < 1, `moved ${after.top - before.top}px`);
   },
   async "a style change keeps the reading place, and focus does not scroll"({ load, call, page, settle }) {
-    await load(note);
+    await load(marked);
     await page.evaluate(() => scrollTo(0, 1500)); await settle();
     const before = await firstText(page);
     await call("style", { scope: "document", property: "density", value: "compact" });
-    const styled = await firstText(page);
+    const styled = await firstText(page, before);
     assert.equal(styled.text, before.text, "the same paragraph is at the top");
     assert.ok(Math.abs(styled.top - before.top) <= 2, `the paragraph moved ${styled.top - before.top}px`);
     const scrolled = await page.evaluate(() => scrollY);
@@ -40,47 +51,46 @@ suite({
     assert.equal(await page.evaluate(() => scrollY), scrolled, "focus does not scroll");
   },
   async "several style changes deep in a long note do not drift"({ load, call, page, settle }) {
-    await load(note);
+    await load(marked);
     await page.evaluate(() => scrollTo(0, 6000)); await settle();
     const before = await firstText(page);
     for (const value of ["compact", "spacious", "compact", "comfortable"]) {
       await call("style", { scope: "document", property: "density", value });
-      const now = await firstText(page);
+      const now = await firstText(page, before);
       assert.equal(now.text, before.text, value);
       assert.ok(Math.abs(now.top - before.top) <= 2, value + ": " + (now.top - before.top));
     }
     await call("style", { scope: "application", property: "bodySize", value: 20 });
     await call("style", { scope: "application", property: "bodySize", value: 17 });
-    assert.ok(Math.abs((await firstText(page)).top - before.top) <= 2);
+    assert.ok(Math.abs((await firstText(page, before)).top - before.top) <= 2);
     await page.evaluate(() => scrollTo(0, 0)); await settle();
     await call("style", { scope: "document", property: "density", value: "spacious" });
     assert.equal(await page.evaluate(() => scrollY), 0, "at the top it stays at the top");
   },
-  async "the reading place holds in wide and narrow typefaces, whatever the heights were guessed to be"({ load, call, page, settle }) {
-    // Installed fonts differ between systems, and so do the guesses.
-    for (const font of ["Verdana, 'DejaVu Sans'", "'Arial Narrow', 'Liberation Sans Narrow', serif"]) {
+  async "the line being read holds in any typeface, in short and very long paragraphs"({ load, call, page, settle }) {
+    // Installed fonts differ between systems, and so do the guessed heights.
+    for (const text of [marked, giant]) for (const font of ["Verdana, 'DejaVu Sans'", "'Arial Narrow', 'Liberation Sans Narrow', serif"]) {
       const style = await page.addStyleTag({ content: `.cm-editor .cm-line { font-family: ${font} !important; }` });
       await call("style", { scope: "document", property: "density", value: "comfortable" });
-      await load(note);
-      for (const y of [700, 1500, 3000, 6000]) {
+      await load(text);
+      for (const y of [700, 1500, 2036, 3000, 4032]) {
         await page.evaluate(to => scrollTo(0, to), y); await settle();
         const before = await firstText(page);
         for (const value of ["compact", "spacious", "comfortable"]) {
           await call("style", { scope: "document", property: "density", value });
-          const now = await firstText(page);
-          assert.equal(now.text, before.text, `${font} ${y} ${value}`);
-          assert.ok(Math.abs(now.top - before.top) <= 2, `${font} ${y} ${value}: ${now.top - before.top}`);
+          const moved = (await firstText(page, before)).top - before.top;
+          assert.ok(Math.abs(moved) <= 2, `${font} ${y} ${value}, ${before.text}: ${moved}`);
         }
       }
       await style.evaluate(node => node.remove());
     }
   },
   async "resizing the window keeps the reading place"({ load, page, settle }) {
-    await load(note);
+    await load(marked);
     await page.evaluate(() => scrollTo(0, 4000)); await settle();
     const before = await firstText(page);
     for (const width of [520, 1100]) { await page.setViewportSize({ width, height: 800 }); await settle(); await settle(); }
-    const after = await firstText(page);
+    const after = await firstText(page, before);
     assert.equal(after.text, before.text);
     assert.ok(Math.abs(after.top - before.top) <= 2, `moved ${after.top - before.top}px`);
   },
