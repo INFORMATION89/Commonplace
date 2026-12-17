@@ -16,11 +16,14 @@ final class Evaluation: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     #if SELF_TEST
-      // The self-test drives the window on the editor's practice notes, never on a library.
-      let controller = WindowController(model: EditorModel(), library: nil)
+      // The self-test drives the window on the editor's practice notes, never on a library, unless it is given a
+      // throwaway folder (COMMONPLACE_DATA_DIR): then the checks that depend on the note list run with it.
+      let throwaway = ProcessInfo.processInfo.environment[AppConfig.dataDirectoryVariable] != nil
+      guard let controller = throwaway ? open() : WindowController(model: EditorModel(), library: nil) else { return }
       window = controller
       controller.showWindow(nil)
       NSApp.activate()
+      if ProcessInfo.processInfo.environment["SELF_TEST_SIDEBAR"] == "hidden" { controller.sidebar?.isCollapsed = true }
       Checks.run(controller)
     #else
       guard let made = open() else { return }
@@ -34,7 +37,6 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     #endif
   }
 
-  #if !SELF_TEST
     /// Opens the library and builds the window, or says why it cannot and quits.
     private func open() -> WindowController? {
       let store: NoteStore
@@ -80,7 +82,6 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       alert.runModal()
       NSApp.terminate(nil)
     }
-  #endif
 
   func applicationDidBecomeActive(_ notification: Notification) {
     if let notes = library?.notes { Task { await notes.refresh() } }

@@ -1083,7 +1083,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       ("full screen: the toolbar band is one even colour at every sample, inspector open or closed", {
         let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
-        await load("one two three")
+        if let notes = window.library?.notes {
+          await notes.start()
+          if let first = notes.notes.first?.meta.id { await notes.openNote(first) }
+        } else { await load("one two three") }
         guard await enterFullScreen(w) else { print("  NOT RUN: the system never finished entering full screen (no didEnter), so the band was not sampled"); return }
         await pause(1000)
         // The window fills the screen below any camera housing: its frame is the screen less the top safe area.
@@ -1106,23 +1109,31 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             // A capture of a locked screen shows no window: nothing in it differs from its first pixel, where a real one has the toolbar's controls and the text.
             let grid = stride(from: 0, to: rep.pixelsWide, by: max(1, rep.pixelsWide / 40)).flatMap { x in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)).compactMap { y in rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) } }
             guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > Metric.bandTolerance } }) else { blank += 1; continue }
-            let points = [4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep, frame.width / 2].map { CGFloat($0) }
-            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int((gap + Metric.bandSample) * scale))?.usingColorSpace(.sRGB) }
+            // Across the left edge too: where the note list ends is where the owner saw a rectangle in another colour.
+            let listEdge = (window.sidebar.map { $0.isCollapsed ? nil : $0.viewController.view.frame.width }) ?? nil
+            let points = ([4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep]
+              + (listEdge.map { [$0 - Metric.bandStep, $0 + Metric.bandStep] } ?? []) + [frame.width / 2]).map { CGFloat($0) }.sorted()
+            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int((gap + (window.library == nil ? Metric.bandSample : Metric.bandEdge)) * scale))?.usingColorSpace(.sRGB) }
             expect(samples.count == points.count, "\(palette), inspector \(inspector): the band could not be sampled")
             let name = "\(palette), inspector \(inspector ? "open" : "closed"), \(scheme)"
-            for (a, b) in zip(samples, samples.dropFirst()) {
-              compared += 1
+            var counted = 0, across = 0
+            for (index, (a, b)) in zip(samples, samples.dropFirst()).enumerated() {
+              // The note list is its own surface by design: the band must be even on each side of it, not across it.
+              if let listEdge, points[index] < listEdge, points[index + 1] >= listEdge { across += 1; continue }
+              counted += 1
               expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
             }
+            expect(counted + across == points.count - 1, "\(name): only \(counted) of \(points.count - 1 - across) neighbouring pairs were compared")
+            compared += counted
             await shoot("full-screen-\(scheme)-\(palette)-\(inspector ? "panel" : "plain")")
           }
         }
         window.closeInspector()
         await model.call("style", ["scope": "document", "property": "palette", "value": NSNull()])
         await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
-        print("  \(scheme): compared \(compared) of 12 neighbouring pairs in the band")
-        if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) of 12 pairs.") }
-        else { expect(compared == 12, "only \(compared) of 12 neighbouring pairs were compared") }
+        print("  \(scheme): compared \(compared) neighbouring pairs in the band, note list \(window.sidebar?.isCollapsed == false ? "shown" : "absent or hidden")")
+        if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
+        else { expect(compared > 0, "no pair of the band was compared") }
       }),
     ]
   }

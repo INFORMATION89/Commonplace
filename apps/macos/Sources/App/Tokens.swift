@@ -45,6 +45,8 @@ enum Metric {
   /// distance either side of the inspector's edge, and how many levels of
   /// 255 two neighbours or the paper may differ by.
   static let fullScreenWait = 100 // tenths of a second to wait for the system to finish a full-screen change
+  /// Where the band is sampled: through the middle of the toolbar's controls, or, with the note list's controls across the left, above them.
+  static let bandEdge: CGFloat = 3
   static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
   /// The note's name in the toolbar: widest, narrowest, and the width the buttons keep.
   static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330))
