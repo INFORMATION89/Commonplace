@@ -1,41 +1,46 @@
-import { dragging } from "./config.mjs";
+import { dragging, motion } from "./config.mjs";
+import { setDrag, dragField, landingTop, makeCard, moveCard, slide, settle, still, holdReading } from "./dropslot.mjs";
 
-// Drag a block by the handle in the left margin. The handle, the line that
-// shows where the block will land and the small preview are page overlays:
-// they never take part in layout, so text does not move when they appear.
-// The text itself moves through Writing.moveBlockTo, one undo step.
-const make = (tag, className, attributes = {}) => {
-  const node = Object.assign(document.createElement(tag), { className, hidden: true });
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  document.body.append(node);
-  return node;
-};
-
+// The handle in the left margin: hover to show it, click to select what it
+// carries, drag to move it. The handle and the card that follows the pointer
+// are page overlays, so they never take part in layout. The text moves through
+// Writing.moveBlockTo, one undo step; dropping on the block's own place, or
+// cancelling, changes nothing. How the drag looks in the note is dropslot.mjs.
 export class BlockDrag {
   constructor(writing) {
     this.writing = writing;
-    this.handle = make("button", "blockhandle", { type: "button", tabindex: "-1", "aria-label": "Drag to move this block", title: "Drag to move" });
-    this.handle.textContent = "⠿";
-    this.line = make("div", "dropline", { "aria-hidden": "true" });
-    this.ghost = make("div", "dragghost", { "aria-hidden": "true" });
+    const handle = this.handle = Object.assign(document.createElement("button"), { className: "blockhandle", type: "button", tabIndex: -1, textContent: "⠿" });
+    handle.setAttribute("aria-label", "Click to select, drag to move");
+    handle.title = "Click to select, drag to move";
+    document.body.append(handle);
+    document.documentElement.style.setProperty("--handle-fade", motion.handleMs + "ms");
+    document.documentElement.style.setProperty("--handle-ease", motion.easing);
+    document.documentElement.style.setProperty("--card-max", dragging.cardMax + "px");
+    document.documentElement.style.setProperty("--card-fade", dragging.cardFade + "px");
     this.pos = null; // a position inside the block the handle belongs to
+    this.block = null; // where that block starts
     this.active = null;
     const { view } = writing, touch = matchMedia("(any-pointer: coarse)");
     this.touch = touch;
     view.dom.addEventListener("pointermove", event => this.hover(event));
     document.addEventListener("pointermove", event => this.near(event), { passive: true });
-    view.dom.addEventListener("keydown", () => this.hide(), true);
+    // The pointer leaving the page, the page losing focus, typing and scrolling all put the handle away.
+    document.documentElement.addEventListener("pointerleave", () => this.hide());
+    window.addEventListener("blur", () => this.active ? this.finish(null, false) : this.hide());
+    // A modifier alone is not typing: Shift is held to extend a selection by clicking the handle.
+    view.dom.addEventListener("keydown", event => { if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) this.hide(); }, true);
     view.dom.addEventListener("pointerdown", () => this.hide(), true);
-    this.handle.addEventListener("pointerdown", event => this.begin(event));
-    this.handle.addEventListener("pointermove", event => this.move(event));
-    this.handle.addEventListener("pointerup", event => this.finish(event, true));
-    this.handle.addEventListener("pointercancel", event => this.finish(event, false));
-    this.handle.addEventListener("lostpointercapture", event => this.finish(event, false));
+    handle.addEventListener("pointerdown", event => this.begin(event));
+    handle.addEventListener("pointermove", event => this.move(event));
+    handle.addEventListener("pointerup", event => this.finish(event, true));
+    handle.addEventListener("pointercancel", event => this.finish(event, false));
+    handle.addEventListener("lostpointercapture", event => this.finish(event, false));
     window.addEventListener("keydown", event => {
       if (event.key === "Escape" && this.active) { event.preventDefault(); event.stopPropagation(); this.finish(event, false); }
     }, true);
     window.addEventListener("scroll", () => this.active ? this.retarget() : this.hide(), { passive: true });
   }
+  get shown() { return this.handle.hasAttribute("data-shown"); }
   // The handle follows the block under a mouse pointer, or the caret's block on touch screens.
   hover(event) {
     if (this.active || event.pointerType === "touch") return;
@@ -50,7 +55,7 @@ export class BlockDrag {
     if (view.hasFocus && view.state.selection.main.empty) this.place(view.state.selection.main.head); else this.hide();
   }
   near(event) {
-    if (this.active || this.handle.hidden || event.target === this.handle || this.writing.view.dom.contains(event.target)) return;
+    if (this.active || !this.shown || event.target === this.handle || this.writing.view.dom.contains(event.target)) return;
     this.hide();
   }
   place(pos) {
@@ -66,67 +71,74 @@ export class BlockDrag {
     if (row) { const range = document.createRange(); range.selectNodeContents(row); left = [...range.getClientRects()].reduce((least, rect) => Math.min(least, rect.left), Infinity); }
     if (!isFinite(left)) left = box.left;
     // Never wider than the margin: it must not cover the first letters of the line.
-    this.handle.hidden = false;
-    this.handle.style.width = this.handle.style.minWidth = "";
     const room = left - dragging.gap - dragging.margin;
     if (room < dragging.narrowest) return this.hide();
-    const width = Math.min(this.handle.offsetWidth || dragging.width, room);
+    const { handle } = this;
+    handle.style.width = handle.style.minWidth = "";
+    const width = Math.min(handle.offsetWidth || dragging.width, room), start = found.own.from;
+    // Another block: it fades in where it now is; it never slides across the text.
+    const changed = this.shown && this.block !== start;
     this.pos = pos;
-    this.handle.style.minWidth = "0";
-    this.handle.style.width = width + "px";
-    this.handle.style.left = left - dragging.gap - width + scrollX + "px";
-    this.handle.style.top = first.top + scrollY + "px";
-    this.handle.style.height = first.bottom - first.top + "px";
+    this.block = start;
+    handle.style.minWidth = "0";
+    handle.style.width = width + "px";
+    handle.style.left = left - dragging.gap - width + scrollX + "px";
+    handle.style.top = first.top + scrollY + "px";
+    handle.style.height = first.bottom - first.top + "px";
+    handle.setAttribute("data-shown", "");
+    if (changed && !still()) handle.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion.handleMs, easing: motion.easing });
   }
-  hide() { if (!this.active) { this.handle.hidden = true; this.pos = null; } }
+  hide() { if (!this.active) this.handle.removeAttribute("data-shown"); }
 
   begin(event) {
-    if (event.button !== 0 || this.pos === null) return;
+    if (event.button !== 0 || this.pos === null || !this.shown) return;
     event.preventDefault();
     const found = this.writing.dropPoints(this.pos);
     if (!found) return;
     this.handle.setPointerCapture(event.pointerId);
-    const text = this.writing.view.state.sliceDoc(found.own.from, found.own.to).replace(/^[#>\-*+\d.\s\[\]xX`]*/, "").split("\n")[0];
-    this.active = { found, pos: this.pos, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
-      started: false, target: null, frame: 0, text: text.slice(0, dragging.previewChars) || "…" };
+    this.active = { found, pos: this.pos, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, started: false, target: null, frame: 0 };
   }
   move(event) {
     const drag = this.active;
     if (!drag) return;
     drag.x = event.clientX; drag.y = event.clientY;
+    // Released outside the writing area: over the inspector, or off the window.
+    if (drag.started && (drag.x < 0 || drag.y < 0 || drag.x > innerWidth || drag.y > innerHeight)) return this.finish(event, false);
     if (!drag.started) {
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < dragging.threshold) return;
-      drag.started = true;
-      this.ghost.textContent = drag.text;
-      this.ghost.hidden = false;
-      document.documentElement.classList.add("dragging");
-      this.scrolling();
+      this.lift(drag);
     }
     this.retarget();
+  }
+  // The block is lifted from exactly where it is, keeping the point it was grabbed by.
+  lift(drag) {
+    const { view } = this.writing, { own, points, nodes } = drag.found;
+    const top = view.documentTop + view.lineBlockAt(own.from).top, run = view.lineBlockAt(own.to).bottom - view.lineBlockAt(own.from).top;
+    const made = makeCard(view, own);
+    Object.assign(drag, { started: true, card: made.card, grab: { x: drag.startX - made.left, y: drag.startY - top }, left: made.left,
+      run, height: made.height, count: nodes.length, points, at: own.from });
+    moveCard(made.card, made.left, top);
+    document.documentElement.classList.add("dragging");
+    view.dispatch({ effects: setDrag.of({ from: own.from, to: own.to, at: own.from, end: false, own: true, run, height: made.height }) });
+    this.scrolling();
   }
   retarget() {
     const drag = this.active;
     if (!drag?.started) return;
-    const { view } = this.writing;
-    this.ghost.style.left = drag.x + dragging.ghost.x + scrollX + "px";
-    this.ghost.style.top = drag.y + dragging.ghost.y + scrollY + "px";
-    // The closest place a block may land, by the vertical distance to it.
+    const { view } = this.writing, current = view.state.field(dragField);
+    if (!current) return this.finish(null, false);
+    const cardTop = drag.y - drag.grab.y;
+    moveCard(drag.card, drag.left, cardTop);
+    // The landing place whose fixed top is nearest the card's top edge.
     let best = null;
-    for (const point of drag.found.points) {
-      const end = point.slot === drag.found.nodes.length;
-      const coords = view.coordsAtPos(point.pos, end ? -1 : 1);
-      if (!coords) continue;
-      const y = end ? coords.bottom : coords.top, distance = Math.abs(y - drag.y);
-      if (!best || distance < best.distance) best = { ...point, y, distance };
+    for (const point of drag.points) {
+      const y = landingTop(view, { ...point, count: drag.count }, current), distance = Math.abs(y - cardTop);
+      if (!best || distance < best.distance) best = { ...point, distance };
     }
     drag.target = best;
-    if (!best) { this.line.hidden = true; return; }
-    const box = view.contentDOM.getBoundingClientRect(), sample = view.contentDOM.querySelector(".cm-line");
-    const pad = sample ? parseFloat(getComputedStyle(sample).paddingLeft) || 0 : 0;
-    this.line.hidden = false;
-    this.line.style.left = box.left + pad + scrollX + "px";
-    this.line.style.width = Math.max(0, box.width - 2 * pad) + "px";
-    this.line.style.top = best.y + scrollY - 1 + "px";
+    if (!best || (best.own ? current.own : !current.own && current.at === best.pos && current.end === (best.slot === drag.count))) return;
+    const end = best.slot === drag.count;
+    slide(view, () => view.dispatch({ effects: setDrag.of({ ...current, at: best.pos, end, own: !!best.own }) }));
   }
   // Near the top or bottom of the window the page scrolls under the pointer.
   scrolling() {
@@ -137,16 +149,48 @@ export class BlockDrag {
     if (into) scrollBy(0, Math.sign(into) * Math.ceil(scrollStep * Math.min(1, Math.abs(into) / edge)));
     drag.frame = requestAnimationFrame(() => this.scrolling());
   }
+  // A press that never became a drag selects what the handle carries.
+  select(extend) {
+    const { writing } = this;
+    if (this.pos !== null) writing.selectBlock(this.pos, extend);
+  }
   finish(event, drop) {
     const drag = this.active;
     if (!drag) return;
     this.active = null;
     cancelAnimationFrame(drag.frame);
-    for (const node of [this.line, this.ghost]) node.hidden = true;
+    const { view } = this.writing;
+    if (event && this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
+    if (!drag.started) {
+      if (drop && event) this.select(event.shiftKey);
+      this.writing.view.focus();
+      return;
+    }
     document.documentElement.classList.remove("dragging");
-    if (this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
-    if (drop && drag.started && drag.target) this.writing.moveBlockTo(drag.pos, drag.target.slot);
+    settle();
+    const { card } = drag, slot = view.contentDOM.querySelector(".dropslot")?.getBoundingClientRect();
+    const target = drag.target;
+    if (drop && target && !target.own) {
+      // One transaction: the text moves and the slot goes.
+      this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)]);
+      this.glide(card, slot);
+    } else {
+      // Nothing changes. The card goes back to where the block is, if that is in view.
+      holdReading(view, () => view.dispatch({ effects: setDrag.of(null) }));
+      const home = view.coordsAtPos(drag.found.own.from, 1);
+      this.glide(card, drop || (home && home.top > 0 && home.top < innerHeight) ? { left: drag.left, top: home?.top ?? 0 } : null);
+    }
     this.writing.view.focus();
     this.hide();
+  }
+  // The card settles into place, or fades out where there is none.
+  glide(card, rect) {
+    const done = () => card.remove();
+    if (still()) return done();
+    const now = getComputedStyle(card).transform, options = { duration: dragging.dropMs, easing: motion.easing, fill: "forwards" };
+    const animation = rect
+      ? card.animate([{ transform: now }, { transform: `translate(${rect.left}px, ${rect.top}px)` }], options)
+      : card.animate([{ opacity: card.classList.contains("capped") ? 1 : 1 }, { opacity: 0 }], options);
+    animation.onfinish = animation.oncancel = done;
   }
 }

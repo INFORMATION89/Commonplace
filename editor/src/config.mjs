@@ -5,19 +5,22 @@ export const motion = Object.freeze({
   nearbyLines: 1.5, // farther caret moves are immediate
   caretMs: 75,
   controlsMs: 120,
+  handleMs: 140, // the block handle fading in and out
   easing: "cubic-bezier(.2,0,.2,1)",
 });
 export const dragging = Object.freeze({
   threshold: 4, // pixels before a press on the handle becomes a drag
   edge: 56, // pixels from the window edge where dragging scrolls the page
   scrollStep: 18, // largest scroll per frame, at the very edge
-  previewChars: 56, // longest label on the preview that follows the pointer
   reach: 80, // pixels left of the text where the handle still follows the pointer
   gap: 4, // between the handle and the text
   margin: 2, // between the handle and the window edge
   width: 24, // handle width before the page has measured it
   narrowest: 12, // narrower than this, there is no room and no handle
-  ghost: { x: 12, y: 8 }, // preview offset from the pointer
+  cardMax: 220, // tallest the card and its slot grow; a longer section fades out
+  cardFade: 56, // how much of a capped card's end fades away
+  slideMs: 160, // neighbours sliding aside
+  dropMs: 180, // the card gliding into the slot or back
 });
 // Pictures of the bundled typefaces for the native font menu. The page draws
 // them because only the page can read the embedded font files.

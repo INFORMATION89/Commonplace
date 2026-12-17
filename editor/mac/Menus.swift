@@ -129,7 +129,7 @@ import AppKit
       system($0, "Delete", "delete:")
       system($0, "Select All", "selectAll:", "a")
       $0.addItem(.separator())
-      shared($0, ["moveUp", "moveDown", ""])
+      shared($0, ["moveUp", "moveDown", "selectBlock", ""])
       nested($0, "Find") { shared($0, ["find", "replace", "findNext", "findPrevious", "findSelection"]) }
       nested($0, "Spelling and Grammar") {
         system($0, "Show Spelling and Grammar", "showGuessPanel:", ":")

@@ -126,14 +126,22 @@ function seams(names, index, last, slot) {
   const pairs = [[names[slot - 1], names[index]], [names[last], names[slot]]], closed = [names[index - 1], names[last + 1]];
   return slot < index ? [pairs[0], pairs[1], closed] : [closed, pairs[0], pairs[1]];
 }
-const allowed = (names, index, last, slot) => !seams(names, index, last, slot).some(([a, b]) => a && b && joins(a, b));
+// A heading with its section may land only where it cannot change what
+// belongs to what: before a heading of the same or a higher level, or at the end.
+const keepsSections = (names, index, slot) => !level(names[index]) || slot === names.length || (!!level(names[slot]) && level(names[slot]) <= level(names[index]));
+const allowed = (names, index, last, slot) => keepsSections(names, index, slot) && !seams(names, index, last, slot).some(([a, b]) => a && b && joins(a, b));
 
-// Where a dragged block can land: the start of each sibling outside it, and
-// the end of the last one. Landing places that would join two lists are left out.
+// What the handle carries: one block or list item with its children, or a
+// heading with its whole section, as whole lines. Null where nothing can move.
+export function carried(state, pos) { return blockUnits(state, pos)?.own ?? null; }
+
+// Where a dragged block can land: its own place (dropping there changes
+// nothing), the start of each sibling outside it, and the end of the last one.
+// Places that would join two lists or move a heading into another section are left out.
 export function dropPoints(state, pos) {
   const found = blockUnits(state, pos);
   if (!found) return null;
-  const { nodes, names, index, last } = found, points = [];
+  const { nodes, names, index, last } = found, points = [{ pos: nodes[index].from, slot: index, own: true }];
   for (let slot = 0; slot <= nodes.length; slot++) {
     if (slot >= index && slot <= last + 1) continue;
     if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot });

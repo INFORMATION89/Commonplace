@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ensureSyntaxTree } from "@codemirror/language";
-import { moveBlockTo, moveBlock, dropPoints } from "../src/blocks.mjs";
+import { moveBlockTo, moveBlock, dropPoints, carried } from "../src/blocks.mjs";
 import { documentState } from "./support.mjs";
 
 // Move the block holding the first occurrence of `word` in front of sibling `slot`.
@@ -24,7 +24,8 @@ test("dropping where the block already is does nothing", () => {
   const text = "One\n\nTwo\n\nThree";
   assert.equal(move(text, "Two", 1), null);
   assert.equal(move(text, "Two", 2), null);
-  assert.deepEqual(slots(text, "Two"), [0, 3]);
+  assert.deepEqual(slots(text, "Two"), [1, 0, 3], "its own place first, then the others");
+  assert.equal(dropPoints(documentState(text), text.indexOf("Two")).points[0].own, true);
 });
 test("a heading carries its section; lower headings stay inside it", () => {
   const text = "# A\n\nalpha\n\n## A1\n\nsub\n\n# B\n\nbeta";
@@ -70,7 +71,8 @@ for (const [label, sep] of [["a blank line", "\n\n"], ["a single newline", "\n"]
       for (const part of parts) {
         const pos = at; at += part.length + sep.length;
         const found = dropPoints(state, pos), points = found?.names[found.index] === "ListItem" ? [] : found?.points ?? [];
-        for (const { slot } of points) {
+        for (const { slot, own } of points) {
+          if (own) { assert.equal(moveBlockTo(state, pos, slot), null, "its own place moves nothing"); continue; }
           const result = moveBlockTo(state, pos, slot);
           assert.ok(result, JSON.stringify(text) + " slot " + slot);
           const next = state.update({ changes: result.changes }).state;
@@ -97,6 +99,36 @@ test("moving across a single newline adds only the blank line it needs", () => {
 });
 test("two lists are never put side by side", () => {
   const text = "- a\n\npara\n\n- b";
-  assert.deepEqual(slots("- a\n\npara\n\n- b", "para"), []);
+  assert.deepEqual(slots("- a\n\npara\n\n- b", "para"), [1], "only its own place");
   assert.equal(move(text, "para", 0), null);
+});
+
+test("the handle carries a block, an item with its children, or a heading with its whole section", () => {
+  const state = text => documentState(text), at = (text, word) => carried(state(text), text.indexOf(word));
+  const text = "# A\n\nalpha\n\n## A1\n\nsub\n\n# B\n\n- one\n  - child\n- two\n\nlast";
+  assert.deepEqual(at(text, "alpha"), { from: 5, to: 10 });
+  assert.equal(text.slice(at(text, "# A").from, at(text, "# A").to), "# A\n\nalpha\n\n## A1\n\nsub", "a heading with its section");
+  assert.equal(text.slice(at(text, "## A1").from, at(text, "## A1").to), "## A1\n\nsub");
+  assert.equal(text.slice(at(text, "- one").from, at(text, "- one").to), "- one\n  - child", "an item with its children");
+  assert.equal(text.slice(at(text, "- two").from, at(text, "- two").to), "- two");
+});
+test("a section lands only where it cannot capture or lose text", () => {
+  const text = "# A\n\nalpha\n\n## A1\n\nsub\n\n# B\n\nbeta\n\n## B1\n\nsub2\n\n# C\n\ngamma";
+  // Blocks: 0 # A, 1 alpha, 2 ## A1, 3 sub, 4 # B, 5 beta, 6 ## B1, 7 sub2, 8 # C, 9 gamma
+  assert.deepEqual(slots(text, "# A"), [0, 8, 10], "own place, before the next section, and the end");
+  assert.deepEqual(slots(text, "# B"), [4, 0, 10]);
+  // A lower heading may go before a heading of its own level or a higher one, never between paragraphs.
+  assert.deepEqual(slots(text, "## A1"), [2, 0, 6, 8, 10]);
+  for (const word of ["# A", "# B", "## A1", "## B1", "# C"]) {
+    const found = dropPoints(documentState(text), text.indexOf(word));
+    for (const { slot, own } of found.points) {
+      if (own) continue;
+      const next = move(text, word, slot);
+      const heads = doc => doc.split("\n").filter(line => /^#+ /.test(line)).length;
+      assert.equal(heads(next), heads(text), word + " to " + slot);
+      // Every paragraph still sits under the heading it sat under, or a heading that moved with it.
+      const owner = doc => Object.fromEntries(doc.split("\n\n").reduce(([pairs, head], part) => /^#/.test(part) ? [pairs, part.split("\n")[0]] : [[...pairs, [part, head]], head], [[], null])[0]);
+      if (!/^## /.test(word)) assert.deepEqual(owner(next), owner(text), word + " to " + slot + " changed what belongs to what");
+    }
+  }
 });

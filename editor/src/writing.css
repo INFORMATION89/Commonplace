@@ -265,11 +265,19 @@ kbd { float: right; font: inherit; opacity: .7; }
 @media (any-pointer: coarse) { :root { --control: var(--touch-control); } }
 @media (max-width: 23rem) { .brand { display: none; } header { gap: 2px; } #status { margin-right: auto; } }
 
-/* Dragging a block. Overlays only: nothing here takes part in layout. */
-.blockhandle, .dropline, .dragghost { position: absolute; z-index: var(--layer); margin: 0; }
-.blockhandle { display: grid; place-items: center; width: var(--unit); min-width: calc(3 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: none; color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; cursor: grab; touch-action: none; opacity: .65; }
-.blockhandle:hover, .blockhandle:focus-visible { opacity: 1; background: var(--wash); }
+/* The block handle. It fades with opacity only; while faded out it takes no
+   pointer events and is out of the accessibility tree. */
+.blockhandle { position: absolute; z-index: var(--layer); margin: 0; display: grid; place-items: center; width: var(--unit); min-width: calc(3 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: none; color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; cursor: grab; touch-action: none;
+  opacity: 0; visibility: hidden; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear), visibility 0s linear var(--handle-fade, 0s); }
+.blockhandle[data-shown] { opacity: .65; visibility: visible; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear), visibility 0s; }
+.blockhandle[data-shown]:hover, .blockhandle[data-shown]:focus-visible { opacity: 1; background: var(--wash); }
 @media (any-pointer: coarse) { .blockhandle { min-width: var(--touch-control); } }
-.dropline { height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
-.dragghost { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: calc(var(--unit) / 2) var(--unit); border-radius: var(--round); background: var(--paper); color: var(--ink); box-shadow: 0 2px calc(2 * var(--unit)) #0003; font: var(--ui); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } }
+
+/* Dragging a block: a card showing the block, and a slot where it will land. */
+.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; overflow: hidden; border-radius: var(--round); background: var(--paper); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; will-change: transform; }
+.dragcard.capped { max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
+.dragcard .cm-content { padding: 0; }
+.dropslot { box-sizing: border-box; border-radius: var(--round); background: var(--wash); outline: 1px dashed var(--rule); outline-offset: -1px; margin-inline: var(--column); }
+.dragvoid { height: 0; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }

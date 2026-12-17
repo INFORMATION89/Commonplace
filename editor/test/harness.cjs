@@ -33,7 +33,7 @@ async function open({ native = true, ...options } = {}) {
   // Replace the note's source through the source view, as a person could.
   const source = async () => {
     await run("source");
-    const text = await page.evaluate(() => [...document.querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
+    const text = await page.evaluate(() => [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].map(line => line.textContent).join("\n"));
     await run("source");
     return text;
   };

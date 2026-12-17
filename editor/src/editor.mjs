@@ -17,7 +17,8 @@ import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard } from "./clipboard.mjs";
-import { indentItems, moveBlock, moveBlockTo, dropPoints, renumber } from "./blocks.mjs";
+import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
+import { dragField } from "./dropslot.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted } from "./links.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
@@ -98,7 +99,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, localStylesExtension(this.styles), highlights,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -286,6 +287,7 @@ export class Writing {
       case "copyMarkdown": case "upperCase": case "lowerCase": case "capitalize": case "findSelection": return on(!this.target.state.selection.main.empty);
       case "findNext": case "findPrevious": return on(this.results.hits.length > 0);
       case "moveUp": case "moveDown": return on(!cell);
+      case "selectBlock": return on(!cell && !this.raw && !!carried(this.view.state, this.view.state.selection.main.head));
       default: return on(command.category !== "Insert" || !cell);
     }
   }
@@ -314,6 +316,7 @@ export class Writing {
       case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
       case "indent": case "outdent": return this.indent(id === "indent");
       case "moveUp": case "moveDown": return this.move(id === "moveUp");
+      case "selectBlock": return this.selectBlock(view.state.selection.main.head);
       case "table": return this.insertTable(args.values);
       case "codeBlock": return this.insertCode(args.language ?? "");
       case "divider": return this.insertBlock("---", null);
@@ -416,12 +419,20 @@ export class Writing {
   }
   // Drag and drop: where a block may land, and the move itself.
   dropPoints(pos) { return this.raw || this.cells.active ? null : dropPoints(this.view.state, pos); }
-  moveBlockTo(pos, slot) {
+  // Select what the handle at pos carries; with extend, grow the selection to include it.
+  selectBlock(pos, extend = false) {
+    const { view } = this, run = this.raw || this.cells.active ? null : carried(view.state, pos);
+    if (!run) return false;
+    const { from, to } = extend ? view.state.selection.main : run;
+    view.dispatch({ selection: { anchor: Math.min(from, run.from), head: Math.max(to, run.to) }, userEvent: "select", scrollIntoView: false });
+    return true;
+  }
+  moveBlockTo(pos, slot, effects = []) {
     const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
-      effects: this.refolded(result.jump, map(result.jump.start)),
+      effects: [this.refolded(result.jump, map(result.jump.start)), effects].flat(),
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
