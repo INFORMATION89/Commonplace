@@ -77,30 +77,22 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Title, colour and focus
 
-  /// The note's paper colour. Windowed, it is also the window's background; in
-  /// full screen AppKit hosts the toolbar in its own window whose background
-  /// layer would show as a differently coloured rectangle, so the system's own
-  /// colour is used there (the page still paints the paper under the text).
-  private var paper: NSColor?
-  private var fullScreen = false
-  private func applyBackground() {
-    guard let window else { return }
-    let wanted = fullScreen ? NSColor.windowBackgroundColor : (paper ?? window.backgroundColor)
-    if window.backgroundColor != wanted { window.backgroundColor = wanted }
-  }
-  func windowWillEnterFullScreen(_ notification: Notification) { fullScreen = true; applyBackground() }
-  func windowDidFailToEnterFullScreen(_ window: NSWindow) { fullScreen = false; applyBackground() }
-  func windowWillExitFullScreen(_ notification: Notification) { fullScreen = false; applyBackground() }
-  func windowDidFailToExitFullScreen(_ window: NSWindow) { fullScreen = true; applyBackground() }
+  /// In full screen AppKit draws a transparent toolbar over a full-height inspector as a
+  /// rectangle in another colour at the far left (measured, whatever the window's
+  /// background is). A standard toolbar there is one even band, so the transparent
+  /// title bar is only for the windowed look.
+  func windowWillEnterFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = false }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = true }
+  func windowWillExitFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = true }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = false }
 
   private func refresh() {
-    guard window != nil else { return }
+    guard let window else { return }
     refreshTitle()
-    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), paper != self.paper {
-      self.paper = paper
+    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), window.backgroundColor != paper {
+      window.backgroundColor = paper
       editor.paper = paper
     }
-    applyBackground()
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
     if model.flags.chrome != (exitFocus != nil) { setFocus(model.flags.chrome) }

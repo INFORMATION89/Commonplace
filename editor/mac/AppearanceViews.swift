@@ -137,12 +137,15 @@ private struct FontRow: View {
   var body: some View {
     // The same shape as the pop-up rows beside it: a plain value and a chevron.
     LabeledContent("Font") {
-      HStack {
+      HStack(alignment: .center) {
         Button { model.fontMenu = true } label: {
-          HStack(spacing: Metric.gap / 2) {
-            FontName(model: model, id: value, size: NSFont.systemFontSize).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+          // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
+          HStack(spacing: Metric.popUpGap) {
+            FontName(model: model, id: value, size: NSFont.systemFontSize, rowSized: true).foregroundStyle(.primary).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.popUpGlyph, weight: .bold)).foregroundStyle(.primary)
+              .frame(width: Metric.popUpBadge, height: Metric.popUpBadge).background(.quaternary, in: Circle())
           }
+          .padding(.trailing, Metric.popUpInset).frame(height: Metric.popUpHeight)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
@@ -160,9 +163,13 @@ private struct FontName: View {
   let model: EditorModel
   let id: String
   let size: CGFloat
+  var rowSized = false
   var body: some View {
     let label = model.catalogue.families.first { $0.id == id }?.label ?? id
-    if let image = model.fontImages[id] {
+    if rowSized, let image = model.nameImages[id] {
+      // The name alone at a pop-up's size, cut off before it reaches the chevron.
+      Image(nsImage: image).renderingMode(.template).frame(width: min(image.size.width, Metric.fontNameMax), alignment: .leading).clipped().accessibilityLabel(label)
+    } else if let image = model.fontImages[id] {
       // The page's picture holds name and sample; the name is its top line.
       Text(label).font(.system(size: size)).hidden().overlay(alignment: .leading) {
         Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)

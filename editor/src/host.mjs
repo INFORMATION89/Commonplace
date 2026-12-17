@@ -41,9 +41,9 @@ export class NativeHost {
   // Each bundled family drawn in itself, as black-on-clear pictures the
   // window tints to the current text colour. System families the window draws.
   async sendFontPreviews() {
-    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample } = fontPreview, images = {};
+    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample, rowSize, rowHeight, rowBaseline } = fontPreview, images = {}, names = {};
     for (const family of families.filter(({ id }) => !id.startsWith("system"))) {
-      await Promise.all([`${nameWeight} ${nameSize}px ${family.css}`, `400 ${sampleSize}px ${family.css}`].map(font => document.fonts.load(font, family.label + sample)));
+      await Promise.all([`${nameWeight} ${nameSize}px ${family.css}`, `400 ${sampleSize}px ${family.css}`, `400 ${rowSize}px ${family.css}`].map(font => document.fonts.load(font, family.label + sample)));
       const canvas = Object.assign(document.createElement("canvas"), { width: width * scale, height: height * scale }), context = canvas.getContext("2d");
       context.scale(scale, scale);
       context.fillStyle = "#000";
@@ -53,8 +53,15 @@ export class NativeHost {
       context.font = `400 ${sampleSize}px ${family.css}`;
       context.fillText(sample, 0, height - 8);
       images[family.id] = canvas.toDataURL("image/png").split(",")[1];
+      const own = document.createElement("canvas").getContext("2d");
+      own.font = `400 ${rowSize}px ${family.css}`;
+      const wide = Math.ceil(own.measureText(family.label).width) + 1, row = Object.assign(document.createElement("canvas"), { width: wide * scale, height: rowHeight * scale }), ink = row.getContext("2d");
+      ink.scale(scale, scale);
+      ink.font = own.font;
+      ink.fillText(family.label, 0, rowBaseline);
+      names[family.id] = { width: wide, image: row.toDataURL("image/png").split(",")[1] };
     }
-    post({ type: "fontPreviews", images, width, height, nameSize, sampleSize, nameHeight, sample });
+    post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
   }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {

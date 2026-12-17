@@ -28,6 +28,8 @@ final class EditorModel {
   private(set) var ready = false
   /// The page's own pictures of its bundled typefaces, keyed by family.
   private(set) var fontImages: [String: NSImage] = [:]
+  /// Each family's name alone, drawn in it at the size of a pop-up's value.
+  private(set) var nameImages: [String: NSImage] = [:]
   /// Sizes and sample sentence of the font pictures, as the page drew them.
   private(set) var fontPreview = FontPreview()
 
@@ -113,6 +115,12 @@ final class EditorModel {
       fontImages = (body["images"] as? [String: String] ?? [:]).compactMapValues { text in
         guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
         image.size = size
+        image.isTemplate = true
+        return image
+      }
+      nameImages = (body["names"] as? [String: [String: Any]] ?? [:]).compactMapValues { entry in
+        guard let text = entry["image"] as? String, let width = entry["width"] as? Double, let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = NSSize(width: width, height: body["rowHeight"] as? Double ?? 0)
         image.isTemplate = true
         return image
       }
