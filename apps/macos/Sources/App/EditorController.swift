@@ -66,6 +66,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
   private let toast = ToastModel()
+  private weak var toastHost: NSView?
   /// Failures and Undo, drawn over the writing area so they show with the note list hidden or in focus mode.
   var notices: NotesModel? { didSet { installNotices() } }
   private var noticeHost: NSView?
@@ -113,6 +114,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     web.extend = { [weak self] in self?.extend($0) }
     web.translatesAutoresizingMaskIntoConstraints = false
     let overlay = PassThroughHost(rootView: Toast(model: toast))
+    toastHost = overlay
     overlay.translatesAutoresizingMaskIntoConstraints = false
     let view = NSView()
     view.addSubview(web)
@@ -154,13 +156,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private func installNotices() {
     noticeHost?.removeFromSuperview()
     noticeHost = nil
-    guard let notices, isViewLoaded else { return }
+    guard let notices, isViewLoaded, let overlayAnchor = toastHost?.topAnchor else { return }
     let host = NSHostingView(rootView: NoticeBar(notes: notices))
     host.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(host)
     NSLayoutConstraint.activate([
       host.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      host.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Metric.gap),
+      // Bottom centre, above the brief message's own place: the two never overlap, and the title stays clear.
+      host.bottomAnchor.constraint(equalTo: overlayAnchor, constant: -Metric.gap),
       host.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -4 * Metric.gap),
     ])
     noticeHost = host

@@ -27,6 +27,7 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   (27 library tests); 87 logic tests; the self-test app (34 window checks, simulated input and real mouse clicks);
   the built app run on a throwaway library by hand through the accessibility tools: browse, open, type, quit from the menu,
   relaunch, text and last note return; a probe drives the real window, page and library through the review's cases (all pass).
+  Second review (looks base kept when the file changed elsewhere, autosave never renames, quit asks once for an unwritten title or looks, refresh closes with `leaving`, recovery copy keyed by session, message card at the bottom centre; 97 logic tests, 27 library browser tests). The self-test's message and full-screen checks run with `COMMONPLACE_DATA_DIR=<throwaway folder>` (and `SELF_TEST_SIDEBAR=hidden`); without a library the message check prints NOT RUN.
   Measured on 1,000 notes with the probe: one save 100 → 40 ms (main thread stalled 63 → 25 ms); 100 switches 2.5 → 2.8 s; the real app idles at 0% CPU
   (the probe's own 3–4% reading is the probe, as in the old build).
 - **Not checked here:** Xcode project, XCUITest (`UITests/SmokeTests.swift`, the M1 CI failure is fixed by using identifiers

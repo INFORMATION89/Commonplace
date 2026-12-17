@@ -1058,6 +1058,27 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("25-high-contrast")
         NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
       }),
+      ("a message sits at the bottom centre of the writing area, clear of the title, with the note list shown and hidden", {
+        guard let notes = window.library?.notes, let w = window.window, let list = window.sidebar else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
+        w.setContentSize(Metric.window)
+        await notes.start()
+        let wasCollapsed = list.isCollapsed
+        defer { list.isCollapsed = wasCollapsed }
+        for hidden in [false, true] {
+          list.isCollapsed = hidden
+          await pause(500)
+          await notes.openNote("missing")
+          await pause(500)
+          guard let card = views(NSView.self, in: window.editor.view).first(where: { String(describing: Swift.type(of: $0)).contains("NoticeBar") }) else { expect(false, "no message card (list \(hidden ? "hidden" : "shown"))"); continue }
+          let area = window.editor.view, frame = card.convert(card.bounds, to: area), name = hidden ? "list hidden" : "list shown"
+          expect(abs(frame.midX - area.bounds.midX) < 2, "\(name): the card is not centred (\(frame.midX) of \(area.bounds.midX))")
+          // Non-flipped: the bottom of the area is y 0. The card is in its lower half and well below the title.
+          expect(frame.maxY < area.bounds.height / 2, "\(name): the card is not at the bottom (top edge \(frame.maxY) of \(area.bounds.height))")
+          expect(frame.minY >= 0 && frame.minX >= 0 && frame.maxX <= area.bounds.width, "\(name): the card leaves the writing area")
+          await shoot("message-\(hidden ? "hidden" : "shown")")
+          notes.dismissNotice()
+        }
+      }),
       ("full screen keeps the toolbar, the fade and the caret", {
         let w = window.window!
         await load("one two three")
@@ -1098,6 +1119,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let gap = screen.frame.maxY - w.frame.maxY
         func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
         var compared = 0, blank = 0
+        // Four cases (two palettes, panel closed and open) of 3 pairs, or of 4 with the note list's edge in the band.
+        let expected = 4 * ((window.library != nil && window.sidebar?.isCollapsed == false) ? 4 : 3)
         for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
           await model.call("style", ["scope": "document", "property": "palette", "value": palette])
           await model.call("style", ["scope": "document", "property": "treatment", "value": treatment])
@@ -1133,7 +1156,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
         print("  \(scheme): compared \(compared) neighbouring pairs in the band, note list \(window.sidebar?.isCollapsed == false ? "shown" : "absent or hidden")")
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
-        else { expect(compared > 0, "no pair of the band was compared") }
+        else { expect(compared == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
       }),
     ]
   }

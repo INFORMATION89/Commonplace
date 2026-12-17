@@ -371,6 +371,32 @@ suite({
     assert.equal((await take(call)).title, null);
   },
 
+  async "adopt leaves a title typed after the take alone, and replaces it only when the app really renamed the note"({ call, page, settle }) {
+    await open(call);
+    await page.fill("#title", "Shopping");
+    await settle();
+    assert.equal((await take(call)).title, "Shopping");
+    await page.focus("#title");
+    await page.keyboard.type(" list for the week");
+    await call("adopt", { session: "s1", id: ID, title: "Shopping", hash: "h1" });
+    const field = await page.evaluate(() => { const f = document.querySelector("#title"); return { value: f.value, caret: f.selectionStart }; });
+    assert.deepEqual(field, { value: "Shopping list for the week", caret: 26 }, "nothing typed since the take is lost or moved");
+    assert.equal((await take(call)).title, "Shopping list for the week", "and it is still pending");
+    // Spacing alone: the person's spacing stays.
+    await call("adopt", { session: "s1", id: ID, title: "Shopping list for the week", hash: "h1" });
+    await page.fill("#title", "Tea  time");
+    await settle();
+    await take(call);
+    await call("adopt", { session: "s1", id: ID, title: "Tea time", hash: "h1" });
+    assert.equal(await page.inputValue("#title"), "Tea  time");
+    // The app changed the name itself: the field follows it.
+    await page.fill("#title", "Menu");
+    await settle();
+    await take(call);
+    await call("adopt", { session: "s1", id: ID, title: "Menu (conflict)", hash: "h1" });
+    assert.equal(await page.inputValue("#title"), "Menu (conflict)");
+  },
+
   async "leaving: a switch or close is refused with behind when the note holds anything newer, and changes nothing"({ call, page, settle }) {
     await open(call);
     const safe = { session: "s1", revision: 0, title: "Alpha" };

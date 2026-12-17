@@ -66,6 +66,8 @@ export class Library {
     if (!this.current(session)) return null;
     const { writing } = this, text = markdownText(writing.view.state);
     this.taken.set(this.revision, { text, since: null });
+    // What the title field held at this moment: a later adopt must not overwrite anything typed after it.
+    this.fieldTaken = writing.titleField.value;
     const looks = this.pendingLooks(text);
     return { session, revision: this.revision, text, looks, place: this.place(), title: this.pendingTitle() };
   }
@@ -107,7 +109,12 @@ export class Library {
       writing.notes.set(id, note);
     }
     Object.assign(note, { title, hash, committed: title });
-    writing.rename(title === limits.untitled ? "" : title);
+    // The field is replaced only when the app really changed the name (a conflict copy, a cleaned name). Letters
+    // typed since the title was taken, or spacing alone, stay as they are and remain pending.
+    const field = writing.titleField.value, shown = field.replace(/\s+/g, " ").trim();
+    const newer = this.fieldTaken != null && field !== this.fieldTaken;
+    const keep = newer || shown === title || (title === limits.untitled && !shown);
+    writing.rename(keep ? field : title === limits.untitled ? "" : title);
     writing.publish();
     return true;
   }
@@ -216,7 +223,7 @@ export class Library {
     for (let n = 2; n <= doc.lines; n++) if (/^(---|\.\.\.)$/.test(doc.line(n).text)) return Math.min(doc.line(n).to + 1, doc.length);
     return 0;
   }
-  forget() { this.sent = null; }
+  forget() { this.sent = null; this.fieldTaken = null; }
 
   // --- Where the person was ---
 
