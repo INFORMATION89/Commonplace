@@ -76,6 +76,8 @@ final class FakeStore: NoteStoring {
     /// The core adds the id line to a note that has none, on its first save.
     var addsIdLine = false
     var saves: [(id: String, text: String)] = []
+    /// Writes in the order they happened.
+    var log: [String] = []
     var writes = 0
     private var counter = 0
     private var clock: Int64 = 1_000_000
@@ -150,6 +152,7 @@ final class FakeStore: NoteStoring {
             entry.meta.hasStableId = true
         }
         saves.append((id, text))
+        log.append("save")
         if written != entry.text { writes += 1 }
         entry.text = written
         clock += 1
@@ -207,6 +210,7 @@ final class FakeStore: NoteStoring {
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
         try check("saveLooks")
         if baseHash != looks.hash { return .changed(file: looks) }
+        log.append("saveLooks")
         looks = LooksFile(text: text, hash: Self.hash(text))
         return .saved(file: looks)
     }
@@ -324,6 +328,12 @@ final class FakePage: EditorPage {
     func restart() {
         restarts += 1
         if revives { answers = true }
+    }
+
+    /// The person types, and the page's message has not reached the app yet.
+    func typeQuietly(_ more: String) {
+        text += more
+        revision += 1
     }
 
     /// The person types.
