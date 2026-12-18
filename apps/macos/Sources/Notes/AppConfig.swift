@@ -67,8 +67,6 @@ enum AppConfig {
         hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"
     )
     static let focusDefaults = (hideChrome: true, paragraph: true, typewriter: false)
-    /// The picture of the page kept over it while focus mode changes it is dropped after this long at the latest.
-    static let focusVeilLongest: Duration = .seconds(1)
     /// Swipe on a note in the list: where each side's choice is kept, what it is until changed (the same as before the
     /// choice existed), and how many actions a side holds.
     static let swipeKeys = (leading: "swipe.leading", trailing: "swipe.trailing")

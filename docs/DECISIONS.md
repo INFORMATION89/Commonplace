@@ -452,3 +452,9 @@ It stays a standard popover (of the public surfaces tried beside a real menu, it
 
 ## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
 Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).
+
+## D-104 — Focus mode keeps the page's width (2026-12-18, Mac batch 9; the owner chose it)
+Entering focus holds the web view at the width it had, centred in the pane, so the text only slides and never re-wraps; focus no longer widens the column. A window narrower than that shrinks it. The pane's side bands are drawn in the page's colour and pass clicks and scrolls to the page. The page-picture cross-fade is removed. The scroll bar is at the right edge of the held page, not of the window.
+
+## D-105 — Focus mode's motion is the system's (2026-12-18, Mac batch 9)
+The columns use only `NSSplitViewItem`'s animated collapse; our alpha fade and implicit animation around them are removed. Toolbar items still appear at once: `NSToolbarItem` has no animatable hidden state, and the whole toolbar is not hidden instead.

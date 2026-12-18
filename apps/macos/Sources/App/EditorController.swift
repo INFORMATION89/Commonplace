@@ -24,6 +24,31 @@ final class WritingView: WKWebView {
   }
 }
 
+/// The writing pane behind the page. While focus mode holds the page narrower than the pane, its side bands are drawn in the
+/// page's colour, and a click or scroll there goes to the page as one at its nearest edge.
+final class PageView: NSView {
+  weak var page: NSView?
+  var paper: NSColor? { didSet { needsDisplay = true } }
+  override var wantsUpdateLayer: Bool { true }
+  override func updateLayer() { layer?.backgroundColor = paper?.cgColor }
+  override func mouseDown(with event: NSEvent) { forward(event) { $0.mouseDown(with: $1) } }
+  override func mouseDragged(with event: NSEvent) { forward(event) { $0.mouseDragged(with: $1) } }
+  override func mouseUp(with event: NSEvent) { forward(event) { $0.mouseUp(with: $1) } }
+  override func scrollWheel(with event: NSEvent) { page?.scrollWheel(with: event) }
+
+  private func forward(_ event: NSEvent, to send: (NSView, NSEvent) -> Void) {
+    guard let page else { return }
+    let box = page.convert(page.bounds, to: nil)
+    var point = event.locationInWindow
+    point.x = min(max(point.x, box.minX + Metric.bandClickInset), box.maxX - Metric.bandClickInset)
+    guard let moved = NSEvent.mouseEvent(with: event.type, location: point, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+      windowNumber: event.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
+    else { return }
+    if event.type == .leftMouseDown { window?.makeFirstResponder(page) }
+    send(page, moved)
+  }
+}
+
 /// A paper-coloured gradient over the top edge, passing every click through.
 final class EdgeFade: NSView {
   private let gradient = CAGradientLayer()
@@ -82,7 +107,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) lazy var fade = EdgeFade()
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
-    didSet { if let paper { web.underPageBackgroundColor = paper; fade.paper = paper } }
+    didSet { if let paper { web.underPageBackgroundColor = paper; fade.paper = paper; (view as? PageView)?.paper = paper } }
   }
   private let files = TemporaryFiles()
   private var previewed: URL?
@@ -121,7 +146,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     web.allowsLinkPreview = false
     web.extend = { [weak self] in self?.extend($0) }
     web.translatesAutoresizingMaskIntoConstraints = false
-    let view = NSView()
+    let view = PageView()
+    view.wantsLayer = true
+    view.page = web
+    view.paper = paper
     view.addSubview(web)
     // From macOS 26 text passes under the floating toolbar; a fade in the paper
     // colour lets it leave the top edge softly. A fade, not a blur: every route
@@ -147,8 +175,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     if #available(macOS 26, *) { top = web.topAnchor.constraint(equalTo: view.topAnchor) }
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
     ])
+    // As wide as the pane, weakly: the page never sizes the pane, and a held width wins.
+    let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)
+    fill.priority = .fittingSizeCompression
+    fill.isActive = true
     self.view = view
     installNotices()
     closeListOnScroll()
@@ -156,6 +188,18 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     model.received = { [weak self] in self?.handle($0) }
     load()
   }
+  /// Keeps the page at the width it has now, centred, so the columns leaving or returning only slide it: no re-wrap.
+  func holdWidth() {
+    guard isViewLoaded, held == nil, web.frame.width > 0 else { return }
+    held = web.widthAnchor.constraint(lessThanOrEqualToConstant: web.frame.width)
+    held?.isActive = true
+  }
+  func releaseWidth() {
+    held?.isActive = false
+    held = nil
+  }
+  private var held: NSLayoutConstraint?
+
   /// Like the system's completion list, the command list closes when the note is scrolled. It is told by the key that closes it.
   private func closeListOnScroll() {
     NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in

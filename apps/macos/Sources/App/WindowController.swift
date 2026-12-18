@@ -47,7 +47,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private var settings: NSWindowController?
   private var toolbarVisible: NSKeyValueObservation?
   /// The old page of the note, kept on top while focus mode changes it, then faded out (the cross-fade).
-  private var focusVeil: NSView?
   /// What was showing before focus mode hid the interface, so leaving puts back exactly that.
   private struct ChromeLayout { var sidebar: Bool, list: Bool, inspector: Bool, toolbar: Bool }
   private var chromeBefore: ChromeLayout?
@@ -286,8 +285,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let hide = wanted(.hideChrome), paragraph = wanted(.paragraph), typewriter = wanted(.typewriter)
     if model.flags.chrome != hide {
       expectChromeOff = !hide
-      // The page is pictured first, so the change is a cross-fade and not a jump.
-      veil { [model] in model.run("focus.chrome") }
+      model.run("focus.chrome")
     }
     if (model.flags.emphasis == "paragraph") != paragraph || (!paragraph && model.flags.emphasis != "off") {
       model.run(paragraph ? "focus.paragraph" : "focus.\(model.flags.emphasis)")
@@ -303,6 +301,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       guard chromeBefore == nil else { return }
       chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
         toolbar: window.toolbar?.isVisible ?? true)
+      editor.holdWidth()
       showFocusToolbar(true, was: chromeBefore?.toolbar ?? true)
       collapseForFocus(sidebar: true, list: true, inspector: true)
     } else if let before = chromeBefore {
@@ -311,7 +310,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       collapseForFocus(sidebar: !before.sidebar, list: !before.list, inspector: !before.inspector)
       adaptColumns()
     }
-    lift(veil: focusVeil)
     editor.focus()
   }
 
@@ -351,60 +349,19 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     return toolbar.isVisible
   }
   /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
-  /// The sidebar, list and inspector slide and fade together over `Timing.focus`; with Reduce Motion they just change.
+  /// The columns move with the split view's own collapse; the page keeps its width until they are back.
   private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
     adaptation.on = true
-    let moving: [(NSSplitViewItem?, Bool)] = [(sidebar, hideSidebar), (noteList, hideList), (inspector, hideInspector)]
-    let fading = moving.compactMap { item, hide -> (NSView, Bool)? in
-      guard let item, item.isCollapsed != hide, !Motion.still else { return nil }
-      return (item.viewController.view, hide)
-    }
-    // A column that is coming back starts clear and fades in as it slides out.
-    for (view, hide) in fading where !hide { view.alphaValue = 0 }
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = Timing.focus
-      context.allowsImplicitAnimation = true
+    NSAnimationContext.runAnimationGroup({ _ in
       setCollapsed(sidebar, hideSidebar)
       setCollapsed(noteList, hideList)
       setInspector(!hideInspector)
-      for (view, hide) in fading { view.animator().alphaValue = hide ? 0 : 1 }
-    }, completionHandler: {
-      // What went stays clear only while it is collapsed; shown again later it must be opaque.
-      MainActor.assumeIsolated { for (view, _) in fading { view.alphaValue = 1 } }
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated { if let self, !self.chromeHidden { self.editor.releaseWidth() } }
     })
     DispatchQueue.main.async { [adaptation] in adaptation.on = false }
   }
 
-  /// Puts a picture of the page as it is over the page, before focus mode changes it; `lift` fades it away over the new page.
-  private func veil(then change: @escaping () -> Void) {
-    guard focusVeil == nil, let web = editor.web, !Motion.unattended else { return change() }
-    web.takeSnapshot(with: WKSnapshotConfiguration()) { [weak self] image, _ in
-      MainActor.assumeIsolated {
-        guard let self, let image, let host = self.editor.view as NSView? else { return change() }
-        let cover = NSImageView(image: image)
-        cover.imageScaling = .scaleNone
-        cover.imageAlignment = .alignTopLeft
-        cover.frame = web.frame
-        cover.autoresizingMask = []
-        host.addSubview(cover, positioned: .above, relativeTo: web)
-        self.focusVeil = cover
-        change()
-        // If the page never changes the interface (only the dimming moved), the picture is not left behind.
-        Task { [weak self, weak cover] in
-          try? await Task.sleep(for: AppConfig.focusVeilLongest)
-          if let self, self.focusVeil === cover { self.lift(veil: cover) }
-        }
-      }
-    }
-  }
-  private func lift(veil cover: NSView?) {
-    guard let cover, focusVeil === cover else { return }
-    focusVeil = nil
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = Timing.focus
-      cover.animator().alphaValue = 0
-    }, completionHandler: { MainActor.assumeIsolated { cover.removeFromSuperview() } })
-  }
   /// True while focus mode has the interface hidden.
   var isChromeHidden: Bool { chromeHidden }
 
