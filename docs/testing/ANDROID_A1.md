@@ -43,6 +43,14 @@ also selects 2.4.21 over AGP's 2.2.10 default, within [Kotlin's compatibility ta
 
 ## Checks and evidence
 
+The owner prioritizes recent releases around Android 15–18. This is an approximate
+evaluation range. Minimum SDK 26 and target SDK 37 stay unchanged. CI still covers
+Android 8 and 17. Consider adding a modern lane at the next CI review.
+On an Android 16 ARM64 emulator, the revised APK opened with the keyboard hidden
+and returned 21 matches after tapping Search and typing charger. Android 15 and
+18 were not tested. No local images for those versions were installed.
+
+
 - Built native libraries for arm64-v8a and x86_64 and generated fresh Kotlin bindings.
   `build.ps1 -A1 -Test -DeviceTest -Serial <serial>` passed both builds and both lint targets.
   Pixel 7, Android 17 beta, API 37. All 21 tests passed, including rapid replacement, immediate

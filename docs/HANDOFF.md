@@ -2,7 +2,12 @@
 
 ## Android A1 · 2026-12-18 · Model: GPT-6
 
-Ready for independent review on `codex/android-a1`. Implementation `80af770a458338bc2bde1708da74391266ee1b84`
+Owner update, 2026-12-18. Prioritize roughly Android 15–18 for evaluation. The
+revised APK passed launch and search on Android 16. Android 17 has Pixel and emulator
+evidence. CI still runs API 26 and 37. Keep both until a separate coverage decision.
+The priority does not set a minimum or maximum SDK.
+
+Ready for independent review on `codex/android-a1`. Initial implementation `80af770a458338bc2bde1708da74391266ee1b84`
 from M2 `042dc66`. [Install the separate preview](../apps/android/README.md#a1-evaluation-preview)
 and see [verification and limits](testing/ANDROID_A1.md). On Pixel 7 the two Trip results
 are identifiable by folder and Back restores the exact view. Both lint targets, 21 app
