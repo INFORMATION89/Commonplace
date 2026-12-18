@@ -46,6 +46,10 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2 editor batch 5 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+G2 table row and column grips (select, Delete, drag; `context` gains `tableLine`), G3 thin picture ring, G6 fades for "+", grips and the ring, G4 measured: empty and text lines have equal height, the one-line shift under a table is the required separator (D-071). Next: Opus checks grips, the ring and hover fades in the real Mac window; the Mac session maps `tableLine` to its menu.
+
 ## M2 editor batch 4 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.

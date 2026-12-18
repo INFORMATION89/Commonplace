@@ -77,9 +77,11 @@ export class NativeHost {
     const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
     // Right-clicking a cell makes it the current one, so the table commands (the Table menu, the command list) apply to it.
     const cell = event.target.closest?.(".tablewrap td, .tablewrap th");
+    const grip = event.target.closest?.(".tablegrip");
+    if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
     post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
-      table: !!event.target.closest?.(".tablewrap"), file: event.target.closest?.(".filecard") ? true : false,
+      table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
       ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
   }
   pictureTarget(node) {

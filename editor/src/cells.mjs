@@ -135,6 +135,16 @@ export class Cells {
     this.apply({ from, main }, result);
     return this.focus(from, result.row, action === "rowBelow" ? 0 : result.column);
   }
+  // A whole row or column from its grip: delete it, or move it to another place, as one undo step.
+  line(wrap, op, kind, index, target) {
+    const main = this.main(), from = main.posAtDOM(wrap);
+    const action = op === "delete" ? (kind === "row" ? "deleteRow" : "deleteColumn") : kind === "row" ? "rowTo" : "columnTo";
+    const result = tableEdit(wrap.source, action, kind === "row" ? index : 0, kind === "column" ? index : 0, target);
+    if (!result) return false;
+    this.active?.close();
+    this.apply({ from, main }, result);
+    return true;
+  }
   focus(from, row, column, end = false) {
     const main = this.main();
     const wrap = [...main.contentDOM.querySelectorAll(".tablewrap")].find(node => main.posAtDOM(node) === from);

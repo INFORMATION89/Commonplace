@@ -6,6 +6,7 @@ export const motion = Object.freeze({
   caretMs: 75,
   controlsMs: 120,
   handleMs: 140, // the block handle fading in and out
+  appearMs: 160, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnFadeMs: 150, // the column's width: a short cross-fade, never an animated rewrap
   toolsHideScroll: 24, // pixels the page scrolls before the selection's floating bar steps aside
@@ -69,7 +70,9 @@ export const assets = Object.freeze({
   maxHeight: 60, // percent of the window's height, Automatic only
   sizes: [{ label: "Small", width: 40 }, { label: "Medium", width: 70 }, { label: "Full", width: 100 }],
 });
-export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000 });
+export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 10, gripGap: 3, gripDrag: 4 });
+// The thin ring that shows a picture is selected: its width and the gap between it and the picture, in pixels.
+export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });
 // The editor's side of the notes contract (docs/specs/EDITOR_HOST.md).
 export const library = Object.freeze({

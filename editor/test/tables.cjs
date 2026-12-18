@@ -67,4 +67,28 @@ suite({
     await cell(page, 1, 1).click({ button: "right" }); await settle();
     assert.equal((await state()).commands["table.deleteRow"].enabled, true);
   },
+  async "G2: grips select a row or column, Delete removes it as one undo step, dragging moves it, and right-click on a grip tells the host"({ load, page, source, key, settle, message }) {
+    const grid = "before\n\n| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n\nafter";
+    await load(grid);
+    await cell(page, 2, 1).hover(); await settle();
+    const grip = kind => page.locator(".tablegrip." + kind);
+    assert.ok((await grip("row").boundingBox()).x < (await page.locator(".tablewrap table").boundingBox()).x, "the row grip sits at the row's left");
+    await grip("row").click(); await settle();
+    assert.equal(await page.locator(".tablewrap .picked").count(), 3, "the whole row is highlighted");
+    await key("Delete");
+    assert.equal(await source(), grid.replace("| 4 | 5 | 6 |\n", "").replace("| 1 | 2 | 3 |\n\n", "| 1 | 2 | 3 |\n\n").replace("| 1 | 2 | 3 |\n\nafter", "| 1 | 2 | 3 |\n\nafter"));
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), grid, "one undo brings the row back");
+    // Dragging the first column's grip past the last column moves it there.
+    await cell(page, 1, 0).hover(); await settle();
+    const from = await grip("column").boundingBox(), last = await cell(page, 1, 2).boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+    await page.mouse.move(last.x + last.width - 4, from.y + 3, { steps: 6 }); await page.mouse.up(); await settle();
+    assert.equal(await source(), grid.replace("| a | b | c |", "| b | c | a |").replace("| 1 | 2 | 3 |", "| 2 | 3 | 1 |").replace("| 4 | 5 | 6 |", "| 5 | 6 | 4 |"));
+    await key("ControlOrMeta+z");
+    // The host learns that the pointer is on a column grip.
+    await cell(page, 1, 1).hover(); await settle();
+    await grip("column").click({ button: "right" }); await settle();
+    assert.equal((await message("context")).tableLine, "column");
+  },
 });

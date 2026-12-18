@@ -393,6 +393,33 @@ const cases = {
     });
     assert.deepEqual(fit, { marker: true, selection: true });
   },
+  async "G3 and G4: a selected picture shows a thin ring and no grey box; an empty line is as tall as a line with text beside every kind of block"({ load, run, page, key, type, settle, caret }) {
+    await load("before\n\ntext below");
+    await caret("before", 6);
+    await run("attachment", { source: "assets/tide-chart.svg", alt: "Waves" });
+    await page.waitForSelector(".picture img"); await settle();
+    await page.locator(".picture img").click(); await settle();
+    const ring = await page.evaluate(() => { const f = document.querySelector(".picture"), css = getComputedStyle(f.querySelector("img")), main = document.querySelector(".cm-editor");
+      return { selected: f.hasAttribute("data-selected"), ring: parseFloat(css.outlineWidth) > 0 && css.outlineStyle === "solid", gapped: parseFloat(css.outlineOffset) > 0, grey: getComputedStyle(main.querySelector(".cm-selectionLayer")).visibility };
+    });
+    assert.deepEqual(ring, { selected: true, ring: true, gapped: true, grey: "hidden" });
+    // G4: the same line, empty and with a letter, next to a picture, a table, a heading and a code block, has one height.
+    const heights = [];
+    for (const block of ["![A](assets/tide-chart.svg)", "| a |\n| --- |\n| 1 |", "# Head", "```\ncode\n```"]) {
+      for (const above of [true, false]) {
+        const pair = [];
+        for (const typed of ["", "x"]) {
+          await load(above ? "top\n\n" + block : block + "\n");
+          await page.focus(".cm-content");
+          if (above) { await key("ControlOrMeta+Home"); await key("ArrowDown"); } else await key("ControlOrMeta+End");
+          if (typed) await type(typed);
+          pair.push(await page.evaluate(text => { const own = [...document.querySelectorAll(".cm-editor > .cm-scroller .cm-line")].find(l => !l.closest(".tablewrap") && l.textContent === text); return own ? Math.round(own.getBoundingClientRect().height) : -1; }, typed));
+        }
+        heights.push(pair[0] > 0 && pair[0] === pair[1]);
+      }
+    }
+    assert.deepEqual(heights, Array(8).fill(true), "an empty line changes height when it gets text");
+  },
 };
 
 suite(cases);
