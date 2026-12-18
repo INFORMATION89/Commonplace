@@ -13,6 +13,7 @@ library-release.aar in <build folder>/psc-aar (docs/PSC_SDK.md).
 [CmdletBinding()]
 param(
     [switch] $Test,
+    [switch] $A1,
     [switch] $DeviceTest,
     [switch] $Install,
     [string] $Serial = $env:ANDROID_SERIAL
@@ -50,6 +51,10 @@ finally {
 
 $tasks = @(':app:assembleDebug')
 if ($Test) { $tasks += ':app:lintDebug' }
+if ($A1) {
+    $tasks += ':app:assembleA1'
+    if ($Test) { $tasks += ':app:lintA1' }
+}
 if ($DeviceTest) {
     $env:ANDROID_SERIAL = $Serial
     $tasks += ':app:connectedInstrumentedAndroidTest'
@@ -61,7 +66,8 @@ Invoke-Checked (Join-Path $PSScriptRoot $gradle) (@('-p', $PSScriptRoot,
         "-Pcommonplace.buildDir=$BuildDir") + $tasks)
 
 $apk = Join-Path $BuildDir 'gradle-build/app/outputs/apk/debug/app-debug.apk'
-Write-Host "Debug APK: $apk"
+if ($A1) { $apk = Join-Path $BuildDir 'gradle-build/app/outputs/apk/a1/app-a1.apk' }
+Write-Host "APK: $apk"
 if ($Install) {
     Invoke-Checked (Join-Path $Sdk 'platform-tools/adb') @('-s', $Serial, 'install', '-r', $apk)
 }

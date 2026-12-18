@@ -17,11 +17,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.commonplace.core.DeletedNote
 import org.commonplace.core.NoteContent
-import org.commonplace.core.NoteMeta
+import org.commonplace.core.NoteGroup
 import org.commonplace.core.VaultException
+import java.io.File
 
 enum class SaveState { Saved, Saving, Failed, Conflict }
 
@@ -47,17 +49,23 @@ data class OpenNote(val document: Document, val id: String, val title: String)
  */
 class NotesSession(
     paths: AppPaths,
-    writerDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    private val writerDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    starter: ((File) -> Unit)? = null,
 ) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // Never cancelled: a save that has been asked for always runs to its end.
     private val writer = CoroutineScope(SupervisorJob() + writerDispatcher)
-    private val store: Deferred<NoteStore> = writer.async { NoteStore(paths) }
+    private val store: Deferred<NoteStore> = writer.async { NoteStore(paths, starter) }
     private val actions = Mutex()
     private var autosave: Job? = null
 
-    var notes by mutableStateOf<List<NoteMeta>>(emptyList())
+    private var scan: Job? = null
+    var query by mutableStateOf("")
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    var groups by mutableStateOf<List<NoteGroup>>(emptyList())
         private set
     var deleted by mutableStateOf<List<DeletedNote>>(emptyList())
         private set
@@ -156,7 +164,7 @@ class NotesSession(
                 notice = Notice.Failed(Task.Open, error)
             }
         }
-        reloadList()
+        if (open == null) reloadList()
     }
 
     fun openNote(id: String): Job = action {
@@ -168,8 +176,11 @@ class NotesSession(
     fun newNote(): Job = action {
         if (!saveNow()) return@action
         perform(Task.Create) { store -> store.create().let { Document(store, it) to it } }
-            ?.let { (document, note) -> show(document, note, cursor = note.text.length) }
-        reloadList()
+            ?.let { (document, note) ->
+                query = ""
+                groups = emptyList()
+                show(document, note, cursor = note.text.length)
+            }
     }
 
     fun closeNote(): Job = action {
@@ -186,7 +197,7 @@ class NotesSession(
             current?.document?.rename(title) ?: it.rename(id, title).title
         }
         if (name != null && current != null) open = open?.copy(title = name)
-        reloadList()
+        if (open == null) reloadList()
     }
 
     fun delete(id: String): Job = action {
@@ -197,7 +208,7 @@ class NotesSession(
             if (current != null) open = null
             undoable = removed
         }
-        reloadList()
+        if (open == null) reloadList()
     }
 
     fun showDeleted(): Job = action {
@@ -214,7 +225,7 @@ class NotesSession(
 
     fun restore(deletionId: String): Job = action {
         perform(Task.Restore) { it.restore(deletionId) }
-        if (showingDeleted) reloadDeleted() else reloadList()
+        if (showingDeleted) reloadDeleted() else if (open == null) reloadList()
     }
 
     fun purge(deletionId: String): Job = action {
@@ -239,9 +250,29 @@ class NotesSession(
             .onFailure { notice = Notice.Failed(task, it) }
             .getOrNull()
 
-    private suspend fun reloadList() {
-        perform(Task.List) { it.list() }?.let { notes = it }
+    fun search(value: String): Job? {
+        if (value == query || open != null || showingDeleted) return scan
+        query = value
+        groups = emptyList()
+        searching = true
+        return requestList()
     }
+
+    // Only reads are cancellable. withContext skips cancelled work on the writer and
+    // discards late replies on Main, including a previous scan for the same query.
+    private fun requestList(): Job {
+        scan?.cancel()
+        val requested = query
+        return main.launch {
+            withContext(writerDispatcher) {
+                runCatching { store.await().groups(requested) }
+            }.onSuccess { groups = it }
+                .onFailure { notice = Notice.Failed(Task.List, it) }
+            searching = false
+        }.also { scan = it }
+    }
+
+    private suspend fun reloadList() = requestList().join()
 
     private suspend fun reloadDeleted() {
         perform(Task.List) { it.listDeleted() }?.let { deleted = it }
@@ -258,6 +289,8 @@ class NotesSession(
     }
 
     private fun show(document: Document, note: NoteContent, cursor: Int) {
+        scan?.cancel()
+        searching = false
         editor = TextFieldValue(note.text, TextRange(cursor))
         open = OpenNote(document, note.meta.id, note.meta.title)
         saveState = SaveState.Saved
@@ -286,7 +319,6 @@ class NotesSession(
             is SaveReport.Conflict -> {
                 saveState = SaveState.Conflict
                 notice = Notice.Conflict(note.meta.title, note.meta.path, report.originalTitle)
-                perform(Task.List) { it.list() }?.let { notes = it }
             }
         }
     }

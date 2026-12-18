@@ -425,3 +425,16 @@ Accent Only, Tinted and Expressive are three stops of the same slider the layout
 
 ## D-092 — Style changes are coalesced (2026-12-18, Mac batch 6)
 While a style change is running for a property, only the newest value waits. Hovering over fonts no longer queues work the page then does one by one before the font goes back.
+
+## D-106 — Android A1 library preview (2026-12-18, owner-approved scope and build upgrades)
+
+Model: GPT-6
+
+The A1 brief on the research branch
+is available locally with `git show 41d412b:docs/ANDROID_A1.md`. Use the existing Android app
+with a separate evaluation ID and first-use samples. This keeps real libraries and W1 separate
+while exercising the native save path. Use the Rust search and grouping APIs. Merge previews
+onto the complete unfiltered list so unreadable entries keep their normal open error.
+Use Material Expressive with local Roboto Flex, compare Haze on the list header with a stock
+surface and keep Android's motion settings. No additional editor, gestures, sync, pin commands
+or new formats. [Results and limits](testing/ANDROID_A1.md). Review is pending.

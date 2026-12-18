@@ -44,10 +44,14 @@ bindings at build time; the generated file is not committed.
 
 | Library | Version | Licence |
 |---|---|---|
-| Jetpack Compose (BOM 2026.09.00): ui, material3 | 1.12.1, 1.4.0 | Apache-2.0 |
+| Jetpack Compose (BOM 2026.12.00), UI, Animation, Material 3 | 1.13.1, 1.13.1, 1.5.0 | Apache-2.0 |
+| Haze Blur with Haze and Haze Utils | 2.3.0 | Apache-2.0 |
+| JetBrains Compose Multiplatform Android dependencies of Haze | 1.13.0 | Apache-2.0 |
+| Roboto Flex variable font | 3.200 | SIL Open Font License 1.1 |
+| Material Symbols Outlined, 24dp | 2026-12-18 snapshot | Apache-2.0 |
 | androidx.activity:activity-compose | 1.13.0 | Apache-2.0 |
 | kotlinx-coroutines-android | 1.11.0 | Apache-2.0 |
-| Kotlin standard library and Compose compiler | 2.2.10 | Apache-2.0 |
+| Kotlin standard library and Compose compiler | 2.4.21 | Apache-2.0 |
 | net.java.dev.jna:jna (AAR) | 5.18.1 | LGPL-2.1-or-later OR Apache-2.0; used under **Apache-2.0** |
 | PSC Android package | commit `429f89fd` | Apache-2.0 (owner's project) |
 | androidx.test: runner, ext:junit, espresso-core | 1.7.0, 1.3.0, 3.7.0 | Apache-2.0 (tests only) |
@@ -59,9 +63,33 @@ The other libraries Gradle pulls in are AndroidX, JetBrains, JSpecify and Guava'
 `listenablefuture`, all Apache-2.0. The Rust crates inside the PSC package are
 checked in PSC's repository, not here.
 
-Build tools: Android Gradle Plugin 9.2.1 and Gradle 9.4.1 (Apache-2.0), cargo-ndk
+Build tools: Android Gradle Plugin 9.3.1 and Gradle 9.5.0 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358
 (Android SDK licence).
+
+### A1 resources
+
+Model: GPT-6 · Checked 2026-12-18. Allowed with conditions. The APK includes
+[notices and both licences](../apps/android/app/src/main/assets/licenses/).
+
+- Christopher Banes and contributors, [Haze 2.3.0](https://github.com/chrisbanes/haze/releases/tag/2.3.0).
+  Only the blur module is requested. The [runtime graph](testing/ANDROID_A1.md) includes core and utilities.
+- Google [Material Symbols](https://developers.google.com/fonts/docs/material_symbols).
+  The [vectors](../apps/android/app/src/main/res/drawable/) come from
+  `https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/{name}/default/24px.xml`
+  using each file stem. Only the tint attribute namespace changed. These and Haze
+  allow commercial use, changes and redistribution under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+  Keep the licence, notices and change attribution. The patent grant has termination conditions.
+  No trademark rights or source publication requirement.
+- The Roboto Flex Project Authors, [Google Fonts distribution](https://github.com/google/fonts/tree/main/ofl/robotoflex)
+  from [3.200](https://github.com/googlefonts/roboto-flex/releases/tag/3.200). Unmodified font SHA-256
+  `9b523f7d82593df0107173849ebb8c817471a1df4b4fb2c3cbf40cfd810c8281`.
+  [OFL 1.1](../apps/android/app/src/main/assets/licenses/RobotoFlex-OFL.txt) permits commercial bundling
+  with copyright and licence. Retain OFL on font derivatives, respect reserved names and never sell the
+  font alone. App source disclosure is not required.
+
+No runtime provider, subscriptions, fees or usage quotas for these resources.
+Recheck notices and distribution terms before any release.
 
 ### W1 isolated preview (2026-12-14)
 
