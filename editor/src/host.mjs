@@ -67,7 +67,7 @@ export class NativeHost {
   keydown(event) {
     if (this.slashList.key(event)) return;
     if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
-    if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); event.preventDefault(); event.stopPropagation(); }
+    if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
     else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
   }
   context(event) {

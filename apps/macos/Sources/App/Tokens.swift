@@ -12,6 +12,8 @@ enum Metric {
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
+  /// The note list's lines: a note (without and with its folders under it) and a date heading.
+  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(28))
   /// The widest a message from the app grows.
   static let notice: CGFloat = 420
   /// Below this window width the inspector opens as a popover instead.
@@ -50,8 +52,6 @@ enum Metric {
   /// Where the band is sampled: through the middle of the toolbar's controls, or, with the note list's controls across the left, above them.
   static let bandEdge: CGFloat = 3
   static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
-  /// The note's name in the toolbar: widest, narrowest, the width the buttons keep, and the most its path may use.
-  static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330), path: CGFloat(640))
 }
 
 /// Named surfaces, defined once and mapped to each platform's own material. Every panel, card and bar uses one.
@@ -76,10 +76,6 @@ enum Surface {
 enum Timing {
   static let hint = Duration.seconds(2.2)
   static let fade = 0.12
-  /// The note's name fading in beside its folders as the page's own title scrolls away.
-  static let nameFade: TimeInterval = 0.2
-  /// The name rises this many points as it fades in, and sinks as it fades out (not with Reduce Motion).
-  static let nameRise: CGFloat = 4
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
   /// The reset arrow fades in and out of its reserved slot.

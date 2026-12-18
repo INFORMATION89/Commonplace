@@ -104,7 +104,7 @@ private struct CommandSearch: View {
       HStack {
         Image(systemName: "doc.text").frame(width: 1.3 * Metric.swatch)
         Text(hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title).lineLimit(1)
-        Text(Breadcrumb(path: hit.meta.path, title: hit.meta.title).folders.joined(separator: Breadcrumb.separator)).foregroundStyle(.secondary).font(.callout).lineLimit(1)
+        Text(NoteFolders(path: hit.meta.path).line).foregroundStyle(.secondary).font(.callout).lineLimit(1)
         Spacer()
       }
       .padding(.horizontal, Metric.gap).frame(height: Metric.slash.row)

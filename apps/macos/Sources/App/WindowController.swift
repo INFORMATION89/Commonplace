@@ -3,7 +3,7 @@ import SwiftUI
 private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
-  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), place = Self("place")
+  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
 }
 
 /// One window: the writing area, a docked inspector and the toolbar.
@@ -22,7 +22,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// remembered. A plain box, because the watchers below are not tied to the main actor.
   private final class Adaptation: @unchecked Sendable { var on = false }
   private let adaptation = Adaptation()
-  private var keyMonitor: Any?
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
@@ -118,35 +117,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
     model.stateChanged = { [weak self] in self?.refresh() }
+    library?.focusNote = { [weak self] in self?.editor.focus() }
     library?.notes.changed = { [weak self] in self?.refresh() }
     library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
     editor.present = { [weak self] in self?.present($0) }
     editor.isReady = { [weak self] in self?.connected() }
-    // Escape in the note: the page first closes what is open or clears the selection; once there is nothing left to do,
-    // the next Escape moves the keyboard to the note's row in the list.
-    if library != nil {
-      keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-        guard let self, event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.window === self.window,
-          self.editor.hasFocus, self.model.flags.chrome == false, self.nothingNativeIsOpen
-        else { return event }
-        // Read before the page handles the key, so a popup or a selection that this Escape closes still counts as open.
-        let ids = AppConfig.pagePopupIDs.map { "'\($0)'" }.joined(separator: ",")
-        let idle = "(() => { const s = getSelection(); const open = [\(ids)].some(id => { const e = document.getElementById(id); return e && !e.hidden; }); return s.isCollapsed && !open; })()"
-        self.model.web?.evaluateJavaScript(idle) { [weak self] result, _ in
-          if result as? Bool == true { MainActor.assumeIsolated { self?.focusListRow() } }
-        }
-        return event
-      }
-    }
     // The menu bar (New Note, Quit, …) works from the first moment; it is rebuilt with every command once the page has loaded.
     NSApp.mainMenu = MenuBuilder.bar(model, self)
   }
   required init?(coder: NSCoder) { nil }
-
-  /// No native popover or floating panel (the command list, the selection tools) is showing: Escape has nothing else to close.
-  private var nothingNativeIsOpen: Bool {
-    popover == nil && !editor.slashPanel.isVisible && !editor.tools.isVisible && !commandSearch.isVisible
-  }
 
   private func connected() {
     NSApp.mainMenu = MenuBuilder.bar(model, self)
@@ -188,22 +167,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   private func refreshTitle() {
     guard let window else { return }
-    // The window's title is the note's name and its subtitle the save state (and the word count if asked for), so
-    // the state stays in view however far the note is scrolled.
-    let crumb = library?.notes.openBreadcrumb ?? Breadcrumb(path: "", title: model.note.title)
-    let title = crumb.full
+    // The window's title is the note's name, for the Window menu, Mission Control and VoiceOver; with a library it is not
+    // drawn. The save state is a small label in the toolbar (the page's own title is the one seen above the text).
+    let title = library?.notes.windowTitle ?? model.note.title
     if window.title != title { window.title = title }
     let saved = library?.notes.stateText ?? ""
     shownState = saved
-    let details = [model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
-    let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
-    if window.subtitle != subtitle { window.subtitle = subtitle }
-    // From macOS 26 the toolbar floats over the text, and the system title
-    // would collide with text scrolling behind it. The same words then sit in
-    // their own capsule in the toolbar. Earlier systems keep the native title.
-    let inToolbar = Self.titleInToolbar && window.toolbar?.isVisible == true
-    window.titleVisibility = inToolbar ? .hidden : .visible
-    showName(crumb, subtitle, nameVisible: !(library?.notes.titleInView ?? true), shown: inToolbar)
+    if library != nil {
+      window.titleVisibility = .hidden
+      window.subtitle = ""
+      let word = model.flags.source ? AppConfig.sourceWord : saved
+      if stateLabel.stringValue != word { stateLabel.stringValue = word }
+      stateLabel.isHidden = word.isEmpty
+    } else {
+      let details = [model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
+      let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
+      if window.subtitle != subtitle { window.subtitle = subtitle }
+    }
   }
 
   private func setFocus(_ hidden: Bool) {
@@ -302,7 +282,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   func windowDidResize(_ notification: Notification) {
     adaptColumns()
-    fitName()
     if isCompact, !inspector.isCollapsed {
       inspector.isCollapsed = true
       waitingForRoom = true
@@ -368,170 +347,41 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Toolbar
 
-  static var titleInToolbar: Bool { if #available(macOS 26, *) { true } else { false } }
-  /// The note's name in the toolbar's leading corner, where the system gives
-  /// it a capsule of its own. It shrinks first, then gives way, and clicks pass
-  /// through it so the title bar drags and zooms as usual.
-  private let placeLabel = TitleLabel(labelWithString: "")
-  /// The folders before the name, and the save state after it: always shown. The name between them fades in when the
-  /// note's own title scrolls out of view and out when it returns.
-  private let folderLabel = TitleLabel(labelWithString: "")
-  private let stateLabel = TitleLabel(labelWithString: "")
-  private var crumb = Breadcrumb(path: "", title: "")
-  /// Where the title's three parts are drawn, in the toolbar item's own coordinates (for the self-test).
-  /// The save-state word as drawn in the title (for the self-test).
-  var stateWord: String { stateLabel.stringValue.replacingOccurrences(of: " — ", with: "") }
-  var crumbFrames: (folders: CGRect, name: CGRect, state: CGRect, whole: CGRect) {
-    crumbHolder.layoutSubtreeIfNeeded()
-    return (folderLabel.frame, placeLabel.frame, stateLabel.frame, crumbHolder.frame)
-  }
-  private var crumbState = ""
-  private var crumbNameVisible = false
-
-  private let crumbHolder = NSStackView()
-  private lazy var placeWidth = placeLabel.widthAnchor.constraint(equalToConstant: 0)
-  private var animateName = false
-  private lazy var stateWidth = stateLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-  private lazy var nameWidth = crumbHolder.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.path + 2 * Metric.gap)
-  /// Whether the name has room beside the other buttons.
-  private var nameFits = true
-  private var nameShown = false
-  private lazy var placeItem: NSToolbarItem = {
-    let item = NSToolbarItem(itemIdentifier: .place)
-    placeLabel.font = .titleBarFont(ofSize: 0)
-    placeLabel.rename = { [weak self] in self?.renameNote() }
-    placeLabel.lineBreakMode = .byTruncatingTail
-    placeLabel.maximumNumberOfLines = 1
-    placeLabel.cell?.wraps = false
-    placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    for label in [folderLabel, stateLabel] {
-      label.font = .titleBarFont(ofSize: 0)
-      label.textColor = .secondaryLabelColor
-      label.lineBreakMode = .byTruncatingTail
-      label.maximumNumberOfLines = 1
-      label.cell?.wraps = false
-      label.rename = { [weak self] in self?.renameNote() }
-      label.setAccessibilityElement(false)
-      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    }
-    folderLabel.rename = {}
-    stateLabel.rename = {}
-    placeLabel.textColor = .labelColor
-    placeLabel.alphaValue = 0
-    placeLabel.setAccessibilityElement(true)
-    placeLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
-    let holder = crumbHolder
-    holder.setViews([folderLabel, placeLabel, stateLabel], in: .leading)
-    stateWidth.isActive = true
-    placeWidth.priority = .defaultHigh
-    placeWidth.isActive = true
-    placeLabel.lineBreakMode = .byClipping
-    stateLabel.alignment = .left
-    holder.spacing = 0
-    holder.edgeInsets = NSEdgeInsets(top: 0, left: Metric.gap, bottom: 0, right: Metric.gap)
-    nameWidth.isActive = true
-    holder.setAccessibilityElement(false)
-    item.view = holder
-    item.label = "Note"
-    item.paletteLabel = "Note"
+  /// Saved or Edited, as a small secondary label in the toolbar, in a slot as wide as the widest word so nothing moves
+  /// when it changes (as in Apple Notes: no animation). The note's name is not here; it is the window's title, which
+  /// is hidden visually and still read by the Window menu, Mission Control and VoiceOver.
+  private let stateLabel = StateLabel(labelWithString: "")
+  /// The save state as drawn (for the self-test).
+  var stateWord: String { stateLabel.stringValue }
+  /// The slot's frame in the window (for the self-test).
+  var stateSlot: CGRect { stateLabel.frame }
+  private lazy var stateItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .saveState)
+    stateLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    stateLabel.textColor = .secondaryLabelColor
+    stateLabel.alignment = .center
+    stateLabel.lineBreakMode = .byClipping
+    stateLabel.maximumNumberOfLines = 1
+    stateLabel.cell?.wraps = false
+    stateLabel.translatesAutoresizingMaskIntoConstraints = false
+    let widest = AppConfig.stateWords.map { ($0 as NSString).size(withAttributes: [.font: stateLabel.font as Any]).width }.max() ?? 0
+    stateLabel.widthAnchor.constraint(equalToConstant: ceil(widest) + 2 * Metric.gap).isActive = true
+    stateLabel.setAccessibilityLabel("Save state")
+    item.view = stateLabel
+    item.label = "Save State"
+    item.paletteLabel = "Save State"
     item.visibilityPriority = .low
     return item
   }()
-  private func showName(_ breadcrumb: Breadcrumb, _ subtitle: String, nameVisible: Bool, shown: Bool) {
-    guard Self.titleInToolbar else { return }
-    crumb = breadcrumb
-    crumbState = subtitle
-    nameShown = shown
-    setNameVisible(nameVisible)
-    // VoiceOver reads the whole path and the state, whatever is drawn.
-    placeLabel.setAccessibilityLabel("Note: " + breadcrumb.spoken + (subtitle.isEmpty ? "" : ", " + subtitle))
-    fitName()
-  }
-  /// The note's name fades in beside its folders as its width opens and the text after it slides over, and it rises a few
-  /// points as it comes (and sinks as it goes), as a large title hands over to the bar's. All of it moves together, and a
-  /// new change takes over from wherever the last one had got to. With Reduce Motion only the opacity changes, at once.
-  private func setNameVisible(_ visible: Bool) {
-    guard visible != crumbNameVisible else { return }
-    crumbNameVisible = visible
-    let target: CGFloat = visible ? 1 : 0
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-      placeLabel.layer?.removeAllAnimations()
-      placeLabel.alphaValue = target
-      animateName = false
-      return
-    }
-    animateName = true
-    placeLabel.wantsLayer = true
-    let layer = placeLabel.layer
-    let current = (layer?.presentation()?.value(forKeyPath: "transform.translation.y") as? CGFloat) ?? (visible ? -Timing.nameRise : 0)
-    let end: CGFloat = visible ? 0 : -Timing.nameRise
-    layer?.setValue(end, forKeyPath: "transform.translation.y")
-    let rise = CABasicAnimation(keyPath: "transform.translation.y")
-    rise.fromValue = current
-    rise.toValue = end
-    rise.duration = Timing.nameFade
-    rise.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-    layer?.add(rise, forKey: "rise")
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = Timing.nameFade
-      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      placeLabel.animator().alphaValue = target
-    }
-  }
-  /// Draws the three parts into the room there is: the folders give way first, in the middle; the name is last to go.
-  private func layoutCrumb(room: CGFloat) {
-    let font = NSFont.titleBarFont(ofSize: 0)
-    func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
-    let parts = crumb.parts(nameVisible: crumbNameVisible, state: crumbState) { width($0) <= room }
-    // The state keeps room for the wider of its words, measured in the title bar's font, so "Saved" and "Edited" sit still.
-    let dash = parts.state.hasPrefix(" — ") ? " — " : ""
-    stateWidth.constant = AppConfig.stateWords.map { width(dash + $0) }.max() ?? 0
-    // The name's width opens and closes with its opacity, and the text after it slides with it. A change of the width
-    // already under way continues from where it is.
-    let wanted: CGFloat = crumbNameVisible ? width(parts.name) : 0
-    if placeWidth.constant != wanted {
-      if animateName {
-        NSAnimationContext.runAnimationGroup { context in
-          context.duration = Timing.nameFade
-          context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-          context.allowsImplicitAnimation = true
-          placeWidth.animator().constant = wanted
-        }
-      } else {
-        placeWidth.constant = wanted
-      }
-    }
-    animateName = false
-    if folderLabel.stringValue != parts.folders { folderLabel.stringValue = parts.folders }
-    if placeLabel.stringValue != parts.name { placeLabel.stringValue = parts.name }
-    if stateLabel.stringValue != parts.state { stateLabel.stringValue = parts.state }
-    folderLabel.isHidden = parts.folders.isEmpty
-    stateLabel.isHidden = parts.state.isEmpty
-  }
-  /// The name shrinks as the window narrows and leaves before it could push a
-  /// button into the overflow menu. The room is what the buttons leave over.
-  private func fitName() {
-    guard Self.titleInToolbar, let window else { return }
-    let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
-      - (sidebar.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
-      - (noteList.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
-    let room = main - Metric.title.reserve
-    // The path uses what the toolbar really has left, up to a sanity limit; only then does it shorten.
-    let budget = min(Metric.title.path, max(0, room))
-    nameWidth.constant = budget + 2 * Metric.gap
-    layoutCrumb(room: budget)
-    nameFits = room >= Metric.title.narrowest
-    if #available(macOS 26, *), placeItem.isHidden == (nameShown && nameFits) { placeItem.isHidden = !(nameShown && nameFits) }
-  }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .listTrackingSeparator, .place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .saveState, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .place] }
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
     itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
@@ -541,7 +391,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1)
     case .inspectorTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
-    case .place: return placeItem
+    case .saveState: return stateItem
     case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
@@ -732,14 +582,10 @@ private final class ClosureToolbarItem: NSToolbarItem {
   }
 }
 
-/// Draws the name but leaves every click to the title bar behind it.
-/// The note's name in the toolbar. A double click edits the title in the note; a single click drags the window.
-private final class TitleLabel: NSTextField {
-  var rename: () -> Void = {}
+/// The save state in the toolbar. A click on it drags the window like the title bar behind it.
+private final class StateLabel: NSTextField {
   override var mouseDownCanMoveWindow: Bool { true }
-  override func mouseDown(with event: NSEvent) {
-    if event.clickCount == 2 { rename() } else { window?.performDrag(with: event) }
-  }
+  override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 }
 
 extension NSColor {

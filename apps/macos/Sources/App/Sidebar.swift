@@ -53,6 +53,7 @@ struct Sidebar: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      header
       if !notes.showingDeleted {
         SearchField(prompt: "Search Notes", text: query, focus: state.searchFocus, onCancel: { notes.search("") })
           .padding(.horizontal, Metric.gap)
@@ -73,26 +74,38 @@ struct Sidebar: View {
   /// The search words live in the notes model only; the field reads and writes them there.
   private var query: Binding<String> { Binding(get: { notes.query }, set: { notes.search($0) }) }
 
+  /// Where the list is, with how many notes it holds, above the search field (as Apple Notes shows its folder and count).
+  private var header: some View {
+    VStack(alignment: .leading, spacing: Metric.rowGap) {
+      Text(notes.placeTitle).font(.title3.bold())
+      Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, Metric.gap + Metric.rowGap * 2)
+    .padding(.top, Metric.gap)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("listHeader")
+  }
+
   private var list: some View {
-    let selection = Binding<String?>(get: { notes.openID }, set: { id in if let id, id != notes.openID { Task { await notes.openNote(id) } } })
-    return List(selection: selection) {
-      if notes.query.isEmpty {
-        let now = Date()
-        ForEach(notes.groups, id: \.listID) { group in
-          Section(group.title(now: now, calendar: .current)) { ForEach(group.notes, id: \.meta.id) { row($0) } }
+    let now = Date()
+    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current)
+    let actions = NoteListActions(
+      open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
+      rename: { id in Task { await notes.renameNote(id) } },
+      setPinned: { id, pin in Task { await notes.setPinned(id, pin) } },
+      delete: { id in Task { await notes.deleteNote(id) } },
+      showInFinder: { hit in
+        if let url = library?.folder?.appending(path: hit.meta.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      },
+      focusNote: { library?.focusNote() })
+    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), actions: actions)
+      .overlay {
+        if notes.notes.isEmpty {
+          ContentUnavailableView(notes.query.isEmpty ? "No Notes" : "No Results", systemImage: notes.query.isEmpty ? "note.text" : "magnifyingglass",
+            description: Text(notes.query.isEmpty ? "Press ⌘N to write one." : "Try other words."))
         }
-      } else {
-        Section("\(notes.notes.count) found") { ForEach(notes.notes, id: \.meta.id) { row($0) } }
       }
-    }
-    .listStyle(.sidebar)
-    .overlay {
-      if notes.notes.isEmpty {
-        ContentUnavailableView(notes.query.isEmpty ? "No Notes" : "No Results", systemImage: notes.query.isEmpty ? "note.text" : "magnifyingglass",
-          description: Text(notes.query.isEmpty ? "Press ⌘N to write one." : "Try other words."))
-      }
-    }
-    .accessibilityIdentifier("noteList")
   }
 
   private var deleted: some View {
@@ -111,49 +124,5 @@ struct Sidebar: View {
     }
     .listStyle(.sidebar)
     .overlay { if notes.deleted.isEmpty { ContentUnavailableView("Nothing Deleted", systemImage: "trash") } }
-  }
-
-  /// A row, with its actions: right-click and a swipe (a full swipe deletes, and the message offers Undo).
-  private func row(_ hit: NoteHit) -> some View {
-    Row(hit: hit)
-      .contextMenu {
-        Button("Open") { Task { await notes.openNote(hit.meta.id) } }
-        Button("Rename") { Task { await notes.renameNote(hit.meta.id) } }
-        pinButton(hit)
-        if let url = library?.folder?.appending(path: hit.meta.path) {
-          Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        }
-        Divider()
-        Button("Delete", role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } }
-      }
-      // A short swipe shows Delete and Pin; a full swipe takes the first, Delete (decision A9, D-055).
-      .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-        Button(role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } } label: { Label("Delete", systemImage: "trash") }
-        pinButton(hit).tint(.orange)
-      }
-  }
-
-  /// Pin or Unpin, by whether the note is pinned now. A note that has never been edited has no id of its own to pin by.
-  @ViewBuilder private func pinButton(_ hit: NoteHit) -> some View {
-    let isPinned = notes.pinned.contains(hit.meta.id)
-    Button { Task { await notes.setPinned(hit.meta.id, !isPinned) } } label: {
-      Label(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin")
-    }
-    .disabled(!isPinned && !hit.meta.hasStableId)
-  }
-
-  private struct Row: View {
-    let hit: NoteHit
-    var body: some View {
-      VStack(alignment: .leading, spacing: Metric.rowGap) {
-        Text(hit.meta.title.isEmpty ? "Untitled" : hit.meta.title).font(.headline).lineLimit(1)
-        Text(hit.preview.isEmpty ? "No additional text" : hit.preview).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-        let folders = Breadcrumb(path: hit.meta.path, title: hit.meta.title).folders
-        if !folders.isEmpty { Text(folders.joined(separator: Breadcrumb.separator)).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
-      }
-      .tag(hit.meta.id)
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("noteRow.\(hit.meta.id)")
-    }
   }
 }

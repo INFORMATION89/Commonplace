@@ -67,6 +67,7 @@ import AppKit
   }
   static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
   static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
+  static let goToListID = NSUserInterfaceItemIdentifier("note.goToList")
   /// What can be done to the note list and the open note.
   static func noteActions(_ window: WindowController) -> [NSMenuItem] {
     guard window.library != nil else { return [] }
@@ -80,7 +81,11 @@ import AppKit
     search.keyEquivalentModifierMask = [.command, .option]
     let deleted = ActionItem("Show Recently Deleted", key: "d") { window.toggleDeleted() }
     deleted.keyEquivalentModifierMask = [.command, .shift]
-    return [ActionItem("New Note", key: "n") { window.newNote() }, rename, delete, .separator(), search, deleted]
+    // As in Apple Notes: Command-Return moves the keyboard from the note to its row in the list.
+    let toList = ActionItem("Go to Note List", key: "\r") { window.focusListRow() }
+    toList.keyEquivalentModifierMask = [.command]
+    toList.identifier = Self.goToListID
+    return [ActionItem("New Note", key: "n") { window.newNote() }, rename, delete, .separator(), search, deleted, toList]
   }
 
   static func bar(_ model: EditorModel, _ window: WindowController) -> NSMenu {

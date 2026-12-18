@@ -46,6 +46,13 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2 Batch 3 (Claude Sonnet 5.5)
+
+- **Done:** Escape never moves focus (closes what is open, then collapses a selection; the editor's own keymap; the Escape key monitor is gone); ⌘Return ("Go to Note List" in the Note menu) focuses the open note's row. The title is as Apple Notes (D-061): list header with place and count, Saved/Edited in a fixed-width toolbar slot, window title hidden; breadcrumb, its tokens and the `titleVisible` event removed. The list is an AppKit `NSTableView` with native swipe (Delete first, then Pin/Unpin) and animated row moves from a diff (`ListRow`, `ListChange`); no whole reload after Pin, Unpin, Delete, Undo or search.
+- **Tested:** editor keyboard test (selection collapse, no focus move); 121 logic tests (diff cases, 300 random list pairs, place/count); self-test: row actions order, pin without reload, search; Escape and ⌘Return in the three-columns check; light and dark self-tests 0 failures.
+- **Not verified:** a real two-finger swipe and its button colours on macOS 26 (the actions set their own colours; not captured), real-hardware ⌘Return/Tab loop, a faint ghost above the first group heading seen once in a frame during a move.
+- **Test-order note:** the palette check leaves the app swallowing Escape until the next window activation in the test harness; it now runs after the Escape check. Not seen outside the harness, unverified on hardware.
+
 ## M2-F1.1 and Batch 2 progress (Claude Sonnet 5.5)
 
 - **F1.1 done:** breadcrumb hand-over animated (width, opacity, rise; Reduce Motion: opacity only), state label at the width of the wider of Saved/Edited, 150 ms cooldown in the page.

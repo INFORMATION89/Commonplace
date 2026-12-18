@@ -46,12 +46,12 @@ enum AppConfig {
     static let hiddenNoteListKey = "library.noteListHidden"
     /// The name the window's three columns are remembered under (the system keeps their widths under it).
     static let columnsAutosaveName = "library.columns"
-    /// The places in the page that close with Escape before Escape means "go to the list".
-    static let pagePopupIDs = ["sheet", "palette", "tools", "linkform"]
     /// How many notes the command palette lists below the commands.
     static let paletteNotes = 6
     /// The save-state words the window's title keeps room for, so it does not shift between them.
-    static let stateWords = ["Saved", "Edited"]
+    static let stateWords = ["Saved", "Edited", sourceWord]
+    /// Shown in place of the save state while the note is edited as Markdown source.
+    static let sourceWord = "Source"
     /// What a note without a name is called in the window's title.
     static let untitledName = "Untitled"
     /// The preference WebKit reads for "Check Spelling While Typing".

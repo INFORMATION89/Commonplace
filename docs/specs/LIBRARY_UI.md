@@ -37,14 +37,15 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 - Clearing the field shows every note again. The field and the list never disagree: making a new note clears the search.
 - The search words live once, in the model, not in the view.
 
-## 3. Escape
+## 3. Escape and moving between columns
 
-Escape works outward, one step per press:
+As in Apple Notes, **Escape in the note only closes what is open** (a menu, panel, popup or the command list) **and then
+collapses a selected range to where it ends** (the editor's own selection, which CodeMirror does not collapse on Escape by itself).
+It **never moves the keyboard**. One press does the first thing that applies.
 
-1. Close an open popup, menu or selection.
-2. A second press moves focus from the note to **its row in the list**.
-
-Never leave the note on the first press while text is selected or a popup is open.
+- **⌘Return moves the keyboard to the open note's row in the list** (Apple's Notes shortcut guide). It works even while a page is loading.
+- **Tab** moves between the sidebar, the list and the search field where the platform's controls allow it.
+- The list's focus is visible: the open row takes the system accent colour while the list has the keyboard.
 
 ## 4. Rows
 
@@ -55,8 +56,10 @@ highlighted. Hover highlights the row under the pointer (every list does).
 | --- | --- | --- |
 | Open | Click, Return | Tap |
 | Row menu | Right-click or Control-click: Open, Rename, Pin or Unpin, Show in Finder (desktop), Delete | Long press |
-| Pin, Delete | Row menu; Delete key | **Swipe** shows Pin and Delete |
-| Delete at once | Delete key | **Full swipe** deletes |
+| Pin, Delete | Row menu; Delete key | **Swipe** shows Delete and Pin (Delete first) |
+| Delete at once | Delete key | **Full swipe** deletes (Mac: native row actions on the list's table, D-061) |
+
+Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 
 - Deleting always moves the note to Recently Deleted and shows an **Undo** that stays until dismissed or used.
 - Pinned notes form a **Pinned** group at the top of the list, in the order they were pinned. Unpinning returns the note to its date.
@@ -70,7 +73,8 @@ highlighted. Hover highlights the row under the pointer (every list does).
 | --- | --- |
 | ⌘N / Ctrl+N | New note |
 | ⌘F / Ctrl+F | Search notes or find in note, by focus |
-| Escape | Close popup or selection, then move focus to the note's row |
+| Escape | Close what is open, then collapse a selection; never moves focus |
+| ⌘Return | Move focus to the open note's row in the list |
 | Tab | In a plain paragraph: nothing, focus stays. **Escape then Tab** leaves the note (so the keyboard is never trapped) |
 | ⌘K / Ctrl+K | Command palette ([D-057](../DECISIONS.md)) |
 | ⇧⌘K / Ctrl+Shift+K | Add link |
@@ -79,38 +83,18 @@ highlighted. Hover highlights the row under the pointer (every list does).
 Every command, name and shortcut is defined once in the editor's command list; menus, the palette and the Android and Windows key
 bindings read from it.
 
-## 5. The window title: a breadcrumb
+## 5. The window title, as in Apple Notes ([D-061](../DECISIONS.md), replaces D-060)
 
-The title is the note's **location inside the library**: folders, then the note's name, for example
-`Architecture › Material studies › Concrete`. Rules, the same on every platform:
-
-- Built only from the path **relative to the library root**. Nothing above the root and no absolute filesystem path is ever shown.
-- The note's name is always the last segment. A note at the root has no folders.
-- The subtitle is the save state, **Saved** or **Edited**, always visible (also when scrolled or when other parts are hidden).
-- **The name segment is hidden while the note's own title is in view on the page.** It fades in when the title scrolls out of
-  view and out when it comes back (the large-title-to-toolbar-title behaviour of Apple Notes and iOS). A note at the root
-  therefore shows only the save state until its title scrolls away. Folders and the state are always shown.
-- **The hand-over is animated as one motion** (motion tokens, 0.2 s on the Mac): the name's opacity, its width and the text
-  after it sliding over, and a small rise as it comes in (a sink as it goes), like the iOS large title handing over to the
-  bar's. A change in the middle of one continues from where it is. With Reduce Motion only the opacity changes, at once.
-- **One at a time, never both.** The page's `titleEdge` sets the rule: the name appears only once the title is fully under
-  the bar (8 px) and goes as soon as the title is back below the bar's edge; the band between shows neither.
-- **Cooldown (shared, in the page, so every platform gets it).** A change is reported only once it has held for
-  `titleEdge.settleMs` (about 150 ms). Fast scrolling back and forth sends nothing. The page tells the host with
-  `titleVisible` ([EDITOR_HOST](EDITOR_HOST.md), D-060); each note starts with its title in view.
-- **The state word has a fixed width**: the wider of "Saved" and "Edited" in the bar's font (measured, never typed in), text
-  leading-aligned, so the path does not shift when the state changes. Longer states (Not saved, Conflict) may widen it.
-- **Long paths** give way in the middle: first › … › last, then … › last. The note's name is never shortened by that.
-- **VoiceOver / TalkBack / Narrator read the whole path and the state** whatever is drawn ("Architecture, Material studies, Concrete, Saved").
-- Moving or renaming the note, in the app or outside it, updates the path on the next refresh.
-- Double-clicking the name segment puts the caret in the note's own title with its text selected. There is no separate rename dialog.
-- **Folder segments are display only for now.** Clicking one to open that folder's list comes in Batch 2, with list scopes.
+- **No note name in the toolbar.** The window's own title is still the note's name (Window menu, Mission Control, VoiceOver) but is not drawn.
+- **Above the list column: the current place** ("All Notes", "Recently Deleted") **with the note count as its subtitle** ("295 notes", "1 note", "N found" while searching). Plain text, no pill, no animation.
+- The note's toolbar holds only buttons and **Saved / Edited as a small secondary label in a slot of fixed width** (the wider of the two words, measured), so nothing moves or animates when it changes.
+- **Folder paths stay visible in list rows.** There is no breadcrumb and no scroll rule; the page sends the app no title-visibility event.
 
 | Platform | Control |
 | --- | --- |
-| Mac | The window's toolbar title area (a capsule from macOS 26); earlier systems show the whole path as the window title |
-| Android | The top app bar's title and subtitle, with the name segment cross-fading as the large title collapses |
-| Windows | The title bar text, or a breadcrumb bar (`BreadcrumbBar`) in the page header |
+| Mac | List-column header (title and count); toolbar label for the state; hidden window title |
+| Android | List screen title and count; the note's top bar holds buttons and the state |
+| Windows | List header with title and count; the state beside the command bar's buttons |
 
 ## 6. Native control on each platform
 

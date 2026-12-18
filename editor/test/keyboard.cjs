@@ -21,6 +21,20 @@ const cases = {
     await settle();
     assert.equal((await text(page)).trim(), "word");
   },
+  async "Escape closes what is open, then collapses a range selection to where it ends, and never moves the keyboard"({ load, page, key, settle }) {
+    await load("alpha beta gamma");
+    await key("Home");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
+    assert.equal(await selection(page), "alpha");
+    const caret = () => page.evaluate(() => { const s = getSelection(); return [s.isCollapsed, document.activeElement.classList.contains("cm-content")]; });
+    // The selection tools (shown for a range) take the first Escape; at most one more collapses the range.
+    for (let i = 0; i < 2 && !(await caret())[0]; i++) { await key("Escape"); await settle(); }
+    assert.deepEqual(await caret(), [true, true], "the range collapsed and the keyboard stayed in the note");
+    await page.keyboard.type("X"); await settle();
+    assert.equal(await text(page), "alphaX beta gamma", "the caret is where the selection ended");
+    await key("Escape"); await settle();
+    assert.deepEqual(await caret(), [true, true], "Escape with nothing to close does nothing");
+  },
   async "replacing across two styles leaves no stray markers"({ load, page, key, source, clipboard, settle }) {
     await load("**left** and *right*");
     await key("Home");

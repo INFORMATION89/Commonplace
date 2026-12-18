@@ -60,7 +60,7 @@ final class EditorModel {
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case bindings
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
-    case changed(session: String, revision: Int), titled(session: String), titleVisible(session: String, visible: Bool), looks(session: String), attach(AttachRequest)
+    case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
 
   /// Marks the page as not ready: it is being loaded again.
@@ -133,8 +133,6 @@ final class EditorModel {
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
       received(.bindings)
     case "state": apply(body["state"] as? [String: Any] ?? [:])
-    case "titleVisible":
-      if let session = body["session"] as? String, let visible = body["visible"] as? Bool { received(.titleVisible(session: session, visible: visible)) }
     case "changed":
       if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
     case "title":

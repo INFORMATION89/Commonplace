@@ -1,0 +1,301 @@
+import AppKit
+import CommonplaceCore
+import SwiftUI
+
+/// What the list's rows can do; the model does it.
+struct NoteListActions {
+  var open: (String) -> Void
+  var rename: (String) -> Void
+  var setPinned: (String, Bool) -> Void
+  var delete: (String) -> Void
+  var showInFinder: (NoteHit) -> Void
+  var focusNote: () -> Void
+}
+
+/// The table, with what the self-test needs to see: how often it was reloaded whole, and the keys a list takes.
+final class NoteTableView: NSTableView {
+  /// Whole reloads so far. A pin, an unpin, a delete or a search changes rows one at a time and never reloads.
+  private(set) var reloads = 0
+  var onReturn: () -> Void = {}
+  override func reloadData() {
+    reloads += 1
+    super.reloadData()
+  }
+  override func keyDown(with event: NSEvent) {
+    // Return or Enter hands the keyboard to the note, as in Apple Notes.
+    if [36, 76].contains(event.keyCode), event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
+      onReturn()
+      return
+    }
+    super.keyDown(with: event)
+  }
+}
+
+/// The note list as the system's own table: native row actions (swipe) and animated changes. The list's state is the
+/// model's; this only draws the lines it is given and animates from the lines it had to the lines it has.
+struct NoteListView: NSViewRepresentable {
+  let rows: [ListRow]
+  let openID: String?
+  let pinned: Set<String>
+  let actions: NoteListActions
+
+  func makeCoordinator() -> NoteListCoordinator { NoteListCoordinator() }
+
+  func makeNSView(context: Context) -> NSScrollView {
+    let table = NoteTableView()
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("note"))
+    column.resizingMask = .autoresizingMask
+    table.addTableColumn(column)
+    table.headerView = nil
+    table.style = .inset
+    table.allowsEmptySelection = true
+    table.allowsMultipleSelection = false
+    table.floatsGroupRows = true
+    table.intercellSpacing = .zero
+    table.backgroundColor = .clear
+    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+    table.setAccessibilityIdentifier("noteList")
+    table.setAccessibilityLabel("Notes")
+    let coordinator = context.coordinator
+    coordinator.table = table
+    table.dataSource = coordinator
+    table.delegate = coordinator
+    let menu = NSMenu()
+    menu.delegate = coordinator
+    table.menu = menu
+    let scroll = NSScrollView()
+    scroll.documentView = table
+    scroll.hasVerticalScroller = true
+    scroll.drawsBackground = false
+    scroll.automaticallyAdjustsContentInsets = true
+    return scroll
+  }
+
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    context.coordinator.update(self)
+  }
+}
+
+@MainActor final class NoteListCoordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+  weak var table: NoteTableView?
+  private(set) var rows: [ListRow] = []
+  private var view: NoteListView?
+  /// True while the app moves the selection to the open note: that is not the person choosing a row.
+  private var syncing = false
+  /// Whether the table has been filled once. Only that first fill reloads it whole.
+  private var filled = false
+
+  func update(_ new: NoteListView) {
+    view = new
+    table?.onReturn = new.actions.focusNote
+    apply(new.rows)
+    select(new.openID)
+  }
+
+  /// Takes the table from the old lines to the new ones with row changes, never a whole reload (the first fill apart).
+  private func apply(_ new: [ListRow]) {
+    guard let table else { return }
+    if !filled {
+      filled = true
+      rows = new
+      table.reloadData()
+      return
+    }
+    let old = rows
+    let change = ListChange(from: old.map(\.id), to: new.map(\.id))
+    rows = new
+    if !change.isEmpty {
+      table.beginUpdates()
+      // Steps that touch neighbouring rows go together, so a long list appearing or going is one change.
+      var steps = change.steps[...]
+      while let step = steps.popFirst() {
+        switch step {
+        case .remove(let first):
+          var indexes = IndexSet(integer: first), last = first
+          while case .remove(let next)? = steps.first, next == last - 1 { indexes.insert(next); last = next; steps.removeFirst() }
+          table.removeRows(at: indexes, withAnimation: [.slideUp, .effectFade])
+        case .move(let from, let to): table.moveRow(at: from, to: to)
+        case .insert(let first):
+          var indexes = IndexSet(integer: first), last = first
+          while case .insert(let next)? = steps.first, next == last + 1 { indexes.insert(next); last = next; steps.removeFirst() }
+          table.insertRows(at: indexes, withAnimation: [.slideDown, .effectFade])
+        }
+      }
+      table.endUpdates()
+    }
+    // A line that stayed but reads differently (a new title or preview) is redrawn alone.
+    let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let changed = IndexSet(new.indices.filter { index in before[new[index].id].map { $0 != new[index] } ?? false })
+    if !changed.isEmpty { table.reloadData(forRowIndexes: changed, columnIndexes: [0]) }
+  }
+
+  private func select(_ id: String?) {
+    guard let table else { return }
+    let wanted = id.flatMap { id in rows.firstIndex { $0.hit?.meta.id == id } }
+    guard wanted != (table.selectedRow >= 0 ? table.selectedRow : nil) else { return }
+    syncing = true
+    defer { syncing = false }
+    if let wanted {
+      table.selectRowIndexes([wanted], byExtendingSelection: false)
+      table.scrollRowToVisible(wanted)
+    } else {
+      table.deselectAll(nil)
+    }
+  }
+
+  // MARK: Data
+
+  func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+  func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+    rows.indices.contains(row) && rows[row].hit == nil
+  }
+
+  func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+    rows.indices.contains(row) && rows[row].hit != nil
+  }
+
+  func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+    guard rows.indices.contains(row), let hit = rows[row].hit else { return Metric.listRow.heading }
+    return NoteFolders(path: hit.meta.path).isEmpty ? Metric.listRow.note : Metric.listRow.noteWithFolders
+  }
+
+  func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    guard rows.indices.contains(row) else { return nil }
+    switch rows[row] {
+    case .heading(_, let title):
+      let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
+      cell.show(title)
+      return cell
+    case .note(let hit):
+      let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
+      cell.show(hit)
+      return cell
+    }
+  }
+
+  func tableViewSelectionDidChange(_ notification: Notification) {
+    guard !syncing, let table, table.selectedRow >= 0, rows.indices.contains(table.selectedRow),
+      let id = rows[table.selectedRow].hit?.meta.id
+    else { return }
+    view?.actions.open(id)
+  }
+
+  // MARK: Row actions (the system's swipe)
+
+  /// Delete first (so a full swipe deletes), then Pin or Unpin. Only from the trailing edge.
+  func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
+    guard edge == .trailing, let hit = rows.indices.contains(row) ? rows[row].hit : nil, let view else { return [] }
+    let id = hit.meta.id
+    let delete = NSTableViewRowAction(style: .destructive, title: "Delete") { _, _ in view.actions.delete(id) }
+    delete.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete")
+    // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
+    delete.backgroundColor = .systemRed
+    var result = [delete]
+    let isPinned = view.pinned.contains(id)
+    // A note whose file has no id of its own yet cannot be pinned until it is first edited.
+    if isPinned || hit.meta.hasStableId {
+      let pin = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
+        tableView?.rowActionsVisible = false
+        view.actions.setPinned(id, !isPinned)
+      }
+      pin.image = NSImage(systemSymbolName: isPinned ? "pin.slash" : "pin", accessibilityDescription: pin.title)
+      pin.backgroundColor = .systemOrange
+      result.append(pin)
+    }
+    return result
+  }
+
+  // MARK: Right-click
+
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.removeAllItems()
+    guard let table, let view, rows.indices.contains(table.clickedRow), let hit = rows[table.clickedRow].hit else { return }
+    let id = hit.meta.id
+    let actions = view.actions
+    menu.addItem(ActionItem("Open") { actions.open(id) })
+    menu.addItem(ActionItem("Rename") { actions.rename(id) })
+    let isPinned = view.pinned.contains(id)
+    let pin = ActionItem(isPinned ? "Unpin" : "Pin") { actions.setPinned(id, !isPinned) }
+    pin.isEnabled = isPinned || hit.meta.hasStableId
+    menu.addItem(pin)
+    menu.addItem(ActionItem("Show in Finder") { actions.showInFinder(hit) })
+    menu.addItem(.separator())
+    menu.addItem(ActionItem("Delete") { actions.delete(id) })
+  }
+}
+
+/// A date heading.
+private final class NoteHeadingCell: NSTableCellView {
+  static let reuse = NSUserInterfaceItemIdentifier("heading")
+  private let label = NSTextField(labelWithString: "")
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    identifier = Self.reuse
+    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    label.textColor = .secondaryLabelColor
+    label.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(label)
+    NSLayoutConstraint.activate([
+      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metric.gap),
+      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+  }
+  required init?(coder: NSCoder) { nil }
+
+  func show(_ title: String) {
+    label.stringValue = title
+    setAccessibilityLabel(title)
+    setAccessibilityRole(.staticText)
+  }
+}
+
+/// A note: its name, a line of its text and, under them, the folders it is in.
+private final class NoteCell: NSTableCellView {
+  static let reuse = NSUserInterfaceItemIdentifier("note")
+  private let name = NSTextField(labelWithString: "")
+  private let preview = NSTextField(labelWithString: "")
+  private let folders = NSTextField(labelWithString: "")
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    identifier = Self.reuse
+    name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+    preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    preview.textColor = .secondaryLabelColor
+    folders.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
+    folders.textColor = .tertiaryLabelColor
+    let stack = NSStackView(views: [name, preview, folders])
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = Metric.rowGap
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    for label in [name, preview, folders] {
+      label.lineBreakMode = .byTruncatingTail
+      label.maximumNumberOfLines = 1
+      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+    addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
+      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metric.gap),
+      stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+  }
+  required init?(coder: NSCoder) { nil }
+
+  func show(_ hit: NoteHit) {
+    let title = hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title
+    let place = NoteFolders(path: hit.meta.path)
+    name.stringValue = title
+    preview.stringValue = hit.preview.isEmpty ? "No additional text" : hit.preview
+    folders.stringValue = place.line
+    folders.isHidden = place.isEmpty
+    setAccessibilityElement(true)
+    setAccessibilityRole(.row)
+    setAccessibilityLabel([title, preview.stringValue, place.isEmpty ? nil : "in " + place.line].compactMap { $0 }.joined(separator: ", "))
+    setAccessibilityIdentifier("noteRow." + hit.meta.id)
+  }
+}

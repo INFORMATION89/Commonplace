@@ -43,14 +43,8 @@ final class NotesModel {
     }
 
     private var open: Open? {
-        didSet {
-            // Each note starts with its title in view, until the page says otherwise.
-            if open?.session != oldValue?.session { titleInView = true }
-            changed()
-        }
+        didSet { changed() }
     }
-    /// Whether the open note's own title is in view on the page; the window shows the name when it is not.
-    private(set) var titleInView = true
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
     /// Called when only the saved state changes, for the window's subtitle.
@@ -118,8 +112,20 @@ final class NotesModel {
 
     var openID: String? { open?.meta.id }
     var openTitle: String { open?.meta.title ?? "" }
-    /// Where the open note is, as folders inside the library and its name.
-    var openBreadcrumb: Breadcrumb? { open.map { Breadcrumb(path: $0.meta.path, title: $0.meta.title) } }
+    /// The folders the open note is in.
+    /// The list's heading: where it is.
+    var placeTitle: String { showingDeleted ? "Recently Deleted" : "All Notes" }
+    /// How many notes it holds, or how many a search found.
+    var countText: String {
+        let count = showingDeleted ? deleted.count : notes.count
+        let word = count == 1 ? "note" : "notes"
+        return !showingDeleted && !query.isEmpty ? "\(count) found" : "\(count) \(word)"
+    }
+    var openFolders: NoteFolders? { open.map { NoteFolders(path: $0.meta.path) } }
+    /// The open note's name as the window and VoiceOver call it.
+    var windowTitle: String {
+        open.map { $0.meta.title.isEmpty ? AppConfig.untitledName : $0.meta.title } ?? AppConfig.untitledName
+    }
     var openSession: String? { open?.session }
 
     var hasUnsavedChanges: Bool { open != nil && (reported > clean || looksChanged || looksPending != nil) }
@@ -309,13 +315,6 @@ final class NotesModel {
         guard session == open?.session, revision > reported else { return }
         reported = revision
         unsaved()
-    }
-
-    /// The page says whether the note's title is in view. Only the open session is heard.
-    func pageTitleVisible(session: String, visible: Bool) {
-        guard session == open?.session, visible != titleInView else { return }
-        titleInView = visible
-        changed()
     }
 
     /// Looks changed without a change to the text.

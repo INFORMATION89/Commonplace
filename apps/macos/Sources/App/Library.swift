@@ -7,6 +7,8 @@ import Foundation
   let pictures: AttachmentScheme
   /// The folder the notes' library-relative paths start from (for Show in Finder); nil when not known.
   let folder: URL?
+  /// Moves the keyboard from the list to the open note (set by the window).
+  var focusNote: () -> Void = {}
 
   init(notes: NotesModel, pictures: AttachmentScheme, folder: URL? = nil) {
     self.notes = notes

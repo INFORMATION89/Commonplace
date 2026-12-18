@@ -1,5 +1,5 @@
 import { EditorSelection, Transaction } from "@codemirror/state";
-import { library as limits, titleEdge } from "./config.mjs";
+import { library as limits } from "./config.mjs";
 import { markdownText, trusted, visual, endingsAt } from "./markdown.mjs";
 import { imageSizes, resizeImage } from "./widgets.mjs";
 import { localStyles, setLocals } from "./styles.mjs";
@@ -29,42 +29,6 @@ export class Library {
     this.sent = null;
     this.requests = 0;
     this.waiting = new Map();
-    this.titleIn = null;
-    addEventListener("scroll", () => this.watchTitle(), { passive: true });
-  }
-
-  // Tells the app when the title leaves and returns to view: only on a change, only for the open session, and only once
-  // the change has held for titleEdge.settleMs (the first report after an open is the starting point and goes at once).
-  watchTitle() {
-    if (!this.session) return;
-    const bottom = this.writing.titleField.getBoundingClientRect().bottom;
-    const visible = this.titleIn === false ? bottom > 0 : bottom > -titleEdge.out;
-    if (this.titleIn === null) return this.reportTitle(visible);
-    if (visible === this.titleIn) { this.settle(null); return; }
-    if (this.settling === visible) return;
-    this.settle(visible);
-  }
-  // Waits for `visible` to hold; a different answer in the meantime starts over, and a return to the reported one cancels.
-  settle(visible) {
-    clearTimeout(this.settleTimer);
-    this.settling = visible;
-    if (visible === null) return;
-    const session = this.session;
-    this.settleTimer = setTimeout(() => {
-      this.settling = null;
-      if (this.session === session) this.watchTitleNow();
-    }, titleEdge.settleMs);
-  }
-  // The timer ran out: report what the title is doing now, if that is still a change.
-  watchTitleNow() {
-    const bottom = this.writing.titleField.getBoundingClientRect().bottom;
-    const visible = this.titleIn === false ? bottom > 0 : bottom > -titleEdge.out;
-    if (visible !== this.titleIn) this.reportTitle(visible);
-  }
-  reportTitle(visible) {
-    this.settle(null);
-    this.titleIn = visible;
-    this.post({ type: "titleVisible", session: this.session, visible });
   }
 
   // --- App to page ---
@@ -94,10 +58,6 @@ export class Library {
     if (place && !reuse) this.restorePlace(place);
     else if (!reuse) this.startOfBody();
     this.forget();
-    // Each note starts from "unknown", so the app hears where its title is whatever the last note did.
-    this.settle(null);
-    this.titleIn = null;
-    requestAnimationFrame(() => { if (this.session === session) this.watchTitle(); });
     return { session, revision: 0 };
   }
 
@@ -164,8 +124,6 @@ export class Library {
     if (this.behind(leaving)) return { behind: true };
     this.leave();
     this.session = null;
-    this.settle(null);
-    this.titleIn = null;
     this.id = null;
     this.writing.empty(true);
     return true;

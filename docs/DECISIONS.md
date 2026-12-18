@@ -321,11 +321,20 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
-## D-060 — The window title is a breadcrumb whose name fades in (2026-12-17, owner decisions)
+## D-060 — The window title is a breadcrumb whose name fades in (2026-12-17, owner decisions; superseded by D-061)
 - **Decision:** The window title shows the note's folders inside the library, then its name (`Architecture › Material studies › Concrete`), with Saved or Edited as the subtitle. The name segment is hidden while the note's own title is in view and fades in when it scrolls away. Never above the library root, no absolute path; long paths shorten in the middle, never the name; assistive technology reads the whole path. Folder segments are display only until Batch 2. Replaces the plain "note name" title of the earlier B8 decision.
 - **Bridge addition (owner approved, "Yes, approve"):** one additive page-to-app event, `titleVisible {session, visible}`, sent only on change, session-checked, no note content ([EDITOR_HOST](specs/EDITOR_HOST.md)). It replaces an unused, session-less `titleVisible` message from M2.
 - **Why:** Matches the desktop design research (a breadcrumb and a direct route Home) and Apple Notes' title behaviour.
 - **Spec:** [LIBRARY_UI §5](specs/LIBRARY_UI.md).
 - **Withdrawn:** an app-to-page `inset {top}` call (approved earlier the same day) is not part of the bridge. WebKit's obscured insets already put the page's top at the toolbar's bottom edge, so adding the inset counted the toolbar twice and showed the title and the name together. Only the `titleVisible` boolean remains. The name appears when the title is fully under the bar (8 px) and goes as soon as it is back below the edge; the dead band between stops flicker.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-061 — The title is as in Apple Notes; the note list is an AppKit table (2026-12-18, owner decisions after testing)
+- **Decision:** (1) No note name in the toolbar. The list column shows the place ("All Notes", "Recently Deleted") with the note count below it; the note's toolbar holds only buttons and Saved/Edited as a small label in a fixed-width slot. `NSWindow.title` stays the note's name, hidden, so the Window menu, Mission Control and VoiceOver name it. Folder paths stay in list rows. Supersedes D-060 (breadcrumb, animation, `Breadcrumb.swift`, its timing tokens).
+- **Bridge change (owner approved):** the page-to-app event `titleVisible` is removed from [EDITOR_HOST](specs/EDITOR_HOST.md), with the editor's scroll watching.
+- **Escape and ⌘Return:** Escape in the note closes what is open, then collapses a selection, and never moves focus; ⌘Return moves focus to the open note's row. The Escape key monitor and its id list are removed.
+- **(2) The Mac note list is an `NSTableView`** (view-based, inset style, sections as group rows) in place of the SwiftUI `List`, for native swipe (`rowActionsForRow`: Delete first, so a full swipe deletes; then Pin or Unpin) and animated row changes (remove, insert and move rows from a diff, never a whole reload). It replaces a view, not a system or dependency; list state stays in `NotesModel`.
+- **Shared behaviour:** [LIBRARY_UI §3–§5](specs/LIBRARY_UI.md); Android and Windows copy Apple Notes the same way.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

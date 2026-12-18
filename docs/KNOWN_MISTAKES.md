@@ -32,10 +32,11 @@ checked against each evaluation build before the owner sees it. Add a line when 
 14. **A slider compares with the last stop chosen**, not the value shown, which lags.
 15. **A typed marker does not jump.** "-" alone is drawn where the finished bullet will stand.
 16. **No teaching toast** after a button; shortcuts live in tooltips, menus and command search.
-17. **The window title is the note's name; the subtitle is the save state.** The state stays visible when scrolled.
+17. **The window title is the note's name (not drawn with a library); the save state is a small label in a fixed slot.** The state stays visible when scrolled.
 18. **Errors and Undo stay visible** with every column hidden and in focus mode.
 19a. **A glass bar shows what scrolls under it.** The title seen through the toolbar capsule is the material, not the title drawn above; judge "both visible" by the page's own numbers, not only the picture.
-19b. **A change that reports on scroll waits until it has held** (`titleEdge.settleMs`), so fast scrolling cannot flicker it.
+19b. **A CodeMirror range selection is not collapsed by Escape.** Add the key to the editor's keymap and test it against the editor's own selection, not a DOM range.
+19d. **Never animate several labels separately** (a name, a state and its neighbours each with their own timing): it looks broken. Do not animate them at all, or as one.
 19c. **Check the real window before believing a guess about WebKit.** The apparent bugs C5 (caret after "what's "), C8 (drift near the bottom) were tried with real key events in the app window and did not happen; do not "fix" what cannot be shown.
 
 ## Process

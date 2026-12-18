@@ -129,6 +129,14 @@ export class Writing {
       keymap.of([
         ...["Enter", "Backspace", "Delete", "Tab"].map(key => ({ key, run: () => this.edit(key) })),
         { key: "Shift-Tab", run: () => this.edit("Shift-Tab") },
+        // As in Apple Notes: Escape, once whatever is open has been closed, collapses a selected range to where it ends. It
+        // never moves the keyboard. CodeMirror does not do this by itself.
+        { key: "Escape", run: view => {
+          const { main } = view.state.selection;
+          if (main.empty) return false;
+          view.dispatch({ selection: { anchor: main.head }, scrollIntoView: true, userEvent: "select" });
+          return true;
+        } },
         ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(key => ({ key, run: () => this.enterBlock(key) })),
         ...["ArrowLeft", "ArrowRight"].flatMap(key => [{ key, run: () => this.crossMarker(key === "ArrowRight", false) },
           { key: "Shift-" + key, run: () => this.crossMarker(key === "ArrowRight", true) }]),

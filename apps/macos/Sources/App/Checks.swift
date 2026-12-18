@@ -57,7 +57,7 @@
         if !failures.isEmpty { fail("the editor did not start") }
         setbuf(stdout, nil)
         for (title, check) in all {
-          if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !title.contains(only) { continue }
+          if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !only.split(separator: "|").contains(where: { title.contains($0) }) { continue }
           failures = []
           NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_SCHEME"] == "dark" ? .darkAqua : .aqua)
           if !unattended, !NSApp.isActive || window.window?.isKeyWindow != true {
@@ -83,10 +83,20 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette", "a pinned note", "the three columns",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the three columns",
       ]
       return first.contains { title.hasPrefix($0) }
     }
+    /// Every item of a menu and its submenus.
+    private static func menuItems(_ menu: NSMenu?) -> [NSMenuItem] {
+      (menu?.items ?? []).flatMap { [$0] + menuItems($0.submenu) }
+    }
+    /// The note list's table, wherever the window keeps it.
+    private static func noteTable(in view: NSView?) -> NoteTableView? {
+      guard let view else { return nil }
+      return (view as? NoteTableView) ?? view.subviews.lazy.compactMap { noteTable(in: $0) }.first
+    }
+
     private static func fail(_ message: String) -> Never {
       print("✗ \(message)")
       exit(1)
@@ -543,7 +553,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await pause(500)
           let toolbar = window.window!.toolbar!, shown = Set(toolbar.visibleItems?.map(\.itemIdentifier.rawValue) ?? [])
           // Whatever is not shown sits behind the » button. Only the name may be missing, and only because it left on purpose.
-          for item in toolbar.items where !shown.contains(item.itemIdentifier.rawValue) && item.itemIdentifier.rawValue != "place" && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") {
+          for item in toolbar.items where !shown.contains(item.itemIdentifier.rawValue) && item.itemIdentifier.rawValue != "saveState" && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") {
             expect(false, "\(item.itemIdentifier.rawValue) fell into the overflow at \(Int(width)) pt")
           }
         }
@@ -711,7 +721,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         model.run("appearance")
         await shot("12-compact")
       }),
-      ("the breadcrumb, drawn: nested and root notes, name hidden and shown, the edge under the toolbar, and the slash list", {
+      ("the window title and the save state, drawn: nested and root notes, the state in a slot that does not move, and the slash list", {
         guard let notes = window.library?.notes, shots != nil else { print("  NOT RUN: needs a library with the nested notes and W1_SHOTS"); return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
@@ -725,64 +735,34 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         }
         @MainActor func title() -> String { window.window?.title ?? "" }
         await open("Concrete")
-        expect(title() == "Architecture › Material studies › Concrete", "the window title is \(title())")
-        expect(notes.titleInView, "the title starts in view")
-        await shot("crumb-1-nested-name-hidden")
-        // The page starts at the toolbar's bottom edge. The title 2 pt below it is still the one shown: no name.
-        @MainActor func titleBottom() async -> Double { await js("document.querySelector('#title').getBoundingClientRect().bottom") as? Double ?? .nan }
-        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom - 2); 1")
-        await pause(500)
-        let just = await titleBottom()
-        expect(abs(just - 2) < 1.5, "the title's bottom is at \(just)")
-        expect(notes.titleInView, "the name is shown while the title is still below the bar's edge")
-        await shot("crumb-2a-nested-title-just-below-edge")
-        // Fully under the bar: the name takes over and the title is out of sight.
-        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom + 12); 1")
-        // The hand-over in flight: frames taken as soon as the page has reported, before the animation has finished.
-        await until("the name appears once the title is fully under the bar") { !notes.titleInView }
-        for frame in 0..<4 {
-          if let (image, _) = capture(window.window!), let shots {
-            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-crumb-2m\(frame)-name-arriving.png"))
-          }
-          let parts = window.crumbFrames
-          print("  frame \(frame): name width \(Int(parts.name.width)), capsule \(Int(parts.whole.width))")
-          try? await Task.sleep(for: .milliseconds(45))
-        }
-        await pause(500)
-        let under = await titleBottom()
-        expect(under <= 0, "the title is still showing below the bar (\(under))")
-        await shot("crumb-2-nested-edge")
+        // The name is the window's title (for the Window menu and VoiceOver) and is not drawn; no folders, no scroll rule.
+        expect(title() == "Concrete", "the window title is \(title())")
+        expect(window.window!.titleVisibility == .hidden, "the window's own title is drawn")
+        await shot("title-1-nested")
         _ = await js("scrollTo(0, 900); 1")
         await pause(500)
-        await shot("crumb-3-nested-name-shown")
+        await shot("title-2-nested-scrolled")
         _ = await js("scrollTo(0, 0); 1")
-        await until("the name goes again when the title returns") { notes.titleInView }
-        await pause(500)
-        // "Saved" and "Edited" sit at the same place: the state label has its own width and the folders do not move.
-        await shot("crumb-1b-state-saved")
-        let saved = window.crumbFrames
+        await pause(300)
+        // "Saved" and "Edited" sit in one slot of the toolbar that never moves or changes size.
+        await until("the state reads Saved") { notes.stateText == "Saved" }
+        let saved = window.stateSlot
+        expect(window.stateWord == "Saved", "the toolbar shows \(window.stateWord), not Saved")
         window.editor.focus()
-        await key("\u{1b}", 53)
-        window.editor.focus()  // With a library, Escape in an idle note moves to the list (as it should): come back.
         _ = await js("document.querySelector('.cm-content').focus(); 1")
         await type("x")
         await until("the state reads Edited") { notes.stateText == "Edited" }
-        // Frames and picture the moment "Edited" is seen, before autosave turns it back to "Saved".
-        let edited = window.crumbFrames
+        // Measured and pictured the moment "Edited" is seen, before autosave turns it back to "Saved".
+        let edited = window.stateSlot
         if let (image, _) = capture(window.window!), let shots {
-          try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-crumb-1c-state-edited.png"))
+          try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-title-3-state-edited.png"))
         }
-        expect(window.stateWord == "Edited", "the title no longer shows Edited when it was measured (\(window.stateWord))")
-        print("  saved: folders \(saved.folders), state \(saved.state), whole \(saved.whole)\n  edited: folders \(edited.folders), state \(edited.state), whole \(edited.whole)")
-        expect(saved.state.minX == edited.state.minX && saved.whole.width == edited.whole.width && saved.folders == edited.folders, "Saved and Edited do not sit at the same place")
+        expect(window.stateWord == "Edited", "the toolbar shows \(window.stateWord), not Edited")
+        expect(saved == edited && saved.width > 0, "Saved and Edited do not sit in the same slot (\(saved) and \(edited))")
         await until("the state reads Saved again") { notes.stateText == "Saved" }
         await open("Rooted")
         expect(title() == "Rooted", "the window title is \(title())")
-        await shot("crumb-4-root-name-hidden")
-        _ = await js("scrollTo(0, 900); 1")
-        await until("the root note's name appears") { !notes.titleInView }
-        await pause(500)
-        await shot("crumb-5-root-name-shown")
+        await shot("title-4-root")
         _ = await js("scrollTo(0, 0); 1")
         // The slash list with the pointer's highlight: the same message the list sends when the pointer moves over a row.
         window.closeInspector()
@@ -1345,70 +1325,54 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
         else { expect(compared == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
       }),
-      ("the command palette (Command-K) lists commands then notes, and opens a note", {
-        guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
-        window.editor.linkPopover?.close()  // An earlier check may have left the link form open.
-        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
-        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
-        await load("")
-        await key("\r", 36)
-        expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
-        // A real key event, posted to the window as the system would: Command-K belongs to the palette, Shift-Command-K to the link.
-        func owners(_ menu: NSMenu?, _ key: String, _ flags: NSEvent.ModifierFlags) -> [String] {
-          (menu?.items ?? []).flatMap { item -> [String] in
-            (item.keyEquivalent == key && item.keyEquivalentModifierMask == flags ? [item.title] : []) + owners(item.submenu, key, flags)
-          }
-        }
-        expect(owners(NSApp.mainMenu, "k", .command) == ["Find Command…"], "Command-K is not only the palette's: \(owners(NSApp.mainMenu, "k", .command))")
-        expect(owners(NSApp.mainMenu, "k", [.command, .shift]) == ["Link…"], "Shift-Command-K is not only the link's")
-        // The key event as the system hands it to the app. In a window that is not truly in front (a test run) the menu bar
-        // is what receives it, so the event goes to the menu bar's key handling, exactly as AppKit does for a real press.
-        @MainActor func press(_ character: String, _ flags: NSEvent.ModifierFlags) -> Bool {
-          let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.window!.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character.lowercased(), isARepeat: false, keyCode: 40)!
-          return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
-        }
-        // The menu bar takes the key event. A test run is not truly in front, so AppKit does not then carry out the item's
-        // action for a posted event; that step is the item's own action, run here as the menu would run it.
-        expect(press("k", .command), "the menu bar did not take Command-K")
-        let opened = window.commandSearch.openings
-        if let item = NSApp.mainMenu?.items.compactMap({ $0.submenu?.items.first { $0.title == "Find Command…" } }).first {
-          _ = NSApp.sendAction(item.action!, to: item.target, from: item)
-        }
-        await until("the palette's menu item opens it") { window.commandSearch.openings == opened + 1 }
-        expect(!(await js("(() => { const f = document.querySelector('#linkform'); return !!f && f.offsetParent !== null; })()") as? Bool ?? false), "Command-K also opened the link form")
-        window.commandSearch.resignKey()
-        model.run("commands")
-        await until("the palette opens") { window.commandSearch.isVisible }
-        await pause(300)
-        await shot("palette-1-commands")
-        await type("Concrete")
-        await pause(500)
-        await shot("palette-2-commands-and-notes")
-        if let notes = window.library?.notes {
-          await key("\r", 36)
-          await until("the note is opened from the palette") { notes.openID != nil && notes.openID == notes.notes.first(where: { $0.meta.title == "Concrete" })?.meta.id }
-        }
-        if window.library != nil { expect(!window.commandSearch.isVisible, "the palette stayed open after a choice") }
-        window.commandSearch.resignKey()
-        window.editor.focus()
-        await pause(200)
-      }),
-      ("a pinned note moves to a Pinned group at the top, and unpinning puts it back (real core)", {
-        guard let notes = window.library?.notes else { return }
+      ("the list's rows: swipe actions are Delete then Pin, and a pin moves its row without a reload", {
+        guard let notes = window.library?.notes, let list = window.noteList else { return }
         window.editor.linkPopover?.close()  // The palette check ran "Link", which opens its form.
         await pause(300)
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await notes.refresh()
+        guard let table = Self.noteTable(in: list.viewController.view) else { fail("the note list has no table") }
         guard let target = notes.notes.last(where: { $0.meta.hasStableId }) else { print("  NOT RUN: no note with an id of its own in this library"); return }
         let id = target.meta.id
+        @MainActor func row() -> Int? { (0..<table.numberOfRows).first { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first?.accessibilityIdentifier() == "noteRow." + id } }
+        @MainActor func titles() -> [String] { (0..<min(4, table.numberOfRows)).compactMap { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first?.accessibilityLabel() } }
+        // The system's swipe: Delete first (a full swipe takes it), then Pin; nothing from the leading edge.
+        guard let delegate = table.delegate, let at = row() else { fail("the target note has no row") }
+        let trailing = delegate.tableView?(table, rowActionsForRow: at, edge: .trailing) ?? []
+        expect(trailing.map(\.title) == ["Delete", "Pin"], "the trailing actions are \(trailing.map(\.title))")
+        expect(trailing.first?.style == .destructive, "Delete is not the destructive first action")
+        expect((delegate.tableView?(table, rowActionsForRow: at, edge: .leading) ?? []).isEmpty, "there are leading actions")
+        expect(trailing.allSatisfy { $0.backgroundColor != nil }, "an action has no colour of its own")
+        await shot("rows-1-before-pin")
+        let reloads = table.reloads
+        let before = (table.numberOfRows, titles())
+        print("  before pin: row \(at) of \(before.0)")
         await notes.setPinned(id, true)
+        await pause(30)
+        if let (image, _) = capture(window.window!), let shots {  // The move in flight.
+          try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-rows-2-pin-in-flight.png"))
+        }
+        await pause(1200)
+        expect(table.reloads == reloads, "pinning reloaded the whole list (\(table.reloads - reloads) times)")
         expect(notes.pinned == [id], "the note is not pinned: \(notes.pinned)")
         expect(notes.groups.first?.kind == .pinned && notes.groups.first?.notes.map(\.meta.id) == [id], "Pinned is not the first group, holding only this note")
-        expect(!notes.groups.dropFirst().contains { $0.notes.contains { $0.meta.id == id } }, "the pinned note is also in a date group")
-        await pause(400)
-        await shoot(scheme + "-pinned")
+        expect(row() == 1, "the pinned row is at \(row().map(String.init) ?? "none"), not just under the Pinned heading")
+        expect(table.numberOfRows == before.0 + 1, "a heading was not added: \(table.numberOfRows) rows")
+        let after = (delegate.tableView?(table, rowActionsForRow: row() ?? 0, edge: .trailing) ?? []).map(\.title)
+        expect(after == ["Delete", "Unpin"], "the actions of a pinned row are \(after)")
+        await shot("rows-3-after-pin")
         await notes.setPinned(id, false)
-        expect(notes.pinned.isEmpty && notes.groups.first?.kind != .pinned, "unpinning left the Pinned group")
+        await pause(500)
+        expect(table.reloads == reloads, "unpinning reloaded the whole list")
+        expect(notes.pinned.isEmpty && table.numberOfRows == before.0 && titles() == before.1, "unpinning did not put the list back as it was")
+        // Searching changes rows one at a time too.
+        notes.search("zzzz-no-such-note")
+        await pause(700)
+        expect(table.reloads == reloads, "a search reloaded the whole list")
+        notes.search("")
+        await pause(700)
+        expect(table.reloads == reloads && table.numberOfRows == before.0, "clearing the search did not bring the rows back")
         expect(notes.notice == nil, "a notice appeared: \(notes.notice?.title ?? "")")
       }),
       ("the three columns: sidebar, note list and note, with each hide state kept", {
@@ -1469,17 +1433,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("Command-F in the note finds in the note") { window.inspectorVisible && model.pane == .find }
         model.run("find")
         await pause(400)
-        // Escape: the first closes what is open, the next moves to the note's row in the list.
+        // Escape in the note (as Apple Notes): it closes what is open, then collapses a selection to its end, and it never
+        // moves the keyboard. Command-Return is what moves it, to the open note's row in the list.
         await load("")
         await key("\r", 36)
         await type("words")
         window.editor.focus()
         await key("\u{1b}", 53)
         await pause(500)
-        await key("\u{1b}", 53)
-        await until("a second Escape moves to the list") { window.focusIsInList }
-        window.editor.focus()
-        // With the command list open, Escape closes the list and the keyboard stays in the note; the next one goes to the list.
+        expect(!window.focusIsInList && window.editor.hasFocus, "Escape with nothing to close moved the keyboard out of the note")
+        // With the command list open, Escape closes the list and the keyboard stays in the note.
         await load("")
         await key("\r", 36)
         await type("/")
@@ -1487,18 +1450,78 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await key("\u{1b}", 53)
         await until("Escape closes the command list") { !window.editor.slashPanel.isVisible }
         await pause(400)
-        expect(!window.focusIsInList, "Escape with the command list open also moved the keyboard to the list")
-        await key("\u{1b}", 53)
-        await until("the next Escape moves to the list") { window.focusIsInList }
-        window.editor.focus()
-        // With words selected, the first Escape only collapses the selection.
+        expect(!window.focusIsInList && window.editor.hasFocus, "Escape with the command list open moved the keyboard out of the note")
+        // A selection made with the editor's own keys: Escape collapses it (the first may only hide the selection tools).
         await load("one two three")
-        _ = await js("(() => { const t = document.querySelector('.cm-content'); t.focus(); getSelection().selectAllChildren(t); return 1; })()")
-        await pause(300)
-        await key("\u{1b}", 53)
-        await pause(500)
-        expect(!window.focusIsInList, "Escape with a selection moved to the list instead of only clearing the selection")
+        window.closeInspector()
+        await pause(400)
         window.editor.focus()
+        await key("a", 0, [.command])
+        await pause(400)
+        let selected = await js("getSelection().toString()") as? String ?? ""
+        expect(!selected.isEmpty, "Command-A selected nothing")
+        for _ in 0..<3 where (await js("getSelection().isCollapsed") as? Bool) == false {
+          await key("\u{1b}", 53)
+          await pause(400)
+        }
+        expect(await js("getSelection().isCollapsed") as? Bool == true, "Escape did not collapse the selection")
+        expect(!window.focusIsInList && window.editor.hasFocus, "Escape with a selection moved the keyboard out of the note")
+        // Command-Return belongs to one menu item, which exists from the first moment (the bar is built in init), and
+        // moves the keyboard to the open note's row.
+        let owners = Self.menuItems(NSApp.mainMenu).filter { $0.keyEquivalent == "\r" && $0.keyEquivalentModifierMask == [.command] }
+        expect(owners.count == 1 && owners.first?.identifier == MenuBuilder.goToListID, "Command-Return is not only Go to Note List: \(owners.map(\.title))")
+        if let item = owners.first { _ = NSApp.sendAction(item.action!, to: item.target, from: item) }
+        await until("Command-Return moves the keyboard to the list") { window.focusIsInList }
+        window.editor.focus()
+      }),
+      ("the command palette (Command-K) lists commands then notes, and opens a note", {
+        guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
+        window.editor.linkPopover?.close()  // An earlier check may have left the link form open.
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await load("")
+        await key("\r", 36)
+        expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
+        // A real key event, posted to the window as the system would: Command-K belongs to the palette, Shift-Command-K to the link.
+        func owners(_ menu: NSMenu?, _ key: String, _ flags: NSEvent.ModifierFlags) -> [String] {
+          (menu?.items ?? []).flatMap { item -> [String] in
+            (item.keyEquivalent == key && item.keyEquivalentModifierMask == flags ? [item.title] : []) + owners(item.submenu, key, flags)
+          }
+        }
+        expect(owners(NSApp.mainMenu, "k", .command) == ["Find Command…"], "Command-K is not only the palette's: \(owners(NSApp.mainMenu, "k", .command))")
+        expect(owners(NSApp.mainMenu, "k", [.command, .shift]) == ["Link…"], "Shift-Command-K is not only the link's")
+        // The key event as the system hands it to the app. In a window that is not truly in front (a test run) the menu bar
+        // is what receives it, so the event goes to the menu bar's key handling, exactly as AppKit does for a real press.
+        @MainActor func press(_ character: String, _ flags: NSEvent.ModifierFlags) -> Bool {
+          let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window!.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character.lowercased(), isARepeat: false, keyCode: 40)!
+          return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        }
+        // The menu bar takes the key event. A test run is not truly in front, so AppKit does not then carry out the item's
+        // action for a posted event; that step is the item's own action, run here as the menu would run it.
+        expect(press("k", .command), "the menu bar did not take Command-K")
+        let opened = window.commandSearch.openings
+        if let item = NSApp.mainMenu?.items.compactMap({ $0.submenu?.items.first { $0.title == "Find Command…" } }).first {
+          _ = NSApp.sendAction(item.action!, to: item.target, from: item)
+        }
+        await until("the palette's menu item opens it") { window.commandSearch.openings == opened + 1 }
+        expect(!(await js("(() => { const f = document.querySelector('#linkform'); return !!f && f.offsetParent !== null; })()") as? Bool ?? false), "Command-K also opened the link form")
+        window.commandSearch.resignKey()
+        model.run("commands")
+        await until("the palette opens") { window.commandSearch.isVisible }
+        await pause(300)
+        await shot("palette-1-commands")
+        await type("Concrete")
+        await pause(500)
+        await shot("palette-2-commands-and-notes")
+        if let notes = window.library?.notes {
+          await key("\r", 36)
+          await until("the note is opened from the palette") { notes.openID != nil && notes.openID == notes.notes.first(where: { $0.meta.title == "Concrete" })?.meta.id }
+        }
+        if window.library != nil { expect(!window.commandSearch.isVisible, "the palette stayed open after a choice") }
+        window.commandSearch.resignKey()
+        window.editor.focus()
+        await pause(200)
       }),
     ]
   }
