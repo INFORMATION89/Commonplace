@@ -136,11 +136,11 @@ Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053)
   (`LineEndings` on Windows), and open a note read-only if it cannot. Android's
   Compose text field keeps them as they are; a test checks that.
 
-## Planned additions (decided, not built)
+## Pins and the grouped list (built in Batch 2; D-056, D-059)
 
-Recorded before they are built, as the decisions require. Batch 2 implements them with tests; none exists yet.
-
-| Name | What it will do | Decision |
-| --- | --- | --- |
-| `list_pinned()` / `pin(id)` / `unpin(id)` | Pinned note ids in pin order, kept in one core-owned file beside `looks.json` in `.commonplace`. Atomic writes; a missing or damaged file means "nothing pinned" and never blocks opening notes; ids of notes that no longer exist are dropped. | [D-056](../DECISIONS.md) |
-| Date grouping of the note list | The core returns the list already grouped (Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days, then months) so every platform groups the same way. The Mac app's own grouping is removed when this lands. | [D-059](../DECISIONS.md) |
+| Name | What it does |
+| --- | --- |
+| `list_pinned() -> Vec<String>` | Pinned note ids in pin order. Reads only. A missing, damaged or non-text file means "nothing pinned" and never blocks opening notes; repeated ids, blank or malformed lines and ids of notes that no longer exist are dropped. |
+| `pin(id)` / `unpin(id)` | Pin puts a note last in the order (pinning twice changes nothing; `NotFound` for an unknown note; refused for a note whose file has no id of its own yet, because the core never rewrites a note for a pin, D-006; at most `MAX_PINS` = 500). Unpin is silent for a note that is not pinned. Both write `.commonplace/pins.txt` (one id per line) atomically. Pins follow the id, so a rename keeps them. Never synced. |
+| `grouped_notes(query, now_ms, utc_offset_seconds) -> Vec<NoteGroup>` | The list as shown. Empty query: a `Pinned` group (pin order) first, then `Today`, `Yesterday`, `Previous7Days` (2 to `RECENT_WEEK_DAYS` = 7 days ago), `Previous30Days` (up to `RECENT_MONTH_DAYS` = 30) and one `Month` group (with `year`, `month`) per older month, newest first, in the person's time zone given by `utc_offset_seconds`; a future date counts as today; a pinned note appears only under Pinned. A search: one `Results` group. Headings, month names and "no year for this year" stay in each app. |
+| `group_hits(hits, pinned, now_ms, utc_offset_seconds)` (also `group_notes` in the Swift/Kotlin binding) | The same grouping for a list the app already holds, without reading anything. The Mac app uses it. |

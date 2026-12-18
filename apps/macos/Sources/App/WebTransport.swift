@@ -12,7 +12,10 @@ import Foundation
   }
 
   /// The call's reply, or nil if there was none within `AppConfig.pageAnswer`. A reply that comes later is dropped.
-  private func call(_ name: String, _ value: [String: Any]) async -> Any? {
+  /// Where a call's time to answer starts: at the call (quit, saving, closing: these never wait longer than `pageAnswer`
+  /// in all, ready page or not) or, for opening a note, when the page has loaded (a slow start is not a silent page).
+  private enum Patience { case fromCall, fromReady }
+  private func call(_ name: String, _ value: [String: Any], patience: Patience = .fromCall) async -> Any? {
     let model = model
     let reply: Reply = await withCheckedContinuation { done in
       let once = Once(done)
@@ -20,16 +23,17 @@ import Foundation
         await model.untilReady()
         once.finish(Reply(value: await model.call(name, value)))
       }
-      // The page's time to answer starts when it has loaded: a slow start (a busy machine) is not a silent page. A page
-      // that never loads is given up on after `pageLoad`.
       Task { @MainActor in
-        await model.untilReady()
+        if patience == .fromReady { await model.untilReady() }
         try? await Task.sleep(for: AppConfig.pageAnswer)
         once.finish(Reply(value: nil))
       }
-      Task { @MainActor in
-        try? await Task.sleep(for: AppConfig.pageLoad)
-        once.finish(Reply(value: nil))
+      // A page that never loads is given up on after `pageLoad` even for a call that waits for it.
+      if patience == .fromReady {
+        Task { @MainActor in
+          try? await Task.sleep(for: AppConfig.pageLoad)
+          once.finish(Reply(value: nil))
+        }
       }
     }
     return reply.value
@@ -66,7 +70,8 @@ import Foundation
 
   func open(_ request: OpenRequest) async -> PageAnswer {
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
-      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving)])
+      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving)],
+      patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }
 

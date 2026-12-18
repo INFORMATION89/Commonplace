@@ -50,6 +50,15 @@ pub const MAX_LOOKS_BYTES: usize = 4 * 1024 * 1024;
 /// Folder in `RECOVERED_FOLDER` for looks files this app did not write and has replaced.
 pub const LOOKS_RECOVERED_FOLDER: &str = "looks";
 
+/// The one file of pins in `APP_FOLDER`: note ids, one per line, in pin order. Core-owned.
+pub const PINS_FILE: &str = "pins.txt";
+/// Most pins the core keeps; more are ignored when reading and refused when pinning.
+pub const MAX_PINS: usize = 500;
+/// A note last changed this many days ago or fewer (and at least 2) is in "Previous 7 Days".
+pub const RECENT_WEEK_DAYS: i64 = 7;
+/// ... and up to this many in "Previous 30 Days"; older notes are grouped by month.
+pub const RECENT_MONTH_DAYS: i64 = 30;
+
 /// Largest attachment, in bytes.
 pub const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 /// File name stem for an attachment whose name has nothing usable in it.

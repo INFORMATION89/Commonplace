@@ -84,6 +84,15 @@ final class NotesModel {
 
     /// The notes shown: all of them, or the ones that match the search.
     private(set) var notes: [NoteHit] = []
+    /// The ids of pinned notes, in pin order (kept by the core).
+    private(set) var pinned: [String] = []
+    /// The list as shown when nothing is searched for: Pinned first, then by date. The core decides the groups.
+    var groups: [NoteGroup] {
+        let now = Date()
+        return groupNotes(
+            notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            utcOffsetSeconds: Int64(TimeZone.current.secondsFromGMT(for: now)))
+    }
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
@@ -692,6 +701,16 @@ final class NotesModel {
         }
     }
 
+    /// Pins or unpins a note; the list shows it at once. A failure says so and changes nothing.
+    func setPinned(_ id: String, _ pin: Bool) async {
+        await enqueue {
+            self.attempt(pin ? "The note was not pinned" : "The note was not unpinned") {
+                if pin { try self.store.pin(id) } else { try self.store.unpin(id) }
+                self.pinned = (try? self.store.pinned()) ?? []
+            }
+        }
+    }
+
     /// Searching is of the notes, so the list shows them rather than the deleted ones.
     func hideDeletedIfShowing() { if showingDeleted { Task { await hideDeleted() } } }
 
@@ -847,7 +866,12 @@ final class NotesModel {
         a.utf8.elementsEqual(b.utf8)
     }
 
-    private func reloadList() throws { notes = try store.search(query) }
+    private func reloadList() throws {
+        notes = try store.search(query)
+        // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
+        // stops the list or a note from opening.
+        pinned = (try? store.pinned()) ?? []
+    }
 
     /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
     /// read again with the whole list, when the app becomes active, the person searches or a note is made.

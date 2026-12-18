@@ -66,6 +66,7 @@ final class FakeStore: NoteStoring {
     var trash: [String: Entry] = [:]
     var looks = LooksFile(text: "", hash: FakeStore.hash(""))
     var attachments: [String: Data] = [:]
+    var pins: [String] = []
     var recovered: [String] = []
     /// Operations that fail the next time they are called, by name.
     var failing: Set<String> = []
@@ -127,6 +128,19 @@ final class FakeStore: NoteStoring {
     private func check(_ operation: String) throws {
         if broken.contains(operation) { throw Failure() }
         if failing.remove(operation) != nil { throw Failure() }
+    }
+
+    func pinned() throws -> [String] {
+        try check("pinned")
+        return pins.filter { notes[$0] != nil }
+    }
+    func pin(_ id: String) throws {
+        try check("pin")
+        if !pins.contains(id) { pins.append(id) }
+    }
+    func unpin(_ id: String) throws {
+        try check("unpin")
+        pins.removeAll { $0 == id }
     }
 
     func search(_ query: String) throws -> [NoteHit] {

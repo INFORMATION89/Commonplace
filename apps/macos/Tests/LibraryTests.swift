@@ -352,6 +352,24 @@ struct DateGroupTests {
         return calendar
     }
 
+    /// The grouping is the core's (these expectations are the ones the Swift code it replaced was held to).
+    private func group(_ notes: [NoteHit], pinned: [String] = [], now: Date) -> [NoteGroup] {
+        groupNotes(
+            notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            utcOffsetSeconds: Int64(calendar.timeZone.secondsFromGMT(for: now)))
+    }
+
+    @Test func pinnedNotesComeFirstInPinOrderAndAreNotRepeated() {
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
+        let notes = [
+            hit("today", daysAgo: 0, from: now), hit("three", daysAgo: 3, from: now),
+            hit("old", daysAgo: 40, from: now),
+        ]
+        let groups = group(notes, pinned: ["old", "today", "missing"], now: now)
+        #expect(groups.map { $0.title(now: now, calendar: calendar) } == ["Pinned", "Previous 7 Days"])
+        #expect(groups.map { $0.notes.map(\.meta.id) } == [["old", "today"], ["three"]])
+    }
+
     private func hit(_ id: String, daysAgo: Int, from now: Date) -> NoteHit {
         let date = now.addingTimeInterval(-Double(daysAgo) * 86_400 - 60)
         let meta = NoteMeta(
@@ -369,9 +387,9 @@ struct DateGroupTests {
             hit("eight", daysAgo: 8, from: now), hit("thirty", daysAgo: 30, from: now),
             hit("old", daysAgo: 31, from: now), hit("older", daysAgo: 400, from: now),
         ]
-        let groups = DateGroups.group(notes, now: now, calendar: calendar)
+        let groups = group(notes, now: now)
         #expect(
-            groups.map(\.title) == [
+            groups.map { $0.title(now: now, calendar: calendar) } == [
                 "Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "November", "November 2025",
             ])
         #expect(
@@ -383,12 +401,14 @@ struct DateGroupTests {
     @Test func aDateInTheFutureCountsAsToday() {
         let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12))!
         #expect(
-            DateGroups.group([hit("soon", daysAgo: -3, from: now)], now: now, calendar: calendar).map(\.title)
+            group([hit("soon", daysAgo: -3, from: now)], now: now).map {
+                $0.title(now: now, calendar: calendar)
+            }
                 == ["Today"])
     }
 
     @Test func noNotesMeansNoGroups() {
-        #expect(DateGroups.group([], now: Date(), calendar: calendar).isEmpty)
+        #expect(group([], now: Date()).isEmpty)
     }
 }
 

@@ -22,6 +22,26 @@ pub struct NoteHit {
     pub preview: String,
 }
 
+/// Which heading a group of notes sits under.
+#[derive(uniffi::Enum)]
+pub enum GroupKind {
+    Pinned,
+    Today,
+    Yesterday,
+    Previous7Days,
+    Previous30Days,
+    Month,
+    Results,
+}
+
+#[derive(uniffi::Record)]
+pub struct NoteGroup {
+    pub kind: GroupKind,
+    pub year: i32,
+    pub month: u32,
+    pub notes: Vec<NoteHit>,
+}
+
 #[derive(uniffi::Record)]
 pub struct NoteContent {
     pub meta: NoteMeta,
@@ -111,6 +131,67 @@ impl From<core::NoteMeta> for NoteMeta {
 
 impl From<core::NoteHit> for NoteHit {
     fn from(hit: core::NoteHit) -> Self {
+        Self {
+            meta: hit.meta.into(),
+            preview: hit.preview,
+        }
+    }
+}
+
+/// The list as it is shown: Pinned (in pin order), then by when each was last changed. Pure; nothing is read.
+#[uniffi::export]
+pub fn group_notes(
+    notes: Vec<NoteHit>,
+    pinned: Vec<String>,
+    now_ms: i64,
+    utc_offset_seconds: i64,
+) -> Vec<NoteGroup> {
+    let hits = notes.into_iter().map(core::NoteHit::from).collect();
+    core::group_hits(hits, &pinned, now_ms, utc_offset_seconds)
+        .into_iter()
+        .map(Into::into)
+        .collect()
+}
+
+impl From<core::GroupKind> for GroupKind {
+    fn from(kind: core::GroupKind) -> Self {
+        match kind {
+            core::GroupKind::Pinned => Self::Pinned,
+            core::GroupKind::Today => Self::Today,
+            core::GroupKind::Yesterday => Self::Yesterday,
+            core::GroupKind::Previous7Days => Self::Previous7Days,
+            core::GroupKind::Previous30Days => Self::Previous30Days,
+            core::GroupKind::Month => Self::Month,
+            core::GroupKind::Results => Self::Results,
+        }
+    }
+}
+
+impl From<core::NoteGroup> for NoteGroup {
+    fn from(group: core::NoteGroup) -> Self {
+        Self {
+            kind: group.kind.into(),
+            year: group.year,
+            month: group.month,
+            notes: group.notes.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<NoteMeta> for core::NoteMeta {
+    fn from(meta: NoteMeta) -> Self {
+        Self {
+            id: meta.id,
+            path: meta.path,
+            title: meta.title,
+            modified_ms: meta.modified_ms,
+            has_stable_id: meta.has_stable_id,
+        }
+    }
+}
+
+impl From<NoteHit> for core::NoteHit {
+    fn from(hit: NoteHit) -> Self {
         Self {
             meta: hit.meta.into(),
             preview: hit.preview,
@@ -238,6 +319,32 @@ impl Vault {
 
     pub fn purge_deleted(&self, deletion_id: String) -> Result<(), VaultError> {
         Ok(self.0.purge_deleted(&deletion_id)?)
+    }
+
+    pub fn list_pinned(&self) -> Result<Vec<String>, VaultError> {
+        Ok(self.0.list_pinned()?)
+    }
+
+    pub fn pin(&self, id: String) -> Result<(), VaultError> {
+        Ok(self.0.pin(&id)?)
+    }
+
+    pub fn unpin(&self, id: String) -> Result<(), VaultError> {
+        Ok(self.0.unpin(&id)?)
+    }
+
+    pub fn grouped_notes(
+        &self,
+        query: String,
+        now_ms: i64,
+        utc_offset_seconds: i64,
+    ) -> Result<Vec<NoteGroup>, VaultError> {
+        Ok(self
+            .0
+            .grouped_notes(&query, now_ms, utc_offset_seconds)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub fn read_looks(&self) -> Result<LooksFile, VaultError> {

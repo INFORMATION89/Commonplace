@@ -7,6 +7,10 @@ import Foundation
 protocol NoteStoring: AnyObject {
     /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
     func search(_ query: String) throws -> [NoteHit]
+    /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
+    func pinned() throws -> [String]
+    func pin(_ id: String) throws
+    func unpin(_ id: String) throws
     func read(_ id: String) throws -> NoteContent
     func create(title: String?) throws -> NoteContent
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
@@ -45,6 +49,9 @@ final class NoteStore: NoteStoring {
     }
 
     func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
+    func pinned() throws -> [String] { try vault.listPinned() }
+    func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
+    func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 

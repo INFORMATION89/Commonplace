@@ -18,7 +18,10 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(button)?.isHidden = true }
   }
   override var canBecomeKey: Bool { true }
+  /// How many times it has been opened (for the self-test, which cannot hold a panel in front on a locked screen).
+  private(set) var openings = 0
   func open(over window: NSWindow) {
+    openings += 1
     contentViewController = NSHostingController(rootView: CommandSearch(model: model, notes: notes) { [weak self] choice in
       self?.finish()
       switch choice {

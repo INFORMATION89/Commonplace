@@ -13,8 +13,10 @@ use crate::names::{collision_key, safe_stem};
 use crate::{deleted, fsio, search, time, Error, Result};
 
 mod library;
+mod pins;
 
 pub use library::{Attachment, LooksFile, LooksSave};
+pub use pins::{group_hits, GroupKind, NoteGroup};
 
 const BOM: &str = "\u{FEFF}";
 

@@ -1,6 +1,7 @@
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
+  static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), place = Self("place")
 }
@@ -16,6 +17,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list of notes, between the sidebar and the note.
   private(set) var noteList: NSSplitViewItem?
   private var collapseWatch: [NSKeyValueObservation] = []
+  /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
+  /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
+  /// remembered. A plain box, because the watchers below are not tied to the main actor.
+  private final class Adaptation: @unchecked Sendable { var on = false }
+  private let adaptation = Adaptation()
+  private var keyMonitor: Any?
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
@@ -76,8 +83,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       item.isCollapsed = defaults.bool(forKey: AppConfig.hiddenSidebarKey)
       listItem.isCollapsed = defaults.bool(forKey: AppConfig.hiddenNoteListKey)
       collapseWatch = [
-        item.observe(\.isCollapsed) { item, _ in UserDefaults.standard.set(item.isCollapsed, forKey: AppConfig.hiddenSidebarKey) },
-        listItem.observe(\.isCollapsed) { item, _ in UserDefaults.standard.set(item.isCollapsed, forKey: AppConfig.hiddenNoteListKey) },
+        item.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
+          if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenSidebarKey) }
+        },
+        listItem.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
+          if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenNoteListKey) }
+        },
       ]
       split.splitViewItems = [item, listItem, main, inspector]
     } else {
@@ -89,8 +100,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // The list opens at its ideal width, not the least it may have.
     if sidebar != nil {
       split.view.layoutSubtreeIfNeeded()
-      split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
-      split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
+      // The column widths are remembered by the split view itself; the first time they start at their ideal.
+      split.splitView.autosaveName = "library.columns"
+      if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames library.columns") == nil {
+        split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
+        split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
+      }
     }
     editor.notices = library?.notes
 
@@ -107,6 +122,20 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
     editor.present = { [weak self] in self?.present($0) }
     editor.isReady = { [weak self] in self?.connected() }
+    // Escape in the note: the page first closes what is open or clears the selection; once there is nothing left to do,
+    // the next Escape moves the keyboard to the note's row in the list.
+    if library != nil {
+      keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        guard let self, event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.window === self.window,
+          self.editor.hasFocus, self.model.flags.chrome == false, self.popover == nil
+        else { return event }
+        let idle = "(() => { const s = getSelection(); const open = ['sheet','palette','tools','linkform'].some(id => { const e = document.getElementById(id); return e && !e.hidden; }); return s.isCollapsed && !open; })()"
+        self.model.web?.evaluateJavaScript(idle) { [weak self] result, _ in
+          if result as? Bool == true { MainActor.assumeIsolated { self?.focusListRow() } }
+        }
+        return event
+      }
+    }
     // The menu bar (New Note, Quit, …) works from the first moment; it is rebuilt with every command once the page has loaded.
     NSApp.mainMenu = MenuBuilder.bar(model, self)
   }
@@ -249,7 +278,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     model.pane = model.lastPane
     editor.focus()
   }
+  /// Too narrow for the note and the columns showing: the note list goes first, then the sidebar, and they come back when
+  /// there is room again (unless the person had hidden them).
+  private func adaptColumns() {
+    guard let window, let sidebar, let noteList else { return }
+    let defaults = UserDefaults.standard
+    let room = window.frame.width - (inspector.isCollapsed ? 0 : Metric.inspector.minimum) - Metric.minimumEditor
+    let wantsList = !defaults.bool(forKey: AppConfig.hiddenNoteListKey), wantsSidebar = !defaults.bool(forKey: AppConfig.hiddenSidebarKey)
+    let fitsList = room >= Metric.noteList.minimum
+    let fitsBoth = room >= Metric.noteList.minimum + Metric.sidebar.minimum
+    adaptation.on = true
+    defer { adaptation.on = false }
+    let showList = wantsList && fitsList, showSidebar = wantsSidebar && (fitsBoth || (!showList && room >= Metric.sidebar.minimum))
+    if noteList.isCollapsed == showList { noteList.isCollapsed = !showList }
+    if sidebar.isCollapsed == showSidebar { sidebar.isCollapsed = !showSidebar }
+  }
   func windowDidResize(_ notification: Notification) {
+    adaptColumns()
     fitName()
     if isCompact, !inspector.isCollapsed {
       inspector.isCollapsed = true
@@ -265,6 +310,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func present(_ id: String) {
     switch id {
     case "find", "replace":
+      // With focus in the note list, the shortcut searches the notes; in the note it finds in the note.
+      if library != nil, id == "find", focusIsInList { focusSearch(); return }
       // The shortcut that opened search also closes it, once focus is already in it.
       if id == "find", inspectorVisible, model.pane == .find, !editor.hasFocus, !model.flags.chrome { closeSearch(); return }
       if model.pane != .find || !inspectorVisible { openBeforeSearch = inspectorVisible }
@@ -471,18 +518,20 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (library == nil ? [] : [.toggleSidebar]) + (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (Self.titleInToolbar ? [.place] : []) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .place, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .place] }
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .place] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
     itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     switch id {
+    case .listTrackingSeparator:
+      return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1)
     case .inspectorTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
     case .place: return placeItem
@@ -570,7 +619,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       MenuBuilder.add(MenuBuilder.ids(model, "Insert") + ["", "link"], to: menu, model)
     case "Note Options":
       menu.removeAllItems()
-      for item in MenuBuilder.noteActions(self) { menu.addItem(item) }
+      // The library's own commands (New Note, Search Notes, Recently Deleted) live in the sidebar; this menu is the note's.
+      for item in MenuBuilder.noteActions(self) where ["Rename Note", "Delete Note"].contains(item.title) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
       // Focus is one switch here; what it emphasizes is chosen in Settings.
@@ -586,6 +636,17 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
   func deleteNote() { if let notes = library?.notes { Task { await notes.deleteOpenNote() } } }
   func renameNote() { model.send("focusTitle") }
+  /// True when the keyboard is in the list of notes (its search field or its rows), never decided by the pointer.
+  var focusIsInList: Bool {
+    guard let list = noteList?.viewController.view else { return false }
+    return (window?.firstResponder as? NSView)?.isDescendant(of: list) == true
+  }
+  /// Moves the keyboard to the open note's row in the list, if the list is showing.
+  func focusListRow() {
+    guard let list = noteList, !list.isCollapsed else { return }
+    func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+    if let table = table(list.viewController.view) { window?.makeFirstResponder(table) }
+  }
   func focusSearch() {
     guard let library else { return }
     if noteList?.isCollapsed == true { noteList?.isCollapsed = false }

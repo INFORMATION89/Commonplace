@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette", "the three columns",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette", "a pinned note", "the three columns",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -300,6 +300,18 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
+      ("calls to a page that is not ready give up within the old bound (quit and saving never wait longer)", {
+        let idle = EditorModel()  // a page that never loads
+        let transport = WebTransport(model: idle, reload: {})
+        let start = ContinuousClock.now
+        let taken = await transport.take(session: "none")
+        let took = ContinuousClock.now - start
+        expect(taken == nil, "a page that never loaded answered")
+        expect(took < AppConfig.pageAnswer + .seconds(2), "taking the text from a page that is not ready waited \(took)")
+        let closing = ContinuousClock.now
+        _ = await transport.close(session: "none", leaving: nil)
+        expect(ContinuousClock.now - closing < AppConfig.pageAnswer + .seconds(2), "closing a note on a page that is not ready waited too long")
+      }),
       ("typing, Return and undo", {
         await load("")
         await type("One")
@@ -751,6 +763,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let saved = window.crumbFrames
         window.editor.focus()
         await key("\u{1b}", 53)
+        window.editor.focus()  // With a library, Escape in an idle note moves to the list (as it should): come back.
         _ = await js("document.querySelector('.cm-content').focus(); 1")
         await type("x")
         await until("the state reads Edited") { notes.stateText == "Edited" }
@@ -1334,11 +1347,37 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }),
       ("the command palette (Command-K) lists commands then notes, and opens a note", {
         guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
+        window.editor.linkPopover?.close()  // An earlier check may have left the link form open.
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         func shot(_ name: String) async { await shoot(scheme + "-" + name) }
         await load("")
         await key("\r", 36)
         expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
+        // A real key event, posted to the window as the system would: Command-K belongs to the palette, Shift-Command-K to the link.
+        func owners(_ menu: NSMenu?, _ key: String, _ flags: NSEvent.ModifierFlags) -> [String] {
+          (menu?.items ?? []).flatMap { item -> [String] in
+            (item.keyEquivalent == key && item.keyEquivalentModifierMask == flags ? [item.title] : []) + owners(item.submenu, key, flags)
+          }
+        }
+        expect(owners(NSApp.mainMenu, "k", .command) == ["Find Command…"], "Command-K is not only the palette's: \(owners(NSApp.mainMenu, "k", .command))")
+        expect(owners(NSApp.mainMenu, "k", [.command, .shift]) == ["Link…"], "Shift-Command-K is not only the link's")
+        // The key event as the system hands it to the app. In a window that is not truly in front (a test run) the menu bar
+        // is what receives it, so the event goes to the menu bar's key handling, exactly as AppKit does for a real press.
+        @MainActor func press(_ character: String, _ flags: NSEvent.ModifierFlags) -> Bool {
+          let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window!.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character.lowercased(), isARepeat: false, keyCode: 40)!
+          return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        }
+        // The menu bar takes the key event. A test run is not truly in front, so AppKit does not then carry out the item's
+        // action for a posted event; that step is the item's own action, run here as the menu would run it.
+        expect(press("k", .command), "the menu bar did not take Command-K")
+        let opened = window.commandSearch.openings
+        if let item = NSApp.mainMenu?.items.compactMap({ $0.submenu?.items.first { $0.title == "Find Command…" } }).first {
+          _ = NSApp.sendAction(item.action!, to: item.target, from: item)
+        }
+        await until("the palette's menu item opens it") { window.commandSearch.openings == opened + 1 }
+        expect(!(await js("(() => { const f = document.querySelector('#linkform'); return !!f && f.offsetParent !== null; })()") as? Bool ?? false), "Command-K also opened the link form")
+        window.commandSearch.resignKey()
         model.run("commands")
         await until("the palette opens") { window.commandSearch.isVisible }
         await pause(300)
@@ -1354,6 +1393,23 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.commandSearch.resignKey()
         window.editor.focus()
         await pause(200)
+      }),
+      ("a pinned note moves to a Pinned group at the top, and unpinning puts it back (real core)", {
+        guard let notes = window.library?.notes else { return }
+        window.editor.linkPopover?.close()  // The palette check ran "Link", which opens its form.
+        await pause(300)
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        guard let target = notes.notes.last(where: { $0.meta.hasStableId }) else { print("  NOT RUN: no note with an id of its own in this library"); return }
+        let id = target.meta.id
+        await notes.setPinned(id, true)
+        expect(notes.pinned == [id], "the note is not pinned: \(notes.pinned)")
+        expect(notes.groups.first?.kind == .pinned && notes.groups.first?.notes.map(\.meta.id) == [id], "Pinned is not the first group, holding only this note")
+        expect(!notes.groups.dropFirst().contains { $0.notes.contains { $0.meta.id == id } }, "the pinned note is also in a date group")
+        await pause(400)
+        await shoot(scheme + "-pinned")
+        await notes.setPinned(id, false)
+        expect(notes.pinned.isEmpty && notes.groups.first?.kind != .pinned, "unpinning left the Pinned group")
+        expect(notes.notice == nil, "a notice appeared: \(notes.notice?.title ?? "")")
       }),
       ("the three columns: sidebar, note list and note, with each hide state kept", {
         guard window.library != nil, let sidebar = window.sidebar, let list = window.noteList else { return }
@@ -1388,6 +1444,41 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("the sidebar returns") { !sidebar.isCollapsed }
         await pause(300)
         await shot("cols-5-restored")
+        // Narrow: the sidebar steps aside first, then the note list; the choice made above is not touched, and they come back.
+        let w = window.window!
+        w.setContentSize(NSSize(width: 760, height: Metric.window.height))
+        await until("the sidebar steps aside in a narrow window") { sidebar.isCollapsed && !list.isCollapsed }
+        expect(!defaults.bool(forKey: AppConfig.hiddenSidebarKey), "the window's own hiding was remembered as a choice")
+        await shot("cols-6-narrow-sidebar-aside")
+        w.setContentSize(NSSize(width: 520, height: Metric.window.height))
+        await until("the note list steps aside too when it is very narrow") { sidebar.isCollapsed && list.isCollapsed }
+        await shot("cols-7-narrow-note-only")
+        w.setContentSize(Metric.window)
+        await until("the columns return with room") { !sidebar.isCollapsed && !list.isCollapsed }
+        await shot("cols-8-widened-again")
+        // Command-F follows the keyboard: in the list it searches notes, in the note it finds in the note.
+        window.focusSearch()
+        await pause(400)
+        expect(window.focusIsInList, "the search field did not take the keyboard")
+        model.run("find")
+        await pause(500)
+        expect(window.focusIsInList && !window.inspectorVisible, "Command-F in the list opened find in the note")
+        window.editor.focus()
+        await pause(300)
+        model.run("find")
+        await until("Command-F in the note finds in the note") { window.inspectorVisible && model.pane == .find }
+        model.run("find")
+        await pause(400)
+        // Escape: the first closes what is open, the next moves to the note's row in the list.
+        await load("")
+        await key("\r", 36)
+        await type("words")
+        window.editor.focus()
+        await key("\u{1b}", 53)
+        await pause(500)
+        await key("\u{1b}", 53)
+        await until("a second Escape moves to the list") { window.focusIsInList }
+        window.editor.focus()
       }),
     ]
   }

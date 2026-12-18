@@ -352,6 +352,32 @@ struct ModelFailureTests {
         #expect(rig.model.notes.count == 2)
     }
 
+    @Test func aPinnedNoteMovesToThePinnedGroupAndBack() async {
+        let rig = Rig()
+        rig.note("a", "Garden", body: "tomatoes\n")
+        rig.note("b", "Kitchen", body: "basil\n")
+        await rig.model.start()
+        await rig.model.setPinned("b", true)
+        #expect(rig.model.pinned == ["b"])
+        #expect(rig.model.groups.first?.kind == .pinned)
+        #expect(rig.model.groups.first?.notes.map(\.meta.id) == ["b"])
+        await rig.model.setPinned("b", false)
+        #expect(rig.model.pinned.isEmpty)
+        #expect(rig.model.groups.first?.kind != .pinned)
+    }
+
+    @Test func aPinsFileThatCannotBeReadNeverStopsTheListOrANoteOpening() async {
+        let rig = Rig()
+        rig.note("a", "Garden", body: "tomatoes\n")
+        rig.store.broken.insert("pinned")
+        await rig.model.start()
+        #expect(rig.model.notes.map(\.meta.id) == ["a"])
+        #expect(rig.model.pinned.isEmpty)
+        await rig.model.openNote("a")
+        #expect(rig.model.openID == "a")
+        #expect(rig.model.notice == nil)
+    }
+
     @Test func aSearchSupersededByTypingNeverShowsOldResults() async {
         let rig = Rig()
         rig.note("a", "Garden", body: "tomatoes\n")

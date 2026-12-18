@@ -23,7 +23,7 @@ enum AppConfig {
     /// How long the page has to answer before it counts as not answering.
     static let pageAnswer: Duration = .seconds(5)
     /// How long a page that has not finished loading is waited for before a call to it gives up.
-    static let pageLoad: Duration = .seconds(60)
+    static let pageLoad: Duration = .seconds(20)
     /// How long the message after deleting a note, with its Undo, stays up.
     static let undoMessage: Duration = .seconds(10)
     /// How many times leaving a note saves again when the page says it holds something newer.

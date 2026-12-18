@@ -77,8 +77,9 @@ struct Sidebar: View {
     let selection = Binding<String?>(get: { notes.openID }, set: { id in if let id, id != notes.openID { Task { await notes.openNote(id) } } })
     return List(selection: selection) {
       if notes.query.isEmpty {
-        ForEach(DateGroups.group(notes.notes, now: Date(), calendar: .current)) { group in
-          Section(group.title) { ForEach(group.notes, id: \.meta.id) { row($0) } }
+        let now = Date()
+        ForEach(notes.groups, id: \.listID) { group in
+          Section(group.title(now: now, calendar: .current)) { ForEach(group.notes, id: \.meta.id) { row($0) } }
         }
       } else {
         Section("\(notes.notes.count) found") { ForEach(notes.notes, id: \.meta.id) { row($0) } }
@@ -118,15 +119,26 @@ struct Sidebar: View {
       .contextMenu {
         Button("Open") { Task { await notes.openNote(hit.meta.id) } }
         Button("Rename") { Task { await notes.renameNote(hit.meta.id) } }
+        pinButton(hit)
         if let url = library?.folder?.appending(path: hit.meta.path) {
           Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
         Divider()
         Button("Delete", role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } }
       }
+      .swipeActions(edge: .leading, allowsFullSwipe: true) { pinButton(hit).tint(.orange) }
       .swipeActions(edge: .trailing, allowsFullSwipe: true) {
         Button(role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } } label: { Label("Delete", systemImage: "trash") }
       }
+  }
+
+  /// Pin or Unpin, by whether the note is pinned now. A note that has never been edited has no id of its own to pin by.
+  @ViewBuilder private func pinButton(_ hit: NoteHit) -> some View {
+    let isPinned = notes.pinned.contains(hit.meta.id)
+    Button { Task { await notes.setPinned(hit.meta.id, !isPinned) } } label: {
+      Label(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin")
+    }
+    .disabled(!isPinned && !hit.meta.hasStableId)
   }
 
   private struct Row: View {
