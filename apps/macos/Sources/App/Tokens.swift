@@ -52,11 +52,32 @@ enum Metric {
   static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330))
 }
 
+/// Named surfaces, defined once and mapped to each platform's own material. Every panel, card and bar uses one.
+enum Surface {
+  /// The floating toolbar and the brief message: a capsule of glass.
+  case glassBar
+  /// A popover or floating panel beside the text.
+  case popover
+  /// A message card.
+  case card
+  /// A list of choices.
+  case menu
+  var corner: CGFloat {
+    switch self {
+    case .glassBar: Metric.corner * 4
+    case .popover, .menu: Metric.corner + Metric.panelPadding
+    case .card: Metric.corner * 2.5
+    }
+  }
+}
+
 enum Timing {
   static let hint = Duration.seconds(2.2)
   static let fade = 0.12
-  /// A hint teaches a shortcut. After this many it only distracts.
-  static let hintsPerCommand = 3
+  /// The floating toolbar fades out this slowly (none with Reduce Motion).
+  static let toolbarFade = 0.25
+  /// The reset arrow fades in and out of its reserved slot.
+  static let reset = 0.15
 }
 
 /// System symbols for shared commands. Commands without one use their name.

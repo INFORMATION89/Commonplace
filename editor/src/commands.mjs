@@ -61,7 +61,7 @@ export const commands = Object.freeze([
   c("codeLines", "Code Line Numbers", "View"),
   c("pictureForm", "Show as File or Picture", "View", null, { aliases: ["card", "attachment"] }),
   c("imageSize", "Image Size…", "View", null, { aliases: ["resize", "width", "percent"] }),
-  c("focus.chrome", "Hide Toolbar and Panels", "Focus", null, { aliases: ["distraction free", "full focus"] }),
+  c("focus.chrome", "Focus Mode", "Focus", null, { aliases: ["distraction free", "full focus"] }),
   c("focus.paragraph", "Emphasize Paragraph", "Focus", null, { aliases: ["dim"] }),
   c("focus.sentence", "Emphasize Sentence", "Focus", null, { aliases: ["dim"] }),
   c("focus.typewriter", "Typewriter Scrolling", "Focus", null, { aliases: ["center line"] }),

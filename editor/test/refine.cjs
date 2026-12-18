@@ -10,7 +10,9 @@ const firstLine = page => page.evaluate(() => {
 
 // The first row of letters on screen: what a reader is looking at. Give it back
 // as `mark` to find the same letters later.
-const firstText = (page, mark = null) => page.evaluate(mark => {
+// A glide that is still running moves the rows; measure where they come to rest.
+const rested = page => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.constructor === Animation).map(a => a.finished.catch(() => 0))));
+const firstText = async (page, mark = null) => { await rested(page); return page.evaluate(mark => {
   const range = document.createRange();
   for (const line of document.querySelectorAll(".cm-line")) {
     if (line.getBoundingClientRect().bottom <= 0) continue;
@@ -22,7 +24,7 @@ const firstText = (page, mark = null) => page.evaluate(mark => {
     }
   }
   return { text: "not on screen", top: NaN };
-}, mark);
+}, mark); };
 const words = (name, count) => Array.from({ length: count }, (_, i) => name + i).join(" ");
 const marked = Array.from({ length: 80 }, (_, i) => words(`p${i}w`, 55)).join("\n\n");
 const giant = Array.from({ length: 10 }, (_, i) => words(`p${i}w`, 600)).join("\n\n");

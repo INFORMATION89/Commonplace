@@ -169,6 +169,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
    padding, so wrapped rows and selection bands agree. */
 .cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
 .cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
+.cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
 .checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }

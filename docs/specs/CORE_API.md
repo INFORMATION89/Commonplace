@@ -34,7 +34,7 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | Operation | Behaviour |
 |---|---|
 | `list_notes()` | All notes, newest first. Changes nothing. |
-| `search_notes(query)` | Notes whose title or text contain every whitespace-separated word of `query`, ignoring case (Unicode lowercase), newest first. Each hit is the note's details plus a plain-text `preview`: the first non-blank, non-heading line after the `---` id block, with Markdown marks removed and cut at 140 characters (display only; file bytes are never changed). An empty query returns every note, so one call serves the list and search. Read-only: writes nothing, keeps no index or state, logs nothing. A file that is not valid text is left out. (D-050) |
+| `search_notes(query)` | Notes whose title or text contain every whitespace-separated word of `query`, ignoring case (Unicode lowercase), newest first. Each hit is the note's details plus a plain-text `preview`: the first non-blank, non-heading line after the `---` id block, with Markdown marks removed and cut at 140 characters (display only; file bytes are never changed). An empty query returns every note, so one call serves the list and search. Read-only: writes nothing, keeps no index or state, logs nothing. A file that is not valid text is left out. (D-054) |
 | `read_note(id)` | `meta`, `text` (without a byte-order mark; line endings untouched) and `hash` (BLAKE3 of the file's bytes). |
 | `create_note(title?)` | New note in the library root containing only its id. A taken title gets a number. |
 | `save_note(id, text, base_hash)` | See below. |
@@ -44,7 +44,7 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | `list_deleted()` | Recently Deleted, newest first. Only complete entries. |
 | `restore_deleted(deletion_id)` | Puts the exact bytes back at the original path and returns the note's `meta`. `Conflict` if a file is there now; the entry stays. |
 | `purge_deleted(deletion_id)` | Removes the entry for good. Apps ask the user first. |
-| `search_notes(query)` | Notes whose title or text contain every word, newest first, each with a preview (D-050, E1). Read-only. |
+| `search_notes(query)` | Notes whose title or text contain every word, newest first, each with a preview (D-054, E1). Read-only. |
 | `read_looks()` | The text of `.commonplace/looks.json` and its `hash`. A missing file, or one that is not text, reads as empty text. The core never interprets the file. |
 | `save_looks(text, base_hash)` | `Saved { file }` if the file is still the version `base_hash` names (atomic write); `Changed { file }`, with nothing written, if not. A file this app did not write is first kept in `State/recovered/looks/<hash>.json`. Over 4 MiB is refused. |
 | `add_attachment(name, bytes, note_id)` | Keeps `bytes` in `attachments/` under a readable name (a taken name, in any letter case, gets a number) and returns `path` (inside the library) and `link` (from the note's folder, percent-encoded). Flushed before it returns. Only the listed file types, up to 10 MiB. |
@@ -135,3 +135,12 @@ Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053)
 - A text control that rewrites line endings must restore them before saving
   (`LineEndings` on Windows), and open a note read-only if it cannot. Android's
   Compose text field keeps them as they are; a test checks that.
+
+## Planned additions (decided, not built)
+
+Recorded before they are built, as the decisions require. Batch 2 implements them with tests; none exists yet.
+
+| Name | What it will do | Decision |
+| --- | --- | --- |
+| `list_pinned()` / `pin(id)` / `unpin(id)` | Pinned note ids in pin order, kept in one core-owned file beside `looks.json` in `.commonplace`. Atomic writes; a missing or damaged file means "nothing pinned" and never blocks opening notes; ids of notes that no longer exist are dropped. | [D-056](../DECISIONS.md) |
+| Date grouping of the note list | The core returns the list already grouped (Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days, then months) so every platform groups the same way. The Mac app's own grouping is removed when this lands. | [D-059](../DECISIONS.md) |

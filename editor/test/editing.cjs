@@ -177,6 +177,115 @@ const cases = {
     await settle();
     assert.equal((await source()).trim(), "| a | b\\|c |\n| --- | --- |\n| 1 | x y |");
   },
+  async "a list marker typed on its own never jumps sideways when its space and text follow"({ load, type, page, settle }) {
+    await load("");
+    await page.focus(".cm-content");
+    const left = () => page.evaluate(() => {
+      const line = document.querySelector(".cm-line"), mark = line.querySelector(".marker");
+      if (mark) return Math.round(mark.getBoundingClientRect().left);
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange(), node = walker.nextNode();
+      range.setStart(node, 0); range.setEnd(node, 1);
+      return Math.round(range.getBoundingClientRect().left);
+    });
+    await type("-"); await settle();
+    const bare = await left();
+    await type(" "); await settle();
+    assert.equal(await left(), bare, "the dash is already where the bullet will be");
+    await type("a"); await settle();
+    assert.equal(await left(), bare);
+    await load("");
+    await page.focus(".cm-content");
+    await type("1."); await settle();
+    const number = await left();
+    await type(" "); await settle();
+    assert.equal(await left(), number, "and so is a number");
+  },
+  async "Tab in a plain paragraph keeps focus in the note and does nothing; Escape then Tab leaves it"({ load, type, key, page, source }) {
+    await load("");
+    await type("plain words");
+    const focused = () => page.evaluate(() => document.activeElement?.classList.contains("cm-content"));
+    await key("Tab");
+    assert.equal(await source(), "plain words", "Tab changes nothing");
+    assert.equal(await focused(), true, "and focus stays in the note");
+    await key("Shift+Tab");
+    assert.equal(await focused(), true);
+    await key("Escape"); await key("Tab");
+    assert.equal(await focused(), false, "Escape then Tab is the way out");
+    await page.focus(".cm-content");
+    await key("Escape"); await type("x"); await key("Tab");
+    assert.equal(await focused(), true, "anything between the two cancels the way out");
+    // Lists and code keep their own Tab.
+    await load("- a\n- b");
+    await key("ControlOrMeta+End"); await key("Tab");
+    assert.equal(await source(), "- a\n  - b");
+  },
+  async "the floating bar ignores a little scrolling and steps aside for a real scroll"({ load, page, settle, message }) {
+    await load(Array.from({ length: 80 }, (_, i) => "line number " + i).join("\n\n"));
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator(".cm-line").first().dblclick();
+    await settle();
+    const shown = async () => !!(await message("tools"))?.rect;
+    assert.equal(await shown(), true, "the bar appears beside the selected word");
+    await page.evaluate(() => scrollBy(0, 8));
+    await settle();
+    assert.equal(await shown(), true, "a few points of scrolling keep it");
+    await page.evaluate(() => scrollBy(0, 400));
+    await settle();
+    assert.equal(await shown(), false, "a real scroll sends it away");
+  },
+  async "spacing glides and the column cross-fades, keeping the reading place; a new change takes over; none with Reduce Motion"({ load, page, settle }) {
+    await load(Array.from({ length: 120 }, (_, i) => "paragraph number " + i + " with a few words in it").join("\n\n"));
+    await page.evaluate(() => scrollTo(0, 900));
+    await settle();
+    const change = (property, value) => page.evaluate(async ([property, value]) => {
+      const line = [...document.querySelectorAll(".cm-line")].find(node => node.getBoundingClientRect().top > 150), before = line.getBoundingClientRect().top;
+      const started = performance.now();
+      await window.commonplace.call("style", { scope: "document", property, value });
+      const cost = performance.now() - started;
+      // Only animations the page itself started: the caret's blink is a CSS animation of its own.
+      const moving = document.getAnimations().filter(a => a.constructor === Animation);
+      window.__running = moving;
+      return { moving: moving.length, column: moving.some(a => a.effect.target?.classList.contains("cm-editor")),
+        drift: Math.abs(line.getBoundingClientRect().top - before), cost };
+    }, [property, value]);
+    const spacing = await change("lineSpacing", "loose");
+    assert.ok(spacing.moving > 0 && !spacing.column, "rows glide to their new places");
+    assert.ok(spacing.drift < 2, "the line being read stays where it was: " + spacing.drift);
+    const first = await page.evaluate(() => window.__running.length);
+    const again = await change("paragraphSpacing", "large");
+    assert.ok(again.drift < 2);
+    assert.equal(await page.evaluate(() => window.__running.length && true), true);
+    const column = await change("column", "narrow");
+    assert.ok(column.column, "the column cross-fades");
+    assert.ok(first > 0);
+    console.log("  layout cost ms (line, paragraph, column):", [spacing.cost, again.cost, column.cost].map(Math.round).join(", "));
+    assert.ok(spacing.cost < 120 && again.cost < 120 && column.cost < 120, "layout stays cheap: " + [spacing.cost, again.cost, column.cost].map(Math.round));
+    // A change in the middle of another ends it: nothing from the first is still running.
+    const old = await page.evaluate(async () => {
+      await window.commonplace.call("style", { scope: "document", property: "lineSpacing", value: "tight" });
+      const earlier = document.getAnimations().filter(a => a.constructor === Animation);
+      if (!earlier.length) throw new Error("no glide to interrupt");
+      await window.commonplace.call("style", { scope: "document", property: "lineSpacing", value: "regular" });
+      return earlier.filter(a => a.playState === "running").length;
+    });
+    assert.equal(old, 0, "the new change interrupts the old one");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [property, value] of [["lineSpacing", "loose"], ["column", "wide"]]) {
+      const still = await change(property, value);
+      assert.equal(still.moving, 0, property + " does not animate with Reduce Motion");
+    }
+  },
+  async "the slash list's current row follows the pointer"({ load, type, message, call }) {
+    await load("");
+    await type("/h");
+    const first = await message("slash");
+    assert.ok(first.items.length > 2 && first.index === 0);
+    await call("slashHover", { index: 2 });
+    assert.equal((await message("slash")).index, 2);
+    await call("slashHover", { index: 2 });
+    await type("e");
+    assert.equal((await message("slash")).index, 0, "a new search starts again at the top");
+  },
   async "slash search finds and inserts, and leaves ordinary slashes alone"({ load, type, key, source, message }) {
     await load("");
     await type("/chek");

@@ -223,7 +223,9 @@ function render(state) {
     } else if (item && line.text.trim() && !codeAt(from)) {
       // Later lines of an item align with its text.
       hide(from, from + /^[ \t]*/.exec(line.text)[0].length);
-      lineClass(line, "list", { style: "--depth:" + depth });
+      // A marker typed but not yet followed by its space is drawn where the finished marker will stand.
+      const bare = /^[ \t]*(?:[-+*]|\d{1,9}[.)])$/.test(line.text);
+      lineClass(line, bare ? "list bare" : "list", { style: "--depth:" + depth });
     }
   }
   // Where the text a person can edit begins, and whether a line break has to be added before text that follows.

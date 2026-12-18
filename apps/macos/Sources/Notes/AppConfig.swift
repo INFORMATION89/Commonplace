@@ -38,4 +38,7 @@ enum AppConfig {
     static let lastPlaceKey = "lastPlace"
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
+
+    /// The preference WebKit reads for "Check Spelling While Typing".
+    static let spellCheckKey = "WebContinuousSpellCheckingEnabled"
 }

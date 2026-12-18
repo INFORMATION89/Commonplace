@@ -88,7 +88,7 @@ export const still = () => reduced.matches;
 // Change the layout and let what was drawn glide to where it now is. Only
 // transforms are animated, so the DOM CodeMirror watches is never touched.
 const running = new Set();
-export function slide(view, change) {
+export function slide(view, change, ms = dragging.slideMs) {
   const drawn = () => new Map([...view.contentDOM.children].map(node => [node, node.getBoundingClientRect().top]));
   // Where each row is drawn now, running animations included; then start fresh.
   const from = still() ? null : drawn();
@@ -99,7 +99,7 @@ export function slide(view, change) {
   for (const [node, top] of drawn()) {
     const before = from.get(node);
     if (before === undefined || Math.abs(before - top) < 0.5) continue;
-    const animation = node.animate([{ transform: `translateY(${before - top}px)` }, { transform: "none" }], { duration: dragging.slideMs, easing: motion.easing });
+    const animation = node.animate([{ transform: `translateY(${before - top}px)` }, { transform: "none" }], { duration: ms, easing: motion.easing });
     running.add(animation);
     animation.onfinish = animation.oncancel = () => running.delete(animation);
   }

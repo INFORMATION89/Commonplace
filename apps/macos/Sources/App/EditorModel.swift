@@ -43,8 +43,6 @@ final class EditorModel {
   private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
-  var showHints = true
-  var showLocation = true
   var showDetails = false
   /// Raised to move focus into the search field, even when already visible.
   var searchFocus = 0
@@ -56,13 +54,12 @@ final class EditorModel {
   @ObservationIgnored var received: (Request) -> Void = { _ in }
   @ObservationIgnored var stateChanged: () -> Void = {}
   @ObservationIgnored private let decoder = JSONDecoder()
-  @ObservationIgnored private var hints: [String: Int] = [:]
 
   /// Page requests that need a window, menu or panel.
   enum Request {
     case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
-    case hint(CommandInfo, String), bindings
+    case bindings
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
@@ -97,13 +94,9 @@ final class EditorModel {
   }
   func send(_ name: String, _ value: [String: Any] = [:]) { Task { _ = await call(name, value) } }
 
-  /// Run a shared command. Buttons pass `teach` so a hint can name the key.
-  func run(_ id: String, args: [String: Any] = [:], teach: Bool = false) {
+  /// Run a shared command. Shortcuts are taught by tooltips, menus and command search, not by a message.
+  func run(_ id: String, args: [String: Any] = [:]) {
     send("run", ["id": id, "args": args])
-    let key = shortcut(id), shown = hints[id, default: 0]
-    guard teach, showHints, !key.isEmpty, shown < Timing.hintsPerCommand, let command = command(id) else { return }
-    hints[id] = shown + 1
-    received(.hint(command, key))
   }
   func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
     send("style", ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object])

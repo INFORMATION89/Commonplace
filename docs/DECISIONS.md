@@ -293,9 +293,32 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Why:** A dynamic library matches Windows and Android and avoids two static Rust libraries (with PSC) in one app in M4.
 - **Alternatives:** Static linking (duplicate runtime symbol risk); committing an Xcode project (ruled out by D-008).
 - **Consequences:** Sandboxing, a hardened runtime, real signing and notarisation are needed before distribution. Recently Deleted is used for delete; the system Trash is not.
-## D-050 — Note list previews and local search (2026-12-13, Owner-approved E1 scope)
+## D-054 — Note list previews and local search (2026-12-13, Owner-approved E1 scope; renumbered from a second D-050)
 - **Decision:** One read-only core function, `search_notes(query)`, returns note rows with a plain-text preview. An empty query is the full list. Matching is plain substring matching per word with Unicode lowercase folding; every whitespace-separated word must appear in the title or the text. No fuzzy matching or ranking; results are newest first, as in the list. Notes that cannot be read (not valid text, deleted mid-search) are skipped, never an error and never quoting note text. No index, no new files or state, no note text in logs.
 - **Why:** The note list and search are the first everyday-use screens. Scanning files on demand is simple and safe for the library sizes in scope.
 - **Consequences:** Matching reads every note on each query, which is fine for hundreds of notes; an index would need a new decision if libraries grow far beyond that. The `id:` block is not searchable. The preview strips Markdown for display only.
 
-Model: Claude Sonnet 5.5
+## D-055 — The library is three columns with hide states (2026-12-17, owner decision)
+- **Decision:** The library screen is **sidebar | list | note**, the layout of Notes and Mail. The sidebar holds places and the library commands (New Note, Search Notes, Recently Deleted); the list column holds the search field and the rows; "…" keeps only note commands. Three hide states: all three, hide sidebar, note only. The window remembers the choice and adapts when narrow (D-043). Notes search lives in the list column; ⌘F follows keyboard focus; Escape first closes popups or the selection, then moves focus to the note's row. Rows have a right-click menu; a short swipe shows Pin and Delete, a full swipe deletes with Undo.
+- **Why:** It is the shape Android (list and detail panes) and Windows (navigation view) use, so one behaviour carries over to all three.
+- **Alternatives:** Two columns (the M2 evaluation app); a search tab in the inspector.
+- **Consequences:** Spec: [LIBRARY_UI](specs/LIBRARY_UI.md). Built in Batch 2, not in M2-F1. Focus mode hides both columns.
+
+## D-056 — Pinned notes are stored by the core (2026-12-17, owner decision; storage approved)
+- **Decision:** Pin is the second swipe action. Pinned ids are kept in one small core-owned file beside `looks.json` in the library's `.commonplace` folder, in pin order. It is written atomically; a missing or damaged file means "nothing is pinned" and never blocks opening notes; a note deleted outside the app is dropped. The notes' own text is never touched. Syncing pins stays behind the sync safety gate.
+- **Why:** Same safety rules as looks, and one implementation for every platform.
+- **Consequences:** A CORE_API and file-format addition, written before it is built (Batch 2), with tests for the three cases above and an independent review.
+
+## D-057 — ⌘K opens the command palette; Add Link moves to ⇧⌘K (2026-12-17, owner decision)
+- **Decision:** ⌘K / Ctrl+K opens the command palette; Add Link becomes ⇧⌘K / Ctrl+Shift+K and can be changed in Settings › Keyboard Shortcuts. Today's "Find Command…" is the palette's starting point. What it searches (commands, notes, later binders and notebooks) and how it looks is still to be designed.
+- **Supersedes:** the writing plan's Cmd-K for links.
+- **Consequences:** Built in Batch 2 after a short design pass; until then the shortcuts are unchanged.
+
+## D-058 — No shortcut hint after a toolbar click (2026-12-17, owner decision)
+- **Decision:** The brief "Bold ⌘B" message after clicking a toolbar button is removed, with its setting. Shortcuts are taught by tooltips, menus and command search. The control's own VoiceOver announcement is enough.
+
+## D-059 — Date grouping and pins move into the Rust core (2026-12-17, owner decision)
+- **Decision:** Grouping the list by last edited (Today, Yesterday, earlier) moves from the Mac app into the core, with pins, so Android and Windows group identically. Rule: if another platform would need the logic, it does not go in Swift.
+- **Consequences:** A CORE_API change, recorded in [CORE_API](specs/CORE_API.md) before it is built (Batch 2). Numbers D-054 to D-059 were taken after the highest used on any open branch (D-053); other branches that use D-045 to D-052 more than once reconcile when they merge.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

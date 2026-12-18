@@ -107,7 +107,7 @@ final class NotesModel {
         return switch state {
         case .none: ""
         case .saved: "Saved"
-        case .saving: "Saving…"
+        case .saving: "Edited"
         case .failed: "Not saved"
         case .conflict: "Conflict: saved as a copy"
         }

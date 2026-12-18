@@ -35,13 +35,10 @@ private struct GeneralSettings: View {
   var body: some View {
     Form {
       Section("Window Title") {
-        Toggle("Show location", isOn: $model.showLocation)
         Toggle("Show word count", isOn: $model.showDetails)
       }
-      Section("Help While Working") {
-        Toggle("Show the shortcut after using a button", isOn: $model.showHints)
-      }
       Section("Focus") {
+        Text("Focus Mode is switched on in the note’s ··· menu. These choose what it emphasizes.").font(.callout).foregroundStyle(.secondary)
         ForEach(["focus.paragraph", "focus.sentence", "focus.typewriter"], id: \.self) { id in
           Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
         }
@@ -51,7 +48,7 @@ private struct GeneralSettings: View {
       }
     }
     .formStyle(.grouped)
-    .onChange(of: [model.showLocation, model.showDetails]) { changed() }
+    .onChange(of: [model.showDetails]) { changed() }
   }
 }
 
@@ -66,20 +63,21 @@ private struct ShortcutSettings: View {
   struct Problem { let id: String; let key: String; let message: String; let replaces: Bool }
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack {
-        SearchField(prompt: "Find a Command", text: $text)
-        Button("Reset All") { problem = nil; model.send("resetKeys") }.disabled(!model.bindings.values.contains(where: \.custom))
-      }
-      .padding()
-      List {
-        ForEach(sections, id: \.0) { category, commands in
-          Section(category) { ForEach(commands) { row($0) } }
+    // A standard grouped form, like the other pages: sections of labelled rows, with the search and Reset All in the first.
+    Form {
+      Section {
+        HStack {
+          SearchField(prompt: "Find a Command", text: $text)
+          Button("Reset All") { problem = nil; model.send("resetKeys") }.disabled(!model.bindings.values.contains(where: \.custom))
         }
+      } footer: {
+        Text("Choose a shortcut, then press the new keys. Press Delete to remove it or Escape to cancel.")
       }
-      Text("Choose a shortcut, then press the new keys. Press Delete to remove it or Escape to cancel.")
-        .font(.callout).foregroundStyle(.secondary).padding()
+      ForEach(sections, id: \.0) { category, commands in
+        Section(category) { ForEach(commands) { row($0) } }
+      }
     }
+    .formStyle(.grouped)
     .task(id: text) {
       let query = text.trimmingCharacters(in: .whitespaces)
       let next = query.isEmpty ? nil : await model.call("filter", ["text": query]) as? [String]
@@ -95,19 +93,19 @@ private struct ShortcutSettings: View {
   private func row(_ command: CommandInfo) -> some View {
     let binding = model.bindings[command.id]
     return VStack(alignment: .leading, spacing: 4) {
-      HStack {
-        Text(command.name)
-        Spacer()
-        if binding?.custom == true {
+      LabeledContent(command.name) {
+        HStack {
+          // The arrow keeps its place whether or not it shows.
           Button { reset(command.id) } label: { Image(systemName: "arrow.uturn.backward.circle") }
             .buttonStyle(.borderless).help("Use the default").accessibilityLabel("Reset \(command.name)")
+            .opacity(binding?.custom == true ? 1 : 0).allowsHitTesting(binding?.custom == true).accessibilityHidden(binding?.custom != true)
+          KeyRecorder(label: binding?.label ?? "", recording: recording == command.id,
+            begin: { problem = nil; recording = command.id }, cancel: { if recording == command.id { recording = nil } }) { key in
+            recording = nil
+            if let key { assign(command.id, key) } else { model.send("clearKey", ["id": command.id]) }
+          }
+          .accessibilityLabel("Shortcut for \(command.name), \(binding?.label.isEmpty == false ? binding!.label : "none")")
         }
-        KeyRecorder(label: binding?.label ?? "", recording: recording == command.id,
-          begin: { problem = nil; recording = command.id }, cancel: { if recording == command.id { recording = nil } }) { key in
-          recording = nil
-          if let key { assign(command.id, key) } else { model.send("clearKey", ["id": command.id]) }
-        }
-        .accessibilityLabel("Shortcut for \(command.name), \(binding?.label.isEmpty == false ? binding!.label : "none")")
       }
       if let problem, problem.id == command.id {
         HStack {

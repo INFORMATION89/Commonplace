@@ -20,6 +20,13 @@ export class Slash {
     this.run(command.id, { slash: range });
     return true;
   }
+  // The pointer moved over a row: it becomes the current one, as in a native menu.
+  hover(index) {
+    if (!this.open || index === this.index || !this.items[index]) return false;
+    this.index = index;
+    this.changed(this);
+    return true;
+  }
   // Returns true when the key belongs to the open list.
   key(event) {
     if (!this.open || event.isComposing) return false;

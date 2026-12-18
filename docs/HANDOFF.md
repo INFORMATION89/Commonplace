@@ -36,7 +36,7 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   handled by adopting the new base and warning, so `saved` needs no `looksFile`; a note without an id whose line endings are mixed
   loses its per-line endings on history restore (uniform endings are safe).
 - **Decision numbers:** D-050 appears twice in `docs/DECISIONS.md` (W1 refinement choices 2026-12-16, and E1 "Note list
-  previews and local search" 2026-12-13). Renumber one.
+  previews and local search" 2026-12-13). Fixed in M2-F1: the E1 entry is D-054 (other branches that reuse D-045 to D-052 reconcile at merge).
 - **Review corrections (same day):** leaving, quitting and reloading always ask the page for text, title and place (`take`);
   `open`/`close` carry `leaving` and the page answers `behind` if it holds anything newer; queued steps check their session when
   they run; Undo is never replaced by a later open; text kept from a failed save is written to a recovery copy before the page
@@ -47,6 +47,16 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
 ## Done
+
+**M2-F1 fix batch (2026-12-17, Claude Sonnet 5.5, PR #17).** From the owner's M2 feedback (sections B–E). Done:
+- **Look:** font and palette lists show the panel's own surface; the card and the brief message use the toolbar's glass, from named surface tokens (`Surface`: glass bar, popover, card, menu; own corner sizes); Keyboard Shortcuts is a standard grouped Settings form; the reset arrow has a fixed slot and fades in; the Font popover is anchored to the whole row.
+- **Window:** title is the note's name, subtitle is Saved or Edited (also when scrolled); double-clicking the title puts the caret, with the text selected, in the note's own title.
+- **Focus and toolbar:** Focus is one on/off item in "…"; its options are in Settings. The selection bar fades out (none with Reduce Motion) and hides only after 24 px of scrolling (`motion.toolsHideScroll`). The click hint toast and its setting are gone (D-058).
+- **Editor (each with a browser test):** Tab in a plain paragraph keeps focus (Escape then Tab leaves); sliders compare with the last chosen stop (`StopTracker`, 5 unit tests); font preview restores when the pointer leaves the list; a lone "-" marker never jumps; the "/" menu highlight follows the pointer.
+- **Spelling (D2):** underlines never showed because WebKit reads the app default `WebContinuousSpellCheckingEnabled`, which was unset; the app now registers it as on. Seen in a real window.
+- **Transitions (D3):** line and paragraph spacing glide 180 ms keeping the reading place; the column cross-fades 150 ms; none with Reduce Motion; a new change interrupts the old (`motion.spacingMs`, `motion.columnFadeMs`). Layout cost measured about 3–5 ms.
+- **Docs:** [LIBRARY_UI](specs/LIBRARY_UI.md) (spec only), [KNOWN_MISTAKES](KNOWN_MISTAKES.md), D-055 to D-059, duplicate D-050 renumbered (E1 entry is now D-054), planned core additions in CORE_API. Three columns, Pin, the core move and the command palette are **not built** (Batch 2).
+- **Known gap:** the self-test in library mode (`COMMONPLACE_DATA_DIR`) fails its typing checks, also on the previous commit; the no-library run passes. Not caused by this batch; not yet diagnosed. A picture of the slash menu with hover was not captured (the browser test covers it).
 
 **AL-3.1, Android storage foundation and minimal app** (PR #11 merged with owner approval, commit `135e8e4`; [PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed):
 

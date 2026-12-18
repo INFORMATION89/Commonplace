@@ -128,7 +128,7 @@ hash of the text they were placed on.
 
 ## Core additions
 
-`search_notes(query)` (from the approved Everyday notes work, D-050 there), `read_looks()`,
+`search_notes(query)` (from the approved Everyday notes work, D-054 there), `read_looks()`,
 `save_looks(text, base_hash)`, `add_attachment(name, bytes, note_id)`, `read_attachment(path)`.
 Existing operations and formats do not change.
 

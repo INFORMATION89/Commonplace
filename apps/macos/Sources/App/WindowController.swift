@@ -131,24 +131,22 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   private func refreshTitle() {
     guard let window else { return }
-    // The large title belongs to the page. Until it scrolls away, the window
-    // shows only where the note is.
+    // The window's title is the note's name and its subtitle the save state (and the word count if asked for), so
+    // the state stays in view however far the note is scrolled.
     let shown = library?.notes.openTitle ?? model.note.title
-    let name = shown.isEmpty ? "Untitled" : shown, place = library == nil ? "Practice Notes" : AppConfig.appName, atTop = model.titleVisible
-    let title = atTop && model.showLocation ? place : name
+    let title = shown.isEmpty ? "Untitled" : shown
     if window.title != title { window.title = title }
-    let titleHidden = atTop && !model.showLocation
     let saved = library?.notes.stateText ?? ""
     shownState = saved
-    let details = [model.showLocation && !atTop ? place : nil, model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
+    let details = [model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
     let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
     if window.subtitle != subtitle { window.subtitle = subtitle }
     // From macOS 26 the toolbar floats over the text, and the system title
     // would collide with text scrolling behind it. The same words then sit in
     // their own capsule in the toolbar. Earlier systems keep the native title.
     let inToolbar = Self.titleInToolbar && window.toolbar?.isVisible == true
-    window.titleVisibility = inToolbar || titleHidden ? .hidden : .visible
-    showName(title, subtitle, shown: inToolbar && !titleHidden)
+    window.titleVisibility = inToolbar ? .hidden : .visible
+    showName(title, subtitle, shown: inToolbar)
   }
 
   private func setFocus(_ hidden: Bool) {
@@ -293,6 +291,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private lazy var placeItem: NSToolbarItem = {
     let item = NSToolbarItem(itemIdentifier: .place)
     placeLabel.font = .titleBarFont(ofSize: 0)
+    placeLabel.rename = { [weak self] in self?.renameNote() }
     placeLabel.lineBreakMode = .byTruncatingTail
     placeLabel.maximumNumberOfLines = 1
     placeLabel.cell?.wraps = false
@@ -346,7 +345,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
-    case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector", teach: true) }
+    case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }
     case .insert: return menu(id, "Insert", "plus")
     case .options: return menu(id, "Note Options", "ellipsis")
     default:
@@ -363,7 +362,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// what it shows: pressing it only runs the command.
   private func toggle(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
     let item = ToggleToolbarItem(itemIdentifier: id, image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()) { [weak self] in
-      self?.model.run(id.rawValue, teach: true)
+      self?.model.run(id.rawValue)
     }
     item.label = label
     item.paletteLabel = label
@@ -430,8 +429,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       for item in MenuBuilder.noteActions(self) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
-      MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
-      menu.addItem(MenuBuilder.submenu("Focus", MenuBuilder.ids(model, "Focus"), model))
+      // Focus is one switch here; what it emphasizes is chosen in Settings.
+      MenuBuilder.add(["find", "outline", "info", "", "focus.chrome",""], to: menu, model)
       MenuBuilder.add(["codeLines", "source", "", "copyMarkdown", "pasteMarkdown"], to: menu, model)
       menu.addItem(.separator())
       menu.addItem(ActionItem("Customize Toolbar…") { [weak self] in self?.window?.runToolbarCustomizationPalette(nil) })
@@ -518,9 +517,13 @@ private final class ClosureToolbarItem: NSToolbarItem {
 }
 
 /// Draws the name but leaves every click to the title bar behind it.
+/// The note's name in the toolbar. A double click edits the title in the note; a single click drags the window.
 private final class TitleLabel: NSTextField {
+  var rename: () -> Void = {}
   override var mouseDownCanMoveWindow: Bool { true }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func mouseDown(with event: NSEvent) {
+    if event.clickCount == 2 { rename() } else { window?.performDrag(with: event) }
+  }
 }
 
 extension NSColor {

@@ -6,7 +6,7 @@ import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
 import { families } from "./appearance.mjs";
-import { fontPreview } from "./config.mjs";
+import { fontPreview, motion } from "./config.mjs";
 
 // Evaluation-only connection to the Mac practice window. Plain data in both
 // directions, synthetic notes only. It is not the real-note bridge, which
@@ -103,8 +103,13 @@ export class NativeHost {
     const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
     // The selection scrolls with the text, so its controls step aside and
     // return beside the selection instead of chasing it.
-    if (scrolled) { this.hideTools(); return; }
-    if (visible) { this.tools = true; post({ type: "tools", rect: selection }); } else this.hideTools();
+    // A little scrolling is ignored: the bar stays until the page has moved this far from where it appeared.
+    if (scrolled) {
+      if (this.tools && Math.abs(scrollY - this.toolsAt) < motion.toolsHideScroll) return;
+      this.hideTools();
+      return;
+    }
+    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; post({ type: "tools", rect: selection }); } else this.hideTools();
   }
   selectionChanged() { this.dismissed = false; }
   slash(request) { this.slashList.update(request); }
@@ -135,6 +140,7 @@ export class NativeHost {
     switch (name) {
       case "run": return writing.run(value.id, value.args ?? {});
       case "slashChoose": return this.slashList.choose(value.index);
+      case "slashHover": return this.slashList.hover(value.index);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
       // The contract with the app that owns the notes (docs/specs/EDITOR_HOST.md).
       case "open": return writing.app?.open(value) ?? null;
@@ -158,7 +164,7 @@ export class NativeHost {
       case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
       case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
       case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
-      case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value));
+      case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value), value.role ? null : value.property);
       case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
       case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));

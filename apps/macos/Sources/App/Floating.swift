@@ -8,7 +8,7 @@ final class FloatingPanel: NSPanel {
   /// The window is the glass plus a clear margin, so the glass edge is whole.
   private let margin = Metric.panelMargin
 
-  init<Content: View>(_ content: Content, shape: some Shape = RoundedRectangle(cornerRadius: Metric.corner + Metric.panelPadding, style: .continuous)) {
+  init<Content: View>(_ content: Content, shape: some Shape = RoundedRectangle(cornerRadius: Surface.popover.corner, style: .continuous)) {
     host = FirstClickHost(rootView: AnyView(content.modifier(PanelSurface(shape: AnyShape(shape)))))
     super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     isOpaque = false
@@ -35,7 +35,10 @@ final class FloatingPanel: NSPanel {
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
     setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
-    guard !isVisible else { return }
+    hiding += 1
+    fading = false
+    // Shown again while fading out: back to full, not hidden and shown anew.
+    if isVisible { alphaValue = 1; return }
     window.addChildWindow(self, ordered: .above)
     guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
     alphaValue = 0
@@ -44,8 +47,27 @@ final class FloatingPanel: NSPanel {
       animator().alphaValue = 1
     }
   }
+  /// Fades out when `fadesOut` (never with Reduce Motion); a new `show` or `hide` in the meantime takes over.
+  var fadesOut = false
+  private var hiding = 0
+  private var fading = false
+  /// On screen and not on its way out.
+  var isShown: Bool { isVisible && !fading }
   func hide() {
     guard isVisible else { return }
+    hiding += 1
+    let mine = hiding
+    guard fadesOut, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return finishHide(mine) }
+    fading = true
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.toolbarFade
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in MainActor.assumeIsolated { self?.finishHide(mine) } })
+  }
+  /// Takes the panel away unless it was shown again since this hide began.
+  private func finishHide(_ mine: Int) {
+    guard hiding == mine else { return }
+    fading = false
     parent?.removeChildWindow(self)
     orderOut(nil)
     alphaValue = 1
@@ -55,6 +77,22 @@ final class FloatingPanel: NSPanel {
 private final class FirstClickHost: NSHostingView<AnyView> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
+
+/// A named surface: the system's glass from macOS 26, a material with an edge before.
+struct SurfaceStyle: ViewModifier {
+  let surface: Surface
+  private var shape: AnyShape {
+    surface == .glassBar ? AnyShape(.capsule) : AnyShape(RoundedRectangle(cornerRadius: surface.corner, style: .continuous))
+  }
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      content.glassEffect(.regular, in: shape)
+    } else {
+      content.background(.thickMaterial, in: shape).overlay(shape.stroke(.separator))
+    }
+  }
+}
+extension View { func surface(_ surface: Surface) -> some View { modifier(SurfaceStyle(surface: surface)) } }
 
 private struct PanelSurface: ViewModifier {
   let shape: AnyShape
@@ -86,7 +124,7 @@ struct CommandButton: View {
   let id: String
   var body: some View {
     let state = model.state(id), name = model.command(id)?.name ?? id
-    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id, teach: true) })) {
+    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id) })) {
       if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
     }
     .toggleStyle(.button)
@@ -110,7 +148,7 @@ struct SelectionTools: View {
         Menu {
           ForEach(styles + lists, id: \.self) { id in
             if id == lists.first { Divider() }
-            Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id, teach: true) }))
+            Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
               .disabled(!model.state(id).enabled)
           }
         } label: {
@@ -145,6 +183,7 @@ private struct BarSize: ViewModifier {
 struct SlashList: View {
   let model: EditorModel
   let slash: SlashModel
+  @State private var pointer = NSEvent.mouseLocation
 
   var body: some View {
     // Room for the scroll bar only when the list scrolls: inside the rows when
@@ -171,6 +210,12 @@ struct SlashList: View {
               .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            // The highlight follows the pointer as well as the arrow keys. Rows sliding under a still pointer do not count.
+            .onContinuousHover { phase in
+              guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+              pointer = NSEvent.mouseLocation
+              if index != slash.index { model.send("slashHover", ["index": index]) }
+            }
             .accessibilityAddTraits(index == slash.index ? .isSelected : [])
             .id(index)
           }

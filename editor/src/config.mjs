@@ -6,6 +6,9 @@ export const motion = Object.freeze({
   caretMs: 75,
   controlsMs: 120,
   handleMs: 140, // the block handle fading in and out
+  spacingMs: 180, // line and paragraph spacing gliding to their new values
+  columnFadeMs: 150, // the column's width: a short cross-fade, never an animated rewrap
+  toolsHideScroll: 24, // pixels the page scrolls before the selection's floating bar steps aside
   easing: "cubic-bezier(.2,0,.2,1)",
 });
 export const dragging = Object.freeze({

@@ -207,7 +207,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
         await pause(16)
       }
-      expect(!window.editor.tools.isVisible, "selection tools appeared before the drag ended")
+      expect(!window.editor.tools.isShown, "selection tools appeared before the drag ended")
       mouse(.leftMouseUp, to)
       await pause(250)
     }
@@ -331,7 +331,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         expect(window.editor.tools.frame == place, "selection tools moved")
         await click(to)
-        await until("the selection tools close") { !window.editor.tools.isVisible }
+        await until("the selection tools close") { !window.editor.tools.isVisible && !window.editor.tools.isShown }
       }),
       ("slash commands", {
         await load("")
@@ -678,6 +678,67 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         model.run("appearance")
         await shot("12-compact")
+      }),
+      ("pictures for the M2 feedback: panels, reset arrow, card, toast, bar fade, slash hover", {
+        guard shots != nil else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        window.window!.setContentSize(Metric.window)
+        await model.call("note", ["id": "shore"])
+        await pause(300)
+        // B1, B7: the font list over the whole Font row, its list drawn on the panel's own surface.
+        window.closeInspector()
+        model.run("appearance")
+        await until("the Appearance pane opens") { window.inspectorVisible && model.pane == .appearance }
+        await pause(500)
+        model.fontMenu = true
+        await shot("B1-B7-font-list")
+        model.fontMenu = false
+        await pause(300)
+        // B6: the reset arrow has its slot whether it shows or not, so nothing beside it moves.
+        await shot("B6-reset-arrow-hidden")
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": "loose"])
+        await pause(500)
+        await shot("B6-reset-arrow-shown")
+        await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
+        // B5: the Shortcuts page.
+        window.showSettings()
+        await pause(300)
+        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
+        tabs.selectedTabViewItemIndex = 2
+        await pause(400)
+        await shoot(scheme + "-B5-shortcuts-settings", settings)
+        settings.close()
+        // B12: the selection bar fading out when the page scrolls; B4: the same glass as the toolbar.
+        await model.call("note", ["id": "shore"])
+        await pause(300)
+        await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
+        await pause(600)
+        await shot("B4-selection-bar")
+        await model.call("note", ["id": "everything"])
+        await pause(300)
+        _ = await js("document.querySelector('.cm-content').focus(); document.execCommand('selectAll'); scrollTo(0, 0); 1")
+        await pause(800)
+        _ = await js("scrollTo(0, 400); 1")
+        try? await Task.sleep(for: .milliseconds(120))
+        if let (image, _) = capture(window.window!), let shots {
+          try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: scheme + "-B12-bar-fading.png"))
+        }
+        await pause(600)
+        _ = await js("scrollTo(0, 0); 1")
+        // B2: the palette list (a tall window, so its row is on screen).
+        model.run("appearance")
+        await pause(500)
+        window.window!.setContentSize(NSSize(width: Metric.window.width, height: 1500))
+        await pause(600)
+        press(elements(whole, "Palette").first)
+        await pause(600)
+        await shot("B2-palette-list")
+        await key("\u{1b}", 53)
+        await pause(300)
+        window.closePopover()
+        await pause(300)
       }),
       ("sliders, image size, slash list and the changed panels", {
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light", w = window.window!
@@ -1075,7 +1136,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           // Non-flipped: the bottom of the area is y 0. The card is in its lower half and well below the title.
           expect(frame.maxY < area.bounds.height / 2, "\(name): the card is not at the bottom (top edge \(frame.maxY) of \(area.bounds.height))")
           expect(frame.minY >= 0 && frame.minX >= 0 && frame.maxX <= area.bounds.width, "\(name): the card leaves the writing area")
-          await shoot("message-\(hidden ? "hidden" : "shown")")
+          // The brief message beside it, on the same glass as the toolbar (B3).
+          model.received(.notice("The link was copied"))
+          await shoot("B3-card-and-toast-\(hidden ? "list-hidden" : "list-shown")")
           notes.dismissNotice()
         }
       }),

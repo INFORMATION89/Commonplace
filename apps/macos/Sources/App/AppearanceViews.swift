@@ -47,14 +47,18 @@ struct AppearanceControls<Header: View>: View {
           }
           reset("preset")
         }
-        Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
+        HStack {
+          Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
+          // Nothing to reset here, but the same slot as its neighbours, so the pop-ups line up.
+          ResetButton(shown: false) {}
+        }
         FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
         ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
           if let options = model.catalogue.choices[name] {
             if options.roles?.contains(role) ?? true {
               HStack {
                 Picker(options.label, selection: roleChoice(name)) { ForEach(options.options) { Text($0.label).tag($0.id) } }
-                if owned(name) { ResetButton { model.style(scope, role: role, name, .none) } }
+                ResetButton(shown: owned(name)) { model.style(scope, role: role, name, .none) }
               }
             }
           } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
@@ -110,7 +114,7 @@ struct AppearanceControls<Header: View>: View {
     }
   }
   @ViewBuilder private func reset(_ name: String) -> some View {
-    if owns(name) { ResetButton { model.style(scope, name, .none) } }
+    ResetButton(shown: owns(name)) { model.style(scope, name, .none) }
   }
 }
 
@@ -119,11 +123,16 @@ extension EditorModel {
 }
 
 /// Shown only where this scope has its own value.
+/// It always takes its place, so the controls beside it never move; it fades in and out.
 private struct ResetButton: View {
+  var shown: Bool
   let action: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
     Button(action: action) { Image(systemName: "arrow.uturn.backward.circle") }
       .buttonStyle(.borderless).help("Use the inherited value").accessibilityLabel("Use the inherited value")
+      .opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
+      .animation(still ? nil : .easeInOut(duration: Timing.reset), value: shown)
   }
 }
 
@@ -149,11 +158,12 @@ private struct FontRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
-        .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
-          FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
-        }
-      if own { ResetButton { change(.none) } }
+        ResetButton(shown: own) { change(.none) }
       }
+    }
+    // Anchored to the whole row, so it stays put whatever the name or the arrow beside it does.
+    .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
+      FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
     }
   }
 }
@@ -212,6 +222,7 @@ private struct FontList: View {
           if !installed.isEmpty { Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } } }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty { Text("No matching fonts").foregroundStyle(.secondary) } }
         .onAppear {
           if opened == nil { opened = (original, own) }
@@ -222,6 +233,13 @@ private struct FontList: View {
       }
     }
     .frame(width: Metric.fontList.width, height: Metric.fontList.height)
+    // The pointer leaving the list ends the preview at once: the font is back, not after a delay.
+    .onContinuousHover { phase in
+      guard case .ended = phase, !chosen, touched, let opened else { return }
+      restore()
+      touched = false
+      current = opened.font
+    }
     .onChange(of: current) { _, id in if let id, !chosen, id != opened?.font || touched { touched = true; change(.text(id)) } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
@@ -285,7 +303,7 @@ private struct NumberRow: View {
       HStack {
         Text("\(Int(value.rounded()))%").monospacedDigit()
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
-        if own { ResetButton { change(.none) } }
+        ResetButton(shown: own) { change(.none) }
       }
     }
   }
@@ -314,6 +332,7 @@ private struct ThreeStops: View {
   let own: Bool
   let change: (String) -> Void
   let reset: () -> Void
+  @State private var stops: StopTracker?
   var body: some View {
     let index = options.firstIndex { $0.id == selection } ?? 0
     VStack(alignment: .leading, spacing: Metric.gap / 2) {
@@ -321,14 +340,20 @@ private struct ThreeStops: View {
         Text(label)
         Spacer()
         Text(options[index].label).foregroundStyle(.secondary)
-        if own { ResetButton(action: reset) }
+        ResetButton(shown: own, action: reset)
       }
       Slider(value: Binding(get: { Double(index) }, set: {
-        // The control writes its old stop back while a new one is on its way.
-        let next = Int($0.rounded())
-        if next != index { change(options[next].id) }
+        // Compared with the stop last chosen, not the one shown: that only catches up after the change has travelled.
+        var tracker = stops ?? StopTracker(shown: index)
+        if let next = tracker.choose(Int($0.rounded())) { change(options[next].id) }
+        stops = tracker
       }), in: 0...Double(options.count - 1), step: 1)
       .labelsHidden().accessibilityLabel(label).accessibilityValue(options[index].label)
+    }
+    .onChange(of: index) { _, shown in
+      var tracker = stops ?? StopTracker(shown: shown)
+      tracker.shown(shown)
+      stops = tracker
     }
   }
 }
@@ -398,6 +423,7 @@ struct PalettePicker: View {
         group("Suggested", all.filter { automatic.contains($0.id) })
         group("All Combinations", all.filter { $0.id.hasPrefix("wada-") })
       }
+      .scrollContentBackground(.hidden)
       .buttonStyle(.plain)
       Text("From Sanzo Wada’s A Dictionary of Color Combinations").font(.caption).foregroundStyle(.secondary).padding(Metric.gap)
     }
@@ -562,7 +588,7 @@ struct FormatPopover: View {
   }
   private func row(_ id: String, highlighted: Bool) -> some View {
     let state = model.state(id)
-    return Button { filter.isEmpty ? model.run(id, teach: true) : choose(id) } label: {
+    return Button { filter.isEmpty ? model.run(id) : choose(id) } label: {
       HStack {
         Image(systemName: state.isMixed ? "minus" : "checkmark").opacity(state.isOn || state.isMixed ? 1 : 0).frame(width: Metric.swatch)
         preview(id)

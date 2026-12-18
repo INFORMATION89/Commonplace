@@ -62,7 +62,11 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) var web: WritingView!
   private let page = Bundle.main.url(forResource: "index", withExtension: "html")
   let slash = SlashModel()
-  private(set) lazy var tools = FloatingPanel(SelectionTools(model: model), shape: Capsule())
+  private(set) lazy var tools: FloatingPanel = {
+    let panel = FloatingPanel(SelectionTools(model: model), shape: Capsule())
+    panel.fadesOut = true
+    return panel
+  }()
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
   private let toast = ToastModel()
@@ -237,21 +241,20 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .asset(let extensions, let limit): chooseFiles(extensions, limit)
     case .open(let url): if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
     case .notice(let text): say(text)
-    case .hint(let command, let key): say(command.name, key: key)
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
     case .changed, .titled, .looks, .attach: onPageEvent(request)
     }
   }
-  private func say(_ text: String, key: String? = nil) {
+  private func say(_ text: String) {
     toastTask?.cancel()
-    toast.message = .init(text: text, key: key)
+    toast.message = .init(text: text)
     toastTask = Task { [toast] in
       try? await Task.sleep(for: Timing.hint)
       if !Task.isCancelled { toast.message = nil }
     }
     NSAccessibility.post(element: web as Any, notification: .announcementRequested,
-      userInfo: [.announcement: [text, key].compactMap { $0 }.joined(separator: ", "), .priority: NSAccessibilityPriorityLevel.low.rawValue])
+      userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.low.rawValue])
   }
 
   private func edit(_ draft: LinkDraft) {
@@ -432,7 +435,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 // MARK: Brief messages
 
 @Observable @MainActor final class ToastModel {
-  struct Message: Equatable { let text: String; let key: String? }
+  struct Message: Equatable { let text: String }
   var message: Message?
 }
 private struct Toast: View {
@@ -443,10 +446,9 @@ private struct Toast: View {
       if let message = model.message {
         HStack(spacing: Metric.gap) {
           Text(message.text)
-          if let key = message.key { Text(key).fontWeight(.semibold).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 2 * Metric.gap).padding(.vertical, Metric.gap)
-        .background(.regularMaterial, in: .capsule)
+        .surface(.glassBar)
         .transition(.opacity)
       }
     }
@@ -516,9 +518,9 @@ private struct NoticeBar: View {
             Button("Dismiss") { notes.dismissNotice() }
           }
         }
-        .padding(Metric.gap)
+        .padding(Metric.gap * 1.5)
         .frame(maxWidth: Metric.notice, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Metric.gap))
+        .surface(.card)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("notice")
       }

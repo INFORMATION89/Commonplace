@@ -18,7 +18,7 @@ import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
-import { dragField } from "./dropslot.mjs";
+import { dragField, slide, still } from "./dropslot.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted } from "./links.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
@@ -27,7 +27,7 @@ import { Library } from "./library.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
-import { assets as assetLimits, reading, library as libraryLimits } from "./config.mjs";
+import { assets as assetLimits, reading, library as libraryLimits, motion } from "./config.mjs";
 import { dialect } from "./inline.mjs";
 
 export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -165,6 +165,11 @@ export class Writing {
       event.preventDefault();
       this.view.focus();
       if (event.key !== "Escape") this.view.dispatch({ selection: { anchor: 0 } });
+    });
+    // Escape followed directly by Tab leaves the note, so the keyboard is never trapped in it.
+    this.view.contentDOM.addEventListener("keydown", event => {
+      if (event.key === "Escape") this.escaped = true;
+      else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) this.escaped = false;
     });
     const scrolled = () => { this.moved = true; this.schedule(); };
     window.addEventListener("scroll", scrolled, { passive: true });
@@ -639,7 +644,9 @@ export class Writing {
     if (key === "Tab" || key === "Shift-Tab") {
       if (block?.kind === "list") { this.indent(key === "Tab"); return true; }
       if (this.codeAt(range.head) && key === "Tab") { view.dispatch(state.replaceSelection("  "), { userEvent: "input", scrollIntoView: true }); return true; }
-      return false;
+      // In a plain paragraph Tab keeps the caret in the note and does nothing. The way out for keyboard users is
+      // CodeMirror's convention: Escape, then Tab, moves focus on.
+      return !this.escaped;
     }
     if (key === "Enter") {
       const fence = /^(`{3,}|~{3,})[\w#+.-]*$/.exec(line.text);
@@ -846,7 +853,16 @@ export class Writing {
   }
   // Heights change under the reader, so the first visible line is put back
   // where it was. At the very top the page stays at the top.
-  restyle(change = null) {
+  // `property` is what a style call changes: spacing glides to its new values and the column cross-fades, neither with
+  // Reduce Motion, and a new change takes over from one still running.
+  restyle(change = null, property = null) {
+    this.columnFade?.cancel();
+    this.columnFade = null;
+    if (property === "lineSpacing" || property === "paragraphSpacing") return slide(this.view, () => this.restyled(change), motion.spacingMs);
+    this.restyled(change);
+    if (property === "column" && !still()) this.columnFade = this.view.dom.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: motion.columnFadeMs, easing: motion.easing });
+  }
+  restyled(change) {
     // Scroll positions are rounded. While nothing was typed or scrolled, go back
     // to the same place each time, or a slider's many small steps add up.
     const held = this.held?.doc === this.view.state.doc && this.held.scroll === window.scrollY ? this.held.place : null;

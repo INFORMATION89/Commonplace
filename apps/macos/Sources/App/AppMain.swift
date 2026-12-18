@@ -15,6 +15,9 @@ final class Evaluation: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // WebKit draws spelling underlines only when this is on, and it is off until someone chooses Edit > Spelling and
+    // Grammar > Check Spelling While Typing. A default, not a write: that menu item still overrides it.
+    UserDefaults.standard.register(defaults: [AppConfig.spellCheckKey: true])
     #if SELF_TEST
       // The self-test drives the window on the editor's practice notes, never on a library, unless it is given a
       // throwaway folder (COMMONPLACE_DATA_DIR): then the checks that depend on the note list run with it.
