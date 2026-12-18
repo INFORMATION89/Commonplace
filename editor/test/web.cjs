@@ -38,7 +38,7 @@ async function source(page, press = "click") {
       await page.keyboard.type("/h2"); await page.waitForSelector("#palette:visible");
       await page.keyboard.press("Enter"); await page.keyboard.type("Shore"); await settle();
       assert.equal(await source(page), "## Shore");
-      await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("ControlOrMeta+Shift+k"); await page.waitForSelector("#linkform:visible");
+      await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("ControlOrMeta+Shift+K"); await page.waitForSelector("#linkform:visible");
       await page.fill("#linkurl", "example.com"); await page.click("#linkform button"); await settle();
       assert.equal(await source(page), "## [Shore](https://example.com)");
     },
