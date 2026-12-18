@@ -17,9 +17,6 @@ enum Metric {
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
-  /// The width of one button a swipe on a note row shows.
-  static let swipeButton: CGFloat = 76
-  static let swipeSymbol: CGFloat = 15
   /// The room a percentage gets beside a stepper, so the controls next to it stay put as 95% becomes 100%.
   static let percentField: CGFloat = 44
   /// Where the capsule rests above the window's bottom edge, and how far it rises as it comes in.

@@ -17,12 +17,6 @@ final class NoteTableView: NSTableView {
   /// Whole reloads so far. A pin, an unpin, a delete or a search changes rows one at a time and never reloads.
   private(set) var reloads = 0
   var onReturn: () -> Void = {}
-  /// Gives the swipe first look at a scroll; true when it took the event.
-  var swipe: (NSEvent) -> Bool = { _ in false }
-  weak var swiper: SwipeController?
-  override func scrollWheel(with event: NSEvent) {
-    if !swipe(event) { super.scrollWheel(with: event) }
-  }
   override func reloadData() {
     reloads += 1
     super.reloadData()
@@ -70,7 +64,7 @@ struct NoteListView: NSViewRepresentable {
     table.setAccessibilityLabel("Notes")
     let coordinator = context.coordinator
     coordinator.table = table
-    coordinator.setUpSwipe(table)
+    coordinator.watchClicks()
     table.dataSource = coordinator
     table.delegate = coordinator
     let menu = NSMenu()
@@ -117,7 +111,6 @@ struct NoteListView: NSViewRepresentable {
       return
     }
     let old = rows
-    swipe.reset()
     let change = ListChange(from: old.map(\.id), to: new.map(\.id))
     rows = new
     if !change.isEmpty {
@@ -187,11 +180,6 @@ struct NoteListView: NSViewRepresentable {
     view.isHeading = isHeading
     view.headingPaper = isHeading ? paper : nil
     view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].hit == nil
-    // VoiceOver reaches every swipe action as a custom action of the row.
-    view.setAccessibilityCustomActions(
-      isHeading ? [] : [SwipeSide.trailing, .leading].flatMap { swipeSpecs(row: row, side: $0) }.map { spec in
-        NSAccessibilityCustomAction(name: spec.title) { spec.run(); return true }
-      })
     return view
   }
 
@@ -216,40 +204,64 @@ struct NoteListView: NSViewRepresentable {
     view?.actions.open(id)
   }
 
-  // MARK: Row actions (our own swipe)
+  // MARK: Row actions (the system's swipe)
 
-  /// The actions chosen in Settings for a side of a note's row, the first being the one a full swipe runs.
-  private func swipeSpecs(row: Int, side: SwipeSide) -> [SwipeSpec] {
+  /// The actions chosen in Settings for this side, the first being the one a full swipe runs.
+  func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
     guard let hit = rows.indices.contains(row) ? rows[row].hit : nil, let view else { return [] }
-    let key = side == .leading ? AppConfig.swipeKeys.leading : AppConfig.swipeKeys.trailing
-    let fallback = side == .leading ? AppConfig.swipeDefaults.leading : AppConfig.swipeDefaults.trailing
+    let key = edge == .leading ? AppConfig.swipeKeys.leading : AppConfig.swipeKeys.trailing
+    let fallback = edge == .leading ? AppConfig.swipeDefaults.leading : AppConfig.swipeDefaults.trailing
     let chosen = SwipeActions.parse(UserDefaults.standard.string(forKey: key) ?? fallback)
     let id = hit.meta.id
     let isPinned = view.pinned.contains(id)
     return chosen.compactMap { action in
+      let button: NSTableViewRowAction
       switch action {
       case .delete:
-        // The buttons' colours are set here, not left to the system.
-        return SwipeSpec(title: "Delete", symbol: "trash", color: .systemRed) { view.actions.delete(id) }
+        button = NSTableViewRowAction(style: .destructive, title: "Delete") { _, _ in view.actions.delete(id) }
+        button.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete")
+        // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
+        button.backgroundColor = .systemRed
       case .pin:
         // A note whose file has no id of its own yet cannot be pinned until it is first edited.
         guard isPinned || hit.meta.hasStableId else { return nil }
-        return SwipeSpec(title: isPinned ? "Unpin" : "Pin", symbol: isPinned ? "pin.slash" : "pin", color: .systemOrange) { view.actions.setPinned(id, !isPinned) }
+        button = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.setPinned(id, !isPinned)
+        }
+        button.image = NSImage(systemSymbolName: isPinned ? "pin.slash" : "pin", accessibilityDescription: button.title)
+        button.backgroundColor = .systemOrange
       case .rename:
-        return SwipeSpec(title: "Rename", symbol: "pencil", color: .systemBlue) { view.actions.rename(id) }
+        button = NSTableViewRowAction(style: .regular, title: "Rename") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.rename(id)
+        }
+        button.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: "Rename")
+        button.backgroundColor = .systemBlue
       case .finder:
-        return SwipeSpec(title: "Show in Finder", symbol: "folder", color: .systemGray) { view.actions.showInFinder(hit) }
+        button = NSTableViewRowAction(style: .regular, title: "Show in Finder") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.showInFinder(hit)
+        }
+        button.image = NSImage(systemSymbolName: "folder", accessibilityDescription: "Show in Finder")
+        button.backgroundColor = .systemGray
       }
+      return button
     }
   }
-  func setUpSwipe(_ table: NoteTableView) {
-    swipe.table = table
-    table.swiper = swipe
-    swipe.specs = { [weak self] row, side in self?.swipeSpecs(row: row, side: side) ?? [] }
-    swipe.watch()
-    table.swipe = { [weak self] event in self?.swipe.handle(event) ?? false }
+
+  // A click anywhere outside the list puts an open row back (the system only does so for clicks inside it).
+  private var clickAway: Any?
+  func watchClicks() {
+    guard clickAway == nil else { return }
+    clickAway = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+      MainActor.assumeIsolated {
+        guard let table = self?.table, table.rowActionsVisible, event.window === table.window else { return }
+        if !table.bounds.contains(table.convert(event.locationInWindow, from: nil)) { table.rowActionsVisible = false }
+      }
+      return event
+    }
   }
-  let swipe = SwipeController()
 
   // MARK: Right-click
 
@@ -272,61 +284,12 @@ struct NoteListView: NSViewRepresentable {
 
 /// A row's frame: a thin separator inset from both edges (none under the selected row or a heading), and a solid colour
 /// behind a heading so the rows scrolling under it do not show through.
-final class NoteRowView: NSTableRowView {
+private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
   /// The line above a heading draws no separator (as in Apple Notes), so none shows there while rows slide past it.
   var beforeHeading = false { didSet { if beforeHeading != oldValue { needsDisplay = true } } }
   var headingPaper: NSColor? { didSet { needsDisplay = true } }
-
-  // MARK: Swipe
-
-  /// How far the row's content is drawn from rest: negative to the left (the trailing buttons show).
-  private(set) var swipeOffset: CGFloat = 0
-  private(set) var activeSide: SwipeSide?
-  private var group: SwipeGroup?
-  override init(frame: NSRect) {
-    super.init(frame: frame)
-    wantsLayer = true
-    layer?.masksToBounds = true
-  }
-  required init?(coder: NSCoder) { nil }
-  private var content: NSView? { subviews.first { $0 is NSTableCellView } }
-
-  /// Shows the buttons for a side (replacing the other side's).
-  func showSwipe(_ side: SwipeSide, _ specs: [SwipeSpec], done: @escaping () -> Void) {
-    group?.removeFromSuperview()
-    activeSide = side
-    guard !specs.isEmpty else { group = nil; return }
-    let next = SwipeGroup(specs: specs, done: done)
-    addSubview(next, positioned: .below, relativeTo: content)
-    group = next
-  }
-  /// Draws the content moved to `x`; the buttons come in behind it from the edge, fading in over `AppConfig.swipe.fadeWidth`.
-  func moveContent(to x: CGFloat) {
-    swipeOffset = x
-    content?.wantsLayer = true
-    content?.layer?.transform = CATransform3DMakeTranslation(x, 0, 0)
-    guard let group, let side = activeSide else { return }
-    let reach = CGFloat(group.specs.count) * Metric.swipeButton
-    let width = max(reach, abs(x))
-    group.frame = NSRect(x: side == .trailing ? bounds.width - abs(x) : x - width, y: 0, width: width, height: bounds.height)
-    group.needsLayout = true
-    group.alphaValue = min(1, abs(x) / AppConfig.swipe.fadeWidth)
-    group.isHidden = abs(x) < AppConfig.swipe.rest
-  }
-  func resetSwipe() {
-    moveContent(to: 0)
-    group?.removeFromSuperview()
-    group = nil
-    activeSide = nil
-  }
-  func buttonsContain(_ point: NSPoint) -> Bool { group.map { !$0.isHidden && $0.frame.contains(point) } ?? false }
-  override func prepareForReuse() {
-    super.prepareForReuse()
-    resetSwipe()
-  }
-
   override func drawBackground(in dirtyRect: NSRect) {
     if isHeading, let headingPaper {
       headingPaper.setFill()

@@ -59,22 +59,25 @@ private struct SwipeSettings: View {
   @AppStorage(AppConfig.swipeKeys.trailing) private var trailing = AppConfig.swipeDefaults.trailing
 
   var body: some View {
-    Section("Swipe on a Note") {
-      side("Swipe right", $leading)
-      side("Swipe left", $trailing)
-      Text("The first action is the one a full swipe runs.").font(.callout).foregroundStyle(.secondary)
-    }
+    side(AppConfig.swipeLabels.left, $trailing)
+    side(AppConfig.swipeLabels.right, $leading)
   }
 
   private func side(_ title: String, _ stored: Binding<String>) -> some View {
-    ForEach(0..<AppConfig.swipeSlots, id: \.self) { slot in
-      Picker(slot == 0 ? title : "", selection: Binding(
-        get: { SwipeActions.parse(stored.wrappedValue).indices.contains(slot) ? SwipeActions.parse(stored.wrappedValue)[slot] : nil },
-        set: { stored.wrappedValue = SwipeActions.setting(stored.wrappedValue, slot: slot, to: $0) })
-      ) {
-        Text("None").tag(RowAction?.none)
-        ForEach(RowAction.allCases, id: \.self) { Text($0.title).tag(RowAction?.some($0)) }
-      }
+    Section(title) {
+      picker(AppConfig.swipeLabels.full, stored, slot: 0)
+      picker(AppConfig.swipeLabels.second, stored, slot: 1)
+    }
+  }
+
+  /// Only the second action may be "None".
+  private func picker(_ label: String, _ stored: Binding<String>, slot: Int) -> some View {
+    Picker(label, selection: Binding(
+      get: { SwipeActions.parse(stored.wrappedValue).indices.contains(slot) ? SwipeActions.parse(stored.wrappedValue)[slot] : nil },
+      set: { stored.wrappedValue = SwipeActions.setting(stored.wrappedValue, slot: slot, to: $0) })
+    ) {
+      if slot > 0 { Text(AppConfig.swipeLabels.none).tag(RowAction?.none) }
+      ForEach(RowAction.allCases, id: \.self) { Text($0.title).tag(RowAction?.some($0)) }
     }
   }
 }

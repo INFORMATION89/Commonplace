@@ -62,6 +62,10 @@ G2 table row and column grips (select, Delete, drag; `context` gains `tableLine`
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
 
+## M2 Batch 8, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-100 to D-103)
+Done: native swipe restored; new swipe settings form; slash list closes on scroll, inset highlight; full screen no longer shows a white bar over a tinted page.
+Open: the slash list's close on scroll was not driven by a real scroll; the settings form was not pictured; focus mode's transition is unchanged (investigated only: the web page relayouts while the columns resize, so the text jumps. Proposed: hold the web view at its final width for the length of the animation, with an ease-in-out curve).
+
 ## M2 Batch 7, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-096 to D-098)
 Done: own swipe on the note list (rubber band, spring open and close, fade-in of the buttons, full swipe runs the first action, click or scroll closes, VoiceOver custom actions, Reduce Motion slide); slash list as a standard popover; the floating bar's tooltip ("Bold ⌘B") removed.
 Open: the swipe was driven only by the self-test (a row opened and closed in code), never by real fingers, so its feel, speed reading and sign of the scroll deltas need the owner's trackpad; the pin ghost line is still only mitigated (not reproduced).

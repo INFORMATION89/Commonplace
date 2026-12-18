@@ -440,3 +440,15 @@ It was a custom glass panel; it is now an `NSPopover` (system material, arrow, s
 - **Not covered:** editing a table cell does not move the emphasised paragraph (the note's own selection stays where it was).
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-100 — The system's swipe on the note list again (2026-12-18, Mac batch 8; replaces D-096)
+The owner found our own swipe inverted and odd and asked for the native one. `tableView(_:rowActionsForRow:edge:)` is back (trailing edge = swipe left, leading = swipe right); the custom tracking and its numbers are removed. Its blur and bounce cannot be tuned, and that is accepted. The Settings choice, a click elsewhere closing it, and full-swipe Delete with Undo are kept; VoiceOver gets the actions from the system.
+
+## D-101 — Swipe settings (2026-12-18, Mac batch 8)
+A grouped form with a "Swipe Left" and a "Swipe Right" section, each with "Full swipe" and "Second action"; only the second may be "None". Since a side always has a full-swipe action, swipe right now starts as Pin (as in Apple Notes); swipe left stays Delete, then Pin.
+
+## D-102 — The slash list: the menu's material, closes on scroll (2026-12-18, Mac batch 8; extends D-097)
+It stays a standard popover (of the public surfaces tried beside a real menu, its glass is the closest), with the highlight inset as in a menu. A real `NSMenu` would take the typing from the note. It keeps its arrow. Scrolling the note closes it, as the system's completion lists do.
+
+## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
+Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).

@@ -176,18 +176,17 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Title, colour and focus
 
-  /// In full screen AppKit draws a transparent toolbar over a full-height inspector as a
-  /// rectangle in another colour at the far left (measured, whatever the window's
-  /// background is). A standard toolbar there is one even band, so the transparent
-  /// title bar is only for the windowed look.
-  func windowWillEnterFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = false }
+  /// The title bar stays transparent in full screen, so the page's colour shows behind the toolbar. A full-height inspector
+  /// would then be drawn a second time as a pale rectangle at the far left (seen with the sidebar hidden), so there it
+  /// starts below the toolbar.
+  func windowWillEnterFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = false }
+  func windowWillExitFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = true }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = true }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = false }
   /// True once the system has finished entering full screen, false once it has finished leaving.
   private(set) var isInFullScreen = false
   func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true }
   func windowDidExitFullScreen(_ notification: Notification) { isInFullScreen = false }
-  func windowDidFailToEnterFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = true }
-  func windowWillExitFullScreen(_ notification: Notification) { window?.titlebarAppearsTransparent = true }
-  func windowDidFailToExitFullScreen(_ window: NSWindow) { window.titlebarAppearsTransparent = false }
 
   private func refresh() {
     guard let window else { return }

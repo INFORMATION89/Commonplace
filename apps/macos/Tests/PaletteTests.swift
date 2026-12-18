@@ -123,7 +123,7 @@ struct PaletteTests {
 @Suite struct SwipeActionTests {
     @Test func theDefaultKeepsDeleteFirstThenPin() {
         #expect(SwipeActions.parse(AppConfig.swipeDefaults.trailing) == [.delete, .pin])
-        #expect(SwipeActions.parse(AppConfig.swipeDefaults.leading).isEmpty)
+        #expect(SwipeActions.parse(AppConfig.swipeDefaults.leading) == [.pin])
     }
 
     @Test func aChoiceReplacesItsSlotAndNeverRepeats() {
@@ -138,81 +138,5 @@ struct PaletteTests {
 
     @Test func unknownWordsAndExtrasAreIgnored() {
         #expect(SwipeActions.parse("fly,delete,delete,pin,rename") == [.delete, .pin])
-    }
-}
-
-@Suite struct SwipeLogicTests {
-    let reach = SwipeReach(leading: 0, trailing: 160)
-    let width: CGFloat = 400
-
-    @Test func theRowFollowsTheFingersUpToTheButtonsThenIsPulledBack() {
-        #expect(SwipeLogic.shown(offset: -100, reach: reach) == -100)
-        let past = SwipeLogic.shown(offset: -260, reach: reach)
-        #expect(past < -160 && past > -260)
-        #expect(SwipeLogic.shown(offset: 0, reach: reach) == 0)
-    }
-
-    @Test func aSideWithoutButtonsOnlyGivesALittle() {
-        #expect(abs(SwipeLogic.shown(offset: 300, reach: reach)) <= AppConfig.swipe.emptyGive)
-        #expect(SwipeLogic.settle(offset: 300, velocity: 2000, reach: reach, rowWidth: width) == .rest)
-    }
-
-    @Test func releasingPastTheThresholdOpensAndBeforeItClosesWithoutAHardFlick() {
-        let open = reach.trailing * AppConfig.swipe.openFraction
-        #expect(
-            SwipeLogic.settle(offset: -(open + 1), velocity: 0, reach: reach, rowWidth: width)
-                == .open(.trailing))
-        #expect(SwipeLogic.settle(offset: -(open - 1), velocity: 0, reach: reach, rowWidth: width) == .rest)
-    }
-
-    @Test func aShortQuickSwipeOpensAndAQuickSwipeBackCloses() {
-        #expect(
-            SwipeLogic.settle(offset: -30, velocity: -900, reach: reach, rowWidth: width) == .open(.trailing))
-        #expect(
-            SwipeLogic.settle(offset: -reach.trailing, velocity: 900, reach: reach, rowWidth: width) == .rest)
-    }
-
-    @Test func goingAllTheWayRunsTheFirstAction() {
-        #expect(
-            SwipeLogic.settle(
-                offset: -(width * AppConfig.swipe.fullFraction), velocity: 0, reach: reach, rowWidth: width)
-                == .full(.trailing))
-        #expect(SwipeLogic.target(for: .full(.trailing), reach: reach, rowWidth: width) == -width)
-        #expect(SwipeLogic.target(for: .open(.trailing), reach: reach, rowWidth: width) == -160)
-        #expect(SwipeLogic.target(for: .rest, reach: reach, rowWidth: width) == 0)
-    }
-
-    @Test func theFirstMovementDecidesBetweenSwipingAndScrolling() {
-        #expect(SwipeLogic.axis(dx: 0.5, dy: 0.5) == nil)
-        #expect(SwipeLogic.axis(dx: -4, dy: 1) == .horizontal)
-        #expect(SwipeLogic.axis(dx: 1, dy: 5) == .vertical)
-    }
-
-    @Test func aClickClosesAnOpenRowUnlessItIsOnAButton() {
-        #expect(SwipeLogic.closes(openRow: true, onButtons: false))
-        #expect(!SwipeLogic.closes(openRow: true, onButtons: true))
-        #expect(!SwipeLogic.closes(openRow: false, onButtons: false))
-    }
-
-    @Test func speedIsReadOverTheLatestMovementsOnly() {
-        var speed = SwipeVelocity()
-        speed.add(delta: -50, at: 0)
-        speed.add(delta: -10, at: 0.05)
-        speed.add(delta: -10, at: 0.1)
-        #expect(speed.value < -150 && speed.value > -250)
-        speed.add(delta: 0, at: 1)
-        #expect(speed.value == 0)
-    }
-
-    @Test func theSpringComesToRestOnItsTargetAndBouncesPastIt() {
-        var spring = SwipeSpring(position: 0, target: -160)
-        var lowest: CGFloat = 0
-        var steps = 0
-        while !spring.step(1.0 / 60), steps < 600 {
-            lowest = min(lowest, spring.position)
-            steps += 1
-        }
-        #expect(spring.position == -160)
-        #expect(lowest < -160)
     }
 }
