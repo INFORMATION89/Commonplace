@@ -726,7 +726,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("crumb-2a-nested-title-just-below-edge")
         // Fully under the bar: the name takes over and the title is out of sight.
         _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom + 12); 1")
+        // The hand-over in flight: frames taken as soon as the page has reported, before the animation has finished.
         await until("the name appears once the title is fully under the bar") { !notes.titleInView }
+        for frame in 0..<4 {
+          if let (image, _) = capture(window.window!), let shots {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-crumb-2m\(frame)-name-arriving.png"))
+          }
+          let parts = window.crumbFrames
+          print("  frame \(frame): name width \(Int(parts.name.width)), capsule \(Int(parts.whole.width))")
+          try? await Task.sleep(for: .milliseconds(45))
+        }
         await pause(500)
         let under = await titleBottom()
         expect(under <= 0, "the title is still showing below the bar (\(under))")
@@ -736,6 +745,21 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("crumb-3-nested-name-shown")
         _ = await js("scrollTo(0, 0); 1")
         await until("the name goes again when the title returns") { notes.titleInView }
+        await pause(500)
+        // "Saved" and "Edited" sit at the same place: the state label has its own width and the folders do not move.
+        await shot("crumb-1b-state-saved")
+        let saved = window.crumbFrames
+        window.editor.focus()
+        await key("\u{1b}", 53)
+        _ = await js("document.querySelector('.cm-content').focus(); 1")
+        await type("x")
+        await until("the state reads Edited") { notes.stateText == "Edited" }
+        await pause(300)
+        await shot("crumb-1c-state-edited")
+        let edited = window.crumbFrames
+        print("  saved: folders \(saved.folders), state \(saved.state), whole \(saved.whole)\n  edited: folders \(edited.folders), state \(edited.state), whole \(edited.whole)")
+        expect(saved.state.minX == edited.state.minX && saved.whole.width == edited.whole.width && saved.folders == edited.folders, "Saved and Edited do not sit at the same place")
+        await until("the state reads Saved again") { notes.stateText == "Saved" }
         await open("Rooted")
         expect(title() == "Rooted", "the window title is \(title())")
         await shot("crumb-4-root-name-hidden")

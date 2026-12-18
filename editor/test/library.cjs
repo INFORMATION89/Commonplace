@@ -31,7 +31,8 @@ suite({
     assert.ok((await sent("titleVisible")).every(message => message.session === "s1" && Object.keys(message).sort().join() === "session,type,visible"), "no note content");
     // The page's top is the toolbar's bottom edge. Put the title's bottom edge at a chosen height by scrolling.
     const rest = await page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
-    const place = async edge => { await page.evaluate(top => scrollTo(0, top), rest - edge); await settle(); };
+    // Each position is held long enough to count (titleEdge.settleMs is 150).
+    const place = async edge => { await page.evaluate(top => scrollTo(0, top), rest - edge); await settle(); await page.waitForTimeout(260); };
     const bottom = () => page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
     await place(2);
     assert.ok(Math.abs(await bottom() - 2) < 1);
@@ -55,6 +56,26 @@ suite({
       assert.ok(!shown || under, "the name is never shown while any of the title is below the bar's edge (" + edge + ")");
       if (edge > 1) assert.equal(states.at(-1), true);
     }
+    // Fast scrolling back and forth sends nothing; a change that holds sends exactly one, after the settle time.
+    await place(2);
+    const before = (await sent("titleVisible")).length;
+    const jump = edge => page.evaluate(top => scrollTo(0, top), rest - edge);
+    for (let i = 0; i < 8; i++) { await jump(-30); await page.waitForTimeout(30); await jump(2); await page.waitForTimeout(30); }
+    await page.waitForTimeout(400);
+    assert.equal((await sent("titleVisible")).length, before, "a fast oscillation sends no messages");
+    await jump(-30);
+    await page.waitForTimeout(60);
+    assert.equal((await sent("titleVisible")).length, before, "nothing is sent before the change has held");
+    await page.waitForTimeout(300);
+    const after = await sent("titleVisible");
+    assert.equal(after.length, before + 1, "a held change sends exactly one message");
+    assert.equal(after.at(-1).visible, false);
+    await jump(2);
+    await page.waitForTimeout(60);
+    assert.equal((await sent("titleVisible")).length, before + 1, "and so does the way back");
+    await page.waitForTimeout(300);
+    assert.equal((await sent("titleVisible")).length, before + 2);
+    assert.equal((await sent("titleVisible")).at(-1).visible, true);
     // A different note starts from unknown, whatever the last one did.
     await place(-30);
     await open(call, { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "Short\n", hash: "h2" });

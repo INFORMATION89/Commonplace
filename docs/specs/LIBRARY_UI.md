@@ -90,9 +90,16 @@ The title is the note's **location inside the library**: folders, then the note'
 - **The name segment is hidden while the note's own title is in view on the page.** It fades in when the title scrolls out of
   view and out when it comes back (the large-title-to-toolbar-title behaviour of Apple Notes and iOS). A note at the root
   therefore shows only the save state until its title scrolls away. Folders and the state are always shown.
-- The fade uses a motion token (0.2 s on the Mac). With Reduce Motion it switches at once. Two edges (the page's `titleEdge`)
-  stop it flickering when the title rests at the boundary. The page tells the host with `titleVisible`
-  ([EDITOR_HOST](EDITOR_HOST.md), D-060); each note starts with its title in view.
+- **The hand-over is animated as one motion** (motion tokens, 0.2 s on the Mac): the name's opacity, its width and the text
+  after it sliding over, and a small rise as it comes in (a sink as it goes), like the iOS large title handing over to the
+  bar's. A change in the middle of one continues from where it is. With Reduce Motion only the opacity changes, at once.
+- **One at a time, never both.** The page's `titleEdge` sets the rule: the name appears only once the title is fully under
+  the bar (8 px) and goes as soon as the title is back below the bar's edge; the band between shows neither.
+- **Cooldown (shared, in the page, so every platform gets it).** A change is reported only once it has held for
+  `titleEdge.settleMs` (about 150 ms). Fast scrolling back and forth sends nothing. The page tells the host with
+  `titleVisible` ([EDITOR_HOST](EDITOR_HOST.md), D-060); each note starts with its title in view.
+- **The state word has a fixed width**: the wider of "Saved" and "Edited" in the bar's font (measured, never typed in), text
+  leading-aligned, so the path does not shift when the state changes. Longer states (Not saved, Conflict) may widen it.
 - **Long paths** give way in the middle: first › … › last, then … › last. The note's name is never shortened by that.
 - **VoiceOver / TalkBack / Narrator read the whole path and the state** whatever is drawn ("Architecture, Material studies, Concrete, Saved").
 - Moving or renaming the note, in the app or outside it, updates the path on the next refresh.

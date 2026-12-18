@@ -76,6 +76,8 @@ enum Timing {
   static let fade = 0.12
   /// The note's name fading in beside its folders as the page's own title scrolls away.
   static let nameFade: TimeInterval = 0.2
+  /// The name rises this many points as it fades in, and sinks as it fades out (not with Reduce Motion).
+  static let nameRise: CGFloat = 4
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
   /// The reset arrow fades in and out of its reserved slot.

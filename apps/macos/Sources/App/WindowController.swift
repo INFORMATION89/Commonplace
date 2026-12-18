@@ -289,10 +289,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private let folderLabel = TitleLabel(labelWithString: "")
   private let stateLabel = TitleLabel(labelWithString: "")
   private var crumb = Breadcrumb(path: "", title: "")
+  /// Where the title's three parts are drawn, in the toolbar item's own coordinates (for the self-test).
+  var crumbFrames: (folders: CGRect, name: CGRect, state: CGRect, whole: CGRect) {
+    crumbHolder.layoutSubtreeIfNeeded()
+    return (folderLabel.frame, placeLabel.frame, stateLabel.frame, crumbHolder.frame)
+  }
   private var crumbState = ""
   private var crumbNameVisible = false
 
   private let crumbHolder = NSStackView()
+  private lazy var placeWidth = placeLabel.widthAnchor.constraint(equalToConstant: 0)
+  private var animateName = false
+  private lazy var stateWidth = stateLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
   private lazy var nameWidth = crumbHolder.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.path + 2 * Metric.gap)
   /// Whether the name has room beside the other buttons.
   private var nameFits = true
@@ -319,11 +327,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     stateLabel.rename = {}
     placeLabel.textColor = .labelColor
     placeLabel.alphaValue = 0
-    placeLabel.isHidden = true
     placeLabel.setAccessibilityElement(true)
     placeLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
     let holder = crumbHolder
     holder.setViews([folderLabel, placeLabel, stateLabel], in: .leading)
+    stateWidth.isActive = true
+    placeWidth.priority = .defaultHigh
+    placeWidth.isActive = true
+    placeLabel.lineBreakMode = .byClipping
+    stateLabel.alignment = .left
     holder.spacing = 0
     holder.edgeInsets = NSEdgeInsets(top: 0, left: Metric.gap, bottom: 0, right: Metric.gap)
     nameWidth.isActive = true
@@ -344,29 +356,61 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     placeLabel.setAccessibilityLabel("Note: " + breadcrumb.spoken + (subtitle.isEmpty ? "" : ", " + subtitle))
     fitName()
   }
-  /// The note's name fades in and out beside its folders; with Reduce Motion it switches at once.
+  /// The note's name fades in beside its folders as its width opens and the text after it slides over, and it rises a few
+  /// points as it comes (and sinks as it goes), as a large title hands over to the bar's. All of it moves together, and a
+  /// new change takes over from wherever the last one had got to. With Reduce Motion only the opacity changes, at once.
   private func setNameVisible(_ visible: Bool) {
     guard visible != crumbNameVisible else { return }
     crumbNameVisible = visible
     let target: CGFloat = visible ? 1 : 0
-    if visible { placeLabel.isHidden = false }
     if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      placeLabel.layer?.removeAllAnimations()
       placeLabel.alphaValue = target
-      placeLabel.isHidden = !visible
+      animateName = false
       return
     }
-    NSAnimationContext.runAnimationGroup({ context in
+    animateName = true
+    placeLabel.wantsLayer = true
+    let layer = placeLabel.layer
+    let current = (layer?.presentation()?.value(forKeyPath: "transform.translation.y") as? CGFloat) ?? (visible ? -Timing.nameRise : 0)
+    let end: CGFloat = visible ? 0 : -Timing.nameRise
+    layer?.setValue(end, forKeyPath: "transform.translation.y")
+    let rise = CABasicAnimation(keyPath: "transform.translation.y")
+    rise.fromValue = current
+    rise.toValue = end
+    rise.duration = Timing.nameFade
+    rise.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+    layer?.add(rise, forKey: "rise")
+    NSAnimationContext.runAnimationGroup { context in
       context.duration = Timing.nameFade
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       placeLabel.animator().alphaValue = target
-    }, completionHandler: { [weak self] in
-      MainActor.assumeIsolated { if let self, !self.crumbNameVisible { self.placeLabel.isHidden = true } }
-    })
+    }
   }
   /// Draws the three parts into the room there is: the folders give way first, in the middle; the name is last to go.
   private func layoutCrumb(room: CGFloat) {
     let font = NSFont.titleBarFont(ofSize: 0)
     func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
     let parts = crumb.parts(nameVisible: crumbNameVisible, state: crumbState) { width($0) <= room }
+    // The state keeps room for the wider of its words, measured in the title bar's font, so "Saved" and "Edited" sit still.
+    let dash = parts.state.hasPrefix(" — ") ? " — " : ""
+    stateWidth.constant = AppConfig.stateWords.map { width(dash + $0) }.max() ?? 0
+    // The name's width opens and closes with its opacity, and the text after it slides with it. A change of the width
+    // already under way continues from where it is.
+    let wanted: CGFloat = crumbNameVisible ? width(parts.name) : 0
+    if placeWidth.constant != wanted {
+      if animateName {
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = Timing.nameFade
+          context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+          context.allowsImplicitAnimation = true
+          placeWidth.animator().constant = wanted
+        }
+      } else {
+        placeWidth.constant = wanted
+      }
+    }
+    animateName = false
     if folderLabel.stringValue != parts.folders { folderLabel.stringValue = parts.folders }
     if placeLabel.stringValue != parts.name { placeLabel.stringValue = parts.name }
     if stateLabel.stringValue != parts.state { stateLabel.stringValue = parts.state }
