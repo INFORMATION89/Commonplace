@@ -17,11 +17,18 @@ enum Metric {
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
+  /// Where the capsule rests above the window's bottom edge, and how far it rises as it comes in.
+  static let noticeRest: CGFloat = 32
+  static let noticeRise: CGFloat = 6
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
-  static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26))
-  /// Focus mode's top band: the pointer entering it shows the quiet exit control.
-  static let focusBand: CGFloat = 56
+  static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  /// Focus mode's exit button sits in a corner area this big; the pointer entering it brings the button to full strength,
+  /// and it rests at the faint opacity.
+  static let focusBand: CGFloat = 96
+  static let focusRestAlpha: CGFloat = 0.35
+  /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
+  static let paletteTint: CGFloat = 0.55
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)
   static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
@@ -78,13 +85,32 @@ enum Surface {
   }
 }
 
+/// Whether motion is skipped (Reduce Motion, or a test run on a locked screen that draws no animation frames).
+@MainActor enum Motion {
+  static var still: Bool {
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if SELF_TEST
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    return still
+  }
+}
+
 enum Timing {
-  static let hint = Duration.seconds(2.2)
   static let fade = 0.12
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
   /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
   static let capsule = 0.2
+  /// A message fades in (and rises a little) and fades out; the palette fades in growing from `paletteScale` and out faster.
+  static let messageIn = 0.2
+  static let messageOut = 0.15
+  static let paletteIn = 0.2
+  static let paletteOut = 0.1
+  static let paletteScale: CGFloat = 0.96
+  /// Focus mode's sidebar, list and toolbar slide and fade together; columns shown or hidden by hand use `columns`.
+  static let focus = 0.25
+  static let columns = 0.25
   /// The reset arrow fades in and out of its reserved slot.
   static let reset = 0.15
 }

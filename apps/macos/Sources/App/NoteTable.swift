@@ -131,6 +131,10 @@ struct NoteListView: NSViewRepresentable {
       }
       table.endUpdates()
     }
+    // What follows each visible line may have changed.
+    table.enumerateAvailableRowViews { view, row in
+      (view as? NoteRowView)?.beforeHeading = new.indices.contains(row + 1) && new[row + 1].hit == nil
+    }
     // A line that stayed but reads differently (a new title or preview) is redrawn alone.
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let changed = IndexSet(new.indices.filter { index in before[new[index].id].map { $0 != new[index] } ?? false })
@@ -174,6 +178,7 @@ struct NoteListView: NSViewRepresentable {
     let isHeading = rows.indices.contains(row) && rows[row].hit == nil
     view.isHeading = isHeading
     view.headingPaper = isHeading ? paper : nil
+    view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].hit == nil
     return view
   }
 
@@ -247,6 +252,8 @@ struct NoteListView: NSViewRepresentable {
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
+  /// The line above a heading draws no separator (as in Apple Notes), so none shows there while rows slide past it.
+  var beforeHeading = false { didSet { if beforeHeading != oldValue { needsDisplay = true } } }
   var headingPaper: NSColor? { didSet { needsDisplay = true } }
   override func drawBackground(in dirtyRect: NSRect) {
     if isHeading, let headingPaper {
@@ -257,7 +264,7 @@ private final class NoteRowView: NSTableRowView {
     }
   }
   override func drawSeparator(in dirtyRect: NSRect) {
-    guard !isHeading, !isSelected else { return }
+    guard !isHeading, !beforeHeading, !isSelected else { return }
     let inset = Metric.gap + Metric.rowGap * 2
     let width = 1 / (window?.backingScaleFactor ?? 2)
     NSColor.separatorColor.setFill()

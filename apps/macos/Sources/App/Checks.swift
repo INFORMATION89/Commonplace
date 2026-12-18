@@ -1600,6 +1600,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await type("note")
         await pause(500)
         await shoot(scheme + "-B-palette-note-open-typed")
+        await type("qzxqzx")
+        await pause(500)
+        expect(window.commandSearch.palette.noMatches, "nothing matched, but the palette did not say so")
+        await shoot(scheme + "-B-palette-no-results")
         await key("\u{1b}", 53)
         await until("closed") { !window.commandSearch.isVisible }
         window.focusListRow()

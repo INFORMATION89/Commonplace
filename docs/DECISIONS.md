@@ -385,3 +385,18 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
+
+## D-084 — One message component for the whole app (2026-12-18, Mac batch 5, owner feedback G5)
+Every transient message (undo-delete, failures, save problems, and the page's brief words such as copy) goes through one `MessageCenter` and is drawn by the one D-080 capsule, in one place (bottom centre of the writing area). One at a time; the newest replaces the old. How long each kind stays is in `AppConfig` (brief 3 s, Undo 10 s, problems 15 s); the pointer over a message pauses it; VoiceOver announces it. An action button only for Undo (nothing exists to retry). Alerts stay only where a decision is needed or the app cannot go on. Problems used to stay until closed; they now go after 15 s because the save state in the toolbar keeps saying "Not saved" if the problem remains.
+
+## D-085 — ⌘K with no results (2026-12-18, Mac batch 5, G1)
+"No Results" has its own fixed room under the field, the Suggested commands still show below it, and the glass is the regular style with a tint of the window colour (`Metric.paletteTint`) so the note behind cannot compete with the typing.
+
+## D-086 — Motion (2026-12-18, Mac batch 5, G6)
+All timings are in `Timing`: palette in 0.2 s growing from 0.96, out 0.1 s; message in 0.2 s with a 6 pt rise, out 0.15 s; focus mode's columns slide together over 0.25 s. Reduce Motion (and a locked-screen test run) leaves a cross-fade or none. Columns shown or hidden by hand already animate through the system.
+
+## D-087 — Focus exit button (2026-12-18, Mac batch 5, G7)
+A small glass button in the window's top trailing corner, present all the time while the interface is hidden, faint (0.35) until the pointer is near, tooltip "Leave Focus Mode (⇧⌘F)" read from the menu. It replaces the hidden top-edge capsule.
+
+## D-088 — Table right-click menu (2026-12-18, Mac batch 5, G2)
+Flat groups with separators (insert row, insert column, delete row/column, Align Column ▸, Move ▸, Delete Table) built from the page's `table.*` commands; the layout is `AppConfig.tableMenu`. Titles are the page's own ("Add Row Above"), not "Insert…": the editor session owns them.

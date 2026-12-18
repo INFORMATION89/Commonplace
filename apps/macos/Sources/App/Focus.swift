@@ -1,19 +1,20 @@
 import SwiftUI
 
-/// Focus mode's exit: a band along the top edge of the window. The pointer entering it shows a quiet control that leaves
-/// focus mode; the pointer leaving hides it again. Everywhere else it lets clicks through to the note.
+/// Focus mode's way out: a small glass button in the window's top trailing corner, always there while the interface is
+/// hidden, faint until the pointer comes near. Everywhere else the corner lets clicks through to the note.
 final class FocusEdgeView: NSView {
   private let host: NSHostingView<ExitFocusButton>
+  /// True while the pointer is near the corner (the button is at full strength).
   private(set) var isRevealed = false
 
-  init(leave: @escaping () -> Void) {
-    host = NSHostingView(rootView: ExitFocusButton(leave: leave))
+  init(hint: String, leave: @escaping () -> Void) {
+    host = NSHostingView(rootView: ExitFocusButton(hint: hint, leave: leave))
     super.init(frame: .zero)
     host.translatesAutoresizingMaskIntoConstraints = false
-    host.alphaValue = 0
+    host.alphaValue = Metric.focusRestAlpha
     addSubview(host)
     NSLayoutConstraint.activate([
-      host.centerXAnchor.constraint(equalTo: centerXAnchor),
+      host.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metric.gap),
       host.topAnchor.constraint(equalTo: topAnchor, constant: Metric.gap),
     ])
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -22,36 +23,39 @@ final class FocusEdgeView: NSView {
   required init?(coder: NSCoder) { nil }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    // Only the control itself takes clicks, and only while it shows.
-    guard isRevealed, host.frame.contains(convert(point, from: superview)) else { return nil }
+    // Only the button itself takes clicks.
+    guard host.frame.contains(convert(point, from: superview)) else { return nil }
     return super.hitTest(point)
   }
   override func mouseEntered(with event: NSEvent) { reveal(true) }
   override func mouseExited(with event: NSEvent) { reveal(false) }
 
-  func reveal(_ show: Bool) {
-    guard show != isRevealed else { return }
-    isRevealed = show
-    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return host.alphaValue = show ? 1 : 0 }
+  func reveal(_ near: Bool) {
+    guard near != isRevealed else { return }
+    isRevealed = near
+    let alpha = near ? 1 : Metric.focusRestAlpha
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return host.alphaValue = alpha }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Timing.capsule
-      host.animator().alphaValue = show ? 1 : 0
+      host.animator().alphaValue = alpha
     }
   }
 }
 
 private struct ExitFocusButton: View {
+  let hint: String
   let leave: () -> Void
   var body: some View {
     Button(action: leave) {
-      Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
-        .font(.callout)
-        .padding(.horizontal, Metric.gap + 4)
-        .frame(height: Metric.barControl)
+      Image(systemName: "arrow.down.right.and.arrow.up.left")
+        .font(.callout.weight(.medium))
+        .frame(width: Metric.barControl, height: Metric.barControl)
+        .contentShape(.circle)
     }
     .buttonStyle(.plain)
     .surface(.glassBar)
-    .help("Leave Focus Mode (Escape)")
-    .accessibilityLabel("Exit Focus Mode")
+    .help(hint)
+    .accessibilityLabel("Leave Focus Mode")
+    .accessibilityIdentifier("leaveFocus")
   }
 }

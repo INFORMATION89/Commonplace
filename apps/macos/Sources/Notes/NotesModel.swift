@@ -74,7 +74,6 @@ final class NotesModel {
     @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var longest: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
-    @ObservationIgnored private var dismissing: Task<Void, Never>?
 
     /// The notes shown: all of them, or the ones that match the search.
     private(set) var notes: [NoteHit] = [] { didSet { regroup() } }
@@ -94,7 +93,12 @@ final class NotesModel {
     private(set) var showingDeleted = false
     private(set) var query = ""
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
-    private(set) var notice: Notice?
+    /// Every transient message of the app goes through this one place (see `MessageCenter`).
+    @ObservationIgnored let messages: MessageCenter
+    var notice: Notice? {
+        get { messages.current }
+        set { if let newValue { messages.show(newValue) } else { messages.dismiss() } }
+    }
     /// Raised whenever the person should see the title field: after making a note.
     private(set) var titleFocus = 0
 
@@ -107,6 +111,7 @@ final class NotesModel {
         self.page = page
         self.places = places
         self.sleep = sleep
+        self.messages = MessageCenter(sleep: sleep)
         self.makeSession = makeSession
     }
 
@@ -141,7 +146,7 @@ final class NotesModel {
         }
     }
 
-    func dismissNotice() { notice = nil }
+    func dismissNotice() { messages.dismiss() }
 
     // MARK: Queue
 
@@ -687,10 +692,9 @@ final class NotesModel {
                 self.reset()
                 self.places.save(nil)
                 self.attempt("Your notes could not be listed") { try self.reloadList() }
-                self.say(
-                    Notice(
-                        kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
-                        undo: .delete(deletionId: gone.deletionId)))
+                self.notice = Notice(
+                    kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
+                    undo: .delete(deletionId: gone.deletionId))
             } catch {
                 self.notice = Notice(
                     kind: .error, title: "The note was not deleted", message: self.describe(error))
@@ -853,26 +857,8 @@ final class NotesModel {
 
     // MARK: Helpers
 
-    private func say(_ next: Notice) {
-        notice = next
-        scheduleDismissal(of: next)
-    }
-
-    /// An Undo goes by itself after `AppConfig.undoMessage`; other messages stay until dismissed.
-    private func scheduleDismissal(of next: Notice) {
-        dismissing?.cancel()
-        guard next.undo != nil else { return }
-        dismissing = Task { [sleep] in
-            try? await sleep(AppConfig.undoMessage)
-            if !Task.isCancelled, self.notice == next { self.notice = nil }
-        }
-    }
-
-    /// While the pointer is over an Undo it stays; the time starts again when the pointer leaves.
-    func holdNotice(_ hold: Bool) {
-        guard let current = notice, current.undo != nil else { return }
-        if hold { dismissing?.cancel() } else { scheduleDismissal(of: current) }
-    }
+    /// While the pointer is over a message it stays; the time starts again when the pointer leaves.
+    func holdNotice(_ hold: Bool) { messages.hold(hold) }
 
     /// The open note's path inside the library (for Show in Finder).
     var openPath: String? { open?.meta.path }

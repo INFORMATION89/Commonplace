@@ -50,6 +50,11 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
 
+## M2 Batch 5, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-084 to D-088)
+Done: G1 palette with no results (room, suggestions, regular tinted glass); G5 one `MessageCenter` for every message (the page's brief words included; the old toast is gone); G6 motion (palette, capsule, focus slide; timings in `Timing`); G7 focus exit button in the top corner; G2 flat grouped table menu from `AppConfig.tableMenu`.
+Open: the ghost line above "Today" while Pin animates is only mitigated (no separator above a heading), not seen fixed on screen. Making Delete Row or Delete Column first for a selected row or column needs the editor to report it in the `context` message; not built. The table menu shows the page's titles ("Add Row Above"), not "Insert Row Above".
+Not checked: real-hardware motion, Reduce Motion, pre-macOS-26 fallbacks.
+
 ## M2 Batch 4, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-080 to D-083)
 
 - **A (message):** one-line glass capsule (`NSGlassEffectView`, material before macOS 26) with a plain Undo and a ×; goes by itself after `AppConfig.undoMessage`, held while the pointer is over it; VoiceOver announces it; visible with columns hidden and in focus mode.

@@ -129,7 +129,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
         split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
       }
     }
-    editor.notices = library?.notes
+    if let notes = library?.notes {
+      editor.undo = { await notes.undoDelete() }
+      editor.messages = notes.messages
+    }
     Self.applyAppearanceMode(Self.appearanceMode)
     if #available(macOS 26, *), let library, let listItem = noteList {
       // The place and count (and the search field) sit in the column's own top accessory, so rows scroll under it with the
@@ -309,19 +312,25 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
   private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
     adaptation.on = true
-    setCollapsed(sidebar, hideSidebar)
-    setCollapsed(noteList, hideList)
-    setInspector(!hideInspector)
+    // Sidebar, list and inspector go (or come back) together over one time; Reduce Motion turns the slide into no motion.
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.focus
+      context.allowsImplicitAnimation = true
+      setCollapsed(sidebar, hideSidebar)
+      setCollapsed(noteList, hideList)
+      setInspector(!hideInspector)
+    }
     DispatchQueue.main.async { [adaptation] in adaptation.on = false }
   }
   private func installFocusEdge() {
     guard focusEdge == nil, let content = window?.contentView else { return }
-    let edge = FocusEdgeView { [weak self] in self?.leaveFocusMode() }
+    let shortcut = MenuBuilder.shortcut(titled: ["Leave Focus Mode", "Enter Focus Mode"], in: NSApp.mainMenu)
+    let edge = FocusEdgeView(hint: shortcut.isEmpty ? "Leave Focus Mode" : "Leave Focus Mode (\(shortcut))") { [weak self] in self?.leaveFocusMode() }
     edge.translatesAutoresizingMaskIntoConstraints = false
     content.addSubview(edge)
     NSLayoutConstraint.activate([
-      edge.topAnchor.constraint(equalTo: content.topAnchor), edge.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-      edge.trailingAnchor.constraint(equalTo: content.trailingAnchor), edge.heightAnchor.constraint(equalToConstant: Metric.focusBand),
+      edge.topAnchor.constraint(equalTo: content.topAnchor), edge.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      edge.widthAnchor.constraint(equalToConstant: Metric.focusBand), edge.heightAnchor.constraint(equalToConstant: Metric.focusBand / 2),
     ])
     focusEdge = edge
   }

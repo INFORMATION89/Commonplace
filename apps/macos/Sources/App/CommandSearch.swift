@@ -5,6 +5,8 @@ import SwiftUI
 @Observable @MainActor final class PaletteModel {
   var text = "" { didSet { if text != oldValue { refresh() } } }
   private(set) var sections: [PaletteSection] = []
+  /// Something was typed and nothing matched: "No Results" has its own room above the suggestions.
+  private(set) var noMatches = false
   var index = 0
   /// Raised each time the palette opens, so the field takes the keyboard again.
   private(set) var focusTick = 0
@@ -17,6 +19,7 @@ import SwiftUI
   @ObservationIgnored var resized: () -> Void = {}
 
   var items: [PaletteItem] { sections.flatMap(\.items) }
+  var emptyHeight: CGFloat { noMatches ? Metric.palette.empty : 0 }
   /// The height of the rows and headings, up to what fits before it scrolls.
   var listHeight: CGFloat {
     let full = sections.reduce(CGFloat(0)) { $0 + Metric.palette.header + CGFloat($1.items.count) * Metric.palette.row }
@@ -37,14 +40,21 @@ import SwiftUI
   }
 
   func refresh() {
-    let next: [PaletteSection]
+    var next: [PaletteSection]
+    var empty = false
+    // Suggested commands come from the menus named in the config, in their order.
+    func suggested(_ recent: [NoteHit]) -> [PaletteSection] {
+      let fit = commands.filter { command in AppConfig.paletteSuggestedMenus.contains { command.menu == $0 || command.menu.hasPrefix($0 + " ›") } }
+      return PaletteRanking.suggestions(recent: recent, commands: fit, commandLimit: AppConfig.paletteSuggested)
+    }
     if text.trimmingCharacters(in: .whitespaces).isEmpty {
-      // Suggested commands come from the menus named in the config, in their order.
-      let suggested = commands.filter { command in AppConfig.paletteSuggestedMenus.contains { command.menu == $0 || command.menu.hasPrefix($0 + " ›") } }
-      next = PaletteRanking.suggestions(recent: recent(), commands: suggested, commandLimit: AppConfig.paletteSuggested)
+      next = suggested(recent())
     } else {
       next = PaletteRanking.results(query: text, notes: find(text), commands: commands, noteLimit: AppConfig.paletteNotes, commandLimit: AppConfig.paletteCommands)
+      // Nothing matched: say so, and still offer the suggestions (as Spotlight does).
+      if next.isEmpty { empty = true; next = suggested([]) }
     }
+    noMatches = empty
     sections = next
     index = 0
     resized()
@@ -85,7 +95,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     delegate = self
     let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     host.sizingOptions = []
-    contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false)
+    contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
     palette.resized = { [weak self] in self?.fit() }
   }
   override var canBecomeKey: Bool { true }
@@ -93,7 +103,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   private(set) var openings = 0
 
   /// Open when closed, close when open: the same shortcut does both.
-  func toggle(over window: NSWindow) { if isVisible { finish() } else { open(over: window) } }
+  func toggle(over window: NSWindow) { if isVisible && !closing { finish() } else { open(over: window) } }
 
   func open(over window: NSWindow) {
     openings += 1
@@ -105,12 +115,31 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
     fit(centeredOn: window)
     window.addChildWindow(self, ordered: .above)
+    closing = false
     makeKeyAndOrderFront(nil)
+    comeIn()
   }
+
+  /// It fades in and grows slightly, like Spotlight; with Reduce Motion it only fades.
+  private func comeIn() {
+    guard !Motion.still else { return alphaValue = 1 }
+    let full = frame
+    let scale = Timing.paletteScale
+    let small = NSRect(x: full.midX - full.width * scale / 2, y: full.maxY - full.height * scale, width: full.width * scale, height: full.height * scale)
+    alphaValue = 0
+    setFrame(small, display: false)
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.paletteIn
+      animator().alphaValue = 1
+      animator().setFrame(full, display: true)
+    }
+  }
+  private var closing = false
 
   private func fit(centeredOn window: NSWindow? = nil) {
     let list = palette.listHeight
-    let height = Metric.palette.field + (list > 0 ? list + Metric.gap : 0)
+    let below = list + palette.emptyHeight
+    let height = Metric.palette.field + (below > 0 ? below + Metric.gap : 0)
     let x = window.map { $0.frame.midX - Metric.palette.width / 2 } ?? frame.minX
     setFrame(NSRect(x: x, y: top - height, width: Metric.palette.width, height: height), display: true)
   }
@@ -130,15 +159,29 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   }
 
   func finish() {
-    guard isVisible else { return }
+    guard isVisible, !closing else { return }
     // End the typing in the palette's field first: while its text input stays active the page's keys (Escape) go nowhere.
     makeFirstResponder(nil)
     let owner = parent
     owner?.removeChildWindow(self)
-    orderOut(nil)
     owner?.makeKey()
     restore(previous)
     previous = nil
+    // It fades out quickly (the keyboard is already back in the note).
+    guard !Motion.still else { return orderOut(nil) }
+    closing = true
+    ignoresMouseEvents = true
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.paletteOut
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, self.closing else { return }
+        self.closing = false
+        self.ignoresMouseEvents = false
+        self.orderOut(nil)
+      }
+    })
   }
   func windowDidResignKey(_ notification: Notification) { finish() }
 }
@@ -158,11 +201,12 @@ private struct PaletteView: View {
       }
       .padding(.horizontal, 2 * Metric.gap)
       .frame(height: Metric.palette.field)
+      if palette.noMatches {
+        Text("No Results").foregroundStyle(.secondary).frame(maxWidth: .infinity).frame(height: Metric.palette.empty)
+      }
       if !palette.sections.isEmpty {
         list
           .padding(.bottom, Metric.gap / 2)
-      } else if !palette.text.isEmpty {
-        Text("No Results").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.bottom, Metric.gap)
       }
     }
   }
