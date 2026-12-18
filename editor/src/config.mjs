@@ -48,6 +48,9 @@ export const reading = Object.freeze({
   parseMs: 50, // longest wait to style text before it is shown
   restorePasses: 5, // most corrections when returning to a place in the text
 });
+// The note's name moves from the page into the window's breadcrumb when its title scrolls out of view. The edges
+// differ, so a title resting on the boundary does not flicker (bottom edge of the title field, in pixels from the top).
+export const titleEdge = Object.freeze({ out: 40, back: 64 });
 export const assets = Object.freeze({
   folder: "assets/",
   maxBytes: 10 * 1024 * 1024,

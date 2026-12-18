@@ -42,7 +42,15 @@ final class NotesModel {
         let session: String
     }
 
-    private var open: Open? { didSet { changed() } }
+    private var open: Open? {
+        didSet {
+            // Each note starts with its title in view, until the page says otherwise.
+            if open?.session != oldValue?.session { titleInView = true }
+            changed()
+        }
+    }
+    /// Whether the open note's own title is in view on the page; the window shows the name when it is not.
+    private(set) var titleInView = true
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
     /// Called when only the saved state changes, for the window's subtitle.
@@ -98,6 +106,8 @@ final class NotesModel {
 
     var openID: String? { open?.meta.id }
     var openTitle: String { open?.meta.title ?? "" }
+    /// Where the open note is, as folders inside the library and its name.
+    var openBreadcrumb: Breadcrumb? { open.map { Breadcrumb(path: $0.meta.path, title: $0.meta.title) } }
     var openSession: String? { open?.session }
 
     var hasUnsavedChanges: Bool { open != nil && (reported > clean || looksChanged || looksPending != nil) }
@@ -287,6 +297,13 @@ final class NotesModel {
         guard session == open?.session, revision > reported else { return }
         reported = revision
         unsaved()
+    }
+
+    /// The page says whether the note's title is in view. Only the open session is heard.
+    func pageTitleVisible(session: String, visible: Bool) {
+        guard session == open?.session, visible != titleInView else { return }
+        titleInView = visible
+        changed()
     }
 
     /// Looks changed without a change to the text.
@@ -748,6 +765,14 @@ final class NotesModel {
                 let latest = try self.store.read(current.meta.id)
                 if latest.hash != current.hash {
                     _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
+                } else if latest.meta.path != current.meta.path {
+                    // Moved or renamed outside the app: the window's path follows.
+                    self.open?.meta = latest.meta
+                    if latest.meta.title != current.meta.title {
+                        await self.page.adopt(
+                            session: current.session, id: latest.meta.id, title: latest.meta.title,
+                            hash: latest.hash)
+                    }
                 } else if latest.meta.title != current.meta.title {
                     self.open?.meta = latest.meta
                     await self.page.adopt(

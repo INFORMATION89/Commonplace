@@ -253,8 +253,6 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Unchanged.** A paragraph, item, quote, code block or several selected blocks move exactly as before. A heading inside a quote or list item is not a section. Dragging can still land anywhere.
 - **Why.** Moving a heading alone left its text behind, which surprised people. The owner chose the section move on 2026-12-16.
 
-Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
-
 ## D-050 — W1 refinement choices (2026-12-16, owner decisions)
 
 - **Primary platform.** The macOS desktop is where W1 is developed and evaluated. The editor stays portable; Android gets applicable shared improvements; Windows follows when hardware is available. Real notes stay gated.
@@ -320,5 +318,13 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 ## D-059 — Date grouping and pins move into the Rust core (2026-12-17, owner decision)
 - **Decision:** Grouping the list by last edited (Today, Yesterday, earlier) moves from the Mac app into the core, with pins, so Android and Windows group identically. Rule: if another platform would need the logic, it does not go in Swift.
 - **Consequences:** A CORE_API change, recorded in [CORE_API](specs/CORE_API.md) before it is built (Batch 2). Numbers D-054 to D-059 were taken after the highest used on any open branch (D-053); other branches that use D-045 to D-052 more than once reconcile when they merge.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-060 — The window title is a breadcrumb whose name fades in (2026-12-17, owner decisions)
+- **Decision:** The window title shows the note's folders inside the library, then its name (`Architecture › Material studies › Concrete`), with Saved or Edited as the subtitle. The name segment is hidden while the note's own title is in view and fades in when it scrolls away. Never above the library root, no absolute path; long paths shorten in the middle, never the name; assistive technology reads the whole path. Folder segments are display only until Batch 2. Replaces the plain "note name" title of the earlier B8 decision.
+- **Bridge addition (owner approved, "Yes, approve"):** one additive page-to-app event, `titleVisible {session, visible}`, sent only on change, session-checked, no note content ([EDITOR_HOST](specs/EDITOR_HOST.md)). It replaces an unused, session-less `titleVisible` message from M2.
+- **Why:** Matches the desktop design research (a breadcrumb and a direct route Home) and Apple Notes' title behaviour.
+- **Spec:** [LIBRARY_UI §5](specs/LIBRARY_UI.md).
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

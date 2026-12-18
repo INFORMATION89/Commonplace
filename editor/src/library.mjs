@@ -1,5 +1,5 @@
 import { EditorSelection, Transaction } from "@codemirror/state";
-import { library as limits } from "./config.mjs";
+import { library as limits, titleEdge } from "./config.mjs";
 import { markdownText, trusted, visual, endingsAt } from "./markdown.mjs";
 import { imageSizes, resizeImage } from "./widgets.mjs";
 import { localStyles, setLocals } from "./styles.mjs";
@@ -29,6 +29,18 @@ export class Library {
     this.sent = null;
     this.requests = 0;
     this.waiting = new Map();
+    this.titleIn = null;
+    addEventListener("scroll", () => this.watchTitle(), { passive: true });
+  }
+
+  // Tells the app when the title leaves and returns to view (only on a change, only for the open session).
+  watchTitle() {
+    if (!this.session) return;
+    const bottom = this.writing.titleField.getBoundingClientRect().bottom;
+    const visible = this.titleIn === false ? bottom > titleEdge.back : bottom > titleEdge.out;
+    if (visible === this.titleIn) return;
+    this.titleIn = visible;
+    this.post({ type: "titleVisible", session: this.session, visible });
   }
 
   // --- App to page ---
@@ -58,6 +70,9 @@ export class Library {
     if (place && !reuse) this.restorePlace(place);
     else if (!reuse) this.startOfBody();
     this.forget();
+    // Each note starts from "unknown", so the app hears where its title is whatever the last note did.
+    this.titleIn = null;
+    requestAnimationFrame(() => { if (this.session === session) this.watchTitle(); });
     return { session, revision: 0 };
   }
 
@@ -124,6 +139,7 @@ export class Library {
     if (this.behind(leaving)) return { behind: true };
     this.leave();
     this.session = null;
+    this.titleIn = null;
     this.id = null;
     this.writing.empty(true);
     return true;

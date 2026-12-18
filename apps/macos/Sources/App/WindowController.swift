@@ -133,8 +133,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     guard let window else { return }
     // The window's title is the note's name and its subtitle the save state (and the word count if asked for), so
     // the state stays in view however far the note is scrolled.
-    let shown = library?.notes.openTitle ?? model.note.title
-    let title = shown.isEmpty ? "Untitled" : shown
+    let crumb = library?.notes.openBreadcrumb ?? Breadcrumb(path: "", title: model.note.title)
+    let title = crumb.full
     if window.title != title { window.title = title }
     let saved = library?.notes.stateText ?? ""
     shownState = saved
@@ -146,7 +146,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // their own capsule in the toolbar. Earlier systems keep the native title.
     let inToolbar = Self.titleInToolbar && window.toolbar?.isVisible == true
     window.titleVisibility = inToolbar ? .hidden : .visible
-    showName(title, subtitle, shown: inToolbar)
+    showName(crumb, subtitle, nameVisible: !(library?.notes.titleInView ?? true), shown: inToolbar)
   }
 
   private func setFocus(_ hidden: Bool) {
@@ -284,7 +284,16 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// it a capsule of its own. It shrinks first, then gives way, and clicks pass
   /// through it so the title bar drags and zooms as usual.
   private let placeLabel = TitleLabel(labelWithString: "")
-  private lazy var nameWidth = placeLabel.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.widest)
+  /// The folders before the name, and the save state after it: always shown. The name between them fades in when the
+  /// note's own title scrolls out of view and out when it returns.
+  private let folderLabel = TitleLabel(labelWithString: "")
+  private let stateLabel = TitleLabel(labelWithString: "")
+  private var crumb = Breadcrumb(path: "", title: "")
+  private var crumbState = ""
+  private var crumbNameVisible = false
+
+  private let crumbHolder = NSStackView()
+  private lazy var nameWidth = crumbHolder.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.widest + 2 * Metric.gap)
   /// Whether the name has room beside the other buttons.
   private var nameFits = true
   private var nameShown = false
@@ -296,23 +305,75 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     placeLabel.maximumNumberOfLines = 1
     placeLabel.cell?.wraps = false
     placeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let holder = NSStackView(views: [placeLabel])
+    for label in [folderLabel, stateLabel] {
+      label.font = .titleBarFont(ofSize: 0)
+      label.textColor = .secondaryLabelColor
+      label.lineBreakMode = .byTruncatingTail
+      label.maximumNumberOfLines = 1
+      label.cell?.wraps = false
+      label.rename = { [weak self] in self?.renameNote() }
+      label.setAccessibilityElement(false)
+      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+    folderLabel.rename = {}
+    stateLabel.rename = {}
+    placeLabel.textColor = .labelColor
+    placeLabel.alphaValue = 0
+    placeLabel.isHidden = true
+    placeLabel.setAccessibilityElement(true)
+    placeLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
+    let holder = crumbHolder
+    holder.setViews([folderLabel, placeLabel, stateLabel], in: .leading)
+    holder.spacing = 0
     holder.edgeInsets = NSEdgeInsets(top: 0, left: Metric.gap, bottom: 0, right: Metric.gap)
     nameWidth.isActive = true
+    holder.setAccessibilityElement(false)
     item.view = holder
     item.label = "Note"
     item.paletteLabel = "Note"
     item.visibilityPriority = .low
     return item
   }()
-  private func showName(_ title: String, _ subtitle: String, shown: Bool) {
+  private func showName(_ breadcrumb: Breadcrumb, _ subtitle: String, nameVisible: Bool, shown: Bool) {
     guard Self.titleInToolbar else { return }
-    let text = NSMutableAttributedString(string: title, attributes: [.foregroundColor: NSColor.labelColor])
-    if !subtitle.isEmpty { text.append(NSAttributedString(string: " — " + subtitle, attributes: [.foregroundColor: NSColor.secondaryLabelColor])) }
-    if placeLabel.attributedStringValue != text { placeLabel.attributedStringValue = text }
-    placeLabel.setAccessibilityLabel("Note: " + text.string)
+    crumb = breadcrumb
+    crumbState = subtitle
     nameShown = shown
+    setNameVisible(nameVisible)
+    // VoiceOver reads the whole path and the state, whatever is drawn.
+    placeLabel.setAccessibilityLabel("Note: " + breadcrumb.spoken + (subtitle.isEmpty ? "" : ", " + subtitle))
     fitName()
+  }
+  /// The note's name fades in and out beside its folders; with Reduce Motion it switches at once.
+  private func setNameVisible(_ visible: Bool) {
+    guard visible != crumbNameVisible else { return }
+    crumbNameVisible = visible
+    let target: CGFloat = visible ? 1 : 0
+    if visible { placeLabel.isHidden = false }
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      placeLabel.alphaValue = target
+      placeLabel.isHidden = !visible
+      return
+    }
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.nameFade
+      placeLabel.animator().alphaValue = target
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated { if let self, !self.crumbNameVisible { self.placeLabel.isHidden = true } }
+    })
+  }
+  /// Draws the three parts into the room there is: the folders give way first, in the middle; the name is last to go.
+  private func layoutCrumb(room: CGFloat) {
+    let font = NSFont.titleBarFont(ofSize: 0)
+    func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
+    let state = crumbState.isEmpty ? "" : (crumbNameVisible || !crumb.folders.isEmpty ? " — " : "") + crumbState
+    let name = crumbNameVisible ? crumb.name : ""
+    let folders = crumb.folderText { width($0) + width(name) + width(state) <= room }
+    if folderLabel.stringValue != folders { folderLabel.stringValue = folders }
+    if placeLabel.stringValue != crumb.name { placeLabel.stringValue = crumb.name }
+    if stateLabel.stringValue != state { stateLabel.stringValue = state }
+    folderLabel.isHidden = folders.isEmpty
+    stateLabel.isHidden = state.isEmpty
   }
   /// The name shrinks as the window narrows and leaves before it could push a
   /// button into the overflow menu. The room is what the buttons leave over.
@@ -321,7 +382,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
       - (sidebar.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
     let room = main - Metric.title.reserve
-    nameWidth.constant = min(Metric.title.widest, max(0, room))
+    let budget = min(Metric.title.widest, max(0, room))
+    nameWidth.constant = budget + 2 * Metric.gap
+    layoutCrumb(room: budget)
     nameFits = room >= Metric.title.narrowest
     if #available(macOS 26, *), placeItem.isHidden == (nameShown && nameFits) { placeItem.isHidden = !(nameShown && nameFits) }
   }

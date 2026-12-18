@@ -22,6 +22,40 @@ suite({
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains("empty")));
   },
 
+  async "the title's visibility is reported once per change, for the open session only, with a gap at the boundary"({ call, page, sent, settle }) {
+    const long = front(ID) + Array.from({ length: 80 }, (_, i) => "paragraph " + i).join("\n\n") + "\n";
+    await open(call, { text: long });
+    await settle();
+    const seen = async () => (await sent("titleVisible")).map(message => message.visible);
+    assert.deepEqual(await seen(), [true], "the title is in view when a note opens");
+    assert.ok((await sent("titleVisible")).every(message => message.session === "s1" && Object.keys(message).sort().join() === "session,type,visible"), "no note content");
+    // The title's bottom edge sits at `rest` when unscrolled; put it at a chosen height by scrolling.
+    const rest = await page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
+    const place = async edge => { await page.evaluate(top => scrollTo(0, top), rest - edge); await settle(); };
+    await place(30);
+    assert.deepEqual(await seen(), [true, false], "scrolled past: the name is shown");
+    await place(25);
+    assert.deepEqual(await seen(), [true, false], "still past: nothing more is sent");
+    await place(50);
+    assert.deepEqual(await seen(), [true, false], "between the two edges after leaving: stays as it was");
+    await place(70);
+    assert.deepEqual(await seen(), [true, false, true], "scrolled back: hidden again");
+    await place(50);
+    assert.deepEqual(await seen(), [true, false, true], "between the edges after returning: stays as it was");
+    // A different note starts from unknown, whatever the last one did.
+    await place(30);
+    await open(call, { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "Short\n", hash: "h2" });
+    await settle();
+    const all = await sent("titleVisible");
+    assert.equal(all.at(-1).session, "s2");
+    assert.equal(all.at(-1).visible, true, "the new note's title is in view");
+    // A closed note reports nothing.
+    const count = all.length;
+    await call("close", { session: "s2" });
+    await page.evaluate(() => dispatchEvent(new Event("scroll"))); await settle();
+    assert.equal((await sent("titleVisible")).length, count);
+  },
+
   async "opening a note replies with revision 0 and changes nothing: the first take is the exact text"({ call }) {
     const text = front(ID) + "One\r\nTwo\nThree\rFour\r\n";
     assert.deepEqual(await open(call, { text }), { session: "s1", revision: 0 });

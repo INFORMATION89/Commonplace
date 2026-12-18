@@ -32,7 +32,6 @@ export class NativeHost {
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
-    new IntersectionObserver(([entry]) => post({ type: "titleVisible", visible: entry.isIntersecting })).observe(writing.titleField);
     post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();

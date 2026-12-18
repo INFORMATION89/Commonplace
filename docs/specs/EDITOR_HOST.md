@@ -50,6 +50,7 @@ Page to app:
 | `changed {session, revision}` | The text changed. Small, sent once per change, never the text itself |
 | `title {session, title}` | The person finished editing the title (Return, or leaving the field), not each letter |
 | `looks {session}` | Looks changed without a text change |
+| `titleVisible {session, visible}` | Whether the note's own title field is in view (D-060). Sent only when it changes, for the open session only, and once after each `open` (the note starts from unknown). It uses two edges so a title resting at the boundary does not flicker (`titleEdge` in the editor config: out below 40 px, back above 64 px of the field's bottom edge). It carries no note content; the app ignores any other session. |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
 The existing command, state, search and panel messages stay as they are. Notes no

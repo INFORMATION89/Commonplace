@@ -108,6 +108,22 @@ final class FakeStore: NoteStoring {
 
     func removeOutside(_ id: String) { notes[id] = nil }
 
+    /// Someone moves the file into another folder (or renames it) outside the app; its text is unchanged.
+    func moveOutside(_ id: String, to path: String) {
+        guard var entry = notes[id] else { return }
+        entry.meta.path = path
+        entry.meta.title = String((path.split(separator: "/").last ?? "").dropLast(3))
+        notes[id] = entry
+    }
+
+    /// A note inside folders of the library.
+    @discardableResult
+    func add(_ id: String, title: String, in folders: String, text: String) -> NoteContent {
+        let note = add(id, title: title, text: text)
+        notes[id]?.meta.path = folders + "/" + title + ".md"
+        return NoteContent(meta: notes[id]!.meta, text: text, hash: Self.hash(text))
+    }
+
     private func check(_ operation: String) throws {
         if broken.contains(operation) { throw Failure() }
         if failing.remove(operation) != nil { throw Failure() }

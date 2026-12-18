@@ -75,6 +75,8 @@ enum Timing {
   static let hint = Duration.seconds(2.2)
   static let fade = 0.12
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
+  /// The note's name fading in beside its folders as the page's own title scrolls away.
+  static let nameFade: TimeInterval = 0.2
   static let toolbarFade = 0.25
   /// The reset arrow fades in and out of its reserved slot.
   static let reset = 0.15

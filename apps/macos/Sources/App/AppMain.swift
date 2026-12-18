@@ -68,6 +68,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         switch request {
         case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)
         case .titled(let session): notes.pageTitled(session: session)
+        case .titleVisible(let session, let visible): notes.pageTitleVisible(session: session, visible: visible)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
         default: break

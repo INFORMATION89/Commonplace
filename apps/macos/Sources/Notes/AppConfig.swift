@@ -40,5 +40,7 @@ enum AppConfig {
     static let recentDays = (week: 7, month: 30)
 
     /// The preference WebKit reads for "Check Spelling While Typing".
+    /// What a note without a name is called in the window's title.
+    static let untitledName = "Untitled"
     static let spellCheckKey = "WebContinuousSpellCheckingEnabled"
 }

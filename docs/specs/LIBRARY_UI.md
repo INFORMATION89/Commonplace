@@ -79,11 +79,31 @@ highlighted. Hover highlights the row under the pointer (every list does).
 Every command, name and shortcut is defined once in the editor's command list; menus, the palette and the Android and Windows key
 bindings read from it.
 
-## 5. The window title
+## 5. The window title: a breadcrumb
 
-The title is the **note's name** (Untitled if empty). The subtitle shows the save state: **Saved** or **Edited**. No app name. The
-state is visible whatever is scrolled or hidden. Double-clicking the title puts the caret in the note's own title, with its text
-selected. There is no separate rename dialog.
+The title is the note's **location inside the library**: folders, then the note's name, for example
+`Architecture › Material studies › Concrete`. Rules, the same on every platform:
+
+- Built only from the path **relative to the library root**. Nothing above the root and no absolute filesystem path is ever shown.
+- The note's name is always the last segment. A note at the root has no folders.
+- The subtitle is the save state, **Saved** or **Edited**, always visible (also when scrolled or when other parts are hidden).
+- **The name segment is hidden while the note's own title is in view on the page.** It fades in when the title scrolls out of
+  view and out when it comes back (the large-title-to-toolbar-title behaviour of Apple Notes and iOS). A note at the root
+  therefore shows only the save state until its title scrolls away. Folders and the state are always shown.
+- The fade uses a motion token (0.2 s on the Mac). With Reduce Motion it switches at once. Two edges (the page's `titleEdge`)
+  stop it flickering when the title rests at the boundary. The page tells the host with `titleVisible`
+  ([EDITOR_HOST](EDITOR_HOST.md), D-060); each note starts with its title in view.
+- **Long paths** give way in the middle: first › … › last, then … › last. The note's name is never shortened by that.
+- **VoiceOver / TalkBack / Narrator read the whole path and the state** whatever is drawn ("Architecture, Material studies, Concrete, Saved").
+- Moving or renaming the note, in the app or outside it, updates the path on the next refresh.
+- Double-clicking the name segment puts the caret in the note's own title with its text selected. There is no separate rename dialog.
+- **Folder segments are display only for now.** Clicking one to open that folder's list comes in Batch 2, with list scopes.
+
+| Platform | Control |
+| --- | --- |
+| Mac | The window's toolbar title area (a capsule from macOS 26); earlier systems show the whole path as the window title |
+| Android | The top app bar's title and subtitle, with the name segment cross-fading as the large title collapses |
+| Windows | The title bar text, or a breadcrumb bar (`BreadcrumbBar`) in the page header |
 
 ## 6. Native control on each platform
 
