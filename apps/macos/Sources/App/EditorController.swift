@@ -151,9 +151,24 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     ])
     self.view = view
     installNotices()
+    closeListOnScroll()
     model.web = web
     model.received = { [weak self] in self?.handle($0) }
     load()
+  }
+  /// Like the system's completion list, the command list closes when the note is scrolled. It is told by the key that closes it.
+  private func closeListOnScroll() {
+    NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      MainActor.assumeIsolated {
+        guard let self, event.scrollingDeltaY != 0, event.window === self.view.window, self.slashPanel.isVisible,
+          self.web.bounds.contains(self.web.convert(event.locationInWindow, from: nil)),
+          let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: event.timestamp,
+            windowNumber: event.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: AppConfig.escapeKeyCode) else { return }
+        self.web.keyDown(with: escape)
+      }
+      return event
+    }
   }
   private func installNotices() {
     noticeHost?.removeFromSuperview()

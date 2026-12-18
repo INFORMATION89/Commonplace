@@ -78,8 +78,8 @@ private final class FirstClickHost: NSHostingView<AnyView> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The command list that opens under the caret when typing "/": a standard popover (the system's material, arrow and shadow),
-/// shown without taking the keyboard from the note.
+/// The command list that opens under the caret when typing "/": a standard popover (the material a menu has), shown without
+/// taking the keyboard from the note. A real `NSMenu` would take the typing away from the note.
 @MainActor final class ListPopover: NSObject, NSPopoverDelegate {
   private let popover = NSPopover()
   private let host: NSHostingController<AnyView>
@@ -87,7 +87,7 @@ private final class FirstClickHost: NSHostingView<AnyView> {
   var closed: () -> Void = {}
 
   init<Content: View>(_ content: Content) {
-    host = NSHostingController(rootView: AnyView(content.environment(\.controlActiveState, .key)))
+    host = NSHostingController(rootView: AnyView(content.padding(Metric.panelPadding).environment(\.controlActiveState, .key)))
     host.sizingOptions = [.preferredContentSize]
     super.init()
     popover.behavior = .applicationDefined

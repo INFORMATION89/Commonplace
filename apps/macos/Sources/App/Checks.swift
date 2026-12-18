@@ -1336,12 +1336,13 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let id = target.meta.id
         @MainActor func row() -> Int? { (0..<table.numberOfRows).first { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier() == "noteRow." + id } }
         @MainActor func titles() -> [String] { (0..<min(4, table.numberOfRows)).compactMap { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityLabel() } }
-        // The system's swipe: Delete first (a full swipe takes it), then Pin; nothing from the leading edge.
-        guard let swiper = table.swiper, let at = row() else { fail("the target note has no row (rows \(table.numberOfRows), notes \(notes.notes.count), query \"\(notes.query)\", collapsed \(list.isCollapsed), first \((0..<min(3, table.numberOfRows)).map { String(describing: table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.map { Swift.type(of: $0) }) }))") }
-        let trailing = swiper.specs(at, .trailing)
+        // The system's swipe: Delete first (a full swipe takes it), then Pin; Pin from the leading edge.
+        guard let delegate = table.delegate, let at = row() else { fail("the target note has no row (rows \(table.numberOfRows), notes \(notes.notes.count), query \"\(notes.query)\", collapsed \(list.isCollapsed), first \((0..<min(3, table.numberOfRows)).map { String(describing: table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.map { Swift.type(of: $0) }) }))") }
+        let trailing = delegate.tableView?(table, rowActionsForRow: at, edge: .trailing) ?? []
         expect(trailing.map(\.title) == ["Delete", "Pin"], "the trailing actions are \(trailing.map(\.title))")
-        expect(trailing.first?.color == .systemRed, "Delete is not the red first action")
-        expect(swiper.specs(at, .leading).isEmpty, "there are leading actions")
+        expect(trailing.first?.style == .destructive, "Delete is not the destructive first action")
+        expect((delegate.tableView?(table, rowActionsForRow: at, edge: .leading) ?? []).map(\.title) == ["Pin"], "swiping right does not offer Pin")
+        expect(trailing.allSatisfy { $0.backgroundColor != nil }, "an action has no colour of its own")
         await shot("rows-1-before-pin")
         let reloads = table.reloads
         let before = (table.numberOfRows, titles())
@@ -1357,7 +1358,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(notes.groups.first?.kind == .pinned && notes.groups.first?.notes.map(\.meta.id) == [id], "Pinned is not the first group, holding only this note")
         expect(row() == 1, "the pinned row is at \(row().map(String.init) ?? "none"), not just under the Pinned heading")
         expect(table.numberOfRows == before.0 + 1, "a heading was not added: \(table.numberOfRows) rows")
-        let after = swiper.specs(row() ?? 0, .trailing).map(\.title)
+        let after = (delegate.tableView?(table, rowActionsForRow: row() ?? 0, edge: .trailing) ?? []).map(\.title)
         expect(after == ["Delete", "Unpin"], "the actions of a pinned row are \(after)")
         await shot("rows-3-after-pin")
         await notes.setPinned(id, false)
@@ -1577,19 +1578,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.editor.focus()
         await pause(400)
         await shoot(scheme + "-D-list-unfocused")
-        // A row swiped open shows its buttons; a click elsewhere puts it back.
-        if let table = Self.noteTable(in: window.noteList?.viewController.view), let swiper = table.swiper,
-          let row = (0..<table.numberOfRows).first(where: { (table.rowView(atRow: $0, makeIfNecessary: false) as? NoteRowView)?.isHeading == false })
-        {
-          swiper.openForTest(row: row)
-          await pause(300)
-          let view = table.rowView(atRow: row, makeIfNecessary: false) as? NoteRowView
-          expect(view?.swipeOffset ?? 0 < 0 && swiper.isOpenForTest(row: row), "the swiped row did not open")
-          await shoot(scheme + "-D-swipe-open")
-          swiper.close()
-          await until("the row springs back") { abs(view?.swipeOffset ?? 1) < AppConfig.swipe.rest }
-          expect(!swiper.isOpenForTest(row: row), "the row stayed open after closing")
-        }
       }),
       ("the palette in pictures: note open, then the list focused", {
         guard window.library != nil else { return }
