@@ -22,6 +22,8 @@ export const dragging = Object.freeze({
   narrowest: 12, // narrower than this, there is no room and no handle
   cardMax: 220, // tallest the card and its slot grow; a longer section fades out
   cardFade: 56, // how much of a capped card's end fades away
+  cardScale: 0.92, // the carried card is a little smaller than the block (anchored at the text's left edge, so the words never travel sideways)
+  cardOpacity: 0.86, // and slightly see-through, so the note shows beneath it
   slideMs: 160, // neighbours sliding aside
   dropMs: 180, // the card gliding into the slot or back
 });

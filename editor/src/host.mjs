@@ -75,6 +75,9 @@ export class NativeHost {
     this.hideTools();
     const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
     const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
+    // Right-clicking a cell makes it the current one, so the table commands (the Table menu, the command list) apply to it.
+    const cell = event.target.closest?.(".tablewrap td, .tablewrap th");
+    if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
     post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
       table: !!event.target.closest?.(".tablewrap"), file: event.target.closest?.(".filecard") ? true : false,
       ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });

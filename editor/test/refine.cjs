@@ -371,6 +371,39 @@ suite({
     assert.ok(lefts.length > 2, "the card was drawn while it settled");
     assert.ok(lefts.every(x => Math.abs(x - real) <= 1), "no sideways travel: " + lefts.map(Math.round) + " vs " + real);
   },
+  async "E1 and E2: letting go above the top drops the block first, a cancel flies back and stays visible, and the card is small, see-through and caret-free"({ load, page, settle, source }) {
+    const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
+    const grab = async text => {
+      const box = await page.locator(".cm-line", { hasText: text }).first().boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const grip = await page.locator(".blockhandle").boundingBox();
+      await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+      await page.mouse.move(grip.x + 4, grip.y + 60, { steps: 4 });
+      return grip;
+    };
+    await load(original);
+    const grip = await grab("Three.");
+    const look = await page.evaluate(() => {
+      const card = document.querySelector(".dragcard"), main = document.querySelector(".cm-editor:not(.dragcard .cm-editor)");
+      const layers = [...main.querySelectorAll(":scope > .cm-scroller > :is(.cm-cursorLayer, .cm-selectionLayer)")];
+      return { scale: new DOMMatrix(getComputedStyle(card).transform).a, opacity: +getComputedStyle(card).opacity, layers: layers.some(l => getComputedStyle(l).visibility !== "hidden") };
+    });
+    assert.ok(look.scale < 1 && look.opacity < 1, "the card is smaller and see-through: " + JSON.stringify(look));
+    assert.equal(look.layers, false, "no caret or selection is drawn while a block is carried");
+    await page.mouse.move(grip.x + 4, 0, { steps: 6 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "Three.\n\nOne.\n\nTwo.\n\nFour.", "dropped at the top edge: first in the note");
+    // A cancelled drag ends with the card gliding to a place inside the window, never fading.
+    await load(original);
+    await grab("Two.");
+    await page.keyboard.press("Escape");
+    const end = await page.evaluate(() => { const card = document.querySelector(".dragcard"); if (!card) return null; const a = card.getAnimations()[0]; return { opacity: a?.effect.getKeyframes().map(k => +k.opacity), top: a?.effect.getKeyframes().at(-1).transform }; });
+    assert.ok(end === null || end.opacity.at(-1) === 1, "the card does not fade out: " + JSON.stringify(end));
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), original, "a cancelled drag changes nothing");
+  },
   async "a picture's caption follows the Captions style"({ load, call, page, settle }) {
     await load("Before.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")\n\nAfter.");
     await page.waitForFunction(() => document.querySelector(".picture img")?.complete); await settle();

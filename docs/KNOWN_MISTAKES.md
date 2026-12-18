@@ -46,3 +46,6 @@ checked against each evaluation build before the owner sees it. Add a line when 
 20. **Every editor bug gets a test in the shared browser or unit suite.**
 21. **One behaviour spec per screen, before building** ([LIBRARY_UI](specs/LIBRARY_UI.md)).
 22. **Decision numbers:** take the next number after the highest on *any* open branch.
+23. **Never set a class or style on the CodeMirror editor's own element**: CodeMirror rewrites its class list. Use a data attribute (`data-in-cell`).
+24. **A drag never cancels by fading the card.** The card always flies to a place inside the window; letting go at or above the top edge drops first.
+25. **While a block is carried or a table cell is edited, the note's own caret and selection layers are hidden**, so no caret or bar shows outside the thing being edited.

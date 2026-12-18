@@ -383,6 +383,16 @@ const cases = {
     await run("undo"); await run("undo");
     assert.ok(!(await source()).includes("**"));
   },
+  async "C6: a list marker is no taller than its line, so selecting an item stays on its own row"({ load, caret, key, page }) {
+    await load("Intro\n\n- one\n- two\n- three");
+    await caret("two"); await key("Home"); await key("Shift+End");
+    const fit = await page.evaluate(() => {
+      const line = [...document.querySelectorAll(".cm-line")].find(l => l.textContent.includes("two")).getBoundingClientRect();
+      const marker = document.querySelector(".cm-line .marker").getBoundingClientRect();
+      return { marker: marker.height <= line.height, selection: [...document.querySelectorAll(".cm-selectionBackground")].every(b => { const r = b.getBoundingClientRect(); return r.top >= line.top - 1 && r.bottom <= line.bottom + 1; }) };
+    });
+    assert.deepEqual(fit, { marker: true, selection: true });
+  },
 };
 
 suite(cases);

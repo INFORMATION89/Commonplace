@@ -170,7 +170,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
 .cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
 .cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
-.marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; }
+.marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
 .checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
 .checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
@@ -204,7 +204,17 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .tablewrap :is(td, th) { border: 1px solid var(--rule); padding: calc(var(--unit) * .75) var(--unit); min-width: 5em; max-width: 24em; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
 .tablewrap th { font-weight: 600; background: var(--wash); }
 .tablewrap :is(td, th):empty::after { content: "\200b"; }
-.tablewrap .editing { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tablewrap { position: relative; }
+/* The cell being edited has a thin outline, as in Notion; nothing outside the table shows a caret or selection. */
+.tablewrap .editing { outline: 1px solid var(--accent); outline-offset: -1px; }
+[data-in-cell] > .cm-scroller > :is(.cm-cursorLayer, .cm-selectionLayer) { visibility: hidden !important; }
+/* "+" at the right and bottom edges: add a column or a row. */
+.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: calc(2.5 * var(--unit)); min-height: calc(2.5 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear); }
+.tableadd.column { margin-left: 2px; width: calc(2.5 * var(--unit)); }
+.tableadd.row { margin-top: 2px; height: calc(2.5 * var(--unit)); }
+.tablewrap:hover .tableadd, .tablewrap:focus-within .tableadd { opacity: .75; }
+.tablewrap .tableadd:hover, .tablewrap .tableadd:focus-visible { opacity: 1; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .tableadd { transition: none; } }
 .tablewrap .cm-editor .cm-content { padding: 0; }
 .tablewrap .cm-editor .cm-line { padding: 0; font: inherit; letter-spacing: inherit; }
 
@@ -281,7 +291,10 @@ kbd { float: right; font: inherit; opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } }
 
 /* Dragging a block: a card showing the block, and a slot where it will land. */
-.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; will-change: transform; }
+.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; will-change: transform, opacity; transform-origin: var(--column) 0; opacity: var(--card-opacity, 1); }
+/* No caret or selection is drawn in the note while a block is carried (E2). */
+.dragging .cm-cursorLayer, .dragging .cm-selectionLayer { visibility: hidden !important; }
+.dragging .cm-content { caret-color: transparent; }
 /* The lifted sheet is the width of the writing column; the lines keep their own place inside it. */
 .dragcard::before { content: ""; position: absolute; inset-block: 0; inset-inline: calc(var(--column) - 1em); background: var(--paper); border-radius: var(--round); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; }
 .dragcard > * { position: relative; }

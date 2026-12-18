@@ -173,6 +173,13 @@ export class TableWidget extends WidgetType {
       event.preventDefault();
       view.state.facet(environment).openCell?.(view, dom, cell, { x: event.clientX, y: event.clientY });
     });
+    // A "+" at the right and bottom edges adds a column or a row. They are drawn by the page, never part of the Markdown.
+    for (const [name, action, label] of [["column", "columnAfter", "Add column"], ["row", "rowBelow", "Add row"]]) {
+      const add = element("button", { class: "tableadd " + name, type: "button", tabindex: "-1", "aria-label": label, title: label, contenteditable: "false" }, "+");
+      add.addEventListener("mousedown", event => event.preventDefault());
+      add.addEventListener("click", () => view.state.facet(environment).addToTable?.(dom, action));
+      dom.append(add);
+    }
     this.fill(dom, view);
     return dom;
   }
@@ -203,7 +210,17 @@ export class TableWidget extends WidgetType {
         cell.source = text;
       }
     });
-    view.requestMeasure();
+    // Put the "+" buttons against the table's own edges, once the table is on the page.
+    view.requestMeasure({
+      key: dom,
+      read: () => ({ left: grid.offsetLeft, top: grid.offsetTop, width: grid.offsetWidth, height: grid.offsetHeight }),
+      write: ({ left, top, width, height }) => {
+        const [column, row] = dom.querySelectorAll(".tableadd");
+        if (!column || !row) return;
+        Object.assign(column.style, { left: left + width + "px", top: top + "px", height: height + "px" });
+        Object.assign(row.style, { left: left + "px", top: top + height + "px", width: width + "px" });
+      },
+    });
   }
   destroy(dom) { for (const cell of dom.querySelectorAll("td,th")) cell.editor?.close(); }
   ignoreEvent() { return true; }

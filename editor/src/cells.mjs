@@ -63,6 +63,8 @@ export class Cells {
       }),
     ] }) });
     cell.classList.add("editing");
+    // The note's own caret and selection are put away while a cell is edited, so none shows outside the table (E3).
+    main.dom.setAttribute("data-in-cell", "");
     this.active = cell.editor = {
       view, wrap, cell,
       sync: value => {
@@ -76,6 +78,7 @@ export class Cells {
         if (cell.editor !== self.active) return;
         self.active = cell.editor = null;
         cell.classList.remove("editing");
+        if (!self.active) main.dom.removeAttribute("data-in-cell");
         cell.source = null; // force a fresh rendering of the final text
         view.destroy();
         queueMicrotask(() => { if (wrap.isConnected) self.refresh(main, wrap); });
@@ -122,6 +125,15 @@ export class Cells {
     this.apply(at, result);
     this.focus(at.from, result.row, result.column);
     return true;
+  }
+  // The "+" at the table's edge: one more column or row at the end, then the new cell is ready for typing.
+  append(wrap, action) {
+    const main = this.main(), grid = wrap.firstChild, from = main.posAtDOM(wrap);
+    const result = tableEdit(wrap.source, action, grid.rows.length - 1, grid.rows[0].cells.length - 1);
+    if (!result) return false;
+    this.active?.close();
+    this.apply({ from, main }, result);
+    return this.focus(from, result.row, action === "rowBelow" ? 0 : result.column);
   }
   focus(from, row, column, end = false) {
     const main = this.main();

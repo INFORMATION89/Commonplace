@@ -80,7 +80,7 @@ export function makeCard(view, run) {
   card.classList.toggle("capped", capped);
   return { card, left: box.left, height: Math.min(natural, dragging.cardMax) };
 }
-export const moveCard = (card, left, top) => { card.style.transform = `translate(${left}px, ${top}px)`; };
+export const moveCard = (card, left, top) => { card.style.transform = `translate(${left}px, ${top}px) scale(${dragging.cardScale})`; };
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export const still = () => reduced.matches;

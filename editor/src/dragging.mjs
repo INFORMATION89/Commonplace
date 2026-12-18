@@ -1,5 +1,5 @@
 import { dragging, motion } from "./config.mjs";
-import { setDrag, dragField, landingTop, makeCard, moveCard, slide, settle, still, holdReading } from "./dropslot.mjs";
+import { setDrag, dragField, landingTop, makeCard, moveCard, slide, still, holdReading } from "./dropslot.mjs";
 
 // The handle in the left margin: hover to show it, click to select what it
 // carries, drag to move it. The handle and the card that follows the pointer
@@ -17,6 +17,7 @@ export class BlockDrag {
     document.documentElement.style.setProperty("--handle-ease", motion.easing);
     document.documentElement.style.setProperty("--card-max", dragging.cardMax + "px");
     document.documentElement.style.setProperty("--card-fade", dragging.cardFade + "px");
+    document.documentElement.style.setProperty("--card-opacity", String(dragging.cardOpacity));
     this.pos = null; // a position inside the block the handle belongs to
     this.block = null; // where that block starts
     this.active = null;
@@ -60,7 +61,7 @@ export class BlockDrag {
   }
   place(pos) {
     const { writing } = this, { view } = writing, box = view.contentDOM.getBoundingClientRect();
-    if (writing.raw || writing.cells.active || view.composing) return this.hide();
+    if (writing.raw || view.composing) return this.hide();
     const found = pos === null ? null : writing.dropPoints(pos);
     if (!found) return this.hide();
     // A block drawn as a widget (a table, a code block's header) has no text position: its own box stands in.
@@ -113,6 +114,7 @@ export class BlockDrag {
     this.pickedLine = null;
     if (event.button !== 0 || this.pos === null || !this.shown) return;
     event.preventDefault();
+    this.writing.cells.active?.close();
     const found = this.writing.dropPoints(this.pos);
     if (!found) return;
     this.handle.setPointerCapture(event.pointerId);
@@ -184,8 +186,12 @@ export class BlockDrag {
     if (!drag) return;
     this.active = null;
     cancelAnimationFrame(drag.frame);
-    // Overshooting the edge while pressed is fine; letting go outside the writing area cancels.
-    if (drop && event && drag.started && (event.clientX < 0 || event.clientY < 0 || event.clientX > innerWidth || event.clientY > innerHeight)) drop = false;
+    // Letting go at or above the top edge drops the block first in the note. Letting go beside or below the window cancels.
+    let target = drag.target;
+    if (drop && event && drag.started) {
+      if (event.clientY <= 0 && event.clientX >= 0 && event.clientX <= innerWidth) target = drag.points.reduce((first, point) => point.slot < first.slot ? point : first);
+      else if (event.clientX < 0 || event.clientY < 0 || event.clientX > innerWidth || event.clientY > innerHeight) drop = false;
+    }
     const { view } = this.writing;
     if (event && this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
     this.unpick?.();
@@ -195,32 +201,28 @@ export class BlockDrag {
       return;
     }
     document.documentElement.classList.remove("dragging");
-    settle();
-    const { card } = drag, slot = view.contentDOM.querySelector(".dropslot")?.getBoundingClientRect();
-    const target = drag.target;
-    if (drop && target && !target.own) {
-      // One transaction: the text moves and the slot goes.
-      this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false);
-      // The card's edges are the lines' own, so it lands on the text: the slot only differs by the column margin.
-      // At the end the separator comes before the block; anywhere else it follows it.
-      this.glide(card, slot && { left: drag.left, top: slot.top + (target.slot === drag.count ? drag.sep : 0) });
+    const { card } = drag, current = view.state.field(dragField), room = Math.max(0, innerHeight - card.offsetHeight * dragging.cardScale);
+    // One measured landing. The destination is arithmetic on the layout (it does not depend on slides still running), and the
+    // neighbours glide from where they are drawn now over the same time as the card, so nothing snaps first.
+    if (drop && target && !target.own && current) {
+      const top = landingTop(view, { ...target, count: drag.count }, current) + (target.slot === drag.count ? drag.sep : 0);
+      slide(view, () => { if (!this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false)) view.dispatch({ effects: setDrag.of(null) }); }, dragging.dropMs);
+      this.glide(card, { left: drag.left, top: Math.min(Math.max(top, 0), room) });
     } else {
-      // Nothing changes. The card goes back to where the block is, if that is in view.
-      holdReading(view, () => view.dispatch({ effects: setDrag.of(null) }));
+      // Nothing changes. The card always goes back to the block's place, kept inside the window, and is never faded away.
+      slide(view, () => holdReading(view, () => view.dispatch({ effects: setDrag.of(null) })), dragging.dropMs);
       const home = view.coordsAtPos(drag.found.own.from, 1);
-      this.glide(card, drop || (home && home.top > 0 && home.top < innerHeight) ? { left: drag.left, top: home?.top ?? 0 } : null);
+      this.glide(card, { left: drag.left, top: Math.min(Math.max(home?.top ?? drag.y, 0), room) });
     }
     this.writing.view.focus();
     this.hide();
   }
-  // The card settles into place, or fades out where there is none.
+  // The card settles into place, becoming full size and opaque as it lands.
   glide(card, rect) {
     const done = () => card.remove();
     if (still()) return done();
     const now = getComputedStyle(card).transform, options = { duration: dragging.dropMs, easing: motion.easing, fill: "forwards" };
-    const animation = rect
-      ? card.animate([{ transform: now }, { transform: `translate(${rect.left}px, ${rect.top}px)` }], options)
-      : card.animate([{ opacity: 1 }, { opacity: 0 }], options);
+    const animation = card.animate([{ transform: now, opacity: dragging.cardOpacity }, { transform: `translate(${rect.left}px, ${rect.top}px)`, opacity: 1 }], options);
     animation.onfinish = animation.oncancel = done;
   }
 }
