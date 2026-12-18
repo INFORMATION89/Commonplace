@@ -6,6 +6,10 @@ import SwiftUI
   /// Raised to move focus into the search field.
   var searchFocus = 0
   var purging: DeletedNote?
+  /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
+  var paper: NSColor?
+  /// True when the place, count and search field are in the column's top accessory (macOS 26), not in this view.
+  var headerInAccessory = false
 }
 
 /// What the sidebar offers: the library's notes, and the ones deleted.
@@ -53,14 +57,10 @@ struct Sidebar: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      header
-      if !notes.showingDeleted {
-        SearchField(prompt: "Search Notes", text: query, focus: state.searchFocus, onCancel: { notes.search("") })
-          .padding(.horizontal, Metric.gap)
-          .padding(.vertical, Metric.gap)
-      }
+      if !state.headerInAccessory { ListHeader(notes: notes, state: state) }
       if notes.showingDeleted { deleted } else { list }
     }
+    .background(Color(nsColor: state.paper ?? .windowBackgroundColor))
     .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
       presenting: state.purging
@@ -69,22 +69,6 @@ struct Sidebar: View {
     } message: { _ in
       Text("This cannot be undone.")
     }
-  }
-
-  /// The search words live in the notes model only; the field reads and writes them there.
-  private var query: Binding<String> { Binding(get: { notes.query }, set: { notes.search($0) }) }
-
-  /// Where the list is, with how many notes it holds, above the search field (as Apple Notes shows its folder and count).
-  private var header: some View {
-    VStack(alignment: .leading, spacing: Metric.rowGap) {
-      Text(notes.placeTitle).font(.title3.bold())
-      Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, Metric.gap + Metric.rowGap * 2)
-    .padding(.top, Metric.gap)
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("listHeader")
   }
 
   private var list: some View {
@@ -99,7 +83,9 @@ struct Sidebar: View {
         if let url = library?.folder?.appending(path: hit.meta.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
       },
       focusNote: { library?.focusNote() })
-    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), actions: actions)
+    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), paper: state.paper, actions: actions)
+      // Under the place and count in the column's top accessory: rows scroll beneath it.
+      .ignoresSafeArea(.container, edges: state.headerInAccessory ? .top : [])
       .overlay {
         if notes.notes.isEmpty {
           ContentUnavailableView(notes.query.isEmpty ? "No Notes" : "No Results", systemImage: notes.query.isEmpty ? "note.text" : "magnifyingglass",
@@ -123,6 +109,36 @@ struct Sidebar: View {
       }
     }
     .listStyle(.sidebar)
+    .scrollContentBackground(.hidden)
     .overlay { if notes.deleted.isEmpty { ContentUnavailableView("Nothing Deleted", systemImage: "trash") } }
+  }
+}
+
+/// Where the list is, with how many notes it holds, and the search field under it (as Apple Notes shows its folder and count).
+/// On macOS 26 it is the list column's top accessory, so the rows scroll under it; before, it is the top of the column.
+struct ListHeader: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+
+  var body: some View {
+    VStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: Metric.rowGap) {
+        Text(notes.placeTitle).font(.title3.bold())
+        Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, Metric.gap + Metric.rowGap * 2)
+      .padding(.top, Metric.gap)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("listHeader")
+      if !notes.showingDeleted {
+        SearchField(prompt: "Search Notes", text: Binding(get: { notes.query }, set: { notes.search($0) }), focus: state.searchFocus,
+          onCancel: { notes.search("") })
+          .padding(.horizontal, Metric.gap)
+          .padding(.vertical, Metric.gap)
+      } else {
+        Spacer().frame(height: Metric.gap)
+      }
+    }
   }
 }

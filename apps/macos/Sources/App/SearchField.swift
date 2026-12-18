@@ -9,6 +9,8 @@ struct SearchField: NSViewRepresentable {
   var onMove: (Int) -> Void = { _ in }
   var onReturn: (_ backward: Bool) -> Void = { _ in }
   var onCancel: () -> Void = {}
+  /// A large plain field with no frame, icon or clear button (the command palette draws its own).
+  var large = false
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
   func makeNSView(context: Context) -> FocusingSearchField {
@@ -17,6 +19,15 @@ struct SearchField: NSViewRepresentable {
     field.setAccessibilityLabel(prompt)
     field.sendsWholeSearchString = false
     field.delegate = context.coordinator
+    if large {
+      field.isBordered = false
+      field.isBezeled = false
+      field.drawsBackground = false
+      field.focusRingType = .none
+      field.font = .systemFont(ofSize: Metric.palette.fontSize)
+      (field.cell as? NSSearchFieldCell)?.searchButtonCell = nil
+      (field.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
+    }
     return field
   }
   func updateNSView(_ field: FocusingSearchField, context: Context) {

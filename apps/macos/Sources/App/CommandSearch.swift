@@ -1,136 +1,237 @@
-import SwiftUI
 import CommonplaceCore
+import SwiftUI
 
-/// The command palette (⌘K): commands by name with their shortcuts, then the library's notes by title.
+/// What the palette shows and which row is chosen. The ranking is `PaletteRanking` (tested); this holds the state.
+@Observable @MainActor final class PaletteModel {
+  var text = "" { didSet { if text != oldValue { refresh() } } }
+  private(set) var sections: [PaletteSection] = []
+  var index = 0
+  /// Raised each time the palette opens, so the field takes the keyboard again.
+  private(set) var focusTick = 0
+  /// The pictures of the menu items, by command.
+  private(set) var icons: [String: NSImage] = [:]
+  private(set) var commands: [PaletteCommand] = []
+  private var recent: () -> [NoteHit] = { [] }
+  private var find: (String) -> [NoteHit] = { _ in [] }
+  /// Raised when the number of rows changes, so the panel can change its height.
+  @ObservationIgnored var resized: () -> Void = {}
+
+  var items: [PaletteItem] { sections.flatMap(\.items) }
+  /// The height of the rows and headings, up to what fits before it scrolls.
+  var listHeight: CGFloat {
+    let full = sections.reduce(CGFloat(0)) { $0 + Metric.palette.header + CGFloat($1.items.count) * Metric.palette.row }
+    let most = CGFloat(Metric.palette.rows) * Metric.palette.row + 2 * Metric.palette.header
+    return min(full, most)
+  }
+
+  func open(commands entries: [(command: PaletteCommand, item: NSMenuItem)], recent: @escaping () -> [NoteHit], find: @escaping (String) -> [NoteHit]) {
+    // Only what can be used now is kept, in menu order; its pictures come from the menu items.
+    commands = PaletteRanking.available(entries.map(\.command))
+    icons = Dictionary(entries.compactMap { entry in entry.item.image.map { (entry.command.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    self.recent = recent
+    self.find = find
+    focusTick += 1
+    let again = text.isEmpty
+    text = ""
+    if again { refresh() }
+  }
+
+  func refresh() {
+    let next: [PaletteSection]
+    if text.trimmingCharacters(in: .whitespaces).isEmpty {
+      // Suggested commands come from the menus named in the config, in their order.
+      let suggested = commands.filter { command in AppConfig.paletteSuggestedMenus.contains { command.menu == $0 || command.menu.hasPrefix($0 + " ›") } }
+      next = PaletteRanking.suggestions(recent: recent(), commands: suggested, commandLimit: AppConfig.paletteSuggested)
+    } else {
+      next = PaletteRanking.results(query: text, notes: find(text), commands: commands, noteLimit: AppConfig.paletteNotes, commandLimit: AppConfig.paletteCommands)
+    }
+    sections = next
+    index = 0
+    resized()
+  }
+
+  func move(_ step: Int) {
+    let count = items.count
+    if count > 0 { index = (index + step + count) % count }
+  }
+  var current: PaletteItem? { items.indices.contains(index) ? items[index] : nil }
+}
+
+/// The command palette (⌘K): a floating glass panel in the system's Spotlight style. A native search field, then the notes
+/// opened last and suggestions, or what matches. Its commands are the menu bar's own items.
 final class CommandSearchPanel: NSPanel, NSWindowDelegate {
-  private let model: EditorModel
   private let notes: NotesModel?
-  init(model: EditorModel, notes: NotesModel?) {
-    self.model = model
+  private let recents: () -> [NoteHit]
+  let palette = PaletteModel()
+  /// The menu items behind the commands shown, by id.
+  private var menuItems: [String: NSMenuItem] = [:]
+  /// Where the keyboard was when the palette opened; it goes back there when the palette closes.
+  private var previous: NSResponder?
+  /// Gives the keyboard back to where it was (the window knows how to wake the page's own focus).
+  var restore: (NSResponder?) -> Void = { _ in }
+  private var top: CGFloat = 0
+
+  init(model: EditorModel, notes: NotesModel?, recents: @escaping () -> [NoteHit]) {
     self.notes = notes
-    super.init(contentRect: NSRect(origin: .zero, size: Metric.commandSearch), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
-    title = "Find Command"
-    titleVisibility = .hidden
-    titlebarAppearsTransparent = true
+    self.recents = recents
+    super.init(contentRect: NSRect(origin: .zero, size: NSSize(width: Metric.palette.width, height: Metric.palette.field)), styleMask: [.borderless], backing: .buffered, defer: true)
+    title = "Command Palette"
+    isOpaque = false
+    backgroundColor = .clear
+    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
     isReleasedWhenClosed = false
     isMovable = false
+    animationBehavior = .none
     delegate = self
-    for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(button)?.isHidden = true }
+    let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
+    host.sizingOptions = []
+    contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false)
+    palette.resized = { [weak self] in self?.fit() }
   }
   override var canBecomeKey: Bool { true }
   /// How many times it has been opened (for the self-test, which cannot hold a panel in front on a locked screen).
   private(set) var openings = 0
+
+  /// Open when closed, close when open: the same shortcut does both.
+  func toggle(over window: NSWindow) { if isVisible { finish() } else { open(over: window) } }
+
   func open(over window: NSWindow) {
     openings += 1
-    contentViewController = NSHostingController(rootView: CommandSearch(model: model, notes: notes) { [weak self] choice in
-      self?.finish()
-      switch choice {
-      case .command(let id): self?.model.run(id)
-      case .note(let id): if let notes = self?.notes { Task { await notes.openNote(id) } }
-      case nil: break
-      }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea())
-    setContentSize(Metric.commandSearch)
-    setFrameOrigin(NSPoint(x: window.frame.midX - frame.width / 2, y: max(window.frame.minY, window.frame.maxY - frame.height - 10 * Metric.gap)))
+    previous = window.firstResponder
+    // Read the menus first: once the palette is the key window they would be checked against it.
+    let entries = MenuBuilder.paletteCommands(NSApp.mainMenu)
+    menuItems = Dictionary(entries.map { ($0.command.id, $0.item) }, uniquingKeysWith: { first, _ in first })
+    palette.open(commands: entries, recent: recents, find: { [weak self] in self?.notes?.findNotes($0) ?? [] })
+    top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
+    fit(centeredOn: window)
     window.addChildWindow(self, ordered: .above)
     makeKeyAndOrderFront(nil)
   }
-  private func finish() {
+
+  private func fit(centeredOn window: NSWindow? = nil) {
+    let list = palette.listHeight
+    let height = Metric.palette.field + (list > 0 ? list + Metric.gap : 0)
+    let x = window.map { $0.frame.midX - Metric.palette.width / 2 } ?? frame.minX
+    setFrame(NSRect(x: x, y: top - height, width: Metric.palette.width, height: height), display: true)
+  }
+
+  private func choose(_ item: PaletteItem?) {
+    guard let item else { return finish() }
+    switch item {
+    case .note(let hit):
+      finish()
+      if let notes { Task { await notes.openNote(hit.meta.id) } }
+    case .command(let command):
+      let menuItem = menuItems[command.id]
+      finish()
+      // The window has the keyboard again: the item is run as if it had been chosen from the menu.
+      if let menuItem, let action = menuItem.action { NSApp.sendAction(action, to: menuItem.target, from: menuItem) }
+    }
+  }
+
+  func finish() {
     guard isVisible else { return }
+    // End the typing in the palette's field first: while its text input stays active the page's keys (Escape) go nowhere.
+    makeFirstResponder(nil)
     let owner = parent
     owner?.removeChildWindow(self)
     orderOut(nil)
     owner?.makeKey()
+    restore(previous)
+    previous = nil
   }
   func windowDidResignKey(_ notification: Notification) { finish() }
 }
 
-enum PaletteChoice: Hashable {
-  case command(String)
-  case note(String)
-}
-
-private struct CommandSearch: View {
-  let model: EditorModel
-  let notes: NotesModel?
-  let done: (PaletteChoice?) -> Void
-  @State private var text = ""
-  @State private var found: [String] = []
-  @State private var index = 0
-  /// Notes whose titles contain what was typed (nothing until something is typed), after the commands.
-  private var noteHits: [NoteHit] {
-    guard let notes, !text.isEmpty else { return [] }
-    return Array(notes.notes.filter { ($0.meta.title.isEmpty ? AppConfig.untitledName : $0.meta.title).localizedCaseInsensitiveContains(text) }.prefix(AppConfig.paletteNotes))
-  }
-  private var choices: [PaletteChoice] { found.map { .command($0) } + noteHits.map { .note($0.meta.id) } }
+private struct PaletteView: View {
+  @Bindable var palette: PaletteModel
+  let choose: (PaletteItem?) -> Void
+  let cancel: () -> Void
+  @State private var pointer = NSEvent.mouseLocation
 
   var body: some View {
     VStack(spacing: 0) {
-      SearchField(prompt: "Find a Command", text: $text, focus: 1, onMove: { step in
-        if !choices.isEmpty { index = (index + step + choices.count) % choices.count }
-      }, onReturn: { _ in if choices.indices.contains(index) { done(choices[index]) } }, onCancel: { done(nil) })
-        .controlSize(.large)
-        .padding(1.5 * Metric.gap)
-      Divider()
-      ScrollViewReader { scroll in
-        ScrollView {
-          LazyVStack(spacing: 0) {
-            if !found.isEmpty { header("Commands") }
-            ForEach(Array(found.enumerated()), id: \.element) { position, id in row(id, position == index) }
-            if !noteHits.isEmpty { header("Notes") }
-            ForEach(Array(noteHits.enumerated()), id: \.element.meta.id) { position, hit in noteRow(hit, found.count + position == index) }
+      HStack(spacing: Metric.gap) {
+        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+        SearchField(prompt: "Search notes and commands", text: $palette.text, focus: palette.focusTick, onMove: { palette.move($0) },
+          onReturn: { _ in choose(palette.current) }, onCancel: cancel, large: true)
+      }
+      .padding(.horizontal, 2 * Metric.gap)
+      .frame(height: Metric.palette.field)
+      if !palette.sections.isEmpty {
+        list
+          .padding(.bottom, Metric.gap / 2)
+      } else if !palette.text.isEmpty {
+        Text("No Results").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.bottom, Metric.gap)
+      }
+    }
+  }
+
+  private var list: some View {
+    ScrollViewReader { scroll in
+      ScrollView {
+        LazyVStack(spacing: 0) {
+          ForEach(palette.sections) { section in
+            Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading).frame(height: Metric.palette.header, alignment: .bottom)
+              .padding(.horizontal, 2 * Metric.gap).accessibilityAddTraits(.isHeader)
+            ForEach(section.items) { item in row(item) }
           }
-          .padding(4)
         }
-        .onChange(of: index) { _, index in if choices.indices.contains(index) { scroll.scrollTo(choices[index]) } }
+        .padding(.horizontal, Metric.gap / 2)
       }
-      if choices.isEmpty && !text.isEmpty { Text("No matching commands").foregroundStyle(.secondary).padding() }
-    }
-    .background(.regularMaterial)
-    .task(id: text) {
-      let next = await model.call("filter", ["text": text, "available": true]) as? [String] ?? []
-      guard !Task.isCancelled else { return }
-      found = next.filter { $0 != "commands" }
-      index = 0
-    }
-  }
-  private func header(_ title: String) -> some View {
-    Text(title).font(.caption).foregroundStyle(.secondary).textCase(nil)
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metric.gap).padding(.top, Metric.gap / 2)
-      .accessibilityAddTraits(.isHeader)
-  }
-  private func noteRow(_ hit: NoteHit, _ selected: Bool) -> some View {
-    Button { done(.note(hit.meta.id)) } label: {
-      HStack {
-        Image(systemName: "doc.text").frame(width: 1.3 * Metric.swatch)
-        Text(hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title).lineLimit(1)
-        Text(NoteFolders(path: hit.meta.path).line).foregroundStyle(.secondary).font(.callout).lineLimit(1)
-        Spacer()
+      .scrollIndicators(.never)
+      .onChange(of: palette.index) { _, index in
+        if palette.items.indices.contains(index) { scroll.scrollTo(palette.items[index].id) }
       }
-      .padding(.horizontal, Metric.gap).frame(height: Metric.slash.row)
-      .background(selected ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
+    }
+    .frame(height: palette.listHeight)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Results")
+  }
+
+  private func row(_ item: PaletteItem) -> some View {
+    let position = palette.items.firstIndex { $0.id == item.id } ?? -1
+    let selected = position == palette.index
+    return Button { choose(item) } label: {
+      HStack(spacing: Metric.gap + 4) {
+        icon(item).frame(width: 1.4 * Metric.swatch)
+        switch item {
+        case .note(let hit):
+          Text(hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title).lineLimit(1)
+          let place = NoteFolders(path: hit.meta.path).line
+          if !place.isEmpty { Text(place).font(.callout).opacity(0.7).lineLimit(1) }
+          Spacer(minLength: 0)
+        case .command(let command):
+          Text(command.title).lineLimit(1)
+          Text(command.menu).font(.callout).opacity(0.7).lineLimit(1)
+          Spacer(minLength: 0)
+          Text(command.shortcut).opacity(0.7)
+        }
+      }
+      .padding(.horizontal, Metric.gap + 2)
+      .frame(height: Metric.palette.row)
+      .foregroundStyle(selected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+      .background(selected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.palette.row / 2 - 4, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-    .id(PaletteChoice.note(hit.meta.id))
-  }
-  private func row(_ id: String, _ selected: Bool) -> some View {
-    let command = model.command(id)
-    return Button { done(.command(id)) } label: {
-      HStack {
-        Image(systemName: Symbol.names[id] ?? "circle.fill").imageScale(Symbol.names[id] == nil ? .small : .medium).frame(width: 1.3 * Metric.swatch)
-        Text(command?.name ?? id)
-        Text(command?.category ?? "").foregroundStyle(.secondary).font(.callout)
-        Spacer()
-        Text(model.shortcut(id)).foregroundStyle(.secondary)
-      }
-      .padding(.horizontal, Metric.gap).frame(height: Metric.slash.row)
-      .background(selected ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
-      .contentShape(.rect)
+    // The highlight follows the pointer as well as the arrow keys; rows sliding under a still pointer do not count.
+    .onContinuousHover { phase in
+      guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+      pointer = NSEvent.mouseLocation
+      if position >= 0, position != palette.index { palette.index = position }
     }
-    .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
-    .id(PaletteChoice.command(id))
+    .id(item.id)
+  }
+
+  @ViewBuilder private func icon(_ item: PaletteItem) -> some View {
+    switch item {
+    case .note: Image(systemName: "doc.text").imageScale(.large)
+    case .command(let command):
+      if let image = palette.icons[command.id] { Image(nsImage: image).renderingMode(.template).imageScale(.large) }
+      else { Image(systemName: "command").imageScale(.large) }
+    }
   }
 }

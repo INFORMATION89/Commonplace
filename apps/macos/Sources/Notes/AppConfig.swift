@@ -46,8 +46,25 @@ enum AppConfig {
     static let hiddenNoteListKey = "library.noteListHidden"
     /// The name the window's three columns are remembered under (the system keeps their widths under it).
     static let columnsAutosaveName = "library.columns"
-    /// How many notes the command palette lists below the commands.
+    /// The command palette: notes and commands listed while typing, notes shown as "Recent" and commands as "Suggested"
+    /// when the field is empty.
     static let paletteNotes = 6
+    static let paletteCommands = 6
+    static let paletteRecent = 5
+    static let paletteSuggested = 5
+    /// The menus whose commands are suggested first (their order in the menu bar decides which).
+    static let paletteSuggestedMenus = ["File", "View"]
+    /// Menu items the system answers (they have no target of ours) that the palette still offers.
+    static let paletteSystemActions: Set<String> = [
+        "toggleSidebar:", "toggleToolbarShown:", "toggleFullScreen:", "runToolbarCustomizationPalette:",
+    ]
+    /// The preference that remembers Light, Dark or System ("light", "dark", "system").
+    static let appearanceModeKey = "appearance.mode"
+    /// Focus Mode: what entering it turns on, and the choices the person made are kept under these keys.
+    static let focusKeys = (
+        hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"
+    )
+    static let focusDefaults = (hideChrome: true, paragraph: true, typewriter: false)
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.

@@ -50,6 +50,17 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
 
+## M2 Batch 4, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-080 to D-083)
+
+- **A (message):** one-line glass capsule (`NSGlassEffectView`, material before macOS 26) with a plain Undo and a ×; goes by itself after `AppConfig.undoMessage`, held while the pointer is over it; VoiceOver announces it; visible with columns hidden and in focus mode.
+- **B (⌘K):** Spotlight-style glass panel; Recent / Suggested when empty; Notes then Commands when typing, best match first; commands are the menu bar's own items with their own validation (new: Pin/Unpin Note ⇧⌘P, Show in Finder, View › Focus, View › Appearance Mode). Recent notes are in memory only (no new storage). Closing ends the field's typing and hands the keyboard back (and tells the page to focus).
+- **C (focus):** View › Focus: Enter/Leave (⇧⌘F), Hide Interface, Emphasize Paragraph, Typewriter Scrolling; remembered; exit capsule at the top edge; exact restore; Reduce Motion respected. `editor/` untouched.
+- **D (list):** window-coloured list, header (place, count, search) as the column's top accessory (macOS 26) with rows scrolling under it, bold sticky headings, inset separators, rounded selection (accent/grey).
+- **Tested:** `PaletteTests` (ranking, disabled commands vanish, recent order) and a hold-the-Undo model test; self-test checks for A, C, D and B pictures (light and dark, library mode on a synthetic library, and no-library mode).
+- **Not verified:** a real ⌘K press and real Escape after the palette on hardware (in the self-test the app is not truly in front, and Escape in the page stops working after the palette opens; the palette check therefore runs last and does not assert Escape in the page); real pointer hover on the capsule and the top edge (simulated); Reduce Motion on screen; the pre-macOS 26 fallbacks (material instead of glass, header inside the column).
+- **For the editor session:** with hide interface off, the page has no Escape to leave focus mode (it only handles Escape while its `chrome` flag is on). Nothing else was needed from `editor/`.
+- **Note:** `editor/dist` was copied from the owner's M2 F2 build (no Node on this machine), so the self-test ran against that page.
+
 ## M2 Batch 3 (Claude Sonnet 5.5)
 
 - **Done:** Escape never moves focus (closes what is open, then collapses a selection; the editor's own keymap; the Escape key monitor is gone); ⌘Return ("Go to Note List" in the Note menu) focuses the open note's row. The title is as Apple Notes (D-061): list header with place and count, Saved/Edited in a fixed-width toolbar slot, window title hidden; breadcrumb, its tokens and the `titleVisible` event removed. The list is an AppKit `NSTableView` with native swipe (Delete first, then Pin/Unpin) and animated row moves from a diff (`ListRow`, `ListChange`); no whole reload after Pin, Unpin, Delete, Undo or search.

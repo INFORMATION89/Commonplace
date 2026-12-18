@@ -1,15 +1,25 @@
 import AppKit
 
-/// A menu item that carries its own action.
-@MainActor final class ActionItem: NSMenuItem {
+/// A menu item that carries its own action, and can say when it is unavailable, checked or named differently.
+@MainActor final class ActionItem: NSMenuItem, NSMenuItemValidation {
   private let run: @MainActor () -> Void
-  init(_ title: String, key: String = "", run: @escaping @MainActor () -> Void) {
+  /// Asked every time the menu is checked (and by the command palette): false greys the item out.
+  var available: (@MainActor () -> Bool)?
+  var checked: (@MainActor () -> Bool)?
+  var retitle: (@MainActor () -> String)?
+  init(_ title: String, key: String = "", symbol: String? = nil, run: @escaping @MainActor () -> Void) {
     self.run = run
     super.init(title: title, action: #selector(choose), keyEquivalent: key)
     target = self
+    if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) }
   }
   nonisolated required init(coder: NSCoder) { fatalError("Menus are built in code") }
   @objc private func choose() { run() }
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if let retitle { let next = retitle(); if title != next { title = next } }
+    if let checked { state = checked() ? .on : .off }
+    return available?() ?? true
+  }
 }
 
 /// A menu item for a shared command. Name, shortcut, availability and
@@ -67,25 +77,91 @@ import AppKit
   }
   static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
   static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
+  static let pinNoteID = NSUserInterfaceItemIdentifier("note.pin")
+  static let finderNoteID = NSUserInterfaceItemIdentifier("note.finder")
   static let goToListID = NSUserInterfaceItemIdentifier("note.goToList")
   /// What can be done to the note list and the open note.
   static func noteActions(_ window: WindowController) -> [NSMenuItem] {
     guard window.library != nil else { return [] }
-    let delete = ActionItem("Delete Note", key: "\u{8}") { window.deleteNote() }
+    let open: @MainActor () -> Bool = { window.library?.notes.openID != nil }
+    let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote() }
     delete.identifier = Self.deleteNoteID
     delete.keyEquivalentModifierMask = [.command, .option]
-    let rename = ActionItem("Rename Note", key: "r") { window.renameNote() }
+    delete.available = open
+    let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote() }
     rename.keyEquivalentModifierMask = [.command, .shift]
     rename.identifier = Self.renameNoteID
-    let search = ActionItem("Search Notes", key: "f") { window.focusSearch() }
+    rename.available = open
+    // As in Apple Notes: Shift-Command-P. A note that has never been edited has no id to pin by yet.
+    let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin() }
+    pin.keyEquivalentModifierMask = [.command, .shift]
+    pin.identifier = Self.pinNoteID
+    pin.retitle = { window.isOpenNotePinned ? "Unpin Note" : "Pin Note" }
+    pin.available = { window.canPinOpenNote }
+    let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
+    finder.identifier = Self.finderNoteID
+    finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }
+    let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
-    let deleted = ActionItem("Show Recently Deleted", key: "d") { window.toggleDeleted() }
+    let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
     deleted.keyEquivalentModifierMask = [.command, .shift]
+    deleted.retitle = { window.library?.notes.showingDeleted == true ? "Hide Recently Deleted" : "Show Recently Deleted" }
     // As in Apple Notes: Command-Return moves the keyboard from the note to its row in the list.
-    let toList = ActionItem("Go to Note List", key: "\r") { window.focusListRow() }
+    let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    return [ActionItem("New Note", key: "n") { window.newNote() }, rename, delete, .separator(), search, deleted, toList]
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, rename, pin, delete, finder, .separator(), search, deleted, toList]
+  }
+
+  /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
+  static func focusItems(_ window: WindowController) -> [NSMenuItem] {
+    let mode = ActionItem("Enter Focus Mode", key: "f", symbol: "scope") { window.toggleFocusMode() }
+    mode.keyEquivalentModifierMask = [.command, .shift]
+    mode.retitle = { window.focusModeOn ? "Leave Focus Mode" : "Enter Focus Mode" }
+    func part(_ title: String, _ symbol: String, _ part: WindowController.FocusPart) -> ActionItem {
+      let item = ActionItem(title, symbol: symbol) { window.toggleFocus(part) }
+      item.checked = { window.focusPartOn(part) }
+      return item
+    }
+    return [mode, .separator(), part("Hide Interface", "rectangle.center.inset.filled", .hideChrome),
+      part("Emphasize Paragraph", "text.aligncenter", .paragraph), part("Typewriter Scrolling", "arrow.up.and.down.text.horizontal", .typewriter)]
+  }
+
+  /// Light, Dark or System, remembered.
+  static func appearanceModeItems(_ window: WindowController) -> [NSMenuItem] {
+    [("Light", "sun.max", "light"), ("Dark", "moon", "dark"), ("System", "circle.lefthalf.filled", "system")].map { title, symbol, mode in
+      let item = ActionItem(title + " Appearance", symbol: symbol) { window.setAppearanceMode(mode) }
+      item.checked = { WindowController.appearanceMode == mode }
+      return item
+    }
+  }
+
+  /// The commands the palette offers: the menu bar's own items that can be used right now (never a list kept apart), with
+  /// the item that runs each. Collected before the palette takes the keyboard, so the checks see the window the person was in.
+  static func paletteCommands(_ bar: NSMenu?) -> [(command: PaletteCommand, item: NSMenuItem)] {
+    var found: [(PaletteCommand, NSMenuItem)] = []
+    func walk(_ menu: NSMenu, _ path: [String]) {
+      menu.update()
+      for item in menu.items where !item.isSeparatorItem && !item.isHidden {
+        if let submenu = item.submenu { walk(submenu, path + [item.title]); continue }
+        guard let action = item.action else { continue }
+        let ours = item is ActionItem || ((item as? CommandItem).map { $0.id != "commands" } ?? false)
+        guard ours || AppConfig.paletteSystemActions.contains(NSStringFromSelector(action)) else { continue }
+        let name = path.joined(separator: " › ")
+        found.append((PaletteCommand(id: name + "/" + item.title, title: item.title, menu: name, shortcut: shortcutText(item),
+          symbol: nil, isEnabled: item.isEnabled), item))
+      }
+    }
+    for top in bar?.items ?? [] { if let menu = top.submenu { walk(menu, [top.title]) } }
+    return found
+  }
+  /// A shortcut as the menu shows it: ⌃⌥⇧⌘ then the key.
+  static func shortcutText(_ item: NSMenuItem) -> String {
+    guard !item.keyEquivalent.isEmpty else { return "" }
+    let flags = item.keyEquivalentModifierMask
+    let marks = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")].filter { flags.contains($0.0) }.map(\.1).joined()
+    let names: [String: String] = ["\r": "↩", "\u{8}": "⌫", "\u{7f}": "⌦", "\t": "⇥", "\u{1b}": "⎋", " ": "Space"]
+    return marks + (names[item.keyEquivalent] ?? item.keyEquivalent.uppercased())
   }
 
   static func bar(_ model: EditorModel, _ window: WindowController) -> NSMenu {
@@ -96,9 +172,10 @@ import AppKit
       build(item.submenu!)
       bar.addItem(item)
     }
-    func system(_ menu: NSMenu, _ title: String, _ selector: String, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command) {
+    func system(_ menu: NSMenu, _ title: String, _ selector: String, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command, symbol: String? = nil) {
       let item = NSMenuItem(title: title, action: Selector((selector)), keyEquivalent: key)
       item.keyEquivalentModifierMask = key.isEmpty ? [] : flags
+      if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) }
       menu.addItem(item)
     }
     func nested(_ parent: NSMenu, _ title: String, _ build: (NSMenu) -> Void) {
@@ -112,7 +189,7 @@ import AppKit
     menu(AppConfig.appName) {
       system($0, "About \(AppConfig.appName)", "orderFrontStandardAboutPanel:")
       $0.addItem(.separator())
-      $0.addItem(ActionItem("Settings…", key: ",") { window.showSettings() })
+      $0.addItem(ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() })
       $0.addItem(.separator())
       let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
       services.submenu = NSMenu(title: "Services")
@@ -173,16 +250,17 @@ import AppKit
     menu("View") {
       shared($0, ["commands", ""])
       if window.library != nil {
-        system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control])
+        system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
         shared($0, ["notelist"])
       }
-      system($0, "Show Toolbar", "toggleToolbarShown:")
-      system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:")
+      system($0, "Show Toolbar", "toggleToolbarShown:", symbol: "menubar.rectangle")
+      system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:", symbol: "slider.horizontal.3")
       $0.addItem(.separator())
       shared($0, ["inspector", "outline", "info", "appearance", "", "source", "codeLines", "", "fold", "foldAll", "unfoldAll", ""])
-      $0.addItem(submenu("Focus", ids(model, "Focus"), model, live: true))
+      nested($0, "Focus") { for item in focusItems(window) { $0.addItem(item) } }
+      nested($0, "Appearance Mode") { for item in appearanceModeItems(window) { $0.addItem(item) } }
       $0.addItem(.separator())
-      system($0, "Enter Full Screen", "toggleFullScreen:", "f", [.command, .control])
+      system($0, "Enter Full Screen", "toggleFullScreen:", "f", [.command, .control], symbol: "arrow.up.left.and.arrow.down.right")
     }
     menu("Window") {
       system($0, "Minimize", "performMiniaturize:", "m")

@@ -14,13 +14,18 @@ enum Metric {
   static let rowGap: CGFloat = 2
   /// The note list's lines: a note (without and with its folders under it) and a date heading.
   static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(28))
-  /// The widest a message from the app grows.
+  /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
+  static let noticeHeight: CGFloat = 36
+  /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
+  /// show before it scrolls, and its corner.
+  static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26))
+  /// Focus mode's top band: the pointer entering it shows the quiet exit control.
+  static let focusBand: CGFloat = 56
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)
   static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
   static let popover = CGSize(width: 320, height: 460)
-  static let commandSearch = CGSize(width: 460, height: 340)
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
   static let swatch: CGFloat = 18
@@ -78,6 +83,8 @@ enum Timing {
   static let fade = 0.12
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
+  /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
+  static let capsule = 0.2
   /// The reset arrow fades in and out of its reserved slot.
   static let reset = 0.15
 }
