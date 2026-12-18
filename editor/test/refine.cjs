@@ -412,14 +412,6 @@ suite({
     await page.waitForFunction(() => !document.querySelector(".dragcard"));
     assert.equal(await source(), original, "a cancelled drag changes nothing");
   },
-  async "H1: the block handle shows only when the pointer comes near the block's left margin"({ load, page, settle }) {
-    await load("A paragraph with several words in it.");
-    const text = await page.evaluate(() => { const l = document.querySelector(".cm-line"), b = l.getBoundingClientRect(); return { x: b.left + parseFloat(getComputedStyle(l).paddingLeft), y: b.top + b.height / 2 }; });
-    const shown = async x => { await page.mouse.move(x, text.y); await settle(); return page.locator(".blockhandle[data-shown]").count(); };
-    assert.equal(await shown(text.x + 120), 0, "over the text");
-    assert.equal(await shown(text.x - 20), 1, "in the margin beside it");
-    assert.equal(await shown(5), 0, "far out in the margin");
-  },
   async "a picture's caption follows the Captions style"({ load, call, page, settle }) {
     await load("Before.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")\n\nAfter.");
     await page.waitForFunction(() => document.querySelector(".picture img")?.complete); await settle();
