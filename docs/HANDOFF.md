@@ -46,6 +46,10 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2 editor batch 4 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
+
 ## M2 Batch 3 (Claude Sonnet 5.5)
 
 - **Done:** Escape never moves focus (closes what is open, then collapses a selection; the editor's own keymap; the Escape key monitor is gone); ⌘Return ("Go to Note List" in the Note menu) focuses the open note's row. The title is as Apple Notes (D-061): list header with place and count, Saved/Edited in a fixed-width toolbar slot, window title hidden; breadcrumb, its tokens and the `titleVisible` event removed. The list is an AppKit `NSTableView` with native swipe (Delete first, then Pin/Unpin) and animated row moves from a diff (`ListRow`, `ListChange`); no whole reload after Pin, Unpin, Delete, Undo or search.

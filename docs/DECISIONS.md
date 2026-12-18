@@ -352,3 +352,10 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Where:** [AGENTS.md definition of done](../AGENTS.md), [rules §12 proportionate testing](../rules.md#12-testing-and-verification).
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-070 — Dragging and tables, Notion-style (2026-12-18, owner videos E1–E3; editor batch 4)
+- **Decision:** (1) Letting go at or above the top edge drops the block first in the note; letting go beside or below the window still cancels. A cancelled drag flies back to a place inside the window and never fades away. (2) While a block is carried, the note draws no caret or selection; the card is smaller and slightly see-through (`dragging.cardScale`, `cardOpacity` in `config.mjs`) and becomes full size and opaque as it lands. The landing is measured once: the card's destination is worked out from the layout and the neighbours glide from where they are drawn, over the same time. (3) Tables: a cell has a thin outline; while a cell is edited the note's own caret and selection layers are hidden, so no bar or caret shows outside the table; "+" buttons at the right and bottom edges add a column or row; the block handle stays available while a cell is edited (starting a drag closes the cell); right-clicking a cell makes it current, so the existing `table.*` commands apply from the menu and the command list. (4) C6: the list marker's line height is capped so it is never taller than its line.
+- **Why:** E1–E3 from the owner's videos. No file-format or bridge change (the `context` message already carries `table`).
+- **Not reproduced:** C5, C8 (guard tests pass in Chromium; known mistake 19c), C9, C10. C6 was not seen in Chromium either; the marker fix is a precaution that needs a look in the real window.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

@@ -78,6 +78,7 @@ export class Writing {
       attachment: source => this.app ? this.app.attachment(source) : source.startsWith(assetLimits.folder) ? source : null,
       codeLines: () => this.flags.codeLines,
       openCell: (...args) => this.cells.open(...args),
+      addToTable: (...args) => this.cells.append(...args),
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
@@ -447,11 +448,12 @@ export class Writing {
     return effects;
   }
   // Drag and drop: where a block may land, and the move itself.
-  dropPoints(pos) { return this.raw || this.cells.active ? null : dropPoints(this.view.state, pos); }
+  dropPoints(pos) { return this.raw ? null : dropPoints(this.view.state, pos); }
   // Select what the handle at pos carries; with extend, grow the selection to include it.
   selectBlock(pos, extend = false) {
-    const { view } = this, run = this.raw || this.cells.active ? null : carried(view.state, pos);
+    const { view } = this, run = this.raw ? null : carried(view.state, pos);
     if (!run) return false;
+    this.cells.active?.close();
     const { from, to } = extend ? view.state.selection.main : run;
     view.dispatch({ selection: { anchor: Math.min(from, run.from), head: Math.max(to, run.to) }, userEvent: "select", scrollIntoView: false });
     return true;
