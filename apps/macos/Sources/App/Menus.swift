@@ -163,7 +163,10 @@ import AppKit
     }
     menu("View") {
       shared($0, ["commands", ""])
-      if window.library != nil { system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control]) }
+      if window.library != nil {
+        system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control])
+        shared($0, ["notelist"])
+      }
       system($0, "Show Toolbar", "toggleToolbarShown:")
       system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:")
       $0.addItem(.separator())

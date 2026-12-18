@@ -692,6 +692,25 @@ final class NotesModel {
         }
     }
 
+    /// Searching is of the notes, so the list shows them rather than the deleted ones.
+    func hideDeletedIfShowing() { if showingDeleted { Task { await hideDeleted() } } }
+
+    /// Deletes a note from the list: it is opened first (its text saved as for any leaving), then moved to Recently Deleted
+    /// with the same Undo message.
+    func deleteNote(_ id: String) async {
+        if openID != id { await openNote(id) }
+        guard openID == id else { return }
+        await deleteOpenNote()
+    }
+
+    /// Opens a note and puts the caret in its title, which is where a note is renamed.
+    func renameNote(_ id: String) async {
+        if openID != id { await openNote(id) }
+        guard openID == id else { return }
+        titleFocus += 1
+        await page.focusTitle()
+    }
+
     /// Brings back a deleted note; `thenOpen` also shows it. Only a plain open can be replaced by a later one.
     func restore(_ deletionId: String, thenOpen: Bool) async {
         await enqueue {

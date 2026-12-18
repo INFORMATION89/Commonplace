@@ -13,6 +13,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   let library: Library?
   let split = NSSplitViewController()
   private(set) var sidebar: NSSplitViewItem?
+  /// The list of notes, between the sidebar and the note.
+  private(set) var noteList: NSSplitViewItem?
+  private var collapseWatch: [NSKeyValueObservation] = []
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
@@ -54,14 +57,29 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     inspector.canCollapse = true
     inspector.isCollapsed = true
     if let library {
-      let list = NSHostingController(rootView: Sidebar(notes: library.notes, state: library.sidebar))
-      list.sizingOptions = []
-      let item = NSSplitViewItem(sidebarWithViewController: list)
+      let places = NSHostingController(rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }))
+      places.sizingOptions = []
+      let item = NSSplitViewItem(sidebarWithViewController: places)
       item.minimumThickness = Metric.sidebar.minimum
       item.maximumThickness = Metric.sidebar.maximum
       item.canCollapse = true
       sidebar = item
-      split.splitViewItems = [item, main, inspector]
+      let notesList = NSHostingController(rootView: Sidebar(notes: library.notes, library: library, state: library.sidebar))
+      notesList.sizingOptions = []
+      let listItem = NSSplitViewItem(viewController: notesList)
+      listItem.minimumThickness = Metric.noteList.minimum
+      listItem.maximumThickness = Metric.noteList.maximum
+      listItem.canCollapse = true
+      noteList = listItem
+      // The choice of hidden columns is remembered.
+      let defaults = UserDefaults.standard
+      item.isCollapsed = defaults.bool(forKey: AppConfig.hiddenSidebarKey)
+      listItem.isCollapsed = defaults.bool(forKey: AppConfig.hiddenNoteListKey)
+      collapseWatch = [
+        item.observe(\.isCollapsed) { item, _ in UserDefaults.standard.set(item.isCollapsed, forKey: AppConfig.hiddenSidebarKey) },
+        listItem.observe(\.isCollapsed) { item, _ in UserDefaults.standard.set(item.isCollapsed, forKey: AppConfig.hiddenNoteListKey) },
+      ]
+      split.splitViewItems = [item, listItem, main, inspector]
     } else {
       split.splitViewItems = [main, inspector]
     }
@@ -72,6 +90,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if sidebar != nil {
       split.view.layoutSubtreeIfNeeded()
       split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
+      split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
     }
     editor.notices = library?.notes
 
@@ -179,7 +198,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Inspector
 
-  var isCompact: Bool { (window?.frame.width ?? 0) < Metric.compactBelow }
+  /// Narrower than the note, the inspector and the columns that are showing need: the inspector opens as a popover.
+  var isCompact: Bool {
+    let columns = (sidebar.map { $0.isCollapsed ? 0 : Metric.sidebar.minimum } ?? 0) + (noteList.map { $0.isCollapsed ? 0 : Metric.noteList.minimum } ?? 0)
+    return (window?.frame.width ?? 0) < Metric.minimumEditor + Metric.inspector.minimum + columns
+  }
   var inspectorVisible: Bool { !inspector.isCollapsed || (popover != nil && popoverKind == "inspector") }
 
   private func setInspector(_ open: Bool) {
@@ -190,6 +213,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
     if still { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
+  }
+  /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
+  private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
+    guard let item, item.isCollapsed != collapsed else { return }
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if SELF_TEST
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    if still { item.isCollapsed = collapsed } else { item.animator().isCollapsed = collapsed }
   }
   func show(_ pane: Pane) {
     if model.flags.chrome { model.run("focus.chrome"); inspectorBeforeFocus = false }
@@ -242,6 +274,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
     case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
     case "commands": if let window { commandSearch.open(over: window) }
+    case "notelist": toggleNoteList()
     default: break
     }
   }
@@ -423,6 +456,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     guard Self.titleInToolbar, let window else { return }
     let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
       - (sidebar.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
+      - (noteList.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
     let room = main - Metric.title.reserve
     // The path uses what the toolbar really has left, up to a sanity limit; only then does it shorten.
     let budget = min(Metric.title.path, max(0, room))
@@ -550,9 +584,13 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func renameNote() { model.send("focusTitle") }
   func focusSearch() {
     guard let library else { return }
-    if sidebar?.isCollapsed == true { sidebar?.isCollapsed = false }
+    if noteList?.isCollapsed == true { noteList?.isCollapsed = false }
+    library.notes.hideDeletedIfShowing()
     library.sidebar.searchFocus += 1
   }
+  /// View › Hide Note List: the list of notes, with the sidebar and the note as they are.
+  func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
+  func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
   func toggleDeleted() {
     guard let notes = library?.notes else { return }
     Task { if notes.showingDeleted { await notes.hideDeleted() } else { await notes.showDeleted() } }

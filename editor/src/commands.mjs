@@ -53,6 +53,7 @@ export const commands = Object.freeze([
   c("outline", "Show Outline", "View", "Mod-Alt-o", { aliases: ["headings", "contents"] }),
   c("info", "Show Info", "View", null, { aliases: ["statistics", "word count", "characters"] }),
   c("appearance", "Show Appearance", "View", "Mod-Alt-a", { aliases: ["fonts", "typography", "colors", "palette"] }),
+  c("notelist", "Show or Hide Note List", "View", "Mod-Alt-l", { aliases: ["notes", "list", "column"] }),
   c("inspector", "Show or Hide Inspector", "View", "Mod-Alt-i", { aliases: ["sidebar", "panel"] }),
   c("source", "Edit Markdown Source", "View", "Mod-Alt-u", { aliases: ["raw", "markdown"] }),
   c("fold", "Fold or Unfold Section", "View", "Mod-Alt-.", { aliases: ["collapse", "expand"] }),

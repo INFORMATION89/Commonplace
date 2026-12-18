@@ -8,9 +8,47 @@ import SwiftUI
   var purging: DeletedNote?
 }
 
-/// The notes of the library, grouped by date, with search, Recently Deleted and the app's messages.
+/// What the sidebar offers: the library's notes, and the ones deleted.
+private enum SidebarPlace: Hashable { case all, deleted }
+
+/// The left column: All Notes and Recently Deleted, with the library's own commands.
+struct LibrarySidebar: View {
+  let notes: NotesModel
+  let search: () -> Void
+
+  var body: some View {
+    VStack(spacing: 0) {
+      List(selection: Binding<SidebarPlace?>(get: { notes.showingDeleted ? .deleted : .all }, set: { place in
+        guard let place else { return }
+        Task { if place == .deleted { await notes.showDeleted() } else { await notes.hideDeleted() } }
+      })) {
+        Section("Library") {
+          Label("All Notes", systemImage: "note.text").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
+          Label("Recently Deleted", systemImage: "trash").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
+        }
+        Section("Commands") {
+          Button { Task { await notes.newNote() } } label: { Label("New Note", systemImage: "square.and.pencil") }
+            .buttonStyle(.plain).accessibilityIdentifier("sidebarNewNote")
+          Button(action: search) { Label("Search Notes", systemImage: "magnifyingglass") }
+            .buttonStyle(.plain).accessibilityIdentifier("sidebarSearch")
+        }
+      }
+      .listStyle(.sidebar)
+      Text("Evaluation library. Separate from any other version of Commonplace.")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(Metric.gap)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("evaluationLabel")
+    }
+  }
+}
+
+/// The notes of the library, grouped by date, with search (or the deleted ones) and the app's messages.
 struct Sidebar: View {
   let notes: NotesModel
+  let library: Library?
   @Bindable var state: SidebarState
 
   var body: some View {
@@ -21,7 +59,6 @@ struct Sidebar: View {
           .padding(.vertical, Metric.gap)
       }
       if notes.showingDeleted { deleted } else { list }
-      footer
     }
     .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
@@ -41,10 +78,10 @@ struct Sidebar: View {
     return List(selection: selection) {
       if notes.query.isEmpty {
         ForEach(DateGroups.group(notes.notes, now: Date(), calendar: .current)) { group in
-          Section(group.title) { ForEach(group.notes, id: \.meta.id) { Row(hit: $0) } }
+          Section(group.title) { ForEach(group.notes, id: \.meta.id) { row($0) } }
         }
       } else {
-        Section("\(notes.notes.count) found") { ForEach(notes.notes, id: \.meta.id) { Row(hit: $0) } }
+        Section("\(notes.notes.count) found") { ForEach(notes.notes, id: \.meta.id) { row($0) } }
       }
     }
     .listStyle(.sidebar)
@@ -75,21 +112,21 @@ struct Sidebar: View {
     .overlay { if notes.deleted.isEmpty { ContentUnavailableView("Nothing Deleted", systemImage: "trash") } }
   }
 
-  private var footer: some View {
-    VStack(alignment: .leading, spacing: Metric.rowGap) {
-      Divider()
-      Button { Task { if notes.showingDeleted { await notes.hideDeleted() } else { await notes.showDeleted() } } } label: {
-        Label(notes.showingDeleted ? "Back to Notes" : "Recently Deleted", systemImage: notes.showingDeleted ? "chevron.backward" : "trash")
+  /// A row, with its actions: right-click and a swipe (a full swipe deletes, and the message offers Undo).
+  private func row(_ hit: NoteHit) -> some View {
+    Row(hit: hit)
+      .contextMenu {
+        Button("Open") { Task { await notes.openNote(hit.meta.id) } }
+        Button("Rename") { Task { await notes.renameNote(hit.meta.id) } }
+        if let url = library?.folder?.appending(path: hit.meta.path) {
+          Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        Divider()
+        Button("Delete", role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } }
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("recentlyDeleted")
-      Text("Evaluation library. Separate from any other version of Commonplace.")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("evaluationLabel")
-    }
-    .padding(Metric.gap)
+      .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        Button(role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } } label: { Label("Delete", systemImage: "trash") }
+      }
   }
 
   private struct Row: View {
@@ -98,6 +135,8 @@ struct Sidebar: View {
       VStack(alignment: .leading, spacing: Metric.rowGap) {
         Text(hit.meta.title.isEmpty ? "Untitled" : hit.meta.title).font(.headline).lineLimit(1)
         Text(hit.preview.isEmpty ? "No additional text" : hit.preview).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        let folders = Breadcrumb(path: hit.meta.path, title: hit.meta.title).folders
+        if !folders.isEmpty { Text(folders.joined(separator: Breadcrumb.separator)).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
       }
       .tag(hit.meta.id)
       .accessibilityElement(children: .combine)

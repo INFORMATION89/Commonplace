@@ -50,7 +50,8 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
 
 - **F1.1 done:** breadcrumb hand-over animated (width, opacity, rise; Reduce Motion: opacity only), state label at the width of the wider of Saved/Edited, 150 ms cooldown in the page.
 - **Batch 2, done so far:** D (⌘K command palette: commands then notes; Add Link is ⇧⌘K; ⌘/ removed so there is one shortcut) and E (C7 paste of bullet-glyph and rich-text lists, with tests; C5, C8 not reproducible in the real window; C6 only partly; C9, C10 no repeatable case).
-- **Batch 2, not done:** A (three columns), B (row actions) and C (pins and date groups in the core): C needs a Rust toolchain, which this machine does not have.
+- **Batch 2, also done:** A (sidebar | note list | note; hide states for the sidebar and the note list, remembered; View › Show or Hide Note List ⌥⌘L; Search Notes brings the list back) and B without pins (right-click: Open, Rename, Show in Finder, Delete; swipe left: Delete, a full swipe deletes with Undo).
+- **Not done:** C (pins and date groups in the core) needs a Rust toolchain, which this machine does not have, so the Pinned group and Pin actions wait. ⌘F-follows-focus and the two-step Esc (A) are not yet changed. Narrow windows: the inspector goes to a popover as before, but the columns do not yet collapse by themselves.
 
 ## Done
 

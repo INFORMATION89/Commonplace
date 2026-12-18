@@ -39,6 +39,9 @@ enum AppConfig {
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
 
+    /// Where the window remembers which of its columns are hidden.
+    static let hiddenSidebarKey = "library.sidebarHidden"
+    static let hiddenNoteListKey = "library.noteListHidden"
     /// How many notes the command palette lists below the commands.
     static let paletteNotes = 6
     /// The save-state words the window's title keeps room for, so it does not shift between them.

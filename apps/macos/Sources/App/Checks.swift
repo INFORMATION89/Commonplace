@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette", "the three columns",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -300,29 +300,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
-      ("the command palette (Command-K) lists commands then notes, and opens a note", {
-        guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
-        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
-        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
-        await load("")
-        await key("\r", 36)
-        expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
-        model.run("commands")
-        await until("the palette opens") { window.commandSearch.isVisible }
-        await pause(300)
-        await shot("palette-1-commands")
-        await type("Concrete")
-        await pause(500)
-        await shot("palette-2-commands-and-notes")
-        if let notes = window.library?.notes {
-          await key("\r", 36)
-          await until("the note is opened from the palette") { notes.openID != nil && notes.openID == notes.notes.first(where: { $0.meta.title == "Concrete" })?.meta.id }
-        }
-        if window.library != nil { expect(!window.commandSearch.isVisible, "the palette stayed open after a choice") }
-        window.commandSearch.resignKey()
-        window.editor.focus()
-        await pause(200)
-      }),
       ("typing, Return and undo", {
         await load("")
         await type("One")
@@ -1351,6 +1328,63 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         print("  \(scheme): compared \(compared) neighbouring pairs in the band, note list \(window.sidebar?.isCollapsed == false ? "shown" : "absent or hidden")")
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
         else { expect(compared == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
+      }),
+      ("the command palette (Command-K) lists commands then notes, and opens a note", {
+        guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await load("")
+        await key("\r", 36)
+        expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
+        model.run("commands")
+        await until("the palette opens") { window.commandSearch.isVisible }
+        await pause(300)
+        await shot("palette-1-commands")
+        await type("Concrete")
+        await pause(500)
+        await shot("palette-2-commands-and-notes")
+        if let notes = window.library?.notes {
+          await key("\r", 36)
+          await until("the note is opened from the palette") { notes.openID != nil && notes.openID == notes.notes.first(where: { $0.meta.title == "Concrete" })?.meta.id }
+        }
+        if window.library != nil { expect(!window.commandSearch.isVisible, "the palette stayed open after a choice") }
+        window.commandSearch.resignKey()
+        window.editor.focus()
+        await pause(200)
+      }),
+      ("the three columns: sidebar, note list and note, with each hide state kept", {
+        guard window.library != nil, let sidebar = window.sidebar, let list = window.noteList else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        let defaults = UserDefaults.standard
+        window.window!.setContentSize(Metric.window)
+        await pause(300)
+        expect(!sidebar.isCollapsed && !list.isCollapsed, "the sidebar and the note list are not both showing at first")
+        print("  widths: sidebar \(Int(sidebar.viewController.view.frame.width)), list \(Int(list.viewController.view.frame.width)), note \(Int(window.editor.view.frame.width))")
+        expect(list.viewController.view.frame.width >= Metric.noteList.minimum, "the note list is narrower than its least")
+        await shot("cols-1-all")
+        window.toggleNoteList()
+        await until("the note list hides") { list.isCollapsed }
+        await pause(300)
+        expect(defaults.bool(forKey: AppConfig.hiddenNoteListKey), "the hidden note list was not remembered")
+        expect(!sidebar.isCollapsed, "hiding the list hid the sidebar")
+        await shot("cols-2-no-list")
+        window.toggleNoteList()
+        window.toggleSidebarColumn()
+        await until("the sidebar hides and the list returns") { sidebar.isCollapsed && !list.isCollapsed }
+        await pause(300)
+        expect(defaults.bool(forKey: AppConfig.hiddenSidebarKey) && !defaults.bool(forKey: AppConfig.hiddenNoteListKey), "the hidden sidebar was not remembered")
+        await shot("cols-3-no-sidebar")
+        window.toggleNoteList()
+        await until("both hide") { sidebar.isCollapsed && list.isCollapsed }
+        await pause(300)
+        await shot("cols-4-note-only")
+        window.focusSearch()
+        await until("Search Notes brings the list back") { !list.isCollapsed }
+        window.toggleSidebarColumn()
+        await until("the sidebar returns") { !sidebar.isCollapsed }
+        await pause(300)
+        await shot("cols-5-restored")
       }),
     ]
   }

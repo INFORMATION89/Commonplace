@@ -60,7 +60,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       let pictures = AttachmentScheme(store: store)
       let transport = WebTransport(model: model, reload: {})
       let notes = NotesModel(store: store, page: transport, places: DefaultsLastPlace())
-      let library = Library(notes: notes, pictures: pictures)
+      let library = Library(notes: notes, pictures: pictures, folder: (try? AppPaths.evaluation())?.library)
       self.library = library
       let controller = WindowController(model: model, library: library)
       transport.reload = { [weak controller] in controller?.editor.reloadPage() }

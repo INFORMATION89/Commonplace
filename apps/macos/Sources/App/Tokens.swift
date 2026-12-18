@@ -3,18 +3,20 @@ import AppKit
 // Sizes and timings for the Mac window. Type, colour and writing geometry
 // come from the shared editor; everything else is a system default.
 enum Metric {
-  static let window = CGSize(width: 1040, height: 720)
+  static let window = CGSize(width: 1280, height: 760)
   static let minimumWindow = CGSize(width: 480, height: 400)
   static let minimumEditor: CGFloat = 400
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
-  /// The note list on the left.
-  static let sidebar = (minimum: CGFloat(200), ideal: CGFloat(260), maximum: CGFloat(380))
+  /// The sidebar (All Notes, Recently Deleted) on the far left.
+  static let sidebar = (minimum: CGFloat(150), ideal: CGFloat(190), maximum: CGFloat(260))
+  /// The note list between the sidebar and the note.
+  static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
   /// The widest a message from the app grows.
   static let notice: CGFloat = 420
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)
-  static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum }
+  static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
   static let popover = CGSize(width: 320, height: 460)
   static let commandSearch = CGSize(width: 460, height: 340)
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
