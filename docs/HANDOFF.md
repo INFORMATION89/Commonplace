@@ -7,8 +7,10 @@ from M2 `042dc66`. [Install the separate preview](../apps/android/README.md#a1-e
 and see [verification and limits](testing/ANDROID_A1.md). On Pixel 7 the two Trip results
 are identifiable by folder and Back restores the exact view. Both lint targets, 21 app
 and 96 device core tests passed. The API 37 emulator retained the edit after restart.
-Check TalkBack speech and a slower phone next. API 26, backup transfer, remote CI and
-independent review are outstanding. Local checkpoint only under the owner's no-publication
+The owner confirmed search on the Pixel. API 26 passed four screen tests. The launch
+keyboard fix was checked on API 26 and installed on the Pixel. API 37 backup and
+simulated transfer checks passed. TalkBack speech, x86_64 CI and independent review
+remain open. Local checkpoint only under the owner's no-publication
 instruction. Keep W1, PSC, real data, merging and release separate.
 
 Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.

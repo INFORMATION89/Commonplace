@@ -5,7 +5,7 @@ Model: GPT-6 · 2026-12-18 · `codex/android-a1` from `042dc667dc8c7538f73c098fe
 **Ready for independent review with synthetic notes.** [Build and walkthrough](../../apps/android/README.md#a1-evaluation-preview).
 The APK identifies as `org.commonplace.android.a1` and installs beside both existing apps.
 The signed APK and the Pixel installation have matching SHA-256
-`4a37b913aaf7a24205bef10c044d61ddc77ed04db8fe0f066f7b6a2ef8072752`.
+`101e5b65dc11203a471b90454a83d7d155876068afef6ac528c1009c165f58f4`.
 
 ## Behavior
 
@@ -48,7 +48,7 @@ also selects 2.4.21 over AGP's 2.2.10 default, within [Kotlin's compatibility ta
   Pixel 7, Android 17 beta, API 37. All 21 tests passed, including rapid replacement, immediate
   input, failed creation, non-text entries, empty search, losing a match, saves and recovery.
   `test-core-on-device.ps1` passed all 96 tests across seven programs.
-- Final packaging added attribution and normalized licence whitespace. Rebuilt offline, linted
+- Initial packaging added attribution and normalized licence whitespace. Rebuilt offline, linted
   both variants and compared APK entries. Only notices and five credited drawable XML files
   changed. Verified APK signature, no network permission, backup disabled and the final Pixel launch.
   The debug APK excludes the seed pins. The only Kotlin warning came from generated UniFFI code.
@@ -65,5 +65,18 @@ also selects 2.4.21 over AGP's 2.2.10 default, within [Kotlin's compatibility ta
   Haze was subtle and readable over the list. Keep the comparison preview-only and check a slower
   phone before wider use. The stock surface remains the fallback.
 
-Remote CI, API 26, x86_64 execution, the emulator backup transfer test and independent review
-remain open. Existing CI coverage is retained. Do not merge or use real notes.
+## Follow-up on the same batch
+
+The owner confirmed Pixel search. On the initial APK, the API 37 local backup transport
+refused A1 and neither marker was found for cloud backup or simulated transfer. Used
+the existing CI script on a disposable emulator with only the package and APK path
+changed. This test has no positive control and does not exercise a physical transfer.
+
+On Android 8.0 ARM64 (API 26), all four existing screen tests passed. The keyboard
+appeared on launch, obscuring the list. Added Android's [stateHidden](https://developer.android.com/guide/topics/manifest/activity-element)
+alongside adjustResize. The updated preview opened with the keyboard hidden. Tapping
+Search opened it and charger returned 21 results. Both lint targets passed. Only the
+manifest differed between the two APKs. Verified the signature and installed checksum
+on the Pixel. The full device suite and backup check preceded this manifest-only change.
+
+Remote CI, x86_64 execution and independent review remain open. Existing CI coverage is retained. Do not merge or use real notes.
