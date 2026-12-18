@@ -2,6 +2,8 @@
 
 18 December 2026 · Model: GPT-6 · Research and recommendations for review
 
+The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequisites and bounds the first proposed assignment.
+
 **Start with the trip from a search result into a note and back.** On a phone, every trip replaces the list with the editor. Keeping the query, selected note and scroll position makes the library feel continuous. On a wider screen the same selection can stay beside the list. This is a useful first test of navigation, typography and motion together.
 
 The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The layouts and batches below are proposals. This research changes no dependency, storage, editor contract or release gate.
@@ -97,7 +99,7 @@ Snapshot on 18 December 2026. “Latest” here means stable releases. The [proj
 - **Blur and glass.** Try one scrolling list header using Haze's supported blur and tint. Compare with a standard Material surface on the same screen. Haze 2.3.0 already handles Android layer reuse for merged glass and improves fallback rendering during scrolling. Leave shader code, caching and refraction to Haze. Its [performance guide](https://chrisbanes.github.io/haze/2.3.0/performance/) favors small affected areas. Avoid effects on every row.
 - **Fallback.** The experimental native window backdrop in [Haze core concepts](https://chrisbanes.github.io/haze/2.3.0/core-concepts/) has a separate full SDK 37.2 runtime requirement. Start with a Compose source. Use an opaque Material surface if contrast, performance or source capture fails. A list header working over Compose does not prove a toolbar can sample the editor WebView. Never capture note screenshots to simulate blur.
 - **Typography.** Bundle Roboto Flex locally with its license. [Compose variable fonts](https://developer.android.com/develop/ui/compose/text/fonts) work from API 26. Map weight to Material emphasis and optical size to scaled type. Evaluate grade for selected labels where changing width would shift controls. Leave width at its default until a real layout calls for it. Preserve system text scaling and language fallback. Keep the editor's user-selected fonts independent.
-- **Color.** Use Material roles for surfaces, content and selection. System dynamic color is a proposal. Check both light and dark defaults. D-091's Expressive page tint is a document appearance choice separate from Material 3 Expressive.
+- **Color.** Use Material roles for surfaces, content and selection. The existing Android theme already follows system dynamic color on Android 12 and later. Check both light and dark defaults. D-091's Expressive page tint is a document appearance choice separate from Material 3 Expressive.
 
 ## Independent work batches for review
 

@@ -5,8 +5,9 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 ## Android research · 2026-12-18 · Model: GPT-6
 
 [Mobile comparisons and Android proposals](ANDROID_RESEARCH.md) reconcile M2 through
-`042dc66` with the older main checkout. Next, select the shared integration revision
-and verify the proposed stable Compose and Haze versions with compile SDK 37.1.
+`042dc66` with the older main checkout. The [A1 coding brief](ANDROID_A1.md) proposes that M2 base for a separate
+Android worktree. Next, obtain batch approval and verify the build upgrades and
+local prerequisites recorded there. The Android build plugin and wrapper both need updates.
 The phone swipe interaction and blur over the editor remain unverified.
 The [workflow proposals](ANDROID_RESEARCH.md#where-commonplace-can-improve-the-mobile-workflow)
 start with distinguishing duplicate titles and keeping search context as results change.
