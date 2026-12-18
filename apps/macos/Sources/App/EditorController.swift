@@ -364,7 +364,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
       items.append(.separator())
     }
-    if target.table && model.inTable { items += MenuBuilder.tableItems(model) + [.separator()] }
+    if target.table && model.inTable { items += MenuBuilder.tableItems(model, line: target.tableLine) + [.separator()] }
     items += [MenuBuilder.submenu("Format", MenuBuilder.ids(model, "Format"), model),
       MenuBuilder.submenu("Paragraph", MenuBuilder.ids(model, "Paragraph"), model), MenuBuilder.submenu("Insert", MenuBuilder.ids(model, "Insert"), model), .separator()]
     // After the system's spelling and lookup items, before its clipboard group.

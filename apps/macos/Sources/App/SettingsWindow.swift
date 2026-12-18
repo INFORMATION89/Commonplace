@@ -43,12 +43,39 @@ private struct GeneralSettings: View {
           Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
         }
       }
+      SwipeSettings()
       Section {
         Text("This is a practice app. All settings return to their defaults when you quit.").foregroundStyle(.secondary)
       }
     }
     .formStyle(.grouped)
     .onChange(of: [model.showDetails]) { changed() }
+  }
+}
+
+/// Which actions a swipe on a note in the list shows on each side (the first is the one a full swipe runs).
+private struct SwipeSettings: View {
+  @AppStorage(AppConfig.swipeKeys.leading) private var leading = AppConfig.swipeDefaults.leading
+  @AppStorage(AppConfig.swipeKeys.trailing) private var trailing = AppConfig.swipeDefaults.trailing
+
+  var body: some View {
+    Section("Swipe on a Note") {
+      side("Swipe right", $leading)
+      side("Swipe left", $trailing)
+      Text("The first action is the one a full swipe runs.").font(.callout).foregroundStyle(.secondary)
+    }
+  }
+
+  private func side(_ title: String, _ stored: Binding<String>) -> some View {
+    ForEach(0..<AppConfig.swipeSlots, id: \.self) { slot in
+      Picker(slot == 0 ? title : "", selection: Binding(
+        get: { SwipeActions.parse(stored.wrappedValue).indices.contains(slot) ? SwipeActions.parse(stored.wrappedValue)[slot] : nil },
+        set: { stored.wrappedValue = SwipeActions.setting(stored.wrappedValue, slot: slot, to: $0) })
+      ) {
+        Text("None").tag(RowAction?.none)
+        ForEach(RowAction.allCases, id: \.self) { Text($0.title).tag(RowAction?.some($0)) }
+      }
+    }
   }
 }
 

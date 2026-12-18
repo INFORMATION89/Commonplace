@@ -119,3 +119,24 @@ struct PaletteTests {
         #expect(recent.ids == ["gone", "a"])
     }
 }
+
+@Suite struct SwipeActionTests {
+    @Test func theDefaultKeepsDeleteFirstThenPin() {
+        #expect(SwipeActions.parse(AppConfig.swipeDefaults.trailing) == [.delete, .pin])
+        #expect(SwipeActions.parse(AppConfig.swipeDefaults.leading).isEmpty)
+    }
+
+    @Test func aChoiceReplacesItsSlotAndNeverRepeats() {
+        var stored = AppConfig.swipeDefaults.trailing
+        stored = SwipeActions.setting(stored, slot: 0, to: .pin)
+        #expect(SwipeActions.parse(stored) == [.pin])
+        stored = SwipeActions.setting(stored, slot: 1, to: .rename)
+        #expect(SwipeActions.parse(stored) == [.pin, .rename])
+        stored = SwipeActions.setting(stored, slot: 1, to: nil)
+        #expect(SwipeActions.parse(stored) == [.pin])
+    }
+
+    @Test func unknownWordsAndExtrasAreIgnored() {
+        #expect(SwipeActions.parse("fly,delete,delete,pin,rename") == [.delete, .pin])
+    }
+}

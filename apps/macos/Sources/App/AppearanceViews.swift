@@ -76,7 +76,8 @@ struct AppearanceControls<Header: View>: View {
           LookSliders(model: model, scope: scope)
         }
         Section("Color") {
-          choice("Color Use", "treatment", model.catalogue.treatments)
+          ThreeStops(label: "Color Use", options: model.catalogue.treatments, selection: look.settings["treatment"]?.value.string ?? "", own: owns("treatment"),
+            change: { model.style(scope, "treatment", .text($0)) }, reset: { model.style(scope, "treatment", .none) })
           PaletteRow(model: model, scope: scope)
           Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
         }
@@ -301,7 +302,7 @@ private struct NumberRow: View {
   var body: some View {
     LabeledContent(label) {
       HStack {
-        Text("\(Int(value.rounded()))%").monospacedDigit()
+        Text("\(Int(value.rounded()))%").monospacedDigit().frame(minWidth: Metric.percentField, alignment: .trailing)
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
         ResetButton(shown: own) { change(.none) }
       }
@@ -511,13 +512,14 @@ struct QuickAppearance: View {
       LabeledContent("Text Size") {
         let size = look.settings["bodySize"]?.value.double ?? 100
         HStack {
-          Text("\(Int(size))%").monospacedDigit()
+          Text("\(Int(size))%").monospacedDigit().frame(minWidth: Metric.percentField, alignment: .trailing)
           Stepper("Text Size", value: Binding(get: { size }, set: { model.style(.document, "bodySize", .number($0)) }),
             in: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step).labelsHidden()
         }
       }
       LookSliders(model: model, scope: .document)
-      Picker("Color Use", selection: setting("treatment")) { ForEach(model.catalogue.treatments) { Text($0.label).tag($0.id) } }
+      ThreeStops(label: "Color Use", options: model.catalogue.treatments, selection: look.settings["treatment"]?.value.string ?? "", own: false,
+        change: { model.style(.document, "treatment", .text($0)) }, reset: {})
       PaletteRow(model: model, scope: .document)
       Button("All Appearance Options…", action: more)
     }
