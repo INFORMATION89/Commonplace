@@ -2,6 +2,14 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## Android research · 2026-12-18 · Model: GPT-6
+
+[Mobile comparisons and Android proposals](ANDROID_RESEARCH.md) reconcile M2 through
+`042dc66` with the older main checkout. Next, select the shared integration revision
+and verify the proposed stable Compose and Haze versions with compile SDK 37.1.
+The phone swipe interaction and blur over the editor remain unverified.
+Research only. Existing implementation and safety gates remain in force.
+
 ## Done
 
 **AL-3.1, Android storage foundation and minimal app** (PR #11 merged with owner approval, commit `135e8e4`; [PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed):
