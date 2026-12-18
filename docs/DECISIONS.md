@@ -425,3 +425,12 @@ Accent Only, Tinted and Expressive are three stops of the same slider the layout
 
 ## D-092 — Style changes are coalesced (2026-12-18, Mac batch 6)
 While a style change is running for a property, only the newest value waits. Hovering over fonts no longer queues work the page then does one by one before the font goes back.
+
+## D-096 — Our own swipe on the note list (2026-12-18, Mac batch 7, H2 b–d)
+The system's row actions are replaced by `SwipeController`: two fingers sideways move the row with the fingers (a pull past the buttons is drawn at a share, the rubber band); on lifting, distance and the fingers' speed decide open, closed or full; it settles on a spring made from the system's two numbers (how long it seems to take, how much it bounces) and bounces back when it closes. The buttons come in from the edge and fade in. A full swipe runs the side's first action (Delete keeps its Undo). One row is open at a time; a click outside the buttons or scrolling closes it. VoiceOver reaches every action as a custom action of the row. Reduce Motion: a short slide, no bounce. The arithmetic is `SwipeLogic` (tested); every number is `AppConfig.swipe` or `Metric`. The Settings choice of actions (D-090) is kept.
+
+## D-097 — The slash command list is a standard popover (2026-12-18, Mac batch 7)
+It was a custom glass panel; it is now an `NSPopover` (system material, arrow, shadow) that never takes the keyboard. The selection bar above the text stays a glass bar like the toolbar (it is a toolbar, not a menu). The message capsule and ⌘K keep their glass by D-080 and D-081. Every other menu or popover was already a system `NSMenu` or `NSPopover`.
+
+## D-098 — No hint under the floating bar (2026-12-18, Mac batch 7)
+"Bold ⌘B" was the system tooltip of the floating bar's buttons, not a toast. Those tooltips are removed; shortcuts are taught by the menus and ⌘K.

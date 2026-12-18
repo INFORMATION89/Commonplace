@@ -74,6 +74,19 @@ enum AppConfig {
     static let swipeKeys = (leading: "swipe.leading", trailing: "swipe.trailing")
     static let swipeDefaults = (leading: "", trailing: "delete,pin")
     static let swipeSlots = 2
+    /// The swipe on a note row: what share of the buttons' reach opens it, what share of the row's width runs the first action,
+    /// how far ahead the fingers' speed looks (seconds), how much of the pull is drawn past the buttons (the rubber band) and
+    /// at most how far a side without buttons moves, how many points of movement tell a sideways swipe from scrolling, the
+    /// span the speed is read over, the spring (how long it seems to take, how much it bounces), how long Reduce Motion's
+    /// slide lasts, how wide the buttons' fade-in is, and the smallest distance that counts as settled.
+    static let swipe = (
+        openFraction: CGFloat(0.4), fullFraction: CGFloat(0.6), projection: CGFloat(0.12),
+        resistance: CGFloat(0.35),
+        emptyGive: CGFloat(28), lockDistance: CGFloat(2), velocityWindow: TimeInterval(0.1),
+        springDuration: 0.45, springBounce: 0.3,
+        reducedSlide: 0.2, fadeWidth: CGFloat(48), rest: CGFloat(0.5), longestStep: TimeInterval(1.0 / 30),
+        integrationStep: TimeInterval(1.0 / 240)
+    )
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.

@@ -67,7 +67,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     panel.fadesOut = true
     return panel
   }()
-  private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
+  private(set) lazy var slashPanel: ListPopover = {
+    let list = ListPopover(SlashList(model: model, slash: slash))
+    // A click on a row may have made the popover the key window: the keyboard goes back to the note.
+    list.closed = { [weak self] in self?.view.window?.makeKey(); self?.focus() }
+    return list
+  }()
   private(set) var linkPopover: NSPopover?
   /// Every transient message of the app, drawn over the writing area so it shows with the note list hidden or in focus mode.
   var messages = MessageCenter() { didSet { installNotices() } }
@@ -245,7 +250,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .slash(let items, let index, let rect):
       slash.items = items
       slash.index = index
-      place(slashPanel, items.isEmpty ? nil : rect, above: false, leading: true)
+      if let rect, !items.isEmpty { slashPanel.show(at: local(rect), of: web) } else { slashPanel.hide() }
       if let command = items.indices.contains(index) ? items[index] : nil {
         NSAccessibility.post(element: web as Any, notification: .announcementRequested,
           userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
