@@ -1,6 +1,6 @@
 # Android A1 · Find a note and return to your place
 
-18 December 2026 · Model: GPT-6 · Proposed implementation brief, pending owner approval
+18 December 2026 · Model: GPT-6 · Owner-approved implementation batch, including the dependency upgrades below
 
 **Deliver one separately installable Android preview.** Search a synthetic library, distinguish two similar notes, open one in the existing Android editor and return to the same place. Show the actual app on a phone-sized screen. Keep the editor integration and PSC tracks independent.
 

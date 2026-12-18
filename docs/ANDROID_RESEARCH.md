@@ -2,11 +2,11 @@
 
 18 December 2026 · Model: GPT-6 · Research and recommendations for review
 
-The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequisites and bounds the first proposed assignment.
+The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequisites and bounds the approved first assignment.
 
 **Start with the trip from a search result into a note and back.** On a phone, every trip replaces the list with the editor. Keeping the query, selected note and scroll position makes the library feel continuous. On a wider screen the same selection can stay beside the list. This is a useful first test of navigation, typography and motion together.
 
-The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The layouts and batches below are proposals. This research changes no dependency, storage, editor contract or release gate.
+The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The owner approved A1 and its dependency upgrades. Ideas beyond the A1 brief remain proposals. This research changes no dependency, storage, editor contract or release gate.
 
 ## Where the requirements come from
 

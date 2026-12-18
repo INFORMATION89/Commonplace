@@ -134,3 +134,13 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Owner-approved development audit, 2026-12-12. Keep user-visible progress moving while reliability work finishes.
 
 Model: GPT-6.2
+
+## Android A1 — Native library preview (2026-12-18, owner-approved)
+
+Model: GPT-6
+
+The owner approved the [A1 implementation brief](ANDROID_A1.md), including its
+build and dependency upgrades, for a separate coding session. Reuse M2's shared
+search and grouping so Android follows the same library behavior. The coordinator
+continues research and review. Synthetic notes only. Approval ends at the preview
+and verification, before real data, merge or release.
