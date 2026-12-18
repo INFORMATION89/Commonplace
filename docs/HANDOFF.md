@@ -8,6 +8,8 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 `042dc66` with the older main checkout. Next, select the shared integration revision
 and verify the proposed stable Compose and Haze versions with compile SDK 37.1.
 The phone swipe interaction and blur over the editor remain unverified.
+The [workflow proposals](ANDROID_RESEARCH.md#where-commonplace-can-improve-the-mobile-workflow)
+start with distinguishing duplicate titles and keeping search context as results change.
 Research only. Existing implementation and safety gates remain in force.
 
 ## Done

@@ -38,6 +38,47 @@ These observations come from product documentation and release notes. Craft's iP
 
 **One unresolved interaction.** Android's [SwipeToDismissBox](https://developer.android.com/develop/ui/compose/touch-input/user-interactions/swipe-to-dismiss?hl=en) documents directional actions. The [two-action reveal control](https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/SwipeToReveal.composable) is for Wear OS. Neither establishes the complete phone interaction above. Keep menu actions available in the first preview. Before implementing gestures, verify a maintained phone option or seek approval for a simpler mapping. Avoid writing our own drag physics or silently changing destructive gestures.
 
+## Where Commonplace can improve the mobile workflow
+
+Proposals for review · Model: GPT-6
+
+**First priority — make a wrong guess cheap.** Two notes can have the same title and nearly identical opening lines. A user may need to open several results before finding the right one. The useful measure is how often they have to repeat a search or scroll back to their place.
+
+### Find the right note on the second try
+
+Try two synthetic notes titled “Trip”, one in Family and one in Work. Both start with “Packing list”. Search for “charger” from well down a long list.
+
+- **Before opening.** When titles collide, give the distinguishing folder priority over generic preview text. Keep the full path available to accessibility services. Use existing row information. Avoid an extra file read on every keystroke. If paths also match or are unavailable, keep the ordinary preview.
+- **After opening.** Suppose editing the first note removes its only match. On return, keep the query and show the updated results. Restore the previous visible note by identity if it still matches, otherwise keep a surviving neighbor in view. A numeric row position alone can point to a different note after a save changes date order.
+- **If the last match disappears.** Keep the query visible with a clear action. Distinguish an empty result from an empty library. The existing New Note action still clears search. Never turn the search terms into note text automatically.
+
+**Trade-off.** Showing a folder costs preview space on small screens. Compare the existing row with the folder-first variant at large text size. Only use the variant if the two notes become easier to distinguish. Matching excerpts deeper in the note could help later, but D-054 supplies a preview. Defer changes to the core search contract.
+
+### Keep writing through a change of tools
+
+Select a phrase near the bottom of a long note, open formatting, apply emphasis and continue typing. Then repeat with an external keyboard.
+
+- Keep the common actions in the same order in both approved toolbar placements. Move infrequent commands to a labeled overflow menu before shrinking controls or covering the caret.
+- Let the system selection menu handle clipboard actions. Avoid presenting a second copy of Cut, Copy and Paste beside it. Preserve the editor selection when opening a native menu and restore editing focus on dismissal.
+- When the keyboard closes, retain the current paragraph in view. Reuse the editor's existing position handling. If the host cannot preserve selection through a menu, record that as a bridge limitation before designing a workaround.
+
+**Success means** the user selects the phrase once, the intended range changes, one Undo reverses the formatting and the paragraph stays visible. This single exercise covers the known styled-word boundary issue and the risk of native controls losing editor focus.
+
+### Make a mistake easy to reverse
+
+Try deleting a pinned search result, opening another note and choosing Undo while the keyboard is visible. Keep one native message reachable above the keyboard. Restoring the deleted item should leave the current note and its selection alone. Refresh the list from the core so current pin and search rules determine where the item appears. Verify what the core retains about pins before promising exact restoration. If a save or restore fails, keep the recovery action accessible even after a transient message expires.
+
+### Spend motion and blur where they explain something
+
+| Change | What the user should be able to follow | Simplest treatment to try |
+| --- | --- | --- |
+| Pin while scrolled far down | The action succeeded without losing the next note | Animate visible rows settling. Keep the viewport steady and announce the change. Avoid scrolling to the top automatically. |
+| Open a note on a tablet | Which result owns the visible editor | Keep the selected row highlighted. Change only the detail pane. |
+| Scroll under the library header | Where the fixed controls end and the list begins | Compare Material's scrolled surface with Haze on the header. Keep the plain surface if moving text competes with the search field. |
+| Change document appearance | How the current paragraph looks with the new setting | Keep the reading position and apply the latest choice per property. Avoid restarting a screen transition for each slider step. |
+
+**Batch boundary.** Start with the two “Trip” notes in the library preview. Reuse the formatting exercise in the editor session. Save deletion and Undo for the independently reviewed integration batch. These are focused scenarios for existing checks, with no new test framework or settings.
+
 ## Native tools and versions
 
 Snapshot on 18 December 2026. “Latest” here means stable releases. The [project catalog](../apps/android/gradle/libs.versions.toml) and cached Compose dependency table establish the baseline. The proposed combination has yet to be built.
