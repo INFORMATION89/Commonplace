@@ -59,3 +59,4 @@ checked against each evaluation build before the owner sees it. Add a line when 
 25. **While a block is carried or a table cell is edited, the note's own caret and selection layers are hidden**, so no caret or bar shows outside the thing being edited.
 26. **Controls that appear on hover fade in over a config time and have none with Reduce Motion** (table "+" and grips, the picture ring).
 27. **Grips and handles must not share a spot**: the block handle owns the margin left of a table; the row grip straddles the table's own edge.
+28. **Do not move the page for a picture whose size was already reserved.** Scrolling redraws figures, and a `scrollBy` in `onload` then jumps the view.

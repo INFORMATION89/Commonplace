@@ -12,7 +12,7 @@ import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, leaveBlock, prefix } from "./structure.mjs";
 import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
-import { environment, imageSizes, resizeImage } from "./widgets.mjs";
+import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
@@ -90,6 +90,13 @@ export class Writing {
     this.note = this.notes.values().next().value;
     this.styles.note = this.note;
     this.view = new EditorView({ parent, state: this.createState(this.note) });
+    // A picture's proportions learned after the note was drawn: measure the column and draw again, so heights are right.
+    let redraw = 0;
+    onShapeLearned(() => { cancelAnimationFrame(redraw); redraw = requestAnimationFrame(() => {
+      const line = this.view.contentDOM.querySelector(".cm-line"), style = line && getComputedStyle(line);
+      if (line) setColumnWidth(line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+      this.view.dispatch({ effects: rerender.of(null) });
+    }); });
     this.listen();
     this.drag = new BlockDrag(this);
     this.show(this.note.id);
@@ -165,6 +172,7 @@ export class Writing {
     for (const query of [touch, reduced]) query.addEventListener("change", () =>
       this.view.dispatch({ effects: this.cursor.reconfigure(this.cursorExtension()) }));
     this.styles.dark.addEventListener("change", () => this.restyle());
+    for (const type of ["focus", "blur"]) this.titleField.addEventListener(type, () => this.dimTitle());
     this.titleField.addEventListener("input", () => {
       this.rename(this.titleField.value);
     });
@@ -828,9 +836,16 @@ export class Writing {
     if (this.searching) this.search({});
     return true;
   }
+  // The title is a paragraph of its own in focus mode: dimmed unless the caret is in it, and then the text is.
+  dimTitle() {
+    const on = this.flags.emphasis !== "off" && !this.flags.source, inTitle = document.activeElement === this.titleField;
+    this.titleField.parentNode.classList.toggle("dim", on && !inTitle);
+    this.view.dom.toggleAttribute("data-title-caret", on && inTitle);
+  }
   focusOn(change) {
     Object.assign(this.flags, change);
     this.view.dispatch({ effects: this.focusing.effects(this.flags) });
+    this.dimTitle();
     if (change.typewriter) glideToCaret(this.view);
     return true;
   }

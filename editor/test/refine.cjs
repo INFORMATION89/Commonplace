@@ -29,6 +29,13 @@ const words = (name, count) => Array.from({ length: count }, (_, i) => name + i)
 const marked = Array.from({ length: 80 }, (_, i) => words(`p${i}w`, 55)).join("\n\n");
 const giant = Array.from({ length: 10 }, (_, i) => words(`p${i}w`, 600)).join("\n\n");
 
+const hoverZone = 56; // dragging.hoverZone in config.mjs
+// A line's box, moved so that x + 20 to x + 40 lands in the margin beside its text, where the block handle answers.
+const beside = async (page, locator) => {
+  const box = await locator.boundingBox();
+  const margin = await page.evaluate(() => { const line = document.querySelector("#heading"); return parseFloat(getComputedStyle(line).paddingLeft); });
+  return { ...box, x: box.x + margin - hoverZone };
+};
 suite({
   async "changing the font keeps the line at the top edge exactly where it was"({ load, call, page, settle }) {
     await load(note);
@@ -212,14 +219,15 @@ suite({
     const original = "# Plan\n\nFirst idea.\n\nSecond idea.\n\n- a\n- b\n- c\n\nLast words.";
     await load(original);
     const line = text => page.locator(".cm-line", { hasText: text }).first();
-    const box = await line("Second idea").boundingBox();
-    await page.mouse.move(box.x + 30, box.y + box.height / 2 + 5);
-    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    const box = await beside(page, line("Second idea"));
+    // The first move can meet the load's own queued scroll event, which puts the handle away; the next one shows it.
+    await page.mouse.move(box.x + 30, box.y + box.height / 2 + 5); await settle();
+    await page.mouse.move(box.x + 20, box.y + box.height / 2); await settle();
     await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     const textLeft = await page.evaluate(() => { const l = document.querySelector(".cm-line"); return l.getBoundingClientRect().left + parseFloat(getComputedStyle(l).paddingLeft); });
     assert.ok(grip.x + grip.width <= textLeft, "handle sits in the margin, left of the text");
-    const target = await line("Last words").boundingBox();
+    const target = await beside(page, line("Last words"));
     await page.mouse.move(grip.x + 4, grip.y + 4);
     await page.mouse.down();
     await page.mouse.move(grip.x + 30, grip.y + 30, { steps: 4 });
@@ -239,7 +247,7 @@ suite({
   },
   async "the card starts exactly where the block is, and the slot opens at the landing place"({ load, page, settle }) {
     await load("One.\n\nTwo.\n\nThree.\n\nFour.");
-    const rect = async text => page.locator(".cm-line", { hasText: text }).first().boundingBox();
+    const rect = async text => beside(page, page.locator(".cm-line", { hasText: text }).first());
     const two = await rect("Two."), four = await rect("Four.");
     await page.mouse.move(two.x + 20, two.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
@@ -269,7 +277,7 @@ suite({
     const undone = await source();
     await run("redo"); await settle();
     const line = text => page.locator(".cm-line", { hasText: text }).first();
-    const two = await line("Two.").boundingBox();
+    const two = await beside(page, line("Two."));
     await page.mouse.move(two.x + 20, two.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     // A twitch past the threshold, back where it started.
@@ -293,7 +301,7 @@ suite({
     const original = "# Head\n\nOne.\n\n# Next\n\nTwo.\n\nThree.";
     for (const cancel of ["escape", "blur", "outside", "pointercancel"]) {
       await load(original);
-      const head = await page.locator(".cm-line", { hasText: "Head" }).first().boundingBox();
+      const head = await beside(page, page.locator(".cm-line", { hasText: "Head" }).first());
       await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
       const grip = await page.locator(".blockhandle").boundingBox();
       await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
@@ -314,7 +322,7 @@ suite({
     const original = "# Top\n\nStart.\n\n# Rest\n\n" + filler;
     await load(original);
     await page.evaluate(() => scrollTo(0, 0)); await settle();
-    const head = await page.locator(".cm-line", { hasText: "Top" }).first().boundingBox();
+    const head = await beside(page, page.locator(".cm-line", { hasText: "Top" }).first());
     await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
@@ -341,7 +349,7 @@ suite({
       await key(caret === "end" ? "ControlOrMeta+ArrowDown" : "ControlOrMeta+ArrowUp");
       await page.evaluate(() => scrollTo(0, 1500)); await settle();
       const line = await page.evaluate(() => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.textContent.startsWith("Paragraph") && x.getBoundingClientRect().top > 150); return l.textContent.slice(0, 12); });
-      const box = await page.locator(".cm-line", { hasText: line }).first().boundingBox();
+      const box = await beside(page, page.locator(".cm-line", { hasText: line }).first());
       await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
       await page.waitForSelector(".blockhandle[data-shown]");
       const grip = await page.locator(".blockhandle").boundingBox(), scrolled = await page.evaluate(() => scrollY);
@@ -357,10 +365,10 @@ suite({
   },
   async "the card glides straight down onto the text, and lands within a pixel of it"({ load, page, settle }) {
     await load("One.\n\nTwo.\n\nThree.\n\nFour.");
-    const two = await page.locator(".cm-line", { hasText: "Two." }).first().boundingBox();
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
     await page.mouse.move(two.x + 30, two.y + 5); await page.mouse.move(two.x + 40, two.y + 8);
     await page.waitForSelector(".blockhandle[data-shown]");
-    const grip = await page.locator(".blockhandle").boundingBox(), four = await page.locator(".cm-line", { hasText: "Four." }).first().boundingBox();
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await beside(page, page.locator(".cm-line", { hasText: "Four." }).first());
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
     await page.mouse.move(grip.x + 4, four.y + 40, { steps: 8 }); await settle();
     await page.evaluate(() => { window.lefts = []; const tick = () => { const l = document.querySelector(".dragcard .cm-line"); if (l) { const r = document.createRange(); r.selectNodeContents(l); window.lefts.push(r.getBoundingClientRect().left); requestAnimationFrame(tick); } }; tick(); });
@@ -374,7 +382,7 @@ suite({
   async "E1 and E2: letting go above the top drops the block first, a cancel flies back and stays visible, and the card is small, see-through and caret-free"({ load, page, settle, source }) {
     const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
     const grab = async text => {
-      const box = await page.locator(".cm-line", { hasText: text }).first().boundingBox();
+      const box = await beside(page, page.locator(".cm-line", { hasText: text }).first());
       await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
       await page.waitForSelector(".blockhandle[data-shown]");
       const grip = await page.locator(".blockhandle").boundingBox();
@@ -404,6 +412,14 @@ suite({
     await page.waitForFunction(() => !document.querySelector(".dragcard"));
     assert.equal(await source(), original, "a cancelled drag changes nothing");
   },
+  async "H1: the block handle shows only when the pointer comes near the block's left margin"({ load, page, settle }) {
+    await load("A paragraph with several words in it.");
+    const text = await page.evaluate(() => { const l = document.querySelector(".cm-line"), b = l.getBoundingClientRect(); return { x: b.left + parseFloat(getComputedStyle(l).paddingLeft), y: b.top + b.height / 2 }; });
+    const shown = async x => { await page.mouse.move(x, text.y); await settle(); return page.locator(".blockhandle[data-shown]").count(); };
+    assert.equal(await shown(text.x + 120), 0, "over the text");
+    assert.equal(await shown(text.x - 20), 1, "in the margin beside it");
+    assert.equal(await shown(5), 0, "far out in the margin");
+  },
   async "a picture's caption follows the Captions style"({ load, call, page, settle }) {
     await load("Before.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")\n\nAfter.");
     await page.waitForFunction(() => document.querySelector(".picture img")?.complete); await settle();
@@ -429,12 +445,12 @@ suite({
     for (const [grab, target, where, name] of cases) {
       await load(doc);
       await page.evaluate(() => scrollTo(0, 0)); await settle();
-      const box = await page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + grab.replace(".", "\\.") + "$") }).first().boundingBox();
+      const box = await beside(page, page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + grab.replace(".", "\\.") + "$") }).first());
       await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 40, box.y + 8);
       await page.waitForSelector(".blockhandle[data-shown]");
       const g = await page.locator(".blockhandle").boundingBox();
       await page.mouse.move(g.x + 4, g.y + 4); await page.mouse.down(); await page.mouse.move(g.x + 4, g.y + 30, { steps: 3 });
-      const t = await page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + target.replace(".", "\\.") + "$") }).first().boundingBox();
+      const t = await beside(page, page.locator(".cm-line", { hasText: new RegExp("^(•\\s*)?" + target.replace(".", "\\.") + "$") }).first());
       const lift = box.y - g.y;
       const y = (where === "after" ? t.y + t.height + 4 : t.y - 4) - lift + 4;
       await page.mouse.move(g.x + 4, y, { steps: 10 });
@@ -455,10 +471,10 @@ suite({
   async "overshooting the window edge while pressed keeps dragging; only letting go outside cancels"({ load, page, settle, source }) {
     const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
     await load(original);
-    const two = await page.locator(".cm-line", { hasText: "Two." }).first().boundingBox();
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
     await page.mouse.move(two.x + 30, two.y + 5); await page.mouse.move(two.x + 40, two.y + 8);
     await page.waitForSelector(".blockhandle[data-shown]");
-    const grip = await page.locator(".blockhandle").boundingBox(), four = await page.locator(".cm-line", { hasText: "Four." }).first().boundingBox();
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await beside(page, page.locator(".cm-line", { hasText: "Four." }).first());
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
     await page.mouse.move(grip.x + 4, four.y + 40, { steps: 6 });
     await page.mouse.move(-20, four.y + 40, { steps: 3 }); await settle();
@@ -472,7 +488,7 @@ suite({
     const body = Array.from({ length: 12 }, (_, i) => "Paragraph " + i + " " + "lorem ipsum dolor ".repeat(8)).join("\n\n");
     await load("# Tall\n\n" + body + "\n\n# Other\n\nend");
     await page.evaluate(() => scrollTo(0, 0)); await settle();
-    const head = await page.locator(".cm-line", { hasText: "Tall" }).first().boundingBox();
+    const head = await beside(page, page.locator(".cm-line", { hasText: "Tall" }).first());
     await page.mouse.move(head.x + 30, head.y + 5); await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
@@ -500,7 +516,7 @@ suite({
       // The block's own drawing: its first element after the intro.
       const target = async () => page.evaluate(() => { const kids = [...document.querySelector(".cm-content").children].filter(c => c.getBoundingClientRect().height > 0); const i = kids.findIndex(c => c.textContent.startsWith("Intro.")); const c = kids[i + 2]; const r = c.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(c); const left = [...range.getClientRects()].reduce((m, q) => Math.min(m, q.left), Infinity); return { x: r.left + Math.min(r.width / 2, 60) + (c.classList.contains("tablewrap") ? 300 : 0), y: r.top + Math.min(r.height / 2, 12), left: isFinite(left) ? left : r.left }; });
       const at = await target();
-      await page.mouse.move(at.x - 30, at.y); await page.mouse.move(at.x, at.y);
+      await page.mouse.move(at.left - 30, at.y); await page.mouse.move(at.left - 20, at.y);
       await page.waitForSelector(".blockhandle[data-shown]", { timeout: 3000 }).catch(() => assert.fail(name + ": no handle"));
       const grip = await page.locator(".blockhandle").boundingBox();
       assert.ok(grip.x + grip.width <= at.left + 1, name + ": the handle is in the margin");
@@ -509,9 +525,9 @@ suite({
       await run("copyMarkdown");
       assert.equal((await message("copy")).text.replace(/\s+$/, ""), picked[name] ?? text, name + ": click selects exactly the block");
       // A drag to the end moves it, as one piece.
-      await page.mouse.move(at.x - 30, at.y); await page.mouse.move(at.x, at.y);
+      await page.mouse.move(at.left - 30, at.y); await page.mouse.move(at.left - 20, at.y);
       await page.waitForSelector(".blockhandle[data-shown]");
-      const g = await page.locator(".blockhandle").boundingBox(), outro = await page.locator(".cm-line", { hasText: "Outro." }).first().boundingBox();
+      const g = await page.locator(".blockhandle").boundingBox(), outro = await beside(page, page.locator(".cm-line", { hasText: "Outro." }).first());
       await page.mouse.move(g.x + g.width / 2, g.y + 4); await page.mouse.down();
       await page.mouse.move(g.x + g.width / 2, g.y + 40, { steps: 3 });
       assert.equal(await page.locator(".dragcard").count(), 1, name + ": a card");
@@ -527,7 +543,7 @@ suite({
   async "a heading can be grabbed and put back, and only lands where it keeps what belongs to it"({ load, page, settle, source, key }) {
     const original = "# A\n\nalpha\n\n# B\n\nbeta\n\n## B1\n\nsub\n\n# C\n\ngamma";
     await load(original);
-    const head = await page.locator(".cm-line", { hasText: /^B$/ }).first().boundingBox();
+    const head = await beside(page, page.locator(".cm-line", { hasText: /^B$/ }).first());
     await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     // Hold it, move around, come back: nothing moves.
@@ -538,7 +554,7 @@ suite({
     assert.equal(await source(), original, "picked up and put back");
     // Drag its section between paragraphs of another: it is not allowed to land there.
     await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
-    const grip2 = await page.locator(".blockhandle").boundingBox(), gamma = await page.locator(".cm-line", { hasText: "gamma" }).first().boundingBox();
+    const grip2 = await page.locator(".blockhandle").boundingBox(), gamma = await beside(page, page.locator(".cm-line", { hasText: "gamma" }).first());
     await page.mouse.move(grip2.x + 4, grip2.y + 4); await page.mouse.down();
     await page.mouse.move(grip2.x + 4, gamma.y + gamma.height + 20, { steps: 10 });
     await page.mouse.up(); await settle();
@@ -551,7 +567,7 @@ suite({
     await load(original);
     await page.evaluate(() => scrollTo(0, 0)); await settle();
     const all = async () => { await page.focus(".cm-content"); await key("ControlOrMeta+a"); await run("copyMarkdown"); return (await message("copy")).text; };
-    const head = await page.locator(".cm-line", { hasText: "Tall" }).first().boundingBox();
+    const head = await beside(page, page.locator(".cm-line", { hasText: "Tall" }).first());
     await page.mouse.move(head.x + 20, head.y + 8); await page.waitForSelector(".blockhandle[data-shown]");
     const grip = await page.locator(".blockhandle").boundingBox();
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
@@ -574,7 +590,7 @@ suite({
     await load("One.\n\nTwo.\n\nThree.");
     const state = () => page.evaluate(() => { const h = document.querySelector(".blockhandle"), s = getComputedStyle(h); return { shown: h.hasAttribute("data-shown"), opacity: Number(s.opacity), visibility: s.visibility, events: s.pointerEvents, hiddenAttr: h.hidden }; });
     assert.equal((await state()).visibility, "hidden", "out of the accessibility tree before it is shown");
-    const two = await page.locator(".cm-line", { hasText: "Two." }).first().boundingBox();
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
     await page.mouse.move(two.x + 20, two.y + 8);
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".blockhandle")).opacity > 0.5);
     let now = await state();
@@ -598,7 +614,7 @@ suite({
     await load("# A\n\nalpha\n\n## A1\n\nsub\n\n# B\n\n- one\n  - child\n- two\n\nlast");
     const selected = () => page.evaluate(() => getSelection().toString().replace(/\n+/g, "|"));
     const click = async (word, options = {}) => {
-      const box = await page.locator(".cm-line", { hasText: word }).first().boundingBox();
+      const box = await beside(page, page.locator(".cm-line", { hasText: word }).first());
       await page.mouse.move(box.x + 40, box.y + 6); await page.waitForSelector(".blockhandle[data-shown]");
       const grip = await page.locator(".blockhandle").boundingBox();
       if (options.shift) await page.keyboard.down("Shift");
@@ -658,10 +674,10 @@ suite({
     const original = "1. one\n2. two\n3. three\n\nTail.";
     await load(original);
     await page.locator(".cm-line", { hasText: "Tail." }).first().click();
-    const three = await page.locator(".cm-line", { hasText: "three" }).first().boundingBox();
+    const three = await beside(page, page.locator(".cm-line", { hasText: "three" }).first());
     await page.mouse.move(three.x + 40, three.y + 8); await settle();
     const grip = await page.locator(".blockhandle").boundingBox();
-    const one = await page.locator(".cm-line", { hasText: "one" }).first().boundingBox();
+    const one = await beside(page, page.locator(".cm-line", { hasText: "one" }).first());
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
     await page.mouse.move(grip.x + 20, grip.y - 20, { steps: 4 });
     await page.mouse.move(one.x + 40, one.y + 1, { steps: 6 });
@@ -988,8 +1004,8 @@ suite({
     await run("moveUp"); await settle();
     assert.equal(await source(), "para\n\n1. 1\n1. 1\n1. 1");
     await load("1. 1\n1. 1\n1. 1\n\npara");
-    const grip = async word => { const box = await page.locator(".cm-line", { hasText: word }).first().boundingBox(); await page.mouse.move(box.x + 40, box.y + 8); await settle(); return page.locator(".blockhandle").boundingBox(); };
-    const handle = await grip("para"), top = await page.locator(".cm-line", { hasText: "1. 1" }).first().boundingBox().catch(() => null) ?? await page.locator(".cm-line").first().boundingBox();
+    const grip = async word => { const box = await beside(page, page.locator(".cm-line", { hasText: word }).first()); await page.mouse.move(box.x + 40, box.y + 8); await settle(); return page.locator(".blockhandle").boundingBox(); };
+    const handle = await grip("para"), top = await beside(page, page.locator(".cm-line", { hasText: "1. 1" }).first()).catch(() => null) ?? await beside(page, page.locator(".cm-line").first());
     await page.mouse.move(handle.x + 4, handle.y + 4); await page.mouse.down();
     await page.mouse.move(handle.x + 20, handle.y - 20, { steps: 4 });
     await page.mouse.move(top.x + 40, top.y + 1, { steps: 6 });

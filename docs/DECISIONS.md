@@ -434,3 +434,9 @@ It was a custom glass panel; it is now an `NSPopover` (system material, arrow, s
 
 ## D-098 — No hint under the floating bar (2026-12-18, Mac batch 7)
 "Bold ⌘B" was the system tooltip of the floating bar's buttons, not a toast. Those tooltips are removed; shortcuts are taught by the menus and ⌘K.
+
+## D-073 — Handle zone, focus on the title, steady scrolling past pictures (2026-12-18, owner feedback and video; editor batch 8)
+- **Decision:** (1) The block handle appears only while the pointer is within `dragging.hoverZone` (56 px) left of the block's text, not anywhere over the paragraph; touch and keyboard access are unchanged. (2) In focus mode the title dims like any paragraph, and the text steps back while the caret is in the title. (3) Focus emphasis already follows typing, arrows, Command-arrows and Return (now tested). (4) C10: a picture's proportions are read before it is drawn, its widget gives CodeMirror an `estimatedHeight`, and a picture drawn from known proportions no longer moves the page when its file is read again (that was adding the picture's whole height while scrolling up). No Markdown or bridge change.
+- **Not covered:** editing a table cell does not move the emphasised paragraph (the note's own selection stays where it was).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

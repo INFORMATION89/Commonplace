@@ -41,7 +41,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 /* One definition of the writing column's left and right edge. */
 :root { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
 #heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
-#heading { display: grid; padding-top: var(--top-space); }
+#heading { display: grid; padding-top: var(--top-space); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
 #heading::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
 #title, #heading::after {
   grid-area: 1 / 1;
@@ -265,15 +265,18 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 ::highlight(hit) { background: color-mix(in srgb, var(--found) 45%, transparent); }
 ::highlight(hit-current) { background: var(--found); color: var(--found-ink); }
 .cm-editor .cm-line { transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
-.dim { opacity: .35; }
+:root { --dim-opacity: .35; }
+.dim { opacity: var(--dim-opacity); }
+/* While the caret is in the title, the whole text steps back (the lines already dimmed stay as they are). */
+[data-title-caret] .cm-line { opacity: var(--dim-opacity); }
 /* A sentence dimmed inside a line fades in; lines themselves fade through the transition above. */
 span.dim { animation: dim-in var(--focus-fade, 0s) var(--handle-ease, linear); }
 @keyframes dim-in { from { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .cm-editor .cm-line { transition: none; } span.dim { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #heading, .cm-editor .cm-line { transition: none; } span.dim { animation: none; } }
 :focus-visible:not(.cm-content, #title) { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-contrast: more) {
   :root { --rule: var(--quiet); }
-  .dim { opacity: .6; }
+  :root { --dim-opacity: .6; }
 }
 
 /* Controls for the browser harness and Android preview only. */

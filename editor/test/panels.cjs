@@ -172,4 +172,18 @@ suite({
     const steps = await page.evaluate(() => new Set(window.ys.map(y => Math.round(y))).size);
     assert.ok(steps > 3, "the page glided through several positions, not one jump: " + steps);
   },
+  async "focus follows every caret movement, and the title dims like any paragraph"({ load, page, run, key, type, settle }) {
+    await load("Alpha words.\n\nBeta words.\n\nGamma words.");
+    await run("focus.paragraph");
+    await page.focus(".cm-content");
+    const lit = () => page.evaluate(() => ({ text: [...document.querySelectorAll(".cm-line")].filter(l => !l.classList.contains("dim") && l.textContent).map(l => l.textContent).join("|"), title: document.querySelector("#heading").classList.contains("dim") }));
+    const is = async (text, step) => assert.deepEqual(await lit(), { text, title: true }, step);
+    await key("ControlOrMeta+Home"); await is("Alpha words.", "start of the note");
+    await key("ArrowDown"); await key("ArrowDown"); await is("Beta words.", "arrow keys");
+    await key("ControlOrMeta+ArrowDown"); await is("Gamma words.", "to the end");
+    await key("Enter"); await key("Enter"); await type("Delta"); await is("Delta", "Return and typing");
+    await page.focus("#title"); await settle();
+    assert.equal((await lit()).title, false, "the title is lit while the caret is in it");
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll(".cm-line")].every(l => parseFloat(getComputedStyle(l).opacity) < 1 || getComputedStyle(l).transitionDuration !== "0s")), "and the text steps back");
+  },
 });

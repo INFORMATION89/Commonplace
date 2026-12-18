@@ -46,6 +46,10 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2 editor batch 8 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+Handle appears only near the left margin, focus mode dims the title, scrolling up past pictures no longer jumps (D-073). Next: Opus checks all three in the real window, especially the owner's scrolling video case. Still open: emphasis while editing a table cell.
+
 ## M2 editor batch 6 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
 
 H3 focus fade and typewriter glide, table command titles, the bullet's caret position, hint toast and Tab checked (D-072). Next: Opus checks the focus motion and the bullet in the real window.
