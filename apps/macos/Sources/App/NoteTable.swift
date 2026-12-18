@@ -37,6 +37,8 @@ struct NoteListView: NSViewRepresentable {
   let rows: [ListRow]
   let openID: String?
   let pinned: Set<String>
+  /// The window's colour for the sticky section headings, so rows never show through them.
+  let paper: NSColor?
   let actions: NoteListActions
 
   func makeCoordinator() -> NoteListCoordinator { NoteListCoordinator() }
@@ -48,6 +50,10 @@ struct NoteListView: NSViewRepresentable {
     table.addTableColumn(column)
     table.headerView = nil
     table.style = .inset
+    table.selectionHighlightStyle = .regular
+    // Thin separators between rows, inset from both edges (drawn by `NoteRowView`).
+    table.gridStyleMask = .solidHorizontalGridLineMask
+    table.gridColor = .separatorColor
     table.allowsEmptySelection = true
     table.allowsMultipleSelection = false
     table.floatsGroupRows = true
@@ -79,6 +85,7 @@ struct NoteListView: NSViewRepresentable {
 @MainActor final class NoteListCoordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
   weak var table: NoteTableView?
   private(set) var rows: [ListRow] = []
+  var paper: NSColor?
   private var view: NoteListView?
   /// True while the app moves the selection to the open note: that is not the person choosing a row.
   private var syncing = false
@@ -87,6 +94,7 @@ struct NoteListView: NSViewRepresentable {
 
   func update(_ new: NoteListView) {
     view = new
+    paper = new.paper
     table?.onReturn = new.actions.focusNote
     apply(new.rows)
     select(new.openID)
@@ -160,6 +168,15 @@ struct NoteListView: NSViewRepresentable {
     return NoteFolders(path: hit.meta.path).isEmpty ? Metric.listRow.note : Metric.listRow.noteWithFolders
   }
 
+  func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+    let view = tableView.makeView(withIdentifier: NoteRowView.reuse, owner: nil) as? NoteRowView ?? NoteRowView()
+    view.identifier = NoteRowView.reuse
+    let isHeading = rows.indices.contains(row) && rows[row].hit == nil
+    view.isHeading = isHeading
+    view.headingPaper = isHeading ? paper : nil
+    return view
+  }
+
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     guard rows.indices.contains(row) else { return nil }
     switch rows[row] {
@@ -225,6 +242,29 @@ struct NoteListView: NSViewRepresentable {
   }
 }
 
+/// A row's frame: a thin separator inset from both edges (none under the selected row or a heading), and a solid colour
+/// behind a heading so the rows scrolling under it do not show through.
+private final class NoteRowView: NSTableRowView {
+  static let reuse = NSUserInterfaceItemIdentifier("noteRow")
+  var isHeading = false
+  var headingPaper: NSColor? { didSet { needsDisplay = true } }
+  override func drawBackground(in dirtyRect: NSRect) {
+    if isHeading, let headingPaper {
+      headingPaper.setFill()
+      bounds.fill()
+    } else {
+      super.drawBackground(in: dirtyRect)
+    }
+  }
+  override func drawSeparator(in dirtyRect: NSRect) {
+    guard !isHeading, !isSelected else { return }
+    let inset = Metric.gap + Metric.rowGap * 2
+    let width = 1 / (window?.backingScaleFactor ?? 2)
+    NSColor.separatorColor.setFill()
+    NSRect(x: inset, y: bounds.maxY - width, width: bounds.width - 2 * inset, height: width).fill()
+  }
+}
+
 /// A date heading.
 private final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
@@ -233,8 +273,9 @@ private final class NoteHeadingCell: NSTableCellView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     identifier = Self.reuse
-    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-    label.textColor = .secondaryLabelColor
+    // Bold section headings, in the main text colour (as Apple Notes draws them).
+    label.font = .systemFont(ofSize: NSFont.systemFontSize + 1, weight: .bold)
+    label.textColor = .labelColor
     label.translatesAutoresizingMaskIntoConstraints = false
     addSubview(label)
     NSLayoutConstraint.activate([
@@ -278,6 +319,7 @@ private final class NoteCell: NSTableCellView {
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
     addSubview(stack)
+    restyle()
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
       stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metric.gap),
@@ -285,6 +327,15 @@ private final class NoteCell: NSTableCellView {
     ])
   }
   required init?(coder: NSCoder) { nil }
+
+  /// On the accent colour (the list has the keyboard) the lines turn light; on the grey selection they keep their own colours.
+  override var backgroundStyle: NSView.BackgroundStyle { didSet { restyle() } }
+  private func restyle() {
+    let selected = backgroundStyle == .emphasized
+    name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
+    preview.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
+    folders.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.7) : .tertiaryLabelColor
+  }
 
   func show(_ hit: NoteHit) {
     let title = hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title

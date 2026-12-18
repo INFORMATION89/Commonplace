@@ -161,8 +161,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     noticeHost?.removeFromSuperview()
     noticeHost = nil
     guard let notices, isViewLoaded, let overlayAnchor = toastHost?.topAnchor else { return }
-    let host = NSHostingView(rootView: NoticeBar(notes: notices))
-    host.translatesAutoresizingMaskIntoConstraints = false
+    let content = NSHostingView(rootView: NoticeBar(notes: notices, present: { [weak self] in self?.noticeHost?.isHidden = !$0 }))
+    // The system's glass capsule (the standard material before macOS 26) around the line.
+    let host = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
+    host.isHidden = notices.notice == nil
     view.addSubview(host)
     NSLayoutConstraint.activate([
       host.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -502,28 +504,53 @@ struct LinkForm: View {
 
 // MARK: Messages from the app
 
-/// A failure, warning or Undo from the notes model. It stays until dismissed (an Undo goes by itself) and takes clicks
-/// only on itself.
+/// A failure, warning or Undo from the notes model, as one line in a capsule: the text, a plain Undo and a small close.
+/// An Undo goes by itself after `AppConfig.undoMessage` and stays while the pointer is over it; other messages stay until
+/// closed. It takes clicks only on itself.
 private struct NoticeBar: View {
   let notes: NotesModel
+  /// Hides the glass around it while there is nothing to say.
+  let present: (Bool) -> Void
 
   var body: some View {
     Group {
       if let notice = notes.notice {
-        VStack(alignment: .leading, spacing: Metric.rowGap) {
-          Text(notice.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-          if !notice.message.isEmpty { Text(notice.message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-          HStack {
-            if notice.undo != nil { Button("Undo") { Task { await notes.undoDelete() } }.accessibilityIdentifier("undoDelete") }
-            Button("Dismiss") { notes.dismissNotice() }
+        HStack(spacing: Metric.gap + 2) {
+          if notice.kind != .info { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true) }
+          Text(Self.line(notice)).font(.callout).lineLimit(notice.undo == nil ? 3 : 1).truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+          if notice.undo != nil {
+            Button("Undo") { Task { await notes.undoDelete() } }
+              .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+              .accessibilityIdentifier("undoDelete")
           }
+          Button { notes.dismissNotice() } label: {
+            Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18, height: 18).contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Close")
+          .accessibilityIdentifier("dismissNotice")
         }
-        .padding(Metric.gap * 1.5)
+        .padding(.leading, Metric.gap * 2)
+        .padding(.trailing, Metric.gap + 4)
+        .frame(minHeight: Metric.noticeHeight)
         .frame(maxWidth: Metric.notice, alignment: .leading)
-        .surface(.card)
+        .fixedSize(horizontal: true, vertical: false)
+        .help(Self.line(notice))
+        .onHover { notes.holdNotice($0) }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(Self.line(notice))
         .accessibilityIdentifier("notice")
       }
     }
+    .onChange(of: notes.notice, initial: true) { _, notice in
+      present(notice != nil)
+      // VoiceOver says it when it appears, without moving the keyboard.
+      if let notice {
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+          userInfo: [.announcement: Self.line(notice), .priority: NSAccessibilityPriorityLevel.high.rawValue])
+      }
+    }
   }
+  static func line(_ notice: Notice) -> String { notice.message.isEmpty ? notice.title : notice.title + ": " + notice.message }
 }

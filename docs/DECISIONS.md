@@ -338,3 +338,29 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Shared behaviour:** [LIBRARY_UI §3–§5](specs/LIBRARY_UI.md); Android and Windows copy Apple Notes the same way.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-080 — The message is a glass capsule (2026-12-18, Mac batch 4, brief from the owner)
+- **Decision:** a message (Undo, a failure) is one line in a capsule of the system's glass (`NSGlassEffectView` on macOS 26, the standard material before): the text, a plain-text **Undo** and a small close (×) in place of "Dismiss". An Undo goes by itself after `AppConfig.undoMessage` and **stays while the pointer is over it** (the time starts again when it leaves; `NotesModel.holdNotice`). Other messages wrap to three lines and stay until closed; the full text is its tooltip and its VoiceOver label. VoiceOver announces it when it appears. It sits over the writing area, so hidden columns and focus mode do not hide it (KNOWN_MISTAKES 18).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-081 — ⌘K is a Spotlight-style glass panel built from the menus (2026-12-18, Mac batch 4)
+- **Decision:** a native floating panel on glass with a large field (no web view). Empty: **Recent** (the notes opened this run, newest first, filled from the library's newest; `AppConfig.paletteRecent`) then **Suggested** (the first enabled commands of the menus named in `AppConfig.paletteSuggestedMenus`). Typing: **Notes** (name matches above text matches, from the core's own search) and **Commands**, the section with the best match first and the best match selected. Return runs, arrows move (the pointer too), Esc closes and the keyboard goes back where it was; ⌘K toggles.
+- **Commands are the menu bar's own items** and their own validation: a disabled item is never listed, nothing is listed by hand (the few system items offered are named in `AppConfig.paletteSystemActions`). Added to the menus: Pin/Unpin Note (⇧⌘P), Show in Finder, View › Focus, View › Appearance Mode (Light, Dark, System, remembered). The page's command aliases are no longer searched (menu names only).
+- **No new storage:** recent notes live in memory (`RecentNotes`), so "Recent" starts from the library's newest after a launch.
+- **Escape after the palette:** closing ends the typing in the palette's field first, hands the keyboard back to the note and tells the page to focus. In the self-test run (the app is not truly in front) Escape in the page still does not work after the palette; see HANDOFF.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-082 — Focus mode is three separate switches (2026-12-18, Mac batch 4)
+- **Decision:** View › Focus: **Enter/Leave Focus Mode** (⇧⌘F), **Hide Interface** (sidebar, note list, inspector and toolbar; leaving puts back exactly what was showing, the person's own hide choices are not overwritten), **Emphasize Paragraph** and **Typewriter Scrolling** (the editor's own, through its existing commands; `editor/` is unchanged). Entering turns on hide interface and paragraph emphasis; typewriter is opt-in. Each switch is remembered on this Mac and is what the next "Enter" uses. A quiet **Exit Focus** capsule appears when the pointer reaches the top edge (band `Metric.focusBand`), fading unless Reduce Motion. Esc (the page's own, when nothing else is open), the capsule and the shortcut leave focus mode, which also turns the other two off.
+- **Known limit:** with hide interface off, Esc has no page handler to leave focus (the shortcut and menu do). If the editor session adds Esc for emphasis-only focus, nothing here needs changing.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-083 — The note list looks like Apple Notes on macOS 26 (2026-12-18, Mac batch 4)
+- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the column's **top accessory** (`NSSplitViewItemAccessoryViewController`, macOS 26), so rows scroll under it with the system's scroll-edge effect; before macOS 26 it is the top of the column. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
+- **Seen:** on a tinted palette the accessory's scroll-edge area is the system's lighter surface, not the paper; the full-screen band check treats the list column as its own surface.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+

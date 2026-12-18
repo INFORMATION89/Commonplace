@@ -222,6 +222,22 @@ struct ModelOrderTests {
         #expect(rig.model.notice?.undo == nil)
     }
 
+    @Test func theUndoMessageStaysWhileThePointerIsOverItAndGoesAfterIt() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        await rig.model.deleteOpenNote()
+        rig.model.holdNotice(true)
+        await rig.clock.advance(AppConfig.undoMessage * 3)
+        #expect(rig.model.notice?.undo != nil)
+        // Leaving starts the full time again, not what was left of it.
+        rig.model.holdNotice(false)
+        await rig.clock.advance(AppConfig.undoMessage - .seconds(1))
+        #expect(rig.model.notice?.undo != nil)
+        await rig.clock.advance(.seconds(1))
+        #expect(rig.model.notice == nil)
+    }
+
     @Test func theUndoMessageGoesAwayByItself() async {
         let rig = Rig()
         rig.note("a")

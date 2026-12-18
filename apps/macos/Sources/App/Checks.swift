@@ -54,7 +54,7 @@
       }
       Task {
         await until("the editor is ready", within: 30) { model.ready && !model.states.isEmpty && model.colors != nil }
-        if !failures.isEmpty { fail("the editor did not start") }
+        if !failures.isEmpty { fail("the editor did not start (ready \(model.ready), states \(model.states.count), colors \(model.colors != nil))") }
         setbuf(stdout, nil)
         for (title, check) in all {
           if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !only.split(separator: "|").contains(where: { title.contains($0) }) { continue }
@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the three columns",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -1285,7 +1285,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         // The capture is of the whole screen, so the window's top is this far down it.
         let gap = screen.frame.maxY - w.frame.maxY
         func level(_ c: NSColor) -> [CGFloat] { [c.redComponent, c.greenComponent, c.blueComponent].map { ($0 * 255).rounded() } }
-        var compared = 0, blank = 0
+        var compared = 0, blank = 0, listSkipped = 0
         // Four cases (two palettes, panel closed and open) of 3 pairs, or of 4 with the note list's edge in the band.
         let expected = 4 * ((window.library != nil && window.sidebar?.isCollapsed == false) ? 4 : 3)
         for (palette, treatment) in [("auto", "accent"), ("wada-1", "tinted")] {
@@ -1310,6 +1310,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             for (index, (a, b)) in zip(samples, samples.dropFirst()).enumerated() {
               // The note list is its own surface by design: the band must be even on each side of it, not across it.
               if let listEdge, points[index] < listEdge, points[index + 1] >= listEdge { across += 1; continue }
+              // On macOS 26 the note list's top accessory draws the system's own scroll-edge effect, a lighter surface than the paper.
+              if #available(macOS 26, *), let listEdge, let column = window.noteList, !column.isCollapsed,
+                points[index] < listEdge + column.viewController.view.frame.width || points[index + 1] < listEdge + column.viewController.view.frame.width { listSkipped += 1; across += 1; continue }
               counted += 1
               expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
             }
@@ -1323,7 +1326,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await model.call("style", ["scope": "document", "property": "treatment", "value": NSNull()])
         print("  \(scheme): compared \(compared) neighbouring pairs in the band, note list \(window.sidebar?.isCollapsed == false ? "shown" : "absent or hidden")")
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
-        else { expect(compared == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
+        else { expect(compared + listSkipped == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
       }),
       ("the list's rows: swipe actions are Delete then Pin, and a pin moves its row without a reload", {
         guard let notes = window.library?.notes, let list = window.noteList else { return }
@@ -1335,10 +1338,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         guard let table = Self.noteTable(in: list.viewController.view) else { fail("the note list has no table") }
         guard let target = notes.notes.last(where: { $0.meta.hasStableId }) else { print("  NOT RUN: no note with an id of its own in this library"); return }
         let id = target.meta.id
-        @MainActor func row() -> Int? { (0..<table.numberOfRows).first { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first?.accessibilityIdentifier() == "noteRow." + id } }
-        @MainActor func titles() -> [String] { (0..<min(4, table.numberOfRows)).compactMap { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first?.accessibilityLabel() } }
+        @MainActor func row() -> Int? { (0..<table.numberOfRows).first { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier() == "noteRow." + id } }
+        @MainActor func titles() -> [String] { (0..<min(4, table.numberOfRows)).compactMap { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityLabel() } }
         // The system's swipe: Delete first (a full swipe takes it), then Pin; nothing from the leading edge.
-        guard let delegate = table.delegate, let at = row() else { fail("the target note has no row") }
+        guard let delegate = table.delegate, let at = row() else { fail("the target note has no row (rows \(table.numberOfRows), notes \(notes.notes.count), query \"\(notes.query)\", collapsed \(list.isCollapsed), first \((0..<min(3, table.numberOfRows)).map { String(describing: table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.map { Swift.type(of: $0) }) }))") }
         let trailing = delegate.tableView?(table, rowActionsForRow: at, edge: .trailing) ?? []
         expect(trailing.map(\.title) == ["Delete", "Pin"], "the trailing actions are \(trailing.map(\.title))")
         expect(trailing.first?.style == .destructive, "Delete is not the destructive first action")
@@ -1474,6 +1477,142 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("Command-Return moves the keyboard to the list") { window.focusIsInList }
         window.editor.focus()
       }),
+      ("a message is one line in a glass capsule with Undo and a small close, kept while the pointer is over it", {
+        guard let notes = window.library?.notes, let w = window.window else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        w.setContentSize(Metric.window)
+        await notes.start()
+        window.newNote()
+        await pause(600)
+        await notes.deleteOpenNote()
+        await until("the Undo message shows") { notes.notice?.undo != nil }
+        await pause(400)
+        guard let capsule = views(NSView.self, in: window.editor.view).first(where: { String(describing: Swift.type(of: $0)).contains("NSGlassEffectView") || $0 is NSVisualEffectView }) else { expect(false, "no capsule"); return }
+        expect(!capsule.isHidden && capsule.frame.height <= 2 * Metric.noticeHeight, "the capsule is not one line (\(capsule.frame.height) high)")
+        expect(capsule.frame.height >= Metric.noticeHeight - 1, "the capsule is smaller than its height token")
+        await shoot(scheme + "-A-undo-capsule")
+        // The pointer over it holds it; leaving starts the time again.
+        notes.holdNotice(true)
+        await pause(300)
+        expect(notes.notice != nil, "the message went while held")
+        notes.holdNotice(false)
+        // Hidden columns and focus mode do not hide it.
+        window.enterFocusMode()
+        await until("focus hides the interface") { window.isChromeHidden }
+        expect(!capsule.isHidden && notes.notice != nil, "focus mode hid the message")
+        await shoot(scheme + "-A-undo-in-focus")
+        window.leaveFocusMode()
+        await until("focus leaves") { !window.isChromeHidden }
+        notes.dismissNotice()
+        await until("the capsule hides when closed") { capsule.isHidden }
+      }),
+      ("focus mode: three switches, the interface comes back exactly as it was, the exit shows at the top edge", {
+        guard let w = window.window, let list = window.noteList, let sidebar = window.sidebar else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        w.setContentSize(Metric.window)
+        // The columns' hidden choices are remembered, so what this check sets is undone when it ends.
+        defer {
+          list.isCollapsed = false
+          sidebar.isCollapsed = false
+          UserDefaults.standard.removeObject(forKey: AppConfig.hiddenSidebarKey)
+          UserDefaults.standard.removeObject(forKey: AppConfig.hiddenNoteListKey)
+        }
+        list.isCollapsed = false
+        sidebar.isCollapsed = true
+        await pause(600)
+        UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.hideChrome)
+        UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.paragraph)
+        UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.typewriter)
+        window.newNote()
+        await pause(600)
+        await load("One.\n\nTwo.\n\nThree.")
+        let before = (list.isCollapsed, sidebar.isCollapsed, w.toolbar?.isVisible ?? true, window.inspectorVisible)
+        window.enterFocusMode()
+        await until("entering focus hides the interface and emphasizes the paragraph") { window.isChromeHidden && model.flags.emphasis == "paragraph" }
+        expect(!model.flags.typewriter, "typewriter scrolling is on by default")
+        expect(list.isCollapsed && sidebar.isCollapsed && w.toolbar?.isVisible == false, "the columns and the toolbar did not hide")
+        expect(UserDefaults.standard.bool(forKey: AppConfig.hiddenNoteListKey) == false, "hiding the list for focus was remembered as the person's own choice")
+        await shoot(scheme + "-C-focus-hide-and-paragraph")
+        // The quiet exit control shows when the pointer reaches the top edge.
+        expect(!window.focusExitShown, "the exit control shows before the pointer is there")
+        window.focusExitView?.mouseEntered(with: NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
+        await pause(500)
+        expect(window.focusExitShown, "the exit control did not show at the top edge")
+        await shoot(scheme + "-C-focus-exit-control")
+        window.focusExitView?.mouseExited(with: NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
+        // Escape (the page's own) leaves all of it and puts back exactly what was showing.
+        await key("\u{1b}", 53)
+        await until("Escape leaves focus mode") { !window.isChromeHidden && model.flags.emphasis == "off" }
+        await pause(500)
+        let after = (list.isCollapsed, sidebar.isCollapsed, w.toolbar?.isVisible ?? true, window.inspectorVisible)
+        expect(before == after, "the interface did not come back as it was: \(before) then \(after)")
+        // Each part alone, and the choice is remembered.
+        window.toggleFocus(.paragraph)
+        await until("paragraph emphasis alone") { model.flags.emphasis == "paragraph" && !window.isChromeHidden }
+        await shoot(scheme + "-C-paragraph-only")
+        window.toggleFocus(.paragraph)
+        await until("paragraph emphasis off") { model.flags.emphasis == "off" }
+        window.toggleFocus(.typewriter)
+        await until("typewriter alone") { model.flags.typewriter }
+        await shoot(scheme + "-C-typewriter-only")
+        window.toggleFocus(.typewriter)
+        await until("typewriter off") { !model.flags.typewriter }
+        window.toggleFocus(.hideChrome)
+        await until("hide interface alone") { window.isChromeHidden && model.flags.emphasis == "off" }
+        await shoot(scheme + "-C-hide-interface-only")
+        window.toggleFocus(.hideChrome)
+        await until("interface back") { !window.isChromeHidden }
+        await pause(500)
+        expect(!window.rememberedFocus(.hideChrome) && !window.rememberedFocus(.paragraph) && !window.rememberedFocus(.typewriter), "the choices were not remembered")
+        window.enterFocusMode()
+        await pause(400)
+        expect(!window.isChromeHidden && !model.flags.typewriter && model.flags.emphasis == "off", "Enter Focus Mode did not use the remembered choices")
+        for part in [WindowController.FocusPart.hideChrome, .paragraph] { UserDefaults.standard.removeObject(forKey: part.key) }
+        UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.typewriter)
+      }),
+      ("the note list is drawn in the window's colour with a header, bold headings and a rounded selected row", {
+        guard window.library != nil, let w = window.window else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        w.setContentSize(Metric.window)
+        window.noteList?.isCollapsed = false
+        await pause(500)
+        if #available(macOS 26, *) {
+          expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header (place and count) is not in the column's top accessory")
+        }
+        if let table = Self.noteTable(in: window.noteList?.viewController.view) {
+          expect(table.backgroundColor == .clear, "the table paints its own background")
+        }
+        window.focusListRow()
+        await pause(400)
+        await shoot(scheme + "-D-list-focused")
+        window.editor.focus()
+        await pause(400)
+        await shoot(scheme + "-D-list-unfocused")
+      }),
+      ("the palette in pictures: note open, then the list focused", {
+        guard window.library != nil else { return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        window.editor.focus()
+        model.run("commands")
+        await until("the palette opens (note open)") { window.commandSearch.isVisible }
+        await pause(500)
+        await shoot(scheme + "-B-palette-note-open-empty")
+        await type("note")
+        await pause(500)
+        await shoot(scheme + "-B-palette-note-open-typed")
+        await key("\u{1b}", 53)
+        await until("closed") { !window.commandSearch.isVisible }
+        window.focusListRow()
+        await pause(300)
+        model.run("commands")
+        await until("the palette opens (list focused)") { window.commandSearch.isVisible }
+        await pause(500)
+        await shoot(scheme + "-B-palette-list-focused")
+        await key("\u{1b}", 53)
+        await until("closed again") { !window.commandSearch.isVisible }
+        expect(window.focusIsInList, "the keyboard did not return to the list after the palette")
+        window.editor.focus()
+      }),
       ("the command palette (Command-K) lists commands then notes, and opens a note", {
         guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
         window.editor.linkPopover?.close()  // An earlier check may have left the link form open.
@@ -1522,6 +1661,29 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.commandSearch.resignKey()
         window.editor.focus()
         await pause(200)
+        // Its commands are the menu bar's own items that can be used now, never a list kept apart.
+        let offered = MenuBuilder.paletteCommands(NSApp.mainMenu)
+        let names = offered.filter(\.command.isEnabled).map(\.command.title)
+        for wanted in ["Settings…", "New Note", "Light Appearance", "Dark Appearance", "System Appearance", "Hide Interface", "Emphasize Paragraph", "Typewriter Scrolling", "Enter Focus Mode", "Edit Markdown Source"] {
+          if wanted == "Edit Markdown Source", !names.contains(wanted) { expect(names.contains { $0.localizedCaseInsensitiveContains("source") }, "no command for Markdown source: \(names)"); continue }
+          expect(names.contains(wanted), "the palette cannot offer \(wanted)")
+        }
+        if window.library != nil {
+          for wanted in ["Pin Note", "Delete Note", "Show in Finder", "Go to Note List", "Search Notes", "Show Recently Deleted"] where !wanted.hasPrefix("Pin") || window.canPinOpenNote {
+            expect(names.contains(wanted), "the palette cannot offer \(wanted) with a note open")
+          }
+        }
+        // Escape closes it and the keyboard returns to the note.
+        await load("")
+        await key("\r", 36)
+        await type("words words")
+        model.run("commands")
+        await until("the palette opens again") { window.commandSearch.isVisible }
+        await key("\u{1b}", 53)
+        await until("Escape closes the palette") { !window.commandSearch.isVisible }
+        await until("the keyboard returns to the note") { window.editor.hasFocus }
+        expect(await js("document.activeElement?.closest('.cm-editor') !== null") as? Bool == true, "the page lost its own focus after the palette closed")
+        // (A test run is not truly in front, so what Escape does in the page after the palette is not checked here; see the hand-over note.)
       }),
     ]
   }

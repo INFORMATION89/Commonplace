@@ -26,7 +26,7 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 - A narrow window chooses for itself and tells nobody: it never shows more columns than the minimum widths allow
   (minimum note width first, then list, then sidebar). The remembered choice returns when the window is wide again.
 - A toolbar control steps through the states; the menu names each one (Show/Hide Sidebar, Show/Hide Note List).
-- Focus mode hides both columns and the toolbar, and puts back what it hid.
+- Focus mode ([D-082](../DECISIONS.md)) is three switches: hide the interface (columns, inspector, toolbar; leaving puts back exactly what was showing), emphasize the paragraph, typewriter scrolling. Entering turns on the first two; each choice is remembered. A quiet exit appears at the top edge.
 - Hiding a column never loses a message: errors and Undo show over the writing area, whatever is hidden.
 
 ## 2. Search
@@ -61,11 +61,17 @@ highlighted. Hover highlights the row under the pointer (every list does).
 
 Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 
-- Deleting always moves the note to Recently Deleted and shows an **Undo** that stays until dismissed or used.
+- Deleting always moves the note to Recently Deleted and shows an **Undo** ([D-080](../DECISIONS.md)): one line in a glass capsule with a plain Undo and a small close; it goes by itself after a configured time and stays while the pointer is over it.
 - Pinned notes form a **Pinned** group at the top of the list, in the order they were pinned. Unpinning returns the note to its date.
 - A note deleted outside the app simply disappears from Pinned.
 - Pins are stored by the core ([D-056](../DECISIONS.md)); grouping by date (Today, Yesterday, Previous 7 Days, Previous 30 Days, then
   months) is computed by the core as well ([D-059](../DECISIONS.md)), so every platform groups the same way.
+
+## 4b. The list's look ([D-083](../DECISIONS.md))
+
+The list is drawn in the window's colour. The place, the count and the search field sit in a translucent header over the rows,
+which scroll under it. Section headings are bold and stay at the top while their rows scroll. Separators are thin and inset;
+the selected row is rounded, in the accent colour while the list has the keyboard and grey otherwise.
 
 ## 4a. Keyboard summary
 
@@ -76,7 +82,9 @@ Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves t
 | Escape | Close what is open, then collapse a selection; never moves focus |
 | ⌘Return | Move focus to the open note's row in the list |
 | Tab | In a plain paragraph: nothing, focus stays. **Escape then Tab** leaves the note (so the keyboard is never trapped) |
-| ⌘K / Ctrl+K | Command palette ([D-057](../DECISIONS.md)) |
+| ⌘K / Ctrl+K | Command palette ([D-057](../DECISIONS.md), [D-081](../DECISIONS.md)): Recent and Suggested when empty; Notes and Commands when typing; Return runs, Esc closes |
+| ⇧⌘F | Enter or leave Focus Mode ([D-082](../DECISIONS.md)) |
+| ⇧⌘P | Pin or unpin the open note |
 | ⇧⌘K / Ctrl+Shift+K | Add link |
 | ⌃⌘S | Hide or show the sidebar (Mac) |
 
@@ -106,7 +114,7 @@ The behaviour above is shared. The controls are each platform's own ([D-003](../
 | Sidebar | Source-list sidebar | Navigation rail or drawer | Navigation pane |
 | Search field | Search field in the list's toolbar | Search bar at the top of the list pane | `AutoSuggestBox` at the top of the list |
 | Row actions | Context menu; two-finger swipe | Long-press menu; swipe to reveal | Context menu; swipe with `SwipeControl` |
-| Undo | Card over the writing area | Snackbar with Undo | `InfoBar` / teaching tip with Undo |
+| Undo | Glass capsule over the writing area | Snackbar with Undo | `InfoBar` / teaching tip with Undo |
 | Window title | Title and subtitle of the window | Top app bar title and subtitle | Title bar text |
 | Surfaces (bar, popover, card, menu) | System glass (macOS 26) or materials | Material 3 surfaces | Mica / acrylic |
 | Reduce Motion | Respected everywhere | `ANIMATOR_DURATION_SCALE` and the accessibility setting | `UISettings.AnimationsEnabled` |

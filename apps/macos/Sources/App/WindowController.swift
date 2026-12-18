@@ -25,13 +25,36 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
-  private(set) lazy var commandSearch = CommandSearchPanel(model: model, notes: library?.notes)
+  /// The notes opened this run, newest first, for the palette's "Recent".
+  private var recents = RecentNotes(limit: AppConfig.paletteRecent)
+  private(set) lazy var commandSearch: CommandSearchPanel = {
+    let panel = CommandSearchPanel(model: model, notes: library?.notes) { [weak self] in
+      guard let self, let notes = self.library?.notes else { return [] }
+      return self.recents.hits(in: notes.notes)
+    }
+    // Closing the palette gives the keyboard back to where it was; the page also needs telling, or it has forgotten it was typing.
+    panel.restore = { [weak self] previous in
+      guard let self, let window else { return }
+      if previous == nil || (previous as? NSView).map({ $0.isDescendant(of: editor.web) }) == true {
+        editor.focus()
+        model.send("focus")
+      } else if let previous, previous !== window { window.makeFirstResponder(previous) }
+    }
+    return panel
+  }()
   private var settings: NSWindowController?
   private var toolbarVisible: NSKeyValueObservation?
-  private var exitFocus: NSTitlebarAccessoryViewController?
+  /// The top-edge control that leaves focus mode while the interface is hidden.
+  private var focusEdge: FocusEdgeView?
+  /// What was showing before focus mode hid the interface, so leaving puts back exactly that.
+  private struct ChromeLayout { var sidebar: Bool, list: Bool, inspector: Bool, toolbar: Bool }
+  private var chromeBefore: ChromeLayout?
+  /// True while the page's "hide interface" flag is mirrored by the window.
+  private var chromeHidden: Bool { chromeBefore != nil }
+  /// Set while the app itself turns "hide interface" off, so the page's Escape is told apart from it.
+  private var expectChromeOff = false
   /// Reopen the docked inspector once there is room for it again.
   private var waitingForRoom = false
-  private var inspectorBeforeFocus = false
   /// Whether the panel was already open when search took it over.
   private var openBeforeSearch = false
   /// Commands offered as optional toolbar buttons.
@@ -107,6 +130,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       }
     }
     editor.notices = library?.notes
+    Self.applyAppearanceMode(Self.appearanceMode)
+    if #available(macOS 26, *), let library, let listItem = noteList {
+      // The place and count (and the search field) sit in the column's own top accessory, so rows scroll under it with the
+      // system's scroll-edge effect.
+      let header = NSHostingController(rootView: ListHeader(notes: library.notes, state: library.sidebar))
+      let accessory = NSSplitViewItemAccessoryViewController()
+      accessory.view = header.view
+      accessory.addChild(header)
+      if #available(macOS 26.1, *) { accessory.preferredScrollEdgeEffectStyle = .soft }
+      listItem.addTopAlignedAccessoryViewController(accessory)
+      library.sidebar.headerInAccessory = true
+    }
 
     let toolbar = NSToolbar(identifier: "writing")
     toolbar.delegate = self
@@ -158,8 +193,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
-    if model.flags.chrome != (exitFocus != nil) { setFocus(model.flags.chrome) }
-    if let notes = library?.notes { editor.isEmpty = notes.openID == nil }
+    if model.flags.chrome != chromeHidden {
+      let leftByPage = chromeHidden && !model.flags.chrome && !expectChromeOff
+      setChromeHidden(model.flags.chrome)
+      expectChromeOff = false
+      // Escape in the page turned the interface back on: the rest of focus mode ends with it.
+      if leftByPage { leaveFocusMode() }
+    }
+    if let notes = library?.notes {
+      editor.isEmpty = notes.openID == nil
+      if let id = notes.openID { recents.opened(id) }
+      if library?.sidebar.paper != window.backgroundColor { library?.sidebar.paper = window.backgroundColor }
+    }
   }
 
   /// The saved state last drawn in the subtitle.
@@ -186,33 +231,120 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
   }
 
-  private func setFocus(_ hidden: Bool) {
+  // MARK: Focus mode
+
+  /// The three parts of focus mode, each its own switch (View › Focus).
+  enum FocusPart: CaseIterable { case hideChrome, paragraph, typewriter
+    var key: String {
+      switch self {
+      case .hideChrome: AppConfig.focusKeys.hideChrome
+      case .paragraph: AppConfig.focusKeys.paragraph
+      case .typewriter: AppConfig.focusKeys.typewriter
+      }
+    }
+    var fallback: Bool {
+      switch self {
+      case .hideChrome: AppConfig.focusDefaults.hideChrome
+      case .paragraph: AppConfig.focusDefaults.paragraph
+      case .typewriter: AppConfig.focusDefaults.typewriter
+      }
+    }
+  }
+  /// What entering focus mode turns on: the person's last choices, remembered on this Mac.
+  func rememberedFocus(_ part: FocusPart) -> Bool {
+    UserDefaults.standard.object(forKey: part.key) as? Bool ?? part.fallback
+  }
+  func focusPartOn(_ part: FocusPart) -> Bool {
+    switch part {
+    case .hideChrome: model.flags.chrome
+    case .paragraph: model.flags.emphasis == "paragraph"
+    case .typewriter: model.flags.typewriter
+    }
+  }
+  /// Any part is on.
+  var focusModeOn: Bool { FocusPart.allCases.contains(where: focusPartOn) || model.flags.emphasis != "off" }
+
+  func toggleFocusMode() { if focusModeOn { leaveFocusMode() } else { enterFocusMode() } }
+  func enterFocusMode() { applyFocus { rememberedFocus($0) } }
+  func leaveFocusMode() { applyFocus { _ in false } }
+  /// One switch: it also becomes what the next "Enter Focus Mode" turns on.
+  func toggleFocus(_ part: FocusPart) {
+    let next = !focusPartOn(part)
+    UserDefaults.standard.set(next, forKey: part.key)
+    applyFocus { $0 == part ? next : focusPartOn($0) }
+  }
+  /// Asks the page (the one that knows paragraph emphasis and typewriter scrolling) for what is wanted, and nothing else.
+  private func applyFocus(_ wanted: (FocusPart) -> Bool) {
+    let hide = wanted(.hideChrome), paragraph = wanted(.paragraph), typewriter = wanted(.typewriter)
+    if model.flags.chrome != hide {
+      expectChromeOff = !hide
+      model.run("focus.chrome")
+    }
+    if (model.flags.emphasis == "paragraph") != paragraph || (!paragraph && model.flags.emphasis != "off") {
+      model.run(paragraph ? "focus.paragraph" : "focus.\(model.flags.emphasis)")
+    }
+    if model.flags.typewriter != typewriter { model.run("focus.typewriter") }
+  }
+
+  /// Hides the sidebar, the list, the inspector and the toolbar, or puts back exactly what was showing.
+  private func setChromeHidden(_ hidden: Bool) {
     guard let window else { return }
     closePopover()
-    window.toolbar?.isVisible = !hidden
     if hidden {
-      inspectorBeforeFocus = !inspector.isCollapsed
-      setInspector(false)
-      let button = NSButton(title: "Show Toolbar", target: self, action: #selector(leaveFocus))
-      button.bezelStyle = .accessoryBarAction
-      button.controlSize = .small
-      button.toolTip = "Leave focus (Escape)"
-      let accessory = NSTitlebarAccessoryViewController()
-      accessory.layoutAttribute = .trailing
-      let holder = NSStackView(views: [button])
-      holder.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Metric.gap)
-      holder.frame.size = holder.fittingSize
-      accessory.view = holder
-      window.addTitlebarAccessoryViewController(accessory)
-      exitFocus = accessory
-    } else {
-      exitFocus?.removeFromParent()
-      exitFocus = nil
-      setInspector(inspectorBeforeFocus)
+      guard chromeBefore == nil else { return }
+      chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
+        toolbar: window.toolbar?.isVisible ?? true)
+      window.toolbar?.isVisible = false
+      collapseForFocus(sidebar: true, list: true, inspector: true)
+      installFocusEdge()
+    } else if let before = chromeBefore {
+      chromeBefore = nil
+      removeFocusEdge()
+      window.toolbar?.isVisible = before.toolbar
+      collapseForFocus(sidebar: !before.sidebar, list: !before.list, inspector: !before.inspector)
+      adaptColumns()
     }
     editor.focus()
   }
-  @objc private func leaveFocus() { model.run("focus.chrome") }
+  /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
+  private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
+    adaptation.on = true
+    setCollapsed(sidebar, hideSidebar)
+    setCollapsed(noteList, hideList)
+    setInspector(!hideInspector)
+    DispatchQueue.main.async { [adaptation] in adaptation.on = false }
+  }
+  private func installFocusEdge() {
+    guard focusEdge == nil, let content = window?.contentView else { return }
+    let edge = FocusEdgeView { [weak self] in self?.leaveFocusMode() }
+    edge.translatesAutoresizingMaskIntoConstraints = false
+    content.addSubview(edge)
+    NSLayoutConstraint.activate([
+      edge.topAnchor.constraint(equalTo: content.topAnchor), edge.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      edge.trailingAnchor.constraint(equalTo: content.trailingAnchor), edge.heightAnchor.constraint(equalToConstant: Metric.focusBand),
+    ])
+    focusEdge = edge
+  }
+  private func removeFocusEdge() {
+    focusEdge?.removeFromSuperview()
+    focusEdge = nil
+  }
+  /// Whether the quiet exit control is on screen (for the self-test).
+  var focusExitShown: Bool { focusEdge?.isRevealed == true }
+  var focusExitView: NSView? { focusEdge }
+  /// True while focus mode has the interface hidden.
+  var isChromeHidden: Bool { chromeHidden }
+
+  // MARK: Light, Dark, System
+
+  static var appearanceMode: String { UserDefaults.standard.string(forKey: AppConfig.appearanceModeKey) ?? "system" }
+  static func applyAppearanceMode(_ mode: String) {
+    NSApp.appearance = mode == "light" ? NSAppearance(named: .aqua) : mode == "dark" ? NSAppearance(named: .darkAqua) : nil
+  }
+  func setAppearanceMode(_ mode: String) {
+    UserDefaults.standard.set(mode, forKey: AppConfig.appearanceModeKey)
+    Self.applyAppearanceMode(mode)
+  }
 
   // MARK: Inspector
 
@@ -242,7 +374,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if still { item.isCollapsed = collapsed } else { item.animator().isCollapsed = collapsed }
   }
   func show(_ pane: Pane) {
-    if model.flags.chrome { model.run("focus.chrome"); inspectorBeforeFocus = false }
+    if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
     model.pane = pane
     if isCompact {
       guard popoverKind != "inspector" || popover == nil else { return }
@@ -268,7 +400,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// Too narrow for the note and the columns showing: the note list goes first, then the sidebar, and they come back when
   /// there is room again (unless the person had hidden them).
   private func adaptColumns() {
-    guard let window, let sidebar, let noteList else { return }
+    guard let window, let sidebar, let noteList, !chromeHidden else { return }
     let defaults = UserDefaults.standard
     let room = window.frame.width - (inspector.isCollapsed ? 0 : Metric.inspector.minimum) - Metric.minimumEditor
     let wantsList = !defaults.bool(forKey: AppConfig.hiddenNoteListKey), wantsSidebar = !defaults.bool(forKey: AppConfig.hiddenSidebarKey)
@@ -308,7 +440,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       let pane = Pane(rawValue: id)!
       if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
     case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
-    case "commands": if let window { commandSearch.open(over: window) }
+    case "commands": if let window { commandSearch.toggle(over: window) }
     case "notelist": toggleNoteList()
     default: break
     }
@@ -412,7 +544,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// what it shows: pressing it only runs the command.
   private func toggle(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
     let item = ToggleToolbarItem(itemIdentifier: id, image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()) { [weak self] in
-      self?.model.run(id.rawValue)
+      if id.rawValue == "focus.chrome" { self?.toggleFocusMode() } else { self?.model.run(id.rawValue) }
     }
     item.label = label
     item.paletteLabel = label
@@ -477,11 +609,13 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case "Note Options":
       menu.removeAllItems()
       // The library's own commands (New Note, Search Notes, Recently Deleted) live in the sidebar; this menu is the note's.
-      for item in MenuBuilder.noteActions(self) where [MenuBuilder.renameNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
+      for item in MenuBuilder.noteActions(self) where [MenuBuilder.renameNoteID, MenuBuilder.pinNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
-      // Focus is one switch here; what it emphasizes is chosen in Settings.
-      MenuBuilder.add(["find", "outline", "info", "", "focus.chrome",""], to: menu, model)
+      // Focus Mode is one switch here; its parts are in View › Focus.
+      MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
+      menu.addItem(MenuBuilder.focusItems(self)[0])
+      menu.addItem(.separator())
       MenuBuilder.add(["codeLines", "source", "", "copyMarkdown", "pasteMarkdown"], to: menu, model)
       menu.addItem(.separator())
       menu.addItem(ActionItem("Customize Toolbar…") { [weak self] in self?.window?.runToolbarCustomizationPalette(nil) })
@@ -493,10 +627,28 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
   func deleteNote() { if let notes = library?.notes { Task { await notes.deleteOpenNote() } } }
   func renameNote() { model.send("focusTitle") }
+  /// Pin or Unpin for the open note (a note without an id of its own cannot be pinned until it is first edited).
+  var isOpenNotePinned: Bool { library?.notes.openID.map { library?.notes.pinned.contains($0) == true } ?? false }
+  var canPinOpenNote: Bool {
+    guard let notes = library?.notes, let id = notes.openID else { return false }
+    return notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
+  }
+  func togglePin() {
+    guard let notes = library?.notes, let id = notes.openID else { return }
+    let pin = !notes.pinned.contains(id)
+    Task { await notes.setPinned(id, pin) }
+  }
+  func showOpenNoteInFinder() {
+    guard let path = library?.notes.openPath, let url = library?.folder?.appending(path: path) else { return }
+    NSWorkspace.shared.activateFileViewerSelecting([url])
+  }
   /// True when the keyboard is in the list of notes (its search field or its rows), never decided by the pointer.
   var focusIsInList: Bool {
-    guard let list = noteList?.viewController.view else { return false }
-    return (window?.firstResponder as? NSView)?.isDescendant(of: list) == true
+    guard let list = noteList?.viewController.view, let field = window?.firstResponder as? NSView else { return false }
+    // The search field sits in the column's top accessory (macOS 26), beside the list's own view.
+    var places = [list]
+    if #available(macOS 26, *) { places += noteList?.topAlignedAccessoryViewControllers.map(\.view) ?? [] }
+    return places.contains { field.isDescendant(of: $0) }
   }
   /// Moves the keyboard to the open note's row in the list, if the list is showing.
   func focusListRow() {

@@ -38,7 +38,7 @@ private struct GeneralSettings: View {
         Toggle("Show word count", isOn: $model.showDetails)
       }
       Section("Focus") {
-        Text("Focus Mode is switched on in the note’s ··· menu. These choose what it emphasizes.").font(.callout).foregroundStyle(.secondary)
+        Text("Focus Mode and its three parts (hide the interface, emphasize the paragraph, typewriter scrolling) are in View › Focus. These choose what the page emphasizes.").font(.callout).foregroundStyle(.secondary)
         ForEach(["focus.paragraph", "focus.sentence", "focus.typewriter"], id: \.self) { id in
           Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
         }

@@ -855,6 +855,11 @@ final class NotesModel {
 
     private func say(_ next: Notice) {
         notice = next
+        scheduleDismissal(of: next)
+    }
+
+    /// An Undo goes by itself after `AppConfig.undoMessage`; other messages stay until dismissed.
+    private func scheduleDismissal(of next: Notice) {
         dismissing?.cancel()
         guard next.undo != nil else { return }
         dismissing = Task { [sleep] in
@@ -862,6 +867,18 @@ final class NotesModel {
             if !Task.isCancelled, self.notice == next { self.notice = nil }
         }
     }
+
+    /// While the pointer is over an Undo it stays; the time starts again when the pointer leaves.
+    func holdNotice(_ hold: Bool) {
+        guard let current = notice, current.undo != nil else { return }
+        if hold { dismissing?.cancel() } else { scheduleDismissal(of: current) }
+    }
+
+    /// The open note's path inside the library (for Show in Finder).
+    var openPath: String? { open?.meta.path }
+
+    /// Notes holding the words, for the command palette. The list on screen does not change.
+    func findNotes(_ text: String) -> [NoteHit] { (try? store.search(text)) ?? [] }
 
     // Byte for byte: `==` calls differently encoded accents equal.
     private func same(_ a: String, _ b: String) -> Bool {
