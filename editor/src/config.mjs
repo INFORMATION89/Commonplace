@@ -6,6 +6,8 @@ export const motion = Object.freeze({
   caretMs: 75,
   controlsMs: 120,
   handleMs: 140, // the block handle fading in and out
+  focusFadeMs: 220, // focus mode: the dimming moving to another paragraph, and emphasis turning on or off
+  typewriterMs: 180, // typewriter scrolling gliding the caret's line to the middle; instant with Reduce Motion
   appearMs: 160, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnFadeMs: 150, // the column's width: a short cross-fade, never an animated rewrap

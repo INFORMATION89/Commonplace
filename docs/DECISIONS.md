@@ -407,3 +407,9 @@ A small glass button in the window's top trailing corner, present all the time w
 
 ## D-088 — Table right-click menu (2026-12-18, Mac batch 5, G2)
 Flat groups with separators (insert row, insert column, delete row/column, Align Column ▸, Move ▸, Delete Table) built from the page's `table.*` commands; the layout is `AppConfig.tableMenu`. Titles are the page's own ("Add Row Above"), not "Insert…": the editor session owns them.
+
+## D-072 — Focus mode motion, table command titles, the bullet's caret (2026-12-18, owner feedback H3 and the open list; editor batch 6)
+- **Decision:** (1) The dimming fades (`motion.focusFadeMs`) when the active paragraph changes and when paragraph or sentence emphasis is turned on or off; typewriter scrolling glides over `motion.typewriterMs` instead of jumping; Reduce Motion makes both instant. (2) Table commands are titled "Insert Row Above/Below" and "Insert Column Left/Right"; the ids (`table.rowAbove`, `table.columnBefore`, …) are unchanged. (3) The list bullet is drawn by CSS from `data-mark`, so the widget's box is what the editor measures: the caret after "- " now waits where the text will start instead of inside the bullet.
+- **Checked, no change needed:** the page sends no hint toast on toolbar presses (it only sends real notices such as refusals); Tab in a plain paragraph keeps focus and does nothing, in a list it indents (existing tests). The blank line under a table is left as it is (G4 follow-up, owner decides after F4).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
