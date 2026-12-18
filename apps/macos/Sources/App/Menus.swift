@@ -77,7 +77,7 @@ import AppKit
   }
   /// The right-click menu inside a table: flat groups with separators, built from the page's own `table.*` commands. A
   /// group shows only the commands the page offers; a submenu holds the alignments and the moves.
-  static func tableItems(_ model: EditorModel) -> [NSMenuItem] {
+  static func tableItems(_ model: EditorModel, line: String? = nil) -> [NSMenuItem] {
     let known = Set(model.commands.map(\.id))
     func commands(_ ids: [String]) -> [NSMenuItem] { ids.filter(known.contains).map { CommandItem($0, model) } }
     func group(_ title: String, _ ids: [String]) -> [NSMenuItem] {
@@ -88,9 +88,13 @@ import AppKit
       inside.forEach { item.submenu?.addItem($0) }
       return [item]
     }
-    let groups: [[NSMenuItem]] = AppConfig.tableMenu.map { entry in
+    // With a whole row or column selected, deleting it comes first.
+    let first = line.flatMap { AppConfig.tableLineDelete[$0] }
+    var layout = AppConfig.tableMenu
+    if let first { layout.insert(.commands([first]), at: 0) }
+    let groups: [[NSMenuItem]] = layout.map { entry in
       switch entry {
-      case .commands(let ids): commands(ids)
+      case .commands(let ids): commands(ids.filter { $0 != first || ids.count == 1 })
       case .submenu(let title, let ids): group(title, ids)
       }
     }

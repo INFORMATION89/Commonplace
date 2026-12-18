@@ -436,6 +436,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await load("a thing to do")
         let item = toolbar.items.first { $0.itemIdentifier.rawValue == "task" }!
         @MainActor func frames() -> [NSRect] { window.window!.toolbar!.items.compactMap(\.view).map { $0.convert($0.bounds, to: nil) } }
+        // The toolbar settles after the item added and removed above; its frames are taken once it has.
+        await pause(400)
         let button = item.view as! NSButton, before = frames()
         button.performClick(nil)
         await until("the button shows on") { button.state == .on }
@@ -534,9 +536,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       ("focus hides and restores the window's controls", {
         await load("Some words")
         model.run("focus.chrome")
-        await until("the toolbar hides") { window.window!.toolbar!.isVisible == false }
+        await until("the toolbar keeps only Leave Focus Mode") { window.toolbarShowsOnlyLeave }
         await key("\u{1b}", 53)
-        await until("Escape restores it") { window.window!.toolbar!.isVisible }
+        await until("Escape restores it") { window.toolbarIsShown }
       }),
       ("the page cannot leave the app", {
         _ = await js("location.href = 'https://example.com'; 1")
@@ -1526,25 +1528,19 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.newNote()
         await pause(600)
         await load("One.\n\nTwo.\n\nThree.")
-        let before = (list.isCollapsed, sidebar.isCollapsed, w.toolbar?.isVisible ?? true, window.inspectorVisible)
+        let before = (list.isCollapsed, sidebar.isCollapsed, window.toolbarIsShown, window.inspectorVisible)
         window.enterFocusMode()
         await until("entering focus hides the interface and emphasizes the paragraph") { window.isChromeHidden && model.flags.emphasis == "paragraph" }
         expect(!model.flags.typewriter, "typewriter scrolling is on by default")
-        expect(list.isCollapsed && sidebar.isCollapsed && w.toolbar?.isVisible == false, "the columns and the toolbar did not hide")
+        expect(list.isCollapsed && sidebar.isCollapsed && window.toolbarShowsOnlyLeave, "the columns did not hide or the toolbar shows more than Leave Focus Mode")
         expect(UserDefaults.standard.bool(forKey: AppConfig.hiddenNoteListKey) == false, "hiding the list for focus was remembered as the person's own choice")
         await shoot(scheme + "-C-focus-hide-and-paragraph")
-        // The quiet exit control shows when the pointer reaches the top edge.
-        expect(!window.focusExitShown, "the exit control shows before the pointer is there")
-        window.focusExitView?.mouseEntered(with: NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
-        await pause(500)
-        expect(window.focusExitShown, "the exit control did not show at the top edge")
         await shoot(scheme + "-C-focus-exit-control")
-        window.focusExitView?.mouseExited(with: NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
         // Escape (the page's own) leaves all of it and puts back exactly what was showing.
         await key("\u{1b}", 53)
         await until("Escape leaves focus mode") { !window.isChromeHidden && model.flags.emphasis == "off" }
         await pause(500)
-        let after = (list.isCollapsed, sidebar.isCollapsed, w.toolbar?.isVisible ?? true, window.inspectorVisible)
+        let after = (list.isCollapsed, sidebar.isCollapsed, window.toolbarIsShown, window.inspectorVisible)
         expect(before == after, "the interface did not come back as it was: \(before) then \(after)")
         // Each part alone, and the choice is remembered.
         window.toggleFocus(.paragraph)

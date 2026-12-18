@@ -64,6 +64,7 @@ struct NoteListView: NSViewRepresentable {
     table.setAccessibilityLabel("Notes")
     let coordinator = context.coordinator
     coordinator.table = table
+    coordinator.watchClicks()
     table.dataSource = coordinator
     table.delegate = coordinator
     let menu = NSMenu()
@@ -205,27 +206,61 @@ struct NoteListView: NSViewRepresentable {
 
   // MARK: Row actions (the system's swipe)
 
-  /// Delete first (so a full swipe deletes), then Pin or Unpin. Only from the trailing edge.
+  /// The actions chosen in Settings for this side, the first being the one a full swipe runs.
   func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-    guard edge == .trailing, let hit = rows.indices.contains(row) ? rows[row].hit : nil, let view else { return [] }
+    guard let hit = rows.indices.contains(row) ? rows[row].hit : nil, let view else { return [] }
+    let key = edge == .leading ? AppConfig.swipeKeys.leading : AppConfig.swipeKeys.trailing
+    let fallback = edge == .leading ? AppConfig.swipeDefaults.leading : AppConfig.swipeDefaults.trailing
+    let chosen = SwipeActions.parse(UserDefaults.standard.string(forKey: key) ?? fallback)
     let id = hit.meta.id
-    let delete = NSTableViewRowAction(style: .destructive, title: "Delete") { _, _ in view.actions.delete(id) }
-    delete.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete")
-    // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
-    delete.backgroundColor = .systemRed
-    var result = [delete]
     let isPinned = view.pinned.contains(id)
-    // A note whose file has no id of its own yet cannot be pinned until it is first edited.
-    if isPinned || hit.meta.hasStableId {
-      let pin = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
-        tableView?.rowActionsVisible = false
-        view.actions.setPinned(id, !isPinned)
+    return chosen.compactMap { action in
+      let button: NSTableViewRowAction
+      switch action {
+      case .delete:
+        button = NSTableViewRowAction(style: .destructive, title: "Delete") { _, _ in view.actions.delete(id) }
+        button.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Delete")
+        // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
+        button.backgroundColor = .systemRed
+      case .pin:
+        // A note whose file has no id of its own yet cannot be pinned until it is first edited.
+        guard isPinned || hit.meta.hasStableId else { return nil }
+        button = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.setPinned(id, !isPinned)
+        }
+        button.image = NSImage(systemSymbolName: isPinned ? "pin.slash" : "pin", accessibilityDescription: button.title)
+        button.backgroundColor = .systemOrange
+      case .rename:
+        button = NSTableViewRowAction(style: .regular, title: "Rename") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.rename(id)
+        }
+        button.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: "Rename")
+        button.backgroundColor = .systemBlue
+      case .finder:
+        button = NSTableViewRowAction(style: .regular, title: "Show in Finder") { [weak tableView] _, _ in
+          tableView?.rowActionsVisible = false
+          view.actions.showInFinder(hit)
+        }
+        button.image = NSImage(systemSymbolName: "folder", accessibilityDescription: "Show in Finder")
+        button.backgroundColor = .systemGray
       }
-      pin.image = NSImage(systemSymbolName: isPinned ? "pin.slash" : "pin", accessibilityDescription: pin.title)
-      pin.backgroundColor = .systemOrange
-      result.append(pin)
+      return button
     }
-    return result
+  }
+
+  // A click anywhere outside the list puts an open row back (the system only does so for clicks inside it).
+  private var clickAway: Any?
+  func watchClicks() {
+    guard clickAway == nil else { return }
+    clickAway = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+      MainActor.assumeIsolated {
+        guard let table = self?.table, table.rowActionsVisible, event.window === table.window else { return }
+        if !table.bounds.contains(table.convert(event.locationInWindow, from: nil)) { table.rowActionsVisible = false }
+      }
+      return event
+    }
   }
 
   // MARK: Right-click

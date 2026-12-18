@@ -17,16 +17,14 @@ enum Metric {
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
+  /// The room a percentage gets beside a stepper, so the controls next to it stay put as 95% becomes 100%.
+  static let percentField: CGFloat = 44
   /// Where the capsule rests above the window's bottom edge, and how far it rises as it comes in.
   static let noticeRest: CGFloat = 32
   static let noticeRise: CGFloat = 6
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
   static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
-  /// Focus mode's exit button sits in a corner area this big; the pointer entering it brings the button to full strength,
-  /// and it rests at the faint opacity.
-  static let focusBand: CGFloat = 96
-  static let focusRestAlpha: CGFloat = 0.35
   /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
   static let paletteTint: CGFloat = 0.55
   /// Below this window width the inspector opens as a popover instead.
@@ -87,6 +85,14 @@ enum Surface {
 
 /// Whether motion is skipped (Reduce Motion, or a test run on a locked screen that draws no animation frames).
 @MainActor enum Motion {
+  /// A test run on a locked screen, where nothing is drawn and picture-taking never answers.
+  static var unattended: Bool {
+    #if SELF_TEST
+    ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #else
+    false
+    #endif
+  }
   static var still: Bool {
     var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     #if SELF_TEST

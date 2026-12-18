@@ -413,3 +413,15 @@ Flat groups with separators (insert row, insert column, delete row/column, Align
 - **Checked, no change needed:** the page sends no hint toast on toolbar presses (it only sends real notices such as refusals); Tab in a plain paragraph keeps focus and does nothing, in a list it indents (existing tests). The blank line under a table is left as it is (G4 follow-up, owner decides after F4).
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-089 — Focus mode keeps one real toolbar button (2026-12-18, Mac batch 6, H3/H4)
+In focus mode the toolbar stays and shows only "Leave Focus Mode", a normal toolbar item added after the inspector button (the trailing slot), same size and style as the others; every other item hides with the system's own fade (before macOS 15, which cannot hide single items, the whole toolbar hides). The floating corner button is gone. Why the F4 transition showed no fade: the toolbar hid instantly, the columns only slid, and the page swapped in one frame. Now the columns slide and fade together over `Timing.focus`, and a picture of the page is held over it and faded out (the cross-fade). Reduce Motion: no slide, fade only.
+
+## D-090 — Swipe actions are chosen in Settings (2026-12-18, Mac batch 6, H2a/e)
+Each side of a note row holds up to two of Pin or Unpin, Delete, Rename, Show in Finder, kept as preference text (`AppConfig.swipeKeys`); the default is the old one (right-to-left: Delete, Pin). The first is the full-swipe action. A click anywhere outside the list now puts an opened row back. The progressive blur, softer spring and bounce-back (H2 b–d) need our own swipe tracking in place of the system's `rowActions` and are not built.
+
+## D-091 — Color Use is one slider; it tints the note page only (2026-12-18, Mac batch 6, H1)
+Accent Only, Tinted and Expressive are three stops of the same slider the layout sliders use. With Tinted or Expressive the window, list and toolbar use the system's plain colour; with Accent Only they keep matching the page's plain paper, as before.
+
+## D-092 — Style changes are coalesced (2026-12-18, Mac batch 6)
+While a style change is running for a property, only the newest value waits. Hovering over fonts no longer queues work the page then does one by one before the font goes back.

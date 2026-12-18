@@ -1,8 +1,10 @@
+import WebKit
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
+  static let leaveFocus = Self("leaveFocus")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
 }
 
@@ -44,8 +46,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }()
   private var settings: NSWindowController?
   private var toolbarVisible: NSKeyValueObservation?
-  /// The top-edge control that leaves focus mode while the interface is hidden.
-  private var focusEdge: FocusEdgeView?
+  /// The old page of the note, kept on top while focus mode changes it, then faded out (the cross-fade).
+  private var focusVeil: NSView?
   /// What was showing before focus mode hid the interface, so leaving puts back exactly that.
   private struct ChromeLayout { var sidebar: Bool, list: Bool, inspector: Bool, toolbar: Bool }
   private var chromeBefore: ChromeLayout?
@@ -190,9 +192,13 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func refresh() {
     guard let window else { return }
     refreshTitle()
-    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), window.backgroundColor != paper {
-      window.backgroundColor = paper
-      editor.paper = paper
+    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }) {
+      // Color Use tints the note's page only: the window, list and toolbar keep the plain page colour (Accent Only) or the
+      // system's own, never a tint.
+      let tinted = (model.appearance.settings["treatment"]?.value.string ?? "accent") != "accent"
+      let chrome = tinted ? NSColor.textBackgroundColor : paper
+      if window.backgroundColor != chrome { window.backgroundColor = chrome }
+      if editor.paper != paper { editor.paper = paper }
     }
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
@@ -281,7 +287,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let hide = wanted(.hideChrome), paragraph = wanted(.paragraph), typewriter = wanted(.typewriter)
     if model.flags.chrome != hide {
       expectChromeOff = !hide
-      model.run("focus.chrome")
+      // The page is pictured first, so the change is a cross-fade and not a jump.
+      veil { [model] in model.run("focus.chrome") }
     }
     if (model.flags.emphasis == "paragraph") != paragraph || (!paragraph && model.flags.emphasis != "off") {
       model.run(paragraph ? "focus.paragraph" : "focus.\(model.flags.emphasis)")
@@ -297,50 +304,108 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       guard chromeBefore == nil else { return }
       chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
         toolbar: window.toolbar?.isVisible ?? true)
-      window.toolbar?.isVisible = false
+      showFocusToolbar(true, was: chromeBefore?.toolbar ?? true)
       collapseForFocus(sidebar: true, list: true, inspector: true)
-      installFocusEdge()
     } else if let before = chromeBefore {
       chromeBefore = nil
-      removeFocusEdge()
-      window.toolbar?.isVisible = before.toolbar
+      showFocusToolbar(false, was: before.toolbar)
       collapseForFocus(sidebar: !before.sidebar, list: !before.list, inspector: !before.inspector)
       adaptColumns()
     }
+    lift(veil: focusVeil)
     editor.focus()
   }
+
+  /// In focus mode the toolbar keeps one button, Leave Focus Mode, in the trailing place the inspector button has; the other
+  /// items fade away with the system's own animation and come back the same way. Before macOS 15 (which cannot hide single
+  /// items) the toolbar is hidden as a whole.
+  private func showFocusToolbar(_ on: Bool, was visible: Bool) {
+    guard let toolbar = window?.toolbar else { return }
+    guard #available(macOS 15, *) else { return toolbar.isVisible = on ? false : visible }
+    let leave = toolbar.items.firstIndex { $0.itemIdentifier == .leaveFocus }
+    if on {
+      if leave == nil { toolbar.insertItem(withItemIdentifier: .leaveFocus, at: toolbar.items.count) }
+      toolbar.items.first { $0.itemIdentifier == .leaveFocus }?.isHidden = false
+    } else if let leave {
+      toolbar.items[leave].isHidden = true
+      let gone = toolbar.items[leave]
+      Task { [weak toolbar] in
+        try? await Task.sleep(for: .seconds(Timing.focus))
+        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == .leaveFocus && !$0.isHidden }), let at = toolbar.items.firstIndex(of: gone) { toolbar.removeItem(at: at) }
+      }
+    }
+    for item in toolbar.items where !Self.staysInFocus.contains(item.itemIdentifier) { item.isHidden = on }
+  }
+  private static let staysInFocus: Set<NSToolbarItem.Identifier> = [.leaveFocus, .flexibleSpace, .space]
+  /// True while the toolbar shows nothing but Leave Focus Mode (for the self-test).
+  var toolbarShowsOnlyLeave: Bool {
+    guard let toolbar = window?.toolbar else { return false }
+    if #available(macOS 15, *) {
+      return toolbar.items.contains { $0.itemIdentifier == .leaveFocus && !$0.isHidden }
+        && toolbar.items.allSatisfy { Self.staysInFocus.contains($0.itemIdentifier) || $0.isHidden }
+    }
+    return !toolbar.isVisible
+  }
+  var toolbarIsShown: Bool {
+    guard let toolbar = window?.toolbar else { return false }
+    if #available(macOS 15, *) { return toolbar.isVisible && !toolbar.items.contains { $0.itemIdentifier == .leaveFocus } }
+    return toolbar.isVisible
+  }
   /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
+  /// The sidebar, list and inspector slide and fade together over `Timing.focus`; with Reduce Motion they just change.
   private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
     adaptation.on = true
-    // Sidebar, list and inspector go (or come back) together over one time; Reduce Motion turns the slide into no motion.
-    NSAnimationContext.runAnimationGroup { context in
+    let moving: [(NSSplitViewItem?, Bool)] = [(sidebar, hideSidebar), (noteList, hideList), (inspector, hideInspector)]
+    let fading = moving.compactMap { item, hide -> (NSView, Bool)? in
+      guard let item, item.isCollapsed != hide, !Motion.still else { return nil }
+      return (item.viewController.view, hide)
+    }
+    // A column that is coming back starts clear and fades in as it slides out.
+    for (view, hide) in fading where !hide { view.alphaValue = 0 }
+    NSAnimationContext.runAnimationGroup({ context in
       context.duration = Timing.focus
       context.allowsImplicitAnimation = true
       setCollapsed(sidebar, hideSidebar)
       setCollapsed(noteList, hideList)
       setInspector(!hideInspector)
-    }
+      for (view, hide) in fading { view.animator().alphaValue = hide ? 0 : 1 }
+    }, completionHandler: {
+      // What went stays clear only while it is collapsed; shown again later it must be opaque.
+      MainActor.assumeIsolated { for (view, _) in fading { view.alphaValue = 1 } }
+    })
     DispatchQueue.main.async { [adaptation] in adaptation.on = false }
   }
-  private func installFocusEdge() {
-    guard focusEdge == nil, let content = window?.contentView else { return }
-    let shortcut = MenuBuilder.shortcut(titled: ["Leave Focus Mode", "Enter Focus Mode"], in: NSApp.mainMenu)
-    let edge = FocusEdgeView(hint: shortcut.isEmpty ? "Leave Focus Mode" : "Leave Focus Mode (\(shortcut))") { [weak self] in self?.leaveFocusMode() }
-    edge.translatesAutoresizingMaskIntoConstraints = false
-    content.addSubview(edge)
-    NSLayoutConstraint.activate([
-      edge.topAnchor.constraint(equalTo: content.topAnchor), edge.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-      edge.widthAnchor.constraint(equalToConstant: Metric.focusBand), edge.heightAnchor.constraint(equalToConstant: Metric.focusBand / 2),
-    ])
-    focusEdge = edge
+
+  /// Puts a picture of the page as it is over the page, before focus mode changes it; `lift` fades it away over the new page.
+  private func veil(then change: @escaping () -> Void) {
+    guard focusVeil == nil, let web = editor.web, !Motion.unattended else { return change() }
+    web.takeSnapshot(with: WKSnapshotConfiguration()) { [weak self] image, _ in
+      MainActor.assumeIsolated {
+        guard let self, let image, let host = self.editor.view as NSView? else { return change() }
+        let cover = NSImageView(image: image)
+        cover.imageScaling = .scaleNone
+        cover.imageAlignment = .alignTopLeft
+        cover.frame = web.frame
+        cover.autoresizingMask = []
+        host.addSubview(cover, positioned: .above, relativeTo: web)
+        self.focusVeil = cover
+        change()
+        // If the page never changes the interface (only the dimming moved), the picture is not left behind.
+        Task { [weak self, weak cover] in
+          try? await Task.sleep(for: AppConfig.focusVeilLongest)
+          if let self, self.focusVeil === cover { self.lift(veil: cover) }
+        }
+      }
+    }
   }
-  private func removeFocusEdge() {
-    focusEdge?.removeFromSuperview()
-    focusEdge = nil
+  private func lift(veil cover: NSView?) {
+    guard let cover, focusVeil === cover else { return }
+    focusVeil = nil
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.focus
+      cover.animator().alphaValue = 0
+    }, completionHandler: { MainActor.assumeIsolated { cover.removeFromSuperview() } })
   }
-  /// Whether the quiet exit control is on screen (for the self-test).
-  var focusExitShown: Bool { focusEdge?.isRevealed == true }
-  var focusExitView: NSView? { focusEdge }
   /// True while focus mode has the interface hidden.
   var isChromeHidden: Bool { chromeHidden }
 
@@ -537,6 +602,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }
+    case .leaveFocus:
+      let shortcut = MenuBuilder.shortcut(titled: ["Leave Focus Mode", "Enter Focus Mode"], in: NSApp.mainMenu)
+      let item = button(id, "Leave Focus Mode", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.leaveFocusMode() }
+      if !shortcut.isEmpty { item.toolTip = "Leave Focus Mode (\(shortcut))" }
+      return item
     case .insert: return menu(id, "Insert", "plus")
     case .options: return menu(id, "Note Options", "ellipsis")
     default:

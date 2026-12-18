@@ -67,6 +67,13 @@ enum AppConfig {
         hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"
     )
     static let focusDefaults = (hideChrome: true, paragraph: true, typewriter: false)
+    /// The picture of the page kept over it while focus mode changes it is dropped after this long at the latest.
+    static let focusVeilLongest: Duration = .seconds(1)
+    /// Swipe on a note in the list: where each side's choice is kept, what it is until changed (the same as before the
+    /// choice existed), and how many actions a side holds.
+    static let swipeKeys = (leading: "swipe.leading", trailing: "swipe.trailing")
+    static let swipeDefaults = (leading: "", trailing: "delete,pin")
+    static let swipeSlots = 2
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.
@@ -87,6 +94,8 @@ enum AppConfig {
         case commands([String])
         case submenu(String, [String])
     }
+    /// The command that comes first in the table menu when a whole row or column is selected.
+    static let tableLineDelete = ["row": "table.deleteRow", "column": "table.deleteColumn"]
     static let tableMenu: [TableMenuEntry] = [
         .commands(["table.rowAbove", "table.rowBelow"]),
         .commands(["table.columnBefore", "table.columnAfter"]),

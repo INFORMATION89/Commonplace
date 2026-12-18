@@ -97,9 +97,20 @@ final class EditorModel {
   func run(_ id: String, args: [String: Any] = [:]) {
     send("run", ["id": id, "args": args])
   }
+  /// A style change for one property goes to the page one at a time and only its newest value is kept while one is running:
+  /// hovering over many fonts must not queue work the page then does one by one before the font goes back.
   func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
-    send("style", ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object])
+    let key = "\(scope.rawValue)/\(role ?? "")/\(property)"
+    stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
+    guard !styleBusy.contains(key) else { return }
+    styleBusy.insert(key)
+    Task {
+      while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
+      styleBusy.remove(key)
+    }
   }
+  @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
+  @ObservationIgnored private var styleBusy: Set<String> = []
 
   func receive(_ body: Any) {
     guard let body = body as? [String: Any], let type = body["type"] as? String else { return }
