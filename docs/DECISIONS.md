@@ -345,3 +345,10 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Not reproduced:** C5, C6, C8 (and C9, C10) could not be shown in a browser test; guard tests for C5 and C8 were added and pass. They stay open until seen in the real window.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-063 — Proportionate testing and parallel batches (2026-12-18, owner decision)
+- **Decision:** Testing matches what can break. Standard platform controls, system materials and system colours are trusted for appearance, text size and contrast; no light/dark picture pairs or tests for them. Each behaviour is tested once. Rigorous regression tests and independent review stay for anything that can lose data (saving, files, deletion and undo, pins, sync, recovery, migration). Work runs as parallel batches split by area, each on its own branch merged by the coordinator into the single PR line: code first, test once at the end, push once, report once.
+- **Why:** The owner found batches too slow, with the same behaviour checked repeatedly across suites, appearances and pictures.
+- **Where:** [AGENTS.md definition of done](../AGENTS.md), [rules §12 proportionate testing](../rules.md#12-testing-and-verification).
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
