@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb", "the command palette",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -300,6 +300,29 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
 
     private static let all: [(String, @MainActor () async -> Void)] = [
+      ("the command palette (Command-K) lists commands then notes, and opens a note", {
+        guard window.library != nil else { return }  // The notes are the library's: without one there is nothing to list.
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await load("")
+        await key("\r", 36)
+        expect(model.shortcut("commands") == "⌘K" && model.shortcut("link") == "⇧⌘K", "the palette is not on Command-K and the link on Shift-Command-K")
+        model.run("commands")
+        await until("the palette opens") { window.commandSearch.isVisible }
+        await pause(300)
+        await shot("palette-1-commands")
+        await type("Concrete")
+        await pause(500)
+        await shot("palette-2-commands-and-notes")
+        if let notes = window.library?.notes {
+          await key("\r", 36)
+          await until("the note is opened from the palette") { notes.openID != nil && notes.openID == notes.notes.first(where: { $0.meta.title == "Concrete" })?.meta.id }
+        }
+        if window.library != nil { expect(!window.commandSearch.isVisible, "the palette stayed open after a choice") }
+        window.commandSearch.resignKey()
+        window.editor.focus()
+        await pause(200)
+      }),
       ("typing, Return and undo", {
         await load("")
         await type("One")

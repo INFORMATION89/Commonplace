@@ -163,6 +163,22 @@ const cases = {
     await key("End"); await key("Enter"); await paste("a b"); await settle();
     assert.ok((await source()).endsWith("**a** [b](https://example.com)"), await source());
   },
+  async "lists copied without Markdown (bullet glyphs, rich text) paste as lists"({ load, page, source, settle }) {
+    const paste = formats => page.evaluate(value => { const data = new DataTransfer(); for (const [type, text] of Object.entries(value)) data.setData(type, text);
+      document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); }, formats);
+    await load("");
+    await paste({ "text/plain": "•\tfirst\n•\tsecond\n\t◦\tinner" }); await settle();
+    assert.equal((await source()).trim(), "- first\n- second\n  - inner");
+    await load("");
+    await paste({ "text/plain": "one two", "text/html": "<ul><li>one<ul><li>deep</li></ul></li><li>two</li></ul>" }); await settle();
+    assert.equal((await source()).trim(), "- one\n  - deep\n- two");
+    await load("");
+    await paste({ "text/plain": "a\nb", "text/html": "<ol><li>a</li><li>b</li></ol>" }); await settle();
+    assert.equal((await source()).trim(), "1. a\n2. b");
+    await load("");
+    await paste({ "text/plain": "A sentence with a • bullet in it." }); await settle();
+    assert.ok(!(await source()).includes("- "), "a bullet inside a sentence is left alone");
+  },
   async "paste literally, as Markdown and as a table"({ load, run, source, page, settle }) {
     await load("");
     await run("pastePlain", { text: "*not* #1 [x]" });

@@ -46,6 +46,12 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2-F1.1 and Batch 2 progress (Claude Sonnet 5.5)
+
+- **F1.1 done:** breadcrumb hand-over animated (width, opacity, rise; Reduce Motion: opacity only), state label at the width of the wider of Saved/Edited, 150 ms cooldown in the page.
+- **Batch 2, done so far:** D (⌘K command palette: commands then notes; Add Link is ⇧⌘K; ⌘/ removed so there is one shortcut) and E (C7 paste of bullet-glyph and rich-text lists, with tests; C5, C8 not reproducible in the real window; C6 only partly; C9, C10 no repeatable case).
+- **Batch 2, not done:** A (three columns), B (row actions) and C (pins and date groups in the core): C needs a Rust toolchain, which this machine does not have.
+
 ## Done
 
 **M2-F1 fix batch (2026-12-17, Claude Sonnet 5.5, PR #17).** From the owner's M2 feedback (sections B–E). Done:

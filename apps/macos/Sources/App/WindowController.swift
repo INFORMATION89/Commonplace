@@ -16,7 +16,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private(set) var inspector: NSSplitViewItem!
   private(set) var popover: NSPopover?
   private(set) var popoverKind = ""
-  private(set) lazy var commandSearch = CommandSearchPanel(model: model)
+  private(set) lazy var commandSearch = CommandSearchPanel(model: model, notes: library?.notes)
   private var settings: NSWindowController?
   private var toolbarVisible: NSKeyValueObservation?
   private var exitFocus: NSTitlebarAccessoryViewController?

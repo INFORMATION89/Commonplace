@@ -39,6 +39,8 @@ enum AppConfig {
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
 
+    /// How many notes the command palette lists below the commands.
+    static let paletteNotes = 6
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited"]
     /// What a note without a name is called in the window's title.

@@ -16,7 +16,7 @@ import { environment, imageSizes, resizeImage } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
 import { Cells } from "./cells.mjs";
-import { Clipboard } from "./clipboard.mjs";
+import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
 import { dragField, slide, still } from "./dropslot.mjs";
 import { BlockDrag } from "./dragging.mjs";
@@ -578,7 +578,7 @@ export class Writing {
     const text = data.getData("text/plain"), { state } = this.view, range = state.selection.main;
     if (protectedAt(state, range.head)) return false;
     const url = pastedUrl(text), draft = url && !range.empty && linkDraft(state);
-    const rows = parseTabular(text), own = this.clipboard.markdownFor(text);
+    const rows = parseTabular(text), own = this.clipboard.markdownFor(text) ?? pastedList(data);
     if (!draft && own === null && !rows) return false;
     event.preventDefault();
     if (draft) this.dispatch(this.view, linkChange(state, draft, draft.text, url), "input.paste");

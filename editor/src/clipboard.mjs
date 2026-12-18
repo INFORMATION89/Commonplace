@@ -56,3 +56,28 @@ export class Clipboard {
     return this.last && normal(text) === normal(this.last.plain) ? this.last.markdown : null;
   }
 }
+
+// Lists that other apps copy without Markdown: plain text whose lines start with a bullet glyph (Preview and PDF viewers
+// do this), or rich text with real list elements. Returns Markdown, or null when the text is not a list.
+const glyph = /^([ \t]*)[•◦▪▫‣⁃·●○■□–—][ \t]+(\S.*)$/;
+export function pastedList(data) {
+  const text = data.getData("text/plain").replace(/\r\n?/g, "\n");
+  const lines = text.split("\n").filter(line => line.trim());
+  if (lines.length && lines.every(line => glyph.test(line))) {
+    return lines.map(line => { const [, lead, rest] = glyph.exec(line); return " ".repeat(Math.floor(lead.replace(/\t/g, "  ").length / 2) * 2) + "- " + rest.trim(); }).join("\n");
+  }
+  const html = data.getData("text/html");
+  if (!html || /^\s*(?:[-*+]|\d+[.)])\s/m.test(text) || !/<li[\s>]/i.test(html)) return null;
+  const doc = new DOMParser().parseFromString(html, "text/html"), out = [];
+  const walk = (list, depth) => {
+    let number = 1;
+    for (const item of list.children) {
+      if (item.tagName !== "LI") continue;
+      const own = [...item.childNodes].filter(node => !/^(UL|OL)$/.test(node.nodeName)).map(node => node.textContent).join("").replace(/\s+/g, " ").trim();
+      out.push("  ".repeat(depth) + (list.tagName === "OL" ? number++ + ". " : "- ") + own);
+      for (const inner of item.children) if (/^(UL|OL)$/.test(inner.tagName)) walk(inner, depth + 1);
+    }
+  };
+  for (const list of doc.body.querySelectorAll("ul, ol")) if (!list.parentElement.closest("li")) walk(list, 0);
+  return out.length && out.every(line => line.trim().length > 2) ? out.join("\n") : null;
+}
