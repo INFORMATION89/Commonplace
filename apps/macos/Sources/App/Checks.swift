@@ -66,6 +66,10 @@
             await pause(300)
           }
 if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks need an unlocked screen with the app in front") }
+          if window.library != nil, !Self.runWithLibrary(title) {
+            print("- \(title)\n    NOT RUN: this check loads its own text into the page, which a window with a library does not allow")
+            continue
+          }
           await check()
           print(failures.isEmpty ? "✓ \(title)" : "✗ \(title)\n    " + failures.joined(separator: "\n    "))
           failed = failed || !failures.isEmpty
@@ -74,6 +78,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }
     }
     private static var failures: [String] = [], failed = false
+    /// With a library the app owns the open note, so a check that hands the page its own notes cannot run. These do:
+    /// typing and editing (on a new note the library opens), the toolbar and menus, messages and full screen.
+    private static func runWithLibrary(_ title: String) -> Bool {
+      let first = [
+        "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the breadcrumb",
+      ]
+      return first.contains { title.hasPrefix($0) }
+    }
     private static func fail(_ message: String) -> Never {
       print("✗ \(message)")
       exit(1)
@@ -149,7 +162,14 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       return value
     }
     private static func load(_ value: String) async {
-      await model.call("note", ["id": "blank"])
+      // A window with a library owns its notes: the page cannot be given text by the check, so a new note is opened
+      // and its (empty) text is what the checks then replace. Without a library the page is driven directly.
+      if let notes = window.library?.notes {
+        await notes.newNote()
+        await until("a new note is open") { notes.openID != nil }
+      } else {
+        await model.call("note", ["id": "blank"])
+      }
       window.editor.focus()
       await model.call("run", ["id": "source"])
       _ = await js("document.querySelector('.cm-content').focus(); document.execCommand('selectAll'); 1")
@@ -678,6 +698,65 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         model.run("appearance")
         await shot("12-compact")
+      }),
+      ("the breadcrumb, drawn: nested and root notes, name hidden and shown, the edge under the toolbar, and the slash list", {
+        guard let notes = window.library?.notes, shots != nil else { print("  NOT RUN: needs a library with the nested notes and W1_SHOTS"); return }
+        let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        NSApp.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+        func shot(_ name: String) async { await shoot(scheme + "-" + name) }
+        await notes.refresh()
+        @MainActor func open(_ title: String) async {
+          guard let hit = notes.notes.first(where: { $0.meta.title == title }) else { fail("the seeded note \(title) is not in the library") }
+          await notes.openNote(hit.meta.id)
+          await until("\(title) is open") { notes.openID == hit.meta.id }
+          await pause(500)
+        }
+        @MainActor func title() -> String { window.window?.title ?? "" }
+        let inset = await js("(() => { const p = document.createElement('div'); p.style.cssText = 'position:fixed;padding-top:var(--top-inset, env(safe-area-inset-top, 0px))'; document.body.append(p); return parseFloat(getComputedStyle(p).paddingTop); })()") as? Double ?? -1
+        print("  the page sees a top inset of \(inset) pt on its own (the toolbar covers \(web.safeAreaInsets.top) pt)")
+        // WebKit does not give the page the toolbar's inset (env() is 0), so the page cannot tell where the bar is. This check
+        // stands in for the app handing it over, to see the edge where it would be; the app does not do this yet.
+        _ = await js("document.documentElement.style.setProperty('--top-inset', '\(web.safeAreaInsets.top)px'); 1")
+        await open("Concrete")
+        expect(title() == "Architecture › Material studies › Concrete", "the window title is \(title())")
+        expect(notes.titleInView, "the title starts in view")
+        await shot("crumb-1-nested-name-hidden")
+        // The title's bottom edge at 20 pt: under the toolbar, so the name has taken over.
+        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom - 20); 1")
+        await until("the name appears as the title passes under the bar") { !notes.titleInView }
+        await pause(500)
+        await shot("crumb-2-nested-edge")
+        _ = await js("scrollTo(0, 900); 1")
+        await pause(500)
+        await shot("crumb-3-nested-name-shown")
+        _ = await js("scrollTo(0, 0); 1")
+        await until("the name goes again when the title returns") { notes.titleInView }
+        await open("Rooted")
+        expect(title() == "Rooted", "the window title is \(title())")
+        await shot("crumb-4-root-name-hidden")
+        _ = await js("scrollTo(0, 900); 1")
+        await until("the root note's name appears") { !notes.titleInView }
+        await pause(500)
+        await shot("crumb-5-root-name-shown")
+        _ = await js("scrollTo(0, 0); 1")
+        // The slash list with the pointer's highlight: the same message the list sends when the pointer moves over a row.
+        window.closeInspector()
+        await notes.newNote()
+        await until("a new note is open") { notes.openID != nil }
+        NSApp.activate(ignoringOtherApps: true)
+        window.window!.makeKeyAndOrderFront(nil)
+        await pause(300)
+        window.editor.focus()
+        // A new note starts in its title; Return moves to the text.
+        await key("\r", 36)
+        await pause(300)
+        await type("/h")
+        await pause(400)
+        await shot("C15-slash-before-hover")
+        await model.call("slashHover", ["index": 2])
+        await pause(300)
+        await shot("C15-slash-hover")
+        await key("\u{1b}", 53)
       }),
       ("pictures for the M2 feedback: panels, reset arrow, card, toast, bar fade, slash hover", {
         guard shots != nil else { return }

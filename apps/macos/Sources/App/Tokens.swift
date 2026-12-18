@@ -48,8 +48,8 @@ enum Metric {
   /// Where the band is sampled: through the middle of the toolbar's controls, or, with the note list's controls across the left, above them.
   static let bandEdge: CGFloat = 3
   static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
-  /// The note's name in the toolbar: widest, narrowest, and the width the buttons keep.
-  static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330))
+  /// The note's name in the toolbar: widest, narrowest, the width the buttons keep, and the most its path may use.
+  static let title = (widest: CGFloat(260), narrowest: CGFloat(80), reserve: CGFloat(330), path: CGFloat(640))
 }
 
 /// Named surfaces, defined once and mapped to each platform's own material. Every panel, card and bar uses one.
@@ -74,9 +74,9 @@ enum Surface {
 enum Timing {
   static let hint = Duration.seconds(2.2)
   static let fade = 0.12
-  /// The floating toolbar fades out this slowly (none with Reduce Motion).
   /// The note's name fading in beside its folders as the page's own title scrolls away.
   static let nameFade: TimeInterval = 0.2
+  /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
   /// The reset arrow fades in and out of its reserved slot.
   static let reset = 0.15

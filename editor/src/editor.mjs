@@ -171,6 +171,8 @@ export class Writing {
       if (event.key === "Escape") this.escaped = true;
       else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) this.escaped = false;
     });
+    // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
+    this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
     const scrolled = () => { this.moved = true; this.schedule(); };
     window.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", scrolled);

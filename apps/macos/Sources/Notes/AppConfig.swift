@@ -39,8 +39,8 @@ enum AppConfig {
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
 
-    /// The preference WebKit reads for "Check Spelling While Typing".
     /// What a note without a name is called in the window's title.
     static let untitledName = "Untitled"
+    /// The preference WebKit reads for "Check Spelling While Typing".
     static let spellCheckKey = "WebContinuousSpellCheckingEnabled"
 }

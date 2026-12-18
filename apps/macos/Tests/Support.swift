@@ -119,7 +119,7 @@ final class FakeStore: NoteStoring {
     /// A note inside folders of the library.
     @discardableResult
     func add(_ id: String, title: String, in folders: String, text: String) -> NoteContent {
-        let note = add(id, title: title, text: text)
+        add(id, title: title, text: text)
         notes[id]?.meta.path = folders + "/" + title + ".md"
         return NoteContent(meta: notes[id]!.meta, text: text, hash: Self.hash(text))
     }

@@ -293,7 +293,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private var crumbNameVisible = false
 
   private let crumbHolder = NSStackView()
-  private lazy var nameWidth = crumbHolder.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.widest + 2 * Metric.gap)
+  private lazy var nameWidth = crumbHolder.widthAnchor.constraint(lessThanOrEqualToConstant: Metric.title.path + 2 * Metric.gap)
   /// Whether the name has room beside the other buttons.
   private var nameFits = true
   private var nameShown = false
@@ -366,14 +366,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func layoutCrumb(room: CGFloat) {
     let font = NSFont.titleBarFont(ofSize: 0)
     func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
-    let state = crumbState.isEmpty ? "" : (crumbNameVisible || !crumb.folders.isEmpty ? " — " : "") + crumbState
-    let name = crumbNameVisible ? crumb.name : ""
-    let folders = crumb.folderText { width($0) + width(name) + width(state) <= room }
-    if folderLabel.stringValue != folders { folderLabel.stringValue = folders }
-    if placeLabel.stringValue != crumb.name { placeLabel.stringValue = crumb.name }
-    if stateLabel.stringValue != state { stateLabel.stringValue = state }
-    folderLabel.isHidden = folders.isEmpty
-    stateLabel.isHidden = state.isEmpty
+    let parts = crumb.parts(nameVisible: crumbNameVisible, state: crumbState) { width($0) <= room }
+    if folderLabel.stringValue != parts.folders { folderLabel.stringValue = parts.folders }
+    if placeLabel.stringValue != parts.name { placeLabel.stringValue = parts.name }
+    if stateLabel.stringValue != parts.state { stateLabel.stringValue = parts.state }
+    folderLabel.isHidden = parts.folders.isEmpty
+    stateLabel.isHidden = parts.state.isEmpty
   }
   /// The name shrinks as the window narrows and leaves before it could push a
   /// button into the overflow menu. The room is what the buttons leave over.
@@ -382,7 +380,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let main = window.frame.width - (inspector.isCollapsed ? 0 : inspector.viewController.view.frame.width)
       - (sidebar.map { $0.isCollapsed ? 0 : $0.viewController.view.frame.width } ?? 0)
     let room = main - Metric.title.reserve
-    let budget = min(Metric.title.widest, max(0, room))
+    // The path uses what the toolbar really has left, up to a sanity limit; only then does it shorten.
+    let budget = min(Metric.title.path, max(0, room))
     nameWidth.constant = budget + 2 * Metric.gap
     layoutCrumb(room: budget)
     nameFits = room >= Metric.title.narrowest

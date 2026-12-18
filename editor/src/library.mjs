@@ -33,11 +33,21 @@ export class Library {
     addEventListener("scroll", () => this.watchTitle(), { passive: true });
   }
 
+  // How much of the page's top the toolbar covers: the app's --top-inset, else the system's safe area (0 in a browser).
+  topInset() {
+    if (!this.probe) {
+      this.probe = document.createElement("div");
+      this.probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:var(--top-inset, env(safe-area-inset-top, 0px))";
+      document.body.append(this.probe);
+    }
+    return parseFloat(getComputedStyle(this.probe).paddingTop) || 0;
+  }
+
   // Tells the app when the title leaves and returns to view (only on a change, only for the open session).
   watchTitle() {
     if (!this.session) return;
-    const bottom = this.writing.titleField.getBoundingClientRect().bottom;
-    const visible = this.titleIn === false ? bottom > titleEdge.back : bottom > titleEdge.out;
+    const bottom = this.writing.titleField.getBoundingClientRect().bottom, inset = this.topInset();
+    const visible = bottom > inset + (this.titleIn === false ? titleEdge.back : titleEdge.out);
     if (visible === this.titleIn) return;
     this.titleIn = visible;
     this.post({ type: "titleVisible", session: this.session, visible });

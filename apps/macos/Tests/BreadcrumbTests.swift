@@ -14,7 +14,6 @@ struct BreadcrumbTests {
         let crumb = Breadcrumb(path: "Concrete.md", title: "Concrete")
         #expect(crumb.folders.isEmpty)
         #expect(crumb.full == "Concrete")
-        #expect(crumb.folderText { _ in true } == "")
     }
 
     @Test func aNestedNoteShowsItsPathWithTheNameLast() {
@@ -31,22 +30,63 @@ struct BreadcrumbTests {
         #expect(Breadcrumb(path: "", title: "").full == AppConfig.untitledName)
     }
 
+    @Test func withRoomToSpareEveryFolderShowsAndNothingIsShortened() {
+        let crumb = Breadcrumb(path: "Architecture/Material studies/Concrete.md", title: "Concrete")
+        let hidden = crumb.parts(nameVisible: false, state: "Saved") { _ in true }
+        #expect(hidden.folders == "Architecture › Material studies")
+        let shown = crumb.parts(nameVisible: true, state: "Saved") { _ in true }
+        #expect(shown.folders == "Architecture › Material studies")
+        // Room for exactly the whole text, and no more: still whole.
+        let line = "Architecture › Material studies › Concrete — Saved"
+        #expect(
+            crumb.parts(nameVisible: true, state: "Saved") { $0.count <= line.count }.folders == shown.folders
+        )
+        // One character short: only then does it give way.
+        #expect(
+            crumb.parts(nameVisible: true, state: "Saved") { $0.count < line.count }.folders != shown.folders)
+    }
+
+    @Test func theTitleReadsRightWithTheNameHiddenShownAndAtTheRoot() {
+        let nested = Breadcrumb(path: "Architecture/Material studies/Concrete.md", title: "Concrete")
+        let hidden = nested.parts(nameVisible: false, state: "Saved") { _ in true }
+        #expect(hidden.text(nameVisible: false) == "Architecture › Material studies — Saved")
+        let shown = nested.parts(nameVisible: true, state: "Saved") { _ in true }
+        #expect(shown.text(nameVisible: true) == "Architecture › Material studies › Concrete — Saved")
+        let root = Breadcrumb(path: "Concrete.md", title: "Concrete")
+        #expect(
+            root.parts(nameVisible: false, state: "Saved") { _ in true }.text(nameVisible: false) == "Saved")
+        #expect(
+            root.parts(nameVisible: true, state: "Saved") { _ in true }.text(nameVisible: true)
+                == "Concrete — Saved")
+        // No state yet: no dangling dash anywhere.
+        #expect(
+            nested.parts(nameVisible: false, state: "") { _ in true }.text(nameVisible: false)
+                == "Architecture › Material studies")
+        #expect(root.parts(nameVisible: true, state: "") { _ in true }.text(nameVisible: true) == "Concrete")
+        for text in [hidden.text(nameVisible: false), shown.text(nameVisible: true)] {
+            #expect(!text.contains("› —"))
+        }
+    }
+
     @Test func longPathsGiveWayInTheMiddleAndNeverTouchTheName() {
         let crumb = Breadcrumb(path: "One/Two/Three/Four/Name.md", title: "Name")
-        let every = crumb.folderText { _ in true }
-        #expect(every == "One › Two › Three › Four › ")
-        #expect(crumb.folderText { $0.count <= 20 } == "One › … › Four › ")
-        #expect(crumb.folderText { $0.count <= 11 } == "… › Four › ")
-        #expect(crumb.folderText { $0.count <= 3 } == "… › ")
-        // Even when nothing fits the name is not part of what gives way.
-        #expect(crumb.folderText { _ in false } == "… › ")
-        #expect(crumb.name == "Name")
+        func folders(_ limit: Int) -> String {
+            crumb.parts(nameVisible: true, state: "") { $0.count <= limit }.folders
+        }
+        #expect(folders(100) == "One › Two › Three › Four")
+        #expect(folders(26) == "One › … › Four")
+        #expect(folders(16) == "… › Four")
+        #expect(folders(3) == "…")
+        // Even when nothing fits, the name is still there in full and the folders reduce to the ellipsis.
+        let none = crumb.parts(nameVisible: true, state: "Saved") { _ in false }
+        #expect(none.folders == "…")
+        #expect(none.name == " › Name")
     }
 
     @Test func voiceOverReadsTheWholePathWhateverIsDrawn() {
         let crumb = Breadcrumb(path: "A/B/C/Name.md", title: "Name")
         #expect(crumb.spoken == "A, B, C, Name")
-        #expect(crumb.folderText { _ in false } != crumb.full)
+        #expect(crumb.parts(nameVisible: false, state: "Saved") { _ in false }.folders == "…")
     }
 
     @Test func theOpenNotesBreadcrumbFollowsARenameAndAMoveDoneOutsideTheApp() async {

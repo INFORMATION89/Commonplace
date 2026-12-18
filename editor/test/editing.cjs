@@ -214,6 +214,11 @@ const cases = {
     await page.focus(".cm-content");
     await key("Escape"); await type("x"); await key("Tab");
     assert.equal(await focused(), true, "anything between the two cancels the way out");
+    // An old Escape does not stay armed: a click in the note is between the two as well.
+    await key("Escape");
+    await page.click(".cm-content");
+    await key("Tab");
+    assert.equal(await focused(), true, "a click between Escape and Tab cancels the way out");
     // Lists and code keep their own Tab.
     await load("- a\n- b");
     await key("ControlOrMeta+End"); await key("Tab");
