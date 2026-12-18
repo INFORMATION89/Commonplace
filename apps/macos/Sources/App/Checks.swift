@@ -754,9 +754,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         _ = await js("document.querySelector('.cm-content').focus(); 1")
         await type("x")
         await until("the state reads Edited") { notes.stateText == "Edited" }
-        await pause(300)
-        await shot("crumb-1c-state-edited")
+        // Frames and picture the moment "Edited" is seen, before autosave turns it back to "Saved".
         let edited = window.crumbFrames
+        if let (image, _) = capture(window.window!), let shots {
+          try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-crumb-1c-state-edited.png"))
+        }
+        expect(window.stateWord == "Edited", "the title no longer shows Edited when it was measured (\(window.stateWord))")
         print("  saved: folders \(saved.folders), state \(saved.state), whole \(saved.whole)\n  edited: folders \(edited.folders), state \(edited.state), whole \(edited.whole)")
         expect(saved.state.minX == edited.state.minX && saved.whole.width == edited.whole.width && saved.folders == edited.folders, "Saved and Edited do not sit at the same place")
         await until("the state reads Saved again") { notes.stateText == "Saved" }

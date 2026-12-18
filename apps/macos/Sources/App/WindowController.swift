@@ -107,6 +107,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
     editor.present = { [weak self] in self?.present($0) }
     editor.isReady = { [weak self] in self?.connected() }
+    // The menu bar (New Note, Quit, …) works from the first moment; it is rebuilt with every command once the page has loaded.
+    NSApp.mainMenu = MenuBuilder.bar(model, self)
   }
   required init?(coder: NSCoder) { nil }
 
@@ -323,6 +325,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private let stateLabel = TitleLabel(labelWithString: "")
   private var crumb = Breadcrumb(path: "", title: "")
   /// Where the title's three parts are drawn, in the toolbar item's own coordinates (for the self-test).
+  /// The save-state word as drawn in the title (for the self-test).
+  var stateWord: String { stateLabel.stringValue.replacingOccurrences(of: " — ", with: "") }
   var crumbFrames: (folders: CGRect, name: CGRect, state: CGRect, whole: CGRect) {
     crumbHolder.layoutSubtreeIfNeeded()
     return (folderLabel.frame, placeLabel.frame, stateLabel.frame, crumbHolder.frame)

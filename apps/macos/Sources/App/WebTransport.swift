@@ -20,8 +20,15 @@ import Foundation
         await model.untilReady()
         once.finish(Reply(value: await model.call(name, value)))
       }
+      // The page's time to answer starts when it has loaded: a slow start (a busy machine) is not a silent page. A page
+      // that never loads is given up on after `pageLoad`.
       Task { @MainActor in
+        await model.untilReady()
         try? await Task.sleep(for: AppConfig.pageAnswer)
+        once.finish(Reply(value: nil))
+      }
+      Task { @MainActor in
+        try? await Task.sleep(for: AppConfig.pageLoad)
         once.finish(Reply(value: nil))
       }
     }
