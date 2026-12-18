@@ -740,7 +740,7 @@ suite({
     await page.keyboard.press("ArrowRight"); await settle();
     assert.equal(await page.locator(".sizebadge").textContent(), "70%");
     await page.locator(".picture").hover();
-    await page.locator(".sizebadge").click(); await settle();
+    await page.locator(".grip:not(.left)").dblclick(); await settle();
     const asked = await page.evaluate(() => window.native.sizes);
     assert.deepEqual([asked.position, asked.width, asked.choices], [position, 70, [{ label: "Automatic", width: null }, { label: "Small", width: 40 }, { label: "Medium", width: 70 }, { label: "Full", width: 100 }]]);
     await call("imageWidth", { position, width: 100 }); await settle();

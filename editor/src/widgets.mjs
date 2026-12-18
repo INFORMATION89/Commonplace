@@ -82,13 +82,17 @@ export const imageSizes = StateField.define({
     .map(({ value: { source } }) => resizeImage.of({ source, width: tr.startState.field(field).get(source) ?? null }))),
 });
 
+// What a picture's proportions are, by address. A picture drawn again (the text beside it changed) takes its size from
+// here at once, so it never starts at some other size and jumps when its file has been read again (C11).
+const shapes = new Map();
+
 export class Picture extends WidgetType {
   constructor({ source, alt, caption, asset, width, solo }) {
     super();
     Object.assign(this, { source, alt, caption, asset, width, solo });
   }
   eq(other) {
-    return ["source", "alt", "caption", "asset", "width", "solo"].every(key => other[key] === this[key]);
+    return ["source", "alt", "caption", "width", "solo"].every(key => other[key] === this[key]) && other.asset?.url === this.asset?.url;
   }
   toDOM(view) {
     const { source, alt, caption, asset, solo } = this;
@@ -99,11 +103,20 @@ export class Picture extends WidgetType {
     }
     const image = element("img", { src: asset.url, alt, draggable: "false" });
     const figure = element("span", { class: solo ? "picture solo" : "picture", tabindex: "-1" }, image);
+    // The handlers below outlive this widget when its figure is reused for a changed one (updateDOM): they ask the figure.
+    figure.picture = this;
     // The page does not move when a picture above the reading place gets its size.
     // Only the picture's own height counts: a caption was already there.
     let before = 0;
     const vector = /svg/i.test(asset.type ?? "");
+    const known = shapes.get(asset.url);
+    if (known) {
+      figure.style.setProperty("--ratio", known.ratio);
+      figure.classList.toggle("natural", known.natural > 0 && !vector);
+      figure.style.setProperty("--natural", known.natural + "px");
+    }
     image.onload = () => {
+      shapes.set(asset.url, { ratio: image.naturalWidth / (image.naturalHeight || 1), natural: image.naturalWidth });
       // Every size is definite, from the picture's proportions: nothing depends on how the browser sizes a picture
       // that has only a ratio. A raster picture is never enlarged; a vector one has no natural size and fills the column.
       figure.style.setProperty("--ratio", image.naturalWidth / (image.naturalHeight || 1));
@@ -112,7 +125,7 @@ export class Picture extends WidgetType {
       const { top } = image.getBoundingClientRect(), grown = image.getBoundingClientRect().height - before;
       before += grown;
       if (grown && top + before < 0) window.scrollBy(0, grown);
-      this.report(figure);
+      figure.picture.report(figure);
       view.requestMeasure();
     };
     if (solo) {
@@ -122,7 +135,7 @@ export class Picture extends WidgetType {
       const other = element("span", { class: "grip left", "aria-hidden": "true" });
       const commit = width => view.dispatch({ effects: resizeImage.of({ source, width }), userEvent: "input.resize" });
       // Out of sight until the picture is pointed at, focused or being dragged.
-      const badge = element("button", { type: "button", class: "sizebadge" });
+      const badge = element("button", { type: "button", class: "sizebadge", tabindex: "-1" });
       badge.onmousedown = event => event.preventDefault();
       badge.onclick = () => view.state.facet(environment).sizes?.(view, view.posAtDOM(figure));
       const column = () => { const line = figure.parentNode, style = getComputedStyle(line); return line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight); };
@@ -133,6 +146,13 @@ export class Picture extends WidgetType {
       for (const side of [grip, other]) side.onpointerdown = event => {
         event.preventDefault();
         event.stopPropagation();
+        // The edge pressed twice in a row opens the list of sizes (the width itself shows only while it is changed).
+        if (side.lastPress && performance.now() - side.lastPress < limits.doublePressMs) {
+          side.lastPress = 0;
+          view.state.facet(environment).sizes?.(view, view.posAtDOM(figure));
+          return;
+        }
+        side.lastPress = 0;
         side.setPointerCapture(event.pointerId);
         const line = figure.parentNode.getBoundingClientRect(), style = getComputedStyle(figure.parentNode), size = column();
         const centre = line.left + parseFloat(style.paddingLeft) + size / 2;
@@ -142,18 +162,21 @@ export class Picture extends WidgetType {
           width = snap(2 * Math.abs(move.clientX - centre) / size * 100);
           if (width === start && !moved) return;
           moved = true;
-          this.resize(figure, width);
+          figure.picture.resize(figure, width);
           figure.classList.add("resizing");
         };
         const done = commitIt => {
           side.onpointermove = side.onpointerup = side.onpointercancel = null;
           figure.classList.remove("resizing");
+          // A click that went nowhere may be the first of two presses that open the list of sizes.
+          side.lastPress = commitIt && !moved ? performance.now() : 0;
           // Only a real change is a new size; a click, or a cancelled pointer, leaves things as they were.
-          if (commitIt && moved && width !== start) commit(width); else this.resize(figure, this.width);
+          if (commitIt && moved && width !== start) commit(width); else figure.picture.resize(figure, figure.picture.width);
         };
         side.onpointerup = () => done(true);
         side.onpointercancel = () => done(false);
       };
+      // The sizes list, as the badge used to open it: the figure's edge, pressed twice.
       grip.onkeydown = event => {
         const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
         if (!step) return;
@@ -161,10 +184,10 @@ export class Picture extends WidgetType {
         event.stopPropagation();
         commit(snap(drawn() + step * limits.widthStep));
       };
-      grip.onfocus = figure.onpointerenter = () => this.report(figure);
+      grip.onfocus = figure.onpointerenter = () => figure.picture.report(figure);
       figure.append(other, grip, badge);
       if (caption) figure.append(element("span", { class: "caption" }, caption));
-      this.resize(figure, this.width);
+      figure.picture.resize(figure, figure.picture.width);
     }
     return figure;
   }
@@ -190,7 +213,8 @@ export class Picture extends WidgetType {
   }
   // A new size keeps the same picture, so its handle keeps the keyboard.
   updateDOM(figure, view, from) {
-    if (!this.solo || !this.asset || !from || ["source", "alt", "caption", "asset", "solo"].some(key => from[key] !== this[key])) return false;
+    if (!this.solo || !this.asset || !from || ["source", "alt", "caption", "solo"].some(key => from[key] !== this[key]) || from.asset?.url !== this.asset.url) return false;
+    figure.picture = this;
     this.resize(figure, this.width);
     return true;
   }

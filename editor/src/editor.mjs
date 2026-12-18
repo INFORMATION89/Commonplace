@@ -947,6 +947,18 @@ export class Writing {
 
   // --- Updates ---
 
+  // The caret is not drawn on a line that is only a picture: a picture is a block, and a caret beside it (C13) would suggest
+  // text can be typed there. Typing still works; it goes where the caret is.
+  beside(view) {
+    const { main } = view.state.selection;
+    let on = false;
+    if (this.view.dom.querySelector(".picture.solo")) {
+      const at = view.domAtPos(main.head), node = at.node === view.contentDOM ? at.node.childNodes[at.offset] : at.node;
+      const line = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(".cm-line");
+      on = !!line?.querySelector(":scope > .picture.solo");
+    }
+    view.dom.classList.toggle("on-picture", on);
+  }
   updated(update) {
     // A long jump can pass the part that is already parsed. Style it before
     // the next frame instead of showing its Markdown for a moment.
@@ -955,6 +967,7 @@ export class Writing {
     }
     const { state, startState } = update;
     this.formats = null;
+    if (update.docChanged || update.selectionSet || update.viewportChanged) this.beside(update.view);
     if (update.transactions.some(tr => tr.isUserEvent("select.pointer")) || (update.geometryChanged && !update.docChanged && !update.selectionSet) || !state.selection.main.empty || update.view.composing) {
       this.animation?.cancel();
       this.painted = this.flight = null;

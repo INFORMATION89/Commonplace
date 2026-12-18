@@ -50,6 +50,7 @@ export const reading = Object.freeze({
 });
 export const assets = Object.freeze({
   folder: "assets/",
+  doublePressMs: 450, // two presses on a picture's edge this close open the list of sizes
   maxBytes: 10 * 1024 * 1024,
   imageTypes: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"],
   // What can be added. Anything else, apps, scripts, installers and folders

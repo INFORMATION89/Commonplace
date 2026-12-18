@@ -338,3 +338,10 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Shared behaviour:** [LIBRARY_UI §3–§5](specs/LIBRARY_UI.md); Android and Windows copy Apple Notes the same way.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-062 — The picture pass: stable, movable, no bars (2026-12-18, owner feedback C11–C14)
+- **Decision:** Pictures keep their place and size while typing (identity by address, proportions remembered), are moved by dragging the picture as a block, show no caret beside them, have no handle bars (the pointer at the edge is the control), and show the width only while it is changed. Two quick presses on an edge open the sizes list (the "%" button no longer shows).
+- **Why:** Owner feedback C11–C14 after testing M2 F2. Apple Notes behaviour where it covers it. No bridge or file-format change.
+- **Not reproduced:** C5, C6, C8 (and C9, C10) could not be shown in a browser test; guard tests for C5 and C8 were added and pass. They stay open until seen in the real window.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)

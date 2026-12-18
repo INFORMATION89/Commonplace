@@ -96,6 +96,15 @@ bindings read from it.
 | Android | List screen title and count; the note's top bar holds buttons and the state |
 | Windows | List header with title and count; the state beside the command bar's buttons |
 
+## 5a. Pictures in the note ([D-062](../DECISIONS.md))
+
+Pictures sit on their own line and behave as blocks, the same on every platform (the editor is shared):
+
+- **They never change while you type.** A picture is drawn again only when its own text, address or size changes; its proportions are remembered by address, so it never starts at another size. Typing above or below, or making a list item above, leaves it exactly as it was.
+- **Drag the picture to move it**, the same way blocks move (one undo step; Escape cancels). A press that goes nowhere selects the whole line.
+- **No caret beside a picture**, and the pointer is an arrow over it, a hand over the picture itself and a resize arrow only at its left and right edges.
+- **No handle bars.** The edge is the control. The width in percent appears **only while it is being changed**, fading in; pressing an edge twice opens the list of sizes.
+
 ## 6. Native control on each platform
 
 The behaviour above is shared. The controls are each platform's own ([D-003](../DECISIONS.md), plan §6).

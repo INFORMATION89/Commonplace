@@ -29,7 +29,7 @@ export class BlockDrag {
     window.addEventListener("blur", () => this.active ? this.finish(null, false) : this.hide());
     // A modifier alone is not typing: Shift is held to extend a selection by clicking the handle.
     view.dom.addEventListener("keydown", event => { if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) this.hide(); }, true);
-    view.dom.addEventListener("pointerdown", () => this.hide(), true);
+    view.dom.addEventListener("pointerdown", event => { this.hide(); this.pick(event); }, true);
     handle.addEventListener("pointerdown", event => this.begin(event));
     handle.addEventListener("pointermove", event => this.move(event));
     handle.addEventListener("pointerup", event => this.finish(event, true));
@@ -92,7 +92,25 @@ export class BlockDrag {
   }
   hide() { if (!this.active) this.handle.removeAttribute("data-shown"); }
 
+  // A picture is picked up by itself: press it and drag to move it as a block; a press that goes nowhere selects it.
+  pick(event) {
+    const image = event.target?.closest?.(".picture.solo img");
+    if (!image || event.button !== 0 || event.pointerType === "touch" || this.active || this.writing.raw) return;
+    const { view } = this.writing, pos = view.posAtDOM(image.closest(".picture")), found = this.writing.dropPoints(pos);
+    if (!found) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pos = pos;
+    this.pickedLine = view.state.doc.lineAt(pos);
+    // The picture's own element is replaced while it is lifted, so the pointer is followed on the document.
+    const forward = name => e => name === "move" ? this.move(e) : this.finish(e, name === "up");
+    const listeners = { pointermove: forward("move"), pointerup: forward("up"), pointercancel: forward("cancel") };
+    for (const [type, listener] of Object.entries(listeners)) document.addEventListener(type, listener, true);
+    this.unpick = () => { for (const [type, listener] of Object.entries(listeners)) document.removeEventListener(type, listener, true); this.unpick = null; };
+    this.active = { found, pos, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, started: false, target: null, frame: 0 };
+  }
   begin(event) {
+    this.pickedLine = null;
     if (event.button !== 0 || this.pos === null || !this.shown) return;
     event.preventDefault();
     const found = this.writing.dropPoints(this.pos);
@@ -157,6 +175,8 @@ export class BlockDrag {
   // A press that never became a drag selects what the handle carries.
   select(extend) {
     const { writing } = this;
+    // A picture is selected as its whole line, so no caret is left beside it.
+    if (this.pickedLine) { const { from, to } = this.pickedLine; this.pickedLine = null; writing.view.dispatch({ selection: { anchor: from, head: to }, userEvent: "select.pointer" }); return; }
     if (this.pos !== null) writing.selectBlock(this.pos, extend);
   }
   finish(event, drop) {
@@ -168,6 +188,7 @@ export class BlockDrag {
     if (drop && event && drag.started && (event.clientX < 0 || event.clientY < 0 || event.clientX > innerWidth || event.clientY > innerHeight)) drop = false;
     const { view } = this.writing;
     if (event && this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
+    this.unpick?.();
     if (!drag.started) {
       if (drop && event) this.select(event.shiftKey);
       this.writing.view.focus();

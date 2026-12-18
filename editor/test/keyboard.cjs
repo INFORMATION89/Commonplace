@@ -35,6 +35,43 @@ const cases = {
     await key("Escape"); await settle();
     assert.deepEqual(await caret(), [true, true], "Escape with nothing to close does nothing");
   },
+  async "C5: typing what's and a space keeps the caret moving, also when the system swaps the apostrophe for a curly one"({ load, page, key, type, settle, source }) {
+    await load("");
+    await type("what's"); await key("Space"); await type("next");
+    await settle();
+    assert.equal(await source(), "what's next");
+    // macOS replaces the straight apostrophe by its curly one as the space is typed. That is a replacement inside the text
+    // just before the caret, as a native edit: the caret must stay after the text and the next letters must follow it.
+    await load("");
+    await type("what's");
+    await page.evaluate(() => {
+      const view = document.querySelector(".cm-content"), text = view.textContent, at = text.indexOf("'");
+      const range = document.createRange(), node = [...view.querySelectorAll(".cm-line")][0].firstChild;
+      const walker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT); let found = null, offset = 0;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (offset + n.length > at) { found = n; break; } offset += n.length; }
+      range.setStart(found, at - offset); range.setEnd(found, at - offset + 1);
+      const selection = getSelection(); const saved = selection.getRangeAt(0).cloneRange();
+      selection.removeAllRanges(); selection.addRange(range); document.execCommand("insertText", false, "\u2019");
+      selection.removeAllRanges();
+      const end = document.createRange(); end.selectNodeContents(view.querySelector(".cm-line")); end.collapse(false); selection.addRange(end);
+    });
+    await key("Space"); await type("next"); await settle();
+    assert.equal(await text(page), "what\u2019s next", "the letters after the swap follow the caret");
+  },
+  async "C8: typing near the bottom of the window moves the view only when the caret would leave it"({ load, page, key, type, settle }) {
+    await load(Array.from({ length: 60 }, (_, i) => `Line ${i} of a long note with some words in it.`).join("\n\n"));
+    await key("ControlOrMeta+ArrowUp"); await settle();
+    // Put the caret on a line whose bottom is a few pixels above the window's bottom edge, then type.
+    await page.evaluate(() => scrollTo(0, 0));
+    for (let i = 0; i < 22; i++) await key("ArrowDown");
+    const edge = () => page.evaluate(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return [Math.round(scrollY), Math.round(innerHeight - r.bottom)]; });
+    for (let i = 0; i < 30 && (await edge())[1] > 30; i++) await key("ArrowDown");
+    const start = await edge();
+    const seen = [];
+    for (const letter of "abcdefghij") { await page.keyboard.type(letter); await settle(); seen.push((await edge())[0]); }
+    assert.ok(start[1] > 0, "the caret starts inside the window " + start);
+    assert.deepEqual([...new Set(seen)].length <= 2, true, "the view drifted while typing: " + seen);
+  },
   async "replacing across two styles leaves no stray markers"({ load, page, key, source, clipboard, settle }) {
     await load("**left** and *right*");
     await key("Home");

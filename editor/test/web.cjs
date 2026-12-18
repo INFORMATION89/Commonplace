@@ -47,14 +47,14 @@ async function source(page, press = "click") {
       await page.keyboard.insertText("![Waves](assets/tide-chart.svg)"); await page.keyboard.press("Enter"); await settle();
       await page.waitForSelector(".picture.solo");
       await page.locator(".picture").hover();
-      await page.click(".sizebadge"); await settle();
+      await page.dblclick(".grip:not(.left)"); await settle();
       const labels = await page.locator("#results button").allTextContents();
       assert.deepEqual(labels, ["Automatic", "Small, 40%", "Medium, 70%", "Full, 100%"]);
       assert.equal(await page.locator("#results input").count(), 0, "no number field");
       assert.equal(await page.locator("#results .current").textContent(), "Automatic");
       await page.click("#results button:has-text('Medium')"); await settle();
       assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "70%");
-      await page.locator(".picture").hover(); await page.click(".sizebadge"); await settle();
+      await page.locator(".picture").hover(); await page.dblclick(".grip:not(.left)"); await settle();
       assert.equal(await page.locator("#results .current").textContent(), "Medium, 70%");
       await page.click("#results button:has-text('Full')"); await settle();
       assert.equal(await page.locator(".picture").evaluate(node => node.style.width), "100%");

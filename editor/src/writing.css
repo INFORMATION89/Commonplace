@@ -209,8 +209,10 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .tablewrap .cm-editor .cm-line { padding: 0; font: inherit; letter-spacing: inherit; }
 
 /* Pictures and files */
-.picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; }
-.picture img { display: block; max-width: 100%; border-radius: var(--round); }
+.picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; cursor: default; user-select: none; -webkit-user-select: none; }
+.picture img { display: block; max-width: 100%; border-radius: var(--round); cursor: grab; aspect-ratio: var(--ratio, auto); }
+/* A picture is a block, never text: no caret is drawn beside it (C13). */
+.on-picture .cm-cursor, .on-picture .cm-cursorLayer { display: none !important; }
 /* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */
 /* One line box around the picture, so it keeps the paragraph rhythm; the line centres it. */
 .cm-line:has(> .picture.solo) { text-align: center; }
@@ -220,12 +222,11 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .picture.solo.automatic { width: min(100%, calc(var(--height-share) * var(--ratio, 1))); }
 .picture.solo.automatic.natural { width: min(var(--natural), 100%, calc(var(--height-share) * var(--ratio, 1))); }
 .caption { display: block; text-align: center; color: var(--quiet); font-family: var(--caption-family); font-size: calc(var(--body-size) * var(--caption-scale)); font-weight: var(--caption-weight); line-height: var(--caption-lineHeight); letter-spacing: var(--caption-letterSpacing); padding-top: calc(var(--unit) / 2 + var(--caption-spacing)); }
-.grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; opacity: 0; }
+/* No bars: the pointer turning to a resize arrow at the picture's edge is the control. The width appears only while it is being changed. */
+.grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; }
 .grip.left { right: auto; left: 0; }
-.grip::after { content: ""; position: absolute; top: 35%; height: 30%; left: var(--grip); width: var(--grip); border-radius: var(--grip); background: var(--paper); outline: 1px solid var(--quiet); }
-.picture:hover .grip, .grip:focus { opacity: 1; }
-.sizebadge { position: absolute; top: var(--unit); right: var(--unit); font: var(--ui); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 var(--unit); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--round); opacity: 0; }
-.picture:hover .sizebadge, .picture:focus-within .sizebadge, .picture.resizing .sizebadge { opacity: 1; }
+.sizebadge { position: absolute; top: var(--unit); right: var(--unit); font: var(--ui); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 var(--unit); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--round); opacity: 0; pointer-events: none; transition: opacity var(--handle-fade, 150ms) var(--handle-ease, ease); }
+.picture.resizing .sizebadge { opacity: 1; }
 .missing, .filecard { display: inline-flex; align-items: center; gap: calc(var(--unit) * 1.5); max-width: 100%; padding: var(--unit) calc(var(--unit) * 1.5); border: 1px solid var(--rule); border-radius: var(--round); color: var(--ink); cursor: default; }
 .missing { flex-direction: column; align-items: start; gap: 0; border-style: dashed; color: var(--quiet); }
 .filecard { min-width: 16em; background: var(--wash); }

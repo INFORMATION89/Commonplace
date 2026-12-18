@@ -36,6 +36,7 @@ checked against each evaluation build before the owner sees it. Add a line when 
 18. **Errors and Undo stay visible** with every column hidden and in focus mode.
 19a. **A glass bar shows what scrolls under it.** The title seen through the toolbar capsule is the material, not the title drawn above; judge "both visible" by the page's own numbers, not only the picture.
 19b. **A CodeMirror range selection is not collapsed by Escape.** Add the key to the editor's keymap and test it against the editor's own selection, not a DOM range.
+19e. **A picture's widget must compare by address, not by object**, and its handlers must ask the figure for the current widget (`figure.picture`): a reused figure keeps the handlers of the widget that made it.
 19d. **Never animate several labels separately** (a name, a state and its neighbours each with their own timing): it looks broken. Do not animate them at all, or as one.
 19c. **Check the real window before believing a guess about WebKit.** The apparent bugs C5 (caret after "what's "), C8 (drift near the bottom) were tried with real key events in the app window and did not happen; do not "fix" what cannot be shown.
 

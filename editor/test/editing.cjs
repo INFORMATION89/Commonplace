@@ -133,6 +133,59 @@ const cases = {
     await run("undo");
     assert.equal(await page.evaluate(() => document.querySelector(".picture").style.width), "");
   },
+  async "C11-C14: a picture keeps its place and size while typing, moves by dragging, shows no caret and no bars"({ load, run, source, page, key, type, settle, caret }) {
+    await load("before\n\ntext below");
+    await caret("before", 6);
+    await run("attachment", { source: "assets/tide-chart.svg", alt: "Waves" });
+    await page.waitForSelector(".picture img");
+    await settle();
+    await page.evaluate(() => { const f = document.querySelector(".picture"); f.dataset.mark = "same"; });
+    const shape = () => page.evaluate(() => { const f = document.querySelector(".picture"), r = f.getBoundingClientRect();
+      return { mark: f.dataset.mark, width: Math.round(r.width), height: Math.round(r.height), x: Math.round(r.left) }; });
+    const first = await shape();
+    // C11: typing above and below, and making a list item above, redraws nothing about the picture.
+    await caret("before", 6); await type(" and more words");
+    let now = await shape();
+    assert.deepEqual([now.mark, now.width, now.height, now.x], [first.mark, first.width, first.height, first.x], "typing above changed the picture");
+    await key("Home"); await key("Enter"); await key("ArrowUp"); await type("- item");
+    now = await shape();
+    assert.deepEqual([now.mark, now.width, now.height, now.x], [first.mark, first.width, first.height, first.x], "a list item above changed the picture");
+    await caret("text below", 10); await type(" more");
+    now = await shape();
+    assert.deepEqual([now.mark, now.width, now.height], [first.mark, first.width, first.height], "typing below changed the picture");
+    // C14: no bars, and the width is shown only while it is changed.
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".grip:not(.left)"), "::after").content), "none");
+    await page.locator(".picture").hover();
+    await settle();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".sizebadge")).opacity), "0", "the width shows when only pointed at");
+    // C13: no caret beside a picture, wherever the arrow keys put it; a press on the picture selects it as a block.
+    const box = await page.locator(".picture img").boundingBox();
+    await caret("before", 3); await key("ArrowDown"); await key("ArrowDown");
+    const state = () => page.evaluate(() => ({ on: document.querySelector(".cm-editor").classList.contains("on-picture"),
+      shown: [...document.querySelectorAll(".cm-cursor")].some(c => getComputedStyle(c).display !== "none" && getComputedStyle(c.parentNode).display !== "none") }));
+    for (let i = 0; i < 3; i++) {
+      const at = await state();
+      if (at.on) { assert.equal(at.shown, false, "a caret is drawn beside the picture"); break; }
+      await key("ArrowDown");
+      if (i === 2) assert.fail("the caret never reached the picture's line");
+    }
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await settle();
+    assert.equal((await state()).shown, false, "a caret is drawn after a press on the picture " + JSON.stringify(await page.evaluate(() => ({ cursors: [...document.querySelectorAll(".cm-cursor")].map(c => c.className), bg: document.querySelectorAll(".cm-selectionBackground").length, sel: String(getSelection()), target: document.elementFromPoint(innerWidth / 2, 300)?.className, on: document.querySelector(".cm-editor").className }))));
+    // C12: dragging the picture moves it below the last paragraph.
+    const before = await source();
+    const end = await page.locator(".cm-line", { hasText: "text below" }).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20, { steps: 4 });
+    await page.mouse.move(box.x + box.width / 2, end.y + end.height + 30, { steps: 12 });
+    await page.mouse.up();
+    await settle(); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => [document.documentElement.classList.contains("dragging"), !!document.querySelector(".dropslot"), !!document.querySelector(".dragcard")].join()), "false,false,false", "the drag did not finish");
+    const after = await source();
+    assert.notEqual(after, before, "the picture did not move");
+    assert.ok(after.trimEnd().endsWith("![Waves](assets/tide-chart.svg)"), "the picture is not the last block: " + JSON.stringify([before, after]));
+  },
   async "moving blocks and changing case"({ load, run, source, caret, page }) {
     await load("one **two**\n\n- a\n- b\n  - c\n\nlast");
     await caret("one");
