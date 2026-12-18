@@ -48,10 +48,11 @@ export const reading = Object.freeze({
   parseMs: 50, // longest wait to style text before it is shown
   restorePasses: 5, // most corrections when returning to a place in the text
 });
-// The note's name moves from the page into the window's breadcrumb as its title passes under the toolbar. The edge is the
-// title's bottom edge against the top inset the app leaves for the toolbar (--top-inset, else the system's safe area);
-// `back` is the extra distance it must return before the name goes again, so a title resting there does not flicker.
-export const titleEdge = Object.freeze({ out: 0, back: 24 });
+// The note's name replaces the page's title in the window's breadcrumb, never both at once. The page's coordinates start at
+// the toolbar's bottom edge, so the title is under the bar when its bottom edge is above 0. The name appears only once the
+// title is `out` pixels fully under the bar, and goes as soon as the title's bottom edge is back below 0; the band between
+// is where neither shows, which keeps a title resting there from flickering.
+export const titleEdge = Object.freeze({ out: 8 });
 export const assets = Object.freeze({
   folder: "assets/",
   maxBytes: 10 * 1024 * 1024,

@@ -163,8 +163,6 @@ export class NativeHost {
       case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
       case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
       case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
-      // How much of the page's top the toolbar covers (D-060): the title's edge is measured against it.
-      case "inset": { const top = Number(value.top); if (!(top >= 0 && top < 1000)) return false; document.documentElement.style.setProperty("--top-inset", top + "px"); writing.app?.watchTitle(); return true; }
       case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value), value.role ? null : value.property);
       case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));

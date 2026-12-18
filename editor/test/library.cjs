@@ -29,29 +29,34 @@ suite({
     const seen = async () => (await sent("titleVisible")).map(message => message.visible);
     assert.deepEqual(await seen(), [true], "the title is in view when a note opens");
     assert.ok((await sent("titleVisible")).every(message => message.session === "s1" && Object.keys(message).sort().join() === "session,type,visible"), "no note content");
-    // The title's bottom edge sits at `rest` when unscrolled; put it at a chosen height by scrolling.
+    // The page's top is the toolbar's bottom edge. Put the title's bottom edge at a chosen height by scrolling.
     const rest = await page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
-    // The toolbar covers the top 52 px: the name appears as the title passes under it, not before.
-    assert.equal(await call("inset", { top: -5 }), false, "nonsense is refused");
-    assert.equal(await call("inset", { top: 52 }), true, "the app hands over the toolbar's height");
-    assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--top-inset")), "52px");
     const place = async edge => { await page.evaluate(top => scrollTo(0, top), rest - edge); await settle(); };
-    await place(60);
-    assert.deepEqual(await seen(), [true], "still clear of the toolbar");
-    await place(48);
-    assert.deepEqual(await seen(), [true, false], "under the toolbar: the name is shown");
-    await place(30);
-    assert.deepEqual(await seen(), [true, false], "scrolled past: the name is shown");
-    await place(25);
-    assert.deepEqual(await seen(), [true, false], "still past: nothing more is sent");
-    await place(60);
-    assert.deepEqual(await seen(), [true, false], "between the two edges after leaving: stays as it was");
-    await place(80);
-    assert.deepEqual(await seen(), [true, false, true], "scrolled back: hidden again");
-    await place(60);
-    assert.deepEqual(await seen(), [true, false, true], "between the edges after returning: stays as it was");
+    const bottom = () => page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
+    await place(2);
+    assert.ok(Math.abs(await bottom() - 2) < 1);
+    assert.deepEqual(await seen(), [true], "a title 2 px below the bar's edge is still the one shown: no name");
+    await place(-4);
+    assert.deepEqual(await seen(), [true], "partly under the bar (within 8 px): neither is complete, nothing changes");
+    await place(-10);
+    assert.deepEqual(await seen(), [true, false], "fully under the bar: the name takes over");
+    await place(-40);
+    assert.deepEqual(await seen(), [true, false], "further under: nothing more is sent");
+    await place(-4);
+    assert.deepEqual(await seen(), [true, false], "back into the band: the name stays until the title is clear of the bar");
+    await place(2);
+    assert.deepEqual(await seen(), [true, false, true], "the title is back below the bar's edge: the name goes at once");
+    await place(-4);
+    assert.deepEqual(await seen(), [true, false, true], "into the band again: stays as it was");
+    // Never both: the name is shown only when the title's bottom edge is above the bar's, and hidden when it is below.
+    for (const edge of [6, 2, 1, -1, -7, -9, -30, -7, -1, 1, 6]) {
+      await place(edge);
+      const states = await seen(), shown = !states.at(-1), under = (await bottom()) <= 0;
+      assert.ok(!shown || under, "the name is never shown while any of the title is below the bar's edge (" + edge + ")");
+      if (edge > 1) assert.equal(states.at(-1), true);
+    }
     // A different note starts from unknown, whatever the last one did.
-    await place(30);
+    await place(-30);
     await open(call, { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "Short\n", hash: "h2" });
     await settle();
     const all = await sent("titleVisible");

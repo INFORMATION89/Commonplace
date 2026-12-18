@@ -177,15 +177,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     if #available(macOS 26, *) {
       let top = view.safeAreaInsets.top
       if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
-      sendInset()
     }
-  }
-  /// WebKit does not give the page the toolbar's inset, so the page is told how much of its top the toolbar covers.
-  private var sentInset: CGFloat = -1
-  private func sendInset() {
-    guard #available(macOS 26, *), model.ready, view.safeAreaInsets.top != sentInset else { return }
-    sentInset = view.safeAreaInsets.top
-    model.send("inset", ["top": sentInset])
   }
   func load() {
     guard let page else { return fail() }
@@ -226,10 +218,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   private func handle(_ request: EditorModel.Request) {
     switch request {
-    case .ready:
-      sentInset = -1
-      sendInset()
-      isReady()
+    case .ready: isReady()
     case .tools(let rect): place(tools, rect, above: true, leading: false)
     case .slash(let items, let index, let rect):
       slash.items = items

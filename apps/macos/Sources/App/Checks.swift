@@ -712,18 +712,24 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await pause(500)
         }
         @MainActor func title() -> String { window.window?.title ?? "" }
-        let inset = await js("(() => { const p = document.createElement('div'); p.style.cssText = 'position:fixed;padding-top:var(--top-inset, env(safe-area-inset-top, 0px))'; document.body.append(p); return parseFloat(getComputedStyle(p).paddingTop); })()") as? Double ?? -1
-        print("  the page sees a top inset of \(inset) pt (the toolbar covers \(web.safeAreaInsets.top) pt)")
-        // WebKit gives the page no inset (env() is 0): the app has to tell it, and the page's edge depends on that.
-        if #available(macOS 26, *) { expect(abs(inset - web.safeAreaInsets.top) < 1, "the page was told \(inset) pt, the toolbar covers \(web.safeAreaInsets.top) pt") }
         await open("Concrete")
         expect(title() == "Architecture › Material studies › Concrete", "the window title is \(title())")
         expect(notes.titleInView, "the title starts in view")
         await shot("crumb-1-nested-name-hidden")
-        // The title's bottom edge at 20 pt: under the toolbar, so the name has taken over.
-        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom - 20); 1")
-        await until("the name appears as the title passes under the bar") { !notes.titleInView }
+        // The page starts at the toolbar's bottom edge. The title 2 pt below it is still the one shown: no name.
+        @MainActor func titleBottom() async -> Double { await js("document.querySelector('#title').getBoundingClientRect().bottom") as? Double ?? .nan }
+        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom - 2); 1")
         await pause(500)
+        let just = await titleBottom()
+        expect(abs(just - 2) < 1.5, "the title's bottom is at \(just)")
+        expect(notes.titleInView, "the name is shown while the title is still below the bar's edge")
+        await shot("crumb-2a-nested-title-just-below-edge")
+        // Fully under the bar: the name takes over and the title is out of sight.
+        _ = await js("scrollTo(0, scrollY + document.querySelector('#title').getBoundingClientRect().bottom + 12); 1")
+        await until("the name appears once the title is fully under the bar") { !notes.titleInView }
+        await pause(500)
+        let under = await titleBottom()
+        expect(under <= 0, "the title is still showing below the bar (\(under))")
         await shot("crumb-2-nested-edge")
         _ = await js("scrollTo(0, 900); 1")
         await pause(500)

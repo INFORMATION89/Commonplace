@@ -326,6 +326,6 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Bridge addition (owner approved, "Yes, approve"):** one additive page-to-app event, `titleVisible {session, visible}`, sent only on change, session-checked, no note content ([EDITOR_HOST](specs/EDITOR_HOST.md)). It replaces an unused, session-less `titleVisible` message from M2.
 - **Why:** Matches the desktop design research (a breadcrumb and a direct route Home) and Apple Notes' title behaviour.
 - **Spec:** [LIBRARY_UI §5](specs/LIBRARY_UI.md).
-- **Second bridge addition (owner approved, 2026-12-17, in chat):** the app-to-page call `inset {top}` hands the page the height the toolbar covers, as the CSS variable `--top-inset`, so the title's edge is measured where the bar really is. Additive; sent on ready and on change.
+- **Withdrawn:** an app-to-page `inset {top}` call (approved earlier the same day) is not part of the bridge. WebKit's obscured insets already put the page's top at the toolbar's bottom edge, so adding the inset counted the toolbar twice and showed the title and the name together. Only the `titleVisible` boolean remains. The name appears when the title is fully under the bar (8 px) and goes as soon as it is back below the edge; the dead band between stops flicker.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
