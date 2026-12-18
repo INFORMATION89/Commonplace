@@ -2,13 +2,19 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## Android writing research · 2026-12-18 · Model: GPT-6
+
+[A2 proposal](ANDROID_A2.md) compares the A1 checkpoint `e5f8ed1` with M2 `49063bb`.
+A1 reports local verification and awaits independent review. This branch contains
+research only. The A2 scope and WebKit dependency await approval. Coordinate shared
+editor file ownership before coding. Test late saves, renderer loss, keyboard insets
+and native slash dismissal. No API, app, editor or PSC changes here.
+
 ## Android research · 2026-12-18 · Model: GPT-6
 
 [Mobile comparisons and Android proposals](ANDROID_RESEARCH.md) reconcile M2 through
 `042dc66` with the older main checkout. The [A1 coding brief](ANDROID_A1.md) uses that M2 base for a separate
-Android worktree. The owner approved A1 including dependency upgrades. Next, the independent
-Android coding session will verify the build upgrades and
-local prerequisites recorded there. The Android build plugin and wrapper both need updates.
+Android worktree. The owner approved A1 including dependency upgrades. The A1 session records build verification in its own branch.
 The phone swipe interaction and blur over the editor remain unverified.
 The [workflow proposals](ANDROID_RESEARCH.md#where-commonplace-can-improve-the-mobile-workflow)
 start with distinguishing duplicate titles and keeping search context as results change.

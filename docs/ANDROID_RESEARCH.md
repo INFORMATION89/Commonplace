@@ -8,6 +8,8 @@ The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequi
 
 The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The owner approved A1 and its dependency upgrades. Ideas beyond the A1 brief remain proposals. This research changes no dependency, storage, editor contract or release gate.
 
+See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. A2 awaits approval.
+
 ## Where the requirements come from
 
 Read the [active roadmap](DEVELOPMENT_PLAN.md), [desktop direction](DESKTOP_DESIGN_RESEARCH.md) and [writing research](WRITING_EXPERIENCE_RESEARCH.md) alongside the newer M2 work. The main checkout at `badcaf2` predates several owner decisions. The following links preserve the combined Mac and editor revision `042dc66` so a later session can reproduce this comparison.
