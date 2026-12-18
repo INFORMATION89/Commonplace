@@ -58,6 +58,10 @@ G2 table row and column grips (select, Delete, drag; `context` gains `tableLine`
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
 
+## M2 Batch 7, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-096 to D-098)
+Done: own swipe on the note list (rubber band, spring open and close, fade-in of the buttons, full swipe runs the first action, click or scroll closes, VoiceOver custom actions, Reduce Motion slide); slash list as a standard popover; the floating bar's tooltip ("Bold ⌘B") removed.
+Open: the swipe was driven only by the self-test (a row opened and closed in code), never by real fingers, so its feel, speed reading and sign of the scroll deltas need the owner's trackpad; the pin ghost line is still only mitigated (not reproduced).
+
 ## M2 Batch 6, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-089 to D-092)
 Done: H4 and H3 (focus mode keeps one toolbar button; columns fade with the slide; the page cross-fades), H2 a and e (swipe actions in Settings, click away returns the row), H1 (one Color Use slider; chrome stays plain), font preview revert (coalesced style calls), inspector percentage width fixed, table menu puts Delete Row or Delete Column first when `tableLine` is set.
 Open: H2 b to d (blur, springier swipe, bounce back) need our own swipe tracking; the shortcuts, colour palette and glass menus are not unified to one material (needs a side-by-side look at a real window); the ghost line above "Today" is mitigated, not confirmed; the focus transition was not seen on a real screen.

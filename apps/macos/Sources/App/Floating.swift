@@ -78,6 +78,40 @@ private final class FirstClickHost: NSHostingView<AnyView> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// The command list that opens under the caret when typing "/": a standard popover (the system's material, arrow and shadow),
+/// shown without taking the keyboard from the note.
+@MainActor final class ListPopover: NSObject, NSPopoverDelegate {
+  private let popover = NSPopover()
+  private let host: NSHostingController<AnyView>
+  /// Called when the popover closes by itself, so the keyboard goes back to the note.
+  var closed: () -> Void = {}
+
+  init<Content: View>(_ content: Content) {
+    host = NSHostingController(rootView: AnyView(content.environment(\.controlActiveState, .key)))
+    host.sizingOptions = [.preferredContentSize]
+    super.init()
+    popover.behavior = .applicationDefined
+    popover.animates = !Motion.still
+    popover.contentViewController = host
+    popover.delegate = self
+  }
+  var isVisible: Bool { popover.isShown }
+  var isShown: Bool { popover.isShown }
+  var contentView: NSView? { host.view }
+  var frame: NSRect { host.view.window?.frame ?? .zero }
+
+  /// Opens under `rect` (in the view's coordinates), or moves there when open.
+  func show(at rect: NSRect, of view: NSView) {
+    if popover.isShown {
+      popover.positioningRect = rect
+    } else {
+      popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+    }
+  }
+  func hide() { if popover.isShown { popover.performClose(nil) } }
+  func popoverDidClose(_ notification: Notification) { closed() }
+}
+
 /// A named surface: the system's glass from macOS 26, a material with an edge before.
 struct SurfaceStyle: ViewModifier {
   let surface: Surface
@@ -118,7 +152,7 @@ private struct BarButtons: ViewModifier {
   }
 }
 
-/// One shared command as a button with its state, symbol and shortcut tip.
+/// One shared command as a button with its state and symbol.
 struct CommandButton: View {
   let model: EditorModel
   let id: String
@@ -130,7 +164,7 @@ struct CommandButton: View {
     .toggleStyle(.button)
     .modifier(BarButtons())
     .disabled(!state.enabled)
-    .help(model.tip(id))
+    // No tooltip here: the floating bar shows no hint under the pointer ("Bold ⌘B"); the menus and the command list teach shortcuts.
     .accessibilityLabel(name)
     .accessibilityValue(state.isMixed ? "Mixed" : state.isOn ? "On" : "Off")
   }
@@ -155,7 +189,6 @@ struct SelectionTools: View {
           Text((styles + lists).first { model.state($0).isOn }.flatMap { model.command($0)?.name } ?? "Styles")
         }
         .menuStyle(.button).modifier(BarButtons()).fixedSize()
-        .help("Paragraph style")
         Divider().frame(height: Metric.swatch)
       }
       ForEach(["bold", "italic", "strikethrough", "code"], id: \.self) { CommandButton(model: model, id: $0) }
