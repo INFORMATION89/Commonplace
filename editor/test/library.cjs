@@ -32,7 +32,9 @@ suite({
     // The title's bottom edge sits at `rest` when unscrolled; put it at a chosen height by scrolling.
     const rest = await page.evaluate(() => document.querySelector("#title").getBoundingClientRect().bottom);
     // The toolbar covers the top 52 px: the name appears as the title passes under it, not before.
-    await page.evaluate(() => document.documentElement.style.setProperty("--top-inset", "52px"));
+    assert.equal(await call("inset", { top: -5 }), false, "nonsense is refused");
+    assert.equal(await call("inset", { top: 52 }), true, "the app hands over the toolbar's height");
+    assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--top-inset")), "52px");
     const place = async edge => { await page.evaluate(top => scrollTo(0, top), rest - edge); await settle(); };
     await place(60);
     assert.deepEqual(await seen(), [true], "still clear of the toolbar");

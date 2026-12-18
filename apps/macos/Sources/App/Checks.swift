@@ -713,10 +713,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         }
         @MainActor func title() -> String { window.window?.title ?? "" }
         let inset = await js("(() => { const p = document.createElement('div'); p.style.cssText = 'position:fixed;padding-top:var(--top-inset, env(safe-area-inset-top, 0px))'; document.body.append(p); return parseFloat(getComputedStyle(p).paddingTop); })()") as? Double ?? -1
-        print("  the page sees a top inset of \(inset) pt on its own (the toolbar covers \(web.safeAreaInsets.top) pt)")
-        // WebKit does not give the page the toolbar's inset (env() is 0), so the page cannot tell where the bar is. This check
-        // stands in for the app handing it over, to see the edge where it would be; the app does not do this yet.
-        _ = await js("document.documentElement.style.setProperty('--top-inset', '\(web.safeAreaInsets.top)px'); 1")
+        print("  the page sees a top inset of \(inset) pt (the toolbar covers \(web.safeAreaInsets.top) pt)")
+        // WebKit gives the page no inset (env() is 0): the app has to tell it, and the page's edge depends on that.
+        if #available(macOS 26, *) { expect(abs(inset - web.safeAreaInsets.top) < 1, "the page was told \(inset) pt, the toolbar covers \(web.safeAreaInsets.top) pt") }
         await open("Concrete")
         expect(title() == "Architecture › Material studies › Concrete", "the window title is \(title())")
         expect(notes.titleInView, "the title starts in view")
