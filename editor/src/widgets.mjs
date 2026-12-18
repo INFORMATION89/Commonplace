@@ -26,7 +26,8 @@ const press = run => ({
 export class Marker extends WidgetType {
   constructor(text) { super(); this.text = text; }
   eq(other) { return other.text === this.text; }
-  toDOM() { return element("span", { class: "marker" }, this.text); }
+  // The glyph is drawn by CSS from data-mark, so the widget's box (not just the glyph) is what CodeMirror measures for the caret.
+  toDOM() { return element("span", { class: "marker", "data-mark": this.text }); }
 }
 
 export class Checkbox extends WidgetType {

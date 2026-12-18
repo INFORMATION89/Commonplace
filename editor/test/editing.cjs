@@ -260,6 +260,8 @@ const cases = {
     const bare = await left();
     await type(" "); await settle();
     assert.equal(await left(), bare, "the dash is already where the bullet will be");
+    const caret = await page.evaluate(() => [Math.round(document.querySelector(".cm-cursor").getBoundingClientRect().left), Math.round(document.querySelector(".marker").getBoundingClientRect().right)]);
+    assert.ok(caret[0] >= caret[1] - 3, "the caret waits where the text will start, not inside the bullet: " + caret);
     await type("a"); await settle();
     assert.equal(await left(), bare);
     await load("");

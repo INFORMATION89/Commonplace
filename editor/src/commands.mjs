@@ -26,8 +26,9 @@ export const commands = Object.freeze([
   c("codeBlock", "Code Block", "Insert", "Mod-Alt-c", { aliases: ["fence", "program", "snippet"], insert: true }),
   c("divider", "Divider", "Insert", null, { aliases: ["horizontal rule", "line", "separator"], insert: true }),
   c("attachment", "Attach File…", "Insert", "Mod-Shift-a", { aliases: ["file", "document", "image", "picture", "photo"], insert: true }),
-  ...[["Above", "row"], ["Below", "row"], ["Before", "column"], ["After", "column"]].map(([where, what]) =>
-    c("table." + what + where, "Add " + (what === "row" ? "Row " : "Column ") + where, "Table")),
+  // The ids stay (the bridge uses them); the titles are what a person reads.
+  ...[["Above", "row", "Above"], ["Below", "row", "Below"], ["Before", "column", "Left"], ["After", "column", "Right"]].map(([where, what, side]) =>
+    c("table." + what + where, "Insert " + (what === "row" ? "Row " : "Column ") + side, "Table")),
   c("table.rowUp", "Move Row Up", "Table"), c("table.rowDown", "Move Row Down", "Table"),
   c("table.columnLeft", "Move Column Left", "Table"), c("table.columnRight", "Move Column Right", "Table"),
   c("table.alignLeft", "Align Column Left", "Table"), c("table.alignCenter", "Center Column", "Table"),

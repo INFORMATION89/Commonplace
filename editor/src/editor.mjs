@@ -25,7 +25,7 @@ import { find, replacement, outline, highlights, highlightCells, setHits, defaul
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
-import { focusModes } from "./focus.mjs";
+import { focusModes, glideToCaret } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
 import { assets as assetLimits, reading, library as libraryLimits, motion } from "./config.mjs";
 import { dialect } from "./inline.mjs";
@@ -831,7 +831,7 @@ export class Writing {
   focusOn(change) {
     Object.assign(this.flags, change);
     this.view.dispatch({ effects: this.focusing.effects(this.flags) });
-    if (change.typewriter) this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head, { y: "center" }) });
+    if (change.typewriter) glideToCaret(this.view);
     return true;
   }
   fold(position = this.view.state.selection.main.head) {

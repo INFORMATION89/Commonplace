@@ -1,5 +1,6 @@
 import { Compartment, EditorState, Facet } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
+import { motion } from "./config.mjs";
 
 // Presentation only. Nothing here changes text, selection or undo.
 const emphasis = Facet.define({ combine: values => values[0] ?? "off" });
@@ -48,10 +49,31 @@ const dimming = ViewPlugin.fromClass(class {
   }
 }, { decorations: plugin => plugin.decorations });
 
-// Keep the caret's line centred while writing. Pointer selection stays put.
-const centered = EditorState.transactionExtender.of(tr => {
-  if (!(tr.docChanged || tr.selection) || tr.isUserEvent("select.pointer") || !tr.newSelection.main.empty) return null;
-  return { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: "center" }) };
+// Keep the caret's line centred while writing, gliding there. Pointer selection stays put.
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let glide = 0;
+export function glideToCaret(view) {
+  cancelAnimationFrame(glide);
+  const box = view.coordsAtPos(view.state.selection.main.head);
+  if (!box) return;
+  const delta = (box.top + box.bottom) / 2 - innerHeight / 2;
+  if (Math.abs(delta) < 1) return;
+  if (reduced.matches || motion.typewriterMs <= 0) return scrollBy(0, delta);
+  const began = performance.now();
+  let done = 0;
+  const step = now => {
+    const t = Math.min(1, (now - began) / motion.typewriterMs), want = delta * (1 - (1 - t) ** 3);
+    scrollBy(0, want - done);
+    done = want;
+    if (t < 1) glide = requestAnimationFrame(step);
+  };
+  glide = requestAnimationFrame(step);
+}
+const centered = ViewPlugin.fromClass(class {
+  update(update) {
+    if (!(update.docChanged || update.selectionSet) || update.transactions.some(tr => tr.isUserEvent("select.pointer")) || !update.state.selection.main.empty) return;
+    requestAnimationFrame(() => glideToCaret(update.view));
+  }
 });
 
 export function focusModes() {

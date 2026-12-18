@@ -160,4 +160,16 @@ suite({
     assert.equal(await page.locator(".missing, .filecard").count(), 2);
     assert.equal(await source(), text);
   },
+  async "H3: the dimming fades with the configured time, and typewriter scrolling glides instead of jumping"({ load, page, run, key, type, settle }) {
+    await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some words in it.`).join("\n\n"));
+    await run("focus.paragraph"); await run("focus.typewriter");
+    const fade = await page.evaluate(() => [getComputedStyle(document.querySelector(".cm-line")).transitionDuration, getComputedStyle(document.documentElement).getPropertyValue("--focus-fade").trim()]);
+    assert.equal(fade[0], parseFloat(fade[1]) / 1000 + "s", "lines fade over the configured time: " + fade);
+    await page.focus(".cm-content"); await key("ControlOrMeta+Home");
+    await page.evaluate(() => { window.ys = []; const tick = () => { window.ys.push(scrollY); if (window.ys.length < 120) requestAnimationFrame(tick); }; tick(); });
+    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
+    await page.waitForFunction(() => window.ys.length >= 120, null, { timeout: 8000 });
+    const steps = await page.evaluate(() => new Set(window.ys.map(y => Math.round(y))).size);
+    assert.ok(steps > 3, "the page glided through several positions, not one jump: " + steps);
+  },
 });

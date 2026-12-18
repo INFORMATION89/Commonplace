@@ -171,6 +171,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
 .cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
+.marker[data-mark]::before { content: attr(data-mark); }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
 .checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
 .checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
@@ -263,7 +264,12 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .hit.current { background: var(--found); color: var(--found-ink); }
 ::highlight(hit) { background: color-mix(in srgb, var(--found) 45%, transparent); }
 ::highlight(hit-current) { background: var(--found); color: var(--found-ink); }
+.cm-editor .cm-line { transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
 .dim { opacity: .35; }
+/* A sentence dimmed inside a line fades in; lines themselves fade through the transition above. */
+span.dim { animation: dim-in var(--focus-fade, 0s) var(--handle-ease, linear); }
+@keyframes dim-in { from { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cm-editor .cm-line { transition: none; } span.dim { animation: none; } }
 :focus-visible:not(.cm-content, #title) { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-contrast: more) {
   :root { --rule: var(--quiet); }
