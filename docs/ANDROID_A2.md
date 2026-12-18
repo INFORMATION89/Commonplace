@@ -4,13 +4,15 @@
 
 **The first useful demonstration is editing a search result with the keyboard open.** Find Work/Trip from A1, select a phrase, make it bold, inspect the Markdown, undo and redo, then go Back while a save is pending. Return to the same results. Reopen after a cold start and check the exact saved text. A convincing toolbar alone cannot answer whether the editor is safe to leave.
 
+Read the [modern Android writing supplement](ANDROID_A2_MODERN.md) for Android 15–18 priorities, system features to reuse, the title-focus risk and the isolated slash-menu experiment. The evaluation priority leaves minimum SDK and CI policy unchanged.
+
 ## Evidence and limits
 
 This is a source review. No Android build or device run was performed for A2. Paths below refer to the indicated local Git snapshots. Use `git show <revision>:<path>` from the Commonplace repository.
 
 | Inspected snapshot | What it establishes | What remains open |
 | --- | --- | --- |
-| A1 `e5f8ed13f54b5ec6419eba669a88dd1107b334a4`, `docs/testing/ANDROID_A1.md` | Separate app, synthetic notes, Android search and return, existing Rust saves. A1 reports 21 app and 96 device core tests on a Pixel 7. | Those tests exercised the native text field. A1 review, API 26, TalkBack speech and CI were still open in its report. Confirm the accepted head before branching. |
+| A1 `3a2eae067a16d53fd05db57a84fe8e6361fac871`, `docs/testing/ANDROID_A1.md` | Separate app, synthetic notes, Android search and return, existing Rust saves. A1 reports 21 app and 96 device core tests on a Pixel 7. | Those tests exercised the native text field. A1 also reports Android 16 launch and search, plus four API 26 screen checks. Independent review, TalkBack speech and remote CI remain open. Confirm the accepted head before branching. |
 | A1 `apps/android/w1/WritingActivity.java` and `docs/testing/W1_COMPLETION.md` | Local HTML, network disabled, system insets, renderer failure UI. W1 exercised selection, rotation and source switching on WebView 134. | W1 has no stored-note bridge. Restarting the sample discards edits. Its long-press issue at a styled-word boundary needs a real keyboard check. |
 | M2 `49063bb69bff33a30e195d781669665b3e9eb4f0`, `docs/specs/EDITOR_HOST.md`, `editor/src`, `apps/macos/Sources/Notes/NotesModel.swift` | The evaluated shared editor already supports exact text, revisions, safe switching, undo, appearance and conflicts. D-073 improves image stability. D-102, D-104 and D-105 refine slash dismissal and focus. | Mac can delay quitting. Android cannot count on a final callback. Neither desktop motion nor a second title field belongs in the phone shell by default. |
 
@@ -90,4 +92,4 @@ One Android session owns the evaluation variant, native host and focused tests. 
 
 Return the APK, exact revisions, phone evidence, preservation results and unverified cases for independent review. Stop before real data or merge.
 
-**Owner decision requested before coding.** Approve the synthetic A2 scope, one shared editable title, docked default with floating option, the Android transport implementation and AndroidX WebKit dependency. Approval would preserve the current message contract. Any necessary extension, including slash dismissal, returns separately with evidence.
+**Owner decision requested before coding.** Approve the synthetic A2 scope, one shared editable title, docked default with floating option, the Android transport implementation and AndroidX WebKit dependency. Approval would preserve the current message contract. Any necessary extension, including slash dismissal or editing-target reporting, returns separately with evidence.
