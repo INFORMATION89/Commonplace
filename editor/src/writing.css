@@ -209,18 +209,31 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .tablewrap .editing { outline: 1px solid var(--accent); outline-offset: -1px; }
 [data-in-cell] > .cm-scroller > :is(.cm-cursorLayer, .cm-selectionLayer) { visibility: hidden !important; }
 /* "+" at the right and bottom edges: add a column or a row. */
-.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: calc(2.5 * var(--unit)); min-height: calc(2.5 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear); }
+.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: calc(2.5 * var(--unit)); min-height: calc(2.5 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
 .tableadd.column { margin-left: 2px; width: calc(2.5 * var(--unit)); }
 .tableadd.row { margin-top: 2px; height: calc(2.5 * var(--unit)); }
 .tablewrap:hover .tableadd, .tablewrap:focus-within .tableadd { opacity: .75; }
 .tablewrap .tableadd:hover, .tablewrap .tableadd:focus-visible { opacity: 1; color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .tableadd { transition: none; } }
+/* Row and column grips: shown beside the cell under the pointer. */
+.tablegrip { position: absolute; display: block; box-sizing: border-box; padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); opacity: 0; cursor: grab; touch-action: none; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
+.tablewrap:hover .tablegrip, .tablewrap:focus-within .tablegrip { opacity: .75; }
+.tablewrap .tablegrip:hover, .tablewrap .tablegrip:focus-visible { opacity: 1; background: color-mix(in srgb, var(--accent) 35%, var(--wash)); }
+.tablegrip:focus-visible { outline: none; }
+.tablewrap .picked { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tablewrap th.picked { background: color-mix(in srgb, var(--accent) 18%, var(--wash)); }
+.tablewrap .dropto { box-shadow: inset 0 0 0 1px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .tableadd, .tablegrip { transition: none; } }
 .tablewrap .cm-editor .cm-content { padding: 0; }
 .tablewrap .cm-editor .cm-line { padding: 0; font: inherit; letter-spacing: inherit; }
 
 /* Pictures and files */
 .picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; cursor: default; user-select: none; -webkit-user-select: none; }
-.picture img { display: block; max-width: 100%; border-radius: var(--round); cursor: grab; aspect-ratio: var(--ratio, auto); }
+.picture img { display: block; max-width: 100%; border-radius: var(--round); cursor: grab; aspect-ratio: var(--ratio, auto); outline: var(--ring-width, 1.5px) solid transparent; outline-offset: var(--ring-gap, 3px); transition: outline-color var(--appear, 0s) var(--handle-ease, linear); }
+/* A selected picture shows a thin ring hugging it, with its own corner radius; no grey box and no focus-ring corners (G3). */
+.picture[data-selected] img { outline-color: var(--accent); }
+.picture:focus, .picture:focus-visible { outline: none; }
+.picture-picked .cm-selectionLayer { visibility: hidden !important; }
+@media (prefers-reduced-motion: reduce) { .picture img { transition: none; } }
 /* A picture is a block, never text: no caret is drawn beside it (C13). */
 .on-picture .cm-cursor, .on-picture .cm-cursorLayer { display: none !important; }
 /* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */

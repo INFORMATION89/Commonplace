@@ -122,6 +122,17 @@ export function tableEdit(source, action, row, column, value) {
       const cell = model.rule.cells[column];
       return cell ? { changes: [{ from: cell.from, to: cell.to, insert: ruleCell(next) }], row, column } : null;
     }
+    case "rowTo": {
+      // Move a body row to another place in the body: one change, so one undo step.
+      const to = value;
+      if (row < 1 || to < 1 || to >= rows.length || to === row) return null;
+      const body = move(rows.slice(1).map(line => line.text), row - 1, to - 1);
+      return { changes: [{ from: rows[1].from, to: rows.at(-1).to, insert: body.join("\n") }], row: to, column };
+    }
+    case "columnTo": {
+      if (value < 0 || value >= columns || value === column) return null;
+      return { changes: columnWise(cells => move(cells, column, value)), row, column: value };
+    }
     case "deleteRow": {
       if (row < 1) return null;
       const line = rows[row];
@@ -180,6 +191,7 @@ export class TableWidget extends WidgetType {
       add.addEventListener("click", () => view.state.facet(environment).addToTable?.(dom, action));
       dom.append(add);
     }
+    grips(dom, view);
     this.fill(dom, view);
     return dom;
   }
@@ -210,6 +222,7 @@ export class TableWidget extends WidgetType {
         cell.source = text;
       }
     });
+    markPicked(dom);
     // Put the "+" buttons against the table's own edges, once the table is on the page.
     view.requestMeasure({
       key: dom,
@@ -224,4 +237,68 @@ export class TableWidget extends WidgetType {
   }
   destroy(dom) { for (const cell of dom.querySelectorAll("td,th")) cell.editor?.close(); }
   ignoreEvent() { return true; }
+}
+
+// --- Row and column grips: hover shows one at a row's left and one at a column's top; click selects the line,
+// Delete removes it, dragging moves it. The page draws them; they are never part of the Markdown. ---
+
+const grid = dom => dom.firstChild;
+function cellOf(dom, kind, index) { const g = grid(dom); return kind === "row" ? g.rows[index]?.cells[0] : g.rows[0]?.cells[index]; }
+
+// Highlight the selected row or column; it follows the table as it is redrawn.
+function markPicked(dom) {
+  const g = grid(dom), picked = dom.picked;
+  if (picked && (picked.kind === "row" ? picked.index >= g.rows.length : picked.index >= g.rows[0].cells.length)) dom.picked = null;
+  for (const [r, row] of [...g.rows].entries()) for (const [c, cell] of [...row.cells].entries())
+    cell.classList.toggle("picked", !!dom.picked && (dom.picked.kind === "row" ? dom.picked.index === r : dom.picked.index === c));
+}
+
+function grips(dom, view) {
+  const call = (...args) => view.state.facet(environment).tableLine?.(dom, ...args);
+  const make = kind => {
+    const grip = element("button", { class: "tablegrip " + kind, type: "button", tabindex: "-1", contenteditable: "false",
+      "aria-label": kind === "row" ? "Row: click to select, drag to move" : "Column: click to select, drag to move", title: kind === "row" ? "Select or move this row" : "Select or move this column" });
+    grip.dataset.kind = kind;
+    grip.addEventListener("mousedown", event => event.preventDefault());
+    grip.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      const start = { x: event.clientX, y: event.clientY }, index = +grip.dataset.index;
+      let target = index, moved = false;
+      grip.setPointerCapture(event.pointerId);
+      const over = e => {
+        if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < defaults.gripDrag) return;
+        moved = true;
+        const g = grid(dom), hit = [...(kind === "row" ? g.rows : g.rows[0].cells)].findIndex(node => { const b = node.getBoundingClientRect(); return kind === "row" ? e.clientY < b.bottom : e.clientX < b.right; });
+        target = hit < 0 ? (kind === "row" ? g.rows.length : g.rows[0].cells.length) - 1 : hit;
+        for (const [r, row] of [...g.rows].entries()) for (const [c, cell] of [...row.cells].entries()) cell.classList.toggle("dropto", moved && (kind === "row" ? r === target : c === target) && target !== index);
+      };
+      const done = e => {
+        grip.removeEventListener("pointermove", over); grip.removeEventListener("pointerup", done); grip.removeEventListener("pointercancel", done);
+        for (const cell of dom.querySelectorAll(".dropto")) cell.classList.remove("dropto");
+        if (e.type === "pointercancel") return;
+        if (moved) { if (target !== index) { dom.picked = null; call("move", kind, index, target); } }
+        else { dom.picked = { kind, index }; markPicked(dom); grip.focus(); }
+      };
+      grip.addEventListener("pointermove", over); grip.addEventListener("pointerup", done); grip.addEventListener("pointercancel", done);
+    });
+    grip.addEventListener("keydown", event => {
+      if (/^(Backspace|Delete)$/.test(event.key) && dom.picked) { event.preventDefault(); const { kind: k, index } = dom.picked; dom.picked = null; call("delete", k, index); markPicked(dom); }
+      else if (event.key === "Escape" && dom.picked) { event.preventDefault(); event.stopPropagation(); dom.picked = null; markPicked(dom); }
+    });
+    grip.addEventListener("blur", () => { if (dom.picked) { dom.picked = null; markPicked(dom); } });
+    return grip;
+  };
+  const row = make("row"), column = make("column");
+  dom.append(row, column);
+  // The grips follow the cell under the pointer.
+  dom.addEventListener("mousemove", event => {
+    const cell = event.target.closest?.("td,th");
+    if (!cell || dom.querySelector(".tablegrip:active")) return;
+    const g = grid(dom), box = dom.getBoundingClientRect(), table = g.getBoundingClientRect(), line = cell.parentNode.getBoundingClientRect(), at = cell.getBoundingClientRect();
+    const size = defaults.grip, gap = defaults.gripGap;
+    row.dataset.index = cell.parentNode.rowIndex; row.dataset.row = cell.parentNode.rowIndex; row.dataset.column = 0;
+    column.dataset.index = cell.cellIndex; column.dataset.row = 0; column.dataset.column = cell.cellIndex;
+    Object.assign(row.style, { left: table.left - box.left + dom.scrollLeft - gap + "px", top: line.top - box.top + dom.scrollTop + "px", width: size + "px", height: line.height + "px" });
+    Object.assign(column.style, { left: at.left - box.left + dom.scrollLeft + "px", top: table.top - box.top + dom.scrollTop - size / 2 + "px", width: at.width + "px", height: size + "px" });
+  });
 }

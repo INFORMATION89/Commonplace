@@ -79,6 +79,7 @@ export class Writing {
       codeLines: () => this.flags.codeLines,
       openCell: (...args) => this.cells.open(...args),
       addToTable: (...args) => this.cells.append(...args),
+      tableLine: (...args) => this.cells.line(...args),
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
@@ -960,6 +961,16 @@ export class Writing {
       on = !!line?.querySelector(":scope > .picture.solo");
     }
     view.dom.classList.toggle("on-picture", on);
+    // A picture whose line holds the caret or the selection shows a thin ring. When the selection is exactly that line, the
+    // text-selection box behind it is not drawn.
+    let picked = false;
+    for (const figure of view.contentDOM.querySelectorAll(".picture.solo")) {
+      const line = figure.closest(".cm-line"), at = line ? view.state.doc.lineAt(view.posAtDOM(line)) : null;
+      const hit = !!at && main.from <= at.to && main.to >= at.from;
+      if (hit && main.from === at.from && main.to === at.to && !main.empty) picked = true;
+      figure.toggleAttribute("data-selected", hit);
+    }
+    view.dom.classList.toggle("picture-picked", picked);
   }
   updated(update) {
     // A long jump can pass the part that is already parsed. Style it before

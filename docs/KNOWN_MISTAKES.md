@@ -57,3 +57,5 @@ checked against each evaluation build before the owner sees it. Add a line when 
 23. **Never set a class or style on the CodeMirror editor's own element**: CodeMirror rewrites its class list. Use a data attribute (`data-in-cell`).
 24. **A drag never cancels by fading the card.** The card always flies to a place inside the window; letting go at or above the top edge drops first.
 25. **While a block is carried or a table cell is edited, the note's own caret and selection layers are hidden**, so no caret or bar shows outside the thing being edited.
+26. **Controls that appear on hover fade in over a config time and have none with Reduce Motion** (table "+" and grips, the picture ring).
+27. **Grips and handles must not share a spot**: the block handle owns the margin left of a table; the row grip straddles the table's own edge.

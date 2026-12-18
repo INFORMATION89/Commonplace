@@ -1,4 +1,4 @@
-import { dragging, motion } from "./config.mjs";
+import { dragging, motion, pictureRing } from "./config.mjs";
 import { setDrag, dragField, landingTop, makeCard, moveCard, slide, still, holdReading } from "./dropslot.mjs";
 
 // The handle in the left margin: hover to show it, click to select what it
@@ -15,6 +15,10 @@ export class BlockDrag {
     document.body.append(handle);
     document.documentElement.style.setProperty("--handle-fade", motion.handleMs + "ms");
     document.documentElement.style.setProperty("--handle-ease", motion.easing);
+    // Things that appear on hover or selection: table controls and the picture ring.
+    document.documentElement.style.setProperty("--appear", motion.appearMs + "ms");
+    document.documentElement.style.setProperty("--ring-width", pictureRing.width + "px");
+    document.documentElement.style.setProperty("--ring-gap", pictureRing.gap + "px");
     document.documentElement.style.setProperty("--card-max", dragging.cardMax + "px");
     document.documentElement.style.setProperty("--card-fade", dragging.cardFade + "px");
     document.documentElement.style.setProperty("--card-opacity", String(dragging.cardOpacity));
