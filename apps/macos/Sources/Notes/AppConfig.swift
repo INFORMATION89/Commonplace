@@ -44,6 +44,10 @@ enum AppConfig {
     /// Where the window remembers which of its columns are hidden.
     static let hiddenSidebarKey = "library.sidebarHidden"
     static let hiddenNoteListKey = "library.noteListHidden"
+    /// The name the window's three columns are remembered under (the system keeps their widths under it).
+    static let columnsAutosaveName = "library.columns"
+    /// The places in the page that close with Escape before Escape means "go to the list".
+    static let pagePopupIDs = ["sheet", "palette", "tools", "linkform"]
     /// How many notes the command palette lists below the commands.
     static let paletteNotes = 6
     /// The save-state words the window's title keeps room for, so it does not shift between them.

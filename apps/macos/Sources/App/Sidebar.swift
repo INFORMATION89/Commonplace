@@ -126,9 +126,10 @@ struct Sidebar: View {
         Divider()
         Button("Delete", role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } }
       }
-      .swipeActions(edge: .leading, allowsFullSwipe: true) { pinButton(hit).tint(.orange) }
+      // A short swipe shows Delete and Pin; a full swipe takes the first, Delete (decision A9, D-055).
       .swipeActions(edge: .trailing, allowsFullSwipe: true) {
         Button(role: .destructive) { Task { await notes.deleteNote(hit.meta.id) } } label: { Label("Delete", systemImage: "trash") }
+        pinButton(hit).tint(.orange)
       }
   }
 

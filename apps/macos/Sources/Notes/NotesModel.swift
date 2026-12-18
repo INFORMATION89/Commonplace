@@ -83,13 +83,16 @@ final class NotesModel {
     @ObservationIgnored private var dismissing: Task<Void, Never>?
 
     /// The notes shown: all of them, or the ones that match the search.
-    private(set) var notes: [NoteHit] = []
+    private(set) var notes: [NoteHit] = [] { didSet { regroup() } }
     /// The ids of pinned notes, in pin order (kept by the core).
-    private(set) var pinned: [String] = []
-    /// The list as shown when nothing is searched for: Pinned first, then by date. The core decides the groups.
-    var groups: [NoteGroup] {
+    private(set) var pinned: [String] = [] { didSet { regroup() } }
+    /// The list as shown when nothing is searched for: Pinned first, then by date. The core decides the groups; this is
+    /// worked out when the list or the pins change (and so at each refresh, such as when the app becomes active), not
+    /// at every redraw.
+    private(set) var groups: [NoteGroup] = []
+    private func regroup() {
         let now = Date()
-        return groupNotes(
+        groups = groupNotes(
             notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000),
             utcOffsetSeconds: Int64(TimeZone.current.secondsFromGMT(for: now)))
     }

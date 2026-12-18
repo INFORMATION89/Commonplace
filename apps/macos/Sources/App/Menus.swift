@@ -65,13 +65,17 @@ import AppKit
   static func add(_ ids: [String], to menu: NSMenu, _ model: EditorModel, live: Bool = false) {
     for id in ids { menu.addItem(id.isEmpty ? .separator() : CommandItem(id, model, live: live)) }
   }
+  static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
+  static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
   /// What can be done to the note list and the open note.
   static func noteActions(_ window: WindowController) -> [NSMenuItem] {
     guard window.library != nil else { return [] }
     let delete = ActionItem("Delete Note", key: "\u{8}") { window.deleteNote() }
+    delete.identifier = Self.deleteNoteID
     delete.keyEquivalentModifierMask = [.command, .option]
     let rename = ActionItem("Rename Note", key: "r") { window.renameNote() }
     rename.keyEquivalentModifierMask = [.command, .shift]
+    rename.identifier = Self.renameNoteID
     let search = ActionItem("Search Notes", key: "f") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
     let deleted = ActionItem("Show Recently Deleted", key: "d") { window.toggleDeleted() }

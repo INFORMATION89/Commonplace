@@ -19,7 +19,14 @@ if (-not $Serial) { throw 'Pass -Serial, or set ANDROID_SERIAL (see "adb devices
 
 function Invoke-Adb([string[]] $Arguments) { Invoke-Checked $adb (@('-s', $Serial) + $Arguments) }
 
-$abi = (& $adb -s $Serial shell getprop ro.product.cpu.abi).Trim()
+# A device that has just finished booting can answer nothing for a moment (seen on API 26 in CI): ask again a few
+# times, then stop with a message that says what was wrong instead of failing on an empty answer.
+$abi = ''
+for ($try = 0; $try -lt 10 -and -not $abi; $try++) {
+    if ($try -gt 0) { Start-Sleep -Seconds 3 }
+    $abi = [string]((& $adb -s $Serial shell getprop ro.product.cpu.abi) -join '').Trim()
+}
+if (-not $abi) { throw "Device $Serial did not report its processor type after 10 tries." }
 if ($Abis -notcontains $abi) { throw "Unsupported device ABI '$abi'." }
 $rustTarget = @{ 'arm64-v8a' = 'aarch64-linux-android'; 'x86_64' = 'x86_64-linux-android' }[$abi]
 

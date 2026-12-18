@@ -106,6 +106,21 @@ fn a_damaged_file_means_nothing_is_pinned_and_notes_still_open() {
 }
 
 #[test]
+fn a_file_larger_than_the_limit_is_never_read_and_means_nothing_pinned() {
+    let library = Library::new();
+    library.note("One", NOW);
+    let vault = library.open();
+    let one = id(&vault, "One");
+    fs::create_dir_all(library.pins_file().parent().unwrap()).unwrap();
+    // A valid first line followed by far more than the limit.
+    let mut text = format!("{one}\n").into_bytes();
+    text.resize(commonplace_core::config::MAX_PINS_BYTES + 1000, b'\n');
+    fs::write(library.pins_file(), text).unwrap();
+    assert!(vault.list_pinned().unwrap().is_empty());
+    assert!(vault.read_note(&one).is_ok());
+}
+
+#[test]
 fn a_partial_file_keeps_what_is_good() {
     let library = Library::new();
     library.note("One", NOW);

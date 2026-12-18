@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read;
 
 use super::{join, NoteHit, Vault};
 use crate::config::*;
@@ -42,9 +43,22 @@ impl Vault {
 
     /// The ids in the pins file as written: no checks against the notes. Anything unreadable is "nothing pinned".
     fn read_pin_ids(&self) -> Vec<String> {
-        let Ok(Some(bytes)) = self.read(&Self::pins_relative()) else {
+        let Ok(path) = self.resolve(&Self::pins_relative()) else {
             return Vec::new();
         };
+        let Ok(file) = fs::File::open(path) else {
+            return Vec::new();
+        };
+        // One byte more than allowed tells a too-large file from one that just fits, without reading it all.
+        let mut bytes = Vec::new();
+        if file
+            .take(MAX_PINS_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .is_err()
+            || bytes.len() > MAX_PINS_BYTES
+        {
+            return Vec::new();
+        }
         let Ok(text) = String::from_utf8(bytes) else {
             return Vec::new();
         };

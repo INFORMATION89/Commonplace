@@ -101,8 +101,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if sidebar != nil {
       split.view.layoutSubtreeIfNeeded()
       // The column widths are remembered by the split view itself; the first time they start at their ideal.
-      split.splitView.autosaveName = "library.columns"
-      if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames library.columns") == nil {
+      split.splitView.autosaveName = AppConfig.columnsAutosaveName
+      if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames " + AppConfig.columnsAutosaveName) == nil {
         split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
         split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
       }
@@ -127,9 +127,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if library != nil {
       keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
         guard let self, event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, event.window === self.window,
-          self.editor.hasFocus, self.model.flags.chrome == false, self.popover == nil
+          self.editor.hasFocus, self.model.flags.chrome == false, self.nothingNativeIsOpen
         else { return event }
-        let idle = "(() => { const s = getSelection(); const open = ['sheet','palette','tools','linkform'].some(id => { const e = document.getElementById(id); return e && !e.hidden; }); return s.isCollapsed && !open; })()"
+        // Read before the page handles the key, so a popup or a selection that this Escape closes still counts as open.
+        let ids = AppConfig.pagePopupIDs.map { "'\($0)'" }.joined(separator: ",")
+        let idle = "(() => { const s = getSelection(); const open = [\(ids)].some(id => { const e = document.getElementById(id); return e && !e.hidden; }); return s.isCollapsed && !open; })()"
         self.model.web?.evaluateJavaScript(idle) { [weak self] result, _ in
           if result as? Bool == true { MainActor.assumeIsolated { self?.focusListRow() } }
         }
@@ -140,6 +142,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     NSApp.mainMenu = MenuBuilder.bar(model, self)
   }
   required init?(coder: NSCoder) { nil }
+
+  /// No native popover or floating panel (the command list, the selection tools) is showing: Escape has nothing else to close.
+  private var nothingNativeIsOpen: Bool {
+    popover == nil && !editor.slashPanel.isVisible && !editor.tools.isVisible && !commandSearch.isVisible
+  }
 
   private func connected() {
     NSApp.mainMenu = MenuBuilder.bar(model, self)
@@ -620,7 +627,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case "Note Options":
       menu.removeAllItems()
       // The library's own commands (New Note, Search Notes, Recently Deleted) live in the sidebar; this menu is the note's.
-      for item in MenuBuilder.noteActions(self) where ["Rename Note", "Delete Note"].contains(item.title) { menu.addItem(item) }
+      for item in MenuBuilder.noteActions(self) where [MenuBuilder.renameNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
       // Focus is one switch here; what it emphasizes is chosen in Settings.

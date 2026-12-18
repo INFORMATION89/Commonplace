@@ -1479,6 +1479,26 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await key("\u{1b}", 53)
         await until("a second Escape moves to the list") { window.focusIsInList }
         window.editor.focus()
+        // With the command list open, Escape closes the list and the keyboard stays in the note; the next one goes to the list.
+        await load("")
+        await key("\r", 36)
+        await type("/")
+        await until("the command list opens for the Escape check") { window.editor.slashPanel.isVisible }
+        await key("\u{1b}", 53)
+        await until("Escape closes the command list") { !window.editor.slashPanel.isVisible }
+        await pause(400)
+        expect(!window.focusIsInList, "Escape with the command list open also moved the keyboard to the list")
+        await key("\u{1b}", 53)
+        await until("the next Escape moves to the list") { window.focusIsInList }
+        window.editor.focus()
+        // With words selected, the first Escape only collapses the selection.
+        await load("one two three")
+        _ = await js("(() => { const t = document.querySelector('.cm-content'); t.focus(); getSelection().selectAllChildren(t); return 1; })()")
+        await pause(300)
+        await key("\u{1b}", 53)
+        await pause(500)
+        expect(!window.focusIsInList, "Escape with a selection moved to the list instead of only clearing the selection")
+        window.editor.focus()
       }),
     ]
   }

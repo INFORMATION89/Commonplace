@@ -54,6 +54,9 @@ pub const LOOKS_RECOVERED_FOLDER: &str = "looks";
 pub const PINS_FILE: &str = "pins.txt";
 /// Most pins the core keeps; more are ignored when reading and refused when pinning.
 pub const MAX_PINS: usize = 500;
+/// The pins file is never read past this many bytes; a larger file is damaged and means "nothing pinned".
+/// Room for `MAX_PINS` ids of the longest accepted length (128 bytes) and their line ends.
+pub const MAX_PINS_BYTES: usize = MAX_PINS * 130;
 /// A note last changed this many days ago or fewer (and at least 2) is in "Previous 7 Days".
 pub const RECENT_WEEK_DAYS: i64 = 7;
 /// ... and up to this many in "Previous 30 Days"; older notes are grouped by month.
