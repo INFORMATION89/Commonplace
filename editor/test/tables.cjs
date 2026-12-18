@@ -56,7 +56,7 @@ suite({
     assert.deepEqual(seen, { outside: false, outline: "1px" }, "nothing is drawn outside the cell, and the outline is thin");
     // The block handle stays available beside the table while a cell is being edited.
     const box = await page.locator(".tablewrap table").boundingBox();
-    await page.mouse.move(box.x + 20, box.y + 10); await page.mouse.move(box.x + 24, box.y + 12);
+    await page.mouse.move(box.x - 20, box.y + 10); await page.mouse.move(box.x - 18, box.y + 12);
     await page.waitForSelector(".blockhandle[data-shown]");
     // The + at the right edge adds a column and the one at the bottom adds a row; the new cell takes the typing.
     await page.locator(".tableadd.column").dispatchEvent("click"); await type("N");
