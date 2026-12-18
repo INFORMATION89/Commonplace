@@ -238,6 +238,25 @@ struct ModelOrderTests {
         #expect(rig.model.notice == nil)
     }
 
+    @Test func oneMessageAtATimeTheNewestReplacesAndEachKindHasItsOwnTime() async {
+        let rig = Rig()
+        let messages = rig.model.messages
+        messages.show(Notice(kind: .error, title: "A problem", message: ""))
+        await rig.clock.advance(AppConfig.briefMessage)
+        #expect(messages.current?.title == "A problem")
+        // A newer message replaces it, and its time starts from then.
+        messages.show(Notice(kind: .info, title: "Brief", message: ""))
+        #expect(messages.current?.title == "Brief")
+        await rig.clock.advance(AppConfig.briefMessage - .milliseconds(1))
+        #expect(messages.current != nil)
+        await rig.clock.advance(.milliseconds(1))
+        #expect(messages.current == nil)
+        // The replaced message's own timer does not take the newer one away.
+        messages.show(Notice(kind: .warning, title: "Again", message: ""))
+        await rig.clock.advance(AppConfig.problemMessage)
+        #expect(messages.current == nil)
+    }
+
     @Test func theUndoMessageGoesAwayByItself() async {
         let rig = Rig()
         rig.note("a")

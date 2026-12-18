@@ -69,17 +69,16 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }()
   private(set) lazy var slashPanel = FloatingPanel(SlashList(model: model, slash: slash))
   private(set) var linkPopover: NSPopover?
-  private let toast = ToastModel()
-  private weak var toastHost: NSView?
-  /// Failures and Undo, drawn over the writing area so they show with the note list hidden or in focus mode.
-  var notices: NotesModel? { didSet { installNotices() } }
+  /// Every transient message of the app, drawn over the writing area so it shows with the note list hidden or in focus mode.
+  var messages = MessageCenter() { didSet { installNotices() } }
+  /// What the Undo in a message does.
+  var undo: () async -> Void = {}
   private var noticeHost: NSView?
   private(set) lazy var fade = EdgeFade()
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
     didSet { if let paper { web.underPageBackgroundColor = paper; fade.paper = paper } }
   }
-  private var toastTask: Task<Void, Never>?
   private let files = TemporaryFiles()
   private var previewed: URL?
   /// Requests that belong to the window: panels, toolbar and settings.
@@ -117,9 +116,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     web.allowsLinkPreview = false
     web.extend = { [weak self] in self?.extend($0) }
     web.translatesAutoresizingMaskIntoConstraints = false
-    let overlay = PassThroughHost(rootView: Toast(model: toast))
-    toastHost = overlay
-    overlay.translatesAutoresizingMaskIntoConstraints = false
     let view = NSView()
     view.addSubview(web)
     // From macOS 26 text passes under the floating toolbar; a fade in the paper
@@ -133,7 +129,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
         fade.trailingAnchor.constraint(equalTo: view.trailingAnchor), fade.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       ])
     }
-    view.addSubview(overlay)
     emptyNote.alignment = .center
     emptyNote.font = .preferredFont(forTextStyle: .title3)
     emptyNote.textColor = .secondaryLabelColor
@@ -148,8 +143,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      overlay.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3 * Metric.gap),
     ])
     self.view = view
     installNotices()
@@ -160,19 +153,46 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private func installNotices() {
     noticeHost?.removeFromSuperview()
     noticeHost = nil
-    guard let notices, isViewLoaded, let overlayAnchor = toastHost?.topAnchor else { return }
-    let content = NSHostingView(rootView: NoticeBar(notes: notices, present: { [weak self] in self?.noticeHost?.isHidden = !$0 }))
+    guard isViewLoaded else { return }
+    let content = NSHostingView(rootView: NoticeBar(messages: messages, undo: { [weak self] in await self?.undo() }, present: { [weak self] in self?.presentNotice($0) }))
     // The system's glass capsule (the standard material before macOS 26) around the line.
     let host = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
-    host.isHidden = notices.notice == nil
+    let bottom = host.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Metric.noticeRest)
+    noticeBottom = bottom
+    host.isHidden = messages.current == nil
+    host.alphaValue = messages.current == nil ? 0 : 1
     view.addSubview(host)
     NSLayoutConstraint.activate([
       host.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      // Bottom centre, above the brief message's own place: the two never overlap, and the title stays clear.
-      host.bottomAnchor.constraint(equalTo: overlayAnchor, constant: -Metric.gap),
+      // Bottom centre, in the one place every message has.
+      bottom,
       host.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -4 * Metric.gap),
     ])
     noticeHost = host
+  }
+  private var noticeBottom: NSLayoutConstraint?
+  /// A message comes in with a fade and a small rise, and goes with a shorter fade; with Reduce Motion it only fades.
+  private func presentNotice(_ show: Bool) {
+    guard let host = noticeHost, let bottom = noticeBottom else { return }
+    let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    if show {
+      host.isHidden = false
+      if !still, host.alphaValue == 0 { bottom.constant = -Metric.noticeRest + Metric.noticeRise }
+      view.layoutSubtreeIfNeeded()
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = Timing.messageIn
+        context.allowsImplicitAnimation = true
+        host.animator().alphaValue = 1
+        bottom.animator().constant = -Metric.noticeRest
+      }
+    } else {
+      NSAnimationContext.runAnimationGroup({ context in
+        context.duration = Timing.messageOut
+        host.animator().alphaValue = 0
+      }, completionHandler: { [weak host, weak self] in
+        MainActor.assumeIsolated { if self?.messages.current == nil { host?.isHidden = true } }
+      })
+    }
   }
   override func viewDidLayout() {
     super.viewDidLayout()
@@ -249,14 +269,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     }
   }
   private func say(_ text: String) {
-    toastTask?.cancel()
-    toast.message = .init(text: text)
-    toastTask = Task { [toast] in
-      try? await Task.sleep(for: Timing.hint)
-      if !Task.isCancelled { toast.message = nil }
-    }
-    NSAccessibility.post(element: web as Any, notification: .announcementRequested,
-      userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.low.rawValue])
+    messages.show(Notice(kind: .info, title: text, message: ""))
   }
 
   private func edit(_ draft: LinkDraft) {
@@ -351,7 +364,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
       items.append(.separator())
     }
-    if target.table && model.inTable { items += [MenuBuilder.submenu("Table", MenuBuilder.ids(model, "Table"), model), .separator()] }
+    if target.table && model.inTable { items += MenuBuilder.tableItems(model) + [.separator()] }
     items += [MenuBuilder.submenu("Format", MenuBuilder.ids(model, "Format"), model),
       MenuBuilder.submenu("Paragraph", MenuBuilder.ids(model, "Paragraph"), model), MenuBuilder.submenu("Insert", MenuBuilder.ids(model, "Insert"), model), .separator()]
     // After the system's spelling and lookup items, before its clipboard group.
@@ -434,34 +447,6 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
   func url(for source: String) -> URL? { urls[source] }
 }
 
-// MARK: Brief messages
-
-@Observable @MainActor final class ToastModel {
-  struct Message: Equatable { let text: String }
-  var message: Message?
-}
-private struct Toast: View {
-  let model: ToastModel
-  @Environment(\.accessibilityReduceMotion) private var still
-  var body: some View {
-    Group {
-      if let message = model.message {
-        HStack(spacing: Metric.gap) {
-          Text(message.text)
-        }
-        .padding(.horizontal, 2 * Metric.gap).padding(.vertical, Metric.gap)
-        .surface(.glassBar)
-        .transition(.opacity)
-      }
-    }
-    .animation(still ? nil : .easeOut(duration: Timing.fade), value: model.message)
-    .accessibilityHidden(true)
-  }
-}
-private final class PassThroughHost<Content: View>: NSHostingView<Content> {
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
 // MARK: Link form
 
 struct LinkForm: View {
@@ -505,26 +490,27 @@ struct LinkForm: View {
 // MARK: Messages from the app
 
 /// A failure, warning or Undo from the notes model, as one line in a capsule: the text, a plain Undo and a small close.
-/// An Undo goes by itself after `AppConfig.undoMessage` and stays while the pointer is over it; other messages stay until
-/// closed. It takes clicks only on itself.
+/// Every message goes by itself after the time `AppConfig` gives its kind and stays while the pointer is over it. It takes
+/// clicks only on itself.
 private struct NoticeBar: View {
-  let notes: NotesModel
+  let messages: MessageCenter
+  let undo: () async -> Void
   /// Hides the glass around it while there is nothing to say.
   let present: (Bool) -> Void
 
   var body: some View {
     Group {
-      if let notice = notes.notice {
+      if let notice = messages.current {
         HStack(spacing: Metric.gap + 2) {
           if notice.kind != .info { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true) }
           Text(Self.line(notice)).font(.callout).lineLimit(notice.undo == nil ? 3 : 1).truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
           if notice.undo != nil {
-            Button("Undo") { Task { await notes.undoDelete() } }
+            Button("Undo") { Task { await undo() } }
               .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
               .accessibilityIdentifier("undoDelete")
           }
-          Button { notes.dismissNotice() } label: {
+          Button { messages.dismiss() } label: {
             Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18, height: 18).contentShape(.rect)
           }
           .buttonStyle(.plain)
@@ -537,13 +523,13 @@ private struct NoticeBar: View {
         .frame(maxWidth: Metric.notice, alignment: .leading)
         .fixedSize(horizontal: true, vertical: false)
         .help(Self.line(notice))
-        .onHover { notes.holdNotice($0) }
+        .onHover { messages.hold($0) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Self.line(notice))
         .accessibilityIdentifier("notice")
       }
     }
-    .onChange(of: notes.notice, initial: true) { _, notice in
+    .onChange(of: messages.current, initial: true) { _, notice in
       present(notice != nil)
       // VoiceOver says it when it appears, without moving the keyboard.
       if let notice {

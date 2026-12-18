@@ -75,6 +75,27 @@ import AppKit
   static func add(_ ids: [String], to menu: NSMenu, _ model: EditorModel, live: Bool = false) {
     for id in ids { menu.addItem(id.isEmpty ? .separator() : CommandItem(id, model, live: live)) }
   }
+  /// The right-click menu inside a table: flat groups with separators, built from the page's own `table.*` commands. A
+  /// group shows only the commands the page offers; a submenu holds the alignments and the moves.
+  static func tableItems(_ model: EditorModel) -> [NSMenuItem] {
+    let known = Set(model.commands.map(\.id))
+    func commands(_ ids: [String]) -> [NSMenuItem] { ids.filter(known.contains).map { CommandItem($0, model) } }
+    func group(_ title: String, _ ids: [String]) -> [NSMenuItem] {
+      let inside = commands(ids)
+      guard !inside.isEmpty else { return [] }
+      let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+      item.submenu = NSMenu(title: title)
+      inside.forEach { item.submenu?.addItem($0) }
+      return [item]
+    }
+    let groups: [[NSMenuItem]] = AppConfig.tableMenu.map { entry in
+      switch entry {
+      case .commands(let ids): commands(ids)
+      case .submenu(let title, let ids): group(title, ids)
+      }
+    }
+    return groups.filter { !$0.isEmpty }.enumerated().flatMap { ($0.offset == 0 ? [] : [NSMenuItem.separator()]) + $0.element }
+  }
   static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
   static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
   static let pinNoteID = NSUserInterfaceItemIdentifier("note.pin")
@@ -154,6 +175,17 @@ import AppKit
     }
     for top in bar?.items ?? [] { if let menu = top.submenu { walk(menu, [top.title]) } }
     return found
+  }
+  /// The shortcut of the first menu item with one of these titles (for tooltips that name it).
+  static func shortcut(titled titles: [String], in bar: NSMenu?) -> String {
+    func find(_ menu: NSMenu) -> NSMenuItem? {
+      for item in menu.items {
+        if titles.contains(item.title) { return item }
+        if let submenu = item.submenu, let found = find(submenu) { return found }
+      }
+      return nil
+    }
+    return bar.flatMap(find).map(shortcutText) ?? ""
   }
   /// A shortcut as the menu shows it: ⌃⌥⇧⌘ then the key.
   static func shortcutText(_ item: NSMenuItem) -> String {

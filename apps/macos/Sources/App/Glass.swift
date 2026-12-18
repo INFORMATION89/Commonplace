@@ -4,11 +4,13 @@ import AppKit
 /// material before. It is the one place the palette and the message capsule get their surface from.
 @MainActor enum Glass {
   /// `fitsContent`: the container takes the size the content asks for (a message). Otherwise it is sized by its parent (a panel).
-  static func shell(around content: NSView, corner: CGFloat, fitsContent: Bool) -> NSView {
+  static func shell(around content: NSView, corner: CGFloat, fitsContent: Bool, tint: CGFloat? = nil) -> NSView {
     content.translatesAutoresizingMaskIntoConstraints = false
     if #available(macOS 26, *) {
       let glass = NSGlassEffectView()
       glass.cornerRadius = corner
+      glass.style = .regular
+      if let tint { glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(tint) }
       glass.contentView = content
       glass.translatesAutoresizingMaskIntoConstraints = !fitsContent
       if fitsContent {

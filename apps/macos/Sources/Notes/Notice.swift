@@ -1,3 +1,6 @@
+import Foundation
+import Observation
+
 /// Something the user needs to be told.
 struct Notice: Equatable {
     enum Kind {
@@ -30,4 +33,41 @@ enum SaveState: Equatable {
     case saving
     case failed
     case conflict
+}
+
+/// The one place every transient message goes through: a message from the model, a failure, or a brief word from the
+/// page. One at a time, the newest replacing the one before; it goes by itself after the time its kind has in
+/// `AppConfig`, and not while the pointer is over it.
+@MainActor @Observable final class MessageCenter {
+    private(set) var current: Notice?
+    @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
+    @ObservationIgnored private var dismissing: Task<Void, Never>?
+
+    init(sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    func show(_ next: Notice) {
+        current = next
+        schedule()
+    }
+
+    func dismiss() {
+        dismissing?.cancel()
+        current = nil
+    }
+
+    func hold(_ hold: Bool) {
+        if hold { dismissing?.cancel() } else { schedule() }
+    }
+
+    private func schedule() {
+        dismissing?.cancel()
+        guard let shown = current else { return }
+        let wait = AppConfig.messageTime(shown)
+        dismissing = Task { [sleep] in
+            try? await sleep(wait)
+            if !Task.isCancelled, self.current == shown { self.current = nil }
+        }
+    }
 }
