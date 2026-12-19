@@ -1,6 +1,9 @@
 package org.commonplace.android
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,7 +15,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
+import org.commonplace.android.ui.LIST_TAG
 import org.commonplace.android.ui.NotesApp
+import org.commonplace.android.ui.SEARCH_TAG
 import org.commonplace.android.ui.RENAME_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,8 +44,39 @@ class ScreenTest {
 
     private fun tap(id: Int) = screen.onNodeWithText(text(id)).performClick()
 
+    private fun tapIcon(id: Int) = screen.onNodeWithContentDescription(text(id)).performClick()
+
     private fun waitForText(value: String) = screen.waitUntil(10_000) {
         runCatching { screen.onNodeWithText(value).assertExists() }.isSuccess
+    }
+
+    @Test
+    fun clearEmptyResultsAndKeepTheNeighborWhenAnEditRemovesAMatch() {
+        paths.library.mkdirs()
+        repeat(30) { number ->
+            paths.note("Item $number.md").apply {
+                writeText("Packing list\nCharger")
+                check(setLastModified(1_700_000_000_000L - number * 60_000L))
+            }
+        }
+        val session = show()
+        val field = screen.onNodeWithTag(SEARCH_TAG)
+        field.performTextReplacement("missing")
+        waitForText(text(R.string.no_matches))
+        tapIcon(R.string.clear_search)
+        waitForText("Item 0")
+        field.performTextReplacement("charger")
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        waitForText(resources.getQuantityString(R.plurals.found_count, 30, 30))
+        screen.onNodeWithTag(LIST_TAG).performScrollToIndex(13) // section heading, then Item 0...
+        screen.onNodeWithText("Item 12").performClick()
+        waitForText(text(R.string.state_saved))
+        screen.onNodeWithTag(EDITOR_TAG).performTextReplacement("Packing list")
+        tap(R.string.back)
+        waitForText(resources.getQuantityString(R.plurals.found_count, 29, 29))
+        field.assertTextContains("charger")
+        screen.onNodeWithText("Item 13").assertIsDisplayed()
+        assertTrue(onMain { session.notes.none { it.title == "Item 12" } })
     }
 
     /**
@@ -79,30 +115,30 @@ class ScreenTest {
     @Test
     fun createRenameDeleteUndoAndPermanentDelete() {
         show()
-        tap(R.string.new_note)
+        tapIcon(R.string.new_note)
         waitForText(text(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextInput("from the screen")
         tap(R.string.back)
         waitForText("Untitled")
 
-        tap(R.string.more)
+        tapIcon(R.string.more)
         tap(R.string.rename)
         screen.onNodeWithTag(RENAME_TAG).performTextReplacement("Groceries")
         tap(R.string.ok)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
 
-        tap(R.string.more)
+        tapIcon(R.string.more)
         tap(R.string.delete)
         waitForText(text(R.string.no_notes))
         waitForText(text(R.string.undo))
         tap(R.string.undo)
         waitForText("Groceries")
 
-        tap(R.string.more)
+        tapIcon(R.string.more)
         tap(R.string.delete)
         waitForText(text(R.string.no_notes))
-        tap(R.string.recently_deleted)
+        tapIcon(R.string.recently_deleted)
         waitForText("Groceries")
         tap(R.string.delete_permanently)
         screen.onNodeWithText(text(R.string.purge_message, "Groceries")).assertIsDisplayed()
@@ -120,11 +156,11 @@ class ScreenTest {
         paths.library.mkdirs()
         paths.note("Taken.md").writeText("the old one")
         show()
-        tap(R.string.more)
+        tapIcon(R.string.more)
         tap(R.string.delete)
         waitForText(text(R.string.no_notes))
         paths.note("Taken.md").writeText("the new one")
-        tap(R.string.recently_deleted)
+        tapIcon(R.string.recently_deleted)
         waitForText(text(R.string.restore))
         tap(R.string.restore)
         waitForText(text(R.string.error_restore_occupied))

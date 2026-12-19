@@ -4,9 +4,43 @@ A small Jetpack Compose app on the shared Rust core: a list of notes, a plain
 Markdown editor and Recently Deleted. Local only; no sync yet. The editor is a
 temporary alpha text field, not the planned CodeMirror editor.
 
+## A1 evaluation preview
+
+Model: GPT-6 · 2026-12-18 · [Review notes](../../docs/testing/ANDROID_A1.md)
+
+Use **Commonplace A1 Preview** (`org.commonplace.android.a1`) for invented notes only.
+It installs beside Commonplace, W1 and the isolated test app. The A1 source set includes
+the starter library. The single writer stages it before the first vault open and publishes
+the folder atomically. An existing library, even an empty one, is left alone.
+
+After the setup below, run in PowerShell from the repository root.
+
+```powershell
+pwsh apps/android/build.ps1 -A1 -Test -DeviceTest -Serial <serial>
+pwsh apps/android/build.ps1 -A1 -Install -Serial <serial>
+```
+
+Keep `-A1` on the install command. Without it, `-Install` targets the regular debug app.
+The preview is `<build folder>/gradle-build/app/outputs/apk/a1/app-a1.apk`.
+Check the installed identity with `adb -s <serial> shell pm path org.commonplace.android.a1`.
+
+Search for **charger**, scroll to the two **Trip** rows, then open **Work**.
+Back dismisses the keyboard first if it is visible. Back from the note saves and
+returns to the same search. Removing the word leaves **Family** visible. Try the
+Clear search button after a query with no matches. Tap More or hold a row for
+Rename and Delete. Ctrl+F focuses search and Ctrl+N creates a note in this list.
+
+The normal A1 launch tries Haze over the scrolling Compose list on supported devices.
+For a comparison, launch a fresh activity with the stock header. Do this from the
+list, with edits saved. Omit the extra to return to the usual header.
+
+```sh
+adb -s <serial> shell am start -S -n org.commonplace.android.a1/org.commonplace.android.MainActivity --ez plainHeader true
+```
+
 ## What you need
 
-- The Android SDK with platform `android-37.0`, build-tools `36.0.0` and NDK
+- The Android SDK with platforms `android-37.1` (app) and `android-37.0` (PSC), build-tools `36.0.0` and NDK
   `28.2.13676358` (Android Studio is not needed)
 - JDK 17 or newer
 - [Rust](https://rustup.rs), then in the repository folder:

@@ -1,11 +1,13 @@
 package org.commonplace.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.NotesSession
@@ -13,7 +15,9 @@ import org.commonplace.android.R
 
 /** Three screens, chosen by what the session holds. */
 @Composable
-fun NotesApp(session: NotesSession) {
+fun NotesApp(session: NotesSession, blur: Boolean = false) {
+    // Only a different query starts a new viewport. Keep it while either detail screen is open.
+    val position = key(session.query) { rememberLazyListState() }
     val snackbar = remember { SnackbarHostState() }
     UndoOffer(session, snackbar)
     when {
@@ -25,7 +29,7 @@ fun NotesApp(session: NotesSession) {
             BackHandler { session.hideDeleted() }
             DeletedScreen(session, snackbar)
         }
-        else -> NotesScreen(session, snackbar)
+        else -> NotesScreen(session, snackbar, position, blur)
     }
 }
 

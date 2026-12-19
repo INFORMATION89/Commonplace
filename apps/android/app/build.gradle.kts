@@ -14,7 +14,11 @@ val pscAar = input("commonplace.pscAar")
 
 android {
     namespace = "org.commonplace.android"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileMinor.get().toInt()
+        }
+    }
     buildToolsVersion = libs.versions.buildTools.get()
     providers.environmentVariable("ANDROID_NDK_HOME").orNull?.let { ndkPath = it }
 
@@ -29,6 +33,12 @@ android {
     }
 
     buildTypes {
+        create("a1") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a1"
+            matchingFallbacks += "debug"
+        }
+
         // Instrumented tests install their own app, so running them can never
         // uninstall (and so erase) the app that holds someone's notes.
         create("instrumented") {
@@ -63,7 +73,9 @@ androidComponents.onVariants { variant ->
 dependencies {
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
+    implementation(libs.compose.animation)
     implementation(libs.compose.material3)
+    implementation(libs.haze.blur)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)

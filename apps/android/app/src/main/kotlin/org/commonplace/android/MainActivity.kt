@@ -13,7 +13,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { CommonplaceTheme { NotesApp(session) } }
+        val blur = resources.getBoolean(R.bool.preview_blur) && !intent.getBooleanExtra("plainHeader", false)
+        setContent { CommonplaceTheme { NotesApp(session, blur) } }
     }
 
     override fun onStart() {

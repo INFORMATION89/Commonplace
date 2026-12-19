@@ -458,3 +458,15 @@ Entering focus holds the web view at the width it had, centred in the pane, so t
 
 ## D-105 — Focus mode's motion is the system's (2026-12-18, Mac batch 9)
 The columns use only `NSSplitViewItem`'s animated collapse; our alpha fade and implicit animation around them are removed. Toolbar items still appear at once: `NSToolbarItem` has no animatable hidden state, and the whole toolbar is not hidden instead.
+## D-106 — Android A1 library preview (2026-12-18, owner-approved scope and build upgrades)
+
+Model: GPT-6
+
+The A1 brief on the research branch
+is available locally with `git show 41d412b:docs/ANDROID_A1.md`. Use the existing Android app
+with a separate evaluation ID and first-use samples. This keeps real libraries and W1 separate
+while exercising the native save path. Use the Rust search and grouping APIs. Merge previews
+onto the complete unfiltered list so unreadable entries keep their normal open error.
+Use Material Expressive with local Roboto Flex, compare Haze on the list header with a stock
+surface and keep Android's motion settings. No additional editor, gestures, sync, pin commands
+or new formats. [Results and limits](testing/ANDROID_A1.md). Review is pending.

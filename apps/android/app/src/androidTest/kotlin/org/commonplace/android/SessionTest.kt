@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -29,6 +30,86 @@ class SessionTest {
     private fun write(name: String, text: String) {
         paths.library.mkdirs()
         paths.note(name).writeBytes(text.toByteArray(Charsets.UTF_8))
+    }
+
+    @Test
+    fun allNotesKeepsNonTextAndTheNormalOpenError() {
+        write("Readable.md", "First line\nNext line")
+        paths.note("Opaque.md").writeBytes(byteArrayOf(0xff.toByte()))
+        val session = session()
+        assertEquals(2, onMain { session.notes.size })
+        session.openTitled("Opaque")
+        assertTrue((onMain { session.notice } as Notice.Failed).error is VaultException.NotText)
+        assertNull(onMain { session.open })
+    }
+
+    @Test
+    fun starterSeedsOnlyAFreshLibrary() {
+        var calls = 0
+        val session = NotesSession(paths, starter = { folder ->
+            calls++
+            File(folder, "Seeded.md").writeText("seed text")
+        }).start()
+        assertEquals(1, calls)
+        assertEquals("seed text", paths.note("Seeded.md").bytesAsText())
+        assertEquals("Seeded", onMain { session.notes.single().title })
+
+        // The library now exists, so a second starter must never run or be merged in.
+        val restarted = NotesSession(paths, starter = { calls++ }).start()
+        assertEquals(1, calls)
+        assertEquals(1, onMain { restarted.notes.size })
+    }
+
+    @Test
+    fun onlyLatestQueryWinsAndOpeningDoesNotBlockTheFirstEdit() {
+        write("Camera.md", "Travel charger")
+        write("Phone.md", "Wall charger")
+        val executor = Executors.newSingleThreadExecutor()
+        val hold = CountDownLatch(1)
+        try {
+            val session = NotesSession(paths, executor.asCoroutineDispatcher()).start()
+            executor.execute { hold.await() }
+            val last = onMain {
+                session.search("wall")
+                session.search("missing")
+                session.search("CHARGER camera")
+            }
+            assertFalse(onMain { session.busy })
+            hold.countDown()
+            await { last }
+            val hit = onMain { session.groups.single().notes.single() }
+            assertEquals("Camera", hit.meta.title)
+            assertEquals("Travel charger", hit.preview)
+            await {
+                session.search("charger")
+                session.openNote(hit.meta.id)
+            }
+            session.type("!")
+            assertEquals("Travel charger!", onMain { session.editor.text })
+            await { session.closeNote() }
+            assertEquals(2, onMain { session.notes.size })
+        } finally {
+            hold.countDown()
+            executor.shutdown()
+        }
+    }
+
+    @Test
+    fun creationClearsSearchOnlyOnSuccess() {
+        write("Camera.md", "charger")
+        val session = session()
+        await { session.search("charger") }
+        assertTrue(paths.library.setWritable(false))
+        try {
+            await { session.newNote() }
+            assertEquals(Task.Create, (onMain { session.notice } as Notice.Failed).task)
+            assertEquals("charger", onMain { session.query })
+        } finally {
+            paths.library.setWritable(true)
+        }
+        await { session.newNote() }
+        assertNotNull(onMain { session.open })
+        assertEquals("", onMain { session.query })
     }
 
     @Test

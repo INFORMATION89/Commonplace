@@ -41,4 +41,6 @@ fun NotesSession.type(more: String) = onMain { edit(TextFieldValue(editor.text +
 
 fun NotesSession.start(): NotesSession = also { await { refresh() } }
 
+val NotesSession.notes get() = groups.flatMap { group -> group.notes.map { it.meta } }
+
 fun NotesSession.openTitled(title: String) = await { openNote(notes.single { it.title == title }.id) }

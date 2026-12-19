@@ -1,5 +1,23 @@
 # Handoff
 
+## Android A1 · 2026-12-18 · Model: GPT-6
+
+Owner update, 2026-12-18. Prioritize roughly Android 15–18 for evaluation. The
+revised APK passed launch and search on Android 16. Android 17 has Pixel and emulator
+evidence. CI still runs API 26 and 37. Keep both until a separate coverage decision.
+The priority does not set a minimum or maximum SDK.
+
+Ready for independent review on `codex/android-a1`. Initial implementation `80af770a458338bc2bde1708da74391266ee1b84`
+from M2 `042dc66`. [Install the separate preview](../apps/android/README.md#a1-evaluation-preview)
+and see [verification and limits](testing/ANDROID_A1.md). On Pixel 7 the two Trip results
+are identifiable by folder and Back restores the exact view. Both lint targets, 21 app
+and 96 device core tests passed. The API 37 emulator retained the edit after restart.
+The owner confirmed search on the Pixel. API 26 passed four screen tests. The launch
+keyboard fix was checked on API 26 and installed on the Pixel. API 37 backup and
+simulated transfer checks passed. TalkBack speech, x86_64 CI and independent review
+remain open. Local checkpoint only under the owner's no-publication
+instruction. Keep W1, PSC, real data, merging and release separate.
+
 Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.
 **M1, 2026-12-14 · `claude/m1-macos-foundation` · Model: GPT-6.**
 The native [Mac app](../apps/macos/README.md) is ready for [owner checks](testing/MAC_M1_CHECKLIST.md)
