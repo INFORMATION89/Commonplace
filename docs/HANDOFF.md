@@ -7,6 +7,7 @@ Branch `mac/f7-small-fixes`, Mac app only (the editor is another session's).
 - **J10 (owner):** Settings › General has an Appearance menu (Light, Dark, System), sharing one list with View › Appearance Mode. Seen: Dark turns the window, the note page and Settings dark; Light restores them.
 - **J11 (owner):** long font names stay on one line with an ellipsis on the Font row and in the list. The hard-coded 130-point cap and the hidden-text trick are gone.
 - **J18:** the sidebar minimum is 170 (was 150), so "Recently Deleted" is not truncated.
+- **Settings cleanups (J22):** the duplicate "Appearance" header is gone, "Window Title" is now "Toolbar", and the window title above the tabs is hidden (the tabs are the top row). The window keeps its fixed size: per-tab sizing is not cleanly possible (see the feedback note). The Browserino capsule was not copied (custom control).
 - **J17 checked, no change:** the blue checklist button is the standard on-state of a toolbar toggle (monochrome in a paragraph, blue inside a checklist line); the HIG allows it.
 - **Verified:** 136 logic tests passed, Swift format clean, and each change seen in the built app on a throwaway library (alignment frames read from the accessibility tree: all pop-ups end at the same x).
 - **Not verified:** a very long font name on the Font row was not pictured (IBM Plex Sans was), and the app self-test does not start on `main` (the page reports ready but sends no states or colors), so a second model should re-check the Mac fixes.
