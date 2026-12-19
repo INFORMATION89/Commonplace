@@ -1,4 +1,4 @@
-import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -6,23 +6,69 @@ import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
 
-const restore = StateEffect.define();
+// History maps effects from the edited document. The separators describe the
+// document after undo, so carry the inverse that translates the mapping.
+const restore = StateEffect.define({
+  map(snapshot, changes) {
+    if (changes.length !== snapshot.inverse.length) {
+      // In a joined undo, the oldest snapshot can precede subsequent edits.
+      // A save's prefix change still maps in that older document as long as
+      // it precedes all of the snapshot's own edits.
+      let firstEdit = snapshot.inverse.length;
+      snapshot.inverse.iterChangedRanges(from => { firstEdit = Math.min(firstEdit, from); });
+      const prefix = [];
+      let beyond = false;
+      changes.iterChangedRanges((from, to, start, end) => {
+        if (to > firstEdit) beyond = true;
+        else prefix.push({ from, to, insert: " ".repeat(end - start) });
+      });
+      if (beyond) return undefined;
+      changes = ChangeSet.of(prefix, snapshot.inverse.length).desc;
+    }
+    const afterUndo = changes.mapDesc(snapshot.inverse, true);
+    return {
+      inverse: snapshot.inverse.mapDesc(changes),
+      breaks: snapshot.breaks.flatMap(([at, separator]) => {
+        const mapped = afterUndo.mapPos(at, 1, MapMode.TrackAfter);
+        return mapped === null ? [] : [[mapped, separator]];
+      }),
+    };
+  },
+});
 // Text added on the app's behalf brings its own line breaks: { index, list }, the breaks from line `index` on.
 export const endingsAt = StateEffect.define();
 const endings = StateField.define({
   create: () => [],
   update(value, tr) {
-    const saved = tr.effects.find(effect => effect.is(restore));
-    if (saved) return saved.value;
     if (!tr.docChanged) return value;
     const next = mapSeparators(value, tr);
+    // The last snapshot in a joined undo is the one from before the first edit.
+    const saved = tr.effects.findLast(effect => effect.is(restore));
+    if (saved) for (const [at, separator] of saved.value.breaks) {
+      if (at < tr.newDoc.length) {
+        const line = tr.newDoc.lineAt(at);
+        if (line.to === at) next[line.number - 1] = separator;
+      }
+    }
     for (const effect of tr.effects) if (effect.is(endingsAt)) next.splice(effect.value.index, effect.value.list.length, ...effect.value.list);
     return next;
   },
 });
 export function preserveEndings(text) {
-  return [endings.init(() => separators(text)), invertedEffects.of(tr =>
-    tr.docChanged ? [restore.of(tr.startState.field(endings))] : [])];
+  return [endings.init(() => separators(text)), invertedEffects.of(tr => {
+    if (!tr.docChanged) return [];
+    const { doc } = tr.startState, breaks = tr.startState.field(endings);
+    // No separator is lost by a change that leaves all line breaks in place.
+    let removesSeparator = false;
+    tr.changes.iterChangedRanges((from, to) => {
+      if (doc.lineAt(from).number !== doc.lineAt(to).number) removesSeparator = true;
+    });
+    if (!removesSeparator) return [];
+    return [restore.of({
+      inverse: tr.changes.invertedDesc,
+      breaks: breaks.map((separator, index) => [doc.line(index + 1).to, separator]),
+    })];
+  })];
 }
 export function markdownText(state) {
   const breaks = state.field(endings);

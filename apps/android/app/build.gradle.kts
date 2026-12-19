@@ -3,6 +3,22 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+abstract class PackageEditor : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val html: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun packageHtml() {
+        val output = assets.file("index.html").get().asFile
+        output.parentFile.mkdirs()
+        html.get().asFile.copyTo(output, overwrite = true)
+    }
+}
+
 // Both are produced outside this build; build.ps1 passes them in.
 fun input(property: String) = file(
     providers.gradleProperty(property).orNull
@@ -33,6 +49,12 @@ android {
     }
 
     buildTypes {
+        create("a2") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a2"
+            matchingFallbacks += "debug"
+        }
+
         create("a1") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a1"
@@ -67,6 +89,16 @@ android {
 
 androidComponents.onVariants { variant ->
     checkNotNull(variant.sources.kotlin).addStaticSourceDirectory(nativeDir.resolve("kotlin").path)
+    if (variant.name == "a2") {
+        checkNotNull(variant.sources.kotlin).addStaticSourceDirectory("src/a1/kotlin")
+        checkNotNull(variant.sources.assets).addStaticSourceDirectory("src/a1/assets")
+        val editor = tasks.register<PackageEditor>("packageA2EditorAsset") {
+            html.set(layout.file(providers.gradleProperty("commonplace.editorAssets").map { directory ->
+                file(directory).resolve("index.html")
+            }))
+        }
+        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(editor, PackageEditor::assets)
+    }
     checkNotNull(variant.sources.jniLibs).addStaticSourceDirectory(nativeDir.resolve("jniLibs").path)
 }
 
@@ -76,6 +108,7 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.compose.material3)
     implementation(libs.haze.blur)
+    "a2Implementation"(libs.androidx.webkit)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)

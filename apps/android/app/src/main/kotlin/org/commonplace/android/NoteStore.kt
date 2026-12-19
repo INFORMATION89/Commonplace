@@ -57,6 +57,10 @@ class NoteStore(
         return groupNotes(all, vault.listPinned(), millis, offset)
     }
 
+    fun readLooks() = vault.readLooks()
+
+    fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }
+
     fun read(id: String): NoteContent = vault.readNote(id)
 
     fun create(): NoteContent = write { vault.createNote(null) }

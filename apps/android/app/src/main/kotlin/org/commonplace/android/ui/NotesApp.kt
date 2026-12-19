@@ -15,15 +15,20 @@ import org.commonplace.android.R
 
 /** Three screens, chosen by what the session holds. */
 @Composable
-fun NotesApp(session: NotesSession, blur: Boolean = false) {
+fun NotesApp(session: NotesSession, blur: Boolean = false,
+    page: (@Composable (SnackbarHostState) -> Unit)? = null,
+) {
     // Only a different query starts a new viewport. Keep it while either detail screen is open.
     val position = key(session.query) { rememberLazyListState() }
     val snackbar = remember { SnackbarHostState() }
     UndoOffer(session, snackbar)
     when {
         session.open != null -> {
-            BackHandler { session.closeNote() }
-            EditorScreen(session, snackbar)
+            if (page != null) page(snackbar)
+            else {
+                BackHandler { session.closeNote() }
+                EditorScreen(session, snackbar)
+            }
         }
         session.showingDeleted -> {
             BackHandler { session.hideDeleted() }

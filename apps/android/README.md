@@ -4,6 +4,30 @@ A small Jetpack Compose app on the shared Rust core: a list of notes, a plain
 Markdown editor and Recently Deleted. Local only; no sync yet. The editor is a
 temporary alpha text field, not the planned CodeMirror editor.
 
+## A2 writing preview
+
+Model: GPT-6.2-sol · [A2 verification](../../docs/testing/ANDROID_A2.md)
+
+**Commonplace A2 Preview** uses `org.commonplace.android.a2` and a separate
+synthetic library. APKs for A1 and A2 can remain installed together. For A2,
+install Node 24 and npm 11 in addition to the Android prerequisites below.
+The build compiles the repository's locked shared editor to a local HTML asset.
+
+```powershell
+pwsh apps/android/build.ps1 -A2 -Test
+pwsh apps/android/build.ps1 -A2 -Install -Serial <serial>
+```
+
+The APK is at `<build folder>/gradle-build/app/outputs/apk/a2/app-a2.apk`.
+The existing `-DeviceTest` suite still drives the separate instrumented app.
+
+Search for **charger**, open Work’s **Trip**, select words and tap Bold. Use
+**More** to switch between editable Markdown source and Live Preview and to
+choose the formatting toolbar placement. Android Back can first dismiss the
+keyboard. Back in the note toolbar saves and returns to the search results.
+The title at the top of the page is editable. Typed slash stays as Markdown
+text in A2. Use the formatting toolbar and the More menu for commands.
+
 ## A1 evaluation preview
 
 Model: GPT-6 · 2026-12-18 · [Review notes](../../docs/testing/ANDROID_A1.md)

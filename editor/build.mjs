@@ -20,7 +20,9 @@ if (process.argv.includes("--write-notices")) writeFileSync(noticeFile, noticeTe
 if (read(noticeFile).replaceAll("\r\n", "\n") !== noticeText) {
   throw Error("Review package licenses and refresh " + noticeFile);
 }
+const android = process.argv.includes("--android");
 const result = await build({ entryPoints: ["src/main.mjs"], bundle: true,
+  define: { __COMMONPLACE_ANDROID__: JSON.stringify(android) },
   write: false, minify: true, target: "es2022", legalComments: "inline" });
 const script = result.outputFiles[0].text;
 const hash = createHash("sha256").update(script).digest("base64");
@@ -44,5 +46,7 @@ const html = read("src/index.html").replace("HASH", hash)
   .replace("/*CSS*/", () => fonts + read("src/writing.css"))
   .replace("/*JS*/", () => script)
   .replace("</body>", () => "<template id=third-party-notices>" + licenses + "</template></body>");
-mkdirSync("dist", { recursive: true });
-writeFileSync("dist/index.html", html);
+const out = android ? process.argv[process.argv.indexOf("--android") + 1] : "dist";
+if (!out) throw Error("Missing Android asset directory");
+mkdirSync(out, { recursive: true });
+writeFileSync(out + "/index.html", html);

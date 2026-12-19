@@ -40,7 +40,7 @@ sealed interface Notice {
     data class RecoveryKept(val kept: Boolean) : Notice
 }
 
-data class OpenNote(val document: Document, val id: String, val title: String)
+data class OpenNote(val document: Document, val id: String, val title: String, val isNew: Boolean = false)
 
 /**
  * The note list and the one open note. It lives as long as the app's process, so
@@ -51,6 +51,7 @@ class NotesSession(
     paths: AppPaths,
     private val writerDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     starter: ((File) -> Unit)? = null,
+    private val pageEditor: Boolean = false,
 ) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -88,6 +89,45 @@ class NotesSession(
     var busy by mutableStateOf(false)
         private set
 
+    internal suspend fun pageRead(current: OpenNote) = pageWork(current) { current.document.reload() to runCatching { it.readLooks() }.getOrNull() }
+
+    internal suspend fun pageSave(current: OpenNote, text: String): SaveReport? {
+        val report = pageWork(current) { current.document.save(text) } ?: return null
+        open = open?.copy(id = report.note.meta.id, title = report.note.meta.title, isNew = false)
+        if (report is SaveReport.Conflict) {
+            notice = Notice.Conflict(report.note.meta.title, report.note.meta.path, report.originalTitle)
+        }
+        return report
+    }
+
+    internal suspend fun pageRename(current: OpenNote, title: String): NoteContent? {
+        val note = pageWork(current) {
+            current.document.rename(title)
+            current.document.content()
+        } ?: return null
+        open = open?.copy(id = note.meta.id, title = note.meta.title, isNew = false)
+        return note
+    }
+
+    internal suspend fun pageLooks(current: OpenNote, text: String, hash: String) =
+        pageWork(current) { it.saveLooks(text, hash) }
+
+    internal suspend fun pageRecover(current: OpenNote, text: String): Boolean =
+        pageWork(current) { it.keepRecoveryCopy(text) } != null
+
+    internal fun pageClosed(current: OpenNote): Job = action {
+        check(pageEditor)
+        if (open?.document !== current.document) return@action
+        open = null
+        reloadList()
+    }
+
+    private suspend fun <T : Any> pageWork(current: OpenNote, block: (NoteStore) -> T): T? {
+        check(pageEditor)
+        if (open?.document !== current.document) return null
+        return writer.async { runCatching { block(store.await()) } }.await().getOrNull()
+    }
+
     fun dismissNotice() {
         notice = null
     }
@@ -97,6 +137,7 @@ class NotesSession(
     }
 
     fun edit(value: TextFieldValue) {
+        check(!pageEditor)
         if (open == null) return
         val changed = value.text != editor.text
         if (changed && busy) return
@@ -112,6 +153,7 @@ class NotesSession(
 
     /** Saves the open note's current text. Safe to call at any time. */
     fun save(): Job? {
+        check(!pageEditor)
         val current = open ?: return null
         val snapshot = editor.text
         val result = writer.async { runCatching { current.document.save(snapshot) } }
@@ -123,6 +165,7 @@ class NotesSession(
      * for the save, up to a limit; the save itself runs on even past it.
      */
     fun stop() {
+        check(!pageEditor)
         autosave?.cancel()
         val current = open ?: return
         val snapshot = editor.text
@@ -151,7 +194,7 @@ class NotesSession(
             if (showingDeleted) reloadDeleted()
             return@action
         }
-        if (!saveNow()) return@action // The text on screen stays as it is.
+        if (pageEditor || !saveNow()) return@action // The text on screen stays as it is.
         val latest = writer.async { runCatching { current.document.reload() } }.await()
         latest.onSuccess { note ->
             if (note.text != editor.text) editor = TextFieldValue(note.text)
@@ -179,11 +222,12 @@ class NotesSession(
             ?.let { (document, note) ->
                 query = ""
                 groups = emptyList()
-                show(document, note, cursor = note.text.length)
+                show(document, note, cursor = note.text.length, isNew = true)
             }
     }
 
     fun closeNote(): Job = action {
+        check(!pageEditor)
         if (!saveNow()) return@action // Moving on would drop the text.
         open = null
         reloadList()
@@ -282,6 +326,7 @@ class NotesSession(
 
     /** True when the open note, if any, has nothing left unsaved. */
     private suspend fun saveNow(): Boolean {
+        if (pageEditor) return open == null
         autosave?.cancel()
         val current = open ?: return true
         val snapshot = editor.text
@@ -290,11 +335,11 @@ class NotesSession(
         return result.isSuccess
     }
 
-    private fun show(document: Document, note: NoteContent, cursor: Int) {
+    private fun show(document: Document, note: NoteContent, cursor: Int, isNew: Boolean = false) {
         scan?.cancel()
         searching = false
-        editor = TextFieldValue(note.text, TextRange(cursor))
-        open = OpenNote(document, note.meta.id, note.meta.title)
+        if (!pageEditor) editor = TextFieldValue(note.text, TextRange(cursor))
+        open = OpenNote(document, note.meta.id, note.meta.title, isNew)
         saveState = SaveState.Saved
         showingDeleted = false
     }

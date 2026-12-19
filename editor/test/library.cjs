@@ -251,6 +251,60 @@ suite({
     assert.equal((await take(call)).text, `---\r\nid: ${ID}\r\n---\r\n` + before + "x");
   },
 
+  async "first-save ID insertion followed by Undo and Redo preserves the exact mixed Markdown"({ call, page, run, key }) {
+    const before = "Packing list\r\n\nLast line\r";
+    const frontmatter = `---\r\nid: ${ID}\r\n---\r\n`;
+    await open(call, { text: before });
+    await page.focus(".cm-content");
+    await key("ControlOrMeta+Home");
+    await key("Shift+End");
+    assert.equal(await run("bold"), true);
+    const taken = await take(call);
+    assert.equal(taken.text, "**Packing list**\r\n\nLast line\r");
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "with-id", text: frontmatter + taken.text });
+    assert.equal(await run("undo"), true);
+    assert.equal((await take(call)).text, frontmatter + before);
+    assert.equal(await run("redo"), true);
+    assert.equal((await take(call)).text, frontmatter + taken.text);
+  },
+
+  async "undo can reinsert a deleted mixed separator after the first save added front matter"({ call, page, run, key }) {
+    const before = "One\r\nTwo\nThree\rFour";
+    const frontmatter = `---\nid: ${ID}\n---\n`;
+    await open(call, { text: before });
+    await page.focus(".cm-content");
+    await key("ControlOrMeta+Home");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("End");
+    await key("Delete");
+    const taken = await take(call);
+    assert.equal(taken.text, "One\r\nTwo\nThreeFour");
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "with-id", text: frontmatter + taken.text });
+    assert.equal(await run("undo"), true);
+    assert.equal((await take(call)).text, frontmatter + before);
+    assert.equal(await run("redo"), true);
+    assert.equal((await take(call)).text, frontmatter + taken.text);
+  },
+
+  async "a joined undo restores both different breaks around an empty line after first save"({ call, page, run, key }) {
+    const before = "One\r\r\nTwo\nThree";
+    const frontmatter = `---\nid: ${ID}\n---\n`;
+    await open(call, { text: before });
+    await page.focus(".cm-content");
+    await key("ControlOrMeta+Home");
+    await key("End");
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Delete");
+    const taken = await take(call);
+    assert.equal(taken.text, "OneTwo\nThree");
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "with-id", text: frontmatter + taken.text });
+    assert.equal(await run("undo"), true);
+    assert.equal((await take(call)).text, frontmatter + before);
+    assert.equal(await run("redo"), true);
+    assert.equal((await take(call)).text, frontmatter + taken.text);
+  },
+
   async "a conflict copy is adopted: the open text belongs to the copy and its undo is kept"({ call, page, settle }) {
     await open(call);
     await typeAtEnd({ page, settle }, "mine");

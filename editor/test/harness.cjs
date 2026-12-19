@@ -6,7 +6,7 @@ const path = require("node:path");
 const { existsSync } = require("node:fs");
 const candidates = [process.env.CHROMIUM, "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
 
-async function open({ native = true, library = false, ...options } = {}) {
+async function open({ native = true, library = false, androidArtifact = null, ...options } = {}) {
   const browser = await chromium.launch({ executablePath: candidates.find(file => file && existsSync(file)) });
   const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 }, ...options });
   page.setDefaultTimeout(4000);
@@ -17,16 +17,18 @@ async function open({ native = true, library = false, ...options } = {}) {
   page.on("console", message => { if (message.type() === "error" && !(library && /ERR_UNKNOWN_URL_SCHEME/.test(message.text()))) errors.push(message.text().slice(0, 300)); });
   page.on("request", request => { if (!/^(file|blob|data):/.test(request.url()) && !(library && own.test(request.url()))) errors.push("request " + request.url()); });
   if (library) await page.addInitScript(() => { window.commonplaceLibrary = true; });
-  if (native) await page.addInitScript(() => {
+  if (native) await page.addInitScript(android => {
     window.sent = [];
     window.native = { state: {} };
-    window.webkit = { messageHandlers: { commonplace: { postMessage(message) {
+    const post = message => {
       window.sent.push(message);
       if (message.type === "state") Object.assign(window.native.state, message.state);
       else window.native[message.type] = message;
-    } } } };
-  });
-  await page.goto("file://" + path.resolve(__dirname, "../dist/index.html"));
+    };
+    if (android) window.commonplaceAndroid = { postMessage: wire => post(JSON.parse(wire)) };
+    else window.webkit = { messageHandlers: { commonplace: { postMessage: post } } };
+  }, !!androidArtifact);
+  await page.goto("file://" + (androidArtifact ?? path.resolve(__dirname, "../dist/index.html")));
   await page.waitForSelector(".cm-content", { state: "attached" });
   const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
   const call = async (name, value) => { const result = await page.evaluate(([n, v]) => window.commonplace.call(n, v), [name, value]); await settle(); return result; };
