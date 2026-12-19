@@ -4,7 +4,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 ## Read first
 
-- `docs/HANDOFF.md`, then the active tracks in `docs/DEVELOPMENT_PLAN.md` (§10 is history).
+- `rules.md` for the full project rules (especially §14 for branches and delivery), then `docs/HANDOFF.md` and the active tracks in `docs/DEVELOPMENT_PLAN.md` (§10 is history).
 - Only the specs and files this task needs (`docs/specs/`, the component). Never scan the whole repo.
 - For UI work: `docs/DESIGN_DIRECTION.md`, plus `docs/DESIGN_DESKTOP.md` or `docs/DESIGN_MOBILE.md`.
 - Before using an API: the pinned version in the repo and its official docs for that version.
@@ -18,6 +18,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 - **No hard-coding.** One config or token place per component. Platform-standard spacing, fonts, colors and controls first (plan §6).
 - **Verify by risk, not habit.** Docs-only: links, consistency, diff. UI: working preview and accessibility on the touched flows. Navigation/editor: focused behavior checks. Saving, files, sync, security, recovery: rigorous regression tests and independent review. No redundant runs, new test frameworks or removed coverage.
 - **Approved consolidated batches.** Opus coordinates and reviews; Sonnet and Codex implement non-overlapping batches. Reuse sessions; no subagents, polling loops or repeated handoffs. Keep separate branch ownership and stop at the batch boundary.
+- **Keep branches short-lived.** One branch and worktree per workstream, named for its area (`android/...`, `mac/...`, `editor/...`). Merge `main` into a branch that stays open, delete it after its PR merges or closes, and prune stale branches per [rules.md §14](rules.md#14-git-and-delivery). No permanent per-platform branches.
 - **Ask the owner before** adding a dependency, adding a system or abstraction not in the plan, changing the file format/core API/editor bridge, or making a design choice the plan does not cover. Give options, pros and cons, and a recommendation.
 
 ## Non-negotiables
@@ -47,6 +48,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 - Required CI is green on the final revision. Diagnose failures before rerunning.
 - `docs/HANDOFF.md` is updated (done, next, risks); docs are updated for behavior or contract changes; decisions go in `docs/DECISIONS.md`.
 - The PR follows `.github/pull_request_template.md`.
+- The PR's branch and worktree are deleted after merge or close; no stale branch is left behind.
 - Report exactly what you tested and what remains unverified.
 
 ## Further rules
