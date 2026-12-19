@@ -1,5 +1,9 @@
 # Handoff
 
+## J16 block drag spec · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Prepared [the block drag and drop spec](specs/EDITOR_BLOCK_DRAG.md) for the owner's F7 item J16: expected behavior, an 89-case matrix with priorities and what is already covered, the open decisions and a development brief. Documentation only: no editor, product, format, dependency or bridge change. The owner decided the move shortcut is `⌘⇧↑↓` and that reordering and nesting run in one batch; five smaller questions remain in the spec. Nothing has been sent to Sonnet.
+
 ## Android List L1 · 2026-12-19 · Model: GPT-6 (version not exposed)
 
 Ready for coordinator review on `codex/android-list-l1` at implementation
@@ -30,6 +34,7 @@ remain open. Local checkpoint only under the owner's no-publication
 instruction. Keep W1, PSC, real data, merging and release separate.
 
 Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.
+
 **M1, 2026-12-14 · `claude/m1-macos-foundation` · Model: GPT-6.**
 The native [Mac app](../apps/macos/README.md) is ready for [owner checks](testing/MAC_M1_CHECKLIST.md)
 with synthetic notes. Local Apple Silicon build using Swift 6.4.2, SDK 26.5 and the
