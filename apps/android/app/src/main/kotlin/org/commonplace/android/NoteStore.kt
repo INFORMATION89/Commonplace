@@ -30,6 +30,7 @@ class NoteStore(
     // Opening can move a leftover temporary file, so it counts as a write.
     private val vault: Vault = write {
         if (starter != null && !paths.library.exists()) {
+            Files.createDirectories(paths.root.toPath())
             val staging = Files.createTempDirectory(paths.root.toPath(), "starter").toFile()
             try {
                 starter(staging)
