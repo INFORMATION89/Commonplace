@@ -10,12 +10,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
 import org.commonplace.android.ui.LIST_TAG
+import org.commonplace.android.ui.NOTE_ROW_TAG
 import org.commonplace.android.ui.NotesApp
 import org.commonplace.android.ui.SEARCH_TAG
 import org.commonplace.android.ui.RENAME_TAG
@@ -149,6 +153,23 @@ class ScreenTest {
         tapIcon(R.string.back)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+    }
+
+    @Test
+    fun swipingARowPinsItAndSwipingItAgainDeletesItWithUndo() {
+        show()
+        tapIcon(R.string.new_note)
+        waitForText(text(R.string.state_saved))
+        tapIcon(R.string.back)
+        waitForText("Untitled")
+
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput { swipeRight() }
+        waitForText(text(R.string.pinned))
+
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput { swipeLeft() }
+        waitForText(text(R.string.undo))
+        tap(R.string.undo)
+        waitForText(text(R.string.pinned))
     }
 
     @Test
