@@ -47,11 +47,13 @@ struct AppearanceControls<Header: View>: View {
           }
           reset("preset")
         }
+        .rowTrailing()
         HStack {
           Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
           // Nothing to reset here, but the same slot as its neighbours, so the pop-ups line up.
           ResetButton(shown: false) {}
         }
+        .rowTrailing()
         FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
         ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
           if let options = model.catalogue.choices[name] {
@@ -60,6 +62,7 @@ struct AppearanceControls<Header: View>: View {
                 Picker(options.label, selection: roleChoice(name)) { ForEach(options.options) { Text($0.label).tag($0.id) } }
                 ResetButton(shown: owned(name)) { model.style(scope, role: role, name, .none) }
               }
+              .rowTrailing()
             }
           } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
             // A size is shown as a percentage of the body text.
@@ -113,6 +116,7 @@ struct AppearanceControls<Header: View>: View {
       Picker(label, selection: setting(name)) { ForEach(choices) { Text($0.label).tag($0.id) } }
       reset(name)
     }
+    .rowTrailing()
   }
   @ViewBuilder private func reset(_ name: String) -> some View {
     ResetButton(shown: owns(name)) { model.style(scope, name, .none) }
@@ -135,6 +139,12 @@ private struct ResetButton: View {
       .opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
       .animation(still ? nil : .easeInOut(duration: Timing.reset), value: shown)
   }
+}
+
+private extension View {
+  /// A value and its reset slot at the row's trailing edge, as the info rows and the sliders sit:
+  /// the label keeps the leading edge, and the reserved slot never pushes the value inward.
+  func rowTrailing() -> some View { frame(maxWidth: .infinity, alignment: .trailing) }
 }
 
 /// A font menu that shows every typeface in itself and previews it in the
@@ -161,6 +171,7 @@ private struct FontRow: View {
         .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
         ResetButton(shown: own) { change(.none) }
       }
+      .rowTrailing()
     }
     // Anchored to the whole row, so it stays put whatever the name or the arrow beside it does.
     .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
@@ -263,10 +274,12 @@ private struct FontList: View {
       if let image = model.fontImages[id] {
         Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit).frame(width: image.size.width, alignment: .leading)
       } else {
-        Text(label).font(PreviewFont.font(id, model.fontPreview.nameSize)).fontWeight(.semibold)
+        Text(label).font(PreviewFont.font(id, model.fontPreview.nameSize)).fontWeight(.semibold).lineLimit(1).truncationMode(.tail)
         Text(model.fontPreview.sample).font(PreviewFont.font(id, model.fontPreview.sampleSize)).foregroundStyle(.secondary).lineLimit(1)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .clipped()
     .frame(height: model.fontPreview.size.height + Metric.gap / 2, alignment: .leading)
     .contentShape(Rectangle())
     .tag(id)
@@ -306,6 +319,7 @@ private struct NumberRow: View {
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
         ResetButton(shown: own) { change(.none) }
       }
+      .rowTrailing()
     }
   }
 }

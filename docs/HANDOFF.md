@@ -1,5 +1,14 @@
 # Handoff
 
+## Mac F7 small fixes · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/f7-small-fixes`, Mac app only (the editor is another session's).
+- **J11:** long font names in the font list stay on one line with an ellipsis, and the row is clipped to the list width (`apps/macos/Sources/App/AppearanceViews.swift`).
+- **J18:** the sidebar minimum width is 170 (was 150), enough for "Recently Deleted" with its icon and insets (`apps/macos/Sources/App/Tokens.swift`).
+- **J17 checked, no change:** in the real F7 window the checklist toolbar button is monochrome in a paragraph and blue only inside a checklist line, which is the standard on-state of a toolbar toggle that the HIG allows.
+- **Verified:** 136 logic tests passed, Swift format clean, the built app opened on a throwaway library and the sidebar label was seen on screen.
+- **Not verified:** a picture of the font list. The app self-test does not start on `main` (the page reports ready but sends no states or colors), and the font popover could not be opened through accessibility clicks.
+
 ## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Rewrote `AGENTS.md` for shorter, higher-signal AI coding: read-first list with document precedence, workflow rules (real product, no vibe coding, bounded research, no hard-coding, risk-proportional verification, approved batches, ask-before rules), non-negotiables, design rules and definition of done. No policy change; same constraints, less prose.
