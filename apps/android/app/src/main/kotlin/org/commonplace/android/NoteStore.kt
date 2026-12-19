@@ -85,6 +85,9 @@ class NoteStore(
         return groupNotes(all, vault.listPinned(), millis, offset)
     }
 
+    /** Every note's metadata, including ones whose text cannot be read. */
+    fun list(): List<NoteMeta> = vault.listNotes()
+
     fun readLooks() = vault.readLooks()
 
     fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }

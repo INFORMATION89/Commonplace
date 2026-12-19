@@ -269,7 +269,7 @@ class NotesSession(
         }
         val check = held ?: return false
         val path = runCatching { withStore { it.read(id).meta.path } }.getOrNull()
-            ?: notes.firstOrNull { it.id == id }?.path
+            ?: groups.flatMap { it.notes }.firstOrNull { it.meta.id == id }?.meta?.path
             ?: return false
         if (!check(path)) return false
         notice = Notice.Failed(task, CopyHeldException())
