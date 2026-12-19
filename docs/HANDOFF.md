@@ -12,6 +12,8 @@ Consolidated the UI/UX research into [design direction](DESIGN_DIRECTION.md) (pr
 
 Prepared [the block drag and drop spec](specs/EDITOR_BLOCK_DRAG.md) for the owner's F7 item J16: expected behavior, an 89-case matrix with priorities and what is already covered, the open decisions and a development brief. Documentation only: no editor, product, format, dependency or bridge change. The owner decided the move shortcut is `⌘⇧↑↓` and that reordering and nesting run in one batch; five smaller questions remain in the spec. Nothing has been sent to Sonnet.
 
+**J16 started, 2026-12-19, branch `editor/j16-block-drag`, Model: SubQ Savant 1.4 Free.** KB-06 done: Move Up/Down default to `⌘⇧↑↓`; `⌥↑`/`⌥↓` and the earlier `⌃⌘↑`/`⌃⌘↓` stay as aliases, and `⌥⇧↑↓` still extends the selection. J16a done: a move computes the whole final line-ending list, so CRLF and mixed notes keep their bytes, front matter is never carried or landed in, and a drag cancels on blur, hidden page, note switch/close, Source and outside changes. J16b done: an item can be dropped into a sibling's children (pointer right of its text) and pulled back out to an ancestor's level, every line rebased; the slot is indented to the target level; a drop is never offered inside the carried item. Remaining: LS-07 (a drop between items of another list) is parked because points are per parent, and multi-block drag stays later. Next: independent review of the batch.
+
 ## Android List L1 · 2026-12-19 · Model: GPT-6 (version not exposed)
 
 Ready for coordinator review on `codex/android-list-l1` at implementation

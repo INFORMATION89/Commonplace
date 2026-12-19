@@ -706,6 +706,22 @@ suite({
       assert.equal(await source(), original, "up then down restores the exact text");
     }
   },
+  async "Command-Shift arrows move a block; Option-Shift arrows still extend the selection"({ load, page, source, settle }) {
+    const original = "One.\n\nTwo.\n\nThree.";
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Two." }).first().click();
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowUp"); await settle();
+    assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "Command-Shift-Up moves the block past its neighbour");
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowDown"); await settle();
+    assert.equal(await source(), original, "Command-Shift-Down moves it back");
+    await page.keyboard.press("Alt+ArrowUp"); await settle();
+    assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "the earlier Option-Arrow shortcut still moves the block");
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Two." }).first().click();
+    await page.keyboard.press("Alt+Shift+ArrowUp"); await settle();
+    assert.equal(await source(), original, "Option-Shift-Up does not move blocks");
+    assert.notEqual(await page.evaluate(() => getSelection().toString()), "", "Option-Shift-Up extends the text selection");
+  },
   async "contrast, forced colours and reduced motion (simulated by the browser) keep text readable and editing working"({ load, page, settle, source, key, type }) {
     await load("# Title\n\nBody text with **bold** and a [link](https://example.com/x).\n\n- one\n- two");
     const ratio = () => page.evaluate(() => {
@@ -1038,3 +1054,265 @@ suite({
     assert.ok(checked >= 2, "handles were measured: " + checked);
   },
 }, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+
+// J16 data safety and pointer cases added with the drag hardening batch.
+suite({
+  async "a drag cancelled by a hidden page leaves the note and undo history untouched"({ load, page, settle, source, run }) {
+    const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Three." }).first().click();
+    await page.keyboard.press("End"); await page.keyboard.type("x"); await settle();
+    const typed = original.replace("Three.", "Three.x");
+    assert.equal(await source(), typed);
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 120, { steps: 6 });
+    assert.equal(await page.locator(".dragcard").count(), 1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await page.locator(".dropslot").count(), 0, "the slot is gone");
+    await page.mouse.up(); await settle();
+    assert.equal(await source(), typed, "the cancelled drag changed nothing");
+    await run("undo"); await settle();
+    assert.equal(await source(), original, "one undo takes back the typing: the cancel added no step");
+  },
+
+  async "switching notes mid-drag cancels before the switch and never drops into the new note"({ load, page, settle, source, call }) {
+    const original = "One.\n\nTwo.\n\nThree.";
+    await load(original);
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 120, { steps: 6 });
+    assert.equal(await page.locator(".dragcard").count(), 1);
+    await call("note", { id: "shore" });
+    assert.equal(await page.locator(".dragcard, .dropslot").count(), 0, "nothing of the old drag shows on the new note");
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dragging")), false);
+    await page.mouse.up(); await settle();
+    await call("note", { id: "blank" });
+    assert.equal(await source(), original, "the first note is unchanged");
+  },
+
+  async "Escape during the landing leaves one change and one undo step"({ load, page, settle, source, run, key }) {
+    const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
+    await load(original);
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await beside(page, page.locator(".cm-line", { hasText: "Four." }).first());
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, four.y + four.height + 30, { steps: 8 });
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    await settle();
+    const moved = "One.\n\nThree.\n\nFour.\n\nTwo.";
+    assert.equal(await source(), moved, "the drop stands");
+    await run("undo"); await settle();
+    assert.equal(await source(), original, "one undo restores the note");
+    await run("redo"); await settle();
+    assert.equal(await source(), moved, "the drop was one undo step");
+    await run("undo"); await settle();
+    assert.equal(await source(), original, "and the Escape added no step of its own");
+  },
+
+  async "typing, then a drag, then undo twice takes back the drag first and then the typing"({ load, page, settle, source, run }) {
+    const original = "One.\n\nTwo.\n\nThree.";
+    await load(original);
+    await page.waitForTimeout(600);
+    await page.locator(".cm-line", { hasText: "Three." }).first().click();
+    await page.keyboard.press("End"); await page.keyboard.type("x"); await settle();
+    const typed = "One.\n\nTwo.\n\nThree.x";
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), three = await beside(page, page.locator(".cm-line", { hasText: "Three." }).first());
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, three.y + three.height + 30, { steps: 8 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "One.\n\nThree.x\n\nTwo.");
+    await run("undo"); await settle();
+    assert.equal(await source(), typed, "the drag is undone first");
+    await run("undo"); await settle();
+    assert.equal(await source(), original, "then the typing");
+  },
+
+  async "with Reduce Motion a drag still follows the pointer and lands instantly with no animation"({ load, page, settle, source }) {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const original = "One.\n\nTwo.\n\nThree.\n\nFour.";
+    await load(original);
+    await page.evaluate(() => {
+      window.moves = 0; const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) { window.moves++; return animate.apply(this, args); };
+    });
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), four = await beside(page, page.locator(".cm-line", { hasText: "Four." }).first());
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 80, { steps: 5 });
+    const card = await page.locator(".dragcard").boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 140, { steps: 5 });
+    const moved = await page.locator(".dragcard").boundingBox();
+    assert.ok(Math.abs((moved.y - card.y)) > 1 || moved.y > card.y, "the card still follows the pointer");
+    await page.mouse.move(grip.x + 4, four.y + four.height + 30, { steps: 8 });
+    await page.mouse.up();
+    assert.equal(await page.locator(".dragcard").count(), 0, "no glide out: the card is gone immediately");
+    await settle();
+    assert.equal(await page.evaluate(() => window.moves), 0, "no Web Animations were started");
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0, "no CSS animations either");
+    assert.equal(await source(), "One.\n\nThree.\n\nFour.\n\nTwo.", "the drop still works");
+  },
+
+  async "the handle is hidden in Source view and hides when Source opens"({ load, page, settle, run }) {
+    await load("One.\n\nTwo.\n\nThree.");
+    const two = await beside(page, page.locator(".cm-line", { hasText: "Two." }).first());
+    await page.mouse.move(two.x + 20, two.y + 8); await page.mouse.move(two.x + 30, two.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    await run("source");
+    assert.equal(await page.locator(".blockhandle[data-shown]").count(), 0, "Source opening puts the handle away");
+    await page.mouse.move(two.x + 10, two.y + 4); await page.mouse.move(two.x + 30, two.y + 8); await settle();
+    assert.equal(await page.locator(".blockhandle[data-shown]").count(), 0, "no handle shows in Source view");
+    await run("source");
+  },
+
+  async "a solo picture is carried by its body with its caption and width, and a press selects its line"({ load, page, settle, source, run, message, call }) {
+    const original = "Before.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")\n\nAfter.";
+    await load(original);
+    await page.waitForFunction(() => document.querySelector(".picture img")?.complete); await settle();
+    await call("imageWidth", { position: 10, width: 40 });
+    const figure = page.locator(".picture.solo").first();
+    const drawn = await figure.evaluate(node => ({ width: node.style.width, caption: node.querySelector(".caption")?.textContent }));
+    assert.equal(drawn.caption, "Tide heights");
+    const img = await figure.locator("img").boundingBox();
+    await page.mouse.move(img.x + img.width / 2, img.y + Math.min(img.height / 2, 20));
+    await page.mouse.down();
+    await page.mouse.move(img.x + img.width / 2, img.y + Math.min(img.height / 2, 20) + 30, { steps: 5 });
+    assert.equal(await page.locator(".dragcard").count(), 1, "the picture is carried by itself");
+    const card = await page.evaluate(() => { const c = document.querySelector(".dragcard"); return { caption: c.querySelector(".caption")?.textContent, width: c.querySelector(".picture")?.style.width, img: !!c.querySelector(".picture img") }; });
+    assert.equal(card.caption, "Tide heights", "the card shows the caption");
+    assert.equal(card.width, drawn.width, "and the chosen width");
+    assert.equal(card.img, true, "and the picture");
+    const after = await beside(page, page.locator(".cm-line", { hasText: "After." }).first());
+    await page.mouse.move(img.x + img.width / 2, after.y + after.height + 30, { steps: 8 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "Before.\n\nAfter.\n\n![A chart](assets/tide-chart.svg \"Tide heights\")", "the picture line moved whole");
+    await run("undo"); await settle();
+    assert.equal(await source(), original);
+    // A press that goes nowhere selects the picture's whole line.
+    const again = await page.locator(".picture.solo img").boundingBox();
+    await page.mouse.move(again.x + again.width / 2, again.y + Math.min(again.height / 2, 20));
+    await page.mouse.down(); await page.mouse.up(); await settle();
+    await run("copyMarkdown");
+    assert.equal((await message("copy")).text, "![A chart](assets/tide-chart.svg \"Tide heights\")");
+  },
+
+  async "dragging a missing picture keeps its link and placeholder"({ load, page, settle, source }) {
+    const original = "Before.\n\n![Missing photo](assets/not-there.png)\n\nAfter.";
+    await load(original);
+    const missing = page.locator(".missing").first();
+    assert.equal(await missing.count(), 1, "the missing placeholder is shown");
+    const box = await beside(page, page.locator(".cm-line", { hasText: "Missing photo" }).first());
+    await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 20, box.y + 8);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    const grip = await page.locator(".blockhandle").boundingBox(), after = await beside(page, page.locator(".cm-line", { hasText: "After." }).first());
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 50, { steps: 4 });
+    assert.match(await page.locator(".dragcard").textContent(), /Missing photo/);
+    await page.mouse.move(grip.x + 4, after.y + after.height + 30, { steps: 8 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "Before.\n\nAfter.\n\n![Missing photo](assets/not-there.png)", "the link is unchanged");
+  },
+
+  async "the table is dragged whole to the top and the bottom and its cell editor closes first"({ load, page, settle, source, run }) {
+    const original = "Before.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter.";
+    const box = async () => page.evaluate(() => {
+      const c = document.querySelector(".tablewrap"), r = c.getBoundingClientRect(), range = document.createRange();
+      range.selectNodeContents(c);
+      const left = [...range.getClientRects()].reduce((least, q) => Math.min(least, q.left), Infinity);
+      return { left: isFinite(left) ? left : r.left, y: r.top + Math.min(r.height / 2, 14) };
+    });
+    await load(original);
+    // Editing a cell closes as soon as the drag lifts.
+    await page.locator(".tablewrap td").first().click(); await settle();
+    assert.ok(await page.locator(".tablewrap .editing").count() > 0, "the cell editor is open");
+    let at = await box();
+    await page.mouse.move(at.left - 30, at.y); await page.mouse.move(at.left - 20, at.y);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    let grip = await page.locator(".blockhandle").boundingBox();
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, grip.y + 60, { steps: 5 });
+    assert.equal(await page.locator(".tablewrap .editing").count(), 0, "the cell editor closed when the drag started");
+    assert.equal(await page.locator(".dragcard").count(), 1);
+    await page.mouse.move(grip.x + 4, 0, { steps: 8 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "| a | b |\n|---|---|\n| 1 | 2 |\n\nBefore.\n\nAfter.", "the whole table lands first");
+    await run("undo"); await settle();
+    assert.equal(await source(), original);
+    // Drag to the bottom slot: never split.
+    at = await box();
+    await page.mouse.move(at.left - 30, at.y); await page.mouse.move(at.left - 20, at.y);
+    await page.waitForSelector(".blockhandle[data-shown]");
+    grip = await page.locator(".blockhandle").boundingBox();
+    const after = await beside(page, page.locator(".cm-line", { hasText: "After." }).first());
+    await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+    await page.mouse.move(grip.x + 4, after.y + after.height + 30, { steps: 10 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "Before.\n\nAfter.\n\n| a | b |\n|---|---|\n| 1 | 2 |", "the whole table lands last");
+  },
+});
+
+// J16b: nesting by drag, added with the level-aware block model.
+suite({
+  async "a list item nests by dragging right and comes back out by dragging left"({ load, page, settle, source, run }) {
+    const line = text => page.locator(".cm-line", { hasText: text }).first();
+    // Hover 40px left of the line's first drawn character, at any nesting.
+    const marginOf = async locator => {
+      const box = await locator.boundingBox();
+      const left = await locator.evaluate(node => {
+        const range = document.createRange(); range.selectNodeContents(node);
+        return Math.min(...[...range.getClientRects()].map(rect => rect.left));
+      });
+      return { ...box, x: left - 40 };
+    };
+    const grip = async text => {
+      const box = await marginOf(line(text));
+      await page.mouse.move(box.x + 20, box.y + 8); await page.mouse.move(box.x + 24, box.y + 8);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const at = await page.locator(".blockhandle").boundingBox();
+      await page.mouse.move(at.x + 4, at.y + 4); await page.mouse.down();
+      await page.mouse.move(at.x + 4, at.y + 40, { steps: 4 });
+      return { at, box };
+    };
+    await load("- alpha\n- beta\n- gamma");
+    let { box } = await grip("beta");
+    const alpha = await marginOf(line("alpha"));
+    // Right of the margin widens the levels: below alpha's line, beta becomes its child.
+    await page.mouse.move(alpha.x + 80, alpha.y + alpha.height + 2, { steps: 10 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "- alpha\n  - beta\n- gamma", "nested under alpha");
+    await run("undo"); await settle();
+    assert.equal(await source(), "- alpha\n- beta\n- gamma", "one undo");
+    // From the nested place, the margin narrows to the first level: it comes back out.
+    await load("- alpha\n  - beta\n- gamma");
+    ({ box } = await grip("beta"));
+    await page.mouse.move(box.x + 20, box.y + box.height + 2, { steps: 10 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "- alpha\n- beta\n- gamma", "out beside alpha");
+  },
+});
