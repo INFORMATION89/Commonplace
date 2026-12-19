@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Never shipped. For ci/check-backup.sh: nothing is held back, which proves
+     the check can see a file that was taken. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:allowBackup="true"
+        tools:remove="android:dataExtractionRules,android:fullBackupContent"
+        tools:replace="android:allowBackup" />
+</manifest>

@@ -54,6 +54,7 @@ import org.commonplace.android.ui.Spacing
 
 class WritingActivity : ComponentActivity() {
     private val session get() = (application as CommonplaceApp).session
+    private val sync get() = (application as CommonplaceApp).sync
     private lateinit var host: WritingHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +63,7 @@ class WritingActivity : ComponentActivity() {
         host = WritingHost(this, session, lifecycleScope)
         setContent {
             CommonplaceTheme {
-                NotesApp(session, blur = true) { snackbar -> WritingScreen(session, host, snackbar) }
+                NotesApp(session, sync, blur = true) { snackbar -> WritingScreen(session, host, snackbar) }
             }
         }
     }
@@ -104,6 +105,7 @@ private fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Snac
                         SaveState.Saving -> R.string.state_saving
                         SaveState.Failed -> R.string.state_failed
                         SaveState.Conflict -> R.string.state_conflict
+                        SaveState.Waiting -> R.string.state_waiting
                     }), style = MaterialTheme.typography.labelLarge)
                 },
                 navigationIcon = {
@@ -151,7 +153,9 @@ private fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Snac
                     AlertDialog(
                         onDismissRequest = { noticeDetails = false },
                         confirmButton = {},
-                        text = { NoticeCard(notice) { noticeDetails = false; notes.dismissNotice() } },
+                        text = {
+                            NoticeCard(notice, { noticeDetails = false; notes.dismissNotice() }, notes::syncFromNotice)
+                        },
                     )
                 }
             }

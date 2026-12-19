@@ -7,7 +7,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,12 +19,16 @@ class AppTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val app = context.applicationContext as CommonplaceApp
 
+    /** Sync needs these two. Nothing more was asked for. */
     @Test
-    fun itAsksForNoNetworkAccess() {
+    fun itAsksOnlyForTheAccessSyncNeeds() {
         val requested = context.packageManager
             .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
             .requestedPermissions.orEmpty().toList()
-        assertFalse(requested.toString(), requested.any { "INTERNET" in it || "NETWORK" in it })
+        assertEquals(
+            listOf("android.permission.ACCESS_NETWORK_STATE", "android.permission.INTERNET"),
+            requested.filter { it.startsWith("android.permission.") }.sorted(),
+        )
     }
 
     @Test
@@ -53,7 +56,7 @@ class AppTest {
         }
     }
 
-    /** The sync library only has to load and answer. Nothing here uses it. */
+    /** The sync library loads and answers. SyncTest exercises it. */
     @Test
     fun theSyncLibraryLoads() {
         uniffiEnsureInitialized()
