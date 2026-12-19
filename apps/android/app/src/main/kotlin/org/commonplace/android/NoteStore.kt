@@ -41,6 +41,9 @@ class NoteStore(
     starter: ((File) -> Unit)? = null,
     testSharedFolders: List<File> = emptyList(),
 ) : AutoCloseable {
+    // Decided before init creates the folders: a starter seeds only a library that does not exist yet.
+    private val starterToRun: ((File) -> Unit)? = starter?.takeIf { !paths.library.exists() }
+
     /** Exactly the folders PSC may ask to lock. */
     val managedDirectories: List<File> =
         listOf(paths.library, paths.pscData) + testSharedFolders.map { it.canonicalFile }
@@ -57,11 +60,15 @@ class NoteStore(
 
     // Opening can move a leftover temporary file, so it counts as a write.
     private val vault: Vault = write {
-        if (starter != null && !paths.library.exists()) {
+        if (starterToRun != null) {
             Files.createDirectories(paths.root.toPath())
             val staging = Files.createTempDirectory(paths.root.toPath(), "starter").toFile()
             try {
-                starter(staging)
+                starterToRun(staging)
+                // The folder init just made is empty; the seeded library takes its place.
+                if (paths.library.exists() && !paths.library.delete()) {
+                    throw IOException("the starter library could not be placed")
+                }
                 // Only the first open, on this process's single writer. Never merge fixtures into a library.
                 Files.move(staging.toPath(), paths.library.toPath(), StandardCopyOption.ATOMIC_MOVE)
             } finally {
