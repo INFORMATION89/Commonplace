@@ -6,7 +6,11 @@ import SwiftUI
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
-    window.styleMask = [.titled, .closable]
+    window.styleMask = [.titled, .closable, .fullSizeContentView]
+    // The sidebar runs up into the titlebar, so the traffic lights sit on it, as in System Settings.
+    window.titlebarAppearsTransparent = true
+    window.titlebarSeparatorStyle = .none
+    window.titleVisibility = .hidden
     window.isReleasedWhenClosed = false
     window.setContentSize(Metric.settings)
     window.center()
