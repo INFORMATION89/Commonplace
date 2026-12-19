@@ -264,6 +264,7 @@ public sealed class SyncController : IDisposable
         }
 
         // The list of conflicts to review goes away with the connection.
+        var report = result.Report!;
         return report.conflicts.Length > 0
             ? $"Still connected, so you can review the conflicts first. {result.Message}"
             : null;

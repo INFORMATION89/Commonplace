@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
@@ -49,7 +50,12 @@ class ScreenTest {
 
     private fun tap(id: Int) = screen.onNodeWithText(text(id)).performClick()
 
-    private fun tapIcon(id: Int) = screen.onNodeWithContentDescription(text(id)).performClick()
+    // Icons are chrome, never typed into: a keyboard still closing from the editor
+    // must not swallow the tap (it made this API 37 test flaky).
+    private fun tapIcon(id: Int) {
+        Espresso.closeSoftKeyboard()
+        screen.onNodeWithContentDescription(text(id)).performClick()
+    }
 
     private fun waitForText(value: String) = screen.waitUntil(10_000) {
         runCatching { screen.onNodeWithText(value).assertExists() }.isSuccess
