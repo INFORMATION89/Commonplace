@@ -710,9 +710,9 @@ suite({
     const original = "One.\n\nTwo.\n\nThree.";
     await load(original);
     await page.locator(".cm-line", { hasText: "Two." }).first().click();
-    await page.keyboard.press("Meta+Shift+ArrowUp"); await settle();
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowUp"); await settle();
     assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "Command-Shift-Up moves the block past its neighbour");
-    await page.keyboard.press("Meta+Shift+ArrowDown"); await settle();
+    await page.keyboard.press("ControlOrMeta+Shift+ArrowDown"); await settle();
     assert.equal(await source(), original, "Command-Shift-Down moves it back");
     await page.keyboard.press("Alt+ArrowUp"); await settle();
     assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "the earlier Option-Arrow shortcut still moves the block");
