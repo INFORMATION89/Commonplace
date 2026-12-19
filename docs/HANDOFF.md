@@ -2,12 +2,23 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## Android Home · 2026-12-18 · Model: GPT-6
+
+[Mobile Home comparison](ANDROID_HOME.md) proposes a readable view into a shared
+arrangement, named jumps and explicit placement. No implementation approval.
+Next design questions are direct opening versus selection and where quick capture lands.
+Keep this work separate from A2.
+
 ## Android writing research · 2026-12-18 · Model: GPT-6
 
 [A2 brief](ANDROID_A2.md) compares the A1 checkpoint `3a2eae0` with M2 `49063bb`.
 A1 reports local verification and awaits independent review. This branch contains
-research only. The owner approved A2 and AndroidX WebKit for the existing A1 session. Coordinate shared
-editor file ownership before coding. Test late saves, renderer loss, keyboard insets
+research only. The owner approved A2 and AndroidX WebKit for the existing A1 session. A2 has started from `3a2eae0`.
+For `codex/android-a2`, reserve `editor/src/main.mjs`, `editor/src/host.mjs` and
+`editor/build.mjs` for the minimal Android transport and packaging changes.
+All three match `aff46b4` and `49063bb` at coordination time. No pending changes
+in the editor or integration worktrees at this check. Keep the existing behavior,
+avoid importing unrelated batches and seek approval for any new bridge calls. Test late saves, renderer loss, keyboard insets
 and native slash dismissal. The [modern Android follow-up](ANDROID_A2_MODERN.md)
 prioritizes Android 15–18 without changing the minimum SDK or CI. An isolated
 editor check found Enter can invoke a command after a native-only dismissal.

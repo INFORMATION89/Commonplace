@@ -10,6 +10,8 @@ The owner wants native Android controls, Material 3 Expressive, variable Roboto 
 
 See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. The [modern Android supplement](ANDROID_A2_MODERN.md) prioritizes Android 15–18 and records what the platform can handle. The owner approved A2 and AndroidX WebKit.
 
+See [Android Home](ANDROID_HOME.md) for the freeform canvas comparison and proposed phone interactions. Home remains research outside A2.
+
 ## Where the requirements come from
 
 Read the [active roadmap](DEVELOPMENT_PLAN.md), [desktop direction](DESKTOP_DESIGN_RESEARCH.md) and [writing research](WRITING_EXPERIENCE_RESEARCH.md) alongside the newer M2 work. The main checkout at `badcaf2` predates several owner decisions. The following links preserve the combined Mac and editor revision `042dc66` so a later session can reproduce this comparison.
