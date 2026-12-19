@@ -67,6 +67,28 @@ device() {
     adb shell "$@" 2>/dev/null | tr -d '\r'
 }
 
+# Setup commands only (never a test). adb exits 255 when its connection to the
+# emulator breaks, for instance while Android restarts a service just after it
+# looked ready (API 26 did this once, with no message). Wait for the device, log
+# each failure and the device list, and retry only that case.
+setup_tries=4
+adb_setup() {
+    local status try
+    for ((try = 1; try <= setup_tries; try++)); do
+        if timeout 120 adb wait-for-device && adb "$@"; then
+            return 0
+        else
+            status=$?
+        fi
+        echo "adb $* failed with exit status $status (try $try of $setup_tries)." >&2
+        adb devices -l >&2 || true
+        ((status == 255)) || return "$status"
+        sleep 5
+    done
+    echo "adb $* kept failing; giving up." >&2
+    return 1
+}
+
 # "Boot completed" comes before Android has settled. Wait until the services the
 # tests use answer, from one unchanged system process, for a while.
 wait_for_android() {
@@ -74,7 +96,8 @@ wait_for_android() {
     for ((try = 0; try < boot_tries; try++)); do
         kill -0 "$emulator_pid" 2>/dev/null || { echo "The emulator exited." >&2; return 1; }
         pid="$(device pidof system_server || true)"
-        if [[ -n "$pid" && "$pid" == "$previous" && "$(device getprop sys.boot_completed || true)" == 1 &&
+        if [[ -n "$pid" && "$pid" == "$previous" && "$(adb get-state 2>/dev/null || true)" == device &&
+            "$(device getprop sys.boot_completed || true)" == 1 &&
             -n "$(device getprop ro.product.cpu.abi || true)" &&
             "$(device service check activity || true)" == *": found"* &&
             "$(device service check package || true)" == *": found"* ]]; then
@@ -91,15 +114,36 @@ wait_for_android() {
 }
 wait_for_android
 
-adb shell input keyevent 82
+# A UI test taps the first window it finds. Keep the screen on and unlocked, and
+# wait (up to about 30 seconds) until Android no longer reports a lock screen. A
+# touch sent to a screen that is still locking fails with "Failed to inject touch
+# input". The lock screen's field names differ between versions, so a version
+# that reports none passes at once.
+adb_setup shell svc power stayon true || true
+adb_setup shell settings put global stay_on_while_plugged_in 7 || true
+adb_setup shell input keyevent 224 || true
+adb_setup shell wm dismiss-keyguard || true
+adb_setup shell input keyevent 82
+for ((try = 0; try < 15; try++)); do
+    locked="$(adb shell dumpsys window 2>/dev/null | tr -d '\r' |
+        grep -E -c 'mShowingLockscreen=true|isKeyguardShowing=true|mKeyguardShowing=true|mDreamingLockscreen=true' || true)"
+    [[ "$locked" == 0 ]] && break
+    adb_setup shell wm dismiss-keyguard || true
+    sleep 2
+done
+echo "Lock screen reports left: ${locked:-unknown}."
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
-    adb shell settings put global "$scale" 0
+    adb_setup shell settings put global "$scale" 0
 done
 
 # The app must work with the network off. Older images have no command for it.
-sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+sdk="$(adb_setup shell getprop ro.build.version.sdk | tr -d '\r')"
+if [[ ! "$sdk" =~ ^[0-9]+$ ]]; then
+    echo "Could not read the Android version (got '$sdk')." >&2
+    exit 1
+fi
 if ((sdk >= 30)); then
-    adb shell cmd connectivity airplane-mode enable
+    adb_setup shell cmd connectivity airplane-mode enable
     echo "Airplane mode on for API $sdk."
 fi
 

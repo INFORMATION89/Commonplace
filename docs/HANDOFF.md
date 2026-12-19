@@ -245,8 +245,14 @@ This branch contains documentation only. Existing safety and review gates remain
 - Android app: notes list, plain editor with autosave, Recently Deleted
   ([build and install](../apps/android/README.md), D-021).
 - Passed on a Pixel 7 (Android 17 **beta**): the core's own tests and the app's 17
-  instrumented tests. API 26 and API 37 emulator tests and the backup check run in
-  CI; see the pull request's checks for their result.
+  instrumented tests. In CI the 17 tests and the backup check passed on API 26 and
+  API 37 emulators.
+- CI problems found and fixed on the way:
+  - The runner's command-line tools (12.x) created the API 37 emulator with
+    `target=android-0`, which crashed Android's own graphics process. CI now
+    downloads a pinned newer version and checks the target.
+  - API 26 names its local backup transport differently.
+  - The backup check counted a lone `0` from a one-file search as a leak.
 - [Owner checklist](testing/AL-3_OWNER_CHECKLIST.md): owner physical-device
   acceptance done on the Pixel 7, 2026-12-08, with no feedback.
 - PSC Android package loads ([PSC_SDK.md](PSC_SDK.md)), which completes AL-1.
@@ -255,7 +261,7 @@ This branch contains documentation only. Existing safety and review gates remain
 (PR #10, merge commit `0db127b`). The owner tested its
 [checklist](testing/AL-2_OWNER_CHECKLIST.md) on Windows. Decisions D-015 to D-018.
 
-## Next
+## Next: AL-4 state (read this first)
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
 2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
@@ -336,7 +342,67 @@ The owner authorized reconstruction of the unavailable 7bd021e baseline, then ap
 
 Model: GPT-6.2
 
-## What AL-4 must settle about deleting
+Updated 2026-12-13 by Claude Sonnet 5.5, who has finished its AL-4 work. Codex develops
+Commonplace from here. Opus owns PSC architecture, security, sync safety and independent
+reviews. The owner approves product decisions, merges and releases.
+
+**AL-4 (PSC sync) is implemented but NOT accepted.** PR #13, branch
+`claude/al-4-psc-sync`, is a draft. Do not merge it without the owner. Follow [the sync
+contract](specs/SYNC_CONTRACT.md).
+
+### Revision and evidence
+
+- Tested revision `cd10eb5`: CI run [49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147), all five checks green. Windows tests and Android 74/74 on API 26 and API 37 emulators; the backup check passed on both (its positive control catches a file). Later commits change only HANDOFF.md and the evidence file (`git diff cd10eb5 <head> --stat`). Check this again before relying on it.
+- The debug APK is kept as artifact `commonplace-debug-apk` (14 days, to 2026-12-26).
+- Full evidence and the criterion-by-criterion review: [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md). Review package for Opus: [AL-4_REVIEW_PACKAGE.md](testing/AL-4_REVIEW_PACKAGE.md).
+- Decisions D-022 to D-030 are AL-4; D-031 to D-034 came from PR #12 (docs reconciliation, now merged into `main`; D-035 is reserved for Codex's W1 branch; D-036 is main's methodology decision). All decisions are in [DECISIONS.md](DECISIONS.md), each once.
+- No PSC change was made. PSC pin: `1107ca2` (`PSC_REVISION` in `.github/workflows/ci.yml`).
+- The C# and Kotlin tests compile only in CI (no .NET or Android SDK in the cloud session).
+
+### Remaining gates before AL-4 is accepted
+
+1. **Owner, on the Pixel (Mac and Pixel only):** run part A of [the owner checklist](testing/AL-4_OWNER_CHECKLIST.md) on the CI build. The revocation test (A8) is optional and waits for the owner's explicit yes.
+2. **Owner, on a Windows PC (pending, PC not available now):** part B of the checklist, in the order given there. A revoked or expired sign-in must be tested **before** signing in again.
+3. **Opus independent review** of PR #13 from the review package. Sonnet does not approve its own safety review.
+4. **Owner's approval to merge.** PR #12 is already merged into `main`; this branch has merged `main` (docs-only, no CI run needed).
+
+### Open data-safety observations (not marked resolved)
+
+- **Deleted note that came back (build 3996d51): cause not established.** Reproduced and now held by D-030: delete before the first sync after reconnecting. Known limit that could also explain it: "Disconnect without syncing" after a delete. Ruled out in simulation: delete, restore, rename elsewhere, delete again. The owner's step record on the new build can settle it. See the classification in [AL-4_EVIDENCE.md](testing/AL-4_EVIDENCE.md).
+- D-030 on real devices, disconnect without syncing, and a revoked sign-in have **not** been tried live. Windows hardware has not run any check since D-030.
+- A sync said "stopped" without Stop being pressed, three times on an old build; cause unknown. The app now says "stopped on its own after N seconds".
+
+### Confirmed PSC dependencies and limits (Opus's court; do not modify PSC from Commonplace)
+
+- `disconnect_route` drops `common_base` and `local_index`, so an unsent delete returns after reconnecting (worked around by D-025 and D-030).
+- `HttpError::Failed` shows as a storage error instead of a network error (D-029).
+- Every sync commits a status record, even with no changes.
+- Conflict records are never cleared, so the apps infer which are waiting (D-026).
+- Stop and the time limit do not interrupt the final upload (D-028).
+- Android certificates: D-024 hands PSC the system authorities through `SSL_CERT_FILE`. It is **private-alpha only** (see AL-5 blockers).
+- PSC's Android GitHub route had never made a real TLS connection before AL-4. Treat other untried PSC paths with care.
+- Tests that need PSC's simulated GitHub (GitHub changing mid-sync; a removal copy of the old name on a rename receiver) belong in PSC.
+
+### AL-5 release blockers (do not start AL-5 until the owner authorizes)
+
+- **D-024:** replace the certificate workaround with Android's own check (`rustls-platform-verifier` or reqwest 0.13). Needs a PSC change and **the owner's approval of a new dependency**.
+- Android has no killed-process test for an interrupted sync; add one.
+- Revoked or expired sign-in: add a test that also proves the notes stay unchanged (needs PSC's help; the apps only show the message).
+- Independent data-safety review of deletion, restore and conflict recovery on real hardware, with the returning-note cause settled or consciously accepted by the owner.
+- Phone-to-phone transfer verified on real hardware (CI only simulates it, API 37).
+- The checks listed under "Carried to AL-5" below.
+
+### Next authorized tasks for Codex
+
+Nothing beyond the gates above is authorized yet. Until the owner accepts AL-4:
+
+1. Keep PR #13 consistent: fix anything Opus or the owner finds in review, in one consolidated batch, and ask for CI approval before any new run (the owner's rule: no CI runs just for maintenance; label a failure infrastructure or application before any rerun).
+2. Record the owner's device results in the evidence file and update this file.
+3. After acceptance and merge: wait for the owner to authorize AL-5 (private beta feedback and regression fixes).
+
+Do not recreate `continue.md`. This file is the single continuation point.
+
+## How AL-4 treats deleting
 
 - Recently Deleted is local. Decide what deleting on one device does on the
   other, and make sure a remote deletion is recoverable.
@@ -351,12 +417,43 @@ Review nits:
 
 - Keystrokes may be ignored while the session is busy. No saved text is lost.
 - A crash during permanent delete can leave the bytes in State/recovered. This errs toward keeping data.
-- The backup check has no positive control and only simulates device transfer. NOTE: AL-4 will fix this one.
+- The backup check only simulates device transfer (API 37 only). AL-4 added the positive
+  control, and it has passed in CI.
 - Accessibility checks are outstanding: TalkBack, large fonts, dark theme and rotation.
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
 - A new note is not focused and shows its id block.
 - Recovery copies are not visible in the UI.
+
+From AL-4:
+
+- PSC: check certificates the Android way (`rustls-platform-verifier`), then
+  remove `TrustedRoots` (D-024, [PSC_SDK.md](PSC_SDK.md)).
+- PSC: `disconnect_route` drops `common_base` and `local_index`, so an unsent
+  delete comes back after reconnecting (D-025 works around it).
+- A network lost mid-sync shows the storage message (D-029). Improve our wording,
+  and fix the cause in PSC (report `HttpError::Failed` as a network error).
+- A double press on "Sync now" can stop the sync, because the same button
+  becomes Stop. Stopping is safe, so it is not urgent.
+- The Windows app builds with .NET 8, which Microsoft stopped supporting on
+  2026-11-10. Moving to a supported .NET needs its own change.
+- Joining an empty repository shows a general storage error, not "set up your
+  first device first".
+- PSC: every sync commits a device status record even when nothing changed, so
+  the repository history grows with each press of "Sync now".
+- PSC: conflict records are never cleared (no "resolved" call), so the apps work
+  out for themselves which conflicts are still waiting.
+- A note removed by sync is kept only in PSC's private recovery folder, which the
+  apps do not show.
+
+AL-4 risks:
+
+- Which conflicts still wait is worked out by the apps, because PSC never clears
+  its records ([PSC_SDK.md](PSC_SDK.md)). Any doubt lists the conflict again
+  (D-026), so a decided one can reappear after its copy is edited or removed.
+- Phone-to-phone transfer: **unverified** unless the CI backup check shows its
+  positive control catching a file. A "NOT PROVEN" warning (it names the API
+  level) is not a pass. API 26 does not run that part.
 
 ## Future considerations (not current requirements)
 
@@ -372,7 +469,28 @@ without a decision.
 
 ## Known limits and risks
 
-- No sync, search, images, formatting preview or folders in the UI. Notes in
+- Deleting or renaming a note in File Explorer after connecting, before the first
+  sync, can bring it back: the apps cannot hold that (D-030).
+- A note deleted while disconnected comes back after reconnecting.
+- In the owner's run a deleted test note was back on the Pixel twice. The second
+  time fits D-030. How it came back the first time (between 16:01 and 16:06) is
+  not established; "Disconnect without syncing" is a possible explanation
+  (`docs/testing/AL-4_EVIDENCE.md`).
+- A PC sync has said it was stopped when nothing asked it to (three times, old
+  build, nothing changed, the next try worked). Cause unknown
+  (`docs/testing/AL-4_EVIDENCE.md`).
+- If a restored note is then removed from GitHub by hand within
+  about a day of its first deletion, every device moves its copy to PSC's
+  recovery folder. Nothing is lost. Recorded as a PSC follow-up.
+- If the network drops during a sync, the app may say it could not read or write
+  on this device. Notes are safe; sync again (D-029).
+- Deleting or renaming a new conflict copy outside the app, before the second
+  sync, leaves it on the other device (D-027).
+- Stop and the time limit do not interrupt the final upload; both apps say it
+  will finish first (D-028).
+- PSC's Android GitHub route had never made a real TLS connection before AL-4.
+  Treat other untried PSC paths with the same care.
+- No search, images, formatting preview or folders in the UI. Notes in
   subfolders are listed by name only.
 - The editor shows the `id:` block at the top of a note.
 - A small window remains against outside writers: a change made between the
@@ -414,8 +532,7 @@ without a decision.
 
 ## Standing notes
 
-- Documentation review: PR #12 reserves D-031–D-034 for writing, desktop, workflow and attribution; AL-4 PR #13 uses D-022–D-030. Reconcile overlapping implementation status/contract notes on whichever branch lands second; do not overwrite AL-4 evidence. See [historical plan](HISTORICAL_PLAN.md) for the archived backlog.
-
+- See [historical plan](HISTORICAL_PLAN.md) for the archived backlog. D-022–D-030 are AL-4; D-031–D-034 come from the docs reconciliation (PR #12).
 - Use synthetic notes and the existing PSC test resources. No merge, paid service
   or publication without owner approval.
 - PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.
