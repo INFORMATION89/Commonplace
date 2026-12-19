@@ -18,7 +18,7 @@ export const dragging = Object.freeze({
   threshold: 4, // pixels before a press on the handle becomes a drag
   edge: 56, // pixels from the window edge where dragging scrolls the page
   scrollStep: 18, // largest scroll per frame, at the very edge
-  reach: 80, // pixels left of the text where the handle still follows the pointer
+  hoverZone: 56, // the handle shows only while the pointer is within this many pixels left of the block's text
   gap: 4, // between the handle and the text
   margin: 2, // between the handle and the window edge
   width: 24, // handle width before the page has measured it

@@ -85,15 +85,40 @@ export const imageSizes = StateField.define({
 
 // What a picture's proportions are, by address. A picture drawn again (the text beside it changed) takes its size from
 // here at once, so it never starts at some other size and jumps when its file has been read again (C11).
-const shapes = new Map();
+const shapes = new Map(), probing = new Set();
+// The writing column's width in pixels, and who to tell when a picture's proportions have just been learned.
+let columnWidth = 0, learned = () => {};
+export const onShapeLearned = tell => { learned = tell; };
+export const setColumnWidth = width => { if (width > 0) columnWidth = width; };
+
+// A picture's size is read before it is drawn, also for one far off screen, so that the page's height is right the first
+// time and nothing moves as it scrolls into view (C10).
+function probe(asset) {
+  if (shapes.has(asset.url) || probing.has(asset.url)) return;
+  probing.add(asset.url);
+  const image = new Image();
+  image.onload = () => { remember(asset, image); learned(); };
+  image.src = asset.url;
+}
+const remember = (asset, image) => shapes.set(asset.url,
+  { ratio: image.naturalWidth / (image.naturalHeight || 1), natural: image.naturalWidth, vector: /svg/i.test(asset.type ?? "") });
 
 export class Picture extends WidgetType {
   constructor({ source, alt, caption, asset, width, solo }) {
     super();
     Object.assign(this, { source, alt, caption, asset, width, solo });
+    if (asset) probe(asset);
+    this.shape = asset && shapes.get(asset.url)?.ratio;
+  }
+  // The drawn height, from the proportions, the column and the height limit; unknown (-1) until both are.
+  get estimatedHeight() {
+    const shape = this.asset && shapes.get(this.asset.url);
+    if (!shape || !this.solo || !columnWidth) return -1;
+    const automatic = () => Math.min(columnWidth, !shape.vector && shape.natural > 0 ? shape.natural : columnWidth, innerHeight * limits.maxHeight / 100 * shape.ratio);
+    return (this.width == null ? automatic() : columnWidth * this.width / 100) / shape.ratio;
   }
   eq(other) {
-    return ["source", "alt", "caption", "width", "solo"].every(key => other[key] === this[key]) && other.asset?.url === this.asset?.url;
+    return ["source", "alt", "caption", "width", "solo", "shape"].every(key => other[key] === this[key]) && other.asset?.url === this.asset?.url;
   }
   toDOM(view) {
     const { source, alt, caption, asset, solo } = this;
@@ -117,7 +142,7 @@ export class Picture extends WidgetType {
       figure.style.setProperty("--natural", known.natural + "px");
     }
     image.onload = () => {
-      shapes.set(asset.url, { ratio: image.naturalWidth / (image.naturalHeight || 1), natural: image.naturalWidth });
+      remember(asset, image);
       // Every size is definite, from the picture's proportions: nothing depends on how the browser sizes a picture
       // that has only a ratio. A raster picture is never enlarged; a vector one has no natural size and fills the column.
       figure.style.setProperty("--ratio", image.naturalWidth / (image.naturalHeight || 1));
@@ -125,7 +150,8 @@ export class Picture extends WidgetType {
       figure.style.setProperty("--natural", image.naturalWidth + "px");
       const { top } = image.getBoundingClientRect(), grown = image.getBoundingClientRect().height - before;
       before += grown;
-      if (grown && top + before < 0) window.scrollBy(0, grown);
+      // A figure drawn from known proportions already had its height: moving the page for it would make it jump (C10).
+      if (!known && grown && top + before < 0) window.scrollBy(0, grown);
       figure.picture.report(figure);
       view.requestMeasure();
     };
@@ -205,6 +231,7 @@ export class Picture extends WidgetType {
   report(figure) {
     const image = figure.querySelector("img"), size = figure.parentNode ? figure.column?.() : 0;
     if (!size) return;
+    setColumnWidth(size);
     const shown = figure.classList.contains("resizing") ? Math.round(figure.getBoundingClientRect().width / size * 100) : this.width ?? Math.round(image.getBoundingClientRect().width / size * 100);
     const grip = figure.querySelector(".grip:not(.left)"), badge = figure.querySelector(".sizebadge");
     grip.setAttribute("aria-valuenow", shown);

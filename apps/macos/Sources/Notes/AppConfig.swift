@@ -67,13 +67,15 @@ enum AppConfig {
         hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"
     )
     static let focusDefaults = (hideChrome: true, paragraph: true, typewriter: false)
-    /// The picture of the page kept over it while focus mode changes it is dropped after this long at the latest.
-    static let focusVeilLongest: Duration = .seconds(1)
     /// Swipe on a note in the list: where each side's choice is kept, what it is until changed (the same as before the
     /// choice existed), and how many actions a side holds.
     static let swipeKeys = (leading: "swipe.leading", trailing: "swipe.trailing")
-    static let swipeDefaults = (leading: "", trailing: "delete,pin")
+    static let swipeDefaults = (leading: "pin", trailing: "delete,pin")
+    static let swipeLabels = (
+        left: "Swipe Left", right: "Swipe Right", full: "Full swipe", second: "Second action", none: "None"
+    )
     static let swipeSlots = 2
+    static let escapeKeyCode: UInt16 = 53
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.

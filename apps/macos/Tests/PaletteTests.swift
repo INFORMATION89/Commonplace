@@ -123,7 +123,7 @@ struct PaletteTests {
 @Suite struct SwipeActionTests {
     @Test func theDefaultKeepsDeleteFirstThenPin() {
         #expect(SwipeActions.parse(AppConfig.swipeDefaults.trailing) == [.delete, .pin])
-        #expect(SwipeActions.parse(AppConfig.swipeDefaults.leading).isEmpty)
+        #expect(SwipeActions.parse(AppConfig.swipeDefaults.leading) == [.pin])
     }
 
     @Test func aChoiceReplacesItsSlotAndNeverRepeats() {
