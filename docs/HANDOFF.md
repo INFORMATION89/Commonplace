@@ -2,6 +2,14 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## List and Canvas · 2026-12-18 · Model: GPT-6
+
+The owner confirmed both experiences on Android and desktop. The
+[comparison and list brief](LIST_AND_CANVAS.md) identifies a list-only improvement
+for separate ownership while A2 proceeds. Pin actions touch the active A2 session
+and store files. Coordinate before editing them. No Home rollout or new coding
+session started.
+
 ## Android Home · 2026-12-18 · Model: GPT-6
 
 [Mobile Home comparison](ANDROID_HOME.md) proposes a readable view into a shared

@@ -154,3 +154,13 @@ A1 session. Use the shared editor in the writing area and native Android control
 This lets the preview exercise the existing save and editing contract with synthetic
 notes. Changes to that contract still require separate approval. Keep Home,
 real data, merge and release outside A2. Independent safety review remains required.
+
+## List and Canvas on Android and desktop (2026-12-18, owner-confirmed direction)
+
+Model: GPT-6
+
+Keep the original List as a permanent way to use Commonplace on Android and desktop.
+Continue developing it while researching the freeform canvas. This extends D-032 to
+Android. Preserve the complete library independently of what is placed on Home.
+[View controls and defaults](LIST_AND_CANVAS.md) remain proposals. No change to
+storage, file identity, editor ownership or the A2 implementation boundary.

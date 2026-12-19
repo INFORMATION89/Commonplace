@@ -6,6 +6,8 @@
 
 [Desktop direction and D-032](DESKTOP_DESIGN_RESEARCH.md) establish a personal Home canvas, a structured Binder bookshelf, a contained Notebook canvas and connected library lists. The [active roadmap](DEVELOPMENT_PLAN.md) allows a separate feasibility prototype after approval. The phone interaction below is a proposal. A2 remains the writing assignment. No layout format, sync model, new dependency or production Home implementation is authorized here.
 
+The owner confirmed that [List and Canvas](LIST_AND_CANVAS.md) both remain available on Android and desktop. Continue developing All Notes alongside this research. The word “List” in the sketch opens the full library.
+
 ## What the phone would show
 
 Imagine Architecture and Personal at the top of the desk, a manually arranged group below them and a loose reference farther right. The outlines show the same content at two scales. The user chose these positions. They are not mandatory sections.
