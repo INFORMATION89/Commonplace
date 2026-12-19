@@ -1,5 +1,13 @@
 # Handoff
 
+## Android pin actions · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The note menu in the Android library and the open editor now offers Pin/Unpin,
+using the core's existing pin API. The list refreshes after the change, so a
+pinned note moves under Pinned and returns to its date when unpinned, and a
+failed pin has its own message. Covered by a new instrumented test; not yet seen
+on a phone.
+
 ## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Rewrote `AGENTS.md` for shorter, higher-signal AI coding: read-first list with document precedence, workflow rules (real product, no vibe coding, bounded research, no hard-coding, risk-proportional verification, approved batches, ask-before rules), non-negotiables, design rules and definition of done. No policy change; same constraints, less prose.
