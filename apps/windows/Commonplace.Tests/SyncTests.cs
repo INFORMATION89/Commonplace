@@ -1178,6 +1178,7 @@ public sealed class SyncTests : IDisposable
         var (a, _) = await Pair();
         var done = await a.Sync.SyncAsync();
         Assert.IsNull(SyncController.WhyStillConnected(done));
+        Assert.IsTrue(SyncController.SawEverything(done), "a complete sync releases the D-030 and D-027 holds");
 
         foreach (var report in new[]
         {
@@ -1189,7 +1190,11 @@ public sealed class SyncTests : IDisposable
             var reason = SyncController.WhyStillConnected(incomplete);
             StringAssert.StartsWith(reason, "Still connected.");
             StringAssert.Contains(reason, "Not everything could be checked.");
+            // D-030 (no delete or rename) and D-027 (a copy is held) release only on a sync that saw everything.
+            Assert.IsFalse(SyncController.SawEverything(incomplete), "a sync that did not see everything keeps the holds");
         }
+
+        Assert.IsFalse(SyncController.SawEverything(new SyncResult(SyncStatus.Cancelled, "")), "a stopped sync keeps the holds");
     }
 
     /// <summary>

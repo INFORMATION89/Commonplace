@@ -5,9 +5,15 @@ does not approve their own safety review.
 
 ## 1. Revision
 
-- PR #13 (draft), branch `claude/al-4-psc-sync`, PSC pinned at `1107ca2`.
-- Tested: `cd10eb5`, CI run 49042166147, all checks green.
-- Head after that differs only in docs (`git diff --stat cd10eb5 <head>`). Re-check this before use.
+- PR #13 (ready for review), branch `claude/al-4-psc-sync`, PSC pinned at `1107ca2`.
+- Device evidence: `cd10eb5`, CI run 49042166147, all checks green. The head has since
+  gained Android sync wiring and the starter seed, so the device rows below are still
+  for `cd10eb5`.
+- Head `282af98` merges current `main`; CI run 50480407219 is green on it.
+- Independent safety review at `282af98`, 2026-12-19, Model: SubQ Savant 1.4 Free
+  (a fresh session, not the implementer): **CHANGES REQUIRED**. Its hold-release
+  finding is fixed by `SawEverything`/`sawEverything`, which now decides the D-030
+  hold, the D-027 hold and the disconnect reason together.
 - PR #12 (docs reconciliation) head `15a4b76` is an ancestor of PR #13. Nothing is lost.
 
 ## 2. What changed (AL-4)

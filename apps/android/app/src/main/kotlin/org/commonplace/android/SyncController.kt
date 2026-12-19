@@ -275,18 +275,24 @@ class SyncController(
         return if (reason == null) disconnectNow() else show(outcome.copy(message = reason))
     }
 
+    /** True when the sync checked both sides completely; D-030 and D-027 release only then. */
+    internal fun sawEverything(report: SyncReport): Boolean =
+        !report.incompleteListing && !report.staleFullReconcile
+
+    /** True when a finished sync saw everything. */
+    internal fun sawEverything(outcome: SyncResult): Boolean =
+        outcome.status == SyncStatus.Done && outcome.report?.let { sawEverything(it) } == true
+
     /** Null when everything was sent, so disconnecting loses nothing. */
     internal fun whyStillConnected(outcome: SyncResult): String? {
-        val report = outcome.report
-        if (outcome.status != SyncStatus.Done || report == null ||
-            report.incompleteListing || report.staleFullReconcile
-        ) {
+        if (!sawEverything(outcome)) {
             return stillConnected(outcome).message
         }
         if (outcome.conflictsUnknown) {
             return text(R.string.sync_still_connected_unchecked, arrayOf(outcome.message))
         }
         // The list of conflicts to review goes away with the connection.
+        val report = outcome.report ?: return null
         if (report.conflicts.isEmpty()) return null
         return text(R.string.sync_still_connected_conflicts, arrayOf(outcome.message))
     }
@@ -560,7 +566,7 @@ class SyncController(
                 onSuccess = {
                     report = it
                     error = it.error
-                    if (it.error == null && !it.incompleteListing && seen != null) {
+                    if (it.error == null && sawEverything(it) && seen != null) {
                         ConflictCopies.remember(paths, seen)
                     }
                 },
@@ -609,7 +615,7 @@ class SyncController(
     private fun remember(outcome: SyncResult) {
         val current = settings ?: return
         // Only a sync that saw everything counts; the first one releases D-030.
-        val complete = outcome.status == SyncStatus.Done && outcome.report?.incompleteListing == false
+        val complete = sawEverything(outcome)
         val updated = current.copy(
             lastSyncMillis = if (complete) System.currentTimeMillis() else current.lastSyncMillis,
             lastResult = outcome.message,

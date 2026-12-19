@@ -439,6 +439,18 @@ From AL-4:
   2026-11-10. Moving to a supported .NET needs its own change.
 - Joining an empty repository shows a general storage error, not "set up your
   first device first".
+- A corrupt sync settings file blocks delete and rename with no way to disconnect
+  or forget the connection (independent review, minor).
+- The Android writing screen does not stop a sync when put away, and its "Sync
+  now" offer cannot work while a note is open (independent review, minor).
+- Windows and Android ignore different PSC default names (`*.partial` on Android,
+  `.~lock.*` on Windows); make the two lists identical (independent review, minor).
+- Closing during an unstoppable final upload can ask again and write several
+  recovery copies (independent review, minor).
+- The conflict path reads PSC records and hashes conflict copies on the UI thread;
+  could jank with many large copies (independent review, note).
+- Exceptions outside `PscException` in connect, disconnect, records or abandon can
+  reach `async void` handlers and crash the app (independent review, note).
 - PSC: every sync commits a device status record even when nothing changed, so
   the repository history grows with each press of "Sync now".
 - PSC: conflict records are never cleared (no "resolved" call), so the apps work

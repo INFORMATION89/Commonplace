@@ -1111,11 +1111,14 @@ class SyncTest {
         val (a, _) = pair()
         val done = a.syncOk()
         assertNull(onMain { a.sync.whyStillConnected(done) })
+        assertTrue(onMain { a.sync.sawEverything(done) })
 
         val report = done.report!!
         for (incomplete in listOf(report.copy(incompleteListing = true), report.copy(staleFullReconcile = true))) {
             val reason = onMain { a.sync.whyStillConnected(done.copy(report = incomplete)) }
             assertTrue(reason, reason!!.startsWith(context.getString(R.string.sync_still_connected, "")))
+            // D-030 (no delete or rename) and D-027 (a copy is held) release only on a sync that saw everything.
+            assertFalse(incomplete.toString(), onMain { a.sync.sawEverything(done.copy(report = incomplete)) })
         }
     }
 

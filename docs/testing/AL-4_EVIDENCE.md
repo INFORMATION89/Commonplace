@@ -316,6 +316,9 @@ the real secure connection check) and Android lint.
 - Folder-route ending of the app mid-sync is tested on Windows only; on the
   Pixel it was tried live.
 - A PSC conflict copy keeps the same `id:` line as the original.
+- Folder-route tests run both "devices" in one process, each with its own
+  coordinator, so the cross-process lease is only exercised by the manual
+  PC/Pixel runs.
 - The time limit on a sync is checked between steps, not inside a request.
 - The emulator's phone-to-phone transfer: the backup check passed on API 37,
   where it runs, with its positive control catching a file in both modes. A real

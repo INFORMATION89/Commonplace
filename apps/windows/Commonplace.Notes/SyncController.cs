@@ -242,12 +242,18 @@ public sealed class SyncController : IDisposable
         return WhyStillConnected(result) is { } reason ? result with { Message = reason } : Disconnect();
     }
 
+    /// <summary>True when the sync checked both sides completely; D-030 and D-027 release only then.</summary>
+    internal static bool SawEverything(SyncReport report) =>
+        !report.incompleteListing && !report.staleFullReconcile;
+
+    /// <summary>True when a finished sync saw everything.</summary>
+    internal static bool SawEverything(SyncResult result) =>
+        result is { Status: SyncStatus.Done, Report: { } report } && SawEverything(report);
+
     /// <summary>Null when everything was sent, so disconnecting loses nothing.</summary>
     internal static string? WhyStillConnected(SyncResult result)
     {
-        if (result is not { Status: SyncStatus.Done, Report: { } report }
-            || report.incompleteListing
-            || report.staleFullReconcile)
+        if (!SawEverything(result))
         {
             return $"Still connected. {result.Message}";
         }
@@ -571,7 +577,7 @@ public sealed class SyncController : IDisposable
             notes.Refresh();
         }
 
-        if (error is null && report is { incompleteListing: false } && seen is not null)
+        if (error is null && report is { } seenReport && SawEverything(seenReport) && seen is not null)
         {
             ConflictCopies.Remember(paths, seen);
         }
@@ -626,7 +632,7 @@ public sealed class SyncController : IDisposable
         Settings = Settings with
         {
             // Only a sync that saw everything counts; the first one releases D-030.
-            LastSync = result is { Status: SyncStatus.Done, Report.incompleteListing: false }
+            LastSync = SawEverything(result)
                 ? DateTimeOffset.Now
                 : Settings.LastSync,
             LastResult = result.Message,
