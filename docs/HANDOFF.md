@@ -2,6 +2,27 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## Shared editor data-loss warning · 2026-12-18 · Model: GPT-6
+
+A2 reported corruption after first-save ID insertion. Reserve the separator fix in
+`editor/src/markdown.mjs` and its regression in `editor/test/library.cjs` for
+`codex/android-a2`. Coordinate with the editor owner before parallel edits.
+The affected sources match across `3a2eae0`, `aff46b4` and `49063bb`.
+
+Independent synthetic Node check on `3a2eae0` using the installed CodeMirror
+packages and unmodified editor modules. Type one character at the end, prepend
+three LF-terminated ID lines using a non-history transaction and `endingsAt`,
+then serialize immediately after each command. Single-line, mixed-ending and
+LF bodies each matched exactly on insertion. Undo produced three literal
+`undefined` strings in each case. Redo matched in this sequence. A save between
+Undo and Redo could persist corrupted text. This check did not write a note.
+
+History restores the pre-insertion array of separators after the document has
+gained lines. Existing tests check an ID prefix after Undo and CRLF before Undo.
+Require complete byte comparisons after each history step, including a mixed
+body, delayed save and another edit. Recheck the fix independently before merge.
+Never mask the mismatch by defaulting all missing separators to LF.
+
 ## List and Canvas · 2026-12-18 · Model: GPT-6
 
 The owner confirmed both experiences on Android and desktop. The [L1 brief](ANDROID_LIST_L1.md) reserves the list screen and a dedicated test for a separate Android session based on A1. A2 retains the navigation shell, session and store. The
