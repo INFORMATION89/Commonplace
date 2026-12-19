@@ -5,9 +5,14 @@ struct AppearancePane: View {
   @State private var scope = Scope.document
   var body: some View {
     AppearanceControls(model: model, scope: scope) {
-      Picker("Change", selection: $scope) {
-        ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
+      HStack {
+        Picker("Change", selection: $scope) {
+          ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
+        }
+        // The same trailing slot as the value rows below, so every menu ends on one right edge.
+        ResetButton(shown: false) {}
       }
+      .rowTrailing()
       if scope == .section, let section = model.appearance.section { LabeledContent("Section", value: section) }
       Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
@@ -142,8 +147,8 @@ private struct ResetButton: View {
 }
 
 private extension View {
-  /// A value and its reset slot at the row's trailing edge, as the info rows and the sliders sit:
-  /// the label keeps the leading edge, and the reserved slot never pushes the value inward.
+  /// The value and its reset slot at the row's trailing edge: every row in the pane ends on
+  /// the same right edge, and the reserved slot never pushes the value inward.
   func rowTrailing() -> some View { frame(maxWidth: .infinity, alignment: .trailing) }
 }
 
@@ -157,11 +162,13 @@ private struct FontRow: View {
   var body: some View {
     // The same shape as the pop-up rows beside it: a plain value and a chevron.
     LabeledContent("Font") {
-      HStack(alignment: .center) {
+      HStack {
         Button { model.fontMenu = true } label: {
           // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
           HStack(spacing: Metric.popUpGap) {
-            FontName(model: model, id: value, size: NSFont.systemFontSize, rowSized: true).foregroundStyle(.primary).lineLimit(1)
+            FontName(model: model, id: value, size: NSFont.systemFontSize, rowSized: true)
+              .foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
+              .frame(maxWidth: .infinity, alignment: .trailing)
             Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.popUpGlyph, weight: .bold)).foregroundStyle(.primary)
               .frame(width: Metric.popUpBadge, height: Metric.popUpBadge).background(.quaternary, in: Circle())
           }
@@ -189,16 +196,21 @@ private struct FontName: View {
   var body: some View {
     let label = model.catalogue.families.first { $0.id == id }?.label ?? id
     if rowSized, let image = model.nameImages[id] {
-      // The name alone at a pop-up's size, cut off before it reaches the chevron.
-      Image(nsImage: image).renderingMode(.template).frame(width: min(image.size.width, Metric.fontNameMax), alignment: .leading).clipped().accessibilityLabel(label)
+      // The name alone at a pop-up's size, cut off at the row's edge when it does not fit.
+      Image(nsImage: image).renderingMode(.template)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .accessibilityLabel(label)
     } else if let image = model.fontImages[id] {
       // The page's picture holds name and sample; the name is its top line.
-      Text(label).font(.system(size: size)).hidden().overlay(alignment: .leading) {
-        Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)
-          .frame(width: image.size.width, height: model.fontPreview.nameHeight, alignment: .topLeading).clipped()
-      }
-      .accessibilityLabel(label)
-    } else { Text(label).font(PreviewFont.font(id, size)) }
+      Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)
+        .frame(width: image.size.width, height: model.fontPreview.nameHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .accessibilityLabel(label)
+    } else {
+      Text(label).font(PreviewFont.font(id, size)).lineLimit(1).truncationMode(.tail)
+    }
   }
 }
 
@@ -319,7 +331,8 @@ private struct NumberRow: View {
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
         ResetButton(shown: own) { change(.none) }
       }
-      .rowTrailing()
+      // The stepper is the trailing control, so the reset keeps its slot here; it never covers it.
+      .frame(maxWidth: .infinity, alignment: .trailing)
     }
   }
 }
