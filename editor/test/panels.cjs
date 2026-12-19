@@ -160,6 +160,35 @@ suite({
     assert.equal(await page.locator(".missing, .filecard").count(), 2);
     assert.equal(await source(), text);
   },
+  async "typewriter keeps the line still while typing on it and glides only when the line changes"({ load, page, run, key, type, settle }) {
+    await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some words in it.`).join("\n\n"));
+    await run("focus.typewriter");
+    await page.focus(".cm-content"); await key("ControlOrMeta+Home");
+    for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(300);
+    const before = await page.evaluate(() => scrollY);
+    await type("abcdef"); await settle();
+    assert.equal(await page.evaluate(() => scrollY), before, "typing on the same line does not scroll");
+    await key("Enter"); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => scrollY);
+    assert.ok(Math.abs(after - before) > 1, `a new line glides to the centre: ${before} -> ${after}`);
+  },
+  async "focus mode follows the pointer over a paragraph without moving the selection"({ load, page, run, settle }) {
+    await load("one\n\ntwo\n\nthree");
+    await run("focus.paragraph");
+    const line = text => page.locator(".cm-line", { hasText: text }).first();
+    await line("one").click(); await settle();
+    const dim = async text => line(text).evaluate(node => node.classList.contains("dim"));
+    assert.equal(await dim("one"), false, "the caret's paragraph is bright");
+    assert.equal(await dim("three"), true, "others are dimmed");
+    const box = await line("three").boundingBox();
+    await page.mouse.move(box.x + 5, box.y + box.height / 2); await settle();
+    assert.equal(await dim("three"), false, "the pointer's paragraph is bright");
+    assert.equal(await dim("one"), true, "the caret's paragraph dims again");
+    assert.equal(await page.evaluate(() => getSelection().toString()), "", "the selection did not move");
+    await page.mouse.move(box.x + 5, 0); await settle();
+    assert.equal(await dim("one"), false, "leaving the text goes back to the caret");
+  },
   async "H3: the dimming fades with the configured time, and typewriter scrolling glides instead of jumping"({ load, page, run, key, type, settle }) {
     await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some words in it.`).join("\n\n"));
     await run("focus.paragraph"); await run("focus.typewriter");

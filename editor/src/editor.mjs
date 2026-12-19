@@ -132,7 +132,7 @@ export class Writing {
           if (range) view.dispatch({ changes: range, userEvent: "delete.cut", scrollIntoView: true });
           return !!range;
         },
-        drop: event => this.dropped(event), click: event => this.clicked(event),
+        drop: event => this.dropped(event), click: event => this.clicked(event), mouseup: event => this.released(event),
       }),
       this.keys.of(keymap.of(this.bound())),
       keymap.of([
@@ -653,6 +653,18 @@ export class Writing {
     if (!(apple ? event.metaKey : event.ctrlKey) || event.button !== 0) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
     return pos !== null && !!event.target.closest(".link") && this.linkAction({ action: "open", position: pos });
+  }
+  // A triple click selects a line and its break, so the caret lands at the next
+  // line's start. A heading is one line: keep its selection and caret on it.
+  released(event) {
+    if (event.detail !== 3 || event.button !== 0) return false;
+    const { view } = this, { main } = view.state.selection;
+    if (main.empty || main.head <= main.anchor) return false;
+    const line = view.state.doc.lineAt(main.anchor);
+    if (main.anchor !== line.from || main.head <= line.to) return false;
+    if (view.state.field(visual).blocks.get(line.from)?.kind !== "heading") return false;
+    view.dispatch({ selection: { anchor: line.from, head: line.to }, userEvent: "select.pointer" });
+    return true;
   }
 
   // --- Structural keys ---
