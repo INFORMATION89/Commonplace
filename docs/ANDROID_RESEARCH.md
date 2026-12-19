@@ -8,7 +8,7 @@ The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequi
 
 The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The owner approved A1 and its dependency upgrades. Ideas beyond the A1 brief remain proposals. This research changes no dependency, storage, editor contract or release gate.
 
-See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. The [modern Android supplement](ANDROID_A2_MODERN.md) prioritizes Android 15–18 and records what the platform can handle. A2 awaits approval.
+See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. The [modern Android supplement](ANDROID_A2_MODERN.md) prioritizes Android 15–18 and records what the platform can handle. The owner approved A2 and AndroidX WebKit.
 
 ## Where the requirements come from
 

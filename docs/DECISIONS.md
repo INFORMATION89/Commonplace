@@ -144,3 +144,13 @@ build and dependency upgrades, for a separate coding session. Reuse M2's shared
 search and grouping so Android follows the same library behavior. The coordinator
 continues research and review. Synthetic notes only. Approval ends at the preview
 and verification, before real data, merge or release.
+
+## Android A2 — Shared writing preview (2026-12-18, owner-approved)
+
+Model: GPT-6
+
+The owner approved [A2](ANDROID_A2.md) including AndroidX WebKit for the existing
+A1 session. Use the shared editor in the writing area and native Android controls.
+This lets the preview exercise the existing save and editing contract with synthetic
+notes. Changes to that contract still require separate approval. Keep Home,
+real data, merge and release outside A2. Independent safety review remains required.

@@ -4,9 +4,9 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 ## Android writing research · 2026-12-18 · Model: GPT-6
 
-[A2 proposal](ANDROID_A2.md) compares the A1 checkpoint `3a2eae0` with M2 `49063bb`.
+[A2 brief](ANDROID_A2.md) compares the A1 checkpoint `3a2eae0` with M2 `49063bb`.
 A1 reports local verification and awaits independent review. This branch contains
-research only. The A2 scope and WebKit dependency await approval. Coordinate shared
+research only. The owner approved A2 and AndroidX WebKit for the existing A1 session. Coordinate shared
 editor file ownership before coding. Test late saves, renderer loss, keyboard insets
 and native slash dismissal. The [modern Android follow-up](ANDROID_A2_MODERN.md)
 prioritizes Android 15–18 without changing the minimum SDK or CI. An isolated

@@ -1,6 +1,6 @@
 # Android A2 · Write, format and return safely
 
-18 December 2026 · Model: GPT-6 · Research and proposed assignment, awaiting owner approval
+18 December 2026 · Model: GPT-6 · Owner-approved A2 assignment including AndroidX WebKit
 
 **The first useful demonstration is editing a search result with the keyboard open.** Find Work/Trip from A1, select a phrase, make it bold, inspect the Markdown, undo and redo, then go Back while a save is pending. Return to the same results. Reopen after a cold start and check the exact saved text. A convincing toolbar alone cannot answer whether the editor is safe to leave.
 
@@ -16,11 +16,11 @@ This is a source review. No Android build or device run was performed for A2. Pa
 | A1 `apps/android/w1/WritingActivity.java` and `docs/testing/W1_COMPLETION.md` | Local HTML, network disabled, system insets, renderer failure UI. W1 exercised selection, rotation and source switching on WebView 134. | W1 has no stored-note bridge. Restarting the sample discards edits. Its long-press issue at a styled-word boundary needs a real keyboard check. |
 | M2 `49063bb69bff33a30e195d781669665b3e9eb4f0`, `docs/specs/EDITOR_HOST.md`, `editor/src`, `apps/macos/Sources/Notes/NotesModel.swift` | The evaluated shared editor already supports exact text, revisions, safe switching, undo, appearance and conflicts. D-073 improves image stability. D-102, D-104 and D-105 refine slash dismissal and focus. | Mac can delay quitting. Android cannot count on a final callback. Neither desktop motion nor a second title field belongs in the phone shell by default. |
 
-A1 and the inspected M2 head have identical editor host contract, lockfile, `main.mjs`, `host.mjs` and `library.mjs`. Later edits affect editor behavior, widgets, dragging, CSS and configuration. Start from the reviewed A1 revision. Coordinate with the editor owner to include reviewed portable fixes once. Avoid importing unrelated Mac work or maintaining an Android editor fork.
+A1 and the inspected M2 head have identical editor host contract, lockfile, `main.mjs`, `host.mjs` and `library.mjs`. Later edits affect editor behavior, widgets, dragging, CSS and configuration. Branch from the A1 checkpoint in the existing Android session. Keep independent review open before merge. Coordinate with the editor owner to include reviewed portable fixes once. Avoid importing unrelated Mac work or maintaining an Android editor fork.
 
 ## A phone walkthrough
 
-| Moment | Proposed Android behavior | Existing behavior to reuse |
+| Moment | Android preview behavior | Existing behavior to reuse |
 | --- | --- | --- |
 | Open an existing result | Show the document at its reading position. Keep the keyboard closed until a tap. New Note instead requests body focus once ready. | A1 selection and query, M2 `open` and `place`. The page already avoids initial focus on coarse pointers. |
 | Name the note | Keep one editable title at the head of the page. Use the native app bar for navigation, save status and overflow. Keep native Rename available from the list. | The shared title participates in `take`, Return, blur and late-edit detection. A second editable Compose title would create two pending names. |
@@ -30,7 +30,7 @@ A1 and the inspected M2 head have identical editor host contract, lockfile, `mai
 | Return | Dismiss the active menu first. Allow the system to dismiss its keyboard. When leaving the note, wait for a confirmed save and close before revealing the library. | A1 restores the results. A cancelled predictive Back gesture must leave the editing session intact. |
 | Enlarge text or rotate | Let controls move into labeled overflow before shrinking targets. Preserve selection, reading position and the visible paragraph. Avoid moving an open selection toolbar on every scroll frame. | Material defaults, A1 theme and W1 placement logic. Keep the toolbar opaque initially. A1's Haze measurements over a scrolling list say nothing about an editor WebView. |
 
-**Trade-off for approval.** Docking costs one line of writing space but keeps actions reachable and avoids collision with the selection menu. Floating preserves space but needs accurate coordinates under zoom, rotation and split screen. Keep the user's placement choice for the session. If the selection cannot be placed safely, use the docked position. Do not invent a new persisted preference.
+**Placement trade-off.** Docking costs one line of writing space but keeps actions reachable and avoids collision with the selection menu. Floating preserves space but needs accurate coordinates under zoom, rotation and split screen. Keep the user's placement choice for the session. If the selection cannot be placed safely, use the docked position. Do not invent a new persisted preference.
 
 ## Reuse the editor without shipping the browser harness
 
@@ -43,7 +43,7 @@ A1 and the inspected M2 head have identical editor host contract, lockfile, `mai
 
 ### Transport decision
 
-Recommend [AndroidX WebKit 1.18.0](https://developer.android.com/jetpack/androidx/releases/webkit) for the preview, subject to approval and version resolution. It is absent from A1's direct catalog. Android's [bridge guide](https://developer.android.com/develop/ui/views/layout/webapps/native-api-access-jsbridge?hl=en) recommends an origin-limited message listener. Register it before loading the local page. Check [runtime feature support](https://developer.android.com/reference/androidx/webkit/WebViewCompat), the single exact HTTPS origin, expected page, main frame and current WebView. Keep the app offline and intercept only packaged resources. Reject navigation, file and content access, untrusted frames and external loads. Validate data types and permitted operations. Pass data through serialization, never raw text interpolated into executable code.
+Use [AndroidX WebKit 1.18.0](https://developer.android.com/jetpack/androidx/releases/webkit) for the preview and verify dependency resolution. It is absent from A1's direct catalog. Android's [bridge guide](https://developer.android.com/develop/ui/views/layout/webapps/native-api-access-jsbridge?hl=en) recommends an origin-limited message listener. Register it before loading the local page. Check [runtime feature support](https://developer.android.com/reference/androidx/webkit/WebViewCompat), the single exact HTTPS origin, expected page, main frame and current WebView. Keep the app offline and intercept only packaged resources. Reject navigation, file and content access, untrusted frames and external loads. Validate data types and permitted operations. Pass data through serialization, never raw text interpolated into executable code.
 
 The platform message-port alternative can avoid a new direct dependency but requires a separate startup handshake and port lifetime handling. Prefer the listener. If unavailable, leave the saved note untouched and offer a safe return to the list. An unrestricted JavaScript interface is unsuitable. The WebView provider version matters independently of the Android API level.
 
@@ -73,7 +73,7 @@ Suppose the app takes revision 7 of Work/Trip. While the writer is busy, the use
 
 **Residual risk.** With the current contract, edits held only in a killed renderer cannot be retrieved. A2 must demonstrate and report this boundary. A new durable journal, continuous draft mirror or bridge change requires a separate decision. Synthetic notes only.
 
-## Proposed independent assignment and stopping point
+## Approved independent assignment and stopping point
 
 One Android session owns the evaluation variant, native host and focused tests. Reserve the minimal shared entry-point and transport edits with the editor owner first. Keep A1 installed separately. No new Rust API, storage format, PSC changes, external navigation or real libraries.
 
@@ -92,4 +92,4 @@ One Android session owns the evaluation variant, native host and focused tests. 
 
 Return the APK, exact revisions, phone evidence, preservation results and unverified cases for independent review. Stop before real data or merge.
 
-**Owner decision requested before coding.** Approve the synthetic A2 scope, one shared editable title, docked default with floating option, the Android transport implementation and AndroidX WebKit dependency. Approval would preserve the current message contract. Any necessary extension, including slash dismissal or editing-target reporting, returns separately with evidence.
+**Owner approval covers** the synthetic A2 scope, one shared editable title, docked default with floating option, the Android transport implementation and AndroidX WebKit dependency. Preserve the current message contract. Any necessary extension, including slash dismissal or editing-target reporting, returns separately with evidence.
