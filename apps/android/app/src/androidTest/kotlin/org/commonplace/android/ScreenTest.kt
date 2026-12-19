@@ -160,6 +160,8 @@ class ScreenTest {
         show()
         tapIcon(R.string.new_note)
         waitForText(text(R.string.state_saved))
+        // The file gets its id on the first save; the core refuses to pin a note without one (D-006).
+        screen.onNodeWithTag(EDITOR_TAG).performTextInput("pin me")
         tapIcon(R.string.back)
         waitForText("Untitled")
 

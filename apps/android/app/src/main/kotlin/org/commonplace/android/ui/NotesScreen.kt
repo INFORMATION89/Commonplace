@@ -251,11 +251,6 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
             }
         }
     }
-    // A folder only earns its line when two results share a title (the design's rule).
-    val repeated = remember(groups) {
-        groups.flatMap { it.notes }.groupingBy { it.meta.title }.eachCount()
-            .filterValues { it > 1 }.keys
-    }
     LazyColumn(modifier.fillMaxSize().testTag(LIST_TAG), state = position, contentPadding = padding) {
         groups.forEach { group ->
             stickyHeader(key = group.key, contentType = "heading") {
@@ -279,7 +274,7 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                         fadeOutSpec = null,
                     ),
                 ) {
-                    NoteRow(session, hit, repeated)
+                    NoteRow(session, hit)
                     if (index < group.notes.lastIndex) {
                         // M3 list divider insets: 16 dp from the leading edge, 24 from the trailing.
                         HorizontalDivider(Modifier.padding(start = Spacing.medium, end = Spacing.large))
@@ -291,7 +286,7 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
 }
 
 @Composable
-private fun NoteRow(session: NotesSession, hit: NoteHit, repeated: Set<String>) {
+private fun NoteRow(session: NotesSession, hit: NoteHit) {
     val note = hit.meta
     val folder = note.path.substringBeforeLast('/', "")
     val menu = remember { mutableStateOf(false) }
@@ -315,29 +310,15 @@ private fun NoteRow(session: NotesSession, hit: NoteHit, repeated: Set<String>) 
             onLongClick = { menu.value = true },
             onLongClickLabel = stringResource(R.string.more),
             modifier = Modifier.testTag(NOTE_ROW_TAG).semantics { stateDescription = note.path },
-            supportingContent = when {
-                note.title in repeated && folder.isNotEmpty() -> {
-                    {
-                        Text(
-                            folder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            supportingContent = if (hit.preview.isBlank()) null else {
+                {
+                    Text(
+                        hit.preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                hit.preview.isNotBlank() -> {
-                    {
-                        Text(
-                            hit.preview,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                else -> null
             },
             trailingContent = {
                 NoteMenu(
@@ -350,12 +331,24 @@ private fun NoteRow(session: NotesSession, hit: NoteHit, repeated: Set<String>) 
                 )
             },
         ) {
-            Text(
-                note.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column {
+                Text(
+                    note.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // The folder is the note's identity in results (the two-Trip case), so it stays.
+                if (folder.isNotEmpty()) {
+                    Text(
+                        folder,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
