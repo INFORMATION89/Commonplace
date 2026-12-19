@@ -367,13 +367,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Light, Dark, System
 
-  static var appearanceMode: String { UserDefaults.standard.string(forKey: AppConfig.appearanceModeKey) ?? "system" }
+  /// Light, Dark or System: the menus and Settings both read this list.
+  static let appearanceChoices: [(title: String, symbol: String, mode: String)] = [
+    ("Light", "sun.max", "light"), ("Dark", "moon", "dark"), ("System", "circle.lefthalf.filled", "system"),
+  ]
+  static let appearanceDefault = "system"
+  static var appearanceMode: String { UserDefaults.standard.string(forKey: AppConfig.appearanceModeKey) ?? appearanceDefault }
   static func applyAppearanceMode(_ mode: String) {
     NSApp.appearance = mode == "light" ? NSAppearance(named: .aqua) : mode == "dark" ? NSAppearance(named: .darkAqua) : nil
   }
-  func setAppearanceMode(_ mode: String) {
+  static func setAppearanceMode(_ mode: String) {
     UserDefaults.standard.set(mode, forKey: AppConfig.appearanceModeKey)
-    Self.applyAppearanceMode(mode)
+    applyAppearanceMode(mode)
   }
 
   // MARK: Inspector

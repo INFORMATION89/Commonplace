@@ -9,8 +9,9 @@ enum Metric {
   /// How far inside the page's edge a click beside it lands.
   static let bandClickInset: CGFloat = 1
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
-  /// The sidebar (All Notes, Recently Deleted) on the far left.
-  static let sidebar = (minimum: CGFloat(150), ideal: CGFloat(190), maximum: CGFloat(260))
+  /// The sidebar (All Notes, Recently Deleted) on the far left. The minimum fits the longest
+  /// built-in label ("Recently Deleted", about 145 px with its icon and insets) without truncating.
+  static let sidebar = (minimum: CGFloat(170), ideal: CGFloat(190), maximum: CGFloat(260))
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
@@ -55,8 +56,6 @@ enum Metric {
   static let barControl: CGFloat = 28
   /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).
   static let popUpBadge: CGFloat = 20, popUpGlyph: CGFloat = 10, popUpGap: CGFloat = 12.5, popUpInset: CGFloat = 3.5, popUpHeight: CGFloat = 24
-  /// The most a family's name may take of the closed Font row before it is cut off.
-  static let fontNameMax: CGFloat = 130
   /// Full screen's toolbar band, as the checks sample it: how far down, the
   /// distance either side of the inspector's edge, and how many levels of
   /// 255 two neighbours or the paper may differ by.

@@ -153,10 +153,10 @@ import AppKit
   }
 
   /// Light, Dark or System, remembered.
-  static func appearanceModeItems(_ window: WindowController) -> [NSMenuItem] {
-    [("Light", "sun.max", "light"), ("Dark", "moon", "dark"), ("System", "circle.lefthalf.filled", "system")].map { title, symbol, mode in
-      let item = ActionItem(title + " Appearance", symbol: symbol) { window.setAppearanceMode(mode) }
-      item.checked = { WindowController.appearanceMode == mode }
+  static func appearanceModeItems() -> [NSMenuItem] {
+    WindowController.appearanceChoices.map { choice in
+      let item = ActionItem(choice.title + " Appearance", symbol: choice.symbol) { WindowController.setAppearanceMode(choice.mode) }
+      item.checked = { WindowController.appearanceMode == choice.mode }
       return item
     }
   }
@@ -294,7 +294,7 @@ import AppKit
       $0.addItem(.separator())
       shared($0, ["inspector", "outline", "info", "appearance", "", "source", "codeLines", "", "fold", "foldAll", "unfoldAll", ""])
       nested($0, "Focus") { for item in focusItems(window) { $0.addItem(item) } }
-      nested($0, "Appearance Mode") { for item in appearanceModeItems(window) { $0.addItem(item) } }
+      nested($0, "Appearance Mode") { for item in appearanceModeItems() { $0.addItem(item) } }
       $0.addItem(.separator())
       system($0, "Enter Full Screen", "toggleFullScreen:", "f", [.command, .control], symbol: "arrow.up.left.and.arrow.down.right")
     }
