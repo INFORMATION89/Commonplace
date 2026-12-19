@@ -3,7 +3,7 @@
 ## Mac F7 small fixes · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/f7-small-fixes`, Mac app only (the editor is another session's).
-- **J19 (owner):** every value row in the Appearance inspector, including the top Change menu, now ends on the same right edge; the reset arrow keeps its slot at the very end, so nothing moves when it appears and it never covers a chevron. HIG Layout checked.
+- **J19 (owner):** the reset is now a "Use Inherited Value" item inside each menu (and the top of the font list), as the owner chose. Every menu ends at the row's right edge and nothing moves. Stepper rows keep their arrow (no menu). HIG Layout checked; no HIG pattern exists for a revert control beside a menu.
 - **J10 (owner):** Settings › General has an Appearance menu (Light, Dark, System), sharing one list with View › Appearance Mode. Seen: Dark turns the window, the note page and Settings dark; Light restores them.
 - **J11 (owner):** long font names stay on one line with an ellipsis on the Font row and in the list. The hard-coded 130-point cap and the hidden-text trick are gone.
 - **J18:** the sidebar minimum is 170 (was 150), so "Recently Deleted" is not truncated.

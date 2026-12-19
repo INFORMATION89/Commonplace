@@ -5,14 +5,9 @@ struct AppearancePane: View {
   @State private var scope = Scope.document
   var body: some View {
     AppearanceControls(model: model, scope: scope) {
-      HStack {
-        Picker("Change", selection: $scope) {
-          ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
-        }
-        // The same trailing slot as the value rows below, so every menu ends on one right edge.
-        ResetButton(shown: false) {}
+      Picker("Change", selection: $scope) {
+        ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
       }
-      .rowTrailing()
       if scope == .section, let section = model.appearance.section { LabeledContent("Section", value: section) }
       Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
@@ -46,28 +41,17 @@ struct AppearanceControls<Header: View>: View {
     Form {
       Section { header }
       Section("Typography") {
-        HStack {
-          Picker("Style", selection: setting("preset")) {
-            ForEach(look.presets) { Text($0.label).tag($0.id) }
-          }
-          reset("preset")
+        valuePicker("Style", selection: setting("preset"), own: owns("preset"), reset: { model.style(scope, "preset", .none) }) {
+          ForEach(look.presets) { Text($0.label).tag($0.id) }
         }
-        .rowTrailing()
-        HStack {
-          Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
-          // Nothing to reset here, but the same slot as its neighbours, so the pop-ups line up.
-          ResetButton(shown: false) {}
-        }
-        .rowTrailing()
+        Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
         FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
         ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
           if let options = model.catalogue.choices[name] {
             if options.roles?.contains(role) ?? true {
-              HStack {
-                Picker(options.label, selection: roleChoice(name)) { ForEach(options.options) { Text($0.label).tag($0.id) } }
-                ResetButton(shown: owned(name)) { model.style(scope, role: role, name, .none) }
+              valuePicker(options.label, selection: roleChoice(name), own: owned(name), reset: { model.style(scope, role: role, name, .none) }) {
+                ForEach(options.options) { Text($0.label).tag($0.id) }
               }
-              .rowTrailing()
             }
           } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
             // A size is shown as a percentage of the body text.
@@ -117,16 +101,24 @@ struct AppearanceControls<Header: View>: View {
     Binding(get: { value(name).value.string ?? "regular" }, set: { model.style(scope, role: role, name, .text($0)) })
   }
   private func choice(_ label: String, _ name: String, _ choices: [Choice]) -> some View {
-    HStack {
-      Picker(label, selection: setting(name)) { ForEach(choices) { Text($0.label).tag($0.id) } }
-      reset(name)
+    valuePicker(label, selection: setting(name), own: owns(name), reset: { model.style(scope, name, .none) }) {
+      ForEach(choices) { Text($0.label).tag($0.id) }
     }
-    .rowTrailing()
   }
-  @ViewBuilder private func reset(_ name: String) -> some View {
-    ResetButton(shown: owns(name)) { model.style(scope, name, .none) }
+  /// A menu of choices that also offers the inherited value when this scope owns one. Choosing
+  /// it resets; it never becomes the selection. No extra arrow, so the menu sits at the row's edge.
+  private func valuePicker<Options: View>(_ label: String, selection: Binding<String>, own: Bool, reset: @escaping () -> Void, @ViewBuilder options: () -> Options) -> some View {
+    Picker(label, selection: Binding(get: { selection.wrappedValue }, set: { chosen in
+      if chosen == inheritedChoice { reset() } else { selection.wrappedValue = chosen }
+    })) {
+      options()
+      if own { Text("Use Inherited Value").tag(inheritedChoice) }
+    }
   }
 }
+
+/// The tag of the "Use Inherited Value" menu item. It is never stored as a value.
+private let inheritedChoice = "\u{0}inherited"
 
 extension EditorModel {
   func palette(_ id: String) -> Palette? { appearance.palettes.first { $0.id == id } ?? catalogue.palettes.first { $0.id == id } }
@@ -161,55 +153,25 @@ private struct FontRow: View {
   let change: (Plain) -> Void
   var body: some View {
     // The same shape as the pop-up rows beside it: a plain value and a chevron.
+    // The name is drawn in the standard font so every row keeps one height and one baseline;
+    // the typeface previews live in the list the button opens.
+    let label = model.catalogue.families.first { $0.id == value }?.label ?? value
     LabeledContent("Font") {
-      HStack {
-        Button { model.fontMenu = true } label: {
-          // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
-          HStack(spacing: Metric.popUpGap) {
-            FontName(model: model, id: value, size: NSFont.systemFontSize, rowSized: true)
-              .foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
-              .frame(maxWidth: .infinity, alignment: .trailing)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.popUpGlyph, weight: .bold)).foregroundStyle(.primary)
-              .frame(width: Metric.popUpBadge, height: Metric.popUpBadge).background(.quaternary, in: Circle())
-          }
-          .padding(.trailing, Metric.popUpInset).frame(height: Metric.popUpHeight)
+      Button { model.fontMenu = true } label: {
+        // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
+        HStack(spacing: Metric.popUpGap) {
+          Text(label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
+          Image(systemName: "chevron.up.chevron.down").font(.system(size: Metric.popUpGlyph, weight: .bold)).foregroundStyle(.primary)
+            .frame(width: Metric.popUpBadge, height: Metric.popUpBadge).background(.quaternary, in: Circle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Font").accessibilityValue(model.catalogue.families.first { $0.id == value }?.label ?? value)
-        ResetButton(shown: own) { change(.none) }
+        .padding(.trailing, Metric.popUpInset).frame(height: Metric.popUpHeight)
       }
-      .rowTrailing()
+      .buttonStyle(.plain)
+      .accessibilityLabel("Font").accessibilityValue(label)
     }
     // Anchored to the whole row, so it stays put whatever the name or the arrow beside it does.
     .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
       FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
-    }
-  }
-}
-
-/// The name of a family, drawn in that family.
-private struct FontName: View {
-  let model: EditorModel
-  let id: String
-  let size: CGFloat
-  var rowSized = false
-  var body: some View {
-    let label = model.catalogue.families.first { $0.id == id }?.label ?? id
-    if rowSized, let image = model.nameImages[id] {
-      // The name alone at a pop-up's size, cut off at the row's edge when it does not fit.
-      Image(nsImage: image).renderingMode(.template)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
-        .accessibilityLabel(label)
-    } else if let image = model.fontImages[id] {
-      // The page's picture holds name and sample; the name is its top line.
-      Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fill)
-        .frame(width: image.size.width, height: model.fontPreview.nameHeight, alignment: .topLeading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
-        .accessibilityLabel(label)
-    } else {
-      Text(label).font(PreviewFont.font(id, size)).lineLimit(1).truncationMode(.tail)
     }
   }
 }
@@ -241,6 +203,19 @@ private struct FontList: View {
         .padding(Metric.gap)
       ScrollViewReader { scroll in
         List(selection: $current) {
+          // The font belongs to a scope that overrides its parent's: the inherited one is offered
+          // here as well, because the row itself has no room for a separate reset control.
+          if own {
+            Section {
+              Button("Use Inherited Value") {
+                chosen = true
+                change(.none)
+                close()
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("fontUseInherited")
+            }
+          }
           if !bundled.isEmpty { Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } } }
           // Installed fonts stay on this Mac. Another device uses its own.
           if !installed.isEmpty { Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } } }
@@ -329,10 +304,10 @@ private struct NumberRow: View {
       HStack {
         Text("\(Int(value.rounded()))%").monospacedDigit().frame(minWidth: Metric.percentField, alignment: .trailing)
         Stepper(label, value: Binding(get: { value }, set: { change(.number(($0 / step).rounded() * step)) }), in: range, step: step).labelsHidden()
+        // A stepper has no menu to hold a reset item, so the arrow keeps its slot here.
         ResetButton(shown: own) { change(.none) }
       }
-      // The stepper is the trailing control, so the reset keeps its slot here; it never covers it.
-      .frame(maxWidth: .infinity, alignment: .trailing)
+      .rowTrailing()
     }
   }
 }
