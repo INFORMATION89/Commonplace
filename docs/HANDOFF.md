@@ -1,5 +1,16 @@
 # Handoff
 
+## Android List L1 · 2026-12-19 · Model: GPT-6 (version not exposed)
+
+Ready for coordinator review on `codex/android-list-l1` at implementation
+`00083342e13297b80ef869cfd4bb5e63cde7777e`. Native sticky headings keep date groups
+and Results visible. The List restores the scroll position or retains a nearby
+match after editing. Both lint targets and all 23 app tests passed on Android 17.
+Android 16 passed a launch and scroll smoke check. The measured viewport trades
+A1's scroll-through blur for native heading placement. See the
+[preview checks and limitations](testing/ANDROID_LIST_L1.md). Next are independent
+review and physical-device accessibility. Use the A1 preview with synthetic notes.
+
 ## Android A1 · 2026-12-18 · Model: GPT-6
 
 Owner update, 2026-12-18. Prioritize roughly Android 15–18 for evaluation. The
