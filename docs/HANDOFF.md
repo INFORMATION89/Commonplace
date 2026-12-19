@@ -1,5 +1,13 @@
 # Handoff
 
+## Android list swipe and row polish · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Note rows swipe with Material's SwipeToDismissBox: right pins or unpins, left
+deletes with Undo; the note menu remains the accessible alternative. A row shows
+the folder only when two results share a title, otherwise one preview line. One
+EmptyState serves the library, an empty search and Recently Deleted. Covered by
+a new screen test; not yet checked on a phone.
+
 ## Android pin actions · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The note menu in the Android library and the open editor now offers Pin/Unpin,
