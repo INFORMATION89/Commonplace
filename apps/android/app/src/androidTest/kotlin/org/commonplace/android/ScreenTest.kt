@@ -11,8 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
@@ -157,7 +157,7 @@ class ScreenTest {
 
     @Test
     fun swipingARowPinsItAndSwipingItAgainDeletesItWithUndo() {
-        show()
+        val session = show()
         tapIcon(R.string.new_note)
         waitForText(text(R.string.state_saved))
         // The file gets its id on the first save; the core refuses to pin a note without one (D-006).
@@ -165,10 +165,17 @@ class ScreenTest {
         tapIcon(R.string.back)
         waitForText("Untitled")
 
-        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput { swipeRight() }
+        // Start inset from the edges, as a finger does: the system's back gesture owns them.
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.3f, centerY), Offset(width * 0.9f, centerY))
+        }
+        screen.waitUntil(10_000) { onMain { session.pinned.isNotEmpty() || session.notice != null } }
+        assertTrue("notice=${onMain { session.notice }}", onMain { session.pinned.isNotEmpty() })
         waitForText(text(R.string.pinned))
 
-        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput { swipeLeft() }
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.7f, centerY), Offset(width * 0.1f, centerY))
+        }
         waitForText(text(R.string.undo))
         tap(R.string.undo)
         waitForText(text(R.string.pinned))
