@@ -151,7 +151,8 @@ export class BlockDrag {
     const made = makeCard(view, own);
     const textLeft = view.coordsAtPos(own.from, 1)?.left ?? view.contentDOM.getBoundingClientRect().left;
     Object.assign(drag, { started: true, card: made.card, grab: { x: drag.startX - made.left, y: drag.startY - top }, left: made.left,
-      run: total, height: total, sep: total - run, count: nodes.length, points: drag.found.points, at: own.from, depth: drag.found.depth ?? 0, textLeft });
+      run: total, height: total, sep: total - run, count: nodes.length, points: drag.found.points, at: own.from, depth: drag.found.depth ?? 0, textLeft,
+      indent: parseFloat(getComputedStyle(view.contentDOM).getPropertyValue("--indent")) || 0 });
     moveCard(made.card, made.left, top);
     document.documentElement.classList.add("dragging");
     this.handle.removeAttribute("data-shown");
@@ -169,8 +170,7 @@ export class BlockDrag {
     // at its text or in the margin only its own level and above are open. The
     // landing place whose fixed top is nearest the card's top edge wins, the
     // deeper one on a tie.
-    const indent = parseFloat(getComputedStyle(view.contentDOM).getPropertyValue("--indent")) || 0;
-    const depth = drag.depth ?? 0;
+    const indent = drag.indent, depth = drag.depth ?? 0;
     const reach = Math.max(1, depth + (indent ? Math.max(0, Math.floor((drag.x - drag.textLeft) / indent)) : 0));
     let best = null;
     for (const point of drag.points) {

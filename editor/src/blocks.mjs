@@ -37,6 +37,9 @@ function itemAt(state, pos) {
   return node;
 }
 const columnOf = (doc, pos) => pos - doc.lineAt(pos).from;
+// One line moved by delta columns: added to its text, or taken from its lead.
+const shifted = (text, delta) => delta > 0 ? (text.trim() ? " ".repeat(delta) + text : text)
+  : text.slice(Math.min(/^[ \t]*/.exec(text)[0].length, -delta));
 
 // Nest under the previous item, or move out beside the parent. The item's
 // own lines and children keep their relative indentation.
@@ -64,9 +67,8 @@ export function indentItems(state, deeper) {
     }
     const delta = target - own;
     for (let at = doc.lineAt(item.from); at.from <= item.to; at = doc.line(at.number + 1)) {
-      const spaces = /^[ \t]*/.exec(at.text)[0].length;
-      if (delta > 0 && at.text.trim()) changes.push({ from: at.from, insert: " ".repeat(delta) });
-      else if (delta < 0) changes.push({ from: at.from, to: at.from + Math.min(spaces, -delta) });
+      const next = shifted(at.text, delta);
+      if (next !== at.text) changes.push(delta > 0 ? { from: at.from, insert: next.slice(0, delta) } : { from: at.from, to: at.from + at.text.length - next.length });
       if (at.number === doc.lines) break;
     }
   }
@@ -162,9 +164,9 @@ function nestedPoints(state, found) {
     points.push({ pos: node.to, slot: j + 1, child: j, indent, depth: itemDepth(node) + 1, after: true });
   });
   for (let parent = raw[index].parent?.parent; parent?.name === "ListItem"; parent = parent.parent?.parent) {
-    const indent = lineIndent(doc, parent.from), depth = itemDepth(parent);
-    points.push({ pos: parent.from, slot: 0, out: parent.from, indent, depth, after: false });
-    points.push({ pos: parent.to, slot: 0, out: parent.to, indent, depth, after: true });
+    const indent = lineIndent(doc, parent.from), depth = itemDepth(parent), at = parent.parent.getChildren("ListItem").indexOf(parent);
+    points.push({ pos: parent.from, slot: at, out: parent.from, indent, depth, after: false });
+    points.push({ pos: parent.to, slot: at + 1, out: parent.to, indent, depth, after: true });
   }
   return points;
 }
@@ -175,13 +177,14 @@ function nestedPoints(state, found) {
 export function dropPoints(state, pos) {
   const found = blockUnits(state, pos);
   if (!found) return null;
-  const { raw, nodes, names, index, last, item } = found, points = [{ pos: nodes[index].from, slot: index, own: true, depth: item ? itemDepth(raw[index]) : 0 }];
+  const { raw, nodes, names, index, last, item } = found, depth = item ? itemDepth(raw[index]) : 0;
+  const points = [{ pos: nodes[index].from, slot: index, own: true, depth }];
   for (let slot = 0; slot <= nodes.length; slot++) {
     if (slot >= index && slot <= last + 1) continue;
-    if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot, depth: item ? itemDepth(raw[index]) : 0 });
+    if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot, depth });
   }
   if (item) points.push(...nestedPoints(state, found));
-  return { ...found, depth: item ? itemDepth(raw[index]) : 0, points };
+  return { ...found, depth, points };
 }
 
 // --- Line endings carried by a move ---
@@ -299,9 +302,7 @@ function shiftLines(doc, from, to, delta) {
   if (!delta) return doc.sliceString(from, to);
   const lines = [];
   for (let line = doc.lineAt(from); line.from <= to; line = doc.line(line.number + 1)) {
-    const lead = /^[ \t]*/.exec(line.text)[0].length;
-    if (delta > 0) lines.push(line.text.trim() ? " ".repeat(delta) + line.text : line.text);
-    else lines.push(line.text.slice(Math.min(lead, -delta)));
+    lines.push(shifted(line.text, delta));
     if (line.number === doc.lines) break;
   }
   return lines.join("\n");
