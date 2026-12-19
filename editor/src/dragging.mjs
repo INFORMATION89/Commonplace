@@ -30,9 +30,10 @@ export class BlockDrag {
     this.touch = touch;
     view.dom.addEventListener("pointermove", event => this.hover(event));
     document.addEventListener("pointermove", event => this.near(event), { passive: true });
-    // The pointer leaving the page, the page losing focus, typing and scrolling all put the handle away.
+    // The pointer leaving the page, the page losing focus or becoming hidden, typing and scrolling all put the handle away or cancel a drag.
     document.documentElement.addEventListener("pointerleave", () => this.hide());
-    window.addEventListener("blur", () => this.active ? this.finish(null, false) : this.hide());
+    window.addEventListener("blur", () => this.active ? this.cancel() : this.hide());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.cancel(); });
     // A modifier alone is not typing: Shift is held to extend a selection by clicking the handle.
     view.dom.addEventListener("keydown", event => { if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) this.hide(); }, true);
     view.dom.addEventListener("pointerdown", event => { this.hide(); this.pick(event); }, true);
@@ -98,6 +99,9 @@ export class BlockDrag {
     if (changed && !still()) handle.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion.handleMs, easing: motion.easing });
   }
   hide() { if (!this.active) this.handle.removeAttribute("data-shown"); }
+  // End any drag without changing the note: the card goes back where the block is.
+  // A note switch, close or outside change uses an instant cancel: nothing of the old drag outlives the change.
+  cancel(instant = false) { if (this.active) this.finish(null, false, instant); }
 
   // A picture is picked up by itself: press it and drag to move it as a block; a press that goes nowhere selects it.
   pick(event) {
@@ -187,7 +191,7 @@ export class BlockDrag {
     if (this.pickedLine) { const { from, to } = this.pickedLine; this.pickedLine = null; writing.view.dispatch({ selection: { anchor: from, head: to }, userEvent: "select.pointer" }); return; }
     if (this.pos !== null) writing.selectBlock(this.pos, extend);
   }
-  finish(event, drop) {
+  finish(event, drop, instant = false) {
     const drag = this.active;
     if (!drag) return;
     this.active = null;
@@ -210,17 +214,21 @@ export class BlockDrag {
     const { card } = drag, current = view.state.field(dragField), room = Math.max(0, innerHeight - card.offsetHeight * dragging.cardScale);
     // One measured landing. The destination is arithmetic on the layout (it does not depend on slides still running), and the
     // neighbours glide from where they are drawn now over the same time as the card, so nothing snaps first.
-    if (drop && target && !target.own && current) {
+    if (drop && target && !target.own && current && !instant) {
       const top = landingTop(view, { ...target, count: drag.count }, current) + (target.slot === drag.count ? drag.sep : 0);
       slide(view, () => { if (!this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false)) view.dispatch({ effects: setDrag.of(null) }); }, dragging.dropMs);
       this.glide(card, { left: drag.left, top: Math.min(Math.max(top, 0), room) });
+    } else if (instant) {
+      // The view is changing or the note changed from outside: end the drag at once, keeping the reading place.
+      holdReading(view, () => view.dispatch({ effects: setDrag.of(null) }));
+      card.remove();
     } else {
       // Nothing changes. The card always goes back to the block's place, kept inside the window, and is never faded away.
       slide(view, () => holdReading(view, () => view.dispatch({ effects: setDrag.of(null) })), dragging.dropMs);
-      const home = view.coordsAtPos(drag.found.own.from, 1);
+      const home = view.coordsAtPos(Math.min(drag.found.own.from, view.state.doc.length), 1);
       this.glide(card, { left: drag.left, top: Math.min(Math.max(home?.top ?? drag.y, 0), room) });
     }
-    this.writing.view.focus();
+    if (event) this.writing.view.focus();
     this.hide();
   }
   // The card settles into place, becoming full size and opaque as it lands.

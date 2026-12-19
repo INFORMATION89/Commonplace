@@ -1,14 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ensureSyntaxTree } from "@codemirror/language";
+import { undo, redo } from "@codemirror/commands";
 import { moveBlockTo, moveBlock, dropPoints, carried } from "../src/blocks.mjs";
+import { endingsAt, markdownText } from "../src/markdown.mjs";
 import { documentState } from "./support.mjs";
 
+function applyMove(state, result) {
+  return state.update({ changes: result.changes, selection: result.selection,
+    effects: result.endings ? [endingsAt.of({ index: 0, list: result.endings })] : [] }).state;
+}
 // Move the block holding the first occurrence of `word` in front of sibling `slot`.
 function move(text, word, slot) {
-  const state = documentState(text), pos = text.indexOf(word);
+  const state = documentState(text), pos = state.doc.toString().indexOf(word);
   const result = moveBlockTo(state, pos, slot);
-  return result && state.update({ changes: result.changes, selection: result.selection }).state.doc.toString();
+  return result && applyMove(state, result).doc.toString();
+}
+function moveMarkdown(text, word, slot) {
+  const state = documentState(text), pos = state.doc.toString().indexOf(word);
+  const result = moveBlockTo(state, pos, slot);
+  return result && { state: applyMove(state, result), text: markdownText(applyMove(state, result)) };
+}
+function keyboardMarkdown(text, word, up) {
+  const pos = documentState(text).doc.toString().indexOf(word) + 1;
+  const state = documentState(text, pos), result = moveBlock(state, up);
+  return result && { state: applyMove(state, result), text: markdownText(applyMove(state, result)) };
 }
 const slots = (text, word) => dropPoints(documentState(text), text.indexOf(word)).points.map(point => point.slot);
 
@@ -131,4 +147,51 @@ test("a section lands only where it cannot capture or lose text", () => {
       if (!/^## /.test(word)) assert.deepEqual(owner(next), owner(text), word + " to " + slot + " changed what belongs to what");
     }
   }
+});
+
+test("a CRLF note keeps its endings through a move, undo and redo", () => {
+  for (const [text, moved] of [
+    ["One.\r\n\r\nTwo.\r\n\r\nThree.\r\n\r\nFour.\r\n", "Three.\r\n\r\nOne.\r\n\r\nTwo.\r\n\r\nFour.\r\n"],
+    ["One.\r\n\r\nTwo.\r\n\r\nThree.", "Three.\r\n\r\nOne.\r\n\r\nTwo."],
+  ]) {
+    let state = documentState(text), dispatch = tr => { state = tr.state; };
+    const result = moveBlockTo(state, state.doc.toString().indexOf("Three"), 0);
+    assert.ok(result);
+    state = applyMove(state, result);
+    assert.equal(markdownText(state), moved);
+    assert.ok(undo({ state, dispatch }), "one undo");
+    assert.equal(markdownText(state), text, "undo restores every byte");
+    assert.ok(redo({ state, dispatch }), "one redo");
+    assert.equal(markdownText(state), moved, "redo restores the moved note's bytes");
+  }
+});
+test("a mixed note keeps each surviving ending and a seam uses its own ending", () => {
+  const mixed = "One\r\n\r\nTwo\n\nThree\r\n\r\nFour\n\nFive";
+  const down = moveMarkdown(mixed, "One", 4);
+  assert.equal(down.text, "Two\n\nThree\r\n\r\nFour\n\nOne\n\nFive");
+  let state = documentState(mixed);
+  state = applyMove(state, moveBlockTo(state, state.doc.toString().indexOf("One"), 4));
+  assert.equal(markdownText(state), down.text);
+  const dispatch = tr => { state = tr.state; };
+  assert.ok(undo({ state, dispatch }));
+  assert.equal(markdownText(state), mixed, "undo is byte-identical");
+  const seam = "A\r\nB\r\n\r\nC\n\nD";
+  assert.equal(moveMarkdown(seam, "C", 0).text, "C\r\n\r\nA\r\nB\n\nD");
+});
+test("keyboard moves keep CRLF and mixed endings", () => {
+  const crlf = "# A\r\n\r\nalpha\r\n\r\n# B\r\n\r\nbeta";
+  assert.equal(keyboardMarkdown(crlf, "# B", true).text, "# B\r\n\r\nbeta\r\n\r\n# A\r\n\r\nalpha");
+  const mixed = "One\r\n\r\nTwo\n\nThree\r\n\r\nFour";
+  assert.equal(keyboardMarkdown(mixed, "Two", false).text, "One\r\n\r\nThree\n\nTwo\r\n\r\nFour");
+});
+test("front matter stays untouched and cannot be dragged", () => {
+  const text = "---\nid: abc\n---\n\nOne.\n\nTwo.";
+  assert.equal(moveMarkdown(text, "One.", 2).text, "---\nid: abc\n---\n\nTwo.\n\nOne.");
+  const state = documentState(text), inside = text.indexOf("id:");
+  assert.equal(carried(state, inside), null);
+  assert.equal(dropPoints(state, inside), null);
+  assert.equal(moveBlockTo(state, inside, 0), null);
+  assert.equal(moveBlock(documentState(text, inside + 1), true), null);
+  const crlf = "---\r\nid: abc\r\n---\r\n\r\nOne.\r\n\r\nTwo.";
+  assert.equal(moveMarkdown(crlf, "One.", 2).text, "---\r\nid: abc\r\n---\r\n\r\nTwo.\r\n\r\nOne.");
 });

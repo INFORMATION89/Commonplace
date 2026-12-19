@@ -1,5 +1,6 @@
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language";
 import { prefix } from "./structure.mjs";
+import { lineEndings, metadataEnd } from "./markdown.mjs";
 
 const whole = (doc, from, to) => ({ from: doc.lineAt(from).from, to: doc.lineAt(to).to });
 
@@ -109,10 +110,12 @@ function sectionEnd(names, i) {
 // name, plus the run that holds the position: one block, or a heading with its
 // section. Null where nothing can move, such as a table cell.
 function blockUnits(state, pos) {
-  const { doc } = state, unit = unitAt(state, pos);
-  if (!unit) return null;
+  const { doc } = state, body = metadataEnd(doc), unit = unitAt(state, pos);
+  if (!unit || unit.from < body) return null;
   const item = unit.name === "ListItem", raw = [];
-  for (let child = unit.parent.firstChild; child; child = child.nextSibling) if (!item || child.name === "ListItem") raw.push(child);
+  for (let child = unit.parent.firstChild; child; child = child.nextSibling) {
+    if (item ? child.name === "ListItem" : child.from >= body) raw.push(child);
+  }
   const index = raw.findIndex(node => node.from === unit.from && node.to === unit.to);
   if (index < 0) return null;
   const names = raw.map(node => node.name), nodes = raw.map(node => whole(doc, node.from, node.to));
@@ -149,6 +152,58 @@ export function dropPoints(state, pos) {
   return { ...found, points };
 }
 
+// --- Line endings carried by a move ---
+//
+// CodeMirror's document stores line breaks as plain \n; the note's own endings
+// live beside it (`lineEndings`), one per line break. A move keeps every break's
+// ending with the text it belongs to: breaks in unchanged text, or in a block
+// or gap copied to a new place, travel with that text, and a separator added at
+// a seam takes an ending already used there.
+function breaksBetween(state, from, to) {
+  const all = lineEndings(state);
+  if (!all) return [];
+  const { doc } = state;
+  return all.slice(doc.lineAt(from).number - 1, doc.lineAt(to).number - 1);
+}
+// The ending of the break before the line holding pos, or after it.
+function endingBefore(state, pos) {
+  const all = lineEndings(state);
+  if (!all?.length) return "\n";
+  const { doc } = state;
+  return all[doc.lineAt(pos).number - 2] ?? all[0];
+}
+function endingAfter(state, pos) {
+  const all = lineEndings(state);
+  if (!all?.length) return "\n";
+  const { doc } = state;
+  return all[doc.lineAt(pos).number - 1] ?? all.at(-1);
+}
+const copied = (from, to) => ({ copy: [from, to] });
+const breaksOf = list => ({ breaks: list });
+
+// Each edit replaces old text [from, to) with `insert`. Its pieces list that
+// inserted text in order: old text copied from [from, to) keeps the endings of
+// its own breaks, and a new break takes the ending named for its seam.
+function movedEndings(state, edits) {
+  const all = lineEndings(state);
+  if (!all) return null;
+  const out = [], push = (from, to) => out.push(...breaksBetween(state, from, to));
+  let cursor = 0;
+  for (const edit of edits.toSorted((a, b) => a.from - b.from)) {
+    push(cursor, edit.from);
+    for (const piece of edit.pieces) {
+      if (piece.copy) push(...piece.copy);
+      else out.push(...piece.breaks);
+    }
+    cursor = edit.to ?? edit.from;
+  }
+  push(cursor, state.doc.length);
+  return out;
+}
+function moved(state, edits) {
+  return { changes: edits.map(({ from, to = from, insert }) => ({ from, to, insert })), endings: movedEndings(state, edits) };
+}
+
 // Move a run of siblings in front of sibling number slot (the sibling count
 // means the end). Nothing outside the run, its neighbours and the separators
 // between them is rewritten. Null where the move would join two lists or code blocks.
@@ -158,28 +213,49 @@ function relocate(state, { nodes, names, index, last, own }, slot) {
   const gap = (a, b) => doc.sliceString(nodes[a].to, nodes[b].from);
   // A blank line is added where the new neighbours lack one they need.
   const fix = (a, b, between) => !!names[a] && !!names[b] && needsBlank(names[a], names[b], between);
-  let changes, start;
+  let start, edits;
   if (slot < index) {
     const target = nodes[slot], after = gap(slot, slot + 1);
-    const above = slot > 0 && fix(slot - 1, index, gap(slot - 1, slot)), closed = last + 1 < nodes.length && fix(index - 1, last + 1, gap(last, last + 1));
-    const middle = fix(last, slot, after) ? "\n\n" : after;
-    changes = [{ from: target.from, insert: (above ? "\n" : "") + text + middle }, { from: nodes[index - 1].to, to: own.to, insert: closed ? "\n" : "" }];
+    const above = slot > 0 && fix(slot - 1, index, gap(slot - 1, slot));
+    const closed = last + 1 < nodes.length && fix(index - 1, last + 1, gap(last, last + 1));
+    const newMiddle = fix(last, slot, after), middle = newMiddle ? "\n\n" : after;
+    const seamBefore = endingBefore(state, target.from), seamAfter = endingAfter(state, nodes[slot].to);
+    edits = [
+      { from: target.from, insert: (above ? "\n" : "") + text + middle, pieces: [
+        ...(above ? [breaksOf([seamBefore])] : []),
+        copied(own.from, own.to),
+        newMiddle ? breaksOf([seamAfter, seamAfter]) : copied(nodes[slot].to, nodes[slot + 1].from),
+      ] },
+      { from: nodes[index - 1].to, to: own.to, insert: closed ? "\n" : "",
+        pieces: closed ? [breaksOf([endingAfter(state, own.to)])] : [] },
+    ];
     start = target.from + (above ? 1 : 0);
   } else {
     const next = nodes[last + 1], removed = next.from - own.from;
     const closed = index > 0 && fix(index - 1, last + 1, gap(index - 1, index)), kept = removed - (closed ? 1 : 0);
-    const remove = { from: own.from, to: next.from, insert: closed ? "\n" : "" };
+    const remove = { from: own.from, to: next.from, insert: closed ? "\n" : "",
+      pieces: closed ? [breaksOf([endingBefore(state, own.from)])] : [] };
     if (slot === nodes.length) {
-      const between = gap(nodes.length - 2, nodes.length - 1), joint = fix(nodes.length - 1, index, between) ? "\n\n" : between;
-      changes = [remove, { from: nodes.at(-1).to, insert: joint + text }];
-      start = nodes.at(-1).to - kept + joint.length;
+      const between = gap(nodes.length - 2, nodes.length - 1), at = nodes.at(-1).to;
+      const jointFix = fix(nodes.length - 1, index, between), joint = jointFix ? "\n\n" : between;
+      const seam = endingBefore(state, nodes.at(-1).from);
+      edits = [remove, { from: at, insert: joint + text, pieces: [
+        jointFix ? breaksOf([seam, seam]) : copied(nodes[nodes.length - 2].to, nodes[nodes.length - 1].from),
+        copied(own.from, own.to),
+      ] }];
+      start = at - kept + joint.length;
     } else {
-      const between = gap(slot - 1, slot), above = fix(slot - 1, index, between), middle = fix(last, slot, between) ? "\n\n" : between;
-      changes = [remove, { from: nodes[slot].from, insert: (above ? "\n" : "") + text + middle }];
+      const between = gap(slot - 1, slot), above = fix(slot - 1, index, between), newMiddle = fix(last, slot, between);
+      const middle = newMiddle ? "\n\n" : between, seam = endingBefore(state, nodes[slot].from);
+      edits = [remove, { from: nodes[slot].from, insert: (above ? "\n" : "") + text + middle, pieces: [
+        ...(above ? [breaksOf([seam])] : []),
+        copied(own.from, own.to),
+        newMiddle ? breaksOf([seam, seam]) : copied(nodes[slot - 1].to, nodes[slot].from),
+      ] }];
       start = nodes[slot].from - kept + (above ? 1 : 0);
     }
   }
-  return { changes, jump: { ...own, start }, start, own, items: names[index] === "ListItem" };
+  return { ...moved(state, edits), jump: { ...own, start }, start, own, items: names[index] === "ListItem" };
 }
 
 // Drag: move the run holding pos (a block, or a heading with its section) to any landing place.
@@ -227,10 +303,18 @@ export function moveBlock(state, up) {
   if (seams.some(([a, b]) => names[a] && names[b] && joins(names[a], names[b]))) return null;
   const [fixTop, fixMiddle, fixBottom] = seams.map(([a, b, gap]) => !!names[a] && !!names[b] && needsBlank(names[a], names[b], gap));
   const gap = fixMiddle ? "\n\n" : between;
-  const changes = up
-    ? [{ from: other.from, to: own.from, insert: fixTop ? "\n" : "" }, { from: own.to, insert: gap + text + (fixBottom ? "\n" : "") }]
-    : [{ from: own.from, insert: (fixTop ? "\n" : "") + text + gap }, { from: own.to, to: other.to, insert: fixBottom ? "\n" : "" }];
+  const betweenBreaks = breaksBetween(state, ...(up ? [other.to, own.from] : [own.to, other.from]));
+  const middleSeam = betweenBreaks.at(-1) ?? endingBefore(state, up ? own.from : other.from);
+  const topPiece = fixTop ? [breaksOf([endingBefore(state, up ? other.from : own.from)])] : [];
+  const middlePiece = fixMiddle ? breaksOf([middleSeam, middleSeam]) : up ? copied(other.to, own.from) : copied(own.to, other.from);
+  const textPiece = copied(other.from, other.to);
+  const bottomPiece = fixBottom ? [breaksOf([up ? endingAfter(state, own.to) : endingAfter(state, other.to)])] : [];
+  const edits = up
+    ? [{ from: other.from, to: own.from, insert: fixTop ? "\n" : "", pieces: topPiece },
+      { from: own.to, insert: gap + text + (fixBottom ? "\n" : ""), pieces: [middlePiece, textPiece, ...bottomPiece] }]
+    : [{ from: own.from, insert: (fixTop ? "\n" : "") + text + gap, pieces: [...topPiece, textPiece, middlePiece] },
+      { from: own.to, to: other.to, insert: fixBottom ? "\n" : "", pieces: bottomPiece }];
   // Where the moved run starts afterwards, for anything anchored inside it.
   const start = up ? other.from + (own.to - own.from) + (own.from - other.to) : own.from;
-  return { changes, jump: { ...other, start }, items: found.item };
+  return { ...moved(state, edits), jump: { ...other, start }, items: found.item };
 }

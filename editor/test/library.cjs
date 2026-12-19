@@ -500,4 +500,88 @@ suite({
     const sources = await page.evaluate(() => [...document.querySelectorAll(".picture img")].map(image => image.getAttribute("src")));
     assert.deepEqual(sources, ["commonplace-attachment://library/attachments/a%20b.png"]);
   },
+
+  async "a CRLF note keeps every ending through a drag and undo, with front matter untouched"({ call, page, settle, run, key }) {
+    const head = `---\r\nid: ${ID}\r\n---\r\n`;
+    const text = head + "One.\r\n\r\nTwo.\r\n\r\nThree.\r\n\r\nFour.";
+    await call("open", { session: "s1", id: ID, title: "Alpha", text, hash: "h1", looks: null });
+    const grip = await startDrag(page, "One.");
+    const last = await beside(page, page.locator(".cm-line", { hasText: "Four." }).first());
+    await dropBelow(page, grip, last);
+    const moved = head + "Two.\r\n\r\nThree.\r\n\r\nFour.\r\n\r\nOne.";
+    const taken = await call("take", { session: "s1" });
+    assert.equal(taken.text, moved, "front matter untouched, separators are CRLF, no trailing newline added");
+    assert.ok(!/\n/.test(taken.text.replace(/\r\n/g, "")), "no lone LF: " + JSON.stringify(taken.text));
+    assert.ok(!/\r(?!\n)/.test(taken.text), "no lone CR");
+    await run("undo"); await settle();
+    assert.equal((await call("take", { session: "s1" })).text, text, "undo is byte-identical");
+    await run("redo"); await settle();
+    assert.equal((await call("take", { session: "s1" })).text, moved, "redo restores the moved note");
+  },
+
+  async "a drag reports one change, writes nothing until the drop, and saves old then final text"({ call, page, settle, sent, run }) {
+    const text = front(ID) + "One.\n\nTwo.\n\nThree.";
+    await call("open", { session: "s1", id: ID, title: "Alpha", text, hash: "h1", looks: null });
+    const grip = await startDrag(page, "Two.");
+    const during = await call("take", { session: "s1" });
+    assert.equal(during.text, text, "a save during the drag writes the old text");
+    assert.equal((await sent("changed")).length, 0, "no change message from the void or slot");
+    assert.equal(await page.locator(".dragcard").count(), 1);
+    assert.equal(await page.locator(".dropslot").count(), 1);
+    const last = await beside(page, page.locator(".cm-line", { hasText: "Three." }).first());
+    await dropBelow(page, grip, last);
+    const after = await call("take", { session: "s1" });
+    assert.equal(after.text, front(ID) + "One.\n\nThree.\n\nTwo.", "the drop is one move");
+    assert.equal(after.revision, during.revision + 1, "one revision");
+    const changes = await sent("changed");
+    assert.deepEqual(changes.map(message => message.revision), [1], "one changed message, not one per frame");
+    await run("undo"); await settle();
+    assert.equal((await call("take", { session: "s1" })).text, text, "one undo");
+  },
+
+  async "a document change from the host or a note switch cancels the drag before anything stale drops"({ call, page, settle, source, run, key }) {
+    // The host adds the id line on a first save while a block is being carried.
+    const body = "One.\n\nTwo.\n\nThree.";
+    await call("open", { session: "s1", id: ID, title: "Alpha", text: body, hash: "h1", looks: null });
+    await startDrag(page, "Two.");
+    const taken = await call("take", { session: "s1" });
+    assert.equal(taken.text, body);
+    const savedText = "---\nid: " + ID + "\n---\n\n" + body;
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "h2", text: savedText });
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await page.locator(".dropslot").count(), 0, "the slot is gone");
+    const last = await beside(page, page.locator(".cm-line", { hasText: "Three." }).first());
+    await page.mouse.move(200, last.y + last.height + 30, { steps: 4 });
+    await page.mouse.up(); await settle();
+    assert.equal((await call("take", { session: "s1" })).text, savedText, "release did not apply a stale move");
+    // Switching notes mid-drag cancels first and leaves both notes as they were.
+    await call("open", { session: "s2", id: OTHER, title: "Beta", text: front(OTHER) + "Alpha.\n\nBeta.\n\nGamma.", hash: "hb", looks: null });
+    await startDrag(page, "Beta.");
+    await call("open", { session: "s3", id: ID, title: "Alpha", text: front(ID) + "Back.\n", hash: "h3", looks: null });
+    await page.mouse.up(); await settle();
+    assert.equal(await page.locator(".dragcard, .dropslot").count(), 0, "nothing of the old drag is left on the new note");
+    assert.equal((await call("take", { session: "s3" })).text, front(ID) + "Back.\n", "the new note is untouched");
+  },
 }, { library: true });
+
+const hoverZone = 56; // dragging.hoverZone in config.mjs
+const beside = async (page, locator) => {
+  const box = await locator.boundingBox();
+  const margin = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#heading")).paddingLeft));
+  return { ...box, x: box.x + margin - hoverZone };
+};
+async function startDrag(page, word) {
+  const box = await beside(page, page.locator(".cm-line", { hasText: word }).first());
+  await page.mouse.move(box.x + 30, box.y + 5); await page.mouse.move(box.x + 20, box.y + 8);
+  await page.waitForSelector(".blockhandle[data-shown]");
+  const grip = await page.locator(".blockhandle").boundingBox();
+  await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
+  await page.mouse.move(grip.x + 4, grip.y + 60, { steps: 4 });
+  return grip;
+}
+async function dropBelow(page, grip, target) {
+  await page.mouse.move(grip.x + 4, target.y + target.height + 30, { steps: 10 });
+  await page.mouse.up();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
+  await page.waitForFunction(() => !document.querySelector(".dragcard"));
+}

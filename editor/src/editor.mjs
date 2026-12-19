@@ -11,7 +11,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, leaveBlock, prefix } from "./structure.mjs";
-import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
+import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, endingsAt, rerender, trusted } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -105,6 +105,7 @@ export class Writing {
 
   // No note open: the page shows nothing to edit.
   empty(on) {
+    if (on) this.drag?.cancel(true);
     document.documentElement.classList.toggle("empty", on);
     this.view.contentDOM.contentEditable = on ? "false" : "true";
   }
@@ -211,6 +212,7 @@ export class Writing {
   show(id) {
     const next = this.notes.get(id);
     if (!next) return;
+    this.drag?.cancel(true);
     this.cells.active?.close();
     if (this.note !== next) {
       this.note.state = this.view.state;
@@ -449,7 +451,7 @@ export class Writing {
     // The neighbour moves, so a caret at the edge of the user's block must be
     // told which side of the inserted text to stay on.
     this.dispatch(view, { changes, selection: view.state.selection.map(changes, up ? -1 : 1),
-      effects: this.refolded(result.jump, map(result.jump.start)),
+      effects: [...this.refolded(result.jump, map(result.jump.start)), ...(result.endings ? [endingsAt.of({ index: 0, list: result.endings })] : [])],
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
@@ -476,7 +478,7 @@ export class Writing {
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
-      effects: [this.refolded(result.jump, map(result.jump.start)), effects].flat(),
+      effects: [this.refolded(result.jump, map(result.jump.start)), ...(result.endings ? [endingsAt.of({ index: 0, list: result.endings })] : []), effects].flat(),
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line", follow);
     return true;
   }
@@ -827,6 +829,8 @@ export class Writing {
 
   toggleSource() {
     const { view } = this, anchor = this.anchor();
+    this.drag?.cancel(true);
+    this.drag?.hide();
     this.cells.active?.close();
     this.slashStart = this.pending = this.painted = this.counts = null;
     const source = !this.flags.source;
@@ -991,6 +995,8 @@ export class Writing {
     view.dom.classList.toggle("picture-picked", picked);
   }
   updated(update) {
+    // A document change from outside the drag ends it before anything else: never apply a stale drop.
+    if (update.docChanged && this.drag?.active) this.drag.cancel(true);
     // A long jump can pass the part that is already parsed. Style it before
     // the next frame instead of showing its Markdown for a moment.
     if (update.viewportChanged && !this.flags.source && !syntaxTreeAvailable(update.state, update.view.viewport.to)) {
