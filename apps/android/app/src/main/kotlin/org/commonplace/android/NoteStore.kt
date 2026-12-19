@@ -31,9 +31,14 @@ class NoteStore(
     private val vault: Vault = write {
         if (starter != null && !paths.library.exists()) {
             val staging = Files.createTempDirectory(paths.root.toPath(), "starter").toFile()
-            starter(staging)
-            // Only the first open, on this process's single writer. Never merge fixtures into a library.
-            Files.move(staging.toPath(), paths.library.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            try {
+                starter(staging)
+                // Only the first open, on this process's single writer. Never merge fixtures into a library.
+                Files.move(staging.toPath(), paths.library.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                // A failed seed or move must not leave a half library behind.
+                staging.deleteRecursively()
+            }
         }
         Vault.open(paths.library.path, paths.state.path)
     }

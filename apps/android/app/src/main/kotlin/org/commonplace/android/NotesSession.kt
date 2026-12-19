@@ -254,16 +254,18 @@ class NotesSession(
         if (value == query || open != null || showingDeleted) return scan
         query = value
         groups = emptyList()
-        searching = true
-        return requestList()
+        return requestList(debounce = true)
     }
 
     // Only reads are cancellable. withContext skips cancelled work on the writer and
     // discards late replies on Main, including a previous scan for the same query.
-    private fun requestList(): Job {
+    // Typing waits out the debounce; every search still reads every note.
+    private fun requestList(debounce: Boolean = false): Job {
         scan?.cancel()
         val requested = query
+        searching = true
         return main.launch {
+            if (debounce) delay(AppConfig.SEARCH_DELAY_MILLIS)
             withContext(writerDispatcher) {
                 runCatching { store.await().groups(requested) }
             }.onSuccess { groups = it }
