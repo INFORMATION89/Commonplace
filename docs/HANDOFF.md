@@ -7,6 +7,14 @@ using the core's existing pin API. The list refreshes after the change, so a
 pinned note moves under Pinned and returns to its date when unpinned, and a
 failed pin has its own message. Covered by a new instrumented test; not yet seen
 on a phone.
+## Android interface and minimum SDK · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The owner raised the Android minimum to Android 12 (API 31, D-108) and asked for
+an M3 Expressive pass over the interface without touching the editor. CI now
+tests API 31 and API 37 emulators. The theme maps every Material type role,
+including the emphasized ones, to Roboto Flex, and the 4 dp spacing scale has
+named steps instead of arithmetic. Navigation uses Material Symbols icons.
+Details fill in as the batch is verified; see the open PR.
 
 ## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
 

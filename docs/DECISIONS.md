@@ -481,3 +481,13 @@ by default, with a floating option for a selection. The editor host contract
 continues to govern revisions, saving and closing. Typed slash remains literal
 until native dismissal can clear the current request under an approved bridge
 decision. [Review evidence and limits](testing/ANDROID_A2.md).
+
+## D-108 — The Android minimum is Android 12 (2026-12-19, owner decision)
+
+Model: SubQ Savant 1.4 Free
+
+The owner raised the Android minimum from API 26 (Android 8.0) to API 31
+(Android 12). Compile and target stay at 37.1/37. Dynamic color is guaranteed
+from Android 12, so the static-scheme fallback is removed. CI tests API 31 and
+API 37 emulators in place of API 26 and 37. The design research keeps Android
+15-18 as the evaluation priority; this sets the floor, not the target.

@@ -737,6 +737,17 @@ suite({
     await run("moveDown"); await settle();
     assert.equal(await source(), "one\n\nthree\n\ntwo");
   },
+  async "a triple-clicked heading keeps its caret on the heading, not on the line after it"({ load, page, settle, source }) {
+    await load("# A\nalpha\n\n# B\nbeta");
+    await page.locator(".cm-line").first().click({ clickCount: 3 });
+    await page.keyboard.type("x"); await settle();
+    assert.equal(await source(), "x\nalpha\n\n# B\nbeta", "typing replaced the heading itself, not its break");
+    // A paragraph keeps the usual triple click: the whole line and its break.
+    await load("one\n\ntwo");
+    await page.locator(".cm-line", { hasText: "one" }).first().click({ clickCount: 3 });
+    await page.keyboard.type("y"); await settle();
+    assert.equal(await source(), "y\ntwo", "a paragraph still selects through its break");
+  },
   async "attached files keep their names as labels, resolve, and survive Source, undo and redo"({ load, call, page, run, source, settle }) {
     const names = ["photo\\.pdf", "a [b] (c).pdf", "x &amp; y.pdf", "**bold** _u_ `c`.pdf", "my résumé 😀.pdf", "ملف.pdf", "報告.v2.final.pdf", "he said \"hi\".pdf", "#1 > 2.pdf"];
     for (const name of names) {
