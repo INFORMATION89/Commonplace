@@ -43,6 +43,8 @@ fun EditorScreen(session: NotesSession, snackbar: SnackbarHostState) {
                 actions = {
                     NoteMenu(
                         title = note.title,
+                        pinned = note.id in session.pinned,
+                        onTogglePin = { session.togglePin(note.id) },
                         onRename = { session.rename(note.id, it) },
                         onDelete = { session.delete(note.id) },
                     )

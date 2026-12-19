@@ -74,6 +74,13 @@ class NoteStore(
 
     fun listDeleted(): List<DeletedNote> = vault.listDeleted()
 
+    /** Pinned note ids in pin order. */
+    fun listPinned(): List<String> = vault.listPinned()
+
+    fun pin(id: String) = write { vault.pin(id) }
+
+    fun unpin(id: String) = write { vault.unpin(id) }
+
     fun restore(deletionId: String): NoteMeta = write { vault.restoreDeleted(deletionId) }
 
     fun purge(deletionId: String) = write { vault.purgeDeleted(deletionId) }

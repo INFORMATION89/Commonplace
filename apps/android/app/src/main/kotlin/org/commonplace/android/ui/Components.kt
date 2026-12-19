@@ -39,6 +39,8 @@ fun dateAndTime(millis: Long): String =
 @Composable
 fun NoteMenu(
     title: String,
+    pinned: Boolean,
+    onTogglePin: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     expanded: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
@@ -50,7 +52,12 @@ fun NoteMenu(
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.rename)) },
+            text = { Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) },
+            onClick = {
+                open = false
+                onTogglePin()
+            },
+        )
             onClick = {
                 open = false
                 renaming = true
@@ -116,6 +123,7 @@ private fun title(notice: Notice): String = stringResource(
             Task.Delete -> R.string.failed_delete
             Task.Restore -> R.string.failed_restore
             Task.Purge -> R.string.failed_purge
+            Task.Pin -> R.string.failed_pin
         }
         is Notice.Conflict -> R.string.conflict_title
         is Notice.OpenNoteGone -> R.string.gone_title

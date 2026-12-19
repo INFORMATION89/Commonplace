@@ -27,7 +27,7 @@ import java.io.File
 
 enum class SaveState { Saved, Saving, Failed, Conflict }
 
-enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge }
+enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge, Pin }
 
 /** Something the user needs to be told. The screen turns it into words. */
 sealed interface Notice {
@@ -67,6 +67,10 @@ class NotesSession(
     var searching by mutableStateOf(false)
         private set
     var groups by mutableStateOf<List<NoteGroup>>(emptyList())
+        private set
+
+    /** Pinned note ids, in pin order, as the list groups them. */
+    var pinned by mutableStateOf<Set<String>>(emptySet())
         private set
     var deleted by mutableStateOf<List<DeletedNote>>(emptyList())
         private set
@@ -277,6 +281,19 @@ class NotesSession(
         reloadDeleted()
     }
 
+    /** Pinning moves the note under Pinned; unpinning returns it to its date. */
+    fun pin(id: String): Job = action {
+        perform(Task.Pin) { it.pin(id) }
+        reloadList()
+    }
+
+    fun unpin(id: String): Job = action {
+        perform(Task.Pin) { it.unpin(id) }
+        reloadList()
+    }
+
+    fun togglePin(id: String): Job = if (id in pinned) unpin(id) else pin(id)
+
     private fun action(block: suspend () -> Unit): Job = main.launch {
         actions.withLock {
             busy = true
@@ -311,9 +328,14 @@ class NotesSession(
         return main.launch {
             if (debounce) delay(AppConfig.SEARCH_DELAY_MILLIS)
             withContext(writerDispatcher) {
-                runCatching { store.await().groups(requested) }
-            }.onSuccess { groups = it }
-                .onFailure { notice = Notice.Failed(Task.List, it) }
+                runCatching {
+                    val notes = store.await()
+                    notes.groups(requested) to notes.listPinned().toSet()
+                }
+            }.onSuccess {
+                groups = it.first
+                pinned = it.second
+            }.onFailure { notice = Notice.Failed(Task.List, it) }
             searching = false
         }.also { scan = it }
     }
