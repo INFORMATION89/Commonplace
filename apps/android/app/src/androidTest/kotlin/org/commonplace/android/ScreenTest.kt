@@ -83,7 +83,7 @@ class ScreenTest {
         screen.onNodeWithText("Item 12").performClick()
         waitForText(text(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextReplacement("Packing list")
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText(resources.getQuantityString(R.plurals.found_count, 29, 29))
         field.assertTextContains("charger")
         screen.onNodeWithText("Item 13").assertIsDisplayed()
@@ -117,7 +117,7 @@ class ScreenTest {
         screen.waitForIdle()
         assertEquals(original, onMain { session.editor.text.replace("X", "").replace("y", "") })
 
-        tap(R.string.back)
+        tapIcon(R.string.back)
         screen.waitUntil(10_000) { session.open == null }
         val saved = paths.note("Odd.md").bytesAsText()
         assertTrue(saved.replace("X", "").replace("y", "").endsWith(original))
@@ -129,7 +129,7 @@ class ScreenTest {
         tapIcon(R.string.new_note)
         waitForText(text(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextInput("from the screen")
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText("Untitled")
 
         tapIcon(R.string.more)
@@ -157,7 +157,7 @@ class ScreenTest {
         screen.onNodeWithText("Groceries").assertIsDisplayed()
         tap(R.string.restore)
         waitForText(text(R.string.nothing_deleted))
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
     }

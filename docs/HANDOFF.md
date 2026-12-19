@@ -1,5 +1,14 @@
 # Handoff
 
+## Android interface and minimum SDK · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The owner raised the Android minimum to Android 12 (API 31, D-108) and asked for
+an M3 Expressive pass over the interface without touching the editor. CI now
+tests API 31 and API 37 emulators. The theme maps every Material type role,
+including the emphasized ones, to Roboto Flex, and the 4 dp spacing scale has
+named steps instead of arithmetic. Navigation uses Material Symbols icons.
+Details fill in as the batch is verified; see the open PR.
+
 ## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Rewrote `AGENTS.md` for shorter, higher-signal AI coding: read-first list with document precedence, workflow rules (real product, no vibe coding, bounded research, no hard-coding, risk-proportional verification, approved batches, ask-before rules), non-negotiables, design rules and definition of done. No policy change; same constraints, less prose.
