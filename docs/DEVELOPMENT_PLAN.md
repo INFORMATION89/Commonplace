@@ -1,6 +1,6 @@
 # Commonplace — Development Plan
 
-**Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. Initial W1 writing design sessions 01–07 are consolidated (D-037–D-043); W1 Batch 1 explicitly authorized (D-044, 2026-12-13). Historical specifications and tasks are reference material, not execution authorization.
+**Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. W1's specific screen approval remains a separate gate. Historical specifications and tasks are reference material, not execution authorization.
 **Date:** Initial plan 2026-11-28; reconciled 2026-12-08.
 **Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
 
@@ -35,7 +35,7 @@ PSC runs independently in its own repository. Commonplace owns Markdown and loca
 
 ## 0. Product direction after alpha
 
-The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair. For the W1 writing work (D-050, 2026-12-16) the macOS desktop is the primary development and evaluation platform: the shared editor stays portable, Android receives applicable shared improvements, and Windows native work follows when hardware is available. The real-note gate is unchanged. No public release date or feature milestone numbering is set by this revision.
+The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair; macOS follows. No public release date or feature milestone numbering is set by this revision.
 
 - Develop the writing experience and minimal visual system now, independently of AL-4/AL-5 acceptance. Later features remain in the ordered product backlog; detailed scope, contracts and release boundaries require approval.
 - Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
@@ -45,7 +45,7 @@ The product is a native, Markdown-first personal workspace. Windows and Android 
 
 ### 0.1 Confirmed writing direction
 
-See [writing research](WRITING_EXPERIENCE_RESEARCH.md), D-031 and D-037. One primary continuous visual Markdown writing surface; raw Markdown editing is a secondary document action, not a prominent mode switch. Stable formatting on caret movement; explore a smooth animated caret with reduced-motion support. No separate reading mode. Contextual selection toolbar, slash commands and accessible keyboard/touch alternatives. Curated adjustable document typography, with a preference for both semantic-role fonts and section overrides (A + B); arbitrary inline font changes are not selected. Optional focus mode is a writing environment toggle, not another editor view. Maintain exact Markdown, selection and undo behavior, accessible editing and safe incoming-sync behavior. D-040 approves editable reusable presets, application/binder/notebook/page inheritance, both section and paragraph overrides, curated/installed/imported font sources, quick plus advanced controls and synchronization of all Commonplace appearance preferences. D-041 approves a centered adaptive column, automatic margins, editable density, collapsing title, contextual wide content and optional metadata; explore breadcrumb, local saved time and sync status collapsing with title. D-042 approves Wada plus custom palettes, accent/tinted/expressive treatments, independent app/document palettes with inheritance, derived dark appearance with manual refinement, optional decoration and composable focus. D-043 approves stable automatic document palette identity with regenerate/manual override and the owner's inferred-title-informed assignment preference; exact algorithm, inference, persistence and rename behavior remain open. Responsive navigation and controls adapt to space/input, with native appearance panels and prioritized compact metadata. Font catalog, palette catalog, anchoring, persistence, sync format, font transfer, exact layout and export remain open. Only W1 Batch 1 is authorized (D-044); no new format, dependency or later implementation is approved.
+See [writing research](WRITING_EXPERIENCE_RESEARCH.md) and D-031. Exactly two editable views: Live Preview (default, minimal visible syntax) and Markdown source. No separate reading mode. Contextual selection toolbar, slash commands and accessible keyboard/touch alternatives. Curated adjustable document typography, with a preference for both semantic-role fonts and section overrides (A + B); arbitrary inline font changes are not selected. Optional focus mode is a writing environment toggle, not another editor view. Maintain exact Markdown, selection and undo behavior, accessible editing and safe incoming-sync behavior. Font catalog, inheritance, section anchoring, persistence and appearance sync/export are open; no new format or dependency is approved.
 
 ### 0.2 Confirmed desktop direction
 
@@ -58,28 +58,24 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 - Craft-inspired personalization and actual Wada color combinations are desired; specific palettes, fonts, treatments and decoration remain research. Canvas/moodboard visual export is a future requirement; format and behavior remain open. Motion-UI is a design-language reference, not a required runtime.
 - Native controls and motion first; Windows writing surfaces remain opaque and legible. Mica default, optional Acrylic/Solid are the documented desktop design direction subject to validation.
 
+### List and Canvas on Android and desktop
+
+Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home is a manually arranged workspace. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
+
 ## 1. Product delivery roadmap (active order)
 
 Each slice delivers an observable end-to-end workflow; build only the core, UI and integration needed. Order is not blanket approval of feature designs or releases. An isolated prototype may validate a later risk early.
 
 | Slice | User outcome | Scope and dependency |
 | --- | --- | --- |
-| W1 — Writing | Open, write and format in a stable visual Markdown editor | Completed in an isolated Mac app and Android preview, under [evaluation](testing/W1_COMPLETION.md), refined on the Mac ([refinement](testing/W1_REFINEMENT.md), preview still needing owner testing). One Markdown document, secondary source, responsive column, contextual controls and reduced-motion fallback. [Approved W1 Batch 1 and acceptance criteria](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design) (D-044); Windows host later. |
+| W1 — Writing | Open, write, format and switch views in an offline editor | Existing W1 proposal; local Mac browser harness with synthetic notes, Android native-shell feasibility, Windows host afterward. Two editable views, minimal role typography, contextual controls; screen approval remains separate. |
 | Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
 | Spatial workspace | Arrange existing notes on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
 | Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
 
-**Next milestone, 2026-12-17 (D-053).** One Mac app: the W1 editor and window on M1 storage, with an isolated evaluation library that survives quitting. Contract: [EDITOR_HOST](specs/EDITOR_HOST.md). Done when a person can browse, create, write, switch, rename, delete, undo, restore, quit and reopen with the same content, and the safety checks in the contract pass. Real notes and sync stay gated. Model: Claude Opus 5.5 (claude-opus-5-5).
-
-**W1 completion, 2026-12-15.** The approved completion brief (D-046, D-047) is implemented in an isolated Mac app and Android preview, awaiting owner evaluation. See [results](testing/W1_COMPLETION.md). Real notes wait for the checklist, independent review and approval of the open contracts. Model: Claude Opus 5.5 (claude-opus-5-5).
-
-**W1 Batch 1 review, 2026-12-14.** The [consolidated design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design) and D-037–D-044 remain authoritative. The owner authorized reconstruction of missing source and approved the locked editor dependencies. The [editor](../editor/README.md) and [Android harness](../apps/android/w1/README.md) are available on `codex/w1-writing`. Browser delivery substitutes for the unavailable Mac workspace. The [earlier screen proposal](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval) remains historical evidence. Windows and Android remain the initial product pair. Physical sync acceptance is separate from this isolated preview.
-
-The implementation review fixed editing across hidden delimiters, partial formatting and keyboard focus. Offline Chromium regressions passed. The local Android 13 software emulator reproduced a WebView crash even with static HTML. Host recovery worked. Check rendering and source access in the existing accelerated API 37 CI run. The [W1 handoff](HANDOFF.md#w1-batch-1-reconstructed-preview-2026-12-14) records targeted tests, artifact checks, platform limits and remaining acceptance work. Engineering owns regression and device verification. Reserve owner involvement for design feedback and product decisions. Keep the review synthetic and isolated. Real notes, further appearance work, PSC changes, merge and release remain outside this authorization.
-
-Model: exact executing model identifier and variant unavailable, version not exposed
+W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
 
 **Design throughout:** establish the smallest reusable typography, color/surface, spacing, icon and native interaction conventions through actual screens. Expand tokens and components as needed; no speculative standalone design-system project. Refine motion alongside interactions with reduced-motion and accessibility support. Prefer working previews and early owner feedback.
 
@@ -107,6 +103,8 @@ Follow the current core contract and decision log. Historical [vault layout, Mar
 The editor boundary stays local, vault-bounded and strictly secured. [Historical bridge proposal](HISTORICAL_PLAN.md#5-editor-bridge-contract-historical-proposal-revalidate-before-richer-editor-work) is not a current API. Validate against the approved writing design before implementation.
 
 ## 6. Design guidelines
+
+Consolidated agent-facing summaries: [design direction](DESIGN_DIRECTION.md), [desktop](DESIGN_DESKTOP.md), [mobile](DESIGN_MOBILE.md). This section and [DECISIONS.md](DECISIONS.md) remain the authority; the summaries must not contradict them.
 
 - **Follow each platform's design guidelines:** Apple Human Interface Guidelines on macOS; Fluent 2 and Windows design guidelines on Windows; Material 3 on Android.
 - **Standard values only:**
