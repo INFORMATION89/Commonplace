@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.commonplace.writing.preview" android:versionCode="1" android:versionName="W1">
+    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:label="Commonplace W1" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <activity android:name=".WritingActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

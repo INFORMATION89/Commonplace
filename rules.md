@@ -179,6 +179,15 @@ Use deterministic fixtures for ordinary tests. Network-dependent tests must be e
 
 A passing build is not proof of sync safety, accessibility, or device behavior. Report exactly what was tested and what remains unverified.
 
+### Proportionate testing (owner decision, 2026-12-18)
+
+- **Trust the platform.** Standard Apple (or Android/Windows) controls, system materials, system colours and platform conventions already handle light and dark appearance, text size and contrast. Do not test them or capture light/dark pairs for them.
+- **Test each behaviour once,** in one place. No duplicate checks across suites, appearances or pictures.
+- **Pictures:** one per screen whose look changed, in one appearance. Use a second appearance only for a colour or material the project defines itself.
+- **Rigorous tests only where data can be lost:** saving, files, deletion and undo, pins, sync, recovery and migration. These keep regression/integration tests and an independent review.
+- **Everything else** (layout, menus, palette, animation, focus presentation): a focused unit test where the logic is non-trivial, plus a short check in the real app.
+- **Batch rhythm:** while coding, run only the test file for the piece in progress. At the end, run lint, tests, the build and one app self-check once, push once, and let CI cover the rest.
+
 ## 13. Documentation and decisions
 
 1. Maintain one source of truth for each category of information.
@@ -190,6 +199,8 @@ A passing build is not proof of sync safety, accessibility, or device behavior. 
 7. Keep handoffs concise and actionable: current status, decisions, branch/commit, changed files, commands/results, risks, and next step.
 
 ## 14. Git and delivery
+
+Push substantive implementation checkpoints to a dedicated GitHub branch per AGENTS.md. Verify remote recovery before handoff.
 
 1. Work on a focused feature branch and use pull requests for changes.
 2. Keep commits cohesive and explain their purpose.

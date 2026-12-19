@@ -1,0 +1,69 @@
+import source from "../assets/palettes/wada.json" with { type: "json" };
+import { toOklch, toHex, contrast, legible } from "./color.mjs";
+
+// Every combination from the catalogue, exactly as transcribed there. The
+// file lists colours with their combination numbers; nothing is added here.
+const groups = new Map();
+for (const { name, hex, in: numbers } of source.colors) for (const n of numbers) {
+  if (!groups.has(n)) groups.set(n, []);
+  groups.get(n).push({ name, hex });
+}
+export const catalog = Object.freeze([...groups.keys()].sort((a, b) => a - b)
+  .map(n => Object.freeze({ id: "wada-" + n, name: "Combination " + n, colors: groups.get(n) })));
+const byId = new Map(catalog.map(palette => [palette.id, palette]));
+
+const neutral = Object.freeze({
+  light: { paper: "#fcfcfa", ink: "#262827", quiet: "#5f625f" },
+  dark: { paper: "#1f2221", ink: "#ebe9e4", quiet: "#b4b3ad" },
+});
+const ratios = Object.freeze({ ink: 7, quiet: 4.5, accent: 4.5, second: 4.5 });
+const paperTone = Object.freeze({
+  tinted: { light: { l: 0.968, c: 0.018 }, dark: { l: 0.235, c: 0.018 } },
+  expressive: { light: { l: 0.925, c: 0.05 }, dark: { l: 0.275, c: 0.045 } },
+});
+
+// Strongest colour first. It carries headings, links and markers.
+const ranked = colors => [...colors].map(({ hex }) => ({ hex, ...toOklch(hex) })).sort((a, b) => b.c - a.c);
+
+// Derive every role for one appearance. Text roles always meet their
+// contrast ratio, whichever colours the palette holds.
+export function colorRoles(palette, treatment, scheme, manual = {}) {
+  const base = neutral[scheme], colors = ranked(palette.colors);
+  const tone = paperTone[treatment]?.[scheme];
+  // The background takes the hue of the lightest colour with any colour in it.
+  const ground = [...colors].filter(color => color.c > 0.02).sort((a, b) => b.l - a.l)[0];
+  const paper = tone && ground ? toHex({ l: tone.l, c: Math.min(tone.c, ground.c), h: ground.h }) : base.paper;
+  const accent = legible(manual[scheme] ?? colors[0].hex, paper, ratios.accent);
+  const second = legible((colors[1] ?? colors[0]).hex, paper, ratios.second);
+  return { paper, ink: legible(base.ink, paper, ratios.ink), quiet: legible(base.quiet, paper, ratios.quiet), accent,
+    second: treatment === "accent" ? accent : second };
+}
+
+// Automatic choices are limited to combinations whose main colour stays
+// recognizable after the contrast adjustment in light and dark.
+const eligibility = Object.freeze({ chroma: 0.07, shift: 0.2, colors: 2 });
+export const automatic = Object.freeze(catalog.filter(({ colors }) => {
+  const [main] = ranked(colors);
+  return colors.length >= eligibility.colors && main.c >= eligibility.chroma && ["light", "dark"].every(scheme =>
+    Math.abs(toOklch(legible(main.hex, neutral[scheme].paper, ratios.accent)).l - main.l) <= eligibility.shift);
+}).map(palette => palette.id));
+
+// FNV-1a over the normalized title. Local, stable across platforms, and
+// independent of the note's contents.
+function hash(text) {
+  let value = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(text)) value = Math.imul(value ^ byte, 0x01000193) >>> 0;
+  return value;
+}
+// Choose once when a note first needs a palette. The caller keeps the result
+// through renames; a new seed is an explicit request for another choice.
+export function assign(title, identity, seed = 0) {
+  const key = title.normalize("NFC").trim().toLowerCase() || "untitled:" + identity;
+  return automatic[(hash(key) + seed * 7919) % automatic.length];
+}
+
+export const paletteFor = (id, custom = []) => byId.get(id) ?? custom.find(palette => palette.id === id) ?? null;
+export function customPalette(id, name, colors, manual = {}) {
+  const hexes = colors.filter(hex => /^#[\da-f]{6}$/i.test(hex)).slice(0, 4);
+  return hexes.length ? { id, name, colors: hexes.map(hex => ({ name: hex, hex: hex.toLowerCase() })), manual, custom: true } : null;
+}

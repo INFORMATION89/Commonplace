@@ -99,6 +99,8 @@ The editor boundary stays local, vault-bounded and strictly secured. [Historical
 
 ## 6. Design guidelines
 
+Consolidated agent-facing summaries: [design direction](DESIGN_DIRECTION.md), [desktop](DESIGN_DESKTOP.md), [mobile](DESIGN_MOBILE.md). This section and [DECISIONS.md](DECISIONS.md) remain the authority; the summaries must not contradict them.
+
 - **Follow each platform's design guidelines:** Apple Human Interface Guidelines on macOS; Fluent 2 and Windows design guidelines on Windows; Material 3 on Android.
 - **Standard values only:**
   - Use native UI spacing, fonts (SF Pro / Segoe UI Variable / Android system), colors and control sizes. Document typography is separately customizable per §0.1; approved app-specific tokens remain centralized.

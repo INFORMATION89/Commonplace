@@ -1,0 +1,209 @@
+import AppKit
+import WebKit
+
+/// Plain values from the page. They are created and read on the main actor.
+private struct Reply: @unchecked Sendable { let value: Any? }
+
+/// What the page reports, and the one way to ask it for anything.
+@Observable @MainActor
+final class EditorModel {
+  private(set) var commands: [CommandInfo] = []
+  private(set) var languages: [Language] = []
+  private(set) var catalogue = Catalogue()
+  private(set) var bindings: [String: KeyBinding] = [:]
+  private(set) var note = NoteInfo(id: "", title: "")
+  private(set) var statistics = Statistics()
+  private(set) var flags = Flags()
+  private(set) var outline: [OutlineItem] = []
+  private(set) var section = -1
+  private(set) var states: [String: CommandState] = [:]
+  private(set) var inTable = false
+  private(set) var search = SearchState()
+  private(set) var link: String?
+  private(set) var appearance = Appearance()
+  private(set) var colors: Colors?
+  private(set) var context = ContextTarget()
+  private(set) var ready = false
+  /// The page's own pictures of its bundled typefaces, keyed by family.
+  private(set) var fontImages: [String: NSImage] = [:]
+  /// Each family's name alone, drawn in it at the size of a pop-up's value.
+  private(set) var nameImages: [String: NSImage] = [:]
+  /// Sizes and sample sentence of the font pictures, as the page drew them.
+  private(set) var fontPreview = FontPreview()
+
+  var pane = Pane.info {
+    didSet {
+      if pane != .find { lastPane = pane }
+      // Highlights must not outlive the panel that can clear them.
+      if oldValue == .find, pane != .find { send("endSearch") }
+    }
+  }
+  /// The pane to return to after search.
+  private(set) var lastPane = Pane.info
+  /// Whether the font menu in the Appearance panel is open.
+  var fontMenu = false
+  var showDetails = false
+  /// Raised to move focus into the search field, even when already visible.
+  var searchFocus = 0
+  var replacing = false
+
+  @ObservationIgnored weak var web: WKWebView?
+  /// Callers waiting for the page to say it is ready.
+  @ObservationIgnored private var waitingForReady: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored var received: (Request) -> Void = { _ in }
+  @ObservationIgnored var stateChanged: () -> Void = {}
+  @ObservationIgnored private let decoder = JSONDecoder()
+
+  /// Page requests that need a window, menu or panel.
+  enum Request {
+    case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
+    case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
+    case bindings
+    /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
+    case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
+  }
+
+  /// Marks the page as not ready: it is being loaded again.
+  func reloading() { ready = false }
+
+  /// Returns once the page has said it is ready.
+  func untilReady() async {
+    if ready { return }
+    await withCheckedContinuation { waitingForReady.append($0) }
+  }
+
+  func command(_ id: String) -> CommandInfo? { commands.first { $0.id == id } }
+  func state(_ id: String) -> CommandState { states[id] ?? CommandState() }
+  func shortcut(_ id: String) -> String { bindings[id]?.label ?? "" }
+  func tip(_ id: String) -> String {
+    let key = shortcut(id)
+    return (command(id)?.name ?? id) + (key.isEmpty ? "" : " (\(key))")
+  }
+
+  @discardableResult
+  func call(_ name: String, _ value: [String: Any] = [:]) async -> Any? {
+    guard let web else { return nil }
+    let reply: Reply = await withCheckedContinuation { done in
+      web.callAsyncJavaScript("return window.commonplace.call(name, value)", arguments: ["name": name, "value": value], in: nil, in: .page) { result in
+        guard case let .success(value) = result else { return done.resume(returning: Reply(value: nil)) }
+        done.resume(returning: Reply(value: value))
+      }
+    }
+    return reply.value is NSNull ? nil : reply.value
+  }
+  func send(_ name: String, _ value: [String: Any] = [:]) { Task { _ = await call(name, value) } }
+
+  /// Run a shared command. Shortcuts are taught by tooltips, menus and command search, not by a message.
+  func run(_ id: String, args: [String: Any] = [:]) {
+    send("run", ["id": id, "args": args])
+  }
+  /// A style change for one property goes to the page one at a time and only its newest value is kept while one is running:
+  /// hovering over many fonts must not queue work the page then does one by one before the font goes back.
+  func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
+    let key = "\(scope.rawValue)/\(role ?? "")/\(property)"
+    stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
+    guard !styleBusy.contains(key) else { return }
+    styleBusy.insert(key)
+    Task {
+      while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
+      styleBusy.remove(key)
+    }
+  }
+  @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
+  @ObservationIgnored private var styleBusy: Set<String> = []
+
+  func receive(_ body: Any) {
+    guard let body = body as? [String: Any], let type = body["type"] as? String else { return }
+    let rect = read(ClientRect.self, body["rect"])
+    switch type {
+    case "ready":
+      commands = read([CommandInfo].self, body["commands"]) ?? []
+      languages = read([Language].self, body["languages"]) ?? []
+      catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
+      ready = true
+      received(.ready)
+      for waiter in waitingForReady { waiter.resume() }
+      waitingForReady = []
+    case "fontPreviews":
+      let size = NSSize(width: body["width"] as? Double ?? 0, height: body["height"] as? Double ?? 0)
+      let number = { (name: String) in CGFloat(body[name] as? Double ?? 0) }
+      fontPreview = FontPreview(size: size, nameSize: number("nameSize"), sampleSize: number("sampleSize"), nameHeight: number("nameHeight"), sample: body["sample"] as? String ?? "")
+      fontImages = (body["images"] as? [String: String] ?? [:]).compactMapValues { text in
+        guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = size
+        image.isTemplate = true
+        return image
+      }
+      nameImages = (body["names"] as? [String: [String: Any]] ?? [:]).compactMapValues { entry in
+        guard let text = entry["image"] as? String, let width = entry["width"] as? Double, let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = NSSize(width: width, height: body["rowHeight"] as? Double ?? 0)
+        image.isTemplate = true
+        return image
+      }
+    case "bindings":
+      bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
+      received(.bindings)
+    case "state": apply(body["state"] as? [String: Any] ?? [:])
+    case "changed":
+      if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
+    case "title":
+      if let session = body["session"] as? String { received(.titled(session: session)) }
+    case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }
+    case "attach":
+      if let session = body["session"] as? String, let request = body["request"] as? Int, let name = body["name"] as? String,
+        let data = Data(base64Encoded: body["data"] as? String ?? "") {
+        received(.attach(AttachRequest(session: session, request: request, name: name, data: data)))
+      }
+    case "context": context = read(ContextTarget.self, body) ?? ContextTarget()
+    case "tools": received(.tools(rect))
+    case "slash":
+      received(.slash((body["items"] as? [String] ?? []).compactMap(command), body["index"] as? Int ?? 0, rect))
+    case "link": if let draft = read(LinkDraft.self, body["draft"]) { received(.link(draft)) }
+    case "sizes": if let rect {
+      let choices = (body["choices"] as? [[String: Any]] ?? []).map { SizeChoice(label: $0["label"] as? String ?? "", width: $0["width"] as? Int) }
+      received(.sizes(body["position"] as? Int ?? 0, body["width"] as? Int, choices, rect))
+    }
+    case "languages": if let rect { received(.languages(body["position"] as? Int ?? 0, body["language"] as? String ?? "", rect)) }
+    case "copy": received(.copy(body["text"] as? String ?? ""))
+    case "paste": received(.paste(body["command"] as? String ?? ""))
+    case "preview": received(.preview(body["source"] as? String ?? ""))
+    case "stored":
+      if let data = Data(base64Encoded: body["data"] as? String ?? "") { received(.stored(body["source"] as? String ?? "", data)) }
+    case "asset": received(.asset(body["extensions"] as? [String] ?? [], body["maxBytes"] as? Int ?? 0))
+    case "open": if let url = URL(string: body["url"] as? String ?? "") { received(.open(url)) }
+    case "notice": received(.notice(body["text"] as? String ?? ""))
+    case "present": received(.present(body["id"] as? String ?? ""))
+    default: break
+    }
+  }
+
+  private func read<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {
+    guard let value, !(value is NSNull) else { return nil }
+    do {
+      return try decoder.decode(type, from: JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed))
+    } catch {
+      // Never print the value. It can contain the note's words.
+      assertionFailure("Unexpected \(type) from the editor")
+      return nil
+    }
+  }
+  private func apply(_ parts: [String: Any]) {
+    for (name, value) in parts {
+      switch name {
+      case "note": if let next = read(NoteInfo.self, value) { note = next }
+      case "statistics": statistics = read(Statistics.self, value) ?? statistics
+      case "flags": flags = read(Flags.self, value) ?? flags
+      case "outline": outline = read([OutlineItem].self, value) ?? []
+      case "section": section = value as? Int ?? -1
+      case "commands": states = read([String: CommandState].self, value) ?? states
+      case "table": inTable = value as? Bool ?? false
+      case "search": search = read(SearchState.self, value) ?? search
+      case "link": link = value as? String
+      case "appearance": appearance = read(Appearance.self, value) ?? appearance
+      case "colors": colors = read(Colors.self, value)
+      default: break
+      }
+    }
+    stateChanged()
+  }
+}

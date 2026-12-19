@@ -2,13 +2,19 @@ package org.commonplace.android
 
 import org.commonplace.core.DeletedNote
 import org.commonplace.core.NoteContent
+import org.commonplace.core.NoteGroup
+import org.commonplace.core.NoteHit
 import org.commonplace.core.NoteMeta
 import org.commonplace.core.SaveResult
 import org.commonplace.core.Vault
+import org.commonplace.core.groupNotes
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
+import java.time.ZonedDateTime
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -17,11 +23,43 @@ import java.util.UUID
  * The only door to the note library. Every call that can change a file goes
  * through [write]. All calls block, so they never run on the main thread.
  */
-class NoteStore(private val paths: AppPaths) : AutoCloseable {
+class NoteStore(
+    private val paths: AppPaths,
+    starter: ((File) -> Unit)? = null,
+) : AutoCloseable {
     // Opening can move a leftover temporary file, so it counts as a write.
-    private val vault: Vault = write { Vault.open(paths.library.path, paths.state.path) }
+    private val vault: Vault = write {
+        if (starter != null && !paths.library.exists()) {
+            Files.createDirectories(paths.root.toPath())
+            val staging = Files.createTempDirectory(paths.root.toPath(), "starter").toFile()
+            try {
+                starter(staging)
+                // Only the first open, on this process's single writer. Never merge fixtures into a library.
+                Files.move(staging.toPath(), paths.library.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                // A failed seed or move must not leave a half library behind.
+                staging.deleteRecursively()
+            }
+        }
+        Vault.open(paths.library.path, paths.state.path)
+    }
 
-    fun list(): List<NoteMeta> = vault.listNotes()
+    fun groups(query: String): List<NoteGroup> {
+        val now = ZonedDateTime.now()
+        val millis = now.toInstant().toEpochMilli()
+        val offset = now.offset.totalSeconds.toLong()
+        // The core returns one Results section for a query, without an extra pin or metadata scan.
+        if (query.isNotBlank()) return vault.groupedNotes(query, millis, offset)
+
+        // Search skips unreadable text. Preserve its metadata and normal open-error path in All Notes.
+        val previews = vault.searchNotes("").associate { it.meta.id to it.preview }
+        val all = vault.listNotes().map { NoteHit(it, previews[it.id].orEmpty()) }
+        return groupNotes(all, vault.listPinned(), millis, offset)
+    }
+
+    fun readLooks() = vault.readLooks()
+
+    fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }
 
     fun read(id: String): NoteContent = vault.readNote(id)
 

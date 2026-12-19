@@ -1,0 +1,109 @@
+import AppKit
+
+/// The evaluation build of Commonplace: one window on its own library
+/// (`~/Library/Application Support/Commonplace Evaluation`). It cannot open any other build's notes.
+@main @MainActor
+final class Evaluation: NSObject, NSApplicationDelegate {
+  private var window: WindowController?
+  private var library: Library?
+
+  static func main() {
+    let app = NSApplication.shared, delegate = Evaluation()
+    app.delegate = delegate
+    app.setActivationPolicy(.regular)
+    withExtendedLifetime(delegate) { app.run() }
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    // WebKit draws spelling underlines only when this is on, and it is off until someone chooses Edit > Spelling and
+    // Grammar > Check Spelling While Typing. A default, not a write: that menu item still overrides it.
+    UserDefaults.standard.register(defaults: [AppConfig.spellCheckKey: true])
+    #if SELF_TEST
+      // The self-test drives the window on the editor's practice notes, never on a library, unless it is given a
+      // throwaway folder (COMMONPLACE_DATA_DIR): then the checks that depend on the note list run with it.
+      let throwaway = ProcessInfo.processInfo.environment[AppConfig.dataDirectoryVariable] != nil
+      guard let controller = throwaway ? open() : WindowController(model: EditorModel(), library: nil) else { return }
+      window = controller
+      controller.showWindow(nil)
+      NSApp.activate()
+      if ProcessInfo.processInfo.environment["SELF_TEST_SIDEBAR"] == "hidden" { controller.sidebar?.isCollapsed = true }
+      Checks.run(controller)
+    #else
+      guard let made = open() else { return }
+      window = made
+      made.showWindow(nil)
+      NSApp.activate()
+      Task { await library?.notes.start() }
+      NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { if let notes = self?.library?.notes { Task { await notes.save() } } }
+      }
+    #endif
+  }
+
+    /// Opens the library and builds the window, or says why it cannot and quits.
+    private func open() -> WindowController? {
+      let store: NoteStore
+      do {
+        store = try EvaluationLibrary.open(try AppPaths.evaluation())
+      } catch {
+        let refused = (error as? AppPaths.Failure) == .otherLibrary
+        // Never the error's own text: it can contain a folder or note name.
+        stop(
+          refused ? "This build only opens its own library" : "Your notes could not be opened",
+          refused ? "The folder asked for belongs to another version of Commonplace. Nothing was changed." : "Nothing was changed. Quit and open Commonplace again.")
+        return nil
+      }
+      NSSetUncaughtExceptionHandler { exception in
+        if let paths = try? AppPaths.evaluation() { try? CrashLog.write(paths, kind: exception.name.rawValue, stack: exception.callStackSymbols) }
+      }
+      let model = EditorModel()
+      let pictures = AttachmentScheme(store: store)
+      let transport = WebTransport(model: model, reload: {})
+      let notes = NotesModel(store: store, page: transport, places: DefaultsLastPlace())
+      let library = Library(notes: notes, pictures: pictures, folder: (try? AppPaths.evaluation())?.library)
+      self.library = library
+      let controller = WindowController(model: model, library: library)
+      transport.reload = { [weak controller] in controller?.editor.reloadPage() }
+      controller.editor.onPageEvent = { request in
+        switch request {
+        case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)
+        case .titled(let session): notes.pageTitled(session: session)
+        case .looks(let session): notes.pageLooksChanged(session: session)
+        case .attach(let file): notes.pageAttach(file)
+        default: break
+        }
+      }
+      controller.editor.onProcessEnded = { Task { await notes.pageStopped() } }
+      return controller
+    }
+
+    private func stop(_ title: String, _ message: String) {
+      let alert = NSAlert()
+      alert.messageText = title
+      alert.informativeText = message
+      alert.addButton(withTitle: "Quit")
+      alert.runModal()
+      NSApp.terminate(nil)
+    }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    if let notes = library?.notes { Task { await notes.refresh() } }
+  }
+
+  func applicationDidResignActive(_ notification: Notification) {
+    if let notes = library?.notes { Task { await notes.save() } }
+  }
+
+  /// Quitting waits for the save. A failed save keeps a recovery copy, and if even that fails the app stays open.
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let notes = library?.notes else { return .terminateNow }
+    Task {
+      let allowed = await notes.prepareToQuit()
+      NSApp.reply(toApplicationShouldTerminate: allowed)
+    }
+    return .terminateLater
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+}

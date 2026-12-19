@@ -1,46 +1,56 @@
 # Agent Rules — Commonplace
 
-You are a coding agent working on Commonplace. The owner is **not a programmer**: they set the product vision and approve big decisions. You make technical decisions within this plan and explain anything you surface to them in plain language.
+You are a coding agent on Commonplace. The owner is **not a programmer**: they own the vision and approve big decisions. Make technical decisions within the plan, and explain anything you surface in plain language: concise, no jargon.
 
-## Before any work
-1. Read `docs/HANDOFF.md` and the active reliability and product tracks in `docs/DEVELOPMENT_PLAN.md`. The older §10 sequence is historical reference only. For design work read the relevant approved direction in `docs/DESKTOP_DESIGN_RESEARCH.md` or `docs/WRITING_EXPERIENCE_RESEARCH.md`; distinguish proposals from requirements.
-2. Read only the specs and files that task needs (`docs/specs/`, the relevant component). Do not scan the whole repo.
-3. Check the pinned dependency versions before using any API, and use the official docs for that version.
+## Read first
 
-## Hard rules
-- **No vibe coding.** Every change must be maintainable, tested and match the plan and specs.
-- **Work in approved consolidated batches.** Opus coordinates and independently reviews; Sonnet and Codex implement non-overlapping approved batches independently. Reuse existing sessions or ask for one; no subagents, excessive polling or repeated handoffs. Stop at the batch boundary.
-- **Stop and ask the owner** before you:
-  - add a dependency not explicitly approved (plan §8 is historical reference),
-  - add a new system or abstraction not in the plan,
-  - change the file format, core API or editor bridge contract,
-  - or make a design choice the plan does not cover.
+- `rules.md` for the full project rules (especially §14 for branches and delivery), then `docs/HANDOFF.md` and the active tracks in `docs/DEVELOPMENT_PLAN.md` (§10 is history).
+- Only the specs and files this task needs (`docs/specs/`, the component). Never scan the whole repo.
+- For UI work: `docs/DESIGN_DIRECTION.md`, plus `docs/DESIGN_DESKTOP.md` or `docs/DESIGN_MOBILE.md`.
+- Before using an API: the pinned version in the repo and its official docs for that version.
+- When documents disagree: `docs/DECISIONS.md` wins, then the current contract, then the plan, then research.
 
-  Give the options with pros and cons in plain language, plus your recommendation.
-- **No hard-coding.** Configurable values live in one config or token place per component. Use the platform's standard spacing, fonts, colors and controls (plan §6).
-- **Research first, bounded by the decision.** Check maintained alternatives before writing new code; reuse prior findings. Deliver an observable user workflow per product batch; add infrastructure only for a demonstrated risk or dependency. Develop design tokens alongside screens.
-- **Parallel tracks.** AL-4/AL-5 acceptance controls release/merge and clearance for real data, not independent approved product prototypes. Keep synthetic notes, existing contracts and separate branch ownership.
-- **Data safety comes first.** Never rewrite text you didn't change. Never overwrite on conflict. Write atomically. Never log note content. Tasks marked 🔒 need an independent review session before merge.
-- **No network calls** in the core or editor. No telemetry. No secrets in the repo.
+## How to work
+
+- **Build the real product.** Each batch delivers one usable end-to-end workflow. Prefer real device feedback and synthetic notes over speculative infrastructure.
+- **No vibe coding.** Read the existing code first. Changes must be maintainable, consistent with their surroundings, tested proportionally and documented. No half-wired features.
+- **Research first, bounded.** Check maintained alternatives and prior findings before writing new code; stop once the decision is covered.
+- **No hard-coding.** One config or token place per component. Platform-standard spacing, fonts, colors and controls first (plan §6).
+- **Verify by risk, not habit.** Docs-only: links, consistency, diff. UI: working preview and accessibility on the touched flows. Navigation/editor: focused behavior checks. Saving, files, sync, security, recovery: rigorous regression tests and independent review. No redundant runs, new test frameworks or removed coverage.
+- **Approved consolidated batches.** Opus coordinates and reviews; Sonnet and Codex implement non-overlapping batches. Reuse sessions; no subagents, polling loops or repeated handoffs. Keep separate branch ownership and stop at the batch boundary.
+- **Keep branches short-lived.** One branch and worktree per workstream, named for its area (`android/...`, `mac/...`, `editor/...`). Merge `main` into a branch that stays open, delete it after its PR merges or closes, and prune stale branches per [rules.md §14](rules.md#14-git-and-delivery). No permanent per-platform branches.
+- **Ask the owner before** adding a dependency, adding a system or abstraction not in the plan, changing the file format/core API/editor bridge, or making a design choice the plan does not cover. Give options, pros and cons, and a recommendation.
+
+## Non-negotiables
+
+- **Data safety:** never rewrite text you did not change; never overwrite on conflict; write atomically; never log note content. 🔒 tasks need an independent review session.
+- **No network calls** in core or editor. No telemetry. No secrets in the repo.
+- **Electron is prohibited.** The only web view is the CodeMirror editor area (D-003).
 - **No AI-generated art.** Use system icon sets; mockups and simple glyphs are fine.
-- Electron is prohibited. The only web view allowed is the CodeMirror editor area (decision D-003).
-- Never hand-edit generated files (`*.pbxproj`, UniFFI output). Edit their sources (`project.yml`, `.udl`/proc-macros).
+- Never hand-edit generated files (`*.pbxproj`, UniFFI output); edit their sources.
+- Sign every contribution with your actual model identity ([rules.md §14](rules.md#14-git-and-delivery)).
 
-## Definition of done (every task)
-- The batch's acceptance criteria are met. Match new verification to risk: visual changes need a working preview and relevant accessibility checks; navigation and editor changes need focused behavior checks; saving, file operations, sync, security and recovery require rigorous regression/integration tests and independent review when high-risk. Documentation-only changes need link/consistency/diff checks. Run available relevant lint, format and test checks; disclose unavailable environments. Never remove coverage or bypass required CI.
-- Run the checks for the components you touched:
+## Design rules
+
+- `docs/DECISIONS.md` wins over research; research wins over the design summaries. A proposal is never a requirement.
+- Native controls and platform guidelines first: Material 3 on Android, Fluent/WinUI on Windows, HIG/SwiftUI on macOS. A custom control needs a real product gap.
+- Every canvas or gesture action needs a keyboard, list or explicit-command alternative.
+- Preserve the person's place: search query, selection, scroll position and the open editor.
+- Accessibility is acceptance: labels, keyboard, screen reader, large text, light/dark, contrast, reduced motion.
+- Do not copy a competitor's screen. Borrow the behavior and keep Commonplace's own model.
+
+## Definition of done
+
+- The batch's acceptance criteria are met; the touched component's checks pass:
   - core: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
   - editor: `npm run lint && npm test`
-  - Platform apps: their build and test commands in their README, including Android.
-- The PR follows `.github/pull_request_template.md`. Required CI is green on the final revision. Diagnose failures before rerunning; avoid unnecessary full runs and never weaken coverage.
-- `docs/HANDOFF.md` is updated: what was done, what's next, any risks.
-- Docs are updated if behavior or contracts changed. Decisions go in `docs/DECISIONS.md`.
-
-## Communication
-- **Actual-model attribution is mandatory.** Follow [the signature rule](rules.md#14-git-and-delivery) for every contribution; use the actual model identity and version, never a generic product signature.
-- Be concise. Write in plain language for the owner and avoid jargon.
+  - apps: their README build and test commands, including Android.
+- Required CI is green on the final revision. Diagnose failures before rerunning.
+- `docs/HANDOFF.md` is updated (done, next, risks); docs are updated for behavior or contract changes; decisions go in `docs/DECISIONS.md`.
+- The PR follows `.github/pull_request_template.md`.
+- The PR's branch and worktree are deleted after merge or close; no stale branch is left behind.
 - Report exactly what you tested and what remains unverified.
 
 ## Further rules
-- Full project rules: `rules.md`. AI cost policy: `AI_USAGE_POLICY.md`.
-- Per-component notes: each component's own `AGENTS.md` in `core/`, `editor/` and `apps/*`, once they exist.
+
+Full project rules: `rules.md`. AI cost policy: `AI_USAGE_POLICY.md`. Per-component notes: each component's own `AGENTS.md` in `core/`, `editor/` and `apps/*`.

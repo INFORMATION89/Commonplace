@@ -2,7 +2,26 @@
 <resources>
     <string name="app_name">Commonplace</string>
 
-    <string name="notes_title">Notes</string>
+    <bool name="preview_blur">false</bool>
+    <string name="notes_title">All Notes</string>
+    <string name="search_notes">Search notes</string>
+    <string name="clear_search">Clear search</string>
+    <string name="no_matches">No matching notes</string>
+    <string name="searching">Searching…</string>
+    <plurals name="found_count">
+        <item quantity="one">%1$d found</item>
+        <item quantity="other">%1$d found</item>
+    </plurals>
+    <plurals name="notes_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <string name="pinned">Pinned</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="previous_week">Previous 7 days</string>
+    <string name="previous_month">Previous 30 days</string>
+    <string name="results">Results</string>
     <string name="new_note">New note</string>
     <string name="no_notes">No notes yet.</string>
     <string name="recently_deleted">Recently Deleted</string>

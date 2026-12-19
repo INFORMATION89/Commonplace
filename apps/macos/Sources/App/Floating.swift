@@ -1,0 +1,263 @@
+import SwiftUI
+
+/// A small panel beside the text. It never takes the keyboard, so the
+/// selection and typing stay in the note.
+final class FloatingPanel: NSPanel {
+  private let host: FirstClickHost
+
+  /// The window is the glass plus a clear margin, so the glass edge is whole.
+  private let margin = Metric.panelMargin
+
+  init<Content: View>(_ content: Content, shape: some Shape = RoundedRectangle(cornerRadius: Surface.popover.corner, style: .continuous)) {
+    host = FirstClickHost(rootView: AnyView(content.modifier(PanelSurface(shape: AnyShape(shape)))))
+    super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    isOpaque = false
+    backgroundColor = .clear
+    // Glass draws its own edge and depth; older systems get the window shadow.
+    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
+    hidesOnDeactivate = true
+    isReleasedWhenClosed = false
+    animationBehavior = .none
+    contentView = host
+  }
+  override var canBecomeKey: Bool { false }
+  override var canBecomeMain: Bool { false }
+
+  /// Place beside `rect` (screen coordinates) inside `bounds`, or hide when
+  /// it would have to cover the text it belongs to.
+  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow) {
+    host.layoutSubtreeIfNeeded()
+    // Placed by the visible glass, not by the window around it.
+    let full = host.fittingSize, size = NSSize(width: full.width - 2 * margin, height: full.height - 2 * margin)
+    let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
+    let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
+    guard let y = fits, rect.intersects(bounds) else { return hide() }
+    let wanted = leading ? rect.minX : rect.midX - size.width / 2
+    let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
+    setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
+    hiding += 1
+    fading = false
+    // Shown again while fading out: back to full, not hidden and shown anew.
+    if isVisible { alphaValue = 1; return }
+    window.addChildWindow(self, ordered: .above)
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    alphaValue = 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.fade
+      animator().alphaValue = 1
+    }
+  }
+  /// Fades out when `fadesOut` (never with Reduce Motion); a new `show` or `hide` in the meantime takes over.
+  var fadesOut = false
+  private var hiding = 0
+  private var fading = false
+  /// On screen and not on its way out.
+  var isShown: Bool { isVisible && !fading }
+  func hide() {
+    guard isVisible else { return }
+    hiding += 1
+    let mine = hiding
+    guard fadesOut, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return finishHide(mine) }
+    fading = true
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.toolbarFade
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in MainActor.assumeIsolated { self?.finishHide(mine) } })
+  }
+  /// Takes the panel away unless it was shown again since this hide began.
+  private func finishHide(_ mine: Int) {
+    guard hiding == mine else { return }
+    fading = false
+    parent?.removeChildWindow(self)
+    orderOut(nil)
+    alphaValue = 1
+  }
+}
+
+private final class FirstClickHost: NSHostingView<AnyView> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// The command list that opens under the caret when typing "/": a standard popover (the material a menu has), shown without
+/// taking the keyboard from the note. A real `NSMenu` would take the typing away from the note.
+@MainActor final class ListPopover: NSObject, NSPopoverDelegate {
+  private let popover = NSPopover()
+  private let host: NSHostingController<AnyView>
+  /// Called when the popover closes by itself, so the keyboard goes back to the note.
+  var closed: () -> Void = {}
+
+  init<Content: View>(_ content: Content) {
+    host = NSHostingController(rootView: AnyView(content.padding(Metric.panelPadding).environment(\.controlActiveState, .key)))
+    host.sizingOptions = [.preferredContentSize]
+    super.init()
+    popover.behavior = .applicationDefined
+    popover.animates = !Motion.still
+    popover.contentViewController = host
+    popover.delegate = self
+  }
+  var isVisible: Bool { popover.isShown }
+  var isShown: Bool { popover.isShown }
+  var contentView: NSView? { host.view }
+  var frame: NSRect { host.view.window?.frame ?? .zero }
+
+  /// Opens under `rect` (in the view's coordinates), or moves there when open.
+  func show(at rect: NSRect, of view: NSView) {
+    if popover.isShown {
+      popover.positioningRect = rect
+    } else {
+      popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+    }
+  }
+  func hide() { if popover.isShown { popover.performClose(nil) } }
+  func popoverDidClose(_ notification: Notification) { closed() }
+}
+
+/// A named surface: the system's glass from macOS 26, a material with an edge before.
+struct SurfaceStyle: ViewModifier {
+  let surface: Surface
+  private var shape: AnyShape {
+    surface == .glassBar ? AnyShape(.capsule) : AnyShape(RoundedRectangle(cornerRadius: surface.corner, style: .continuous))
+  }
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      content.glassEffect(.regular, in: shape)
+    } else {
+      content.background(.thickMaterial, in: shape).overlay(shape.stroke(.separator))
+    }
+  }
+}
+extension View { func surface(_ surface: Surface) -> some View { modifier(SurfaceStyle(surface: surface)) } }
+
+private struct PanelSurface: ViewModifier {
+  let shape: AnyShape
+  func body(content: Content) -> some View {
+    // This panel never becomes key, but its buttons always work.
+    if #available(macOS 26, *) {
+      // The system's own glass, with its own edge. It lets the note show through.
+      GlassEffectContainer { content.padding(Metric.panelPadding).glassEffect(.regular, in: shape).padding(Metric.panelMargin) }
+        .environment(\.controlActiveState, .key)
+    } else {
+      // Thick enough to read over a heading or a selection behind it.
+      content.padding(Metric.panelPadding).background(.thickMaterial, in: shape).overlay(shape.stroke(.separator)).padding(Metric.panelMargin)
+        .environment(\.controlActiveState, .key)
+    }
+  }
+}
+
+/// The bar style that matches the system: plain buttons on glass, the older
+/// accessory bar before macOS 26.
+private struct BarButtons: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) { content.buttonStyle(.borderless) } else { content.buttonStyle(.accessoryBar) }
+  }
+}
+
+/// One shared command as a button with its state and symbol.
+struct CommandButton: View {
+  let model: EditorModel
+  let id: String
+  var body: some View {
+    let state = model.state(id), name = model.command(id)?.name ?? id
+    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id) })) {
+      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
+    }
+    .toggleStyle(.button)
+    .modifier(BarButtons())
+    .disabled(!state.enabled)
+    // No tooltip here: the floating bar shows no hint under the pointer ("Bold ⌘B"); the menus and the command list teach shortcuts.
+    .accessibilityLabel(name)
+    .accessibilityValue(state.isMixed ? "Mixed" : state.isOn ? "On" : "Off")
+  }
+}
+
+/// Appears after a selection is complete, with the most common changes.
+struct SelectionTools: View {
+  let model: EditorModel
+  private let styles = ["paragraph", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6"]
+  private let lists = ["bullet", "number", "task", "quote"]
+
+  var body: some View {
+    HStack(spacing: 2) {
+      if !model.inTable {
+        Menu {
+          ForEach(styles + lists, id: \.self) { id in
+            if id == lists.first { Divider() }
+            Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
+              .disabled(!model.state(id).enabled)
+          }
+        } label: {
+          Text((styles + lists).first { model.state($0).isOn }.flatMap { model.command($0)?.name } ?? "Styles")
+        }
+        .menuStyle(.button).modifier(BarButtons()).fixedSize()
+        Divider().frame(height: Metric.swatch)
+      }
+      ForEach(["bold", "italic", "strikethrough", "code"], id: \.self) { CommandButton(model: model, id: $0) }
+      if !model.inTable { CommandButton(model: model, id: "link") }
+    }
+    .modifier(BarSize())
+    // Room for the first and last control inside the capsule's round ends.
+    .padding(.horizontal, Metric.gap)
+    .fixedSize()
+  }
+}
+
+/// The size of the window toolbar's own controls, where the system has one.
+private struct BarSize: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) { content.controlSize(.extraLarge).font(.title3).frame(height: Metric.barControl) } else { content }
+  }
+}
+
+/// Typed slash search. The note keeps the caret; this only shows matches.
+@Observable @MainActor final class SlashModel {
+  var items: [CommandInfo] = []
+  var index = 0
+}
+struct SlashList: View {
+  let model: EditorModel
+  let slash: SlashModel
+  @State private var pointer = NSEvent.mouseLocation
+
+  var body: some View {
+    // Room for the scroll bar only when the list scrolls: inside the rows when
+    // it floats over them, beside them when it takes its own column.
+    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > Metric.slash.rows
+    let bar = scrolls ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
+    ScrollViewReader { scroll in
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(Array(slash.items.enumerated()), id: \.element.id) { index, command in
+            Button { model.send("slashChoose", ["index": index]) } label: {
+              HStack {
+                Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
+                Text(command.name).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: Metric.gap)
+                Text(model.shortcut(command.id)).foregroundStyle(.secondary).fixedSize()
+              }
+              .padding(.horizontal, Metric.gap)
+              // Inside the row, so the highlight runs the full width under a floating bar.
+              .padding(.trailing, style == .overlay ? bar : 0)
+              .frame(height: Metric.slash.row)
+              .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.corner))
+              .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // The highlight follows the pointer as well as the arrow keys. Rows sliding under a still pointer do not count.
+            .onContinuousHover { phase in
+              guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+              pointer = NSEvent.mouseLocation
+              if index != slash.index { model.send("slashHover", ["index": index]) }
+            }
+            .accessibilityAddTraits(index == slash.index ? .isSelected : [])
+            .id(index)
+          }
+        }
+      }
+      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
+      .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Insert")
+  }
+}

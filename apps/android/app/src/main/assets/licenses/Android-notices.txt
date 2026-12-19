@@ -1,0 +1,11 @@
+Haze Blur, Haze and Haze Utils 2.3.0
+Copyright Christopher Banes and the Haze project contributors.
+https://github.com/chrisbanes/haze/tree/2.3.0
+
+Material Symbols Outlined by Google. Commonplace uses the Android framework tint attribute.
+https://developers.google.com/fonts/docs/material_symbols
+
+Both use the Apache License 2.0 included in Haze-LICENSE.txt.
+
+Roboto Flex 3.200, Copyright 2017 The Roboto Flex Project Authors.
+The font and its SIL Open Font License 1.1 are distributed together. See RobotoFlex-OFL.txt.

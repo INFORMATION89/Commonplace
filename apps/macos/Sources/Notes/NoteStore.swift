@@ -1,0 +1,118 @@
+import CommonplaceCore
+import Foundation
+
+/// What the notes model needs from the note library. The vault is the only real
+/// one; tests supply others to make failures happen on purpose.
+@MainActor
+protocol NoteStoring: AnyObject {
+    /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
+    func search(_ query: String) throws -> [NoteHit]
+    /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
+    func pinned() throws -> [String]
+    func pin(_ id: String) throws
+    func unpin(_ id: String) throws
+    func read(_ id: String) throws -> NoteContent
+    func create(title: String?) throws -> NoteContent
+    func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
+    func rename(_ id: String, to title: String) throws -> NoteMeta
+    func delete(_ id: String) throws -> DeletedNote
+    func listDeleted() throws -> [DeletedNote]
+    func restore(_ deletionId: String) throws -> NoteMeta
+    func purge(_ deletionId: String) throws
+    func readLooks() throws -> LooksFile
+    func saveLooks(_ text: String, baseHash: String) throws -> LooksSave
+    func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment
+    func readAttachment(_ path: String) throws -> Data
+    /// Keeps text that could not be saved to its note, outside the library. Returns the file's name.
+    func keepRecoveryCopy(_ text: String) throws -> String
+}
+
+/// The only door to the note library. Every call that can change a file goes
+/// through `write`.
+@MainActor
+final class NoteStore: NoteStoring {
+    private let vault: Vault
+    private let paths: AppPaths
+
+    init(paths: AppPaths) throws {
+        self.paths = paths
+        // Restrict new libraries and private recovery data to the current user.
+        // Leave permissions on existing folders unchanged.
+        try FileManager.default.createDirectory(
+            at: paths.root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Opening can move a leftover temporary file, so it counts as a write.
+        vault = try Self.write {
+            try Vault.open(
+                libraryDir: paths.library.path(percentEncoded: false),
+                stateDir: paths.state.path(percentEncoded: false))
+        }
+    }
+
+    func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
+    func pinned() throws -> [String] { try vault.listPinned() }
+    func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
+    func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }
+
+    func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
+
+    func create(title: String?) throws -> NoteContent {
+        try Self.write { try vault.createNote(title: title) }
+    }
+
+    func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
+        try Self.write { try vault.saveNote(id: id, text: text, baseHash: baseHash) }
+    }
+
+    func rename(_ id: String, to title: String) throws -> NoteMeta {
+        try Self.write { try vault.renameNote(id: id, newTitle: title) }
+    }
+
+    func delete(_ id: String) throws -> DeletedNote {
+        try Self.write { try vault.deleteNote(id: id) }
+    }
+
+    func listDeleted() throws -> [DeletedNote] { try vault.listDeleted() }
+
+    func restore(_ deletionId: String) throws -> NoteMeta {
+        try Self.write { try vault.restoreDeleted(deletionId: deletionId) }
+    }
+
+    func purge(_ deletionId: String) throws {
+        try Self.write { try vault.purgeDeleted(deletionId: deletionId) }
+    }
+
+    func readLooks() throws -> LooksFile { try vault.readLooks() }
+
+    func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
+        try Self.write { try vault.saveLooks(text: text, baseHash: baseHash) }
+    }
+
+    func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment {
+        try Self.write { try vault.addAttachment(name: name, bytes: bytes, noteId: noteID) }
+    }
+
+    func readAttachment(_ path: String) throws -> Data { try vault.readAttachment(path: path) }
+
+    func keepRecoveryCopy(_ text: String) throws -> String {
+        let files = FileManager.default
+        try files.createDirectory(at: paths.recovered, withIntermediateDirectories: true)
+        guard try paths.recovered.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+        else { throw VaultError.UnsafePath }
+        let staging = paths.recovered.appending(path: ".unsaved-\(UUID().uuidString).tmp")
+        let file = paths.recovered.appending(path: "unsaved-\(UUID().uuidString).md")
+        try Data(text.utf8).write(to: staging, options: .withoutOverwriting)
+        let handle = try FileHandle(forWritingTo: staging)
+        defer { try? handle.close() }
+        try handle.synchronize()
+        // Publish the complete file without replacing anything. If publication
+        // fails, keep the staged bytes and let the caller cancel termination.
+        try files.linkItem(at: staging, to: file)
+        try? files.removeItem(at: staging)
+        return file.lastPathComponent
+    }
+
+    // Sync wraps this one method in a later batch.
+    private static func write<T>(_ operation: () throws -> T) rethrows -> T {
+        try operation()
+    }
+}

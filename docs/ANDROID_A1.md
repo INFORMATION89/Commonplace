@@ -6,7 +6,7 @@
 
 ## Assignment for the Android coding session
 
-Use a separate worktree and branch from **`042dc667dc8c7538f73c098fe0e37b9d78673312`** (combined M2 batch 6). This revision descends from the main checkout examined here and contains the required core exports. The research branch alone lacks them. Read the [Android research](ANDROID_RESEARCH.md) and this brief from `codex/android-research` using `git show` if absent in the worktree. Read the base revision's project rules, handoff, active roadmap, Android notes, library spec and known mistakes. Preserve the other sessions' checkouts and history. Sign your own work with your actual model.
+Use a separate worktree and branch from **`042dc667dc8c7538f73c098fe0e37b9d78673312`** (combined M2 batch 6). This revision descends from the main checkout examined here and contains the required core exports. The research branch alone lacks them. Read the [Android research](ANDROID_RESEARCH.md) and this brief in the worktree. Read the base revision's project rules, handoff, active roadmap, Android notes, library spec and known mistakes. Preserve the other sessions' checkouts and history. Sign your own work with your actual model.
 
 One session owns the Android app, Android build pins, Android CI provisioning, focused tests and corresponding docs. Keep the W1 harness, editor, Mac app, Rust core, PSC revision, file format and bridge untouched. The base is an integration snapshot, with no implied authorization to merge M2.
 
