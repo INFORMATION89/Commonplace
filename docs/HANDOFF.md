@@ -4,7 +4,7 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 
 ## List and Canvas · 2026-12-18 · Model: GPT-6
 
-The owner confirmed both experiences on Android and desktop. The
+The owner confirmed both experiences on Android and desktop. The [L1 brief](ANDROID_LIST_L1.md) reserves the list screen and a dedicated test for a separate Android session based on A1. A2 retains the navigation shell, session and store. The
 [comparison and list brief](LIST_AND_CANVAS.md) identifies a list-only improvement
 for separate ownership while A2 proceeds. Pin actions touch the active A2 session
 and store files. Coordinate before editing them. No Home rollout or new coding

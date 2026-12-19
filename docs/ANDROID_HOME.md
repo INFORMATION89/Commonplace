@@ -120,3 +120,11 @@ Use one synthetic desk and the same notes across comparisons. Include Architectu
 4. **Reach without gestures.** Use the destination sheet, TalkBack and large text to open and reposition a note. Resize mid-task. Confirm Undo restores its original location and filing remains unchanged.
 
 A short phone walkthrough and one wider-window comparison should settle the first design questions. Report observed behavior separately from these hypotheses. Defer saved scenes, an always-on minimap, multi-select, board export, advanced decoration and persistent layouts until the basic interaction has evidence.
+
+## Follow-up · Where else is this note?
+
+[Board search in Miro](https://help.miro.com/hc/en-us/articles/360018109534-Searching-text-on-the-board) takes a result directly to the matching object. [Milanote synced notes](https://help.milanote.com/en/articles/5147264-synced-notes) expose the other boards where related copies appear. These patterns suggest a way to make the connection between List and Canvas understandable without asking someone to remember where they arranged a note.
+
+**Proposed experiment.** Use one synthetic Work/Trip note with three scenarios. With zero placements, keep Open available and offer placement only as an explicit action. With one, Show on canvas jumps directly there. With several, show a short native list of locations, such as Home › This week and Work › Travel. On return, restore the original search. Search should still show one result for the note, however many locations the experiment displays.
+
+Compare two actions in the same walkthrough. **Move on desk** changes the current placement only. **Remove from desk** leaves the note visible in All Notes and any other placement. Keep Delete note out of the placement menu in the experiment. Ask the participant what will remain before they act, then verify that List and the other location match that expectation. If a rename, conflict or missing identity makes the target ambiguous, do not bind by title. Stable identity and persistence remain separate design decisions. This test uses invented data in memory only and is outside L1 and A2.

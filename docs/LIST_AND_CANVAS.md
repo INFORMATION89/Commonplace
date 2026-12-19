@@ -52,4 +52,4 @@ Use the A1 checkpoint in a separate worktree. Own only Android `ui/NotesScreen.k
 
 Demonstrate scrolling from Pinned into Today, then into an older section. Check a long search result, clear it, open and return to a note, rotate once and verify heading announcements and row visibility. Keep the current single Results presentation during search. If a floating heading duplicates the count or consumes too much space, omit that extra heading in the search state. Report the observed trade-off before broadening scope.
 
-This assignment needs a non-overlapping coding owner and batch approval. It does not authorize a new session, a new dependency, pin writes or Home implementation.
+The owner requested a separate [Android L1 session](ANDROID_LIST_L1.md) for this work. No new dependency, pin writes or Home implementation is included.
