@@ -7,6 +7,19 @@ deletes with Undo; the note menu remains the accessible alternative. A row shows
 the folder only when two results share a title, otherwise one preview line. One
 EmptyState serves the library, an empty search and Recently Deleted. Covered by
 a new screen test; not yet checked on a phone.
+## Session handoff · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+**Done today.** Merged PRs #13 (AL-4 sync through PSC), #18 (Android product plan), #25 (.gitattributes), #28 (editor F7), #29 (M3 Expressive interface pass, Android 12 minimum as D-108) and #30 (Pin/Unpin in the note menu). AL-4's independent safety review found a real hold-release bug (D-030 and D-027 released on a stale full reconcile); it is fixed with one `SawEverything`/`sawEverything` predicate on Windows and Android and covered by the extended incomplete-sync test. The owner did the A4 device step and chose to skip the remaining physical checks (A5, A8, Windows Part B): the Windows checklist stays a beta gate, the returning-note issue stays an AL-5 blocker and D-024 stays an AL-5 blocker.
+
+**Open next.**
+- PR #31 (List): swipe right pins, swipe left deletes with Undo, shared EmptyState. Its last watched run reported every job green, but the final verdict could not be read because the GitHub API rate limit was exhausted (it resets within an hour). Next: confirm that run, merge current `main` (which now has AL-4) into `android/list-swipe`, resolve the conflicts in `NotesScreen.kt`, `Components.kt` and `strings.xml`, rerun CI, merge and delete the branch and worktree.
+- M3E audit, after the List batch: contained search bar versus the inline field, expressive list item, theme/edge-to-edge polish, and an accessibility pass (TalkBack, large text, contrast).
+- AL-5 (`claude/al-5-beta-prep`): holds real unique work on an old AL-4 base. A merge conflicts in 27 files and a cherry-pick attempt conflicted on the first commit, because AL-4 reached `main` as one squashed commit. It needs a dedicated session to bring it onto `main` carefully, rebuild and verify (it contains a .NET 10 upgrade), then open a PR.
+- PR #24 (editor J16) and #27 (Mac F7) belong to other active sessions; #27 had uncommitted edits in `SettingsWindow.swift`, so both were left alone.
+
+**Device state.** The Pixel 7 runs the AL-4 build (only commonplace package; the A1 and W1 previews were removed). Its pre-reinstall data is backed up at `/private/var/folders/sl/m8fllddx56ggx385w2tggzt80000gn/T/opencode/pixel-main-data-2026-12-19.tar`, and the installed app holds the synced test library (28 notes, repository `infothroaway-source/commonplace-sync-test`, branch `commonplace-al4`).
+
+**Environment.** This Mac has no Java or Node, so Android and editor checks run only in CI. The GitHub API rate limit was exhausted around 22:33 UTC on 2026-12-19.
 
 ## Android pin actions · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
