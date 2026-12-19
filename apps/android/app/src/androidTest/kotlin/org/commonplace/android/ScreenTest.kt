@@ -190,6 +190,9 @@ class ScreenTest {
         waitForText(text(R.string.undo))
         tap(R.string.undo)
         waitForText(text(R.string.pinned))
+    }
+
+    @Test
     fun theSyncScreenOffersToConnectAndSendsNothing() {
         show()
         tap(R.string.sync)
