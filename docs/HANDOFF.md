@@ -2,6 +2,16 @@
 
 Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
 
+## Platform branch audit · 2026-12-18 · Model: SubQ Savant 1.4 Free
+
+Audit of local branches and `origin` refs. `origin/main` is `badcaf2` (2026-12-12); a fetch on 2026-12-18 confirmed it and added `docs/android-product-plan`. Keep the workstreams below. The local, fully merged `claude/al-1-al-2-windows-local-notes` was deleted earlier; nine merged or patch-equivalent `origin` branches were purged after owner approval, and remote-tracking refs were pruned. 20 `origin` branches remain including `main`.
+
+- **Android:** `codex/android-a2` is active with 22 uncommitted status entries (26 files) at `3a2eae0`; commit them in that session before any cleanup. `codex/android-list-l1` (`68e11bd`) awaits review. Keep `codex/android-a1` as the base and `codex/android-research` for planning, plus remote `docs/w1-android-trial`.
+- **macOS:** keep `claude/m1-macos-foundation`, the M2 branches `claude/m2-mac-writing-app`, `claude/m2-mac-shell-339c6e`, `claude/m2-editor-batch4`, and integration `opus/m2-merge`. The local duplicate `claude/m2-editor-4e1a06` (same tip as `m2-mac-writing-app`) was deleted.
+- **Windows:** AL-1/AL-2 are merged in `main`; `codex/cross-platform-line-endings` is the only unmerged Windows-specific branch.
+- **Shared/reliability:** keep AL-4 (`claude/al-4-psc-sync`, `codex/al-4-acceptance-audit`, `claude/vigilant-ritchie-63vhxg`), AL-5 (`claude/al-5-beta-prep`), W1 (`codex/w1-writing`, `codex/w1-recovery`, `codex/writing-editor-proposal`), E1 (`claude/e1-everyday-notes`) and the planning branches.
+- **Purged on 2026-12-18 with owner approval:** `ccr-46acdf69-sgozb9`, `chatgpt/windows-android-sync-alpha`, `claude/al-1-al-2-windows-local-notes`, `claude/al-3-1-android-storage`, `design/desktop-direction-research`, `docs/reconcile-product-plan-2026-12-08` and `planning/licensing-editor-updates` (already merged into `origin/main`), plus `docs/human-first-ai-product-philosophy` and `research/preliminary` (patch-equivalent content already in `main`, checked before deletion).
+
 ## Shared editor data-loss warning · 2026-12-18 · Model: GPT-6
 
 A2 reported corruption after first-save ID insertion. Reserve the separator fix in
