@@ -1,0 +1,925 @@
+import CommonplaceCore
+import Foundation
+import Observation
+
+/// What a save did.
+enum SaveOutcome: Equatable {
+    /// There was nothing to save.
+    case clean
+    case saved
+    /// The file had changed elsewhere; the text went into a copy.
+    case conflict
+    case failed
+    /// The page did not answer, so nothing is known about what it holds.
+    case unanswered
+
+    /// The note is in a file, or was clean: leaving it loses nothing.
+    var isSafe: Bool { self == .clean || self == .saved || self == .conflict }
+}
+
+/// The note list, Recently Deleted and the one open note, following docs/specs/EDITOR_HOST.md.
+///
+/// The page owns the open text; this model holds none of it. Everything that
+/// touches the library (open, save, rename, delete, restore, quit) goes through
+/// one queue and runs one step at a time.
+@MainActor
+@Observable
+final class NotesModel {
+    typealias Sleeper = @MainActor (Duration) async throws -> Void
+
+    @ObservationIgnored private let store: any NoteStoring
+    @ObservationIgnored private let page: any EditorPage
+    @ObservationIgnored private let places: any LastPlaceStoring
+    @ObservationIgnored private let sleep: Sleeper
+    @ObservationIgnored private let makeSession: () -> String
+
+    /// The open note as last read from or written to disk.
+    private struct Open {
+        var meta: NoteMeta
+        var hash: String
+        /// Exactly as the file holds it.
+        var text: String
+        let session: String
+    }
+
+    private var open: Open? {
+        didSet { changed() }
+    }
+    /// Called whenever the open note changes, for the window's title.
+    @ObservationIgnored var changed: () -> Void = {}
+    /// Called when only the saved state changes, for the window's subtitle.
+    @ObservationIgnored var stateChanged: () -> Void = {}
+    /// The page's latest revision we were told of, and the one known to be on disk.
+    private var reported = 0
+    private var clean = 0
+    /// The last text the page gave that is not on disk, for a recovery copy.
+    private var unsavedCopy: UnsavedCopy?
+    private struct UnsavedCopy {
+        /// The page session the text came from: only a save of that text clears it.
+        let session: String
+        let text: String
+    }
+    /// False after the looks file could not be read: nothing is written over it until a read works.
+    private var looksReadable = true
+    /// Quitting was cancelled once because the page gave no answer; a second quit goes ahead.
+    private var quitWarned = false
+    /// The looks file as last read or written, and looks that could not be written yet.
+    private var looksBase: String?
+    private var looksPending: String?
+    /// The looks file changed elsewhere after it was read: nothing is written over it until it is read again.
+    private var looksStale = false
+    /// The title the person typed could not be written.
+    private var titleUnwritten = false
+    private var looksChanged = false
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    @ObservationIgnored private var longest: Task<Void, Never>?
+    @ObservationIgnored private var searching: Task<Void, Never>?
+
+    /// The notes shown: all of them, or the ones that match the search.
+    private(set) var notes: [NoteHit] = [] { didSet { regroup() } }
+    /// The ids of pinned notes, in pin order (kept by the core).
+    private(set) var pinned: [String] = [] { didSet { regroup() } }
+    /// The list as shown when nothing is searched for: Pinned first, then by date. The core decides the groups; this is
+    /// worked out when the list or the pins change (and so at each refresh, such as when the app becomes active), not
+    /// at every redraw.
+    private(set) var groups: [NoteGroup] = []
+    private func regroup() {
+        let now = Date()
+        groups = groupNotes(
+            notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            utcOffsetSeconds: Int64(TimeZone.current.secondsFromGMT(for: now)))
+    }
+    private(set) var deleted: [DeletedNote] = []
+    private(set) var showingDeleted = false
+    private(set) var query = ""
+    private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
+    /// Every transient message of the app goes through this one place (see `MessageCenter`).
+    @ObservationIgnored let messages: MessageCenter
+    var notice: Notice? {
+        get { messages.current }
+        set { if let newValue { messages.show(newValue) } else { messages.dismiss() } }
+    }
+    /// Raised whenever the person should see the title field: after making a note.
+    private(set) var titleFocus = 0
+
+    init(
+        store: any NoteStoring, page: any EditorPage, places: any LastPlaceStoring,
+        sleep: @escaping Sleeper = { try await Task.sleep(for: $0) },
+        makeSession: @escaping () -> String = { UUID().uuidString }
+    ) {
+        self.store = store
+        self.page = page
+        self.places = places
+        self.sleep = sleep
+        self.messages = MessageCenter(sleep: sleep)
+        self.makeSession = makeSession
+    }
+
+    var openID: String? { open?.meta.id }
+    var openTitle: String { open?.meta.title ?? "" }
+    /// The folders the open note is in.
+    /// The list's heading: where it is.
+    var placeTitle: String { showingDeleted ? "Recently Deleted" : "All Notes" }
+    /// How many notes it holds, or how many a search found.
+    var countText: String {
+        let count = showingDeleted ? deleted.count : notes.count
+        let word = count == 1 ? "note" : "notes"
+        return !showingDeleted && !query.isEmpty ? "\(count) found" : "\(count) \(word)"
+    }
+    var openFolders: NoteFolders? { open.map { NoteFolders(path: $0.meta.path) } }
+    /// The open note's name as the window and VoiceOver call it.
+    var windowTitle: String {
+        open.map { $0.meta.title.isEmpty ? AppConfig.untitledName : $0.meta.title } ?? AppConfig.untitledName
+    }
+    var openSession: String? { open?.session }
+
+    var hasUnsavedChanges: Bool { open != nil && (reported > clean || looksChanged || looksPending != nil) }
+
+    var stateText: String {
+        guard open != nil else { return "" }
+        return switch state {
+        case .none: ""
+        case .saved: "Saved"
+        case .saving: "Edited"
+        case .failed: "Not saved"
+        case .conflict: "Conflict: saved as a copy"
+        }
+    }
+
+    func dismissNotice() { messages.dismiss() }
+
+    // MARK: Queue
+
+    private struct Job {
+        let isOpen: Bool
+        var run: () async -> Void
+        var waiters: [CheckedContinuation<Void, Never>]
+    }
+
+    private var queue: [Job] = []
+    /// How many jobs wait behind the one running.
+    var waiting: Int { queue.count }
+    private var running = false
+
+    /// Runs `work` after everything queued before it. A waiting open is replaced by a
+    /// later open: only the last of several is carried out.
+    private func enqueue(isOpen: Bool = false, _ work: @escaping () async -> Void) async {
+        await withCheckedContinuation { waiter in
+            if isOpen, let last = queue.last, last.isOpen {
+                queue[queue.count - 1].run = work
+                queue[queue.count - 1].waiters.append(waiter)
+            } else {
+                queue.append(Job(isOpen: isOpen, run: work, waiters: [waiter]))
+            }
+            drain()
+        }
+    }
+
+    private func drain() {
+        guard !running else { return }
+        running = true
+        Task {
+            while !queue.isEmpty {
+                let job = queue.removeFirst()
+                await job.run()
+                for waiter in job.waiters { waiter.resume() }
+            }
+            running = false
+        }
+    }
+
+    /// Waits until everything queued so far has finished.
+    func idle() async { await enqueue {} }
+
+    // MARK: Starting
+
+    /// Lists the notes and reopens the one that was open last time, where the person was.
+    func start() async {
+        await enqueue {
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
+                return
+            }
+            await self.performOpen(last.id, place: last.place)
+        }
+    }
+
+    // MARK: Open, new
+
+    func openNote(_ id: String, place: Place? = nil) async {
+        await enqueue(isOpen: true) { await self.performOpen(id, place: place) }
+    }
+
+    func newNote() async {
+        await enqueue {
+            guard await self.leave() else { return }
+            var made: NoteContent?
+            self.attempt("A new note could not be created") {
+                made = try self.store.create(title: nil)
+                self.showingDeleted = false
+                self.query = ""
+                try self.reloadList()
+            }
+            guard let made, await self.show(made, place: nil) else { return }
+            self.titleFocus += 1
+            await self.page.focusTitle()
+        }
+    }
+
+    private func performOpen(_ id: String, place: Place?) async {
+        if open?.meta.id == id { return }
+        guard await leave() else { return }
+        showingDeleted = false
+        var note: NoteContent?
+        attempt("The note could not be opened") { note = try self.store.read(id) }
+        guard let note else { return }
+        _ = await show(note, place: place)
+    }
+
+    /// Saves what is open before it is left, always asking the page: the app's own record can lag behind it.
+    /// True when it is safe to go on.
+    private func leave() async -> Bool {
+        await performSave().isSafe
+    }
+
+    /// Everything about the open note that a failed hand-over puts back.
+    private struct Snapshot {
+        let open: Open?
+        let reported: Int
+        let clean: Int
+        let looksChanged: Bool
+        let state: SaveState
+        let looksBase: String?
+        let looksPending: String?
+        let looksReadable: Bool
+        let looksStale: Bool
+    }
+
+    /// Gives the page a note. When the page holds something newer than what was saved, it refuses; that is saved
+    /// and the call repeated. `replacing` is for loading a changed file over the open note: if saving wrote
+    /// anything, that file has changed again and nothing is loaded. False, with the page restarted, if it did not answer.
+    private func show(_ note: NoteContent, place: Place?, replacing: Bool = false) async -> Bool {
+        for _ in 0..<AppConfig.leaveAttempts {
+            cancelTimers()
+            let before = Snapshot(
+                open: open, reported: reported, clean: clean, looksChanged: looksChanged, state: state,
+                looksBase: looksBase, looksPending: looksPending, looksReadable: looksReadable,
+                looksStale: looksStale)
+            let leaving = open.map { Leaving(session: $0.session, revision: clean, title: $0.meta.title) }
+            let session = makeSession()
+            let request = OpenRequest(
+                session: session, id: note.meta.id, title: note.meta.title, text: note.text, hash: note.hash,
+                looks: loadLooks(), place: place, leaving: leaving)
+            // Set before the page answers, so nothing it reports about this session can arrive first.
+            reset()
+            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session)
+            switch await page.open(request) {
+            case .ready:
+                state = .saved
+                places.save(LastPlace(id: note.meta.id, place: place))
+                return true
+            case .behind:
+                open = before.open
+                reported = before.reported
+                clean = before.clean
+                looksChanged = before.looksChanged
+                looksBase = before.looksBase
+                looksPending = before.looksPending
+                looksReadable = before.looksReadable
+                looksStale = before.looksStale
+                state = before.state
+                let outcome = await performSave()
+                guard outcome.isSafe, !(replacing && outcome != .clean) else { return false }
+            case .silent:
+                reset()
+                notice = Notice(
+                    kind: .error, title: "The editor did not answer",
+                    message: "Nothing was changed. Open the note again.")
+                page.restart()
+                return false
+            }
+        }
+        notice = Notice(
+            kind: .warning, title: "The note is still being typed in",
+            message: "Try again when you pause.")
+        return false
+    }
+
+    /// Forgets the open note. Text kept from a failed save stays: it is still owed to a recovery copy.
+    private func reset() {
+        open = nil
+        reported = 0
+        clean = 0
+        looksChanged = false
+    }
+
+    // MARK: Messages from the page
+
+    /// The page's text changed. Messages from any session but the current one are ignored.
+    func pageChanged(session: String, revision: Int) {
+        guard session == open?.session, revision > reported else { return }
+        reported = revision
+        unsaved()
+    }
+
+    /// Looks changed without a change to the text.
+    func pageLooksChanged(session: String) {
+        guard session == open?.session else { return }
+        looksChanged = true
+        unsaved()
+    }
+
+    /// The person finished editing the title. The title travels with the next `take`, so this only asks for a save.
+    func pageTitled(session: String) {
+        guard session == open?.session else { return }
+        Task {
+            await enqueue {
+                guard self.open?.session == session else { return }
+                _ = await self.performSave()
+            }
+        }
+    }
+
+    /// The page asks for a file to be kept; the answer says where it went.
+    func pageAttach(_ file: AttachRequest) {
+        guard file.session == open?.session else { return }
+        Task {
+            await enqueue {
+                guard let current = self.open, current.session == file.session else {
+                    return await self.page.attached(request: file.request, link: nil, message: nil)
+                }
+                do {
+                    let added = try self.store.addAttachment(
+                        name: file.name, bytes: file.data, noteID: current.meta.id)
+                    await self.page.attached(request: file.request, link: added.link, message: nil)
+                } catch {
+                    await self.page.attached(
+                        request: file.request, link: nil, message: self.attachMessage(error))
+                }
+            }
+        }
+    }
+
+    /// The page's process ended or it stopped answering: start it again and reopen the note from disk.
+    func pageStopped() async {
+        await enqueue { await self.recoverPage() }
+    }
+
+    // MARK: Autosave
+
+    private func unsaved() {
+        guard let session = open?.session else { return }
+        state = .saving
+        pause?.cancel()
+        pause = Task { [sleep] in
+            try? await sleep(AppConfig.autosavePause)
+            if !Task.isCancelled { await self.autosave(session) }
+        }
+        if longest == nil {
+            longest = Task { [sleep] in
+                try? await sleep(AppConfig.autosaveLongest)
+                if !Task.isCancelled { await self.autosave(session) }
+            }
+        }
+    }
+
+    private func autosave(_ session: String) async {
+        await enqueue {
+            guard self.open?.session == session else { return }
+            // A title is half typed while the person is still writing it: only finishing it, leaving, quitting or
+            // saving by hand applies it.
+            _ = await self.performSave(applyingTitle: false)
+        }
+    }
+
+    private func cancelTimers() {
+        pause?.cancel()
+        longest?.cancel()
+        pause = nil
+        longest = nil
+    }
+
+    // MARK: Save
+
+    @discardableResult
+    func save() async -> SaveOutcome {
+        var outcome = SaveOutcome.clean
+        await enqueue { outcome = await self.performSave() }
+        return outcome
+    }
+
+    /// Asks the page for the text, the title and the place and makes them safe: text first, then the title,
+    /// then looks. Always asks, whatever the app believes has changed: its record can lag behind the page.
+    private func performSave(forQuit: Bool = false, applyingTitle: Bool = true) async -> SaveOutcome {
+        cancelTimers()
+        guard let current = open else { return .clean }
+        let failedBefore = state == .failed
+        // A reply from before changes we know of means typing went on while it was made: ask again. An empty reply
+        // for a note nobody changed is not the text.
+        var reply: Taken?
+        for _ in 0..<AppConfig.leaveAttempts {
+            guard let answer = await page.take(session: current.session), open?.session == current.session
+            else {
+                guard open?.session == current.session else { return .clean }
+                if forQuit {
+                    state = .failed
+                    return .unanswered
+                }
+                await pageNotAnswering()
+                return .unanswered
+            }
+            if answer.revision >= reported,
+                !(answer.text.isEmpty && answer.revision == 0 && !current.text.isEmpty)
+            {
+                reply = answer
+                break
+            }
+        }
+        guard let taken = reply else {
+            state = .failed
+            notice = Notice(
+                kind: .error, title: "Not saved yet",
+                message:
+                    "The editor sent something unexpected, so nothing was written. Your text is still in the editor."
+            )
+            return .unanswered
+        }
+        reported = max(reported, taken.revision)
+        if let place = taken.place { places.save(LastPlace(id: current.meta.id, place: place)) }
+
+        var outcome = SaveOutcome.clean
+        if same(taken.text, current.text) {
+            clean = taken.revision
+            if unsavedCopy?.session == current.session { unsavedCopy = nil }
+        } else {
+            outcome = await writeNote(current, taken)
+        }
+        guard outcome.isSafe else { return outcome }
+        if applyingTitle {
+            titleUnwritten = false
+            if let title = taken.title, !(await applyTitle(title)) {
+                outcome = .failed
+                titleUnwritten = true
+            }
+        }
+        if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
+        looksChanged = false
+        if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
+        if outcome != .failed {
+            state = reported > clean ? .saving : (outcome == .conflict ? .conflict : .saved)
+            if failedBefore, notice?.kind == .error { notice = nil }
+        }
+        return outcome
+    }
+
+    /// Renames the open note to a title the person typed. A failure is told, and the title is left in the field.
+    private func applyTitle(_ title: String) async -> Bool {
+        guard let current = open, title != current.meta.title else { return true }
+        do {
+            let meta = try store.rename(current.meta.id, to: title)
+            open?.meta = meta
+            await page.adopt(session: current.session, id: meta.id, title: meta.title, hash: current.hash)
+            updateRow(meta)
+            return true
+        } catch {
+            notice = Notice(kind: .error, title: "The note was not renamed", message: describe(error))
+            state = .failed
+            return false
+        }
+    }
+
+    private func writeNote(_ current: Open, _ taken: Taken) async -> SaveOutcome {
+        do {
+            switch try store.save(current.meta.id, text: taken.text, baseHash: current.hash) {
+            case .saved(let note):
+                open?.meta = note.meta
+                open?.hash = note.hash
+                open?.text = note.text
+                clean = taken.revision
+                if unsavedCopy?.session == current.session { unsavedCopy = nil }
+                await page.saved(
+                    session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
+                    text: same(note.text, taken.text) ? nil : note.text)
+                updateRow(note.meta)
+                return .saved
+            case .conflict(let copy):
+                open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)
+                clean = taken.revision
+                if unsavedCopy?.session == current.session { unsavedCopy = nil }
+                await page.adopt(
+                    session: current.session, id: copy.meta.id, title: copy.meta.title, hash: copy.hash)
+                await page.saved(
+                    session: current.session, revision: taken.revision, id: copy.meta.id, hash: copy.hash,
+                    text: same(copy.text, taken.text) ? nil : copy.text)
+                notice = Notice(
+                    kind: .warning,
+                    title: "This note changed outside the app",
+                    message: "Your version was saved as a separate note, “\(copy.meta.title)” "
+                        + "(file \(copy.meta.path)). “\(current.meta.title)” was left as it is.")
+                attempt("Your notes could not be listed") { try reloadList() }
+                return .conflict
+            }
+        } catch {
+            unsavedCopy = UnsavedCopy(session: current.session, text: taken.text)
+            state = .failed
+            notice = Notice(
+                kind: .error, title: "Not saved yet. Press ⌘S to try again", message: describe(error))
+            return .failed
+        }
+    }
+
+    // Looks never hold up the text: a failure here is told, and tried again with the next save.
+    private func saveLooks(_ text: String) {
+        // After a failed read the page holds no one's looks but its own: writing them would replace the rest.
+        guard looksReadable, !looksStale else { return }
+        do {
+            let base = try looksBase ?? store.readLooks().hash
+            switch try store.saveLooks(text, baseHash: base) {
+            case .saved(let file):
+                looksBase = file.hash
+                looksPending = nil
+            case .changed:
+                // The base stays where it was: moving it to the new file would let the next save write this note's
+                // whole file over the other device's entries. Looks are written again after the file is read again.
+                looksPending = nil
+                looksStale = true
+                notice = Notice(
+                    kind: .warning, title: "The looks file changed outside the app",
+                    message: "Looks changed in this note since then are not kept. "
+                        + "Open another note and come back to continue.")
+            }
+        } catch {
+            looksPending = text
+            notice = Notice(kind: .warning, title: "Looks could not be saved", message: describe(error))
+        }
+    }
+
+    private func loadLooks() -> String {
+        do {
+            let file = try store.readLooks()
+            looksBase = file.hash
+            looksPending = nil
+            looksReadable = true
+            looksStale = false
+            return file.text
+        } catch {
+            looksBase = nil
+            looksPending = nil
+            looksReadable = false
+            notice = Notice(
+                kind: .warning, title: "Looks could not be read",
+                message: "Looks are not saved until they can be read. " + describe(error))
+            return ""
+        }
+    }
+
+    /// The page did not answer. Keep what an earlier failed save could not write, then reopen the note from disk.
+    private func pageNotAnswering() async {
+        state = .failed
+        await recoverPage(
+            message: "The editor stopped answering, so the last moments you typed may be missing.")
+    }
+
+    private func recoverPage(
+        message: String = "The editor restarted, so the last moments you typed may be missing."
+    ) async {
+        guard let current = open else { return }
+        // Text from a failed save is in no file: it goes to a recovery copy before anything is reset.
+        let kept = writeRecoveryCopy()
+        page.restart()
+        var note: NoteContent?
+        do { note = try store.read(current.meta.id) } catch { note = nil }
+        reset()
+        guard let note else {
+            notice = Notice(
+                kind: .error, title: "The note could not be reopened", message: "Open it again from the list."
+            )
+            return
+        }
+        if await show(note, place: places.load()?.place), unsavedCopy == nil {
+            let location = kept.map { " Your unsaved text was kept as “\($0)” in the recovery folder." } ?? ""
+            notice = Notice(kind: .warning, title: "The editor restarted", message: message + location)
+        }
+    }
+
+    /// Writes text a failed save left behind to a recovery copy. The file's name, or nil if there was none or
+    /// it could not be written (the text is then still held and an error is shown).
+    private func writeRecoveryCopy() -> String? {
+        guard let copy = unsavedCopy else { return nil }
+        do {
+            let name = try store.keepRecoveryCopy(copy.text)
+            unsavedCopy = nil
+            return name
+        } catch {
+            notice = Notice(
+                kind: .error, title: "Your text could not be kept",
+                message: "Nothing was saved. Copy your text somewhere safe before quitting.")
+            return nil
+        }
+    }
+
+    /// Last resort when quitting after a failed save. False, with an error
+    /// notice, if even this fails: the app must then stay open.
+    func keepRecoveryCopy() -> Bool {
+        unsavedCopy == nil || writeRecoveryCopy() != nil
+    }
+
+    /// Saves what is open. True when quitting loses nothing, or the text was kept in a recovery copy. A page that
+    /// does not answer cancels quitting once, with an explanation; asking again goes ahead.
+    func prepareToQuit() async -> Bool {
+        var allowed = true
+        await enqueue {
+            let outcome = await self.performSave(forQuit: true)
+            // Edits held only in memory: the person is told once and a second quit goes ahead.
+            let held: Notice? =
+                if outcome == .unanswered {
+                    Notice(
+                        kind: .error, title: "The editor is not answering",
+                        message:
+                            "What you typed in the last moments may not be saved. Quit again to leave anyway."
+                    )
+                } else if self.titleUnwritten {
+                    Notice(
+                        kind: .error, title: "The new title was not saved",
+                        message: "The note keeps its old name. Quit again to leave anyway.")
+                } else if self.looksPending != nil {
+                    Notice(
+                        kind: .error, title: "Your looks were not saved",
+                        message:
+                            "The text is saved, but the looks you changed are not. Quit again to leave anyway."
+                    )
+                } else {
+                    nil
+                }
+            if let held, !self.quitWarned {
+                self.quitWarned = true
+                self.notice = held
+                allowed = false
+            } else {
+                allowed = self.keepRecoveryCopy()
+            }
+        }
+        return allowed
+    }
+
+    // MARK: Delete, restore
+
+    /// Moves the open note to Recently Deleted at once, with a message that offers Undo. It acts on the note that
+    /// was open when it was asked for, never on whichever is open when its turn comes.
+    func deleteOpenNote() async {
+        let session = open?.session
+        await enqueue {
+            guard let session, self.open?.session == session else { return }
+            var closed = false
+            for _ in 0..<AppConfig.leaveAttempts {
+                let outcome = await self.performSave()
+                guard outcome == .clean || outcome == .saved, let current = self.open,
+                    current.session == session
+                else { return }
+                let leaving = Leaving(session: session, revision: self.clean, title: current.meta.title)
+                switch await self.page.close(session: session, leaving: leaving) {
+                case .ready: closed = true
+                case .behind: continue
+                case .silent:
+                    await self.pageNotAnswering()
+                    return
+                }
+                break
+            }
+            guard closed, let target = self.open?.meta.id else { return }
+            do {
+                let gone = try self.store.delete(target)
+                self.reset()
+                self.places.save(nil)
+                self.attempt("Your notes could not be listed") { try self.reloadList() }
+                self.notice = Notice(
+                    kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
+                    undo: .delete(deletionId: gone.deletionId))
+            } catch {
+                self.notice = Notice(
+                    kind: .error, title: "The note was not deleted", message: self.describe(error))
+                // The page was closed: show the note again from disk, where its text was just saved.
+                if let note = try? self.store.read(target) {
+                    self.reset()
+                    _ = await self.show(note, place: self.places.load()?.place)
+                }
+            }
+        }
+    }
+
+    /// Pins or unpins a note; the list shows it at once. A failure says so and changes nothing.
+    func setPinned(_ id: String, _ pin: Bool) async {
+        await enqueue {
+            self.attempt(pin ? "The note was not pinned" : "The note was not unpinned") {
+                if pin { try self.store.pin(id) } else { try self.store.unpin(id) }
+                self.pinned = (try? self.store.pinned()) ?? []
+            }
+        }
+    }
+
+    /// Searching is of the notes, so the list shows them rather than the deleted ones.
+    func hideDeletedIfShowing() { if showingDeleted { Task { await hideDeleted() } } }
+
+    /// Deletes a note from the list: it is opened first (its text saved as for any leaving), then moved to Recently Deleted
+    /// with the same Undo message.
+    func deleteNote(_ id: String) async {
+        if openID != id { await openNote(id) }
+        guard openID == id else { return }
+        await deleteOpenNote()
+    }
+
+    /// Opens a note and puts the caret in its title, which is where a note is renamed.
+    func renameNote(_ id: String) async {
+        if openID != id { await openNote(id) }
+        guard openID == id else { return }
+        titleFocus += 1
+        await page.focusTitle()
+    }
+
+    /// Brings back a deleted note; `thenOpen` also shows it. Only a plain open can be replaced by a later one.
+    func restore(_ deletionId: String, thenOpen: Bool) async {
+        await enqueue {
+            var meta: NoteMeta?
+            self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
+            self.attempt("Your notes could not be listed") {
+                try self.reloadDeleted()
+                try self.reloadList()
+            }
+            if case .delete(let pending)? = self.notice?.undo, pending == deletionId { self.notice = nil }
+            guard thenOpen, let meta else { return }
+            self.showingDeleted = false
+            await self.performOpen(meta.id, place: nil)
+        }
+    }
+
+    func undoDelete() async {
+        guard case .delete(let id)? = notice?.undo else { return }
+        await restore(id, thenOpen: true)
+    }
+
+    /// Removes a deleted note for good. The caller asks the user first.
+    func purge(_ deletionId: String) async {
+        await enqueue {
+            self.attempt("The note was not permanently deleted") { try self.store.purge(deletionId) }
+            self.attempt("Recently Deleted could not be listed") { try self.reloadDeleted() }
+        }
+    }
+
+    func showDeleted() async {
+        await enqueue {
+            guard await self.leave() else { return }
+            self.showingDeleted = true
+            self.attempt("Recently Deleted could not be listed") { try self.reloadDeleted() }
+        }
+    }
+
+    func hideDeleted() async {
+        await enqueue {
+            self.showingDeleted = false
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
+    // MARK: Search and refresh
+
+    /// Shows the notes holding every word of `text`; an empty text shows all of them.
+    func search(_ text: String) {
+        query = text
+        searching?.cancel()
+        searching = Task { [sleep] in
+            if !text.isEmpty { try? await sleep(AppConfig.searchPause) }
+            guard !Task.isCancelled else { return }
+            await enqueue { self.attempt("Search failed") { try self.reloadList() } }
+        }
+    }
+
+    /// Picks up changes made outside the app.
+    func refresh() async {
+        await enqueue {
+            self.attempt("Your notes could not be refreshed") {
+                try self.reloadList()
+                if self.showingDeleted { try self.reloadDeleted() }
+            }
+            // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
+            // and nothing is loaded over it.
+            guard self.open != nil, await self.performSave() == .clean, let current = self.open else {
+                return
+            }
+            do {
+                let latest = try self.store.read(current.meta.id)
+                if latest.hash != current.hash {
+                    _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
+                } else if latest.meta.path != current.meta.path {
+                    // Moved or renamed outside the app: the window's path follows.
+                    self.open?.meta = latest.meta
+                    if latest.meta.title != current.meta.title {
+                        await self.page.adopt(
+                            session: current.session, id: latest.meta.id, title: latest.meta.title,
+                            hash: latest.hash)
+                    }
+                } else if latest.meta.title != current.meta.title {
+                    self.open?.meta = latest.meta
+                    await self.page.adopt(
+                        session: current.session, id: latest.meta.id, title: latest.meta.title,
+                        hash: latest.hash)
+                }
+            } catch VaultError.NotFound {
+                await self.closeGone(current)
+            } catch {
+                self.notice = Notice(
+                    kind: .error, title: "The open note could not be read", message: self.describe(error))
+            }
+        }
+    }
+
+    /// The open note's file is gone. The page is closed only if it holds nothing newer than was saved: otherwise that
+    /// is saved first (the core makes a separate note of it) and nothing typed since the last take is dropped.
+    private func closeGone(_ gone: Open) async {
+        var current = gone
+        for _ in 0..<AppConfig.leaveAttempts {
+            let leaving = Leaving(session: current.session, revision: clean, title: current.meta.title)
+            switch await page.close(session: current.session, leaving: leaving) {
+            case .ready:
+                reset()
+                notice = Notice(
+                    kind: .warning, title: "The open note is gone",
+                    message: "“\(gone.meta.title)” was moved or deleted outside the app.")
+                return
+            case .behind:
+                guard await performSave().isSafe, let now = open else { return }
+                current = now
+            case .silent:
+                await pageNotAnswering()
+                return
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    /// While the pointer is over a message it stays; the time starts again when the pointer leaves.
+    func holdNotice(_ hold: Bool) { messages.hold(hold) }
+
+    /// The open note's path inside the library (for Show in Finder).
+    var openPath: String? { open?.meta.path }
+
+    /// Notes holding the words, for the command palette. The list on screen does not change.
+    func findNotes(_ text: String) -> [NoteHit] { (try? store.search(text)) ?? [] }
+
+    // Byte for byte: `==` calls differently encoded accents equal.
+    private func same(_ a: String, _ b: String) -> Bool {
+        a.utf8.elementsEqual(b.utf8)
+    }
+
+    private func reloadList() throws {
+        notes = try store.search(query)
+        // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
+        // stops the list or a note from opening.
+        pinned = (try? store.pinned()) ?? []
+    }
+
+    /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
+    /// read again with the whole list, when the app becomes active, the person searches or a note is made.
+    private func updateRow(_ meta: NoteMeta) {
+        guard let index = notes.firstIndex(where: { $0.meta.id == meta.id }) else { return }
+        notes[index] = NoteHit(meta: meta, preview: notes[index].preview)
+        notes = notes.enumerated().sorted {
+            ($0.element.meta.modifiedMs, $1.offset) > ($1.element.meta.modifiedMs, $0.offset)
+        }.map(\.element)
+    }
+
+    private func reloadDeleted() throws { deleted = try store.listDeleted() }
+
+    @discardableResult
+    private func attempt(_ failureTitle: String, _ action: () throws -> Void) -> Bool {
+        do {
+            try action()
+            return true
+        } catch {
+            notice = Notice(kind: .error, title: failureTitle, message: describe(error))
+            return false
+        }
+    }
+
+    private func attachMessage(_ error: any Error) -> String {
+        switch error as? VaultError {
+        case .TooLarge: "That file is too large to keep."
+        case .InvalidName: "That kind of file can't be kept."
+        default: describe(error)
+        }
+    }
+
+    private func describe(_ error: any Error) -> String {
+        switch error as? VaultError {
+        case .InvalidName(let reason): "That name can't be used: \(reason)."
+        case .AlreadyExists: "A note with that name already exists."
+        case .Conflict: "A file is already where this note was, so nothing was changed."
+        case .NotFound: "The note could not be found. It may have been moved or deleted."
+        case .NotText: "This file isn't plain UTF-8 text, so Commonplace leaves it untouched."
+        case .UnsafePath: "The path leads outside the notes folder or through a link."
+        case .TooLarge: "That is larger than the app keeps."
+        case .Io(let detail): "The file system refused: \(detail)"
+        case nil: "The notes engine hit an unexpected problem. Restart the app."
+        }
+    }
+}

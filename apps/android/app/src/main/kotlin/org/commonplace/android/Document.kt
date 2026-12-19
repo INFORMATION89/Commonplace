@@ -38,6 +38,8 @@ class Document(private val store: NoteStore, note: NoteContent) {
         }
     }
 
+    fun content() = base
+
     /** The title the note now has. */
     fun rename(title: String): String {
         val meta = store.rename(base.meta.id, title)

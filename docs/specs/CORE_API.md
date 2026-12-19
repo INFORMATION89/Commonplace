@@ -34,6 +34,7 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | Operation | Behaviour |
 |---|---|
 | `list_notes()` | All notes, newest first. Changes nothing. |
+| `search_notes(query)` | Notes whose title or text contain every whitespace-separated word of `query`, ignoring case (Unicode lowercase), newest first. Each hit is the note's details plus a plain-text `preview`: the first non-blank, non-heading line after the `---` id block, with Markdown marks removed and cut at 140 characters (display only; file bytes are never changed). An empty query returns every note, so one call serves the list and search. Read-only: writes nothing, keeps no index or state, logs nothing. A file that is not valid text is left out. (D-054) |
 | `read_note(id)` | `meta`, `text` (without a byte-order mark; line endings untouched) and `hash` (BLAKE3 of the file's bytes). |
 | `create_note(title?)` | New note in the library root containing only its id. A taken title gets a number. |
 | `save_note(id, text, base_hash)` | See below. |
@@ -43,6 +44,11 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | `list_deleted()` | Recently Deleted, newest first. Only complete entries. |
 | `restore_deleted(deletion_id)` | Puts the exact bytes back at the original path and returns the note's `meta`. `Conflict` if a file is there now; the entry stays. |
 | `purge_deleted(deletion_id)` | Removes the entry for good. Apps ask the user first. |
+| `search_notes(query)` | Notes whose title or text contain every word, newest first, each with a preview (D-054, E1). Read-only. |
+| `read_looks()` | The text of `.commonplace/looks.json` and its `hash`. A missing file, or one that is not text, reads as empty text. The core never interprets the file. |
+| `save_looks(text, base_hash)` | `Saved { file }` if the file is still the version `base_hash` names (atomic write); `Changed { file }`, with nothing written, if not. A file this app did not write is first kept in `State/recovered/looks/<hash>.json`. Over 4 MiB is refused. |
+| `add_attachment(name, bytes, note_id)` | Keeps `bytes` in `attachments/` under a readable name (a taken name, in any letter case, gets a number) and returns `path` (inside the library) and `link` (from the note's folder, percent-encoded). Flushed before it returns. Only the listed file types, up to 10 MiB. |
+| `read_attachment(path)` | The bytes of a file in `attachments/`. A path that leaves the folder, has empty, `.` or `..` parts or a backslash, or passes through a link, is `UnsafePath`. |
 
 ### Saving
 
@@ -100,7 +106,7 @@ overwritten.
 ## Errors
 
 `NotFound`, `AlreadyExists`, `Conflict` (a restore found its place taken),
-`InvalidName { reason }`, `NotText`, `UnsafePath`, `Io { message }`. Messages never contain note text. Across the FFI `Io` carries
+`InvalidName { reason }`, `NotText`, `UnsafePath`, `TooLarge { limit }`, `Io { message }`. Messages never contain note text. Across the FFI `Io` carries
 `detail` instead of `message`.
 
 ## Title to file name
@@ -110,6 +116,17 @@ direction marks are dropped; control characters become spaces. Leading and
 trailing dots and spaces are trimmed. Windows device names such as `CON` get a
 `_`. Titles are cut to 120 characters / 200 bytes.
 
+## Looks and attachments
+
+Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053).
+
+- `.commonplace/looks.json` sits in the library; a name starting with a dot is never a note.
+  The temporary file of its atomic write is next to it, in that folder.
+- `attachments/` is the top-level folder the core already skips when listing notes. Nothing
+  in it is ever replaced, renamed or removed by the core. The attachment types are
+  `ATTACHMENT_EXTENSIONS` in `config.rs`; `editor/src/config.mjs` lists the same ones for its
+  file picker and a test keeps the two equal.
+
 ## Rules for apps
 
 - Send every write through one place, so a sync library can coordinate with it
@@ -118,3 +135,12 @@ trailing dots and spaces are trimmed. Windows device names such as `CON` get a
 - A text control that rewrites line endings must restore them before saving
   (`LineEndings` on Windows), and open a note read-only if it cannot. Android's
   Compose text field keeps them as they are; a test checks that.
+
+## Pins and the grouped list (built in Batch 2; D-056, D-059)
+
+| Name | What it does |
+| --- | --- |
+| `list_pinned() -> Vec<String>` | Pinned note ids in pin order. Reads only. A missing, damaged or non-text file means "nothing pinned" and never blocks opening notes; repeated ids, blank or malformed lines and ids of notes that no longer exist are dropped. |
+| `pin(id)` / `unpin(id)` | Pin puts a note last in the order (pinning twice changes nothing; `NotFound` for an unknown note; refused for a note whose file has no id of its own yet, because the core never rewrites a note for a pin, D-006; at most `MAX_PINS` = 500; the file is never read past `MAX_PINS_BYTES`, a larger file means nothing pinned; the refusal for a note without an id is `InvalidName` with a reason, as the core has no better-fitting error and adding one is a core API change). Unpin is silent for a note that is not pinned. Both write `.commonplace/pins.txt` (one id per line) atomically. Pins follow the id, so a rename keeps them. Never synced. |
+| `grouped_notes(query, now_ms, utc_offset_seconds) -> Vec<NoteGroup>` | The list as shown. Empty query: a `Pinned` group (pin order) first, then `Today`, `Yesterday`, `Previous7Days` (2 to `RECENT_WEEK_DAYS` = 7 days ago), `Previous30Days` (up to `RECENT_MONTH_DAYS` = 30) and one `Month` group (with `year`, `month`) per older month, newest first, in the person's time zone given by `utc_offset_seconds`; a future date counts as today; a pinned note appears only under Pinned. A search: one `Results` group. Headings, month names and "no year for this year" stay in each app. |
+| `group_hits(hits, pinned, now_ms, utc_offset_seconds)` (also `group_notes` in the Swift/Kotlin binding) | The same grouping for a list the app already holds, without reading anything. The Mac app uses it. |

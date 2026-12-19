@@ -1,0 +1,135 @@
+# Library UI: behaviour on every platform
+
+What the sidebar, the note list and the note do. Written before Android and Windows build their versions, so they start from
+this and not from reading the Mac code. The Mac builds it in Batch 2 (see [HANDOFF](../HANDOFF.md)); this file is the spec,
+not a description of what the evaluation app does today.
+
+Decisions behind it: [D-055 to D-059](../DECISIONS.md). Writing-area behaviour is in [EDITOR_HOST](EDITOR_HOST.md); the
+rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.md).
+
+## 1. Three columns
+
+| Column | Holds | Hideable |
+| --- | --- | --- |
+| **Sidebar** | The places: All Notes, Recently Deleted, later Home, Binders, Notebooks. The library commands: New Note, Search Notes, Recently Deleted. | Yes |
+| **List** | The search field at the top, then rows grouped by date, with a Pinned group first. | Yes (with the sidebar already hidden) |
+| **Note** | The title, the writing area, and the note's own commands in "…". | Never |
+
+Library commands live in the sidebar. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
+source, copy and paste as Markdown, Focus (one switch).
+
+### Hide states
+
+Three states, in this order: **all three**, **hide sidebar** (list and note), **note only**.
+
+- The person chooses; the app remembers the choice per window.
+- A narrow window chooses for itself and tells nobody: it never shows more columns than the minimum widths allow
+  (minimum note width first, then list, then sidebar). The remembered choice returns when the window is wide again.
+- A toolbar control steps through the states; the menu names each one (Show/Hide Sidebar, Show/Hide Note List).
+- Focus mode ([D-082](../DECISIONS.md)) is three switches: hide the interface (columns, inspector, toolbar; leaving puts back exactly what was showing), emphasize the paragraph, typewriter scrolling. Entering turns on the first two; each choice is remembered. A quiet exit appears at the top edge.
+- Hiding a column never loses a message: errors and Undo show over the writing area, whatever is hidden.
+
+## 2. Search
+
+- The search field is the first thing in the list column. It searches the whole library: titles and text, every word, any order.
+- **⌘F / Ctrl+F follows keyboard focus, never the pointer.** With focus in the list or sidebar it searches notes. With focus in the
+  note it finds in the note. Clicking a column, or Escape from the note (below), moves focus there first.
+- Clearing the field shows every note again. The field and the list never disagree: making a new note clears the search.
+- The search words live once, in the model, not in the view.
+
+## 3. Escape and moving between columns
+
+As in Apple Notes, **Escape in the note only closes what is open** (a menu, panel, popup or the command list) **and then
+collapses a selected range to where it ends** (the editor's own selection, which CodeMirror does not collapse on Escape by itself).
+It **never moves the keyboard**. One press does the first thing that applies.
+
+- **⌘Return moves the keyboard to the open note's row in the list** (Apple's Notes shortcut guide). It works even while a page is loading.
+- **Tab** moves between the sidebar, the list and the search field where the platform's controls allow it.
+- The list's focus is visible: the open row takes the system accent colour while the list has the keyboard.
+
+## 4. Rows
+
+A row shows the title, a one-line preview and, when it fits, the path. Selecting a row opens the note; the open note's row stays
+highlighted. Hover highlights the row under the pointer (every list does).
+
+| Action | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Open | Click, Return | Tap |
+| Row menu | Right-click or Control-click: Open, Rename, Pin or Unpin, Show in Finder (desktop), Delete | Long press |
+| Pin, Delete | Row menu; Delete key | **Swipe** shows Delete and Pin (Delete first) |
+| Delete at once | Delete key | **Full swipe** deletes (Mac: native row actions on the list's table, D-061) |
+
+Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
+
+- Deleting always moves the note to Recently Deleted and shows an **Undo** ([D-080](../DECISIONS.md)): one line in a glass capsule with a plain Undo and a small close; it goes by itself after a configured time and stays while the pointer is over it.
+- Pinned notes form a **Pinned** group at the top of the list, in the order they were pinned. Unpinning returns the note to its date.
+- A note deleted outside the app simply disappears from Pinned.
+- Pins are stored by the core ([D-056](../DECISIONS.md)); grouping by date (Today, Yesterday, Previous 7 Days, Previous 30 Days, then
+  months) is computed by the core as well ([D-059](../DECISIONS.md)), so every platform groups the same way.
+
+## 4b. The list's look ([D-083](../DECISIONS.md))
+
+The list is drawn in the window's colour. The place, the count and the search field sit in a translucent header over the rows,
+which scroll under it. Section headings are bold and stay at the top while their rows scroll. Separators are thin and inset;
+the selected row is rounded, in the accent colour while the list has the keyboard and grey otherwise.
+
+## 4a. Keyboard summary
+
+| Key | What it does |
+| --- | --- |
+| ⌘N / Ctrl+N | New note |
+| ⌘F / Ctrl+F | Search notes or find in note, by focus |
+| Escape | Close what is open, then collapse a selection; never moves focus |
+| ⌘Return | Move focus to the open note's row in the list |
+| Tab | In a plain paragraph: nothing, focus stays. **Escape then Tab** leaves the note (so the keyboard is never trapped) |
+| ⌘K / Ctrl+K | Command palette ([D-057](../DECISIONS.md), [D-081](../DECISIONS.md)): Recent and Suggested when empty; Notes and Commands when typing; Return runs, Esc closes |
+| ⇧⌘F | Enter or leave Focus Mode ([D-082](../DECISIONS.md)) |
+| ⇧⌘P | Pin or unpin the open note |
+| ⇧⌘K / Ctrl+Shift+K | Add link |
+| ⌃⌘S | Hide or show the sidebar (Mac) |
+
+Every command, name and shortcut is defined once in the editor's command list; menus, the palette and the Android and Windows key
+bindings read from it.
+
+## 5. The window title, as in Apple Notes ([D-061](../DECISIONS.md), replaces D-060)
+
+- **No note name in the toolbar.** The window's own title is still the note's name (Window menu, Mission Control, VoiceOver) but is not drawn.
+- **Above the list column: the current place** ("All Notes", "Recently Deleted") **with the note count as its subtitle** ("295 notes", "1 note", "N found" while searching). Plain text, no pill, no animation.
+- The note's toolbar holds only buttons and **Saved / Edited as a small secondary label in a slot of fixed width** (the wider of the two words, measured), so nothing moves or animates when it changes.
+- **Folder paths stay visible in list rows.** There is no breadcrumb and no scroll rule; the page sends the app no title-visibility event.
+
+| Platform | Control |
+| --- | --- |
+| Mac | List-column header (title and count); toolbar label for the state; hidden window title |
+| Android | List screen title and count; the note's top bar holds buttons and the state |
+| Windows | List header with title and count; the state beside the command bar's buttons |
+
+## 5a. Pictures in the note ([D-062](../DECISIONS.md))
+
+Pictures sit on their own line and behave as blocks, the same on every platform (the editor is shared):
+
+- **They never change while you type.** A picture is drawn again only when its own text, address or size changes; its proportions are remembered by address, so it never starts at another size. Typing above or below, or making a list item above, leaves it exactly as it was.
+- **Drag the picture to move it**, the same way blocks move (one undo step; Escape cancels). A press that goes nowhere selects the whole line.
+- **No caret beside a picture**, and the pointer is an arrow over it, a hand over the picture itself and a resize arrow only at its left and right edges.
+- **No handle bars.** The edge is the control. The width in percent appears **only while it is being changed**, fading in; pressing an edge twice opens the list of sizes.
+
+## 6. Native control on each platform
+
+The behaviour above is shared. The controls are each platform's own ([D-003](../DECISIONS.md), plan §6).
+
+| Part | Mac | Android | Windows |
+| --- | --- | --- | --- |
+| Three columns and hide states | `NavigationSplitView` with sidebar, content and detail | List-detail panes (`ListDetailPaneScaffold`); a navigation rail or drawer for the sidebar; one pane on a phone | `NavigationView` / `SplitView`: navigation pane, list pane, content |
+| Sidebar | Source-list sidebar | Navigation rail or drawer | Navigation pane |
+| Search field | Search field in the list's toolbar | Search bar at the top of the list pane | `AutoSuggestBox` at the top of the list |
+| Row actions | Context menu; two-finger swipe | Long-press menu; swipe to reveal | Context menu; swipe with `SwipeControl` |
+| Undo | Glass capsule over the writing area | Snackbar with Undo | `InfoBar` / teaching tip with Undo |
+| Window title | Title and subtitle of the window | Top app bar title and subtitle | Title bar text |
+| Surfaces (bar, popover, card, menu) | System glass (macOS 26) or materials | Material 3 surfaces | Mica / acrylic |
+| Reduce Motion | Respected everywhere | `ANIMATOR_DURATION_SCALE` and the accessibility setting | `UISettings.AnimationsEnabled` |
+
+## 7. What is shared and what is not
+
+Shared, built once: the writing area (CodeMirror), the library engine in the Rust core (saving, conflicts, search, looks, pins,
+date grouping, Recently Deleted), the command list, the design tokens' names. Not shared: the frame around them. Logic that
+Android or Windows would also need does not go in Swift.

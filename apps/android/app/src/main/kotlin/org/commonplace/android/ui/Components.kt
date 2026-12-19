@@ -8,6 +8,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.CopyHeldException
 import org.commonplace.android.FirstSyncException
@@ -38,10 +41,17 @@ fun dateAndTime(millis: Long): String =
 
 /** "More", with the two things that can be done to a note. */
 @Composable
-fun NoteMenu(title: String, onRename: (String) -> Unit, onDelete: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
+fun NoteMenu(
+    title: String,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    expanded: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
+) {
+    var open by expanded
     var renaming by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.more)) }
+    IconButton(onClick = { open = true }) {
+        Icon(painterResource(R.drawable.more_vert), stringResource(R.string.more))
+    }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.rename)) },

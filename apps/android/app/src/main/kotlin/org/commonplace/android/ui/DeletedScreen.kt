@@ -51,7 +51,6 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
             LazyColumn {
                 items(session.deleted, key = { it.deletionId }) { note ->
                     ListItem(
-                        headlineContent = { Text(note.title) },
                         supportingContent = {
                             Column {
                                 Text(stringResource(R.string.deleted_at, dateAndTime(note.deletedMs)))
@@ -65,7 +64,7 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
                                 }
                             }
                         },
-                    )
+                    ) { Text(note.title) }
                 }
             }
         }

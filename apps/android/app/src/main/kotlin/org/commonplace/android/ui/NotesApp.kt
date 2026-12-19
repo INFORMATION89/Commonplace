@@ -1,11 +1,13 @@
 package org.commonplace.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.NotesSession
@@ -14,7 +16,11 @@ import org.commonplace.android.SyncController
 
 /** The screens, chosen by what the session and sync hold. */
 @Composable
-fun NotesApp(session: NotesSession, sync: SyncController) {
+fun NotesApp(session: NotesSession, sync: SyncController, blur: Boolean = false,
+    page: (@Composable (SnackbarHostState) -> Unit)? = null,
+) {
+    // Only a different query starts a new viewport. Keep it while either detail screen is open.
+    val position = key(session.query) { rememberLazyListState() }
     val snackbar = remember { SnackbarHostState() }
     UndoOffer(session, snackbar)
     DeletionApproval(sync)
@@ -34,14 +40,17 @@ fun NotesApp(session: NotesSession, sync: SyncController) {
             SyncScreen(session, sync)
         }
         session.open != null -> {
-            BackHandler { session.closeNote() }
-            EditorScreen(session, snackbar)
+            if (page != null) page(snackbar)
+            else {
+                BackHandler { session.closeNote() }
+                EditorScreen(session, snackbar)
+            }
         }
         session.showingDeleted -> {
             BackHandler { session.hideDeleted() }
             DeletedScreen(session, sync, snackbar)
         }
-        else -> NotesScreen(session, snackbar)
+        else -> NotesScreen(session, snackbar, position, blur)
     }
 }
 

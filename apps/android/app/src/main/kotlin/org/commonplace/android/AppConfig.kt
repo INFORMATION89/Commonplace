@@ -10,6 +10,9 @@ object AppConfig {
     /** The longest the app holds back being put away while the last save runs. */
     const val STOP_SAVE_WAIT_MILLIS = 3_000L
 
+    /** Pause in typing before a search runs. One search reads every note. */
+    const val SEARCH_DELAY_MILLIS = 250L
+
     const val LIBRARY_FOLDER = "Library"
     const val STATE_FOLDER = "State"
     const val RECOVERED_FOLDER = "recovered"

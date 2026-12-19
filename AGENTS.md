@@ -27,12 +27,13 @@ You are a coding agent working on Commonplace. The owner is **not a programmer**
 - Never hand-edit generated files (`*.pbxproj`, UniFFI output). Edit their sources (`project.yml`, `.udl`/proc-macros).
 
 ## Definition of done (every task)
-- The batch's acceptance criteria are met. Match new verification to risk: visual changes need a working preview and relevant accessibility checks; navigation and editor changes need focused behavior checks; saving, file operations, sync, security and recovery require rigorous regression/integration tests and independent review when high-risk. Documentation-only changes need link/consistency/diff checks. Run available relevant lint, format and test checks; disclose unavailable environments. Never remove coverage or bypass required CI.
+- **Recoverable source checkpoints.** For every substantive implementation, commit and push a focused GitHub branch at coherent checkpoints and before handoff. Include source, lockfiles, tests and reproduction steps. Verify the remote SHA and record it in the handoff or report. Exclude secrets, private data and build outputs. Report any blocked push explicitly. A checkpoint grants no merge or release approval.
+- The batch's acceptance criteria are met. Match new verification to risk (see [proportionate testing](rules.md#12-testing-and-verification)): visual changes need a working preview, and accessibility checks only for custom controls, colours or materials; navigation and editor changes need focused behavior checks; saving, file operations, sync, security and recovery require rigorous regression/integration tests and independent review when high-risk. Documentation-only changes need link/consistency/diff checks. Run available relevant lint, format and test checks; disclose unavailable environments. Never remove coverage or bypass required CI.
 - Run the checks for the components you touched:
   - core: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
   - editor: `npm run lint && npm test`
   - Platform apps: their build and test commands in their README, including Android.
-- The PR follows `.github/pull_request_template.md`. Required CI is green on the final revision. Diagnose failures before rerunning; avoid unnecessary full runs and never weaken coverage.
+- The PR follows `.github/pull_request_template.md`. Required CI is green on the final revision. Diagnose failures before rerunning; avoid unnecessary full runs and never weaken coverage. Do not repeat locally what CI runs, and do not test the same behaviour twice.
 - `docs/HANDOFF.md` is updated: what was done, what's next, any risks.
 - Docs are updated if behavior or contracts changed. Decisions go in `docs/DECISIONS.md`.
 

@@ -47,6 +47,53 @@ jobs:
         with:
           manifest-path: core/Cargo.toml
 
+  # No path filter on purpose: the job is short, and a skipped workflow can leave a required check waiting.
+  shared-editor:
+    name: Shared editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Install Playwright (no browser download) and find the runner's Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --ignore-scripts playwright@1.62.1
+          echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Browser suites
+        run: |
+          status=0
+          for suite in refine editing keyboard tables panels web selection library; do
+            echo "::group::$suite"
+            node "test/$suite.cjs" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Android editor transport contract
+        run: |
+          node build.mjs --android "$RUNNER_TEMP/a2-editor"
+          COMMONPLACE_ANDROID_EDITOR="$RUNNER_TEMP/a2-editor/index.html" node test/android.cjs
+      - name: Upload the browser preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: commonplace-w1-browser-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            editor/dist/index.html
+            editor/README.md
+          retention-days: 90
+          if-no-files-found: error
+
   windows-app:
     name: Windows app
     runs-on: windows-latest
@@ -101,9 +148,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Later runs ask Maven for less.
+          cache: gradle
+          cache-dependency-path: |
+            apps/android/**/*.gradle*
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+            psc/bindings/android/**/*.gradle*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
       - name: Install the Android toolchain
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.0' 'build-tools;36.0.0' "ndk;$NDK_VERSION" emulator platform-tools >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;36.0.0' "ndk;$NDK_VERSION" emulator platform-tools >/dev/null
           rustup target add aarch64-linux-android x86_64-linux-android
           (cd psc && rustup target add aarch64-linux-android x86_64-linux-android)
           cargo install --version 4.1.2 --locked cargo-ndk
@@ -118,7 +176,7 @@ jobs:
       - name: Build both ABIs, generate bindings and lint
         id: build
         run: |
-          pwsh apps/android/build.ps1 -Test
+          pwsh apps/android/build.ps1 -Test -A1 -A2
           sudo chmod a+rw /dev/kvm
       # The owner installs this from a Mac with `adb install` (checklist A).
       - name: Keep the debug APK
@@ -132,5 +190,97 @@ jobs:
       - name: Test on an API 26 emulator
         run: bash apps/android/ci/test-on-emulator.sh 26
       - name: Test on an API 37 emulator
+        id: api37
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash apps/android/ci/test-on-emulator.sh 37.0
+      - name: Upload the W1 editor APK (built and tested above)
+        # The API 37 step is the one that builds the APK (apps/android/w1/test-on-emulator.sh).
+        if: ${{ !cancelled() && steps.api37.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: commonplace-w1-android-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            editor/dist/Commonplace-W1.apk
+            editor/README.md
+          retention-days: 90
+          if-no-files-found: error
+
+  macos-app:
+    name: Mac evaluation app
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      EVALUATION_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      XCODEGEN_VERSION: '2.49.1'
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+    defaults:
+      run:
+        working-directory: apps/macos
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - name: Build the editor page (the app's one resource)
+        working-directory: editor
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Install Rust and both Apple targets
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Install XcodeGen
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Test the shared core on macOS
+        working-directory: core
+        run: cargo test --locked
+      - name: Build the core and Swift bindings
+        run: ./build-core.sh
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      # The window code (Sources/App) came from the writing-experience work and keeps its own compact style.
+      - name: Check Swift formatting of the notes logic and tests
+        run: swift format lint --strict --recursive Sources/Notes Tests UITests
+      - name: Build and test (warnings are errors)
+        run: |
+          xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace \
+            -destination 'platform=macOS' -derivedDataPath build/derived
+      - name: Keep the test results when a test fails
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mac-test-results-${{ env.EVALUATION_COMMIT }}
+          path: apps/macos/build/derived/Logs/Test/*.xcresult
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build the Release app
+        run: |
+          xcodebuild build -project Commonplace.xcodeproj -scheme Commonplace -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/derived
+          app="build/derived/Build/Products/Release/Commonplace Evaluation.app"
+          lipo -info "$app/Contents/MacOS/Commonplace Evaluation" "$app/Contents/Frameworks/libcommonplace_ffi.dylib"
+          test -s "$app/Contents/Resources/index.html"
+          sw_vers
+          xcodebuild -version
+          ditto -c -k --keepParent "$app" "build/Commonplace-Evaluation-mac-$EVALUATION_COMMIT.zip"
+      - name: The Command Line Tools build works too, and the self-test sources compile
+        run: |
+          ./build-core.sh --this-mac
+          ./build-app.sh
+          swiftc -typecheck -parse-as-library -swift-version 6 -warnings-as-errors -D SELF_TEST \
+            -target "$(uname -m)-apple-macosx14.0" -I "${TMPDIR:-/tmp}/commonplace-app-build" -I build/generated/include \
+            Sources/App/*.swift Sources/Notes/*.swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: commonplace-evaluation-mac-${{ env.EVALUATION_COMMIT }}
+          path: apps/macos/build/Commonplace-Evaluation-mac-*.zip
+          if-no-files-found: error
+          retention-days: 14
