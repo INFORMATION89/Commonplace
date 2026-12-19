@@ -22,8 +22,6 @@ import SwiftUI
     let window = NSWindow(contentViewController: tabs)
     window.styleMask = [.titled, .closable]
     window.toolbarStyle = .preference
-    // The tabs are the top row, as in the example the owner shared: no window title above them.
-    window.titleVisibility = .hidden
     window.isReleasedWhenClosed = false
     window.setContentSize(Metric.settings)
     window.center()
