@@ -1,0 +1,186 @@
+import { assets as assetLimits } from "./config.mjs";
+import { refusal } from "./files.mjs";
+import { commands, matchingCommands } from "./commands.mjs";
+import { codeLanguages } from "./editor.mjs";
+import { Slash } from "./slash.mjs";
+import { Styles } from "./styles.mjs";
+import { display } from "./keys.mjs";
+import { families } from "./appearance.mjs";
+import { fontPreview, motion } from "./config.mjs";
+
+// Evaluation-only connection to the Mac practice window. Plain data in both
+// directions, synthetic notes only. It is not the real-note bridge, which
+// needs its own approved contract (see editor/README.md).
+const post = message => window.webkit.messageHandlers.commonplace.postMessage(JSON.parse(JSON.stringify(message)));
+
+export class NativeHost {
+  constructor() {
+    this.sent = {};
+    this.objects = {};
+    this.dragging = false;
+    this.extending = false;
+    document.documentElement.classList.add("native");
+  }
+  attach(writing, notes) {
+    this.writing = writing;
+    this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
+      changed: ({ items, index, request }) => post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
+    window.addEventListener("keydown", event => this.keydown(event), true);
+    window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
+    for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
+    window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
+    // The native menu needs to know what was pressed before it opens.
+    window.addEventListener("contextmenu", event => this.context(event), true);
+    window.addEventListener("scrollend", () => writing.publish());
+    post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
+      languages: codeLanguages, appearance: Styles.catalogue() });
+    this.sendBindings();
+    this.sendFontPreviews();
+  }
+  // Each bundled family drawn in itself, as black-on-clear pictures the
+  // window tints to the current text colour. System families the window draws.
+  async sendFontPreviews() {
+    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample, rowSize, rowHeight, rowBaseline } = fontPreview, images = {}, names = {};
+    for (const family of families.filter(({ id }) => !id.startsWith("system"))) {
+      await Promise.all([`${nameWeight} ${nameSize}px ${family.css}`, `400 ${sampleSize}px ${family.css}`, `400 ${rowSize}px ${family.css}`].map(font => document.fonts.load(font, family.label + sample)));
+      const canvas = Object.assign(document.createElement("canvas"), { width: width * scale, height: height * scale }), context = canvas.getContext("2d");
+      context.scale(scale, scale);
+      context.fillStyle = "#000";
+      context.textBaseline = "alphabetic";
+      context.font = `${nameWeight} ${nameSize}px ${family.css}`;
+      context.fillText(family.label, 0, nameSize + 2);
+      context.font = `400 ${sampleSize}px ${family.css}`;
+      context.fillText(sample, 0, height - 8);
+      images[family.id] = canvas.toDataURL("image/png").split(",")[1];
+      const own = document.createElement("canvas").getContext("2d");
+      own.font = `400 ${rowSize}px ${family.css}`;
+      const wide = Math.ceil(own.measureText(family.label).width) + 1, row = Object.assign(document.createElement("canvas"), { width: wide * scale, height: rowHeight * scale }), ink = row.getContext("2d");
+      ink.scale(scale, scale);
+      ink.font = own.font;
+      ink.fillText(family.label, 0, rowBaseline);
+      names[family.id] = { width: wide, image: row.toDataURL("image/png").split(",")[1] };
+    }
+    post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
+  }
+  send(message) { post(message); }
+  insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
+  keydown(event) {
+    if (this.slashList.key(event)) return;
+    if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
+    if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
+    else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
+  }
+  context(event) {
+    this.dismissed = true;
+    this.hideTools();
+    const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
+    const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
+    // Right-clicking a cell makes it the current one, so the table commands (the Table menu, the command list) apply to it.
+    const cell = event.target.closest?.(".tablewrap td, .tablewrap th");
+    const grip = event.target.closest?.(".tablegrip");
+    if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
+    if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
+    post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
+      table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
+      ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
+  }
+  pictureTarget(node) {
+    const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));
+    return picture ? { picture: picture.from, asFile: !!picture.file } : {};
+  }
+  hideTools() { if (this.tools) { this.tools = false; post({ type: "tools", rect: null }); } }
+  // Send only the parts that changed.
+  update(snapshot) {
+    const parts = {};
+    const { styles, note, view } = this.writing;
+    for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state) })) {
+      // The very same object as last time needs no comparing.
+      if (value !== null && typeof value === "object" && this.objects[name] === value) continue;
+      this.objects[name] = value;
+      const text = JSON.stringify(value ?? null);
+      if (this.sent[name] !== text) { this.sent[name] = text; parts[name] = value ?? null; }
+    }
+    if (Object.keys(parts).length) post({ type: "state", state: parts });
+  }
+  place({ selection, empty, focused, scrolled, source }) {
+    const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
+    const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
+    // The selection scrolls with the text, so its controls step aside and
+    // return beside the selection instead of chasing it.
+    // A little scrolling is ignored: the bar stays until the page has moved this far from where it appeared.
+    if (scrolled) {
+      if (this.tools && Math.abs(scrollY - this.toolsAt) < motion.toolsHideScroll) return;
+      this.hideTools();
+      return;
+    }
+    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; post({ type: "tools", rect: selection }); } else this.hideTools();
+  }
+  selectionChanged() { this.dismissed = false; }
+  slash(request) { this.slashList.update(request); }
+  link(draft) { post({ type: "link", draft }); }
+  languages(request) { post({ type: "languages", ...request }); }
+  sizes(request) { post({ type: "sizes", ...request }); }
+  copy(text) { post({ type: "copy", text }); }
+  readClipboard(command) { post({ type: "paste", command }); }
+  preview(source) { post({ type: "preview", source }); }
+  stored({ source, bytes }) {
+    const data = new Uint8Array(bytes);
+    let text = "";
+    for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
+    post({ type: "stored", source, data: btoa(text) });
+  }
+  chooseAsset() { post({ type: "asset", extensions: assetLimits.extensions, maxBytes: assetLimits.maxBytes }); }
+  open(url) { post({ type: "open", url }); }
+  notice(text) { post({ type: "notice", text }); }
+  present(id) { post({ type: "present", id }); }
+  sendBindings() {
+    const { bindings } = this.writing;
+    post({ type: "bindings", keys: Object.fromEntries(commands.map(({ id }) => [id, { key: bindings.get(id), label: bindings.label(id), standard: bindings.default(id), custom: bindings.custom.has(id) }])) });
+  }
+
+  // Calls from the window. Unknown names are ignored.
+  call(name, value = {}) {
+    const { writing } = this;
+    switch (name) {
+      case "run": return writing.run(value.id, value.args ?? {});
+      case "slashChoose": return this.slashList.choose(value.index);
+      case "slashHover": return this.slashList.hover(value.index);
+      case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
+      // The contract with the app that owns the notes (docs/specs/EDITOR_HOST.md).
+      case "open": return writing.app?.open(value) ?? null;
+      case "take": return writing.app?.take(value) ?? null;
+      case "saved": return writing.app?.saved(value) ?? null;
+      case "adopt": return writing.app?.adopt(value) ?? null;
+      case "close": return writing.app?.close(value) ?? null;
+      case "attached": return writing.app?.attached(value) ?? null;
+      case "focusTitle": writing.titleField.focus(); return writing.titleField.select();
+      case "note": return writing.app ? null : writing.show(value.id);
+      case "title": return writing.app ? null : writing.rename(value.text);
+      case "search": return writing.search(value);
+      case "endSearch": writing.clearSearch(); return writing.view.focus();
+      case "hit": return writing.chooseHit(value.index);
+      case "replace": return writing.replaceHits(value.text, value.index ?? null);
+      case "goTo": return writing.goTo(value.index === undefined ? value.position : writing.headingStart(value.index));
+      case "foldAt": writing.fold(value.index === undefined ? value.position : writing.headingStart(value.index)); return writing.publish();
+      case "link": return writing.applyLink(value);
+      case "linkAction": return writing.linkAction(value);
+      case "language": writing.setLanguage(value); return writing.view.focus();
+      case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
+      case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
+      case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
+      case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value), value.role ? null : value.property);
+      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
+      case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
+      case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));
+      case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: "document", property: "palette", value: id }); });
+      case "favorite": { const { favorites } = writing.styles; if (!favorites.delete(value.id)) favorites.add(value.id); return writing.publish(); }
+      case "checkKey": { const result = writing.bindings.check(value.id, value.key); return { ...result, label: display(result.key, writing.bindings.apple) }; }
+      case "assignKey": { const result = writing.bindings.assign(value.id, value.key, value.replace); writing.rebind(); this.sendBindings(); return result; }
+      case "clearKey": writing.bindings.clear(value.id); writing.rebind(); return this.sendBindings();
+      case "resetKey": { const result = writing.bindings.reset(value.id, value.replace); writing.rebind(); this.sendBindings(); return result; }
+      case "resetKeys": writing.bindings.resetAll(); writing.rebind(); return this.sendBindings();
+      case "focus": return writing.target.focus();
+    }
+    return null;
+  }
+}

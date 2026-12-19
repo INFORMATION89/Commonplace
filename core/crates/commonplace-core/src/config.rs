@@ -34,3 +34,44 @@ pub const HISTORY_MIN_INTERVAL: Duration = Duration::from_secs(2 * 60);
 /// indexer) is briefly blocking, and how long to wait between tries.
 pub const REPLACE_ATTEMPTS: u32 = 5;
 pub const REPLACE_RETRY_DELAY: Duration = Duration::from_millis(40);
+
+/// Longest note preview shown in a list row, in characters.
+pub const PREVIEW_MAX_CHARS: usize = 140;
+/// How many lines of a note the preview looks through before giving up.
+pub const PREVIEW_MAX_LINES: usize = 40;
+
+/// Where the app keeps its private per-library files, inside the library. A name
+/// starting with a dot is never a note.
+pub const APP_FOLDER: &str = ".commonplace";
+/// The one file of looks in `APP_FOLDER`. The core stores it and never reads its meaning.
+pub const LOOKS_FILE: &str = "looks.json";
+/// Largest looks file the core will write, in bytes.
+pub const MAX_LOOKS_BYTES: usize = 4 * 1024 * 1024;
+/// Folder in `RECOVERED_FOLDER` for looks files this app did not write and has replaced.
+pub const LOOKS_RECOVERED_FOLDER: &str = "looks";
+
+/// The one file of pins in `APP_FOLDER`: note ids, one per line, in pin order. Core-owned.
+pub const PINS_FILE: &str = "pins.txt";
+/// Most pins the core keeps; more are ignored when reading and refused when pinning.
+pub const MAX_PINS: usize = 500;
+/// The pins file is never read past this many bytes; a larger file is damaged and means "nothing pinned".
+/// Room for `MAX_PINS` ids of the longest accepted length (128 bytes) and their line ends.
+pub const MAX_PINS_BYTES: usize = MAX_PINS * 130;
+/// A note last changed this many days ago or fewer (and at least 2) is in "Previous 7 Days".
+pub const RECENT_WEEK_DAYS: i64 = 7;
+/// ... and up to this many in "Previous 30 Days"; older notes are grouped by month.
+pub const RECENT_MONTH_DAYS: i64 = 30;
+
+/// Largest attachment, in bytes.
+pub const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
+/// File name stem for an attachment whose name has nothing usable in it.
+pub const DEFAULT_ATTACHMENT_STEM: &str = "Attachment";
+/// What can be kept as an attachment, lower case. Anything else, apps, scripts,
+/// installers and folders included, is refused. `editor/src/config.mjs` lists the
+/// same types for its file picker; a test keeps the two equal.
+pub const ATTACHMENT_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "txt", "md", "rtf", "doc", "docx", "odt",
+    "pages", "xls", "xlsx", "ods", "numbers", "csv", "tsv", "json", "ppt", "pptx", "odp", "key",
+    "mp3", "m4a", "wav", "aac", "flac", "ogg", "mp4", "mov", "webm", "m4v", "mkv", "zip", "tar",
+    "gz", "tgz", "7z", "rar",
+];

@@ -1,0 +1,487 @@
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Decoration, EditorView } from "@codemirror/view";
+import { invertedEffects } from "@codemirror/commands";
+import { syntaxTree } from "@codemirror/language";
+import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
+import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, environment, imageSizes } from "./widgets.mjs";
+import { TableWidget, parseTable } from "./table.mjs";
+
+const restore = StateEffect.define();
+// Text added on the app's behalf brings its own line breaks: { index, list }, the breaks from line `index` on.
+export const endingsAt = StateEffect.define();
+const endings = StateField.define({
+  create: () => [],
+  update(value, tr) {
+    const saved = tr.effects.find(effect => effect.is(restore));
+    if (saved) return saved.value;
+    if (!tr.docChanged) return value;
+    const next = mapSeparators(value, tr);
+    for (const effect of tr.effects) if (effect.is(endingsAt)) next.splice(effect.value.index, effect.value.list.length, ...effect.value.list);
+    return next;
+  },
+});
+export function preserveEndings(text) {
+  return [endings.init(() => separators(text)), invertedEffects.of(tr =>
+    tr.docChanged ? [restore.of(tr.startState.field(endings))] : [])];
+}
+export function markdownText(state) {
+  const breaks = state.field(endings);
+  let index = 0;
+  return state.doc.toString().replace(/\n/g, () => breaks[index++]);
+}
+
+// A table cell shows inline styles only. Block syntax there is plain text.
+export const inlineOnly = Facet.define({ combine: values => values.some(Boolean) });
+
+const roles = { StrongEmphasis: "strong", Emphasis: "emphasis", InlineCode: "code", Strikethrough: "strike" };
+const opaque = /^(CodeBlock|HTMLBlock|CommentBlock|HTMLTag|Comment|ProcessingInstruction(Block)?|LinkReference)$/;
+
+function metadataEnd(doc) {
+  if (!/^\uFEFF?---$/.test(doc.line(1).text)) return 0;
+  for (let n = 2; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    if (line.text === "---" || line.text === "...") return line.to;
+  }
+  return 0;
+}
+
+const sizesOf = state => state.field(imageSizes, false);
+const unescape = text => text.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+
+function render(state) {
+  const { doc } = state, inline = state.facet(inlineOnly), env = state.facet(environment);
+  const decorations = [], hidden = [], spans = [], blocks = new Map(), protectedRanges = [];
+  const barriers = [], links = [], images = [], headings = [], escapes = [], tables = [], codes = [];
+  const marks = new Set(), items = new Map();
+  const end = inline ? 0 : metadataEnd(doc);
+  const lineClass = (line, name, attributes) =>
+    decorations.push(Decoration.line({ class: name, attributes }).range(line.from));
+  const hide = (from, to, widget) => { if (from < to) hidden.push(Decoration.replace({ widget }).range(from, to)); };
+  const protect = (from, to, extra) => protectedRanges.push({ from, to, ...extra });
+  // The block at the top that holds the note's id is the note's own bookkeeping: it is not drawn and
+  // nothing in the visual editor can reach it. Markdown Source shows it as the text it is.
+  if (end) {
+    protect(0, end);
+    hidden.push(Decoration.replace({ block: true }).range(0, end));
+  }
+  // A construct alone on its line can use the width of the column.
+  const solo = (from, to) => {
+    const line = doc.lineAt(from);
+    return !inline && line.from === from && line.to === to;
+  };
+
+  function span(node, className) {
+    const { from, to, name } = node;
+    const first = node.node.firstChild, last = node.node.lastChild;
+    if (!first || !last || first.to >= last.from) return;
+    let start = first.to, stop = last.from;
+    // CommonMark removes one padding space on both sides of nonblank code.
+    if (name === "InlineCode") {
+      const literal = doc.sliceString(start, stop);
+      if (literal.startsWith(" ") && literal.endsWith(" ") && literal.trim()) {
+        start++;
+        stop--;
+      }
+      protect(from, to - 1, { inline: true });
+    }
+    spans.push({ name, open: { from, to: start }, close: { from: stop, to } });
+    hide(from, start);
+    hide(stop, to);
+    decorations.push(Decoration.mark({ class: className }).range(start, stop));
+  }
+
+  function link(node) {
+    const { from, to } = node, address = node.node.getChild("URL");
+    const [open, close] = node.node.getChildren("LinkMark");
+    // Reference links keep their source visible: their target is elsewhere.
+    if (!address || !close || open.to >= close.from) { protect(from, to); return false; }
+    const title = node.node.getChild("LinkTitle");
+    const source = unescape(doc.sliceString(address.from, address.to).replace(/^<(.*)>$/, "$1"));
+    const label = doc.sliceString(open.to, close.from);
+    const info = { from, to, labelFrom: open.to, labelTo: close.from, url: source, title: title ? doc.sliceString(title.from + 1, title.to - 1) : "" };
+    if (env.attachment?.(source) && solo(from, to)) {
+      hide(from, to, new FileCard(unescape(label), source, env.asset?.(source)));
+      images.push({ ...info, file: true, solo: true });
+      return false;
+    }
+    links.push(info);
+    spans.push({ name: "Link", open: { from, to: open.to }, close: { from: close.from, to } });
+    hide(from, open.to);
+    hide(close.from, to);
+    decorations.push(Decoration.mark({ class: "link", attributes: { title: source } }).range(open.to, close.from));
+  }
+
+  function image(node) {
+    const { from, to } = node, address = node.node.getChild("URL");
+    const close = node.node.getChildren("LinkMark")[1];
+    if (!address || !close) { protect(from, to); return; }
+    const title = node.node.getChild("LinkTitle");
+    const source = unescape(doc.sliceString(address.from, address.to).replace(/^<(.*)>$/, "$1"));
+    const info = { from, to, source, alt: unescape(doc.sliceString(from + 2, close.from)),
+      caption: title ? unescape(doc.sliceString(title.from + 1, title.to - 1)) : "" };
+    info.solo = solo(from, to);
+    images.push(info);
+    hide(from, to, new Picture({ ...info, asset: env.asset?.(source) ?? null, width: sizesOf(state)?.get(source) }));
+  }
+
+  function code(node) {
+    const { from, to } = node, info = node.node.getChild("CodeInfo");
+    protect(from, to);
+    const first = doc.lineAt(from), last = doc.lineAt(to);
+    const fences = node.node.getChildren("CodeMark");
+    const language = info ? doc.sliceString(info.from, info.to) : "";
+    for (let n = first.number; n <= last.number; n++) lineClass(doc.line(n), "codeblock");
+    // Keep an unfinished or nested block's source visible.
+    if (fences.length < 2 || first.from !== from || last.number - first.number < 2) return;
+    codes.push({ from, to, language, textFrom: first.to + 1, textTo: last.from - 1, info: { from: fences[0].to, to: first.to } });
+    for (const [line, widget] of [[first, new CodeHeader(language)], [last]]) {
+      hidden.push(Decoration.replace({ widget, block: true }).range(line.from, line.to));
+      barriers.push({ from: line.from, to: line.to, kind: "code" });
+    }
+    lineClass(doc.line(first.number + 1), "codefirst");
+    lineClass(doc.line(last.number - 1), "codelast");
+    if (env.codeLines?.()) for (let n = first.number + 1; n < last.number; n++) {
+      lineClass(doc.line(n), "numbered", { "data-line": String(n - first.number) });
+    }
+  }
+
+  syntaxTree(state).iterate({ enter(node) {
+    const { from, to, name } = node;
+    if (name === "Document") return;
+    if (end && to <= end) return false;
+    if (end && from < end) return;
+    if (Object.hasOwn(roles, name)) { span(node, roles[name]); return; }
+    if (name === "Link") return link(node);
+    if (name === "Image") { image(node); return false; }
+    if (name === "URL" || name === "Autolink") {
+      if (node.node.parent?.name === "Link") return false;
+      const wrapped = name === "Autolink", a = from + wrapped, b = to - wrapped;
+      const url = doc.sliceString(a, b);
+      links.push({ from, to, labelFrom: a, labelTo: b, url: /^[a-z][a-z\d+.-]*:/i.test(url) ? url : (url.includes("@") ? "mailto:" : "https://") + url, auto: true });
+      hide(from, a);
+      hide(b, to);
+      decorations.push(Decoration.mark({ class: "link" }).range(a, b));
+      return false;
+    }
+    if (name === "Escape") { escapes.push(from); hide(from, from + 1); return; }
+    if (opaque.test(name)) { protect(from, to); return false; }
+    if (inline) return;
+    if (name === "FencedCode") { code(node); return false; }
+    if (name === "Table") {
+      const lines = doc.sliceString(from, to);
+      if (doc.lineAt(from).from !== from || node.node.parent.name !== "Document" || !parseTable(lines)) { protect(from, to); return false; }
+      const widths = sizesOf(state);
+      hidden.push(Decoration.replace({ widget: new TableWidget(lines, widths), block: true }).range(from, to));
+      barriers.push({ from, to, kind: "table" });
+      tables.push({ from, to });
+      protect(from, to);
+      return false;
+    }
+    if (name === "HorizontalRule") {
+      if (!solo(from, to)) return;
+      hide(from, to, new Rule());
+      barriers.push({ from, to, kind: "rule" });
+      protect(from, to);
+      return;
+    }
+    const heading = /^(ATX|Setext)Heading(\d)$/.exec(name);
+    if (heading) {
+      const line = doc.lineAt(from);
+      headings.push({ from: line.from, level: Number(heading[2]), to });
+      if (heading[1] === "Setext") lineClass(line, "heading h" + heading[2]);
+      return;
+    }
+    if (name === "ListItem") {
+      const first = doc.lineAt(from).number, last = doc.lineAt(to).number;
+      for (let n = first; n <= last; n++) {
+        const key = doc.line(n).from;
+        items.set(key, { depth: (items.get(key)?.depth ?? 0) + 1, width: n === first ? 0 : null, item: from });
+      }
+    }
+    if (["HeaderMark", "ListMark", "QuoteMark"].includes(name)) marks.add(from);
+  } });
+
+  const codeAt = pos => protectedRanges.some(range => !range.inline && range.from <= pos && pos <= range.to);
+  for (const from of new Set([...[...marks].map(pos => doc.lineAt(pos).from), ...items.keys()])) {
+    const line = doc.lineAt(from), block = prefix(line.text), item = items.get(from);
+    const depth = item?.depth ?? 0;
+    const at = block && from + block.indent.length;
+    // The first structural character must be one the parser recognized.
+    const valid = block && (marks.has(at) || (block.kind === "quote" && marks.has(from + block.lead.length)));
+    if (valid) {
+      blocks.set(from, { ...block, depth });
+      const text = from + block.raw.length;
+      const inner = from + block.lead.length + block.quote.length;
+      hide(from, inner);
+      if (block.kind === "list") {
+        hide(inner, text, block.task !== null ? new Checkbox(block.task) : new Marker(block.number ? block.number + block.dot : "•"));
+      } else if (block.kind === "heading") hide(inner, text);
+      const names = [block.kind === "heading" ? "heading h" + block.level : block.kind];
+      if (block.quote && block.kind !== "quote") names.push("quote");
+      if (block.task) names.push("done");
+      lineClass(line, names.join(" "), block.kind === "list" ? { style: "--depth:" + depth } : undefined);
+    } else if (item && line.text.trim() && !codeAt(from)) {
+      // Later lines of an item align with its text.
+      hide(from, from + /^[ \t]*/.exec(line.text)[0].length);
+      // A marker typed but not yet followed by its space is drawn where the finished marker will stand.
+      const bare = /^[ \t]*(?:[-+*]|\d{1,9}[.)])$/.test(line.text);
+      lineClass(line, bare ? "list bare" : "list", { style: "--depth:" + depth });
+    }
+  }
+  // Where the text a person can edit begins, and whether a line break has to be added before text that follows.
+  const metadata = end ? { body: Math.min(end + 1, doc.length), needsBreak: end === doc.length } : null;
+  return { decorations: Decoration.set([...decorations, ...hidden], true), atomic: Decoration.set(hidden, true), metadata,
+    spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes };
+}
+
+// Rebuild after an environment change such as a newly added asset.
+export const rerender = StateEffect.define();
+
+export const visual = StateField.define({
+  create: render,
+  update(value, tr) {
+    return tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state) || tr.effects.some(effect => effect.is(rerender)) ||
+      sizesOf(tr.startState) !== sizesOf(tr.state) ? render(tr.state) : value;
+  },
+  provide: field => [
+    EditorView.decorations.from(field, value => value.decorations),
+    EditorState.transactionFilter.of(tr => separateFromTables(tr, field)),
+    // Native cut/paste and platform word/line deletion can cross one side
+    // of a pair. Only repair a single replacement, never composition or undo.
+    EditorState.transactionFilter.of(tr => {
+      const state = tr.startState, range = state.selection.main;
+      const deletion = tr.isUserEvent("delete.backward") || tr.isUserEvent("delete.forward") ||
+        tr.isUserEvent("delete.selection");
+      if (!tr.docChanged || tr.isUserEvent("input.type.compose") ||
+          !(deletion || tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") ||
+            tr.isUserEvent("delete.cut"))) return tr;
+      let repairs = [];
+      tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+        if (deletion || (!range.empty && from === range.from && to === range.to)) {
+          repairs = markerRepairs(state, from, to, !inserted.length);
+        }
+      });
+      return repairs.length ? [tr, { changes: repairs }] : tr;
+    }),
+    EditorState.transactionFilter.of(tr => avoidBarriers(tr, field)),
+    EditorState.transactionFilter.of(tr => keepMetadata(tr, field)),
+    EditorView.atomicRanges.of(view => view.state.field(field).atomic),
+  ],
+});
+
+// Source that a table, code fence or divider replaces has no caret position
+// of its own. Continue in the direction of travel.
+function avoidBarriers(tr, field) {
+  if (!tr.selection || tr.isUserEvent("undo") || tr.isUserEvent("redo")) return tr;
+  const range = tr.newSelection.main;
+  if (!range.empty) return tr;
+  if (!tr.docChanged) {
+    const settled = settle(tr.startState, range.head, field);
+    if (settled !== range.head) return [tr, { selection: EditorSelection.cursor(settled), sequential: true }];
+  }
+  // Map existing ranges rather than building the next state twice per key.
+  let { barriers } = tr.startState.field(field);
+  if (tr.docChanged) barriers = barriers.map(b => ({ ...b, from: tr.changes.mapPos(b.from, 1), to: tr.changes.mapPos(b.to, -1) }))
+    .filter(b => b.from < b.to);
+  const { newDoc } = tr, before = tr.changes.mapPos(tr.startState.selection.main.head);
+  let head = range.head;
+  for (let hit; (hit = barriers.find(b => b.from <= head && head <= b.to));) {
+    const forward = head === range.head ? range.head >= before : head > range.head;
+    const next = forward ? hit.to + 1 : hit.from - 1;
+    if (next < 0 || next > newDoc.length) {
+      // Nothing beyond this edge. Use the other side when there is one.
+      const other = forward ? hit.from - 1 : hit.to + 1;
+      if (other < 0 || other > newDoc.length || barriers.some(b => b.from <= other && other <= b.to)) return tr;
+      head = other;
+      break;
+    }
+    head = next;
+  }
+  return head === range.head ? tr : [tr, { selection: EditorSelection.cursor(head), sequential: true }];
+}
+
+// The caret never rests in front of a list, quote or heading marker, where
+// typing would break the structure. A jump to the end of a line lands after a
+// link rather than inside its label.
+function settle(state, head, field) {
+  const { blocks, spans } = state.field(field), line = state.doc.lineAt(head), block = blocks.get(line.from);
+  const old = state.selection.main.head, text = block ? line.from + block.raw.length : 0;
+  if (block && head < text) return text;
+  const link = Math.abs(head - old) > 1 && spans.find(s => s.name === "Link" && s.close.from === head && s.close.to === line.to);
+  return link ? link.close.to : head;
+}
+
+// Enter inside styled text ends the style on one line and resumes it on the
+// next. At either edge the break goes outside the markers.
+export function splitSpans(state, pos) {
+  const { spans } = state.field(visual);
+  let head = pos;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const { open, close } of spans) {
+      if (head === close.from) { head = close.to; moved = true; } else if (head === open.to) { head = open.from; moved = true; }
+    }
+  }
+  const around = spans.filter(s => s.open.to < head && head < s.close.from);
+  if (!around.length) return head === pos ? null : { selection: { anchor: head } };
+  const line = state.doc.lineAt(head), text = line.text, at = head - line.from;
+  const before = /[ \t]*$/.exec(text.slice(0, at))[0], after = /^[ \t]*/.exec(text.slice(at))[0];
+  const close = around.toReversed().map(s => state.sliceDoc(s.close.from, s.close.to)).join(""), open = around.map(s => state.sliceDoc(s.open.from, s.open.to)).join("");
+  // Both markers go in now; the line break then lands between them.
+  return { changes: { from: head - before.length, to: head + after.length, insert: close + before + after + open },
+    selection: { anchor: head + close.length } };
+}
+
+// Text typed on the blank line beside a table would otherwise become part
+// of the table. Keep one blank line between them.
+function separateFromTables(tr, field) {
+  if (tr.docChanged && (tr.isUserEvent("delete") || tr.isUserEvent("input.paste"))) return keepTableEdges(tr, field);
+  if (!tr.docChanged || !tr.isUserEvent("input") || tr.isUserEvent("input.type.compose")) return tr;
+  const { doc } = tr.startState, { tables } = tr.startState.field(field);
+  if (!tables.length) return tr;
+  const extra = [];
+  tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+    const line = doc.lineAt(from);
+    if (from !== to || line.length || !inserted.length || !inserted.line(1).length && inserted.lines === 1) return;
+    if (inserted.line(1).length && tables.some(table => table.to === line.from - 1)) extra.push({ from, insert: "\n", before: true });
+    if (inserted.line(inserted.lines).length && tables.some(table => table.from === line.to + 1)) extra.push({ from, insert: "\n" });
+  });
+  if (!extra.length) return tr;
+  // Compose in order: the blank line first, then the typed text after it.
+  const lead = extra.some(change => change.before) ? 1 : 0, trail = extra.length - lead;
+  const changes = [];
+  tr.changes.iterChanges((from, to, _a, _b, inserted) =>
+    changes.push({ from, to, insert: (lead ? "\n" : "") + inserted.toString() + (trail ? "\n" : "") }));
+  const head = tr.newSelection.main.head + lead;
+  return { changes, selection: { anchor: head }, scrollIntoView: true, userEvent: "input.type" };
+}
+
+// Removing the blank line beside a table would turn the neighbouring text
+// into a row. Put back as many line breaks as the edit took away.
+function keepTableEdges(tr, field) {
+  const { doc } = tr.startState, { newDoc } = tr, changes = [];
+  const blank = (text, n) => n < 1 || n > text.lines || !text.line(n).text.trim();
+  for (const table of tr.startState.field(field).tables) {
+    const from = tr.changes.mapPos(table.from, 1), to = tr.changes.mapPos(table.to, -1);
+    if (newDoc.sliceString(from, to) !== doc.sliceString(table.from, table.to)) continue;
+    const first = newDoc.lineAt(from), last = newDoc.lineAt(to);
+    if (blank(doc, doc.lineAt(table.from).number - 1)) {
+      if (first.from < from) changes.push({ from, insert: first.text.slice(0, from - first.from).trim() ? "\n\n" : "" });
+      else if (!blank(newDoc, first.number - 1)) changes.push({ from, insert: "\n" });
+    }
+    if (blank(doc, doc.lineAt(table.to).number + 1)) {
+      if (last.to > to) changes.push({ from: to, insert: last.text.slice(to - last.from).trim() ? "\n\n" : "" });
+      else if (!blank(newDoc, last.number + 1)) changes.push({ from: to, insert: "\n" });
+    }
+  }
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+}
+
+// Changes the app makes on its own account, such as the id line the core adds, are not held back.
+export const trusted = Annotation.define();
+
+// Nothing a person does in the visual editor changes or selects the metadata block: Select All, deleting,
+// pasting and moving blocks all stop at its edge.
+function keepMetadata(tr, field) {
+  const found = tr.startState.field(field, false)?.metadata;
+  if (!found || tr.annotation(trusted)) return tr;
+  const { body, needsBreak } = found;
+  if (tr.docChanged) {
+    const changes = [];
+    let touched = false, last = body;
+    tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+      if (from >= body) { changes.push({ from, to, insert: inserted }); last = to; return; }
+      touched = true;
+      if (to <= body && !(from === to && from === body)) return;
+      changes.push({ from: body, to: Math.max(to, body), insert: inserted });
+      last = Math.max(to, body);
+    });
+    const breakNeeded = needsBreak && changes.some(change => change.from === body && change.insert.length);
+    if (breakNeeded) { const first = changes.find(change => change.from === body && change.insert.length); first.insert = "\n" + first.insert.toString(); touched = true; }
+    if (!touched) return tr;
+    const set = ChangeSet.of(changes, tr.startState.doc.length);
+    const caret = Math.min(set.mapPos(last, 1), set.newLength);
+    return { changes: set, selection: EditorSelection.cursor(caret), effects: tr.effects, annotations: tr.annotations, scrollIntoView: tr.scrollIntoView };
+  }
+  if (tr.selection && tr.selection.ranges.some(range => range.from < body)) {
+    const clamp = pos => Math.max(pos, body);
+    return [tr, { selection: EditorSelection.create(tr.selection.ranges.map(range => EditorSelection.range(clamp(range.anchor), clamp(range.head))), tr.selection.mainIndex) }];
+  }
+  return tr;
+}
+
+export function protectedAt(state, pos) {
+  return state.field(visual).protectedRanges.some(r => r.from <= pos && pos <= r.to);
+}
+
+// Both ends of a selection can cross different pairs, including nested
+// emphasis. Collect all stranded partners in original document coordinates.
+export function markerRepairs(state, from, to, removing) {
+  const { spans } = state.field(visual);
+  const extra = [];
+  for (const { name, open, close } of spans) {
+    // Removing the first or last word may leave a space against a marker,
+    // making it literal. Keep that space outside emphasis. Code and link
+    // labels are unaffected.
+    if (removing && name !== "InlineCode" && name !== "Link" && from >= open.to && to <= close.from) {
+      if (to === close.from && from > open.to) {
+        const left = state.sliceDoc(open.to, from);
+        if (left.trimEnd() !== left) {
+          extra.push({ from: open.to + left.trimEnd().length, insert: state.sliceDoc(close.from, close.to) }, close);
+        }
+      } else if (from === open.to && to < close.from) {
+        const right = state.sliceDoc(to, close.from);
+        if (right.trimStart() !== right) {
+          extra.push(open, { from: close.from - right.trimStart().length, insert: state.sliceDoc(open.from, open.to) });
+        }
+      }
+    }
+    const coversOpen = from <= open.from && to >= open.to;
+    const coversClose = from <= close.from && to >= close.to;
+    const empties = removing && from <= open.to && to >= close.from;
+    if (!coversOpen && (coversClose || empties) && from >= open.to) extra.push(open);
+    if (!coversClose && (coversOpen || empties) && to <= close.from) extra.push(close);
+  }
+  return extra;
+}
+
+// Cross an invisible delimiter before deleting a grapheme. Remove both
+// delimiters together when their entire content disappears. Returns false
+// when the key should do nothing, null to continue with the default.
+export function boundaryDelete(state, backward) {
+  const { spans, blocks, escapes, barriers } = state.field(visual);
+  const range = state.selection.main;
+  let { from, to } = range;
+  const line = state.doc.lineAt(from);
+  if (range.empty) {
+    const block = blocks.get(line.from);
+    if (backward && block && from === line.from + block.raw.length) return removePrefix(line, block);
+    if (!backward && block && from === line.from + block.indent.length) {
+      from = to = line.from + block.raw.length;
+    }
+    const edge = backward ? line.from === from && from - 1 : line.to === to && to + 1;
+    const barrier = edge !== false && barriers.find(b => b.from <= edge && edge <= b.to);
+    if (barrier) {
+      if (barrier.kind === "rule") return backward ? { from: barrier.from, to: from } : { from: to, to: barrier.to };
+      return false;
+    }
+    for (const s of spans) {
+      if (backward && from === s.close.to) from = to = s.close.from;
+      if (!backward && from === s.open.from) from = to = s.open.to;
+      if ((backward && from === s.open.to) || (!backward && from === s.close.from)) {
+        from = to = backward ? s.open.from : s.close.to;
+      }
+    }
+    const next = line.from + findClusterBreak(line.text, from - line.from, !backward);
+    if (next === from) return from === range.from ? null : false;
+    if (backward) from = next;
+    else to = next;
+    // A backslash and the character it makes literal are one visible unit.
+    for (const start of escapes) {
+      if (backward ? from === start + 1 : from === start) { from = start; to = start + 2; }
+    }
+  }
+  const extra = markerRepairs(state, from, to, true);
+  if (extra.length) return [...extra, { from, to }].sort((a, b) => a.from - b.from);
+  return from === range.from && to === range.to ? null : { from, to };
+}

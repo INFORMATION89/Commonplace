@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.commonplace.writing.test">
+    <application android:testOnly="true" android:allowBackup="false"/>
+    <instrumentation android:name=".WritingTest"
+        android:targetPackage="org.commonplace.writing.preview"/>
+</manifest>

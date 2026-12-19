@@ -1,8 +1,130 @@
 # Handoff
 
-Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research (PR #9 merged); they do not authorize implementation. The active plan and D-031–D-033 reconcile those documents.
+Updated 2026-12-14. Plan: parallel reliability (AL-1–AL-5) and product delivery in [development plan](DEVELOPMENT_PLAN.md) (D-014, D-036), not the old Mac-first sequence. Confirmed design directions and unresolved proposals are in [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research. D-037–D-044 govern the current W1 writing scope.
+**M1, 2026-12-14 · `claude/m1-macos-foundation` · Model: GPT-6.**
+The native [Mac app](../apps/macos/README.md) is ready for [owner checks](testing/MAC_M1_CHECKLIST.md)
+with synthetic notes. Local Apple Silicon build using Swift 6.4.2, SDK 26.5 and the
+universal Rust core. Core fmt, Clippy and 60 tests passed on macOS. Strict Swift
+formatting and direct Swift compilation passed. Isolated native probes exercised
+editing, undo/redo, switching, recovery, conflicts, delete/restore, large notes and
+mixed breaks. [PR #16 CI on 1fc25ae](https://github.com/INFORMATION89/Commonplace/actions/runs/49352903663)
+passed the five non-Mac jobs and Mac core tests. Xcode could not link the
+test bundle. Added the missing library search path to project.yml. Verified
+Debug and Release paths in the generated project and reproduced the failure
+then linked both architectures locally. Full Xcode and XCTest on the corrected
+head still need CI. Check the PR before merge. Independent safety
+review and owner acceptance remain required. The preview is ad-hoc signed and
+unsandboxed. Very large edits still run on the main thread.
+
+
+**M2, 2026-12-17 · `claude/m2-mac-writing-app` · Model: Claude Sonnet 5.5.**
+One native Mac app for everyday writing on an isolated evaluation library ([README](../apps/macos/README.md),
+contract [EDITOR_HOST.md](specs/EDITOR_HOST.md), D-053). Core adds looks and attachment files; the editor
+implements the contract (sessions, revisions, `take`/`saved`, looks, pictures); the Mac app has the W1 window plus
+a native sidebar with date groups, search and Recently Deleted, and one asynchronous notes queue.
+- **Deleted:** the NSTextView editor, `LineEndings.swift`, the separate `editor/mac` app, the old XCTest model tests.
+- **Checked here (Command Line Tools):** core fmt, clippy, tests; editor lint, build, 82 unit tests and the browser suites
+  (27 library tests); 87 logic tests; the self-test app (34 window checks, simulated input and real mouse clicks);
+  the built app run on a throwaway library by hand through the accessibility tools: browse, open, type, quit from the menu,
+  relaunch, text and last note return; a probe drives the real window, page and library through the review's cases (all pass).
+  Second review (looks base kept when the file changed elsewhere, autosave never renames, quit asks once for an unwritten title or looks, refresh closes with `leaving`, recovery copy keyed by session, message card at the bottom centre; 97 logic tests, 27 library browser tests). The self-test's message and full-screen checks run with `COMMONPLACE_DATA_DIR=<throwaway folder>` (and `SELF_TEST_SIDEBAR=hidden`); without a library the message check prints NOT RUN.
+  Measured on 1,000 notes with the probe: one save 100 → 40 ms (main thread stalled 63 → 25 ms); 100 switches 2.5 → 2.8 s; the real app idles at 0% CPU
+  (the probe's own 3–4% reading is the probe, as in the old build).
+- **Not checked here:** Xcode project, XCUITest (`UITests/SmokeTests.swift`, the M1 CI failure is fixed by using identifiers
+  instead of the combined row text) and the Release build run only in CI.
+- **Contract gaps found:** `take` also returns `place` (needed to restore the reading place); the looks-file `Changed` result is
+  handled by adopting the new base and warning, so `saved` needs no `looksFile`; a note without an id whose line endings are mixed
+  loses its per-line endings on history restore (uniform endings are safe).
+- **Decision numbers:** D-050 appears twice in `docs/DECISIONS.md` (W1 refinement choices 2026-12-16, and E1 "Note list
+  previews and local search" 2026-12-13). Fixed in M2-F1: the E1 entry is D-054 (other branches that reuse D-045 to D-052 reconcile at merge).
+- **Review corrections (same day):** leaving, quitting and reloading always ask the page for text, title and place (`take`);
+  `open`/`close` carry `leaving` and the page answers `behind` if it holds anything newer; queued steps check their session when
+  they run; Undo is never replaced by a later open; text kept from a failed save is written to a recovery copy before the page
+  restarts; quitting with a silent page is cancelled once; no looks are written after a failed read, and text goes before looks;
+  messages and Undo show over the writing area; the sidebar has the standard toggle; the search words live in the model; a save
+  updates one list row (its preview is read again when the app becomes active, on search or on a new note). Each fix has a test
+  that failed before (`Tests/ModelReviewTests.swift`).
+- **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
+
+## M2 editor batch 8 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+Handle appears only near the left margin, focus mode dims the title, scrolling up past pictures no longer jumps (D-073). Next: Opus checks all three in the real window, especially the owner's scrolling video case. Still open: emphasis while editing a table cell.
+
+## M2 editor batch 6 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+H3 focus fade and typewriter glide, table command titles, the bullet's caret position, hint toast and Tab checked (D-072). Next: Opus checks the focus motion and the bullet in the real window.
+
+## M2 editor batch 5 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+G2 table row and column grips (select, Delete, drag; `context` gains `tableLine`), G3 thin picture ring, G6 fades for "+", grips and the ring, G4 measured: empty and text lines have equal height, the one-line shift under a table is the required separator (D-071). Next: Opus checks grips, the ring and hover fades in the real Mac window; the Mac session maps `tableLine` to its menu.
+
+## M2 editor batch 4 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
+
+## M2 Batch 9, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-104, D-105)
+Done: focus mode keeps the page width; system-only column motion; cross-fade removed.
+Open: not seen running (lint, logic tests and build only). To check: the motion, clicks and scroll in the side bands, the self-test (not run or updated).
+
+## M2 Batch 8, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-100 to D-103)
+Done: native swipe restored; new swipe settings form; slash list closes on scroll, inset highlight; full screen no longer shows a white bar over a tinted page.
+Open: the slash list's close on scroll was not driven by a real scroll; the settings form was not pictured; focus mode's transition is unchanged (investigated only: the web page relayouts while the columns resize, so the text jumps. Proposed: hold the web view at its final width for the length of the animation, with an ease-in-out curve).
+
+## M2 Batch 7, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-096 to D-098)
+Done: own swipe on the note list (rubber band, spring open and close, fade-in of the buttons, full swipe runs the first action, click or scroll closes, VoiceOver custom actions, Reduce Motion slide); slash list as a standard popover; the floating bar's tooltip ("Bold ⌘B") removed.
+Open: the swipe was driven only by the self-test (a row opened and closed in code), never by real fingers, so its feel, speed reading and sign of the scroll deltas need the owner's trackpad; the pin ghost line is still only mitigated (not reproduced).
+
+## M2 Batch 6, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-089 to D-092)
+Done: H4 and H3 (focus mode keeps one toolbar button; columns fade with the slide; the page cross-fades), H2 a and e (swipe actions in Settings, click away returns the row), H1 (one Color Use slider; chrome stays plain), font preview revert (coalesced style calls), inspector percentage width fixed, table menu puts Delete Row or Delete Column first when `tableLine` is set.
+Open: H2 b to d (blur, springier swipe, bounce back) need our own swipe tracking; the shortcuts, colour palette and glass menus are not unified to one material (needs a side-by-side look at a real window); the ghost line above "Today" is mitigated, not confirmed; the focus transition was not seen on a real screen.
+
+## M2 Batch 5, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-084 to D-088)
+Done: G1 palette with no results (room, suggestions, regular tinted glass); G5 one `MessageCenter` for every message (the page's brief words included; the old toast is gone); G6 motion (palette, capsule, focus slide; timings in `Timing`); G7 focus exit button in the top corner; G2 flat grouped table menu from `AppConfig.tableMenu`.
+Open: the ghost line above "Today" while Pin animates is only mitigated (no separator above a heading), not seen fixed on screen. Making Delete Row or Delete Column first for a selected row or column needs the editor to report it in the `context` message; not built. The table menu shows the page's titles ("Add Row Above"), not "Insert Row Above".
+Not checked: real-hardware motion, Reduce Motion, pre-macOS-26 fallbacks.
+
+## M2 Batch 4, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-080 to D-083)
+
+- **A (message):** one-line glass capsule (`NSGlassEffectView`, material before macOS 26) with a plain Undo and a ×; goes by itself after `AppConfig.undoMessage`, held while the pointer is over it; VoiceOver announces it; visible with columns hidden and in focus mode.
+- **B (⌘K):** Spotlight-style glass panel; Recent / Suggested when empty; Notes then Commands when typing, best match first; commands are the menu bar's own items with their own validation (new: Pin/Unpin Note ⇧⌘P, Show in Finder, View › Focus, View › Appearance Mode). Recent notes are in memory only (no new storage). Closing ends the field's typing and hands the keyboard back (and tells the page to focus).
+- **C (focus):** View › Focus: Enter/Leave (⇧⌘F), Hide Interface, Emphasize Paragraph, Typewriter Scrolling; remembered; exit capsule at the top edge; exact restore; Reduce Motion respected. `editor/` untouched.
+- **D (list):** window-coloured list, header (place, count, search) as the column's top accessory (macOS 26) with rows scrolling under it, bold sticky headings, inset separators, rounded selection (accent/grey).
+- **Tested:** `PaletteTests` (ranking, disabled commands vanish, recent order) and a hold-the-Undo model test; self-test checks for A, C, D and B pictures (light and dark, library mode on a synthetic library, and no-library mode).
+- **Not verified:** a real ⌘K press and real Escape after the palette on hardware (in the self-test the app is not truly in front, and Escape in the page stops working after the palette opens; the palette check therefore runs last and does not assert Escape in the page); real pointer hover on the capsule and the top edge (simulated); Reduce Motion on screen; the pre-macOS 26 fallbacks (material instead of glass, header inside the column).
+- **For the editor session:** with hide interface off, the page has no Escape to leave focus mode (it only handles Escape while its `chrome` flag is on). Nothing else was needed from `editor/`.
+- **Note:** `editor/dist` was copied from the owner's M2 F2 build (no Node on this machine), so the self-test ran against that page.
+
+## M2 Batch 3 (Claude Sonnet 5.5)
+
+- **Done:** Escape never moves focus (closes what is open, then collapses a selection; the editor's own keymap; the Escape key monitor is gone); ⌘Return ("Go to Note List" in the Note menu) focuses the open note's row. The title is as Apple Notes (D-061): list header with place and count, Saved/Edited in a fixed-width toolbar slot, window title hidden; breadcrumb, its tokens and the `titleVisible` event removed. The list is an AppKit `NSTableView` with native swipe (Delete first, then Pin/Unpin) and animated row moves from a diff (`ListRow`, `ListChange`); no whole reload after Pin, Unpin, Delete, Undo or search.
+- **Tested:** editor keyboard test (selection collapse, no focus move); 121 logic tests (diff cases, 300 random list pairs, place/count); self-test: row actions order, pin without reload, search; Escape and ⌘Return in the three-columns check; light and dark self-tests 0 failures.
+- **Pictures (C11–C14, D-062):** widget identity by address with remembered proportions (no resize on redraw), drag a picture to move it (document-level pointer tracking, because the picture's element is replaced while lifted), no caret on a picture line (`on-picture`), no bars, width only while resizing, two quick edge presses open sizes. Browser test in `editing.cjs`; existing size tests moved from the badge to the edge. **C5, C6, C8 not reproduced** (guard tests for C5 and C8 pass in Chromium; C6's selection box is shorter than the line in every list, not extra lines above); C9, C10 no repeatable case. Real-window check needed for C5/C6/C8 and the picture drag.
+- **Not verified:** a real two-finger swipe and its button colours on macOS 26 (the actions set their own colours; not captured), real-hardware ⌘Return/Tab loop, a faint ghost above the first group heading seen once in a frame during a move.
+- **Test-order note:** the palette check leaves the app swallowing Escape until the next window activation in the test harness; it now runs after the Escape check. Not seen outside the harness, unverified on hardware.
+
+## M2-F1.1 and Batch 2 progress (Claude Sonnet 5.5)
+
+- **F1.1 done:** breadcrumb hand-over animated (width, opacity, rise; Reduce Motion: opacity only), state label at the width of the wider of Saved/Edited, 150 ms cooldown in the page.
+- **Batch 2, done so far:** D (⌘K command palette: commands then notes; Add Link is ⇧⌘K; ⌘/ removed so there is one shortcut) and E (C7 paste of bullet-glyph and rich-text lists, with tests; C5, C8 not reproducible in the real window; C6 only partly; C9, C10 no repeatable case).
+- **Batch 2, also done:** A (sidebar | note list | note; hide states for the sidebar and the note list, remembered; View › Show or Hide Note List ⌥⌘L; Search Notes brings the list back) and B without pins (right-click: Open, Rename, Show in Finder, Delete; swipe left: Delete, a full swipe deletes with Undo).
+- **Batch 2 finished:** ⌘F follows focus (list or note); Esc is two-step (note, then list); the "…" menu keeps only note commands (library commands live in the sidebar); the Find-in-note "×" is gone; columns collapse by themselves when narrow (sidebar first, then list; the person's own hide choice is not overwritten) and column widths are remembered; the toolbar's sidebar button and breadcrumb sit over the note column. **C done (🔒 needs independent review):** pins and date grouping are in the Rust core (`vault/pins.rs`, `.commonplace/pins.txt`, tests in `core/crates/commonplace-core/tests/pins.rs`, CORE_API updated); the Swift date-grouping code is removed (its tests now run against the core); Pinned group at the top, Pin/Unpin in the right-click menu and on a left swipe. A note that has never been edited cannot be pinned (it has no id in its file; the core never rewrites a note for a pin) and its Pin item is greyed.
+- **Review round (Opus):** Escape with the command list, selection tools, palette or a popover open now only closes it (decided before the key; self-test added); the swipe is Delete then Pin on the trailing side, a full swipe deletes (A9/D-055); the pins file is never read past `MAX_PINS_BYTES`; the list's groups are stored, not worked out at every redraw (refreshed when the list or pins change, so also when the app becomes active; a window left open across midnight regroups at the next refresh); the autosave name and the note-menu items are named in one place. A flaky Android API 26 step (`test-core-on-device.ps1` read an empty processor type just after boot) now asks again up to 10 times.
+- **Also:** `AppConfig.pageLoad` (20 s) only bounds how long opening a note waits for the page; quit and saving keep the 5 s bound, with a self-test that proves it.
+- **Unverified:** a real ⌘K key press (self-test proves menu ownership and runs the item), swipe and right-click on the list by hand, Reduce Motion on screen, XCUITests (CI only), C6 (selection box 23 vs 30 px line is not fixed).
 
 ## Done
+
+**M2-F1 fix batch (2026-12-17, Claude Sonnet 5.5, PR #17).** From the owner's M2 feedback (sections B–E). Done:
+- **Look:** font and palette lists show the panel's own surface; the card and the brief message use the toolbar's glass, from named surface tokens (`Surface`: glass bar, popover, card, menu; own corner sizes); Keyboard Shortcuts is a standard grouped Settings form; the reset arrow has a fixed slot and fades in; the Font popover is anchored to the whole row.
+- **Window:** title is the note's name, subtitle is Saved or Edited (also when scrolled); double-clicking the title puts the caret, with the text selected, in the note's own title.
+- **Focus and toolbar:** Focus is one on/off item in "…"; its options are in Settings. The selection bar fades out (none with Reduce Motion) and hides only after 24 px of scrolling (`motion.toolsHideScroll`). The click hint toast and its setting are gone (D-058).
+- **Editor (each with a browser test):** Tab in a plain paragraph keeps focus (Escape then Tab leaves); sliders compare with the last chosen stop (`StopTracker`, 5 unit tests); font preview restores when the pointer leaves the list; a lone "-" marker never jumps; the "/" menu highlight follows the pointer.
+- **Spelling (D2):** underlines never showed because WebKit reads the app default `WebContinuousSpellCheckingEnabled`, which was unset; the app now registers it as on. Seen in a real window.
+- **Transitions (D3):** line and paragraph spacing glide 180 ms keeping the reading place; the column cross-fades 150 ms; none with Reduce Motion; a new change interrupts the old (`motion.spacingMs`, `motion.columnFadeMs`). Layout cost measured about 3–5 ms.
+- **Breadcrumb title (B8 amendment, D-060):** the window title is folders › name (library-relative only), Saved/Edited subtitle; the name fades in when the page's own title scrolls out (new `titleVisible {session, visible}` event with a two-edge gap; owner-approved bridge addition). Long paths shorten in the middle; VoiceOver reads the full path; folders are display-only until Batch 2. Tested: 8 logic tests (root, nested, outside move/rename, truncation, spoken path, session/stale/note switch), 1 browser test (once per change, hysteresis, note switch, closed note). Pictures of nested and root notes, name hidden and shown, and the title at the toolbar edge are in a real window (self-test library mode with seeded notes). The page's coordinates already start at the toolbar's bottom edge, so the name appears only once the title is fully under the bar (8 px, `titleEdge.out`) and goes as soon as the title is back below the edge; never both at once. An `inset` call was proposed and withdrawn: it counted the toolbar twice. Reduce Motion not seen on screen.
+- **Self-test in library mode (diagnosed):** the typing failures were the checks, not typing: they gave the page its own note with `note`, which a window with a library does not allow. Typing and editing checks now open a new library note and all pass in library mode; checks that need their own notes report NOT RUN there.
+- **Docs:** [LIBRARY_UI](specs/LIBRARY_UI.md) (spec only), [KNOWN_MISTAKES](KNOWN_MISTAKES.md), D-055 to D-059, duplicate D-050 renumbered (E1 entry is now D-054), planned core additions in CORE_API. Three columns, Pin, the core move and the command palette are **not built** (Batch 2).
+- **Known gap:** none open for the self-test; see the library-mode note above.
 
 **AL-3.1, Android storage foundation and minimal app** (PR #11 merged with owner approval, commit `135e8e4`; [PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed):
 
@@ -23,8 +145,83 @@ Updated 2026-12-12. Plan: parallel reliability (AL-1–AL-5) and product deliver
 ## Next
 
 1. AL-4 (PSC sync) is in [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13). Follow its sync contract, acceptance evidence and outstanding review gates on that branch; do not infer acceptance from this document.
-2. Sonnet/Opus: authorized independent AL-5 stabilization and targeted PSC work on separate reviewed branches. AL-4 draft #13 has green code CI (49042166147); Pixel and Windows physical acceptance and merge remain pending. Returning-note cause remains unverified; reproduce before changing logic.
-3. Codex: W1 product work on the existing [proposal branch](https://github.com/INFORMATION89/Commonplace/tree/codex/writing-editor-proposal). Screen mockup is not a working editor. Preserve two editable views; after screen approval build the synthetic-note offline Mac harness, then Android feasibility. Do not modify PSC or overlap AL-5. Later slices follow the active roadmap.
+2. The reconnect fix is in [PSC #94](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/94). Review, merge, pin update and Pixel acceptance remain pending. See the AL-5 branch for the integration checklist. Windows physical checks are deferred.
+3. W1 completion (D-047, D-048) is ready for owner evaluation on `codex/w1-writing`. See below. Do not modify PSC or overlap AL-5.
+
+4. M2, the usable Mac app, is in [PR #17](https://github.com/INFORMATION89/Commonplace/pull/17) on `claude/m2-mac-writing-app` (D-053; see the M2 entry at the top). Keep practice notes and the evaluation library isolated; D-051's temporary Mac priority applies.
+
+### W1 completion (2026-12-15)
+
+[PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing` · [results, audit and open contracts](testing/W1_COMPLETION.md) · [owner checklist](testing/W1_OWNER_CHECKLIST.md) · [how to build and test](../editor/README.md)
+
+- Done: editor corrections, full approved Markdown set, native Mac window, search, command and shortcut system, typography, palettes and focus, updated Android preview. Synthetic notes and temporary state only.
+- Next: run `bash mac/build.sh --test` on an unlocked Mac, then the owner checklist, Pixel with Gboard and TalkBack, VoiceOver, independent review and CI.
+- Risks: the assembled Mac app was tested with simulated input behind a locked screen, not by hand. Storage, section anchors, pictures and the real-note bridge need owner decisions before M2. No merge or release.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+
+### W1 refinement (2026-12-16)
+
+[PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · [refinement notes](testing/W1_REFINEMENT.md)
+
+- Done: reading place kept on style changes, portable test keys, Mac CI app and build downloads, toolbar toggles and inspector button, one Attach File action with safe names, picture/card switch and size badge, relative spacing and column sliders, font search, slash-list scroll bar.
+- Reviewed and corrected at `db57b12`: the line being read holds through spacing changes, search always takes the keyboard, the picture handle keeps it. [All seven CI jobs passed](https://github.com/INFORMATION89/Commonplace/actions/runs/49972512446), with Mac, browser and Android downloads kept until 2027-03-17.
+- Next: owner testing on the Mac ([checklist](testing/W1_OWNER_CHECKLIST.md)), then W1 acceptance. Risk: the last full unlocked Mac run was at `dce4521`; later ones ran behind a locked screen, where the real-click check cannot pass. No merge or release.
+- Correction review: Model: Claude Opus 5.5 (claude-opus-5-5)
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+### W1 stabilization (superseded by the completion above)
+
+December 14, 2026 · [PR #15](https://github.com/INFORMATION89/Commonplace/pull/15) · `codex/w1-writing`
+
+- Owner passed the prior Mac checklist and flagged additional W1 issues. M1 and the prior W1 app are untouched. The new **Commonplace W1 Stabilized** uses the M1 window sizes and native SwiftUI toolbar, Writing menu and Edit history. The isolated practice note still resets on close.
+- Reproduced a click landing one line low after headings. External margins were outside CodeMirror's measurements. Internal spacing fixes the offset. Cursor animation is paint-only and cancels on pointer selection and geometry changes. Controls wait for mouse or Shift release. A Shift step at a hidden prefix reaches visible text.
+- The old build handled a plain Command–Delete in the native event test. The owner's intermittent no-op remains unconfirmed. Reproduced stranded bold markers after line deletion. Repaired word/line deletion across delimiters, separated larger deletions in undo, kept the standard platform bindings and added tests. Parsed selection state now drives mixed, nested and code toggles. [Behavior and reproduction](../editor/README.md).
+- Reviewed [CodeMirror keymaps](https://codemirror.net/docs/ref/#commands.standardKeymap), [decoration geometry](https://codemirror.net/examples/decoration/), existing completion support and [Fuse.js](https://www.fusejs.io/). Eight commands share a bounded one-edit matcher and aliases. No dependency added. Kept the approved palette, spacing, column, responsive and motion roles. Removed dead styles and consolidated line, focus, control and layer values. No core, storage, editor bridge or Windows changes.
+- Passed lint, 26 Node tests, 23 license notice checks, build and five offline Chrome suites. Verified 78 click targets over 26 displayed rows, both drag directions, keyboard extension and vertical steps, toolbar timing, light/dark, reduced motion, resizing, formatting, clipboard events and Mac shortcuts. Native test passed click and insertion in a quote, input, both delete modifiers, undo/redo, search, source and navigation rejection. Inspected WebKit content snapshots. Verified signing and launch from Downloads. API 36 WebView 133 offline instrumentation passed with the same HTML, SHA-256 `ad2da9392afffc4c417e0220647a0ed9b7f13657dad27df898804a9b87d1e473`.
+- **Hold M1 integration.** The background test window could not simulate holding a mouse button. Foreground inspection timed out. Physical Mac dragging, the original shortcut path, system clipboard, context menus, native input methods, VoiceOver, Pixel, TalkBack, Gboard, API 37 and Windows remain unverified here. No additional CI dispatch. Obtain current CI, independent review, owner acceptance and separate host contract approval before M2. No merge or release.
+
+Model: GPT-6
+
+### W1 Batch 1 follow-up (2026-12-14)
+
+Model: GPT-6
+
+- The [Mac WebKit preview](../editor/README.md#mac-practice-app) and Android APK use the same synthetic HTML. Neither opens a vault. Original 7bd021e was recovered locally and backed up separately. Keep the current implementation on `codex/w1-writing`.
+- Reproduced the [Android failure](https://github.com/INFORMATION89/Commonplace/actions/runs/49221157837) on API 36, WebView 133. The preview blocked its own document (ERR_INVALID_RESPONSE). Serving just the bundled main file fixed it. The existing instrumentation passed offline, including emphasis and both mode switches. Verified v2/v3 signatures, zero requested permissions and matching HTML. No API 37 rerun yet.
+- Mac WebKit smoke passed including blocked navigation. Lint, 19 Node tests and three headless Chrome suites passed. Added shared vault byte checks, Mac keyboard equivalents and a file-drop guard. HTML SHA-256 `ebfe87c510db8c03af2d1896ab4206056e5977155ff88fdcb5bb28ce10c29547`. Earlier hashes below refer to previous builds.
+- Next, test on Pixel with Gboard and TalkBack, check VoiceOver, input methods and native menus on Mac, and verify CI on the updated head. W1 acceptance and approval of the minimal host contract must precede M2. No real-note access, sync, merge or release approval.
+
+### Earlier W1 Batch 1 reconstruction (2026-12-14)
+
+Model: exact executing model identifier and variant unavailable, version not exposed
+
+The owner authorized reconstruction of the unavailable 7bd021e baseline, then approved the five CodeMirror 6 packages and build-only esbuild subject to review. D-037–D-044 otherwise remain in force. The older reports in the 2026-12-13 checkpoint concern the former prototype.
+
+- Recover [implementation 811f449](https://github.com/INFORMATION89/Commonplace/commit/811f44901452722cb42560e6e4f015c4e8a63873) on `codex/w1-writing`, based on PR #14 at 89c5544. The earlier cab77d4 checkpoint remains on `codex/w1-recovery`. [Build and tests](../editor/README.md) · [Android host](../apps/android/w1/README.md) · [Licenses](LICENSES.md).
+- The offline browser harness and Android Activity use one synthetic CodeMirror document. Source and visual editing share history. Responsive controls, slash search, lists, desktop cursor motion and the reduced-motion fallback are implemented. No persistence, real-note access or PSC changes.
+- Self-review reproduced and fixed unmatched markers across two styles, removing emphasis beyond a selection, wrapping already formatted text twice, and the toolbar disappearing on Tab. Tests now exercise both edges of a replacement, keyboard focus and Escape, plus clipboard events, undo/redo, scroll restoration in 90 paragraphs and selection through 320–1240 px resizing.
+- Across the batch, 18 Node tests passed, including the two new boundary cases. Syntax checks and all three Chromium scripts passed. Browser evidence covers touch emulation, Japanese composition via DevTools, accessible names and reduced motion. Chromium loaded the HTML in memory because local file navigation was blocked. The unchanged lockfile previously passed npm audit with zero known advisories.
+- A second GitHub checkout produced identical HTML and APK with the same local debug key. The build verified the 23 published license texts, APK v2/v3 signing, zero declared permissions and exact HTML payload. Java reported obsolete source/target and deprecated API warnings. Different signing keys change the APK hash.
+- SHA-256 for HTML `35e36c87dc21ddba02843d6033b65ba717941fad0754162494d5928cb29054f3` and APK `3970685bf077f133b3428b79814fab2459f3e690088c145ce5e25355211f7043`.
+- Android 13 (API 33 x86_64, software emulation without KVM, WebView 101.0.4951.61) installed the APK in airplane mode but failed to render the editor. Android system services also timed out. The WebView renderer exited with SIGTRAP at libwebviewchromium.so offset 0x17b026d on both editor attempts and with a separate static paragraph using the same host and no JavaScript. Root cause remains unknown. Before 811f449 the Activity crashed. After the fix it stayed alive and displayed a native recovery dialog explaining loss of the in-memory sample. This verifies failure handling only.
+- Review the accelerated API 37 job on the PR head. [The first run](https://github.com/INFORMATION89/Commonplace/actions/runs/49218015356) hit Maven HTTP 429. Retrying the Android job reached both emulators. API 26 returned a null value in test-core-on-device.ps1 before core execution. API 37 passed the existing checks and launched W1 but the accessibility-tree probe timed out. The revised readiness check includes the ABI property used by the core test launcher. The W1 check now uses a separate Android instrumentation APK after the existing app, core and backup checks. It verifies visible emphasis, source markers and return to visual editing. Both APKs built and passed signature and permission checks locally. The preview hash is unchanged. Confirm CI on the latest PR head before claiming Android success. If blocked, reproduce on a current accelerated image and compare the WebView version and renderer logs.
+- Engineering retains device and accessibility verification. Mac, physical Android, Gboard, TalkBack and complex nested selections remain unverified. Preserve full CI, independent review and owner acceptance gates. No merge, release or Batch 2 authorization.
+
+### W1 — design and Android checkpoint (2026-12-13)
+
+- Owner approved responsive Mac resizing on 2026-12-12. Codex reports an installable isolated Android sample APK at revision `7bd021e` with edits reset on close. Reported emulator checks: Gboard typing, long-press selection, toolbar above keyboard, source switching, scrolling and rotation; lint and seven editor tests passed. Local build and evidence not independently inspected; physical acceptance, TalkBack and non-Latin input not verified.
+- Owner feedback: avoid paragraph-wide Markdown revelation and prominent Live Preview/Source switching. Session 01 approves continuous visual Markdown, secondary source action and exploration of a smooth animated caret. Preserve responsive layout approval.
+- Session 02: owner approved contextual Markdown transformation and style continuation, smart structural editing, and smooth nearby caret movement with immediate distant repositioning (D-038).
+- Session 03: owner approved desktop contextual controls with manual access, adaptive but predictable actions, both configurable mobile placements, contextual slash activation and subtle coordinated control motion (D-039).
+- Session 04: owner approved editable/reusable presets, full collection/page inheritance, both section and paragraph overrides, curated/installed/imported font sources, quick plus advanced controls, and synchronization of all Commonplace appearance preferences (D-040). Font binaries, format, anchors and synchronization implementation remain undecided.
+- Session 05: owner approved adaptive centered width, collapsing document title, editable density presets, automatic margins, contextual wide content and optional metadata. Explore collapsing metadata with title, breadcrumbs, last saved time and possible sync status (D-041); details remain open. Quiet added as research reference.
+- Session 06: owner approved Wada plus custom palettes, all three color treatments, independent application/document colors with inheritance, derived dark appearance with manual refinement, optional decoration and composable focus. Explore automatic diverse document palette assignment based on title or another attribute (D-042); algorithm and rename behavior remain open.
+- Session 07: owner approved stable document-based palette assignment with regenerate/manual override and requested inferred-title-driven color selection; exact reconciliation/algorithm remains open. Adaptive navigation and input, native appearance panels, and adaptive compact metadata approved (D-043).
+- Sessions 01–07 are consolidated in [writing design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design). Owner approved W1 Batch 1 on 2026-12-13 (D-044): implement the bounded editor redesign and deliver a working Mac harness and isolated Android APK with synthetic notes. Batch 2 and later work remain unauthorized. Device builds validate approved designs rather than substitute for design decisions. Keep AL-4/AL-5 and all safety/release gates unchanged.
+
+Model: GPT-6.2
 
 ## What AL-4 must settle about deleting
 
@@ -109,3 +306,21 @@ without a decision.
 - Use synthetic notes and the existing PSC test resources. No merge, paid service
   or publication without owner approval.
 - PR #5 (separate licensing/update research) remains open; relevant hypotheses are already documented. Review/resolve it separately without replacing D-014 or approving pricing. This documentation reconciliation does not merge it.
+
+## W1 Refined 3 (Claude Sonnet 5.5)
+
+Six items on `codex/w1-writing` (D-051; details and gaps in [W1 refinement](testing/W1_REFINEMENT.md#refined-3-2026-12-17-preview-still-needs-testing)). Not verified here: full-screen colours (the test window never reached full screen; reviewer measured it). Next: owner tries Refined 3 on a real screen; Opus review.
+
+## W1 refinement batch (Claude Sonnet 5.5)
+
+Done on `codex/w1-writing`: search close/Back, scroll and caret fixes, font previews, block drag, toolbar update fix. Details, causes and limits: [W1 refinement](testing/W1_REFINEMENT.md). Next: owner evaluation, then one CI run (`gh workflow run ci.yml --ref codex/w1-writing`).
+
+## W1 Clear batch (Claude Sonnet 5.5)
+
+Transparent Mac title bar with the note name in a toolbar capsule; larger glass selection bar; Source with styled sections; block moves keep neighbours apart and renumber in one undo; narrow touch handle; caret glide from its shown place; search reruns after a typing pause; outline sent by number. Details: [W1 refinement](testing/W1_REFINEMENT.md), [W1 completion](testing/W1_COMPLETION.md). Next: owner review. Unverified: real trackpad, phone, Windows; real-window wheel/drag/full-screen over the title bar.
+
+W1 Polished (Claude Sonnet 5.5): panel margins and shapes, top-edge colour fade (not blur, why in W1_REFINEMENT.md), search-race fix.
+
+W1 Final (Claude Sonnet 5.5): Move Up/Down moves a heading's section (D-049), caret-at-edge and list-renumbering fixes, a Linux "Shared editor" CI job, more Mac self-test checks. See [W1 refinement](testing/W1_REFINEMENT.md). Needs the owner: Reduce Transparency, Increase Contrast, a real trackpad, a phone. See the [PR checks](https://github.com/INFORMATION89/Commonplace/pull/15) for the CI result.
+
+W1 review corrections (2026-12-16, Claude Sonnet 5.5, `claude-sonnet-5-5`): see the last section of [W1 refinement](testing/W1_REFINEMENT.md). Next: full Mac self-test unlocked, owner checklist, CI. No merge or release.

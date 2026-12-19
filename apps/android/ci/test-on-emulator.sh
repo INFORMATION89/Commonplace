@@ -75,6 +75,7 @@ wait_for_android() {
         kill -0 "$emulator_pid" 2>/dev/null || { echo "The emulator exited." >&2; return 1; }
         pid="$(device pidof system_server || true)"
         if [[ -n "$pid" && "$pid" == "$previous" && "$(device getprop sys.boot_completed || true)" == 1 &&
+            -n "$(device getprop ro.product.cpu.abi || true)" &&
             "$(device service check activity || true)" == *": found"* &&
             "$(device service check package || true)" == *": found"* ]]; then
             steady=$((steady + 1))
@@ -112,3 +113,8 @@ if ! pwsh "$android/build.ps1" -DeviceTest -Serial "$ANDROID_SERIAL"; then
 fi
 
 bash "$android/ci/check-backup.sh"
+
+# Reuse the accelerated current-API device after all reliability checks.
+if [[ "$api" == "37.0" ]]; then
+    bash "$android/w1/test-on-emulator.sh"
+fi

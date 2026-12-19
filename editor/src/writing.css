@@ -1,0 +1,330 @@
+/* Geometry and control tokens. Type and colour variables are supplied by
+   appearance.mjs; the values here only matter before it runs. */
+:root {
+  color-scheme: light dark;
+  --paper: #fcfcfa;
+  --ink: #262827;
+  --quiet: #5f625f;
+  --accent: #3f6b63;
+  --second: var(--accent);
+  --body-size: 17px;
+  --measure: 680px;
+  --unit: 8px;
+  --gutter: clamp(calc(2 * var(--unit)), 6vw, calc(8 * var(--unit)));
+  --indent: 1.6em;
+  --round: var(--unit);
+  --end-space: 40vh;
+  --top-space: calc(5 * var(--unit));
+  --rule: color-mix(in srgb, var(--quiet) 28%, transparent);
+  --wash: color-mix(in srgb, var(--accent) 8%, var(--paper));
+  --selection: Highlight;
+  --found: #ffd54a;
+  --found-ink: #222;
+  --found-near: #d9a400;
+  --layer: 10;
+  --grip: 4px;
+  --panel-width: 20rem;
+  --control: 36px;
+  --touch-control: 48px;
+  --ui: 400 .9rem/1.4 system-ui, sans-serif;
+  --heading-color: var(--accent);
+}
+[data-treatment="tinted"], [data-treatment="expressive"] { --heading-color: var(--second); }
+* { box-sizing: border-box; }
+/* The editor keeps the reading place itself; the browser's anchoring would move it too. */
+html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
+body { margin: 0; font: var(--ui); }
+main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; }
+[hidden] { display: none !important; }
+
+/* Title. The hidden copy gives the field its natural height. */
+/* One definition of the writing column's left and right edge. */
+:root { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
+#heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
+#heading { display: grid; padding-top: var(--top-space); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
+#heading::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
+#title, #heading::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  font-family: var(--title-family);
+  font-size: var(--title-size);
+  font-weight: var(--title-weight);
+  line-height: var(--title-lineHeight);
+  letter-spacing: var(--title-letterSpacing);
+  overflow-wrap: anywhere;
+}
+#title { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); resize: none; overflow: hidden; }
+#title::placeholder { color: var(--quiet); opacity: .6; }
+
+/* Writing surface. The gutter belongs to each line, not to the content box:
+   CodeMirror measures selection bands from line padding. */
+.cm-editor.cm-focused { outline: none; }
+.cm-editor .cm-scroller { overflow: visible; font-family: inherit; line-height: inherit; }
+.cm-editor .cm-content { width: 100%; min-width: 0; flex-shrink: 1; padding: calc(2 * var(--unit)) 0 var(--end-space); caret-color: var(--accent); }
+.cm-editor .cm-line {
+  padding-top: calc(var(--body-spacing) / 2);
+  padding-bottom: calc(var(--body-spacing) / 2);
+  font-family: var(--body-family);
+  font-size: var(--body-size);
+  font-weight: var(--body-weight);
+  line-height: var(--body-lineHeight);
+  letter-spacing: var(--body-letterSpacing);
+  overflow-wrap: anywhere;
+}
+.cm-editor .cm-cursor { border-left: 2px solid var(--accent); margin-left: -1px; }
+.cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--quiet) 30%, transparent); }
+.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--selection); }
+.cm-editor ::selection { background: var(--selection); }
+/* Coloured headings and links would be hard to read on the selection. */
+.cm-editor .cm-line::selection, .cm-editor .cm-line ::selection { color: var(--ink); }
+.cm-editor .cm-foldPlaceholder { border: 0; border-radius: var(--round); padding: 0 .5em; margin-left: .3em; background: var(--wash); color: var(--accent); }
+.raw .cm-line { font-family: var(--codeBlock-family); font-size: calc(var(--body-size) * .9); }
+
+/* Semantic roles */
+.cm-editor .cm-line.heading { color: var(--heading-color); }
+.cm-editor .cm-line.h1 {
+  font-family: var(--h1-family);
+  font-size: calc(var(--body-size) * var(--h1-scale));
+  font-weight: var(--h1-weight);
+  line-height: var(--h1-lineHeight);
+  letter-spacing: var(--h1-letterSpacing);
+  padding-top: calc(var(--h1-spacing));
+}
+.cm-editor .cm-line.h2 {
+  font-family: var(--h2-family);
+  font-size: calc(var(--body-size) * var(--h2-scale));
+  font-weight: var(--h2-weight);
+  line-height: var(--h2-lineHeight);
+  letter-spacing: var(--h2-letterSpacing);
+  padding-top: calc(var(--h2-spacing));
+}
+.cm-editor .cm-line.h3 {
+  font-family: var(--h3-family);
+  font-size: calc(var(--body-size) * var(--h3-scale));
+  font-weight: var(--h3-weight);
+  line-height: var(--h3-lineHeight);
+  letter-spacing: var(--h3-letterSpacing);
+  padding-top: calc(var(--h3-spacing));
+}
+.cm-editor .cm-line.h4 {
+  font-family: var(--h4-family);
+  font-size: calc(var(--body-size) * var(--h4-scale));
+  font-weight: var(--h4-weight);
+  line-height: var(--h4-lineHeight);
+  letter-spacing: var(--h4-letterSpacing);
+  padding-top: calc(var(--h4-spacing));
+}
+.cm-editor .cm-line.h5 {
+  font-family: var(--h5-family);
+  font-size: calc(var(--body-size) * var(--h5-scale));
+  font-weight: var(--h5-weight);
+  line-height: var(--h5-lineHeight);
+  letter-spacing: var(--h5-letterSpacing);
+  padding-top: calc(var(--h5-spacing));
+}
+.cm-editor .cm-line.h6 {
+  font-family: var(--h6-family);
+  font-size: calc(var(--body-size) * var(--h6-scale));
+  font-weight: var(--h6-weight);
+  line-height: var(--h6-lineHeight);
+  letter-spacing: var(--h6-letterSpacing);
+  padding-top: calc(var(--h6-spacing));
+}
+.cm-editor .cm-line.quote {
+  font-family: var(--quote-family);
+  font-size: calc(var(--body-size) * var(--quote-scale));
+  font-weight: var(--quote-weight);
+  line-height: var(--quote-lineHeight);
+  letter-spacing: var(--quote-letterSpacing);
+}
+.cm-editor .cm-line.list {
+  font-family: var(--list-family);
+  font-size: calc(var(--body-size) * var(--list-scale));
+  font-weight: var(--list-weight);
+  line-height: var(--list-lineHeight);
+  letter-spacing: var(--list-letterSpacing);
+}
+.cm-editor .cm-line.codeblock {
+  font-family: var(--codeBlock-family);
+  font-size: calc(var(--body-size) * var(--codeBlock-scale));
+  font-weight: var(--codeBlock-weight);
+  line-height: var(--codeBlock-lineHeight);
+  letter-spacing: var(--codeBlock-letterSpacing);
+}
+.strong { font-weight: 700; }
+.emphasis { font-style: italic; }
+.strike { text-decoration: line-through; }
+.code, .cm-line .code {
+  font-family: var(--inlineCode-family);
+  font-size: var(--inlineCode-size);
+  font-weight: var(--inlineCode-weight);
+  letter-spacing: var(--inlineCode-letterSpacing);
+  background: var(--wash);
+  border-radius: calc(var(--round) / 2);
+}
+.link { color: var(--accent); text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .15em; }
+.cm-editor .cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
+
+/* Quotes and lists hang inside the writing column. Both use the line's own
+   padding, so wrapped rows and selection bands agree. */
+.cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
+.cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
+.cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
+.marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
+.marker[data-mark]::before { content: attr(data-mark); }
+.checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
+.checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
+.checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.cm-editor .cm-line.done { color: var(--quiet); }
+.divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
+
+/* Code. The header and each line form one panel. */
+.cm-editor .cm-line.codeblock, .codeheader { background: linear-gradient(var(--wash), var(--wash)) center / calc(100% - 2 * var(--column) + 2 * var(--unit)) 100% no-repeat; }
+.codeheader { display: flex; justify-content: space-between; padding-top: var(--unit); margin-top: 0; }
+.codeheader button, .filecard small, .missing, .filekind { font: var(--ui); font-size: 12px; }
+.codeheader button { border: 0; background: none; color: var(--quiet); padding: 2px 0; }
+.codeheader button:hover { color: var(--ink); }
+.cm-editor .cm-line.codelast { padding-bottom: var(--unit); }
+.cm-editor .cm-line.numbered { padding-left: calc(var(--column) + 2.6em); }
+.cm-editor .cm-line.numbered::before { content: attr(data-line); display: inline-block; width: 2.2em; margin-left: -2.6em; margin-right: .4em; text-align: right; color: var(--quiet); opacity: .7; }
+.codeblock .tok-keyword, .codeblock .tok-operatorKeyword { color: var(--accent); font-weight: 600; }
+.codeblock :is(.tok-string, .tok-string2, .tok-number, .tok-bool, .tok-atom) { color: var(--second); }
+.codeblock .tok-comment { color: var(--quiet); font-style: italic; }
+
+/* Tables may use more than the writing column when they need it. */
+.tablewrap { overflow-x: auto; padding-block: var(--unit); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
+.tablewrap table {
+  border-collapse: collapse;
+  min-width: min(100%, var(--measure));
+  font-family: var(--table-family);
+  font-size: calc(var(--body-size) * var(--table-scale));
+  font-weight: var(--table-weight);
+  line-height: var(--table-lineHeight);
+  letter-spacing: var(--table-letterSpacing);
+}
+.tablewrap :is(td, th) { border: 1px solid var(--rule); padding: calc(var(--unit) * .75) var(--unit); min-width: 5em; max-width: 24em; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+.tablewrap th { font-weight: 600; background: var(--wash); }
+.tablewrap :is(td, th):empty::after { content: "\200b"; }
+.tablewrap { position: relative; }
+/* The cell being edited has a thin outline, as in Notion; nothing outside the table shows a caret or selection. */
+.tablewrap .editing { outline: 1px solid var(--accent); outline-offset: -1px; }
+[data-in-cell] > .cm-scroller > :is(.cm-cursorLayer, .cm-selectionLayer) { visibility: hidden !important; }
+/* "+" at the right and bottom edges: add a column or a row. */
+.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: calc(2.5 * var(--unit)); min-height: calc(2.5 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
+.tableadd.column { margin-left: 2px; width: calc(2.5 * var(--unit)); }
+.tableadd.row { margin-top: 2px; height: calc(2.5 * var(--unit)); }
+.tablewrap:hover .tableadd, .tablewrap:focus-within .tableadd { opacity: .75; }
+.tablewrap .tableadd:hover, .tablewrap .tableadd:focus-visible { opacity: 1; color: var(--ink); }
+/* Row and column grips: shown beside the cell under the pointer. */
+.tablegrip { position: absolute; display: block; box-sizing: border-box; padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); opacity: 0; cursor: grab; touch-action: none; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
+.tablewrap:hover .tablegrip, .tablewrap:focus-within .tablegrip { opacity: .75; }
+.tablewrap .tablegrip:hover, .tablewrap .tablegrip:focus-visible { opacity: 1; background: color-mix(in srgb, var(--accent) 35%, var(--wash)); }
+.tablegrip:focus-visible { outline: none; }
+.tablewrap .picked { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tablewrap th.picked { background: color-mix(in srgb, var(--accent) 18%, var(--wash)); }
+.tablewrap .dropto { box-shadow: inset 0 0 0 1px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .tableadd, .tablegrip { transition: none; } }
+.tablewrap .cm-editor .cm-content { padding: 0; }
+.tablewrap .cm-editor .cm-line { padding: 0; font: inherit; letter-spacing: inherit; }
+
+/* Pictures and files */
+.picture { display: inline-block; max-width: 100%; position: relative; vertical-align: bottom; cursor: default; user-select: none; -webkit-user-select: none; }
+.picture img { display: block; max-width: 100%; border-radius: var(--round); cursor: grab; aspect-ratio: var(--ratio, auto); outline: var(--ring-width, 1.5px) solid transparent; outline-offset: var(--ring-gap, 3px); transition: outline-color var(--appear, 0s) var(--handle-ease, linear); }
+/* A selected picture shows a thin ring hugging it, with its own corner radius; no grey box and no focus-ring corners (G3). */
+.picture[data-selected] img { outline-color: var(--accent); }
+.picture:focus, .picture:focus-visible { outline: none; }
+.picture-picked .cm-selectionLayer { visibility: hidden !important; }
+@media (prefers-reduced-motion: reduce) { .picture img { transition: none; } }
+/* A picture is a block, never text: no caret is drawn beside it (C13). */
+.on-picture .cm-cursor, .on-picture .cm-cursorLayer { display: none !important; }
+/* A picture on its own is centred. Automatic shrinks to the picture; a chosen width is a share of the column. */
+/* One line box around the picture, so it keeps the paragraph rhythm; the line centres it. */
+.cm-line:has(> .picture.solo) { text-align: center; }
+.picture.solo { display: inline-block; vertical-align: bottom; width: 100%; text-align: center; }
+.picture.solo img { width: 100%; height: auto; margin: 0; }
+/* Automatic: the picture's own width (raster only), the column, or what the height share allows at its proportions. */
+.picture.solo.automatic { width: min(100%, calc(var(--height-share) * var(--ratio, 1))); }
+.picture.solo.automatic.natural { width: min(var(--natural), 100%, calc(var(--height-share) * var(--ratio, 1))); }
+.caption { display: block; text-align: center; color: var(--quiet); font-family: var(--caption-family); font-size: calc(var(--body-size) * var(--caption-scale)); font-weight: var(--caption-weight); line-height: var(--caption-lineHeight); letter-spacing: var(--caption-letterSpacing); padding-top: calc(var(--unit) / 2 + var(--caption-spacing)); }
+/* No bars: the pointer turning to a resize arrow at the picture's edge is the control. The width appears only while it is being changed. */
+.grip { position: absolute; top: 0; bottom: 0; right: 0; width: calc(3 * var(--grip)); cursor: ew-resize; touch-action: none; }
+.grip.left { right: auto; left: 0; }
+.sizebadge { position: absolute; top: var(--unit); right: var(--unit); font: var(--ui); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 var(--unit); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--round); opacity: 0; pointer-events: none; transition: opacity var(--handle-fade, 150ms) var(--handle-ease, ease); }
+.picture.resizing .sizebadge { opacity: 1; }
+.missing, .filecard { display: inline-flex; align-items: center; gap: calc(var(--unit) * 1.5); max-width: 100%; padding: var(--unit) calc(var(--unit) * 1.5); border: 1px solid var(--rule); border-radius: var(--round); color: var(--ink); cursor: default; }
+.missing { flex-direction: column; align-items: start; gap: 0; border-style: dashed; color: var(--quiet); }
+.filecard { min-width: 16em; background: var(--wash); }
+.filecard strong { display: block; font-weight: 600; }
+.filecard small, .filekind { color: var(--quiet); }
+.filekind { padding: .7em .5em; border: 1px solid var(--rule); border-radius: calc(var(--round) / 2); background: var(--paper); }
+
+/* Search and focus */
+.hit { background: color-mix(in srgb, var(--found) 45%, transparent); border-radius: 2px; }
+.hit.near { background: none; box-shadow: inset 0 -2px var(--found-near); }
+.hit.current { background: var(--found); color: var(--found-ink); }
+::highlight(hit) { background: color-mix(in srgb, var(--found) 45%, transparent); }
+::highlight(hit-current) { background: var(--found); color: var(--found-ink); }
+.cm-editor .cm-line { transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
+:root { --dim-opacity: .35; }
+.dim { opacity: var(--dim-opacity); }
+/* While the caret is in the title, the whole text steps back (the lines already dimmed stay as they are). */
+[data-title-caret] .cm-line { opacity: var(--dim-opacity); }
+/* A sentence dimmed inside a line fades in; lines themselves fade through the transition above. */
+span.dim { animation: dim-in var(--focus-fade, 0s) var(--handle-ease, linear); }
+@keyframes dim-in { from { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #heading, .cm-editor .cm-line { transition: none; } span.dim { animation: none; } }
+:focus-visible:not(.cm-content, #title) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-contrast: more) {
+  :root { --rule: var(--quiet); }
+  :root { --dim-opacity: .6; }
+}
+
+/* Controls for the browser harness and Android preview only. */
+.native .web { display: none !important; }
+header { position: sticky; top: 0; z-index: var(--layer); display: flex; align-items: center; gap: var(--unit); padding: calc(var(--unit) / 2) var(--unit); background: var(--paper); border-bottom: 1px solid var(--rule); }
+.brand { margin-right: auto; font-weight: 600; color: var(--accent); }
+.web button, .web input, .web select { font: inherit; color: inherit; min-height: var(--control); border: 0; border-radius: var(--round); padding: 0 var(--unit); background: var(--wash); }
+.web button { min-width: var(--control); }
+.web button:disabled { opacity: .45; }
+.web :is([aria-pressed="true"], .current) { background: var(--accent); color: var(--paper); }
+.web [aria-pressed="mixed"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.popup { position: fixed; z-index: var(--layer); background: var(--paper); border: 1px solid var(--rule); border-radius: calc(1.5 * var(--round)); padding: var(--unit); max-width: 100vw; max-height: 50vh; overflow: auto; box-shadow: 0 var(--unit) calc(4 * var(--unit)) #0003; }
+#sheet, #palette, #linkform, #find { width: min(var(--panel-width), 100vw); }
+#sheet, #find { right: 0; }
+#find { bottom: 0; }
+#tools { white-space: nowrap; }
+:is(#sheet, #palette, #find, #hits, #headings) > button, #results > button, .popup input:not([type="checkbox"]), .popup select { display: block; width: 100%; text-align: start; margin-bottom: calc(var(--unit) / 2); }
+.popup label { display: flex; align-items: center; gap: var(--unit); }
+#hits button { height: auto; padding-block: calc(var(--unit) / 2); white-space: normal; }
+#hits h2 { font: 600 12px/1.6 system-ui, sans-serif; color: var(--quiet); margin: var(--unit) 0 0; }
+#hits mark { background: var(--found); color: var(--found-ink); }
+kbd { float: right; font: inherit; opacity: .7; }
+.offscreen { position: fixed; inset: -100% auto auto 0; }
+@media (any-pointer: coarse) { :root { --control: var(--touch-control); } }
+@media (max-width: 23rem) { .brand { display: none; } header { gap: 2px; } #status { margin-right: auto; } }
+
+/* The block handle. It fades with opacity only; while faded out it takes no
+   pointer events and is out of the accessibility tree. */
+.blockhandle { position: absolute; z-index: var(--layer); margin: 0; display: grid; place-items: center; width: var(--unit); min-width: calc(3 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: none; color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; cursor: grab; touch-action: none;
+  opacity: 0; visibility: hidden; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear), visibility 0s linear var(--handle-fade, 0s); }
+.blockhandle[data-shown] { opacity: .65; visibility: visible; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear), visibility 0s; }
+.blockhandle[data-shown]:hover, .blockhandle[data-shown]:focus-visible { opacity: 1; background: var(--wash); }
+@media (any-pointer: coarse) { .blockhandle { min-width: var(--touch-control); } }
+@media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } }
+
+/* Dragging a block: a card showing the block, and a slot where it will land. */
+.dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; will-change: transform, opacity; transform-origin: var(--column) 0; opacity: var(--card-opacity, 1); }
+/* No caret or selection is drawn in the note while a block is carried (E2). */
+.dragging .cm-cursorLayer, .dragging .cm-selectionLayer { visibility: hidden !important; }
+.dragging .cm-content { caret-color: transparent; }
+/* The lifted sheet is the width of the writing column; the lines keep their own place inside it. */
+.dragcard::before { content: ""; position: absolute; inset-block: 0; inset-inline: calc(var(--column) - 1em); background: var(--paper); border-radius: var(--round); opacity: .94; box-shadow: 0 2px calc(3 * var(--unit)) #0004; }
+.dragcard > * { position: relative; }
+/* A tall block is cut short and its words fade; the sheet and its shadow stay one whole rounded card. */
+.dragcard.capped > .cm-editor { overflow: hidden; max-height: var(--card-max); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--card-fade)), transparent); }
+.dragcard .cm-content { padding: 0; }
+.dropslot { box-sizing: border-box; border-radius: var(--round); background: var(--wash); outline: 1px dashed var(--rule); outline-offset: -1px; margin-inline: var(--column); }
+.dragvoid { height: 0; }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+/* No note open: nothing to edit, nothing to type in. */
+html.empty #heading, html.empty #editor { visibility: hidden; }

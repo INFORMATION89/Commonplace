@@ -62,3 +62,26 @@ checked in PSC's repository, not here.
 Build tools: Android Gradle Plugin 9.2.1 and Gradle 9.4.1 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358
 (Android SDK licence).
+
+### W1 isolated preview (2026-12-14)
+
+Model: exact executing model identifier and variant unavailable, version not exposed
+
+Owner approved the five CodeMirror 6 modules in editor/package.json and the build-only esbuild tool. The exact inventory including optional platform binaries is editor/package-lock.json. All direct and transitive package declarations are MIT, compatible with redistribution with copyright and permission notices. The build verifies the [published notices](../editor/THIRD_PARTY_NOTICES.txt) against the installed packages and embeds the complete installed license texts in the HTML template third-party-notices, also shipped inside the APK. Platform-specific esbuild executables are never bundled. Installation uses npm ci --ignore-scripts. The build checks registry, integrity metadata and license declarations. npm audit returned zero known advisories at review time. Recheck on version changes. No CDN, remote fonts, loaded Markdown HTML or network service.
+
+**Completion batch, 2026-12-15.** `@codemirror/lang-css`, `lang-html`, `lang-javascript` and `@lezer/highlight` are now named directly in editor/package.json. They were already locked and bundled through `lang-markdown`, at the same versions, and are MIT. Bundled files, with digests in editor/assets/fonts/SHA256SUMS and licence texts in editor/assets/licenses and inside the app:
+
+| Files | Licence | Note |
+| --- | --- | --- |
+| Source Sans 3, Source Serif 4 | SIL OFL 1.1, Reserved Font Name “Source” | Unmodified official files. Do not subset or convert under the same name |
+| IBM Plex Sans, Serif, Mono | SIL OFL 1.1, Reserved Font Name “Plex” | Same |
+| Wada colour combinations | MIT, [mattdesl/dictionary-of-colour-combinations](https://github.com/mattdesl/dictionary-of-colour-combinations) at c142bd0 | A transcription of Sanzo Wada's book. Not compared with the printed book |
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+## Mac build
+
+| Tool | Version | Licence | Use |
+|---|---|---|---|
+| XcodeGen | 2.49.1 | MIT | Generates the Xcode project at build time; not shipped. |
+
+The Mac app uses no Swift packages.
