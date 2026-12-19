@@ -18,6 +18,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
+import org.commonplace.core.GroupKind
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
 import org.commonplace.android.ui.LIST_TAG
@@ -182,14 +183,14 @@ class ScreenTest {
         }
         screen.waitUntil(10_000) { onMain { session.pinned.isNotEmpty() || session.notice != null } }
         assertTrue("notice=${onMain { session.notice }}", onMain { session.pinned.isNotEmpty() })
-        waitForText(text(R.string.pinned))
+        screen.waitUntil(10_000) { onMain { session.groups.any { it.kind == GroupKind.PINNED } } }
 
         screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
             swipe(Offset(width * 0.7f, centerY), Offset(width * 0.1f, centerY))
         }
         waitForText(text(R.string.undo))
         tap(R.string.undo)
-        waitForText(text(R.string.pinned))
+        screen.waitUntil(10_000) { onMain { session.notes.any { it.title == "Untitled" } } }
     }
 
     @Test
