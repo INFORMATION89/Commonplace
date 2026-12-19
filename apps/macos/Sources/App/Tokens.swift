@@ -53,6 +53,8 @@ enum Metric {
   /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
   static let settings = CGSize(width: 620, height: 520)
+  /// The Settings window's pane list, the same kind of column as the note sidebar.
+  static let settingsSidebar = (minimum: CGFloat(150), ideal: CGFloat(170), maximum: CGFloat(220))
   /// Height of a button in the selection bar, the size of the window toolbar's own.
   static let barControl: CGFloat = 28
   /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).

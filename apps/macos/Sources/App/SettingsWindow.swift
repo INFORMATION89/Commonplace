@@ -2,30 +2,65 @@ import SwiftUI
 
 @MainActor enum SettingsWindow {
   static func make(_ model: EditorModel, changed: @escaping () -> Void) -> NSWindowController {
-    let tabs = NSTabViewController()
-    tabs.tabStyle = .toolbar
-    func add(_ title: String, _ symbol: String, _ view: some View) {
-      let controller = NSHostingController(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity))
-      controller.sizingOptions = []
-      controller.preferredContentSize = Metric.settings
-      controller.title = title
-      let item = NSTabViewItem(viewController: controller)
-      item.label = title
-      item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
-      tabs.addTabViewItem(item)
-    }
-    add("General", "gearshape", GeneralSettings(model: model, changed: changed))
-    add("Appearance", "paintpalette", AppearanceControls(model: model, scope: .application) {
-      Text("These choices apply to every note. A notebook, note, section or paragraph can override any of them.").font(.callout).foregroundStyle(.secondary)
-    })
-    add("Shortcuts", "keyboard", ShortcutSettings(model: model))
-    let window = NSWindow(contentViewController: tabs)
+    let controller = NSHostingController(rootView: SettingsView(model: model, changed: changed))
+    controller.sizingOptions = []
+    controller.preferredContentSize = Metric.settings
+    let window = NSWindow(contentViewController: controller)
     window.styleMask = [.titled, .closable]
-    window.toolbarStyle = .preference
     window.isReleasedWhenClosed = false
     window.setContentSize(Metric.settings)
     window.center()
     return NSWindowController(window: window)
+  }
+}
+
+/// The Settings window: a pane list on the left and the chosen pane on the right.
+/// The same shape as System Settings and Craft, so panes can be added as the app grows.
+private struct SettingsView: View {
+  let model: EditorModel
+  let changed: () -> Void
+  @State private var pane: SettingsPane? = .general
+  var body: some View {
+    NavigationSplitView {
+      List(selection: $pane) {
+        Section("Settings") {
+          ForEach(SettingsPane.allCases) { pane in
+            Label(pane.name, systemImage: pane.symbol).tag(pane)
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .navigationSplitViewColumnWidth(min: Metric.settingsSidebar.minimum, ideal: Metric.settingsSidebar.ideal, max: Metric.settingsSidebar.maximum)
+    } detail: {
+      switch pane ?? .general {
+      case .general: GeneralSettings(model: model, changed: changed)
+      case .writing: WritingSettings(model: model)
+      case .appearance: AppearanceSettings(model: model)
+      case .shortcuts: ShortcutSettings(model: model)
+      }
+    }
+    .navigationTitle((pane ?? .general).name)
+  }
+}
+
+private enum SettingsPane: String, CaseIterable, Identifiable {
+  case general, writing, appearance, shortcuts
+  var id: String { rawValue }
+  var name: String {
+    switch self {
+    case .general: "General"
+    case .writing: "Writing"
+    case .appearance: "Appearance"
+    case .shortcuts: "Shortcuts"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .general: "gearshape"
+    case .writing: "pencil.line"
+    case .appearance: "paintpalette"
+    case .shortcuts: "keyboard"
+    }
   }
 }
 
@@ -44,6 +79,20 @@ private struct GeneralSettings: View {
       Section("Toolbar") {
         Toggle("Show word count", isOn: $model.showDetails)
       }
+      Section {
+        Text("This is a practice app. All settings return to their defaults when you quit.").foregroundStyle(.secondary)
+      }
+    }
+    .formStyle(.grouped)
+    .onChange(of: [model.showDetails]) { changed() }
+  }
+}
+
+/// Focus and the list's swipe actions.
+private struct WritingSettings: View {
+  let model: EditorModel
+  var body: some View {
+    Form {
       Section("Focus") {
         Text("Focus Mode and its three parts (hide the interface, emphasize the paragraph, typewriter scrolling) are in View › Focus. These choose what the page emphasizes.").font(.callout).foregroundStyle(.secondary)
         ForEach(["focus.paragraph", "focus.sentence", "focus.typewriter"], id: \.self) { id in
@@ -51,12 +100,18 @@ private struct GeneralSettings: View {
         }
       }
       SwipeSettings()
-      Section {
-        Text("This is a practice app. All settings return to their defaults when you quit.").foregroundStyle(.secondary)
-      }
     }
     .formStyle(.grouped)
-    .onChange(of: [model.showDetails]) { changed() }
+  }
+}
+
+/// The note's own look controls, shared with the inspector.
+private struct AppearanceSettings: View {
+  let model: EditorModel
+  var body: some View {
+    AppearanceControls(model: model, scope: .application) {
+      Text("These choices apply to every note. A notebook, note, section or paragraph can override any of them.").font(.callout).foregroundStyle(.secondary)
+    }
   }
 }
 
