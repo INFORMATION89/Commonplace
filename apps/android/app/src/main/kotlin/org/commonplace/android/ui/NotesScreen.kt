@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +71,7 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.awaitCancellation
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
 import org.commonplace.core.GroupKind
@@ -80,6 +82,7 @@ import java.time.format.DateTimeFormatter
 
 const val SEARCH_TAG = "search"
 const val LIST_TAG = "notes"
+private const val NOTE_CONTENT = "note"
 
 @Composable
 fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState, position: LazyListState, blur: Boolean) {
@@ -142,9 +145,11 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState, position: La
         } else {
             val source = if (useBlur) Modifier.hazeSource(haze) else Modifier
             NoteList(
-                session, position, source,
+                session, position,
+                // Compose pins at the viewport edge, including any list content padding.
+                // Start the viewport below the measured header, even when its height changes.
+                source.padding(top = padding.calculateTopPadding()),
                 PaddingValues(
-                    top = padding.calculateTopPadding(),
                     bottom = padding.calculateBottomPadding() + fabHeight + Spacing.medium * 2,
                 ),
             )
@@ -206,8 +211,13 @@ private fun LibraryHeader(session: NotesSession, focus: FocusRequester, modifier
 @Composable
 private fun NoteList(session: NotesSession, position: LazyListState, modifier: Modifier, padding: PaddingValues) {
     val groups = session.groups
-    val keys = remember(groups) {
-        groups.flatMap { group -> listOf(group.key) + group.notes.map { it.meta.id } }
+    val indices = remember(groups) {
+        buildMap {
+            groups.forEach { group ->
+                put(group.key, size)
+                group.notes.forEach { put(it.meta.id, size) }
+            }
+        }
     }
     // LazyColumn keeps the first key on ordinary changes. If it disappears, retain the
     // next surviving note (or the previous one at the end), even across section changes.
@@ -215,29 +225,37 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
         val first = position.firstVisibleItemIndex
         val visible = position.layoutInfo.visibleItemsInfo
         val anchor = visible.firstOrNull { it.index == first }
-        if (anchor != null && keys.getOrNull(first) != anchor.key) {
-            val retained = keys.indexOf(anchor.key)
-            if (retained >= 0) {
+        if (anchor != null) {
+            val retained = indices[anchor.key]
+            if (retained != null && retained != first) {
                 position.requestScrollToItem(retained, position.firstVisibleItemScrollOffset)
-            } else {
-                val neighbor = visible.firstOrNull { it.index > first && it.key in keys }
-                    ?: visible.lastOrNull { it.index < first && it.key in keys }
-                val index = neighbor?.let { keys.indexOf(it.key) } ?: first.coerceAtMost(keys.lastIndex)
+            } else if (retained == null) {
+                // A sticky heading can still be in visibleItemsInfo after its rows
+                // have scrolled past it. Only notes can serve as a neighboring anchor.
+                val survivors = visible.filter { it.contentType == NOTE_CONTENT && it.key in indices }
+                val neighbor = survivors.firstOrNull { it.index > first }
+                    ?: survivors.lastOrNull { it.index < first }
+                val index = indices[neighbor?.key] ?: first.coerceAtMost(indices.size - 1)
                 position.requestScrollToItem(index)
             }
         }
     }
     LazyColumn(modifier.fillMaxSize().testTag(LIST_TAG), state = position, contentPadding = padding) {
         groups.forEach { group ->
-            item(key = group.key, contentType = "heading") {
+            stickyHeader(key = group.key, contentType = "heading") {
                 Text(
                     group.label(),
-                    Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.small).semantics { heading() },
+                    Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        // Shield the row underneath while leaving the list's drag handling intact.
+                        .pointerInput(Unit) { awaitCancellation() }
+                        .padding(horizontal = Spacing.medium, vertical = Spacing.small / 2)
+                        .semantics { heading() },
                     style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            items(group.notes, key = { it.meta.id }, contentType = { "note" }) { hit ->
+            itemsIndexed(group.notes, key = { _, hit -> hit.meta.id }, contentType = { _, _ -> NOTE_CONTENT }) { index, hit ->
                 Column(
                     Modifier.animateItem(
                         fadeInSpec = null,
@@ -246,7 +264,9 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                     ),
                 ) {
                     NoteRow(session, hit)
-                    HorizontalDivider(Modifier.padding(horizontal = Spacing.medium))
+                    if (index < group.notes.lastIndex) {
+                        HorizontalDivider(Modifier.padding(horizontal = Spacing.medium))
+                    }
                 }
             }
         }
@@ -263,8 +283,15 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
         onLongClick = { menu.value = true },
         onLongClickLabel = stringResource(R.string.more),
         modifier = Modifier.semantics { stateDescription = note.path },
-        supportingContent = {
-            if (hit.preview.isNotBlank()) Text(hit.preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        supportingContent = if (hit.preview.isBlank()) null else {
+            {
+                Text(
+                    hit.preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         trailingContent = {
             NoteMenu(
@@ -276,7 +303,12 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
         },
     ) {
         Column {
-            Text(note.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                note.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (folder.isNotEmpty()) {
                 Text(
                     folder,
