@@ -319,6 +319,10 @@ the real secure connection check) and Android lint.
 - Folder-route tests run both "devices" in one process, each with its own
   coordinator, so the cross-process lease is only exercised by the manual
   PC/Pixel runs.
+- The backup check runs on API 37 only. The API 31 image stores backup data in a
+  form its marker search cannot read (101 files taken, no marker found, as root),
+  so the check's positive control cannot pass there; the app's "Backup is not
+  allowed" result is still asserted on API 31.
 - The time limit on a sync is checked between steps, not inside a request.
 - The emulator's phone-to-phone transfer: the backup check passed on API 37,
   where it runs, with its positive control catching a file in both modes. A real

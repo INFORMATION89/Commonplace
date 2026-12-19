@@ -156,7 +156,12 @@ if ! pwsh "$android/build.ps1" -DeviceTest -Serial "$ANDROID_SERIAL"; then
     exit 1
 fi
 
-bash "$android/ci/check-backup.sh"
+# The API 31 image's local transport stores backups in a form the marker search
+# cannot read (101 files taken, none matched; API 37 finds its marker), so the
+# check's own positive control cannot pass there. It runs on API 37.
+if [[ "$api" == "37.0" ]]; then
+    bash "$android/ci/check-backup.sh"
+fi
 
 # Reuse the accelerated current-API device after all reliability checks.
 if [[ "$api" == "37.0" ]]; then
