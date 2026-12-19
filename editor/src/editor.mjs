@@ -677,9 +677,22 @@ export class Writing {
     if (key === "Tab" || key === "Shift-Tab") {
       if (block?.kind === "list") { this.indent(key === "Tab"); return true; }
       if (this.codeAt(range.head) && key === "Tab") { view.dispatch(state.replaceSelection("  "), { userEvent: "input", scrollIntoView: true }); return true; }
-      // In a plain paragraph Tab keeps the caret in the note and does nothing. The way out for keyboard users is
-      // CodeMirror's convention: Escape, then Tab, moves focus on.
-      return !this.escaped;
+      // The way out for keyboard users is CodeMirror's convention: Escape, then Tab, moves focus on.
+      if (this.escaped) return false;
+      // In a plain paragraph Tab indents the line and Shift-Tab takes the indent back.
+      if (key === "Tab") {
+        const changes = [];
+        for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n++) changes.push({ from: state.doc.line(n).from, insert: "  " });
+        view.dispatch({ changes, userEvent: "input", scrollIntoView: true });
+      } else {
+        const changes = [];
+        for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n++) {
+          const at = state.doc.line(n), lead = /^ */.exec(at.text)[0].length;
+          if (lead) changes.push({ from: at.from, to: at.from + Math.min(lead, 2) });
+        }
+        if (changes.length) view.dispatch({ changes, userEvent: "delete" });
+      }
+      return true;
     }
     if (key === "Enter") {
       const fence = /^(`{3,}|~{3,})[\w#+.-]*$/.exec(line.text);
