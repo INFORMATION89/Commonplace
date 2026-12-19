@@ -145,12 +145,12 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState, position: La
         } else {
             val source = if (useBlur) Modifier.hazeSource(haze) else Modifier
             NoteList(
-                session, position,
-                // Compose pins at the viewport edge, including any list content padding.
-                // Start the viewport below the measured header, even when its height changes.
-                source.padding(top = padding.calculateTopPadding()),
+                session, position, source,
+                // Content padding, not layout padding, so notes scroll under the header
+                // and the blur has something to sample. Sticky headings pin below it.
                 PaddingValues(
-                    bottom = padding.calculateBottomPadding() + fabHeight + Spacing.medium * 2,
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + fabHeight + Spacing.extraLarge,
                 ),
             )
         }
@@ -249,7 +249,7 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         // Shield the row underneath while leaving the list's drag handling intact.
                         .pointerInput(Unit) { awaitCancellation() }
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small / 2)
+                        .padding(horizontal = Spacing.medium, vertical = Spacing.small)
                         .semantics { heading() },
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -265,7 +265,8 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                 ) {
                     NoteRow(session, hit)
                     if (index < group.notes.lastIndex) {
-                        HorizontalDivider(Modifier.padding(horizontal = Spacing.medium))
+                        // M3 list divider insets: 16 dp from the leading edge, 24 from the trailing.
+                        HorizontalDivider(Modifier.padding(start = Spacing.medium, end = Spacing.large))
                     }
                 }
             }
@@ -313,7 +314,7 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
                 Text(
                     folder,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
