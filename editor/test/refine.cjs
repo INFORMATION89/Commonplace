@@ -706,6 +706,22 @@ suite({
       assert.equal(await source(), original, "up then down restores the exact text");
     }
   },
+  async "Command-Shift arrows move a block; Option-Shift arrows still extend the selection"({ load, page, source, settle }) {
+    const original = "One.\n\nTwo.\n\nThree.";
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Two." }).first().click();
+    await page.keyboard.press("Meta+Shift+ArrowUp"); await settle();
+    assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "Command-Shift-Up moves the block past its neighbour");
+    await page.keyboard.press("Meta+Shift+ArrowDown"); await settle();
+    assert.equal(await source(), original, "Command-Shift-Down moves it back");
+    await page.keyboard.press("Alt+ArrowUp"); await settle();
+    assert.equal(await source(), "Two.\n\nOne.\n\nThree.", "the earlier Option-Arrow shortcut still moves the block");
+    await load(original);
+    await page.locator(".cm-line", { hasText: "Two." }).first().click();
+    await page.keyboard.press("Alt+Shift+ArrowUp"); await settle();
+    assert.equal(await source(), original, "Option-Shift-Up does not move blocks");
+    assert.notEqual(await page.evaluate(() => getSelection().toString()), "", "Option-Shift-Up extends the text selection");
+  },
   async "contrast, forced colours and reduced motion (simulated by the browser) keep text readable and editing working"({ load, page, settle, source, key, type }) {
     await load("# Title\n\nBody text with **bold** and a [link](https://example.com/x).\n\n- one\n- two");
     const ratio = () => page.evaluate(() => {

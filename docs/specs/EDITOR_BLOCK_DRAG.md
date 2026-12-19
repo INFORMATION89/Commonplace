@@ -493,7 +493,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | KB-03 | 1 | B | Nested ordered items | Move an item | Children move; numbering follows; one undo step | yes |
 | KB-04 | 1 | A | A move the rules refuse | Move | Nothing changes | yes |
 | KB-05 | 1 | A | Caret in the moved block | Move it | The caret stays with it; folds are restored | yes |
-| KB-06 | 1 | A | Any block | Use `⌘⇧↑↓` to move, then `⌥⇧↑↓` | The block moves with `⌘⇧↑↓`; `⌥⇧↑↓` still extends the text selection by paragraph | no |
+| KB-06 | 1 | A | Any block | Use `⌘⇧↑↓` to move, then `⌥⇧↑↓` | The block moves with `⌘⇧↑↓`; `⌥⇧↑↓` still extends the text selection by paragraph | yes |
 
 ### Accessibility and motion (AX)
 

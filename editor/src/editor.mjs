@@ -152,6 +152,9 @@ export class Writing {
         { mac: "Ctrl-b", run: () => this.crossMarker(false, false) }, { mac: "Ctrl-f", run: () => this.crossMarker(true, false) },
         { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: () => this.leaveLine(false), shift: () => this.leaveLine(true) },
         { key: "Mod-Backspace", mac: "Alt-Backspace", run: () => this.deleteStyledWord() },
+        // The keys Move Up and Move Down had before Command-Shift stay working beside it.
+        ...["Up", "Down"].map(direction => ({ key: "Alt-Arrow" + direction, run: () => { this.run("move" + direction); return true; } })),
+        ...["Up", "Down"].map(direction => ({ mac: "Ctrl-Mod-Arrow" + direction, run: () => { this.run("move" + direction); return true; } })),
         ...historyKeymap, ...standardKeymap,
       ]),
     ];
