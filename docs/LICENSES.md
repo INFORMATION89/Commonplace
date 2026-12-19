@@ -49,6 +49,7 @@ bindings at build time; the generated file is not committed.
 | JetBrains Compose Multiplatform Android dependencies of Haze | 1.13.0 | Apache-2.0 |
 | Roboto Flex variable font | 3.200 | SIL Open Font License 1.1 |
 | Material Symbols Outlined, 24dp | 2026-12-18 snapshot | Apache-2.0 |
+| AndroidX WebKit (A2 only) | 1.18.0 | Apache-2.0 |
 | androidx.activity:activity-compose | 1.13.0 | Apache-2.0 |
 | kotlinx-coroutines-android | 1.11.0 | Apache-2.0 |
 | Kotlin standard library and Compose compiler | 2.4.21 | Apache-2.0 |
@@ -66,6 +67,17 @@ checked in PSC's repository, not here.
 Build tools: Android Gradle Plugin 9.3.1 and Gradle 9.5.0 (Apache-2.0), cargo-ndk
 4.1.2 (MIT OR Apache-2.0), Android SDK build-tools 36.0.0 and NDK 28.2.13676358
 (Android SDK licence).
+
+### Android A2
+
+Model: GPT-6.2-sol · 2026-12-18
+
+[AndroidX WebKit 1.18.0](https://developer.android.com/jetpack/androidx/releases/webkit)
+is an approved Android-only dependency. Google and AndroidX contributors.
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) permits commercial bundling
+and changes with the licence and applicable notices retained. A2 uses its
+origin-scoped listener with local packaged content. The shared editor's existing
+licences and font digests are checked by the same build and embedded in the HTML.
 
 ### A1 resources
 

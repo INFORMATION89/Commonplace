@@ -438,3 +438,15 @@ onto the complete unfiltered list so unreadable entries keep their normal open e
 Use Material Expressive with local Roboto Flex, compare Haze on the list header with a stock
 surface and keep Android's motion settings. No additional editor, gestures, sync, pin commands
 or new formats. [Results and limits](testing/ANDROID_A1.md). Review is pending.
+
+## D-107 — Android A2 writing preview (2026-12-18, owner-approved scope)
+
+Model: GPT-6.2-sol
+
+A2 adds the shared CodeMirror writing area with AndroidX WebKit 1.18.0 and reuses
+the Android library and Rust writer. The separately installed preview uses
+invented notes. The writing page has one editable title. Formatting is docked
+by default, with a floating option for a selection. The editor host contract
+continues to govern revisions, saving and closing. Typed slash remains literal
+until native dismissal can clear the current request under an approved bridge
+decision. [Review evidence and limits](testing/ANDROID_A2.md).

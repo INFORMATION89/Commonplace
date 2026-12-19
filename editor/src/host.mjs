@@ -11,10 +11,12 @@ import { fontPreview, motion } from "./config.mjs";
 // Evaluation-only connection to the Mac practice window. Plain data in both
 // directions, synthetic notes only. It is not the real-note bridge, which
 // needs its own approved contract (see editor/README.md).
-const post = message => window.webkit.messageHandlers.commonplace.postMessage(JSON.parse(JSON.stringify(message)));
+const macPost = message => window.webkit.messageHandlers.commonplace.postMessage(JSON.parse(JSON.stringify(message)));
 
 export class NativeHost {
-  constructor() {
+  constructor(post = macPost, { android = false } = {}) {
+    this.post = post;
+    this.android = android;
     this.sent = {};
     this.objects = {};
     this.dragging = false;
@@ -24,7 +26,7 @@ export class NativeHost {
   attach(writing, notes) {
     this.writing = writing;
     this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
-      changed: ({ items, index, request }) => post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
+      changed: ({ items, index, request }) => this.post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
     window.addEventListener("keydown", event => this.keydown(event), true);
     window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
     for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
@@ -32,10 +34,13 @@ export class NativeHost {
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
-    post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
+    this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
-    this.sendFontPreviews();
+    if (!this.android) this.sendFontPreviews();
+    else document.addEventListener("focusin", event => {
+      this.titleOwnsEditing = event.target === writing.titleField;
+    });
   }
   // Each bundled family drawn in itself, as black-on-clear pictures the
   // window tints to the current text colour. System families the window draws.
@@ -60,9 +65,9 @@ export class NativeHost {
       ink.fillText(family.label, 0, rowBaseline);
       names[family.id] = { width: wide, image: row.toDataURL("image/png").split(",")[1] };
     }
-    post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
+    this.post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
   }
-  send(message) { post(message); }
+  send(message) { this.post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
     if (this.slashList.key(event)) return;
@@ -80,7 +85,7 @@ export class NativeHost {
     const grip = event.target.closest?.(".tablegrip");
     if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
-    post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
+    this.post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
       table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
       ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
   }
@@ -88,7 +93,7 @@ export class NativeHost {
     const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));
     return picture ? { picture: picture.from, asFile: !!picture.file } : {};
   }
-  hideTools() { if (this.tools) { this.tools = false; post({ type: "tools", rect: null }); } }
+  hideTools() { if (this.tools) { this.tools = false; this.post({ type: "tools", rect: null }); } }
   // Send only the parts that changed.
   update(snapshot) {
     const parts = {};
@@ -100,7 +105,7 @@ export class NativeHost {
       const text = JSON.stringify(value ?? null);
       if (this.sent[name] !== text) { this.sent[name] = text; parts[name] = value ?? null; }
     }
-    if (Object.keys(parts).length) post({ type: "state", state: parts });
+    if (Object.keys(parts).length) this.post({ type: "state", state: parts });
   }
   place({ selection, empty, focused, scrolled, source }) {
     const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
@@ -113,41 +118,52 @@ export class NativeHost {
       this.hideTools();
       return;
     }
-    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; post({ type: "tools", rect: selection }); } else this.hideTools();
+    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; this.post({ type: "tools", rect: selection }); } else this.hideTools();
   }
   selectionChanged() { this.dismissed = false; }
-  slash(request) { this.slashList.update(request); }
-  link(draft) { post({ type: "link", draft }); }
-  languages(request) { post({ type: "languages", ...request }); }
-  sizes(request) { post({ type: "sizes", ...request }); }
-  copy(text) { post({ type: "copy", text }); }
-  readClipboard(command) { post({ type: "paste", command }); }
-  preview(source) { post({ type: "preview", source }); }
+  slash(request) {
+    // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.
+    if (!this.android) this.slashList.update(request);
+  }
+  link(draft) { this.post({ type: "link", draft }); }
+  languages(request) { this.post({ type: "languages", ...request }); }
+  sizes(request) { this.post({ type: "sizes", ...request }); }
+  copy(text) { this.post({ type: "copy", text }); }
+  readClipboard(command) { this.post({ type: "paste", command }); }
+  preview(source) { this.post({ type: "preview", source }); }
   stored({ source, bytes }) {
     const data = new Uint8Array(bytes);
     let text = "";
     for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
-    post({ type: "stored", source, data: btoa(text) });
+    this.post({ type: "stored", source, data: btoa(text) });
   }
-  chooseAsset() { post({ type: "asset", extensions: assetLimits.extensions, maxBytes: assetLimits.maxBytes }); }
-  open(url) { post({ type: "open", url }); }
-  notice(text) { post({ type: "notice", text }); }
-  present(id) { post({ type: "present", id }); }
+  chooseAsset() { this.post({ type: "asset", extensions: assetLimits.extensions, maxBytes: assetLimits.maxBytes }); }
+  open(url) { this.post({ type: "open", url }); }
+  notice(text) { this.post({ type: "notice", text }); }
+  present(id) { this.post({ type: "present", id }); }
   sendBindings() {
     const { bindings } = this.writing;
-    post({ type: "bindings", keys: Object.fromEntries(commands.map(({ id }) => [id, { key: bindings.get(id), label: bindings.label(id), standard: bindings.default(id), custom: bindings.custom.has(id) }])) });
+    this.post({ type: "bindings", keys: Object.fromEntries(commands.map(({ id }) => [id, { key: bindings.get(id), label: bindings.label(id), standard: bindings.default(id), custom: bindings.custom.has(id) }])) });
   }
 
   // Calls from the window. Unknown names are ignored.
   call(name, value = {}) {
     const { writing } = this;
     switch (name) {
-      case "run": return writing.run(value.id, value.args ?? {});
+      case "run":
+        if (this.android && this.titleOwnsEditing && value.id !== "source") return false;
+        return writing.run(value.id, value.args ?? {});
       case "slashChoose": return this.slashList.choose(value.index);
       case "slashHover": return this.slashList.hover(value.index);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
       // The contract with the app that owns the notes (docs/specs/EDITOR_HOST.md).
-      case "open": return writing.app?.open(value) ?? null;
+      case "open":
+        if (this.android) {
+          this.sent = {};
+          this.objects = {};
+          this.titleOwnsEditing = false;
+        }
+        return writing.app?.open(value) ?? null;
       case "take": return writing.app?.take(value) ?? null;
       case "saved": return writing.app?.saved(value) ?? null;
       case "adopt": return writing.app?.adopt(value) ?? null;

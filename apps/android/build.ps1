@@ -14,6 +14,7 @@ library-release.aar in <build folder>/psc-aar (docs/PSC_SDK.md).
 param(
     [switch] $Test,
     [switch] $A1,
+    [switch] $A2,
     [switch] $DeviceTest,
     [switch] $Install,
     [string] $Serial = $env:ANDROID_SERIAL
@@ -49,8 +50,23 @@ finally {
     Pop-Location
 }
 
+$editorArgs = @()
+if ($A2) {
+    $editorAssets = Join-Path $BuildDir 'android/editor'
+    Push-Location (Join-Path $Repository 'editor')
+    try {
+        Invoke-Checked 'npm' @('ci', '--ignore-scripts')
+        Invoke-Checked 'node' @('build.mjs', '--android', $editorAssets)
+    }
+    finally { Pop-Location }
+    $editorArgs += "-Pcommonplace.editorAssets=$editorAssets"
+}
 $tasks = @(':app:assembleDebug')
 if ($Test) { $tasks += ':app:lintDebug' }
+if ($A2) {
+    $tasks += ':app:assembleA2'
+    if ($Test) { $tasks += ':app:lintA2' }
+}
 if ($A1) {
     $tasks += ':app:assembleA1'
     if ($Test) { $tasks += ':app:lintA1' }
@@ -63,10 +79,11 @@ if ($DeviceTest) {
 $gradle = if ($env:OS -eq 'Windows_NT') { 'gradlew.bat' } else { 'gradlew' }
 Invoke-Checked (Join-Path $PSScriptRoot $gradle) (@('-p', $PSScriptRoot,
         "-Pcommonplace.nativeDir=$native", "-Pcommonplace.pscAar=$pscAar",
-        "-Pcommonplace.buildDir=$BuildDir") + $tasks)
+        "-Pcommonplace.buildDir=$BuildDir") + $editorArgs + $tasks)
 
 $apk = Join-Path $BuildDir 'gradle-build/app/outputs/apk/debug/app-debug.apk'
 if ($A1) { $apk = Join-Path $BuildDir 'gradle-build/app/outputs/apk/a1/app-a1.apk' }
+if ($A2) { $apk = Join-Path $BuildDir 'gradle-build/app/outputs/apk/a2/app-a2.apk' }
 Write-Host "APK: $apk"
 if ($Install) {
     Invoke-Checked (Join-Path $Sdk 'platform-tools/adb') @('-s', $Serial, 'install', '-r', $apk)

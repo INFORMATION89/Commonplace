@@ -69,12 +69,16 @@ jobs:
       - name: Browser suites
         run: |
           status=0
-          for suite in refine editing keyboard tables panels web selection; do
+          for suite in refine editing keyboard tables panels web selection library; do
             echo "::group::$suite"
             node "test/$suite.cjs" || status=1
             echo "::endgroup::"
           done
           exit $status
+      - name: Android editor transport contract
+        run: |
+          node build.mjs --android "$RUNNER_TEMP/a2-editor"
+          COMMONPLACE_ANDROID_EDITOR="$RUNNER_TEMP/a2-editor/index.html" node test/android.cjs
       - name: Upload the browser preview
         uses: actions/upload-artifact@v4
         with:
@@ -134,6 +138,11 @@ jobs:
             apps/android/**/*.gradle*
             apps/android/gradle/wrapper/gradle-wrapper.properties
             psc/bindings/android/**/*.gradle*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
       - name: Install the Android toolchain
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;36.0.0' "ndk;$NDK_VERSION" emulator platform-tools >/dev/null
@@ -151,7 +160,7 @@ jobs:
       - name: Build both ABIs, generate bindings and lint
         id: build
         run: |
-          pwsh apps/android/build.ps1 -Test -A1
+          pwsh apps/android/build.ps1 -Test -A1 -A2
           sudo chmod a+rw /dev/kvm
       - name: Test on an API 26 emulator
         run: bash apps/android/ci/test-on-emulator.sh 26
