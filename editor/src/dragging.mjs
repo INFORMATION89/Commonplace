@@ -51,8 +51,7 @@ export class BlockDrag {
   hover(event) {
     if (this.active || event.pointerType === "touch") return;
     const { view } = this.writing, box = view.contentDOM.getBoundingClientRect();
-    if (event.clientX < box.left - dragging.reach) return this.hide();
-    this.place(view.posAtCoords({ x: Math.min(Math.max(event.clientX, box.left + 1), box.right - 1), y: event.clientY }, false));
+    this.place(view.posAtCoords({ x: Math.min(Math.max(event.clientX, box.left + 1), box.right - 1), y: event.clientY }, false), event.clientX);
   }
   // On a touch screen the handle belongs to the block holding the caret.
   follow() {
@@ -64,7 +63,8 @@ export class BlockDrag {
     if (this.active || !this.shown || event.target === this.handle || this.writing.view.dom.contains(event.target)) return;
     this.hide();
   }
-  place(pos) {
+  // pointer: where a mouse is, so the handle shows only when it comes near the block's left margin.
+  place(pos, pointer) {
     const { writing } = this, { view } = writing, box = view.contentDOM.getBoundingClientRect();
     if (writing.raw || view.composing) return this.hide();
     const found = pos === null ? null : writing.dropPoints(pos);
@@ -78,6 +78,7 @@ export class BlockDrag {
     let left = box.left;
     if (row) { const range = document.createRange(); range.selectNodeContents(row); left = [...range.getClientRects()].reduce((least, rect) => Math.min(least, rect.left), Infinity); }
     if (!isFinite(left)) left = box.left;
+    if (pointer !== undefined && (pointer > left || pointer < left - dragging.hoverZone)) return this.hide();
     // Never wider than the margin: it must not cover the first letters of the line.
     const room = left - dragging.gap - dragging.margin;
     if (room < dragging.narrowest) return this.hide();

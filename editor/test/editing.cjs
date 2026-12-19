@@ -422,6 +422,23 @@ const cases = {
     }
     assert.deepEqual(heights, Array(8).fill(true), "an empty line changes height when it gets text");
   },
+  async "C10: scrolling past several pictures never moves the view the other way"({ load, page, settle }) {
+    const words = Array.from({ length: 8 }, (_, i) => "Paragraph " + i + " " + "lorem ipsum dolor ".repeat(10)).join("\n\n");
+    await load(Array.from({ length: 8 }, (_, i) => words + "\n\n![Waves " + i + "](assets/tide-chart.svg)").join("\n\n") + "\n\n" + words);
+    await page.evaluate(() => scrollTo(0, 0)); await settle();
+    const wrong = await page.evaluate(async () => {
+      const found = [];
+      for (const step of [400, -400]) for (let i = 0; i < 80; i++) {
+        const before = scrollY;
+        if (step < 0 ? before <= 0 : before + innerHeight >= document.documentElement.scrollHeight - 1) break;
+        scrollBy(0, step);
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))));
+        if (Math.sign(scrollY - before) === -Math.sign(step) || Math.abs(scrollY - before) > Math.abs(step) + 1) found.push([step, before, scrollY]);
+      }
+      return found;
+    });
+    assert.deepEqual(wrong, [], "the page jumped while scrolling: " + JSON.stringify(wrong.slice(0, 3)));
+  },
 };
 
 suite(cases);

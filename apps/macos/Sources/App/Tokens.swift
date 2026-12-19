@@ -6,6 +6,8 @@ enum Metric {
   static let window = CGSize(width: 1280, height: 760)
   static let minimumWindow = CGSize(width: 480, height: 400)
   static let minimumEditor: CGFloat = 400
+  /// How far inside the page's edge a click beside it lands.
+  static let bandClickInset: CGFloat = 1
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
   /// The sidebar (All Notes, Recently Deleted) on the far left.
   static let sidebar = (minimum: CGFloat(150), ideal: CGFloat(190), maximum: CGFloat(260))
@@ -114,7 +116,7 @@ enum Timing {
   static let paletteIn = 0.2
   static let paletteOut = 0.1
   static let paletteScale: CGFloat = 0.96
-  /// Focus mode's sidebar, list and toolbar slide and fade together; columns shown or hidden by hand use `columns`.
+  /// How long the toolbar's focus button takes to leave; the columns use the system's own motion; columns shown or hidden by hand use `columns`.
   static let focus = 0.25
   static let columns = 0.25
   /// The reset arrow fades in and out of its reserved slot.

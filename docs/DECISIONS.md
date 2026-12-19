@@ -426,6 +426,38 @@ Accent Only, Tinted and Expressive are three stops of the same slider the layout
 ## D-092 — Style changes are coalesced (2026-12-18, Mac batch 6)
 While a style change is running for a property, only the newest value waits. Hovering over fonts no longer queues work the page then does one by one before the font goes back.
 
+## D-096 — Our own swipe on the note list (2026-12-18, Mac batch 7, H2 b–d)
+The system's row actions are replaced by `SwipeController`: two fingers sideways move the row with the fingers (a pull past the buttons is drawn at a share, the rubber band); on lifting, distance and the fingers' speed decide open, closed or full; it settles on a spring made from the system's two numbers (how long it seems to take, how much it bounces) and bounces back when it closes. The buttons come in from the edge and fade in. A full swipe runs the side's first action (Delete keeps its Undo). One row is open at a time; a click outside the buttons or scrolling closes it. VoiceOver reaches every action as a custom action of the row. Reduce Motion: a short slide, no bounce. The arithmetic is `SwipeLogic` (tested); every number is `AppConfig.swipe` or `Metric`. The Settings choice of actions (D-090) is kept.
+
+## D-097 — The slash command list is a standard popover (2026-12-18, Mac batch 7)
+It was a custom glass panel; it is now an `NSPopover` (system material, arrow, shadow) that never takes the keyboard. The selection bar above the text stays a glass bar like the toolbar (it is a toolbar, not a menu). The message capsule and ⌘K keep their glass by D-080 and D-081. Every other menu or popover was already a system `NSMenu` or `NSPopover`.
+
+## D-098 — No hint under the floating bar (2026-12-18, Mac batch 7)
+"Bold ⌘B" was the system tooltip of the floating bar's buttons, not a toast. Those tooltips are removed; shortcuts are taught by the menus and ⌘K.
+
+## D-073 — Handle zone, focus on the title, steady scrolling past pictures (2026-12-18, owner feedback and video; editor batch 8)
+- **Decision:** (1) The block handle appears only while the pointer is within `dragging.hoverZone` (56 px) left of the block's text, not anywhere over the paragraph; touch and keyboard access are unchanged. (2) In focus mode the title dims like any paragraph, and the text steps back while the caret is in the title. (3) Focus emphasis already follows typing, arrows, Command-arrows and Return. (4) C10: a picture's proportions are read before it is drawn, its widget gives CodeMirror an `estimatedHeight`, and a picture drawn from known proportions no longer moves the page when its file is read again (that was adding the picture's whole height while scrolling up). No Markdown or bridge change.
+- **Not covered:** editing a table cell does not move the emphasised paragraph (the note's own selection stays where it was).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-100 — The system's swipe on the note list again (2026-12-18, Mac batch 8; replaces D-096)
+The owner found our own swipe inverted and odd and asked for the native one. `tableView(_:rowActionsForRow:edge:)` is back (trailing edge = swipe left, leading = swipe right); the custom tracking and its numbers are removed. Its blur and bounce cannot be tuned, and that is accepted. The Settings choice, a click elsewhere closing it, and full-swipe Delete with Undo are kept; VoiceOver gets the actions from the system.
+
+## D-101 — Swipe settings (2026-12-18, Mac batch 8)
+A grouped form with a "Swipe Left" and a "Swipe Right" section, each with "Full swipe" and "Second action"; only the second may be "None". Since a side always has a full-swipe action, swipe right now starts as Pin (as in Apple Notes); swipe left stays Delete, then Pin.
+
+## D-102 — The slash list: the menu's material, closes on scroll (2026-12-18, Mac batch 8; extends D-097)
+It stays a standard popover (of the public surfaces tried beside a real menu, its glass is the closest), with the highlight inset as in a menu. A real `NSMenu` would take the typing from the note. It keeps its arrow. Scrolling the note closes it, as the system's completion lists do.
+
+## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
+Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).
+
+## D-104 — Focus mode keeps the page's width (2026-12-18, Mac batch 9; the owner chose it)
+Entering focus holds the web view at the width it had, centred in the pane, so the text only slides and never re-wraps; focus no longer widens the column. A window narrower than that shrinks it. The pane's side bands are drawn in the page's colour and pass clicks and scrolls to the page. The page-picture cross-fade is removed. The scroll bar is at the right edge of the held page, not of the window.
+
+## D-105 — Focus mode's motion is the system's (2026-12-18, Mac batch 9)
+The columns use only `NSSplitViewItem`'s animated collapse; our alpha fade and implicit animation around them are removed. Toolbar items still appear at once: `NSToolbarItem` has no animatable hidden state, and the whole toolbar is not hidden instead.
 ## D-106 — Android A1 library preview (2026-12-18, owner-approved scope and build upgrades)
 
 Model: GPT-6

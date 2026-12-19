@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -40,6 +41,23 @@ class SessionTest {
         session.openTitled("Opaque")
         assertTrue((onMain { session.notice } as Notice.Failed).error is VaultException.NotText)
         assertNull(onMain { session.open })
+    }
+
+    @Test
+    fun starterSeedsOnlyAFreshLibrary() {
+        var calls = 0
+        val session = NotesSession(paths, starter = { folder ->
+            calls++
+            File(folder, "Seeded.md").writeText("seed text")
+        }).start()
+        assertEquals(1, calls)
+        assertEquals("seed text", paths.note("Seeded.md").bytesAsText())
+        assertEquals("Seeded", onMain { session.notes.single().title })
+
+        // The library now exists, so a second starter must never run or be merged in.
+        val restarted = NotesSession(paths, starter = { calls++ }).start()
+        assertEquals(1, calls)
+        assertEquals(1, onMain { restarted.notes.size })
     }
 
     @Test

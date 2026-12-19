@@ -88,3 +88,16 @@ manifest differed between the two APKs. Verified the signature and installed che
 on the Pixel. The full device suite and backup check preceded this manifest-only change.
 
 Remote CI, x86_64 execution and independent review remain open. Existing CI coverage is retained. Do not merge or use real notes.
+
+## Self-review follow-up · 2026-12-19
+
+Model: SubQ Savant 1.4 Free
+
+The core was measured on the owner's Mac (release build, 10,000 synthetic notes):
+`list_notes` 354 ms, `search("")` 599 ms, `search("charger")` 576 ms,
+`grouped_notes("")` 697 ms and `grouped_notes("charger")` 610 ms. One search reads
+every note (D-050), so typing now waits 250 ms (`SEARCH_DELAY_MILLIS`) before the
+latest query runs; earlier queries are cancelled. The list also reports `searching`
+while any refresh runs, and the folder line is bounded to two lines. Starter
+seeding now has an instrumented test, and its staging folder is removed if seeding
+or the atomic move fails. A phone measurement with 10,000 notes remains open.

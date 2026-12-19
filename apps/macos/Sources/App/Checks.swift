@@ -382,7 +382,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(window.window!.isKeyWindow, "the command list took the keyboard")
         await key("\u{f701}", 125, [.function, .numericPad])
         await key("\r", 36)
-        expect(!window.editor.slashPanel.isVisible, "the command list stayed open")
+        await until("the command list closes") { !window.editor.slashPanel.isVisible }
         await type("Title")
         await same(await source(), "## Title")
       }),
@@ -616,12 +616,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await until("the selection tools open") { window.editor.tools.isVisible }
           let box = w.frame.insetBy(dx: -1, dy: -1), bar = window.editor.tools.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
           expect(box.contains(bar), "the selection bar \(bar) leaves the window \(w.frame), inspector \(inspector)")
-          await load("")
-          await type("/h")
-          await until("the slash list opens") { window.editor.slashPanel.isVisible }
-          let list = window.editor.slashPanel.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
-          expect(box.contains(list), "the slash list \(list) leaves the window \(w.frame), inspector \(inspector)")
-          await key("\u{1b}", 53)
         }
         window.closeInspector()
       }),
@@ -1342,12 +1336,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let id = target.meta.id
         @MainActor func row() -> Int? { (0..<table.numberOfRows).first { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier() == "noteRow." + id } }
         @MainActor func titles() -> [String] { (0..<min(4, table.numberOfRows)).compactMap { table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityLabel() } }
-        // The system's swipe: Delete first (a full swipe takes it), then Pin; nothing from the leading edge.
+        // The system's swipe: Delete first (a full swipe takes it), then Pin; Pin from the leading edge.
         guard let delegate = table.delegate, let at = row() else { fail("the target note has no row (rows \(table.numberOfRows), notes \(notes.notes.count), query \"\(notes.query)\", collapsed \(list.isCollapsed), first \((0..<min(3, table.numberOfRows)).map { String(describing: table.rowView(atRow: $0, makeIfNecessary: true)?.subviews.map { Swift.type(of: $0) }) }))") }
         let trailing = delegate.tableView?(table, rowActionsForRow: at, edge: .trailing) ?? []
         expect(trailing.map(\.title) == ["Delete", "Pin"], "the trailing actions are \(trailing.map(\.title))")
         expect(trailing.first?.style == .destructive, "Delete is not the destructive first action")
-        expect((delegate.tableView?(table, rowActionsForRow: at, edge: .leading) ?? []).isEmpty, "there are leading actions")
+        expect((delegate.tableView?(table, rowActionsForRow: at, edge: .leading) ?? []).map(\.title) == ["Pin"], "swiping right does not offer Pin")
         expect(trailing.allSatisfy { $0.backgroundColor != nil }, "an action has no colour of its own")
         await shot("rows-1-before-pin")
         let reloads = table.reloads

@@ -75,6 +75,10 @@ a native sidebar with date groups, search and Recently Deleted, and one asynchro
   that failed before (`Tests/ModelReviewTests.swift`).
 - **Next:** owner tries the evaluation build; independent safety review; Windows must supply what EDITOR_HOST.md lists.
 
+## M2 editor batch 8 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
+
+Handle appears only near the left margin, focus mode dims the title, scrolling up past pictures no longer jumps (D-073). Next: Opus checks all three in the real window, especially the owner's scrolling video case. Still open: emphasis while editing a table cell.
+
 ## M2 editor batch 6 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
 
 H3 focus fade and typewriter glide, table command titles, the bullet's caret position, hint toast and Tab checked (D-072). Next: Opus checks the focus motion and the bullet in the real window.
@@ -86,6 +90,18 @@ G2 table row and column grips (select, Delete, drag; `context` gains `tableLine`
 ## M2 editor batch 4 (Claude Sonnet 5.5) · branch `claude/m2-editor-batch4`
 
 E1 top drop and no fade on cancel, E2 smaller see-through card with no caret and one measured landing, E3 tables (thin outline, no caret or bar outside, "+" for column and row, handle while editing, right-click opens the cell so `table.*` apply), C6 marker height (D-070). C5 and C8 guards pass and could not be made to fail; C9 and C10 still open. Next: Opus checks the drag, tables and list selection in the real Mac window.
+
+## M2 Batch 9, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-104, D-105)
+Done: focus mode keeps the page width; system-only column motion; cross-fade removed.
+Open: not seen running (lint, logic tests and build only). To check: the motion, clicks and scroll in the side bands, the self-test (not run or updated).
+
+## M2 Batch 8, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-100 to D-103)
+Done: native swipe restored; new swipe settings form; slash list closes on scroll, inset highlight; full screen no longer shows a white bar over a tinted page.
+Open: the slash list's close on scroll was not driven by a real scroll; the settings form was not pictured; focus mode's transition is unchanged (investigated only: the web page relayouts while the columns resize, so the text jumps. Proposed: hold the web view at its final width for the length of the animation, with an ease-in-out curve).
+
+## M2 Batch 7, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-096 to D-098)
+Done: own swipe on the note list (rubber band, spring open and close, fade-in of the buttons, full swipe runs the first action, click or scroll closes, VoiceOver custom actions, Reduce Motion slide); slash list as a standard popover; the floating bar's tooltip ("Bold ⌘B") removed.
+Open: the swipe was driven only by the self-test (a row opened and closed in code), never by real fingers, so its feel, speed reading and sign of the scroll deltas need the owner's trackpad; the pin ghost line is still only mitigated (not reproduced).
 
 ## M2 Batch 6, Mac shell (Claude Sonnet 5.5, branch `claude/m2-mac-shell-339c6e`; D-089 to D-092)
 Done: H4 and H3 (focus mode keeps one toolbar button; columns fade with the slide; the page cross-fades), H2 a and e (swipe actions in Settings, click away returns the row), H1 (one Color Use slider; chrome stays plain), font preview revert (coalesced style calls), inspector percentage width fixed, table menu puts Delete Row or Delete Column first when `tableLine` is set.
