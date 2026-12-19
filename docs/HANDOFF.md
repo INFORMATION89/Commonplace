@@ -1,5 +1,13 @@
 # Handoff
 
+## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Rewrote `AGENTS.md` for shorter, higher-signal AI coding: read-first list with document precedence, workflow rules (real product, no vibe coding, bounded research, no hard-coding, risk-proportional verification, approved batches, ask-before rules), non-negotiables, design rules and definition of done. No policy change; same constraints, less prose.
+
+## Design consolidation · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Consolidated the UI/UX research into [design direction](DESIGN_DIRECTION.md) (principles, typography, motion, research index), [desktop](DESIGN_DESKTOP.md) and [mobile](DESIGN_MOBILE.md) design docs. Catalogued the owner's 39-pin Notes App Design Pinterest board in `docs/design/inspiration/` as compressed reference copies; full-size originals can stay in Drive. Added a Design rules section to `AGENTS.md` and an Android design pointer in `apps/android/AGENTS.md`. Archived `PREPLAN.md` as not in active use. Documentation only: no product, format, dependency or code change.
+
 ## J16 block drag spec · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Prepared [the block drag and drop spec](specs/EDITOR_BLOCK_DRAG.md) for the owner's F7 item J16: expected behavior, an 89-case matrix with priorities and what is already covered, the open decisions and a development brief. Documentation only: no editor, product, format, dependency or bridge change. The owner decided the move shortcut is `⌘⇧↑↓` and that reordering and nesting run in one batch; five smaller questions remain in the spec. Nothing has been sent to Sonnet.
