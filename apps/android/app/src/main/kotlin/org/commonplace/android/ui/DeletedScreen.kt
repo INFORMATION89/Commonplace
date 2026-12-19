@@ -27,10 +27,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
+import org.commonplace.android.SyncController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
+fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: SnackbarHostState) {
     var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
@@ -46,7 +47,7 @@ fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.deleted.isEmpty()) {
                 EmptyState(stringResource(R.string.nothing_deleted))
             }
@@ -75,7 +76,12 @@ fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
         AlertDialog(
             onDismissRequest = { confirming = null },
             title = { Text(stringResource(R.string.purge_title)) },
-            text = { Text(stringResource(R.string.purge_message, note.title)) },
+            text = {
+                val message = stringResource(R.string.purge_message, note.title)
+                // Deleting here cannot reach what GitHub already remembers.
+                val history = stringResource(R.string.purge_history)
+                Text(if (sync.settings == null) message else "$message $history")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

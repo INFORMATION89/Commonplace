@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Never shipped. For ci/check-backup.sh: backup is allowed, so only our
+     extraction rules keep the files back. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:allowBackup="true"
+        tools:replace="android:allowBackup" />
+</manifest>

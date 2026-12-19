@@ -26,6 +26,11 @@ The first real product slice is a Windows PC and Android phone sharing Markdown 
 
 **Progress (2026-12-08):** AL-1 package build/load checks met; AL-2 merged (PR #10); AL-3.1 owner Pixel 7 acceptance passed and [PR #11](https://github.com/INFORMATION89/Commonplace/pull/11) merged as `135e8e4`. [Final PR CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48011223786) and [merge CI](https://github.com/INFORMATION89/Commonplace/actions/runs/48012960304) passed. AL-4 is implemented in draft [PR #13](https://github.com/INFORMATION89/Commonplace/pull/13); [CI run 49042166147](https://github.com/INFORMATION89/Commonplace/actions/runs/49042166147) passed all five jobs on the code revision. Pixel and Windows physical acceptance and owner merge approval remain pending. AL-5's approved independent work may proceed, including bounded PSC changes in a separate reviewed PR. See active PRs for current evidence. This documentation update does not accept or merge AL-4.
 
+**CI rules (owner, from AL-4 on):**
+- Keep actions on maintained versions, pinned to a full commit SHA with the version tag in a comment.
+- Read the job logs and label a failure as infrastructure or application before any rerun. Never rerun just to get green, and never retry a real test failure.
+- No extra CI runs just for maintenance.
+
 PSC runs independently in its own repository. Commonplace owns Markdown and local saving; PSC owns sync, provider authentication and recovery. Use platform-secure credential storage, no credentials or note contents in logs. The pinned Windows and Android packages have passed build/load checks; real sign-in, coordinated writes and sync still need AL-4 acceptance. Reuse existing PSC evidence and APIs rather than building a second engine. No paid infrastructure or public distribution implied. Keep the old tasks as later feature references; do not execute the old Mac-first sequence or repeat research already completed. Track work in a focused PR and issue, with owner-approved merges and release gates.
 
 ## 0. Product direction after alpha

@@ -120,7 +120,11 @@ class ListContinuityTest {
 
     private fun show(): NotesSession {
         val session = NotesSession(paths).start()
-        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sync = onMain {
+            SyncController(paths, session, null) { id, values -> context.getString(id, *values) }
+        }
+        screen.setContent { CommonplaceTheme { NotesApp(session, sync) } }
         return session
     }
 

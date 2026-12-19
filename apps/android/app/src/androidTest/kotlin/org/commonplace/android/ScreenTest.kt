@@ -8,11 +8,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
@@ -39,7 +41,11 @@ class ScreenTest {
 
     private fun show(): NotesSession {
         val session = NotesSession(paths).start()
-        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sync = onMain {
+            SyncController(paths, session, null) { id, values -> context.getString(id, *values) }
+        }
+        screen.setContent { CommonplaceTheme { NotesApp(session, sync) } }
         return session
     }
 
@@ -48,7 +54,12 @@ class ScreenTest {
 
     private fun tap(id: Int) = screen.onNodeWithText(text(id)).performClick()
 
-    private fun tapIcon(id: Int) = screen.onNodeWithContentDescription(text(id)).performClick()
+    // Icons are chrome, never typed into: a keyboard still closing from the editor
+    // must not swallow the tap (it made this API 37 test flaky).
+    private fun tapIcon(id: Int) {
+        Espresso.closeSoftKeyboard()
+        screen.onNodeWithContentDescription(text(id)).performClick()
+    }
 
     private fun waitForText(value: String) = screen.waitUntil(10_000) {
         runCatching { screen.onNodeWithText(value).assertExists() }.isSuccess
@@ -163,7 +174,7 @@ class ScreenTest {
         // The file gets its id on the first save; the core refuses to pin a note without one (D-006).
         screen.onNodeWithTag(EDITOR_TAG).performTextInput("pin me")
         tapIcon(R.string.back)
-        waitForText("Untitled")
+        screen.waitUntil(10_000) { onMain { session.open == null } }
 
         // Start inset from the edges, as a finger does: the system's back gesture owns them.
         screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
@@ -179,6 +190,23 @@ class ScreenTest {
         waitForText(text(R.string.undo))
         tap(R.string.undo)
         waitForText(text(R.string.pinned))
+    fun theSyncScreenOffersToConnectAndSendsNothing() {
+        show()
+        tap(R.string.sync)
+        waitForText(text(R.string.sync_connect_title))
+        listOf(
+            R.string.sync_owner,
+            R.string.sync_repository,
+            R.string.sync_branch,
+            R.string.sync_client_id,
+            R.string.sync_device_label,
+            R.string.sync_new_repository,
+        ).forEach { screen.onNodeWithText(text(it)).assertExists() }
+        screen.onNodeWithText(text(R.string.sync_connect)).performScrollTo().performClick()
+        waitForText(text(R.string.sync_fill_fields))
+        assertTrue(!paths.syncSettings.exists())
+        tap(R.string.back)
+        waitForText(text(R.string.no_notes))
     }
 
     @Test

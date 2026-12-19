@@ -30,6 +30,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -184,6 +185,9 @@ private fun LibraryHeader(session: NotesSession, focus: FocusRequester, modifier
             subtitle = { Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             actions = {
+                TextButton(onClick = { session.showSync() }) {
+                    Text(stringResource(R.string.sync))
+                }
                 IconButton(onClick = { session.showDeleted() }) {
                     Icon(painterResource(R.drawable.delete_history), stringResource(R.string.recently_deleted))
                 }
@@ -215,7 +219,7 @@ private fun LibraryHeader(session: NotesSession, focus: FocusRequester, modifier
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium)
                 .padding(bottom = Spacing.small).focusRequester(focus).testTag(SEARCH_TAG),
         )
-        NoticeCard(session.notice, session::dismissNotice)
+        NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
     }
 }
 

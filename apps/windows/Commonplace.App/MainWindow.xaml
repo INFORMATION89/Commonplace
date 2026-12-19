@@ -31,6 +31,11 @@
       <AppBarButton x:Name="DeleteButton" Label="Delete" Icon="Delete" Click="OnDelete"
                     KeyboardAcceleratorTextOverride="Del" ToolTipService.ToolTip="Delete (Del, in the list)"
                     AutomationProperties.Name="Delete note" />
+      <AppBarSeparator />
+      <AppBarButton x:Name="SyncNowButton" Label="Sync now" Icon="Sync" Click="OnSyncNow"
+                    AutomationProperties.Name="Sync now" />
+      <AppBarButton x:Name="SyncButton" Label="Sync settings" Icon="Setting" Click="OnSyncSettings"
+                    AutomationProperties.Name="Sync settings" />
     </CommandBar>
 
     <InfoBar x:Name="NoticeBar" Grid.Row="1" Closed="OnNoticeClosed" AutomationProperties.Name="Message" />
