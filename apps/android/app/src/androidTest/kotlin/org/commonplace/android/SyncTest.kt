@@ -1271,7 +1271,7 @@ class SyncTest {
                     else -> null
                 }
             }
-            val error = constructor.newInstance(*arguments.toTypedArray()) as PscException
+            val error = constructor.newInstance(*arguments.toTypedArray<Any?>()) as PscException
             val message = messages.describe(error)
             assertFalse(variant.simpleName, SENTINEL in message)
             assertTrue(variant.simpleName, message.isNotEmpty())
