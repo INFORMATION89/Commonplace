@@ -35,7 +35,7 @@ const val RENAME_TAG = "rename-field"
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-/** "More", with the two things that can be done to a note. */
+/** "More", with what can be done to a note. */
 @Composable
 fun NoteMenu(
     title: String,
@@ -58,6 +58,8 @@ fun NoteMenu(
                 onTogglePin()
             },
         )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.rename)) },
             onClick = {
                 open = false
                 renaming = true
