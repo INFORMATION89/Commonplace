@@ -113,7 +113,7 @@ jobs:
           .\build.ps1 -Architecture arm64
 
   android:
-    name: Android app (API 26 and API 37 emulators)
+    name: Android app (API 31 and API 37 emulators)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -162,8 +162,8 @@ jobs:
         run: |
           pwsh apps/android/build.ps1 -Test -A1 -A2
           sudo chmod a+rw /dev/kvm
-      - name: Test on an API 26 emulator
-        run: bash apps/android/ci/test-on-emulator.sh 26
+      - name: Test on an API 31 emulator
+        run: bash apps/android/ci/test-on-emulator.sh 31
       - name: Test on an API 37 emulator
         id: api37
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

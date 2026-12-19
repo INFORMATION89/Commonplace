@@ -95,7 +95,7 @@ fun NoteMenu(
 @Composable
 fun NoticeCard(notice: Notice?, onDismiss: () -> Unit) {
     if (notice == null) return
-    Card(Modifier.fillMaxWidth().padding(Spacing.small)) {
+    Card(Modifier.fillMaxWidth().padding(Spacing.medium)) {
         Column(Modifier.padding(Spacing.medium)) {
             Text(title(notice), style = MaterialTheme.typography.titleMedium)
             Text(message(notice))
