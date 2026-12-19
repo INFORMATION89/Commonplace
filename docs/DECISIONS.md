@@ -107,7 +107,7 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Notes must not leave the phone before the owner turns on sync.
 - **Consequences:** Uninstalling the app or losing the phone loses the notes. AL-4 adds the internet permission back, with sync.
 
-## D-031 — Writing direction (2026-12-08, Owner-confirmed design direction; implementation not authorized)
+## D-031 — Writing direction (2026-12-08, Owner-confirmed; mode and syntax behavior superseded by D-037)
 - **Decision:** Live Preview default with minimal syntax and Markdown source as the only two editable views. Contextual toolbar and slash commands. Curated adjustable typography; prefer semantic-role fonts (A) and section overrides (B). Optional focus mode. No separate reading mode; arbitrary inline font selection is not selected.
 - **Why:** Comfortable everyday writing with more typographic freedom than fixed page styles while preserving plain Markdown.
 - **Open:** Font catalog, controls, section anchors, inheritance, metadata, sync and export appearance; writing milestones are not approved. See [writing research](WRITING_EXPERIENCE_RESEARCH.md). D-003 and current storage/sync contracts remain intact.
@@ -134,3 +134,350 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Owner-approved development audit, 2026-12-12. Keep user-visible progress moving while reliability work finishes.
 
 Model: GPT-6.2
+
+## D-037 — Continuous visual Markdown and writing motion (2026-12-13, Owner-approved design direction; implementation not authorized)
+- **Decision:** One primary continuous visual Markdown editing surface. Completed inline and block formatting remains visually stable while moving the caret; do not reveal a whole paragraph's Markdown just because it gains focus. Raw Markdown remains editable through a secondary document action rather than a primary two-mode switch. No separate reading mode. Retain Markdown typing, contextual formatting, shortcuts, typography and focus goals.
+- **Motion:** Explore a smooth animated caret inspired by the owner's experience in Word. Exact easing, duration, desktop/mobile behavior and implementation remain open. Visual animation must never delay actual input, selection, or accessibility; respect system reduced motion and fall back to the standard caret when needed. No new motion framework approved.
+- **Scope:** Supersedes D-031's two-primary-view presentation and cursor-dependent syntax revelation, not Markdown ownership, source fidelity, security, existing CodeMirror architecture or native shells. Existing W1 APK is a feasibility baseline, not final UX. Record design sessions before authorizing a consolidated implementation batch. No app, PSC, dependency, format or release changes authorized.
+- **Evidence:** Owner feedback from W1 and writing design session 01; see [writing research](WRITING_EXPERIENCE_RESEARCH.md).
+
+Model: GPT-6.2
+
+## D-038 — Contextual text editing and caret behavior (2026-12-13, Owner-approved design; implementation not authorized)
+- **Markdown transformation:** Recognized structural prefixes at valid positions transform after the completing space (e.g. heading, list, quote). Inline formatting transforms when a valid expression is complete. Moving through finished text does not reveal markers. Literal, escaped, code and unsupported text remain available and intact.
+- **Continuation:** Completing typed inline Markdown exits the style. Editing within an existing formatted span retains its style. Formatting explicitly activated via toolbar or shortcut continues until toggled off. Exact navigation at hidden-marker boundaries and mixed selection behavior need detailed design/feasibility.
+- **Structure:** Enter continues a list; Enter on an empty item exits it. Backspace at the start of an empty heading, quote or list item removes its structural formatting rather than unrelated content. Respect nested-list behavior and undo.
+- **Caret:** Smooth nearby movement during typing, arrow navigation and deletion; distant repositioning is immediate. The logical insertion point always updates immediately. Preserve native touch selection, IME and accessibility; use standard caret with reduced motion. Exact distance, duration and easing are open.
+- **Scope:** Refines D-037. No application, architecture, dependency, storage, PSC or release changes authorized. Continue design research on controls and commands before a consolidated implementation brief.
+
+Model: GPT-6.2
+
+## D-039 — Contextual formatting controls and command discovery (2026-12-13, Owner-approved design; implementation not authorized)
+- **Desktop:** Floating selection toolbar plus explicit manual access when no text is selected. Adapt secondary actions to content type while keeping common actions and their positions predictable. Preserve keyboard shortcuts and accessibility.
+- **Mobile:** Both keyboard-adjacent and floating selection-control arrangements are configurable. Preserve native selection handles, clipboard and IME; avoid overlap with selection or keyboard. Default, configuration placement and fallback on constrained screens remain design questions.
+- **Slash commands:** Trigger at the beginning of an empty paragraph or via explicit invocation; searchable supported Markdown actions, keyboard/touch navigation and dismissal. Do not intercept ordinary slashes, URLs, paths or code. Cancellation must preserve typed content.
+- **Motion:** Subtle coordinated transitions for toolbars, control states and command menus; respect reduced motion, preserve focus and avoid layout shifts or delayed input. No new animation framework approved.
+- **Scope:** Refines D-037/D-038. No application, dependency, format, PSC, merge or release authorization. Continue typography and document-layout design before consolidated implementation approval.
+
+Model: GPT-6.2
+
+## D-040 — Typography customization and synchronized appearance (2026-12-13, Owner-approved design; implementation not authorized)
+- **Presets:** Curated, fully editable and reusable typography presets; semantic-role defaults and local overrides, not arbitrary per-word fonts.
+- **Inheritance:** Application → binder → notebook → page → heading-defined section or individual paragraph. Each level can override and reset to inherited settings. Nested boundary precedence, exact available role controls and stable anchors remain to be specified.
+- **Font sources:** Curated offline collection, installed system fonts where accessible and optional local font imports. Catalog, licensing, safe import, platform availability and fallback behavior require review. No font files or dependencies approved.
+- **Controls:** Quick appearance settings plus advanced typography controls. Keep writing tools separate from appearance controls and ordinary Markdown formatting.
+- **Synchronization:** Synchronize all Commonplace appearance preferences, including personal defaults, reusable presets and document/collection overrides, through an opt-in supported synchronization path. Do not override OS accessibility settings or force identical physical layout across screens. Sync style intent, not necessarily font binaries; locally unavailable fonts need predictable fallbacks. Data representation, conflict handling, font transfer/redistribution, section anchors, migration and PSC integration remain open. No new provider or network permission approved.
+- **Scope:** Refines D-031 and D-037–D-039. Markdown remains authoritative; no proprietary inline syntax, metadata schema or app/PSC implementation authorized. Next: page composition and responsive layout design.
+
+Model: GPT-6.2
+
+## D-041 — Responsive document composition and collapsing metadata (2026-12-13, Owner-approved design; implementation not authorized)
+- **Surface:** Centered adjustable writing column that adapts to available space; automatic responsive margins (not manually configurable margins). Continuous scroll, not fixed print pages. Compact, comfortable and spacious density presets with editable spacing values, independent of font selection.
+- **Title:** Expressive document title at the top, transitioning to a compact native header when scrolled. Title identity remains separate from Markdown H1 and uses existing safe rename semantics.
+- **Metadata:** Optional document metadata, with the owner's preference to explore collapsing it alongside the title. Breadcrumb/navigation path, last successful local save time and possible sync status are useful candidates; date, tags and origin remain optional. Exact content, ordering, placement, transition and narrow-screen behavior are open to refinement. Never conflate local save with successful remote sync; errors must remain discoverable even when collapsed.
+- **Wide content:** Allow suitable images, tables and code to extend beyond the preferred text column; fit or scroll within the element on narrow screens, without horizontal overflow for ordinary prose. No expansion of supported Markdown dialect is authorized.
+- **References:** Quiet (https://quiet.md/; official repository https://github.com/s1dashu/quiet-md) joins the design research references. Learn from its visual editing, folder stacks, theme/font separation, focus modes and document information row. Do not adopt GPUI, DocxXML, sync infrastructure or third-party assets by assumption.
+- **Scope:** Refines D-037–D-040. No implementation, format, dependency, PSC, merge or release authorization. Continue visual identity and focus design.
+
+Model: GPT-6.2
+
+## D-042 — Personalized palettes, automatic document identity and focus (2026-12-13, Owner-approved design; implementation not authorized)
+- **Palettes:** Actual curated Wada combinations plus custom user palettes. Preserve combination provenance and derive legible UI roles. Support accent-only, tinted and expressive document treatments. Independent application and document palettes with optional inheritance; derived dark palettes with optional manual refinement.
+- **Automatic color:** The owner wants diverse document appearances without selecting every color manually; explore automatic palette selection based on title or another stable document attribute. Exact selection algorithm, assignment timing, rename behavior, inheritance precedence, palette catalog changes, and initial treatment remain open. A deterministic assignment from an approved curated pool, stable across devices, with explicit manual override and reset to automatic, is a proposed approach, not an approved algorithm. Avoid analyzing note contents or relying on remote services for assignment. No new metadata or storage design approved.
+- **Decoration:** Optional covers, images and restrained decorative details; no AI-generated artwork or new bundled assets authorized. Keep accessibility and writing comfort central.
+- **Focus:** Independently configurable chrome hiding, sentence/paragraph emphasis and typewriter scrolling. Preserve clear exit, keyboard/touch accessibility, contrast, reduced motion and native selection. Focus changes presentation only; preserve document and undo.
+- **Scope:** Appearance synchronization goal D-040 applies. Preserve actual Markdown, privacy, native shells, and PSC contracts. Palette files, provenance/licensing, contrast derivation, sync representation, asset rights and specific settings remain open. No app implementation, dependency, format, PSC, merge or release authorized. Continue platform adaptations.
+
+Model: GPT-6.2
+
+## D-043 — Adaptive writing environments and automatic color assignment (2026-12-13, Owner-approved design; implementation not authorized)
+- **Automatic palettes:** Owner selected stable document identity, with regenerate and manual override, and added that automatic color assignment should use an inferred title. Retain both requirements: title-informed automatic selection associated with a stable note identity. A candidate is to use an existing explicit/inferred title locally when initially choosing a verified palette and retain that choice for the note; the exact inference, assignment, persistence, rename and regeneration behavior remain open. Do not assume title inference requires AI, remote processing, a new content index or a change to title/file identity. Respect manual and inherited appearance choices. Do not silently upload titles or content.
+- **Responsive navigation:** Adapt panes to available window space rather than fixed device classes; retain user pane preferences and editing state. Compact single-pane, wider optional navigation/list/editor compositions are the intended direction, not new W1 library prerequisites.
+- **Input adaptation:** Adapt formatting controls to available space and input modality while retaining D-039's configurable mobile placements and accessibility alternatives. Native selection, keyboard/IME and pointer behavior take precedence over animation.
+- **Appearance controls:** Native adaptive panels, sheets and popovers with consistent settings semantics. On compact screens prioritize essential metadata and reveal details on demand; save errors and sync conflicts remain discoverable.
+- **Scope:** Synchronize appearance intent under D-040, not physical geometry or OS accessibility preferences. Refines D-041/D-042 without changing Markdown, native shells, CodeMirror boundary or PSC. Sessions 01–07 form the approved initial writing design baseline. See the consolidated design and proposed sequencing in [writing research](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design). No implementation, dependency, metadata, sync, merge or release authorization.
+
+Model: GPT-6.2
+
+## D-044 — W1 Batch 1 implementation authorization (2026-12-13, Owner-approved)
+- **Authorization:** Implement only Batch 1 of the consolidated writing design (D-037–D-043) and its acceptance criteria. Reuse the existing Mac/Android feasibility work and approved CodeMirror editor boundary. This supersedes the implementation hold for this bounded batch only.
+- **Deliverable:** Continuous visual Markdown and secondary raw source access; contextual Markdown transformations/continuation, smart structural editing, stable formatting, undo/selection fidelity; adaptive desktop/mobile controls with configurable mobile placement, contextual slash commands; nearby caret and subtle control motion where feasible with reduced-motion fallback; minimal reusable semantic typography/spacing/color roles, adaptive column and automatic margins, simple title/header. Preserve approved resizing. Deliver working Mac harness and isolated Android APK using synthetic notes.
+- **Not authorized:** Native real-note save/sync integration, full collapsing metadata system, full typography/preset/inheritance system, palette catalog or inferred-title color assignment, covers, full focus suite, new library/pane infrastructure, Windows/macOS product expansion, appearance sync, new storage/schema/PSC changes, new dependencies or architecture changes. These remain planned design directions; Batch 2 and later work require separate authorization. No actual note content or credentials in the preview.
+- **Execution:** Codex owns this implementation; Sonnet continues independent AL-5, Opus coordinates shared boundaries. Reuse existing session/branch and actual implementation evidence; reconcile documentation without overwriting parallel work. Proportional targeted checks, preserve all safety/security coverage and required CI; avoid repeated full CI. Report real limitations and the smallest alternatives for material feasibility blockers. Owner feedback and explicit merge/release approval remain required; no claim of physical acceptance without evidence.
+- **Source:** Explicit owner approval of Batch 1, 2026-12-13. See [consolidated design](WRITING_EXPERIENCE_RESEARCH.md#consolidated-writing-design).
+
+Model: GPT-6.2
+
+## D-045 — Native writing controls and fuzzy document search (2026-12-14, Owner-confirmed design directions; implementation not authorized)
+
+- **Native presentation:** The owner requests genuinely native macOS menus and formatting controls, an integrated transparent toolbar without a distinct background, and stable contextual controls without distracting scroll animation. Progressive scroll-edge blur and precise anchoring are design/feasibility proposals. Preserve D-003's shared CodeMirror editing area and D-039's contextual/manual controls.
+- **Formatting:** Owner explicitly chose option B, a native searchable Aa formatting popover with visual style previews. Keep fuzzy formatting/slash command discovery. Standard menu-bar and keyboard access complement the popover. Exact command list and slash-menu presentation remain open.
+- **Find in note:** Owner explicitly wants fuzzy matching enabled by default. Owner prefers the context-rich results inspector (option C) over the compact floating control (B), but has not finalized the layout. The preferred approach to evaluate is a native inspector with excerpts and a compact adaptation; exact search, matching/ranking, keyboard shortcuts and replacement behavior require refinement.
+- **Why:** Native interaction conventions, predictable selection and the ability to inspect the context of a match before navigating. Avoid imitation system menus and duplicated editing logic.
+- **Consequences:** Review the remaining formatting inventory, utility choices, native context menu, toolbar composition and appearance controls before authorizing a consolidated completion batch. The reported selection anomaly remains an acceptance blocker; M1 checklist success is not W1 acceptance. Keep real-note integration gated separately.
+- **Scope:** Design-only refinement of D-037–D-044. No new implementation, dependency, file format, appearance storage, PSC, merge or release authorization. See [December 14 design checkpoint](WRITING_EXPERIENCE_RESEARCH.md#december-14--mac-evaluation-and-writing-completion-design-checkpoint) for owner feedback, proposals, comparison evidence and open issues.
+
+Model: GPT-6.2
+
+## D-046 — Consolidated W1 completion design and safety boundaries (2026-12-14, Owner-approved design; implementation not authorized)
+
+- **Decision:** Approve the product design and final planning directions from sessions 08–13, as consolidated in the [W1 completion brief](WRITING_EXPERIENCE_RESEARCH.md#w1-writing-completion--consolidated-design-brief). This refines D-037–D-045. Native docked inspector, fixed rightmost search, customizable toolbar, approved Markdown inventory and interactions, keyboard-first command system, appearance surfaces and roles, accent-default Wada palettes, title/metadata and focus are confirmed. The brief distinguishes approved choices from open technical contracts.
+- **Data:** Separate Markdown from appearance metadata; property-level inheritance; preserve moved section styling; managed attachment copies and non-destructive resize. Synchronize appearance preferences through PSC as a product goal; toolbar/shortcuts platform-specific, inspector layout and editing position device-local initially. Exact persistence, anchors, asset lifecycle, shortcut mapping, sync and secure bridge contracts remain open and require review.
+- **Delivery:** One consolidated independent Codex assignment after separate implementation authorization; isolated synthetic-note Mac evaluation, Android compatibility, ordered internal checkpoints, focused engineering review and acceptance. Real-note integration is a separate safety gate. No new framework, dependency, format, schema, PSC implementation, real-note access, merge or release authorized by this design decision.
+- **Why:** Preserve the completed design and reduce fragmented implementation work without bypassing established safety or engineering review.
+
+Model: GPT-6.2
+
+## D-047 — W1 completion implementation authorization (2026-12-14, Owner-approved)
+
+- **Authorization:** The owner authorized one consolidated implementation batch for the [W1 completion brief](WRITING_EXPERIENCE_RESEARCH.md#w1-writing-completion--consolidated-design-brief) (D-037–D-046), taken over from PR #15 on the same branch. Ordered checkpoints: A editor correctness, B Markdown editing, C native macOS interface, D search and keyboard, E typography, palettes and focus.
+- **Deliverable:** A separate, directly runnable Mac evaluation app using synthetic documents, an updated Android preview where feasible, an engineering audit, verification evidence, proposals for open contracts and an owner checklist. Existing M1 and W1 apps are preserved.
+- **Not authorized:** Real-note access, production autosave, persistent attachments, appearance sync, PSC changes, new storage schemas, merge or release. Material dependency, architecture, security and format decisions still return to the owner.
+- **Source:** Explicit owner assignment, 2026-12-14.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-048 — W1 completion implementation choices (2026-12-15, engineering, within D-047)
+
+- **Evaluation connection only.** The practice Mac window and page exchange plain messages about invented notes (editor/src/host.mjs). This is not the real-note bridge, which still needs its own approved contract.
+- **No new packages.** Four modules already locked and bundled are named directly. More code languages would need owner approval.
+- **Fonts and palettes** are unmodified files with recorded digests and licences. The Wada set is a licensed transcription, not checked against the printed book.
+- **Page scrolling** moved from the editor to the page, so macOS draws its own toolbar edge effect.
+- **Temporary state.** Appearance, shortcuts, toolbar, positions and added files last until quit. Open storage questions and recommendations are in [W1 results](testing/W1_COMPLETION.md#contracts-that-need-your-decision).
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-049 — Move Up/Down on a heading moves its section (2026-12-16, owner decision)
+
+- **Rule.** With the caret (or a selection inside the heading line) on an ATX or Setext heading, Move Up/Down moves the whole section, as dragging does. It swaps only with the neighbouring sibling section: same level, same parent. A higher heading, a skipped level, the note's intro text or the end of the note means nothing moves, so no text changes which heading it belongs to.
+- **Unchanged.** A paragraph, item, quote, code block or several selected blocks move exactly as before. A heading inside a quote or list item is not a section. Dragging can still land anywhere.
+- **Why.** Moving a heading alone left its text behind, which surprised people. The owner chose the section move on 2026-12-16.
+
+## D-050 — W1 refinement choices (2026-12-16, owner decisions)
+
+- **Primary platform.** The macOS desktop is where W1 is developed and evaluated. The editor stays portable; Android gets applicable shared improvements; Windows follows when hardware is available. Real notes stay gated.
+- **Mac CI job** builds and checks the evaluation app and keeps builds as downloads for 90 days.
+- **Inspector button** replaces the toolbar's Search. Search stays in Edit > Find, Command-F and the ••• menu.
+- **Relative spacing.** (Replaced in part by D-051: the named densities, free percentages and measures are gone.) Line and paragraph spacing are percentages of the typography style (100% is the style's own); the three named densities are fixed pairs of them. The column may be a percentage of the available width.
+- **One attachment action.** "Attach File…" covers pictures and files. Only listed kinds are accepted.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-051 — Appearance values are a few named choices (2026-12-17, owner decision)
+
+- **One table** (`editor/src/appearance.mjs`) defines every choice; the Mac panel, Quick Appearance, Settings and the browser panel draw from it. Nothing is stored between sessions.
+- **Column** Narrow, Regular, Wide = 50, 70, 90% of the available width (Narrow and Regular also stop at 34 and 44 em). **Line Spacing** Tight, Regular, Loose = 90, 100, 115%. **Paragraph Spacing** Small, Regular, Large = 50, 100, 250%. Each is a three-stop slider.
+- **Text Size** and each style's size are percentages in steps of 5 (80–160). Per style: Weight Regular, Semibold, Bold; Letter Spacing Tight, Regular, Wide; Space Above (headings) Small, Regular, Large = 50, 100, 150% of the style's own. Line Height is no longer a panel control.
+- **Pictures** are centred. "Automatic" (no stored width) is natural size, never wider than the column, never enlarged, never taller than 60% of the window. Widths move in steps of 5% (20–100) from either edge; the Size menu offers Automatic, Small 40, Medium 70, Full 100.
+- **Full screen (Mac).** With a full-height inspector AppKit's transparent toolbar shows a differently coloured rectangle at the far left, and the window background has no effect on it (measured on a real screen). The title bar is therefore a standard, non-transparent one while in full screen and transparent again when windowed; the switch is made in the window's full-screen callbacks. The checks wait for the system's did-enter and did-exit notices and report NOT RUN when they never come.
+- **Block handle** appears on hover, a click selects the block (or section), a drag shows a card and an open slot, and Escape or leaving the writing area cancels. A heading's section lands only before a heading of the same or higher level, or at the end.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-053 — Mac app with the writing editor, on an evaluation library (2026-12-17, owner decisions and engineering)
+
+Number chosen to avoid D-045–D-052, which open branches use more than once; reconcile those when they merge.
+
+- **Owner decisions.** A new note starts with the cursor in its title. Deleting acts at once and offers Undo; notes stay in Recently Deleted until removed. Each note's look is remembered in one small file in the notes folder. The owner asked for research before choosing where pictures live.
+- **Pictures:** one shared `attachments` folder. The core already reserves it (D-004 and the original plan), quiet.md uses the same shape, and renaming a note then changes no file or link. A folder per note needs every rename to move files and rewrite links; Obsidian users rely on plugins for that. Cost: the folder is one flat list.
+- **One editor, one window.** The approved W1 window, toolbar and panels become the app. M1 supplies the notes model, storage, recovery and list. The M1 plain editor and its line-ending code, and the separate W1 practice app, are removed once their tests are carried over.
+- **The page owns open text; the app asks for it when saving.** No second live copy to disagree with. Contract: [EDITOR_HOST](specs/EDITOR_HOST.md).
+- **Approved by the owner:** the five core additions and the editor messages in that contract, for the evaluation library only.
+- **Not included:** real notes, sync, folders, several windows or tabs, spatial Home. The real library needs the owner's approval after the safety checks.
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+## D-052 — Mac app project, core linking and storage (2026-12-14, Accepted for M1)
+- **Decision:** `apps/macos/project.yml`, built with XcodeGen 2.49.1 (checksum-verified in CI, MIT, build time only); SwiftUI `NavigationSplitView`; macOS 14 or later; Swift 6 language mode. The core is the existing `commonplace-ffi` cdylib, universal (arm64 and x86_64), install name `@rpath/libcommonplace_ffi.dylib`, embedded in `Contents/Frameworks`. Swift bindings are generated into build output (module `CommonplaceCore`), compiled as their own static target in Swift 5 mode. Notes live in `~/Library/Application Support/Commonplace/Library`, private copies in `.../State`. Development builds are ad-hoc signed and not sandboxed. Line-ending preservation is ported to Swift (`LineEndings.swift`) until a shared core version is approved. No read-only mode: the Mac text view holds any UTF-8 text.
+- **Why:** A dynamic library matches Windows and Android and avoids two static Rust libraries (with PSC) in one app in M4.
+- **Alternatives:** Static linking (duplicate runtime symbol risk); committing an Xcode project (ruled out by D-008).
+- **Consequences:** Sandboxing, a hardened runtime, real signing and notarisation are needed before distribution. Recently Deleted is used for delete; the system Trash is not.
+## D-054 — Note list previews and local search (2026-12-13, Owner-approved E1 scope; renumbered from a second D-050)
+- **Decision:** One read-only core function, `search_notes(query)`, returns note rows with a plain-text preview. An empty query is the full list. Matching is plain substring matching per word with Unicode lowercase folding; every whitespace-separated word must appear in the title or the text. No fuzzy matching or ranking; results are newest first, as in the list. Notes that cannot be read (not valid text, deleted mid-search) are skipped, never an error and never quoting note text. No index, no new files or state, no note text in logs.
+- **Why:** The note list and search are the first everyday-use screens. Scanning files on demand is simple and safe for the library sizes in scope.
+- **Consequences:** Matching reads every note on each query, which is fine for hundreds of notes; an index would need a new decision if libraries grow far beyond that. The `id:` block is not searchable. The preview strips Markdown for display only.
+
+## D-055 — The library is three columns with hide states (2026-12-17, owner decision)
+- **Decision:** The library screen is **sidebar | list | note**, the layout of Notes and Mail. The sidebar holds places and the library commands (New Note, Search Notes, Recently Deleted); the list column holds the search field and the rows; "…" keeps only note commands. Three hide states: all three, hide sidebar, note only. The window remembers the choice and adapts when narrow (D-043). Notes search lives in the list column; ⌘F follows keyboard focus; Escape first closes popups or the selection, then moves focus to the note's row. Rows have a right-click menu; a short swipe shows Pin and Delete, a full swipe deletes with Undo.
+- **Why:** It is the shape Android (list and detail panes) and Windows (navigation view) use, so one behaviour carries over to all three.
+- **Alternatives:** Two columns (the M2 evaluation app); a search tab in the inspector.
+- **Consequences:** Spec: [LIBRARY_UI](specs/LIBRARY_UI.md). Built in Batch 2, not in M2-F1. Focus mode hides both columns.
+
+## D-056 — Pinned notes are stored by the core (2026-12-17, owner decision; storage approved)
+- **Decision:** Pin is the second swipe action. Pinned ids are kept in one small core-owned file beside `looks.json` in the library's `.commonplace` folder, in pin order. It is written atomically; a missing or damaged file means "nothing is pinned" and never blocks opening notes; a note deleted outside the app is dropped. The notes' own text is never touched. Syncing pins stays behind the sync safety gate.
+- **Why:** Same safety rules as looks, and one implementation for every platform.
+- **Consequences:** A CORE_API and file-format addition, written before it is built (Batch 2), with tests for the three cases above and an independent review.
+
+## D-057 — ⌘K opens the command palette; Add Link moves to ⇧⌘K (2026-12-17, owner decision)
+- **Decision:** ⌘K / Ctrl+K opens the command palette; Add Link becomes ⇧⌘K / Ctrl+Shift+K and can be changed in Settings › Keyboard Shortcuts. Today's "Find Command…" is the palette's starting point. What it searches (commands, notes, later binders and notebooks) and how it looks is still to be designed.
+- **Supersedes:** the writing plan's Cmd-K for links.
+- **Consequences:** Built in Batch 2 after a short design pass; until then the shortcuts are unchanged.
+
+## D-058 — No shortcut hint after a toolbar click (2026-12-17, owner decision)
+- **Decision:** The brief "Bold ⌘B" message after clicking a toolbar button is removed, with its setting. Shortcuts are taught by tooltips, menus and command search. The control's own VoiceOver announcement is enough.
+
+## D-059 — Date grouping and pins move into the Rust core (2026-12-17, owner decision)
+- **Decision:** Grouping the list by last edited (Today, Yesterday, earlier) moves from the Mac app into the core, with pins, so Android and Windows group identically. Rule: if another platform would need the logic, it does not go in Swift.
+- **Consequences:** A CORE_API change, recorded in [CORE_API](specs/CORE_API.md) before it is built (Batch 2). Numbers D-054 to D-059 were taken after the highest used on any open branch (D-053); other branches that use D-045 to D-052 more than once reconcile when they merge.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-060 — The window title is a breadcrumb whose name fades in (2026-12-17, owner decisions; superseded by D-061)
+- **Decision:** The window title shows the note's folders inside the library, then its name (`Architecture › Material studies › Concrete`), with Saved or Edited as the subtitle. The name segment is hidden while the note's own title is in view and fades in when it scrolls away. Never above the library root, no absolute path; long paths shorten in the middle, never the name; assistive technology reads the whole path. Folder segments are display only until Batch 2. Replaces the plain "note name" title of the earlier B8 decision.
+- **Bridge addition (owner approved, "Yes, approve"):** one additive page-to-app event, `titleVisible {session, visible}`, sent only on change, session-checked, no note content ([EDITOR_HOST](specs/EDITOR_HOST.md)). It replaces an unused, session-less `titleVisible` message from M2.
+- **Why:** Matches the desktop design research (a breadcrumb and a direct route Home) and Apple Notes' title behaviour.
+- **Spec:** [LIBRARY_UI §5](specs/LIBRARY_UI.md).
+- **Withdrawn:** an app-to-page `inset {top}` call (approved earlier the same day) is not part of the bridge. WebKit's obscured insets already put the page's top at the toolbar's bottom edge, so adding the inset counted the toolbar twice and showed the title and the name together. Only the `titleVisible` boolean remains. The name appears when the title is fully under the bar (8 px) and goes as soon as it is back below the edge; the dead band between stops flicker.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-061 — The title is as in Apple Notes; the note list is an AppKit table (2026-12-18, owner decisions after testing)
+- **Decision:** (1) No note name in the toolbar. The list column shows the place ("All Notes", "Recently Deleted") with the note count below it; the note's toolbar holds only buttons and Saved/Edited as a small label in a fixed-width slot. `NSWindow.title` stays the note's name, hidden, so the Window menu, Mission Control and VoiceOver name it. Folder paths stay in list rows. Supersedes D-060 (breadcrumb, animation, `Breadcrumb.swift`, its timing tokens).
+- **Bridge change (owner approved):** the page-to-app event `titleVisible` is removed from [EDITOR_HOST](specs/EDITOR_HOST.md), with the editor's scroll watching.
+- **Escape and ⌘Return:** Escape in the note closes what is open, then collapses a selection, and never moves focus; ⌘Return moves focus to the open note's row. The Escape key monitor and its id list are removed.
+- **(2) The Mac note list is an `NSTableView`** (view-based, inset style, sections as group rows) in place of the SwiftUI `List`, for native swipe (`rowActionsForRow`: Delete first, so a full swipe deletes; then Pin or Unpin) and animated row changes (remove, insert and move rows from a diff, never a whole reload). It replaces a view, not a system or dependency; list state stays in `NotesModel`.
+- **Shared behaviour:** [LIBRARY_UI §3–§5](specs/LIBRARY_UI.md); Android and Windows copy Apple Notes the same way.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-062 — The picture pass: stable, movable, no bars (2026-12-18, owner feedback C11–C14)
+- **Decision:** Pictures keep their place and size while typing (identity by address, proportions remembered), are moved by dragging the picture as a block, show no caret beside them, have no handle bars (the pointer at the edge is the control), and show the width only while it is changed. Two quick presses on an edge open the sizes list (the "%" button no longer shows).
+- **Why:** Owner feedback C11–C14 after testing M2 F2. Apple Notes behaviour where it covers it. No bridge or file-format change.
+- **Not reproduced:** C5, C6, C8 (and C9, C10) could not be shown in a browser test; guard tests for C5 and C8 were added and pass. They stay open until seen in the real window.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-063 — Proportionate testing and parallel batches (2026-12-18, owner decision)
+- **Decision:** Testing matches what can break. Standard platform controls, system materials and system colours are trusted for appearance, text size and contrast; no light/dark picture pairs or tests for them. Each behaviour is tested once. Rigorous regression tests and independent review stay for anything that can lose data (saving, files, deletion and undo, pins, sync, recovery, migration). Work runs as parallel batches split by area, each on its own branch merged by the coordinator into the single PR line: code first, test once at the end, push once, report once.
+- **Why:** The owner found batches too slow, with the same behaviour checked repeatedly across suites, appearances and pictures.
+- **Where:** [AGENTS.md definition of done](../AGENTS.md), [rules §12 proportionate testing](../rules.md#12-testing-and-verification).
+
+Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## D-070 — Dragging and tables, Notion-style (2026-12-18, owner videos E1–E3; editor batch 4)
+- **Decision:** (1) Letting go at or above the top edge drops the block first in the note; letting go beside or below the window still cancels. A cancelled drag flies back to a place inside the window and never fades away. (2) While a block is carried, the note draws no caret or selection; the card is smaller and slightly see-through (`dragging.cardScale`, `cardOpacity` in `config.mjs`) and becomes full size and opaque as it lands. The landing is measured once: the card's destination is worked out from the layout and the neighbours glide from where they are drawn, over the same time. (3) Tables: a cell has a thin outline; while a cell is edited the note's own caret and selection layers are hidden, so no bar or caret shows outside the table; "+" buttons at the right and bottom edges add a column or row; the block handle stays available while a cell is edited (starting a drag closes the cell); right-clicking a cell makes it current, so the existing `table.*` commands apply from the menu and the command list. (4) C6: the list marker's line height is capped so it is never taller than its line.
+- **Why:** E1–E3 from the owner's videos. No file-format or bridge change (the `context` message already carries `table`).
+- **Not reproduced:** C5, C8 (guard tests pass in Chromium; known mistake 19c), C9, C10. C6 was not seen in Chromium either; the marker fix is a precaution that needs a look in the real window.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-080 — The message is a glass capsule (2026-12-18, Mac batch 4, brief from the owner)
+- **Decision:** a message (Undo, a failure) is one line in a capsule of the system's glass (`NSGlassEffectView` on macOS 26, the standard material before): the text, a plain-text **Undo** and a small close (×) in place of "Dismiss". An Undo goes by itself after `AppConfig.undoMessage` and **stays while the pointer is over it** (the time starts again when it leaves; `NotesModel.holdNotice`). Other messages wrap to three lines and stay until closed; the full text is its tooltip and its VoiceOver label. VoiceOver announces it when it appears. It sits over the writing area, so hidden columns and focus mode do not hide it (KNOWN_MISTAKES 18).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-081 — ⌘K is a Spotlight-style glass panel built from the menus (2026-12-18, Mac batch 4)
+- **Decision:** a native floating panel on glass with a large field (no web view). Empty: **Recent** (the notes opened this run, newest first, filled from the library's newest; `AppConfig.paletteRecent`) then **Suggested** (the first enabled commands of the menus named in `AppConfig.paletteSuggestedMenus`). Typing: **Notes** (name matches above text matches, from the core's own search) and **Commands**, the section with the best match first and the best match selected. Return runs, arrows move (the pointer too), Esc closes and the keyboard goes back where it was; ⌘K toggles.
+- **Commands are the menu bar's own items** and their own validation: a disabled item is never listed, nothing is listed by hand (the few system items offered are named in `AppConfig.paletteSystemActions`). Added to the menus: Pin/Unpin Note (⇧⌘P), Show in Finder, View › Focus, View › Appearance Mode (Light, Dark, System, remembered). The page's command aliases are no longer searched (menu names only).
+- **No new storage:** recent notes live in memory (`RecentNotes`), so "Recent" starts from the library's newest after a launch.
+- **Escape after the palette:** closing ends the typing in the palette's field first, hands the keyboard back to the note and tells the page to focus. In the self-test run (the app is not truly in front) Escape in the page still does not work after the palette; see HANDOFF.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-082 — Focus mode is three separate switches (2026-12-18, Mac batch 4)
+- **Decision:** View › Focus: **Enter/Leave Focus Mode** (⇧⌘F), **Hide Interface** (sidebar, note list, inspector and toolbar; leaving puts back exactly what was showing, the person's own hide choices are not overwritten), **Emphasize Paragraph** and **Typewriter Scrolling** (the editor's own, through its existing commands; `editor/` is unchanged). Entering turns on hide interface and paragraph emphasis; typewriter is opt-in. Each switch is remembered on this Mac and is what the next "Enter" uses. A quiet **Exit Focus** capsule appears when the pointer reaches the top edge (band `Metric.focusBand`), fading unless Reduce Motion. Esc (the page's own, when nothing else is open), the capsule and the shortcut leave focus mode, which also turns the other two off.
+- **Known limit:** with hide interface off, Esc has no page handler to leave focus (the shortcut and menu do). If the editor session adds Esc for emphasis-only focus, nothing here needs changing.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-083 — The note list looks like Apple Notes on macOS 26 (2026-12-18, Mac batch 4)
+- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the column's **top accessory** (`NSSplitViewItemAccessoryViewController`, macOS 26), so rows scroll under it with the system's scroll-edge effect; before macOS 26 it is the top of the column. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
+- **Seen:** on a tinted palette the accessory's scroll-edge area is the system's lighter surface, not the paper; the full-screen band check treats the list column as its own surface.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-071 — Table grips, the picture ring, motion for what appears (2026-12-18, owner feedback G2, G3, G4, G6; editor batch 5)
+- **Decision:** (1) Tables: hovering a cell shows a grip at its row's left and its column's top. Clicking a grip selects the whole row or column (highlighted); Delete or Backspace removes it as one undo step; dragging a grip moves it (one undo step, new `rowTo` and `columnTo` actions in `table.mjs`). Right-clicking a grip makes that row or column's cell current, so the Mac's right-click menu offers the `table.*` commands for it. The grip's own pop-up menu is not drawn by the page: the host's right-click menu serves. (2) The `context` message gains one additive field, `tableLine` ("row" or "column", or null), saying the pointer is on a grip. No message type or existing field changed; a host that ignores it keeps working. (3) A picture whose line holds the caret or selection shows a thin accent ring hugging it (same corner radius, small gap; `pictureRing` in `config.mjs`); when the selection is exactly that line, the grey selection box is not drawn, and the focus outline is off. (4) Things that appear on hover or selection (table "+", grips, the ring) fade in over `motion.appearMs` (160 ms); none with Reduce Motion.
+- **G4, measured:** an empty line is exactly as tall as the same line with text (30 px each) beside a picture, table, heading or code block, so there is no empty-line style to equalise. The picture still moves one line when text is typed on the blank line under a table: Markdown needs a blank line between a table and the text under it, so the editor inserts one (see `separateFromTables` in `markdown.mjs`). That shift is the file format, not a styling fault, and was left alone.
+- **Not done:** the slash and table menus are drawn by the host (the Mac app), so their motion belongs to the Mac session.
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+
+## D-084 — One message component for the whole app (2026-12-18, Mac batch 5, owner feedback G5)
+Every transient message (undo-delete, failures, save problems, and the page's brief words such as copy) goes through one `MessageCenter` and is drawn by the one D-080 capsule, in one place (bottom centre of the writing area). One at a time; the newest replaces the old. How long each kind stays is in `AppConfig` (brief 3 s, Undo 10 s, problems 15 s); the pointer over a message pauses it; VoiceOver announces it. An action button only for Undo (nothing exists to retry). Alerts stay only where a decision is needed or the app cannot go on. Problems used to stay until closed; they now go after 15 s because the save state in the toolbar keeps saying "Not saved" if the problem remains.
+
+## D-085 — ⌘K with no results (2026-12-18, Mac batch 5, G1)
+"No Results" has its own fixed room under the field, the Suggested commands still show below it, and the glass is the regular style with a tint of the window colour (`Metric.paletteTint`) so the note behind cannot compete with the typing.
+
+## D-086 — Motion (2026-12-18, Mac batch 5, G6)
+All timings are in `Timing`: palette in 0.2 s growing from 0.96, out 0.1 s; message in 0.2 s with a 6 pt rise, out 0.15 s; focus mode's columns slide together over 0.25 s. Reduce Motion (and a locked-screen test run) leaves a cross-fade or none. Columns shown or hidden by hand already animate through the system.
+
+## D-087 — Focus exit button (2026-12-18, Mac batch 5, G7)
+A small glass button in the window's top trailing corner, present all the time while the interface is hidden, faint (0.35) until the pointer is near, tooltip "Leave Focus Mode (⇧⌘F)" read from the menu. It replaces the hidden top-edge capsule.
+
+## D-088 — Table right-click menu (2026-12-18, Mac batch 5, G2)
+Flat groups with separators (insert row, insert column, delete row/column, Align Column ▸, Move ▸, Delete Table) built from the page's `table.*` commands; the layout is `AppConfig.tableMenu`. Titles are the page's own ("Add Row Above"), not "Insert…": the editor session owns them.
+
+## D-072 — Focus mode motion, table command titles, the bullet's caret (2026-12-18, owner feedback H3 and the open list; editor batch 6)
+- **Decision:** (1) The dimming fades (`motion.focusFadeMs`) when the active paragraph changes and when paragraph or sentence emphasis is turned on or off; typewriter scrolling glides over `motion.typewriterMs` instead of jumping; Reduce Motion makes both instant. (2) Table commands are titled "Insert Row Above/Below" and "Insert Column Left/Right"; the ids (`table.rowAbove`, `table.columnBefore`, …) are unchanged. (3) The list bullet is drawn by CSS from `data-mark`, so the widget's box is what the editor measures: the caret after "- " now waits where the text will start instead of inside the bullet.
+- **Checked, no change needed:** the page sends no hint toast on toolbar presses (it only sends real notices such as refusals); Tab in a plain paragraph keeps focus and does nothing, in a list it indents (existing tests). The blank line under a table is left as it is (G4 follow-up, owner decides after F4).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-089 — Focus mode keeps one real toolbar button (2026-12-18, Mac batch 6, H3/H4)
+In focus mode the toolbar stays and shows only "Leave Focus Mode", a normal toolbar item added after the inspector button (the trailing slot), same size and style as the others; every other item hides with the system's own fade (before macOS 15, which cannot hide single items, the whole toolbar hides). The floating corner button is gone. Why the F4 transition showed no fade: the toolbar hid instantly, the columns only slid, and the page swapped in one frame. Now the columns slide and fade together over `Timing.focus`, and a picture of the page is held over it and faded out (the cross-fade). Reduce Motion: no slide, fade only.
+
+## D-090 — Swipe actions are chosen in Settings (2026-12-18, Mac batch 6, H2a/e)
+Each side of a note row holds up to two of Pin or Unpin, Delete, Rename, Show in Finder, kept as preference text (`AppConfig.swipeKeys`); the default is the old one (right-to-left: Delete, Pin). The first is the full-swipe action. A click anywhere outside the list now puts an opened row back. The progressive blur, softer spring and bounce-back (H2 b–d) need our own swipe tracking in place of the system's `rowActions` and are not built.
+
+## D-091 — Color Use is one slider; it tints the note page only (2026-12-18, Mac batch 6, H1)
+Accent Only, Tinted and Expressive are three stops of the same slider the layout sliders use. With Tinted or Expressive the window, list and toolbar use the system's plain colour; with Accent Only they keep matching the page's plain paper, as before.
+
+## D-092 — Style changes are coalesced (2026-12-18, Mac batch 6)
+While a style change is running for a property, only the newest value waits. Hovering over fonts no longer queues work the page then does one by one before the font goes back.
+
+## D-096 — Our own swipe on the note list (2026-12-18, Mac batch 7, H2 b–d)
+The system's row actions are replaced by `SwipeController`: two fingers sideways move the row with the fingers (a pull past the buttons is drawn at a share, the rubber band); on lifting, distance and the fingers' speed decide open, closed or full; it settles on a spring made from the system's two numbers (how long it seems to take, how much it bounces) and bounces back when it closes. The buttons come in from the edge and fade in. A full swipe runs the side's first action (Delete keeps its Undo). One row is open at a time; a click outside the buttons or scrolling closes it. VoiceOver reaches every action as a custom action of the row. Reduce Motion: a short slide, no bounce. The arithmetic is `SwipeLogic` (tested); every number is `AppConfig.swipe` or `Metric`. The Settings choice of actions (D-090) is kept.
+
+## D-097 — The slash command list is a standard popover (2026-12-18, Mac batch 7)
+It was a custom glass panel; it is now an `NSPopover` (system material, arrow, shadow) that never takes the keyboard. The selection bar above the text stays a glass bar like the toolbar (it is a toolbar, not a menu). The message capsule and ⌘K keep their glass by D-080 and D-081. Every other menu or popover was already a system `NSMenu` or `NSPopover`.
+
+## D-098 — No hint under the floating bar (2026-12-18, Mac batch 7)
+"Bold ⌘B" was the system tooltip of the floating bar's buttons, not a toast. Those tooltips are removed; shortcuts are taught by the menus and ⌘K.
+
+## D-073 — Handle zone, focus on the title, steady scrolling past pictures (2026-12-18, owner feedback and video; editor batch 8)
+- **Decision:** (1) The block handle appears only while the pointer is within `dragging.hoverZone` (56 px) left of the block's text, not anywhere over the paragraph; touch and keyboard access are unchanged. (2) In focus mode the title dims like any paragraph, and the text steps back while the caret is in the title. (3) Focus emphasis already follows typing, arrows, Command-arrows and Return. (4) C10: a picture's proportions are read before it is drawn, its widget gives CodeMirror an `estimatedHeight`, and a picture drawn from known proportions no longer moves the page when its file is read again (that was adding the picture's whole height while scrolling up). No Markdown or bridge change.
+- **Not covered:** editing a table cell does not move the emphasised paragraph (the note's own selection stays where it was).
+
+Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+
+## D-100 — The system's swipe on the note list again (2026-12-18, Mac batch 8; replaces D-096)
+The owner found our own swipe inverted and odd and asked for the native one. `tableView(_:rowActionsForRow:edge:)` is back (trailing edge = swipe left, leading = swipe right); the custom tracking and its numbers are removed. Its blur and bounce cannot be tuned, and that is accepted. The Settings choice, a click elsewhere closing it, and full-swipe Delete with Undo are kept; VoiceOver gets the actions from the system.
+
+## D-101 — Swipe settings (2026-12-18, Mac batch 8)
+A grouped form with a "Swipe Left" and a "Swipe Right" section, each with "Full swipe" and "Second action"; only the second may be "None". Since a side always has a full-swipe action, swipe right now starts as Pin (as in Apple Notes); swipe left stays Delete, then Pin.
+
+## D-102 — The slash list: the menu's material, closes on scroll (2026-12-18, Mac batch 8; extends D-097)
+It stays a standard popover (of the public surfaces tried beside a real menu, its glass is the closest), with the highlight inset as in a menu. A real `NSMenu` would take the typing from the note. It keeps its arrow. Scrolling the note closes it, as the system's completion lists do.
+
+## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
+Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).
+
+## D-104 — Focus mode keeps the page's width (2026-12-18, Mac batch 9; the owner chose it)
+Entering focus holds the web view at the width it had, centred in the pane, so the text only slides and never re-wraps; focus no longer widens the column. A window narrower than that shrinks it. The pane's side bands are drawn in the page's colour and pass clicks and scrolls to the page. The page-picture cross-fade is removed. The scroll bar is at the right edge of the held page, not of the window.
+
+## D-105 — Focus mode's motion is the system's (2026-12-18, Mac batch 9)
+The columns use only `NSSplitViewItem`'s animated collapse; our alpha fade and implicit animation around them are removed. Toolbar items still appear at once: `NSToolbarItem` has no animatable hidden state, and the whole toolbar is not hidden instead.
+## D-106 — Android A1 library preview (2026-12-18, owner-approved scope and build upgrades)
+
+Model: GPT-6
+
+The [A1 brief](ANDROID_A1.md) defines the scope. Use the existing Android app
+with a separate evaluation ID and first-use samples. This keeps real libraries and W1 separate
+while exercising the native save path. Use the Rust search and grouping APIs. Merge previews
+onto the complete unfiltered list so unreadable entries keep their normal open error.
+Use Material Expressive with local Roboto Flex, compare Haze on the list header with a stock
+surface and keep Android's motion settings. No additional editor, gestures, sync, pin commands
+or new formats. [Results and limits](testing/ANDROID_A1.md). Review is pending.
+
+## D-107 — Android A2 writing preview (2026-12-18, owner-approved scope)
+
+Model: GPT-6.2-sol
+
+A2 adds the shared CodeMirror writing area with AndroidX WebKit 1.18.0 and reuses
+the Android library and Rust writer. The separately installed preview uses
+invented notes. The writing page has one editable title. Formatting is docked
+by default, with a floating option for a selection. The editor host contract
+continues to govern revisions, saving and closing. Typed slash remains literal
+until native dismissal can clear the current request under an approved bridge
+decision. [Review evidence and limits](testing/ANDROID_A2.md).

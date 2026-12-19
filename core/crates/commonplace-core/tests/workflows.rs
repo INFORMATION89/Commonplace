@@ -505,3 +505,140 @@ fn a_deleted_note_can_be_restored_from_the_recycle_bin() {
     trash::os_limited::restore_all(items).unwrap();
     assert_eq!(library.bytes(&note.meta.path), before);
 }
+
+// ---- search and list rows (D-050) -----------------------------------------
+
+/// Every file under `dir` with its bytes, so a before/after comparison proves
+/// nothing was written, renamed, created or removed.
+fn snapshot(dir: &std::path::Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                let bytes = fs::read(&path).unwrap();
+                out.push((path, bytes));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, &mut out);
+    out.sort();
+    out
+}
+
+#[test]
+fn search_finds_notes_by_title_or_text_in_any_case_newest_first() {
+    let library = Library::new();
+    library.write("Garden.md", b"Plant TOMATOES along the fence\n");
+    library.write("Tomato soup.md", b"# Soup\nboil water\n");
+    library.write("Other.md", b"nothing here\n");
+    let vault = library.open();
+
+    let hits = vault.search_notes("tomato").unwrap();
+    let mut titles: Vec<&str> = hits.iter().map(|h| h.meta.title.as_str()).collect();
+    titles.sort();
+    assert_eq!(titles, ["Garden", "Tomato soup"]);
+    let garden = hits.iter().find(|h| h.meta.title == "Garden").unwrap();
+    assert_eq!(garden.preview, "Plant TOMATOES along the fence");
+    assert!(hits
+        .windows(2)
+        .all(|pair| pair[0].meta.modified_ms >= pair[1].meta.modified_ms));
+    assert!(vault.search_notes("zebra").unwrap().is_empty());
+}
+
+#[test]
+fn an_empty_query_lists_every_note_like_the_list() {
+    let library = Library::new();
+    library.write("A.md", b"# Heading\nfirst line\n");
+    library.write("sub/B.md", b"\xEF\xBB\xBFbody\n");
+    let vault = library.open();
+    let listed: Vec<String> = vault
+        .list_notes()
+        .unwrap()
+        .into_iter()
+        .map(|m| m.path)
+        .collect();
+    let searched: Vec<String> = vault
+        .search_notes("  ")
+        .unwrap()
+        .into_iter()
+        .map(|h| h.meta.path)
+        .collect();
+    assert_eq!(listed, searched);
+}
+
+#[test]
+fn search_handles_unicode_and_never_reads_the_id_block() {
+    let library = Library::new();
+    library.write(
+        "Café.md",
+        "Ärger mit der STRASSE\nΕλλάδα 日本語\n".as_bytes(),
+    );
+    let vault = library.open();
+    let note = vault.create_note(Some("Withid")).unwrap();
+    assert_eq!(vault.search_notes("ärger strasse").unwrap().len(), 1);
+    assert_eq!(vault.search_notes("ελλάδα").unwrap().len(), 1);
+    assert_eq!(vault.search_notes("日本語").unwrap().len(), 1);
+    assert_eq!(vault.search_notes("CAFÉ").unwrap().len(), 1);
+    assert!(vault.search_notes(&note.meta.id).unwrap().is_empty());
+}
+
+#[test]
+fn search_copes_with_a_large_note_and_a_file_that_is_not_text() {
+    let library = Library::new();
+    let mut big = "filler words go here\n".repeat(200_000);
+    big.push_str("needle at the very end\n");
+    library.write("Big.md", big.as_bytes());
+    library.write("Binary.md", &[0xFF, 0xFE, 0x00, 0x80]);
+    let vault = library.open();
+    let hits = vault.search_notes("needle").unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].preview, "filler words go here");
+    assert!(vault.search_notes("").unwrap().len() == 1);
+}
+
+#[test]
+fn searching_writes_nothing_anywhere() {
+    let library = Library::new();
+    library.write("No id.md", b"plain text, no id yet\n");
+    library.write(
+        "Has id.md",
+        b"---\nid: 123e4567-e89b-42d3-a456-426614174000\n---\nbody text\n",
+    );
+    let vault = library.open();
+    let before = (snapshot(&library.root()), snapshot(&library.state()));
+    for query in ["", "text", "no match at all", "ID"] {
+        vault.search_notes(query).unwrap();
+    }
+    assert_eq!(
+        before,
+        (snapshot(&library.root()), snapshot(&library.state()))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn search_skips_a_note_that_cannot_be_read_without_failing_or_leaking_text() {
+    let library = Library::new();
+    library.write("Good.md", b"readable secret-ish words\n");
+    // A link to a file that is gone reads like a note deleted during the search.
+    std::os::unix::fs::symlink(
+        library.root().join("missing-target.md"),
+        library.root().join("Gone.md"),
+    )
+    .unwrap();
+    let vault = library.open();
+    let hits = vault.search_notes("words").unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].meta.title, "Good");
+}
+
+#[test]
+fn a_bad_text_file_error_never_contains_note_text() {
+    let library = Library::new();
+    library.write("Bad.md", b"hidden words \xFF\xFE");
+    let vault = library.open();
+    assert!(vault.search_notes("hidden").unwrap().is_empty());
+}

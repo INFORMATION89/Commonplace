@@ -1,0 +1,143 @@
+import AppKit
+
+// Sizes and timings for the Mac window. Type, colour and writing geometry
+// come from the shared editor; everything else is a system default.
+enum Metric {
+  static let window = CGSize(width: 1280, height: 760)
+  static let minimumWindow = CGSize(width: 480, height: 400)
+  static let minimumEditor: CGFloat = 400
+  /// How far inside the page's edge a click beside it lands.
+  static let bandClickInset: CGFloat = 1
+  static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
+  /// The sidebar (All Notes, Recently Deleted) on the far left.
+  static let sidebar = (minimum: CGFloat(150), ideal: CGFloat(190), maximum: CGFloat(260))
+  /// The note list between the sidebar and the note.
+  static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
+  static let rowGap: CGFloat = 2
+  /// The note list's lines: a note (without and with its folders under it) and a date heading.
+  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(28))
+  /// The widest a message from the app grows, and the height of its capsule.
+  static let notice: CGFloat = 420
+  static let noticeHeight: CGFloat = 36
+  /// The room a percentage gets beside a stepper, so the controls next to it stay put as 95% becomes 100%.
+  static let percentField: CGFloat = 44
+  /// Where the capsule rests above the window's bottom edge, and how far it rises as it comes in.
+  static let noticeRest: CGFloat = 32
+  static let noticeRise: CGFloat = 6
+  /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
+  /// show before it scrolls, and its corner.
+  static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
+  static let paletteTint: CGFloat = 0.55
+  /// Below this window width the inspector opens as a popover instead.
+  /// (The note list takes room on the left too.)
+  static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
+  static let popover = CGSize(width: 320, height: 460)
+  static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
+  static let gap: CGFloat = 8
+  static let swatch: CGFloat = 18
+  static let corner: CGFloat = 6
+  /// Floating panels: clear room around the glass so its edge is not cut off,
+  /// and the padding between the glass and what it holds.
+  static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
+  /// Opacity of the paper-coloured fade under the toolbar, from the top edge down.
+  static let edgeFade: [CGFloat] = [1, 0.96, 0.8, 0.45, 0.13, 0]
+  static let linkForm: CGFloat = 380
+  static let shortcutField: CGFloat = 72
+  /// The current row in a list that does not own the keyboard.
+  static let currentRow = 0.2
+  /// Style previews stop growing here so the list stays scannable.
+  static let largestPreview: CGFloat = 26
+  /// The font menu: list size. Sample sizes come with the page's pictures.
+  static let fontList = CGSize(width: 340, height: 420)
+  static let settings = CGSize(width: 620, height: 520)
+  /// Height of a button in the selection bar, the size of the window toolbar's own.
+  static let barControl: CGFloat = 28
+  /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).
+  static let popUpBadge: CGFloat = 20, popUpGlyph: CGFloat = 10, popUpGap: CGFloat = 12.5, popUpInset: CGFloat = 3.5, popUpHeight: CGFloat = 24
+  /// The most a family's name may take of the closed Font row before it is cut off.
+  static let fontNameMax: CGFloat = 130
+  /// Full screen's toolbar band, as the checks sample it: how far down, the
+  /// distance either side of the inspector's edge, and how many levels of
+  /// 255 two neighbours or the paper may differ by.
+  static let fullScreenWait = 100 // tenths of a second to wait for the system to finish a full-screen change
+  /// Where the band is sampled: through the middle of the toolbar's controls, or, with the note list's controls across the left, above them.
+  static let bandEdge: CGFloat = 3
+  static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
+}
+
+/// Named surfaces, defined once and mapped to each platform's own material. Every panel, card and bar uses one.
+enum Surface {
+  /// The floating toolbar and the brief message: a capsule of glass.
+  case glassBar
+  /// A popover or floating panel beside the text.
+  case popover
+  /// A message card.
+  case card
+  /// A list of choices.
+  case menu
+  var corner: CGFloat {
+    switch self {
+    case .glassBar: Metric.corner * 4
+    case .popover, .menu: Metric.corner + Metric.panelPadding
+    case .card: Metric.corner * 2.5
+    }
+  }
+}
+
+/// Whether motion is skipped (Reduce Motion, or a test run on a locked screen that draws no animation frames).
+@MainActor enum Motion {
+  /// A test run on a locked screen, where nothing is drawn and picture-taking never answers.
+  static var unattended: Bool {
+    #if SELF_TEST
+    ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #else
+    false
+    #endif
+  }
+  static var still: Bool {
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if SELF_TEST
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    return still
+  }
+}
+
+enum Timing {
+  static let fade = 0.12
+  /// The floating toolbar fades out this slowly (none with Reduce Motion).
+  static let toolbarFade = 0.25
+  /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
+  static let capsule = 0.2
+  /// A message fades in (and rises a little) and fades out; the palette fades in growing from `paletteScale` and out faster.
+  static let messageIn = 0.2
+  static let messageOut = 0.15
+  static let paletteIn = 0.2
+  static let paletteOut = 0.1
+  static let paletteScale: CGFloat = 0.96
+  /// How long the toolbar's focus button takes to leave; the columns use the system's own motion; columns shown or hidden by hand use `columns`.
+  static let focus = 0.25
+  static let columns = 0.25
+  /// The reset arrow fades in and out of its reserved slot.
+  static let reset = 0.15
+}
+
+/// System symbols for shared commands. Commands without one use their name.
+enum Symbol {
+  static let names: [String: String] = [
+    "bold": "bold", "italic": "italic", "strikethrough": "strikethrough", "code": "chevron.left.forwardslash.chevron.right",
+    "link": "link", "paragraph": "paragraphsign", "heading1": "1.square", "heading2": "2.square", "heading3": "3.square",
+    "heading4": "4.square", "heading5": "5.square", "heading6": "6.square", "bullet": "list.bullet", "number": "list.number",
+    "task": "checklist", "quote": "text.quote", "toggleTask": "checkmark.circle", "indent": "increase.indent",
+    "outdent": "decrease.indent", "table": "tablecells", "codeBlock": "curlybraces", "divider": "minus",
+    "attachment": "paperclip", "undo": "arrow.uturn.backward", "redo": "arrow.uturn.forward", "find": "magnifyingglass",
+    "outline": "list.bullet.indent", "info": "info.circle", "appearance": "paintpalette", "inspector": "sidebar.trailing",
+    "source": "chevron.left.slash.chevron.right", "commands": "command", "focus.chrome": "rectangle.center.inset.filled",
+    "focus.paragraph": "text.aligncenter", "focus.sentence": "text.line.first.and.arrowtriangle.forward",
+    "focus.typewriter": "arrow.up.and.down.text.horizontal", "focus.off": "xmark.circle",
+  ]
+  static func image(_ id: String, _ label: String) -> NSImage? {
+    names[id].flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: label) }
+  }
+}

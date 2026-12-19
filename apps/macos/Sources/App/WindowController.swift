@@ -1,0 +1,787 @@
+import WebKit
+import SwiftUI
+
+private extension NSToolbarItem.Identifier {
+  static let listTrackingSeparator = Self("listTrackingSeparator")
+  static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
+  static let leaveFocus = Self("leaveFocus")
+  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
+}
+
+/// One window: the writing area, a docked inspector and the toolbar.
+final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuDelegate, NSToolbarItemValidation {
+  let model: EditorModel
+  let editor: EditorController
+  /// The notes of the library; nil in the self-test build, which writes on the page's practice notes.
+  let library: Library?
+  let split = NSSplitViewController()
+  private(set) var sidebar: NSSplitViewItem?
+  /// The list of notes, between the sidebar and the note.
+  private(set) var noteList: NSSplitViewItem?
+  private var collapseWatch: [NSKeyValueObservation] = []
+  /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
+  /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
+  /// remembered. A plain box, because the watchers below are not tied to the main actor.
+  private final class Adaptation: @unchecked Sendable { var on = false }
+  private let adaptation = Adaptation()
+  private(set) var inspector: NSSplitViewItem!
+  private(set) var popover: NSPopover?
+  private(set) var popoverKind = ""
+  /// The notes opened this run, newest first, for the palette's "Recent".
+  private var recents = RecentNotes(limit: AppConfig.paletteRecent)
+  private(set) lazy var commandSearch: CommandSearchPanel = {
+    let panel = CommandSearchPanel(model: model, notes: library?.notes) { [weak self] in
+      guard let self, let notes = self.library?.notes else { return [] }
+      return self.recents.hits(in: notes.notes)
+    }
+    // Closing the palette gives the keyboard back to where it was; the page also needs telling, or it has forgotten it was typing.
+    panel.restore = { [weak self] previous in
+      guard let self, let window else { return }
+      if previous == nil || (previous as? NSView).map({ $0.isDescendant(of: editor.web) }) == true {
+        editor.focus()
+        model.send("focus")
+      } else if let previous, previous !== window { window.makeFirstResponder(previous) }
+    }
+    return panel
+  }()
+  private var settings: NSWindowController?
+  private var toolbarVisible: NSKeyValueObservation?
+  /// The old page of the note, kept on top while focus mode changes it, then faded out (the cross-fade).
+  /// What was showing before focus mode hid the interface, so leaving puts back exactly that.
+  private struct ChromeLayout { var sidebar: Bool, list: Bool, inspector: Bool, toolbar: Bool }
+  private var chromeBefore: ChromeLayout?
+  /// True while the page's "hide interface" flag is mirrored by the window.
+  private var chromeHidden: Bool { chromeBefore != nil }
+  /// Set while the app itself turns "hide interface" off, so the page's Escape is told apart from it.
+  private var expectChromeOff = false
+  /// Reopen the docked inspector once there is room for it again.
+  private var waitingForRoom = false
+  /// Whether the panel was already open when search took it over.
+  private var openBeforeSearch = false
+  /// Commands offered as optional toolbar buttons.
+  private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "attachment", "undo", "redo",
+    "outline", "info", "appearance", "find", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
+
+  init(model: EditorModel, library: Library?) {
+    self.model = model
+    self.library = library
+    editor = EditorController(model: model, pictures: library?.pictures)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: Metric.window),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    super.init(window: window)
+    window.isReleasedWhenClosed = false
+    window.contentMinSize = Metric.minimumWindow
+    // Without this AppKit draws its own title-bar background and a line under it.
+    window.titlebarAppearsTransparent = true
+    window.titlebarSeparatorStyle = .none
+    window.toolbarStyle = .unified
+    window.delegate = self
+
+    let main = NSSplitViewItem(viewController: editor)
+    main.minimumThickness = Metric.minimumEditor
+    let panel = NSHostingController(rootView: Inspector(model: model, window: self))
+    panel.sizingOptions = []
+    inspector = NSSplitViewItem(inspectorWithViewController: panel)
+    inspector.minimumThickness = Metric.inspector.minimum
+    inspector.maximumThickness = Metric.inspector.maximum
+    inspector.canCollapse = true
+    inspector.isCollapsed = true
+    if let library {
+      let places = NSHostingController(rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }))
+      places.sizingOptions = []
+      let item = NSSplitViewItem(sidebarWithViewController: places)
+      item.minimumThickness = Metric.sidebar.minimum
+      item.maximumThickness = Metric.sidebar.maximum
+      item.canCollapse = true
+      sidebar = item
+      let notesList = NSHostingController(rootView: Sidebar(notes: library.notes, library: library, state: library.sidebar))
+      notesList.sizingOptions = []
+      let listItem = NSSplitViewItem(viewController: notesList)
+      listItem.minimumThickness = Metric.noteList.minimum
+      listItem.maximumThickness = Metric.noteList.maximum
+      listItem.canCollapse = true
+      noteList = listItem
+      // The choice of hidden columns is remembered.
+      let defaults = UserDefaults.standard
+      item.isCollapsed = defaults.bool(forKey: AppConfig.hiddenSidebarKey)
+      listItem.isCollapsed = defaults.bool(forKey: AppConfig.hiddenNoteListKey)
+      collapseWatch = [
+        item.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
+          if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenSidebarKey) }
+        },
+        listItem.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
+          if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenNoteListKey) }
+        },
+      ]
+      split.splitViewItems = [item, listItem, main, inspector]
+    } else {
+      split.splitViewItems = [main, inspector]
+    }
+    window.contentViewController = split
+    window.setContentSize(Metric.window)
+    window.center()
+    // The list opens at its ideal width, not the least it may have.
+    if sidebar != nil {
+      split.view.layoutSubtreeIfNeeded()
+      // The column widths are remembered by the split view itself; the first time they start at their ideal.
+      split.splitView.autosaveName = AppConfig.columnsAutosaveName
+      if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames " + AppConfig.columnsAutosaveName) == nil {
+        split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
+        split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
+      }
+    }
+    if let notes = library?.notes {
+      editor.undo = { await notes.undoDelete() }
+      editor.messages = notes.messages
+    }
+    Self.applyAppearanceMode(Self.appearanceMode)
+    if #available(macOS 26, *), let library, let listItem = noteList {
+      // The place and count (and the search field) sit in the column's own top accessory, so rows scroll under it with the
+      // system's scroll-edge effect.
+      let header = NSHostingController(rootView: ListHeader(notes: library.notes, state: library.sidebar))
+      let accessory = NSSplitViewItemAccessoryViewController()
+      accessory.view = header.view
+      accessory.addChild(header)
+      if #available(macOS 26.1, *) { accessory.preferredScrollEdgeEffectStyle = .soft }
+      listItem.addTopAlignedAccessoryViewController(accessory)
+      library.sidebar.headerInAccessory = true
+    }
+
+    let toolbar = NSToolbar(identifier: "writing")
+    toolbar.delegate = self
+    toolbar.allowsUserCustomization = true
+    toolbar.autosavesConfiguration = false
+    toolbar.displayMode = .iconOnly
+    window.toolbar = toolbar
+    toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
+
+    model.stateChanged = { [weak self] in self?.refresh() }
+    library?.focusNote = { [weak self] in self?.editor.focus() }
+    library?.notes.changed = { [weak self] in self?.refresh() }
+    library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
+    editor.present = { [weak self] in self?.present($0) }
+    editor.isReady = { [weak self] in self?.connected() }
+    // The menu bar (New Note, Quit, …) works from the first moment; it is rebuilt with every command once the page has loaded.
+    NSApp.mainMenu = MenuBuilder.bar(model, self)
+  }
+  required init?(coder: NSCoder) { nil }
+
+  private func connected() {
+    NSApp.mainMenu = MenuBuilder.bar(model, self)
+    rebuildToolbarItems()
+    refresh()
+    editor.focus()
+  }
+
+  // MARK: Title, colour and focus
+
+  /// The title bar stays transparent in full screen, so the page's colour shows behind the toolbar. A full-height inspector
+  /// would then be drawn a second time as a pale rectangle at the far left (seen with the sidebar hidden), so there it
+  /// starts below the toolbar.
+  func windowWillEnterFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = false }
+  func windowWillExitFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = true }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = true }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = false }
+  /// True once the system has finished entering full screen, false once it has finished leaving.
+  private(set) var isInFullScreen = false
+  func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true }
+  func windowDidExitFullScreen(_ notification: Notification) { isInFullScreen = false }
+
+  private func refresh() {
+    guard let window else { return }
+    refreshTitle()
+    if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }) {
+      // Color Use tints the note's page only: the window, list and toolbar keep the plain page colour (Accent Only) or the
+      // system's own, never a tint.
+      let tinted = (model.appearance.settings["treatment"]?.value.string ?? "accent") != "accent"
+      let chrome = tinted ? NSColor.textBackgroundColor : paper
+      if window.backgroundColor != chrome { window.backgroundColor = chrome }
+      if editor.paper != paper { editor.paper = paper }
+    }
+    if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
+    refreshToolbar()
+    if model.flags.chrome != chromeHidden {
+      let leftByPage = chromeHidden && !model.flags.chrome && !expectChromeOff
+      setChromeHidden(model.flags.chrome)
+      expectChromeOff = false
+      // Escape in the page turned the interface back on: the rest of focus mode ends with it.
+      if leftByPage { leaveFocusMode() }
+    }
+    if let notes = library?.notes {
+      editor.isEmpty = notes.openID == nil
+      if let id = notes.openID { recents.opened(id) }
+      if library?.sidebar.paper != window.backgroundColor { library?.sidebar.paper = window.backgroundColor }
+    }
+  }
+
+  /// The saved state last drawn in the subtitle.
+  private var shownState = ""
+
+  private func refreshTitle() {
+    guard let window else { return }
+    // The window's title is the note's name, for the Window menu, Mission Control and VoiceOver; with a library it is not
+    // drawn. The save state is a small label in the toolbar (the page's own title is the one seen above the text).
+    let title = library?.notes.windowTitle ?? model.note.title
+    if window.title != title { window.title = title }
+    let saved = library?.notes.stateText ?? ""
+    shownState = saved
+    if library != nil {
+      window.titleVisibility = .hidden
+      window.subtitle = ""
+      let word = model.flags.source ? AppConfig.sourceWord : saved
+      if stateLabel.stringValue != word { stateLabel.stringValue = word }
+      stateLabel.isHidden = word.isEmpty
+    } else {
+      let details = [model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
+      let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
+      if window.subtitle != subtitle { window.subtitle = subtitle }
+    }
+  }
+
+  // MARK: Focus mode
+
+  /// The three parts of focus mode, each its own switch (View › Focus).
+  enum FocusPart: CaseIterable { case hideChrome, paragraph, typewriter
+    var key: String {
+      switch self {
+      case .hideChrome: AppConfig.focusKeys.hideChrome
+      case .paragraph: AppConfig.focusKeys.paragraph
+      case .typewriter: AppConfig.focusKeys.typewriter
+      }
+    }
+    var fallback: Bool {
+      switch self {
+      case .hideChrome: AppConfig.focusDefaults.hideChrome
+      case .paragraph: AppConfig.focusDefaults.paragraph
+      case .typewriter: AppConfig.focusDefaults.typewriter
+      }
+    }
+  }
+  /// What entering focus mode turns on: the person's last choices, remembered on this Mac.
+  func rememberedFocus(_ part: FocusPart) -> Bool {
+    UserDefaults.standard.object(forKey: part.key) as? Bool ?? part.fallback
+  }
+  func focusPartOn(_ part: FocusPart) -> Bool {
+    switch part {
+    case .hideChrome: model.flags.chrome
+    case .paragraph: model.flags.emphasis == "paragraph"
+    case .typewriter: model.flags.typewriter
+    }
+  }
+  /// Any part is on.
+  var focusModeOn: Bool { FocusPart.allCases.contains(where: focusPartOn) || model.flags.emphasis != "off" }
+
+  func toggleFocusMode() { if focusModeOn { leaveFocusMode() } else { enterFocusMode() } }
+  func enterFocusMode() { applyFocus { rememberedFocus($0) } }
+  func leaveFocusMode() { applyFocus { _ in false } }
+  /// One switch: it also becomes what the next "Enter Focus Mode" turns on.
+  func toggleFocus(_ part: FocusPart) {
+    let next = !focusPartOn(part)
+    UserDefaults.standard.set(next, forKey: part.key)
+    applyFocus { $0 == part ? next : focusPartOn($0) }
+  }
+  /// Asks the page (the one that knows paragraph emphasis and typewriter scrolling) for what is wanted, and nothing else.
+  private func applyFocus(_ wanted: (FocusPart) -> Bool) {
+    let hide = wanted(.hideChrome), paragraph = wanted(.paragraph), typewriter = wanted(.typewriter)
+    if model.flags.chrome != hide {
+      expectChromeOff = !hide
+      model.run("focus.chrome")
+    }
+    if (model.flags.emphasis == "paragraph") != paragraph || (!paragraph && model.flags.emphasis != "off") {
+      model.run(paragraph ? "focus.paragraph" : "focus.\(model.flags.emphasis)")
+    }
+    if model.flags.typewriter != typewriter { model.run("focus.typewriter") }
+  }
+
+  /// Hides the sidebar, the list, the inspector and the toolbar, or puts back exactly what was showing.
+  private func setChromeHidden(_ hidden: Bool) {
+    guard let window else { return }
+    closePopover()
+    if hidden {
+      guard chromeBefore == nil else { return }
+      chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
+        toolbar: window.toolbar?.isVisible ?? true)
+      editor.holdWidth()
+      showFocusToolbar(true, was: chromeBefore?.toolbar ?? true)
+      collapseForFocus(sidebar: true, list: true, inspector: true)
+    } else if let before = chromeBefore {
+      chromeBefore = nil
+      showFocusToolbar(false, was: before.toolbar)
+      collapseForFocus(sidebar: !before.sidebar, list: !before.list, inspector: !before.inspector)
+      adaptColumns()
+    }
+    editor.focus()
+  }
+
+  /// In focus mode the toolbar keeps one button, Leave Focus Mode, in the trailing place the inspector button has; the other
+  /// items fade away with the system's own animation and come back the same way. Before macOS 15 (which cannot hide single
+  /// items) the toolbar is hidden as a whole.
+  private func showFocusToolbar(_ on: Bool, was visible: Bool) {
+    guard let toolbar = window?.toolbar else { return }
+    guard #available(macOS 15, *) else { return toolbar.isVisible = on ? false : visible }
+    let leave = toolbar.items.firstIndex { $0.itemIdentifier == .leaveFocus }
+    if on {
+      if leave == nil { toolbar.insertItem(withItemIdentifier: .leaveFocus, at: toolbar.items.count) }
+      toolbar.items.first { $0.itemIdentifier == .leaveFocus }?.isHidden = false
+    } else if let leave {
+      toolbar.items[leave].isHidden = true
+      let gone = toolbar.items[leave]
+      Task { [weak toolbar] in
+        try? await Task.sleep(for: .seconds(Timing.focus))
+        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == .leaveFocus && !$0.isHidden }), let at = toolbar.items.firstIndex(of: gone) { toolbar.removeItem(at: at) }
+      }
+    }
+    for item in toolbar.items where !Self.staysInFocus.contains(item.itemIdentifier) { item.isHidden = on }
+  }
+  private static let staysInFocus: Set<NSToolbarItem.Identifier> = [.leaveFocus, .flexibleSpace, .space]
+  /// True while the toolbar shows nothing but Leave Focus Mode (for the self-test).
+  var toolbarShowsOnlyLeave: Bool {
+    guard let toolbar = window?.toolbar else { return false }
+    if #available(macOS 15, *) {
+      return toolbar.items.contains { $0.itemIdentifier == .leaveFocus && !$0.isHidden }
+        && toolbar.items.allSatisfy { Self.staysInFocus.contains($0.itemIdentifier) || $0.isHidden }
+    }
+    return !toolbar.isVisible
+  }
+  var toolbarIsShown: Bool {
+    guard let toolbar = window?.toolbar else { return false }
+    if #available(macOS 15, *) { return toolbar.isVisible && !toolbar.items.contains { $0.itemIdentifier == .leaveFocus } }
+    return toolbar.isVisible
+  }
+  /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
+  /// The columns move with the split view's own collapse; the page keeps its width until they are back.
+  private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
+    adaptation.on = true
+    NSAnimationContext.runAnimationGroup({ _ in
+      setCollapsed(sidebar, hideSidebar)
+      setCollapsed(noteList, hideList)
+      setInspector(!hideInspector)
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated { if let self, !self.chromeHidden { self.editor.releaseWidth() } }
+    })
+    DispatchQueue.main.async { [adaptation] in adaptation.on = false }
+  }
+
+  /// True while focus mode has the interface hidden.
+  var isChromeHidden: Bool { chromeHidden }
+
+  // MARK: Light, Dark, System
+
+  static var appearanceMode: String { UserDefaults.standard.string(forKey: AppConfig.appearanceModeKey) ?? "system" }
+  static func applyAppearanceMode(_ mode: String) {
+    NSApp.appearance = mode == "light" ? NSAppearance(named: .aqua) : mode == "dark" ? NSAppearance(named: .darkAqua) : nil
+  }
+  func setAppearanceMode(_ mode: String) {
+    UserDefaults.standard.set(mode, forKey: AppConfig.appearanceModeKey)
+    Self.applyAppearanceMode(mode)
+  }
+
+  // MARK: Inspector
+
+  /// Narrower than the note, the inspector and the columns that are showing need: the inspector opens as a popover.
+  var isCompact: Bool {
+    let columns = (sidebar.map { $0.isCollapsed ? 0 : Metric.sidebar.minimum } ?? 0) + (noteList.map { $0.isCollapsed ? 0 : Metric.noteList.minimum } ?? 0)
+    return (window?.frame.width ?? 0) < Metric.minimumEditor + Metric.inspector.minimum + columns
+  }
+  var inspectorVisible: Bool { !inspector.isCollapsed || (popover != nil && popoverKind == "inspector") }
+
+  private func setInspector(_ open: Bool) {
+    guard inspector.isCollapsed == open else { return }
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if SELF_TEST
+    // A locked screen draws no animation frames, so a test run would never see the panel arrive.
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    if still { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
+  }
+  /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
+  private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
+    guard let item, item.isCollapsed != collapsed else { return }
+    var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #if SELF_TEST
+    still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
+    #endif
+    if still { item.isCollapsed = collapsed } else { item.animator().isCollapsed = collapsed }
+  }
+  func show(_ pane: Pane) {
+    if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
+    model.pane = pane
+    if isCompact {
+      guard popoverKind != "inspector" || popover == nil else { return }
+      present(Inspector(model: model, window: self).frame(width: Metric.popover.width, height: Metric.popover.height), kind: "inspector", from: .inspectorButton)
+    } else { setInspector(true) }
+  }
+  func closeInspector() {
+    if popoverKind == "inspector" { closePopover() }
+    waitingForRoom = false
+    setInspector(false)
+    model.send("endSearch")
+    model.pane = model.lastPane
+    editor.focus()
+  }
+  /// Leaving search returns to the pane that was showing, or closes the panel
+  /// that search itself opened.
+  func closeSearch() {
+    guard openBeforeSearch else { return closeInspector() }
+    model.send("endSearch")
+    model.pane = model.lastPane
+    editor.focus()
+  }
+  /// Too narrow for the note and the columns showing: the note list goes first, then the sidebar, and they come back when
+  /// there is room again (unless the person had hidden them).
+  private func adaptColumns() {
+    guard let window, let sidebar, let noteList, !chromeHidden else { return }
+    let defaults = UserDefaults.standard
+    let room = window.frame.width - (inspector.isCollapsed ? 0 : Metric.inspector.minimum) - Metric.minimumEditor
+    let wantsList = !defaults.bool(forKey: AppConfig.hiddenNoteListKey), wantsSidebar = !defaults.bool(forKey: AppConfig.hiddenSidebarKey)
+    let fitsList = room >= Metric.noteList.minimum
+    let fitsBoth = room >= Metric.noteList.minimum + Metric.sidebar.minimum
+    adaptation.on = true
+    defer { adaptation.on = false }
+    let showList = wantsList && fitsList, showSidebar = wantsSidebar && (fitsBoth || (!showList && room >= Metric.sidebar.minimum))
+    if noteList.isCollapsed == showList { noteList.isCollapsed = !showList }
+    if sidebar.isCollapsed == showSidebar { sidebar.isCollapsed = !showSidebar }
+  }
+  func windowDidResize(_ notification: Notification) {
+    adaptColumns()
+    if isCompact, !inspector.isCollapsed {
+      inspector.isCollapsed = true
+      waitingForRoom = true
+    } else if !isCompact, waitingForRoom {
+      waitingForRoom = false
+      inspector.isCollapsed = false
+    }
+  }
+
+  // MARK: Panels requested by commands
+
+  private func present(_ id: String) {
+    switch id {
+    case "find", "replace":
+      // With focus in the note list, the shortcut searches the notes; in the note it finds in the note.
+      if library != nil, id == "find", focusIsInList { focusSearch(); return }
+      // The shortcut that opened search also closes it, once focus is already in it.
+      if id == "find", inspectorVisible, model.pane == .find, !editor.hasFocus, !model.flags.chrome { closeSearch(); return }
+      if model.pane != .find || !inspectorVisible { openBeforeSearch = inspectorVisible }
+      model.replacing = id == "replace" || model.replacing
+      show(.find)
+      model.searchFocus += 1
+    case "outline", "info", "appearance":
+      let pane = Pane(rawValue: id)!
+      if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
+    case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
+    case "commands": if let window { commandSearch.toggle(over: window) }
+    case "notelist": toggleNoteList()
+    default: break
+    }
+  }
+  private func present(_ content: some View, kind: String, from item: NSToolbarItem.Identifier) {
+    let same = popover != nil && popoverKind == kind
+    closePopover()
+    guard !same else { return }
+    let next = NSPopover()
+    next.behavior = kind == "inspector" ? .semitransient : .transient
+    next.delegate = self
+    // Measure first: a popover that grows after it opens leaves its button.
+    let host = NSHostingController(rootView: content)
+    host.sizingOptions = .preferredContentSize
+    next.contentSize = host.view.fittingSize
+    next.contentViewController = host
+    popover = next
+    popoverKind = kind
+    if let anchor = window?.toolbar?.visibleItems?.first(where: { $0.itemIdentifier == item }) { next.show(relativeTo: anchor) }
+    else { next.show(relativeTo: NSRect(x: editor.view.bounds.midX, y: editor.view.safeAreaRect.maxY, width: 1, height: 1), of: editor.view, preferredEdge: .minY) }
+  }
+  func closePopover() {
+    popover?.close()
+    popover = nil
+  }
+  func showFormat() { present(FormatPopover(model: model) { [weak self] in self?.closePopover(); self?.editor.focus() }, kind: "format", from: .format) }
+  func showQuickAppearance() {
+    present(QuickAppearance(model: model) { [weak self] in self?.closePopover(); self?.show(.appearance) }, kind: "appearance",
+      from: window?.toolbar?.visibleItems?.contains { $0.itemIdentifier == .quickAppearance } == true ? .quickAppearance : .options)
+  }
+  func showSettings() {
+    if settings == nil { settings = SettingsWindow.make(model) { [weak self] in self?.refresh() } }
+    settings?.showWindow(nil)
+    settings?.window?.makeKeyAndOrderFront(nil)
+  }
+
+  // MARK: Toolbar
+
+  /// Saved or Edited, as a small secondary label in the toolbar, in a slot as wide as the widest word so nothing moves
+  /// when it changes (as in Apple Notes: no animation). The note's name is not here; it is the window's title, which
+  /// is hidden visually and still read by the Window menu, Mission Control and VoiceOver.
+  private let stateLabel = StateLabel(labelWithString: "")
+  /// The save state as drawn (for the self-test).
+  var stateWord: String { stateLabel.stringValue }
+  /// The slot's frame in the window (for the self-test).
+  var stateSlot: CGRect { stateLabel.frame }
+  private lazy var stateItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .saveState)
+    stateLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    stateLabel.textColor = .secondaryLabelColor
+    stateLabel.alignment = .center
+    stateLabel.lineBreakMode = .byClipping
+    stateLabel.maximumNumberOfLines = 1
+    stateLabel.cell?.wraps = false
+    stateLabel.translatesAutoresizingMaskIntoConstraints = false
+    let widest = AppConfig.stateWords.map { ($0 as NSString).size(withAttributes: [.font: stateLabel.font as Any]).width }.max() ?? 0
+    stateLabel.widthAnchor.constraint(equalToConstant: ceil(widest) + 2 * Metric.gap).isActive = true
+    stateLabel.setAccessibilityLabel("Save state")
+    item.view = stateLabel
+    item.label = "Save State"
+    item.paletteLabel = "Save State"
+    item.visibilityPriority = .low
+    return item
+  }()
+
+  func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+  }
+  func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+    [.toggleSidebar, .listTrackingSeparator, .saveState, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+  }
+  /// The inspector button always stays, always last. So does the note's name, always first.
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState] }
+  func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
+    itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
+  }
+  func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+    switch id {
+    case .listTrackingSeparator:
+      return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1)
+    case .inspectorTrackingSeparator:
+      return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
+    case .saveState: return stateItem
+    case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
+    case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
+    case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
+    case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }
+    case .leaveFocus:
+      let shortcut = MenuBuilder.shortcut(titled: ["Leave Focus Mode", "Enter Focus Mode"], in: NSApp.mainMenu)
+      let item = button(id, "Leave Focus Mode", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.leaveFocusMode() }
+      if !shortcut.isEmpty { item.toolTip = "Leave Focus Mode (\(shortcut))" }
+      return item
+    case .insert: return menu(id, "Insert", "plus")
+    case .options: return menu(id, "Note Options", "ellipsis")
+    default:
+      guard optional.contains(id.rawValue) else { return nil }
+      return toggle(id, model.command(id.rawValue)?.name ?? id.rawValue, Symbol.names[id.rawValue] ?? "circle")
+    }
+  }
+  private func button(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String, run: @escaping @MainActor () -> Void) -> NSToolbarItem {
+    let item = ClosureToolbarItem(itemIdentifier: id, run: run)
+    return name(item, label, symbol)
+  }
+  /// A command button that can show "on". It is a view so it stays in the shared
+  /// glass capsule; a prominent item moves into its own. The page's state decides
+  /// what it shows: pressing it only runs the command.
+  private func toggle(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
+    let item = ToggleToolbarItem(itemIdentifier: id, image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()) { [weak self] in
+      if id.rawValue == "focus.chrome" { self?.toggleFocusMode() } else { self?.model.run(id.rawValue) }
+    }
+    item.label = label
+    item.paletteLabel = label
+    item.toolTip = label
+    // A button added back shows the state now, not the one it left with.
+    shownToolbar[id.rawValue] = nil
+    if model.command(id.rawValue) != nil { item.show(on: model.state(id.rawValue).isOn, enabled: enabled(id), tip: model.tip(id.rawValue)) }
+    return item
+  }
+  private func menu(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String) -> NSToolbarItem {
+    let item = NSMenuToolbarItem(itemIdentifier: id)
+    item.showsIndicator = false
+    item.menu = NSMenu(title: label)
+    item.menu.delegate = self
+    return name(item, label, symbol)
+  }
+  private func name(_ item: NSToolbarItem, _ label: String, _ symbol: String) -> NSToolbarItem {
+    item.label = label
+    item.paletteLabel = label
+    item.toolTip = label
+    item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+    item.isBordered = true
+    return item
+  }
+  /// Names come from the page, which loads after the toolbar exists.
+  private func rebuildToolbarItems() {
+    for item in window?.toolbar?.items ?? [] {
+      guard let command = model.command(item.itemIdentifier.rawValue) else { continue }
+      item.label = command.name
+      item.paletteLabel = command.name
+    }
+  }
+  /// What each toolbar item last showed. This runs on every caret move, and
+  /// writing an unchanged image, tip or style makes the system re-animate the
+  /// button, which looked like flicker while moving through text.
+  private var shownToolbar: [String: String] = [:]
+  private func refreshToolbar() {
+    for item in window?.toolbar?.items ?? [] {
+      let id = item.itemIdentifier == .inspectorButton ? "inspector" : item.itemIdentifier.rawValue
+      guard model.command(id) != nil else { continue }
+      let on = model.state(id).isOn, tip = model.tip(id), key = "\(on)|\(tip)|\(item.label)|\(enabled(item.itemIdentifier))"
+      guard shownToolbar[item.itemIdentifier.rawValue] != key else { continue }
+      shownToolbar[item.itemIdentifier.rawValue] = key
+      item.toolTip = tip
+      if let item = item as? ToggleToolbarItem { item.show(on: on, enabled: enabled(item.itemIdentifier), tip: tip) }
+      else if item.image == nil { item.image = Symbol.image(id, item.label) }
+    }
+    window?.toolbar?.validateVisibleItems()
+  }
+  func validateToolbarItem(_ item: NSToolbarItem) -> Bool { enabled(item.itemIdentifier) }
+  func enabled(_ id: NSToolbarItem.Identifier) -> Bool {
+    if [.format, .insert].contains(id) { return model.ready && !model.flags.source }
+    return model.command(id.rawValue) == nil || model.state(id.rawValue).enabled
+  }
+
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    switch menu.title {
+    case "File": break
+    case "Insert":
+      menu.removeAllItems()
+      MenuBuilder.add(MenuBuilder.ids(model, "Insert") + ["", "link"], to: menu, model)
+    case "Note Options":
+      menu.removeAllItems()
+      // The library's own commands (New Note, Search Notes, Recently Deleted) live in the sidebar; this menu is the note's.
+      for item in MenuBuilder.noteActions(self) where [MenuBuilder.renameNoteID, MenuBuilder.pinNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
+      menu.addItem(.separator())
+      menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
+      // Focus Mode is one switch here; its parts are in View › Focus.
+      MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
+      menu.addItem(MenuBuilder.focusItems(self)[0])
+      menu.addItem(.separator())
+      MenuBuilder.add(["codeLines", "source", "", "copyMarkdown", "pasteMarkdown"], to: menu, model)
+      menu.addItem(.separator())
+      menu.addItem(ActionItem("Customize Toolbar…") { [weak self] in self?.window?.runToolbarCustomizationPalette(nil) })
+    default: break
+    }
+  }
+  // MARK: Notes
+
+  func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
+  func deleteNote() { if let notes = library?.notes { Task { await notes.deleteOpenNote() } } }
+  func renameNote() { model.send("focusTitle") }
+  /// Pin or Unpin for the open note (a note without an id of its own cannot be pinned until it is first edited).
+  var isOpenNotePinned: Bool { library?.notes.openID.map { library?.notes.pinned.contains($0) == true } ?? false }
+  var canPinOpenNote: Bool {
+    guard let notes = library?.notes, let id = notes.openID else { return false }
+    return notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
+  }
+  func togglePin() {
+    guard let notes = library?.notes, let id = notes.openID else { return }
+    let pin = !notes.pinned.contains(id)
+    Task { await notes.setPinned(id, pin) }
+  }
+  func showOpenNoteInFinder() {
+    guard let path = library?.notes.openPath, let url = library?.folder?.appending(path: path) else { return }
+    NSWorkspace.shared.activateFileViewerSelecting([url])
+  }
+  /// True when the keyboard is in the list of notes (its search field or its rows), never decided by the pointer.
+  var focusIsInList: Bool {
+    guard let list = noteList?.viewController.view, let field = window?.firstResponder as? NSView else { return false }
+    // The search field sits in the column's top accessory (macOS 26), beside the list's own view.
+    var places = [list]
+    if #available(macOS 26, *) { places += noteList?.topAlignedAccessoryViewControllers.map(\.view) ?? [] }
+    return places.contains { field.isDescendant(of: $0) }
+  }
+  /// Moves the keyboard to the open note's row in the list, if the list is showing.
+  func focusListRow() {
+    guard let list = noteList, !list.isCollapsed else { return }
+    func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+    if let table = table(list.viewController.view) { window?.makeFirstResponder(table) }
+  }
+  func focusSearch() {
+    guard let library else { return }
+    if noteList?.isCollapsed == true { noteList?.isCollapsed = false }
+    library.notes.hideDeletedIfShowing()
+    library.sidebar.searchFocus += 1
+  }
+  /// View › Hide Note List: the list of notes, with the sidebar and the note as they are.
+  func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
+  func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
+  func toggleDeleted() {
+    guard let notes = library?.notes else { return }
+    Task { if notes.showingDeleted { await notes.hideDeleted() } else { await notes.showDeleted() } }
+  }
+  /// Leaving the window saves at once.
+  func windowDidResignKey(_ notification: Notification) { if let notes = library?.notes { Task { await notes.save() } } }
+
+  func windowWillClose(_ notification: Notification) {
+    editor.tools.hide()
+    editor.slashPanel.hide()
+  }
+}
+
+extension WindowController: NSPopoverDelegate {
+  func popoverDidClose(_ notification: Notification) {
+    guard notification.object as? NSPopover === popover || popover == nil else { return }
+    if popoverKind == "inspector" { model.send("endSearch") }
+    popover = nil
+    popoverKind = ""
+  }
+}
+
+private final class ToggleToolbarItem: NSToolbarItem {
+  private let run: @MainActor () -> Void
+  private let button = NSButton()
+  private var on = false
+  init(itemIdentifier: NSToolbarItem.Identifier, image: NSImage, run: @escaping @MainActor () -> Void) {
+    self.run = run
+    super.init(itemIdentifier: itemIdentifier)
+    button.image = image
+    button.imagePosition = .imageOnly
+    button.bezelStyle = .toolbar
+    button.setButtonType(.pushOnPushOff)
+    button.target = self
+    button.action = #selector(choose)
+    view = button
+    let entry = NSMenuItem(title: "", action: #selector(choose), keyEquivalent: "")
+    entry.target = self
+    menuFormRepresentation = entry
+  }
+  override var label: String { didSet { menuFormRepresentation?.title = label; button.setAccessibilityLabel(label) } }
+  @objc private func choose() {
+    button.state = on ? .on : .off
+    run()
+  }
+  func show(on: Bool, enabled: Bool, tip: String) {
+    self.on = on
+    button.state = on ? .on : .off
+    button.isEnabled = enabled
+    button.toolTip = tip
+    menuFormRepresentation?.state = on ? .on : .off
+    menuFormRepresentation?.isEnabled = enabled
+  }
+}
+
+private final class ClosureToolbarItem: NSToolbarItem {
+  private let run: @MainActor () -> Void
+  init(itemIdentifier: NSToolbarItem.Identifier, run: @escaping @MainActor () -> Void) {
+    self.run = run
+    super.init(itemIdentifier: itemIdentifier)
+    target = self
+    action = #selector(choose)
+  }
+  @objc private func choose() { run() }
+  override func validate() {
+    isEnabled = (toolbar?.delegate as? WindowController)?.enabled(itemIdentifier) ?? true
+  }
+}
+
+/// The save state in the toolbar. A click on it drags the window like the title bar behind it.
+private final class StateLabel: NSTextField {
+  override var mouseDownCanMoveWindow: Bool { true }
+  override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+}
+
+extension NSColor {
+  convenience init?(hex: String) {
+    guard hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
+    self.init(srgbRed: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+  }
+  var hex: String? {
+    guard let color = usingColorSpace(.sRGB) else { return nil }
+    return String(format: "#%02x%02x%02x", Int((color.redComponent * 255).rounded()), Int((color.greenComponent * 255).rounded()), Int((color.blueComponent * 255).rounded()))
+  }
+}

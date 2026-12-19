@@ -1,0 +1,267 @@
+//! Looks and attachments: the two files a library keeps besides notes.
+
+use std::fs;
+
+use commonplace_core::{config::*, Error, LooksSave, Vault};
+
+fn vault() -> (tempfile::TempDir, Vault) {
+    let folder = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&folder.path().join("Library"), &folder.path().join("State")).unwrap();
+    (folder, vault)
+}
+
+fn saved(result: LooksSave) -> commonplace_core::LooksFile {
+    match result {
+        LooksSave::Saved { file } => file,
+        LooksSave::Changed { .. } => panic!("expected saved"),
+    }
+}
+
+#[test]
+fn looks_start_empty_and_round_trip() {
+    let (_folder, vault) = vault();
+    let empty = vault.read_looks().unwrap();
+    assert_eq!(empty.text, "");
+    let first = saved(vault.save_looks("{\"format\":1}", &empty.hash).unwrap());
+    assert_eq!(first.text, "{\"format\":1}");
+    assert_eq!(vault.read_looks().unwrap(), first);
+    // The same text again changes nothing.
+    assert_eq!(
+        saved(vault.save_looks("{\"format\":1}", &first.hash).unwrap()),
+        first
+    );
+}
+
+#[test]
+fn looks_never_overwrite_a_version_they_have_not_seen() {
+    let (folder, vault) = vault();
+    let empty = vault.read_looks().unwrap();
+    let first = saved(vault.save_looks("one", &empty.hash).unwrap());
+    // Someone else writes the file.
+    fs::write(
+        folder
+            .path()
+            .join("Library")
+            .join(APP_FOLDER)
+            .join(LOOKS_FILE),
+        "elsewhere",
+    )
+    .unwrap();
+    let LooksSave::Changed { file } = vault.save_looks("two", &first.hash).unwrap() else {
+        panic!("expected changed");
+    };
+    assert_eq!(file.text, "elsewhere");
+    assert_eq!(
+        fs::read_to_string(
+            folder
+                .path()
+                .join("Library")
+                .join(APP_FOLDER)
+                .join(LOOKS_FILE)
+        )
+        .unwrap(),
+        "elsewhere"
+    );
+}
+
+#[test]
+fn looks_written_elsewhere_are_kept_before_they_are_replaced_and_our_own_are_not() {
+    let (folder, vault) = vault();
+    let path = folder
+        .path()
+        .join("Library")
+        .join(APP_FOLDER)
+        .join(LOOKS_FILE);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, [0xff, 0xfe, 0x00, 0x41]).unwrap(); // not text
+    let unreadable = vault.read_looks().unwrap();
+    assert_eq!(unreadable.text, "", "bytes that are not text read as empty");
+    let first = saved(vault.save_looks("mine", &unreadable.hash).unwrap());
+    let kept = folder
+        .path()
+        .join("State")
+        .join(RECOVERED_FOLDER)
+        .join(LOOKS_RECOVERED_FOLDER);
+    let files: Vec<_> = fs::read_dir(&kept)
+        .unwrap()
+        .map(|entry| fs::read(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(files, vec![vec![0xff, 0xfe, 0x00, 0x41]]);
+    saved(vault.save_looks("mine too", &first.hash).unwrap());
+    assert_eq!(
+        fs::read_dir(&kept).unwrap().count(),
+        1,
+        "this app's own earlier version is not kept"
+    );
+}
+
+#[test]
+fn looks_have_a_size_limit_and_are_not_notes() {
+    let (_folder, vault) = vault();
+    let empty = vault.read_looks().unwrap();
+    assert!(matches!(
+        vault.save_looks(&"x".repeat(MAX_LOOKS_BYTES + 1), &empty.hash),
+        Err(Error::TooLarge { .. })
+    ));
+    saved(vault.save_looks("{}", &empty.hash).unwrap());
+    assert!(vault.list_notes().unwrap().is_empty());
+}
+
+#[test]
+fn attachments_get_readable_names_and_never_replace() {
+    let (folder, vault) = vault();
+    let note = vault.create_note(Some("Trip")).unwrap();
+    let first = vault
+        .add_attachment("My Photo.PNG", b"one", &note.meta.id)
+        .unwrap();
+    assert_eq!(first.path, "attachments/My Photo.png");
+    assert_eq!(first.link, "attachments/My%20Photo.png");
+    let second = vault
+        .add_attachment("my photo.png", b"two", &note.meta.id)
+        .unwrap();
+    assert_eq!(
+        second.path, "attachments/my photo 2.png",
+        "a taken name (any letter case) gets a number"
+    );
+    assert_eq!(vault.read_attachment(&first.path).unwrap(), b"one");
+    assert_eq!(vault.read_attachment(&second.path).unwrap(), b"two");
+    assert!(
+        vault.list_notes().unwrap().len() == 1,
+        "attachments are not notes"
+    );
+    assert_eq!(
+        fs::read_dir(folder.path().join("Library").join(ATTACHMENTS_FOLDER))
+            .unwrap()
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn an_attachment_link_is_relative_to_the_notes_own_folder() {
+    let (folder, vault) = vault();
+    fs::create_dir_all(folder.path().join("Library/Deep/Er")).unwrap();
+    fs::write(
+        folder.path().join("Library/Deep/Er/Nested.md"),
+        "---\nid: 11111111-1111-4111-8111-111111111111\n---\n",
+    )
+    .unwrap();
+    let attachment = vault
+        .add_attachment("ü (1).jpg", b"x", "11111111-1111-4111-8111-111111111111")
+        .unwrap();
+    assert_eq!(attachment.path, "attachments/ü (1).jpg");
+    assert_eq!(attachment.link, "../../attachments/ü%20%281%29.jpg");
+}
+
+#[test]
+fn attachment_names_and_limits_are_checked() {
+    let (_folder, vault) = vault();
+    let note = vault.create_note(None).unwrap();
+    let id = &note.meta.id;
+    for bad in [
+        "run.exe",
+        "script.sh",
+        "noextension",
+        "x.png.app",
+        ".png.dmg",
+        "",
+    ] {
+        assert!(
+            matches!(
+                vault.add_attachment(bad, b"x", id),
+                Err(Error::InvalidName { .. })
+            ),
+            "{bad}"
+        );
+    }
+    // A path in the name is only a name.
+    assert_eq!(
+        vault
+            .add_attachment("../../etc/evil.png", b"x", id)
+            .unwrap()
+            .path,
+        "attachments/evil.png"
+    );
+    assert_eq!(
+        vault.add_attachment("...png", b"x", id).unwrap().path,
+        "attachments/Attachment.png"
+    );
+    assert!(matches!(
+        vault.add_attachment("big.png", &vec![0; MAX_ATTACHMENT_BYTES + 1], id),
+        Err(Error::TooLarge { .. })
+    ));
+    assert!(matches!(
+        vault.add_attachment("a.png", b"x", "no-such-note"),
+        Err(Error::NotFound)
+    ));
+}
+
+#[test]
+fn reading_an_attachment_cannot_leave_the_folder() {
+    let (folder, vault) = vault();
+    let note = vault.create_note(None).unwrap();
+    vault.add_attachment("a.png", b"x", &note.meta.id).unwrap();
+    fs::write(folder.path().join("Library/secret.png"), "secret").unwrap();
+    for bad in [
+        "attachments/../secret.png",
+        "../secret.png",
+        "/etc/passwd",
+        "secret.png",
+        "attachments",
+        "attachments/",
+        "attachments//a.png",
+        "attachments/./a.png",
+        "attachments\\..\\secret.png",
+        "Untitled.md",
+        "attachments/a.exe",
+    ] {
+        assert!(vault.read_attachment(bad).is_err(), "{bad}");
+    }
+    assert!(matches!(
+        vault.read_attachment("attachments/missing.png"),
+        Err(Error::NotFound)
+    ));
+    // A different letter case names the same file on a disk that ignores case and no file on one that does not.
+    // Either way it can only ever give this folder's own file.
+    if let Ok(bytes) = vault.read_attachment("Attachments/a.png") {
+        assert_eq!(bytes, b"x");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_never_followed() {
+    use std::os::unix::fs::symlink;
+    let (folder, vault) = vault();
+    let note = vault.create_note(None).unwrap();
+    let library = folder.path().join("Library");
+    fs::write(folder.path().join("outside.png"), "outside").unwrap();
+    fs::create_dir_all(library.join(ATTACHMENTS_FOLDER)).unwrap();
+    symlink(
+        folder.path().join("outside.png"),
+        library.join("attachments/link.png"),
+    )
+    .unwrap();
+    assert!(matches!(
+        vault.read_attachment("attachments/link.png"),
+        Err(Error::UnsafePath)
+    ));
+    // The folder itself a link: nothing is written through it.
+    fs::remove_dir_all(library.join(ATTACHMENTS_FOLDER)).unwrap();
+    fs::create_dir(folder.path().join("elsewhere")).unwrap();
+    symlink(
+        folder.path().join("elsewhere"),
+        library.join(ATTACHMENTS_FOLDER),
+    )
+    .unwrap();
+    assert!(matches!(
+        vault.add_attachment("a.png", b"x", &note.meta.id),
+        Err(Error::UnsafePath)
+    ));
+    assert_eq!(
+        fs::read_dir(folder.path().join("elsewhere"))
+            .unwrap()
+            .count(),
+        0
+    );
+}

@@ -179,6 +179,15 @@ Use deterministic fixtures for ordinary tests. Network-dependent tests must be e
 
 A passing build is not proof of sync safety, accessibility, or device behavior. Report exactly what was tested and what remains unverified.
 
+### Proportionate testing (owner decision, 2026-12-18)
+
+- **Trust the platform.** Standard Apple (or Android/Windows) controls, system materials, system colours and platform conventions already handle light and dark appearance, text size and contrast. Do not test them or capture light/dark pairs for them.
+- **Test each behaviour once,** in one place. No duplicate checks across suites, appearances or pictures.
+- **Pictures:** one per screen whose look changed, in one appearance. Use a second appearance only for a colour or material the project defines itself.
+- **Rigorous tests only where data can be lost:** saving, files, deletion and undo, pins, sync, recovery and migration. These keep regression/integration tests and an independent review.
+- **Everything else** (layout, menus, palette, animation, focus presentation): a focused unit test where the logic is non-trivial, plus a short check in the real app.
+- **Batch rhythm:** while coding, run only the test file for the piece in progress. At the end, run lint, tests, the build and one app self-check once, push once, and let CI cover the rest.
+
 ## 13. Documentation and decisions
 
 1. Maintain one source of truth for each category of information.
@@ -191,6 +200,8 @@ A passing build is not proof of sync safety, accessibility, or device behavior. 
 
 ## 14. Git and delivery
 
+Push substantive implementation checkpoints to a dedicated GitHub branch per AGENTS.md. Verify remote recovery before handoff.
+
 1. Work on a focused feature branch and use pull requests for changes.
 2. Keep commits cohesive and explain their purpose.
 3. Never commit secrets, user notes, private test data, local configuration, generated build output, or machine-specific paths.
@@ -201,6 +212,14 @@ A passing build is not proof of sync safety, accessibility, or device behavior. 
 8. Do not merge a risky data or sync change solely because an agent says it is correct.
 
 9. **Mandatory model attribution.** Every AI agent must identify the actual model that produced its contribution. Use `Model: <actual model name and version>` in every agent-authored commit message, PR description, substantive issue/PR comment, review and handoff/report. For standalone research or design documents, identify the contributing model in the document as well. Name the model actually used for that work (for example, `Model: GPT-6.2`), not the client, agent role, provider alone, or a generic “Made by ChatGPT”/“Generated with Claude Code” signature. If the exact version is unavailable, state the known model identity and explicitly say `version not exposed`; never invent a version. Each implementing and reviewing agent signs its own work; do not attribute another agent's work to yourself. Do not rewrite historical commits or fabricate past attribution.
+
+10. **Branches are short-lived; `main` is the only long-lived branch.** There are no permanent editor, Windows, macOS or Android branches.
+    - Name a branch for the batch it holds, with an area prefix: `android/a2-editor`, `mac/m2-shell`, `windows/al-2`, `editor/host-contract`, `al-4-psc-sync`, `docs/android-product-plan`. Put the owner or model in the PR, not in the branch name.
+    - One active branch and worktree per workstream. Do not open a second branch for the same work; reuse the session or ask the owner for one.
+    - Keep a branch that stays open current: merge `main` into it before requesting review and after `main` gains changes in the components it touches. A branch far behind `main` is a merge risk, not a queue.
+    - After a PR merges or closes, delete its local and remote branch and remove its worktree in the same session. Prefer merging with the branch deletion option. Do not leave merged branches or orphaned worktrees behind.
+    - Audit stale branches regularly. A branch with no PR, no activity for two weeks, or work already contained in `main` is stale: delete it, or record why it is kept in `docs/HANDOFF.md`. Never delete a branch that is checked out, unmerged or holds uncommitted work; commit or hand it off first.
+    - When branches overlap, keep the one that contains the others' commits and close the rest, as with a stacked PR. Do not maintain parallel copies of the same work.
 
 ## 15. Definition of done
 

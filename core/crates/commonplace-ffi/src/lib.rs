@@ -17,6 +17,32 @@ pub struct NoteMeta {
 }
 
 #[derive(uniffi::Record)]
+pub struct NoteHit {
+    pub meta: NoteMeta,
+    pub preview: String,
+}
+
+/// Which heading a group of notes sits under.
+#[derive(uniffi::Enum)]
+pub enum GroupKind {
+    Pinned,
+    Today,
+    Yesterday,
+    Previous7Days,
+    Previous30Days,
+    Month,
+    Results,
+}
+
+#[derive(uniffi::Record)]
+pub struct NoteGroup {
+    pub kind: GroupKind,
+    pub year: i32,
+    pub month: u32,
+    pub notes: Vec<NoteHit>,
+}
+
+#[derive(uniffi::Record)]
 pub struct NoteContent {
     pub meta: NoteMeta,
     pub text: String,
@@ -37,6 +63,24 @@ pub struct DeletedNote {
     pub deleted_ms: i64,
 }
 
+#[derive(uniffi::Record)]
+pub struct LooksFile {
+    pub text: String,
+    pub hash: String,
+}
+
+#[derive(uniffi::Enum)]
+pub enum LooksSave {
+    Saved { file: LooksFile },
+    Changed { file: LooksFile },
+}
+
+#[derive(uniffi::Record)]
+pub struct Attachment {
+    pub path: String,
+    pub link: String,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum VaultError {
     #[error("the note could not be found")]
@@ -51,6 +95,8 @@ pub enum VaultError {
     NotText,
     #[error("the path leaves the library or goes through a link")]
     UnsafePath,
+    #[error("the file is larger than the {limit} byte limit")]
+    TooLarge { limit: u64 },
     // Not named `message`: that clashes with `Exception.Message` in C#.
     #[error("file operation failed: {detail}")]
     Io { detail: String },
@@ -65,6 +111,7 @@ impl From<core::Error> for VaultError {
             core::Error::InvalidName { reason } => Self::InvalidName { reason },
             core::Error::NotText => Self::NotText,
             core::Error::UnsafePath => Self::UnsafePath,
+            core::Error::TooLarge { limit } => Self::TooLarge { limit },
             core::Error::Io { message } => Self::Io { detail: message },
         }
     }
@@ -78,6 +125,76 @@ impl From<core::NoteMeta> for NoteMeta {
             title: meta.title,
             modified_ms: meta.modified_ms,
             has_stable_id: meta.has_stable_id,
+        }
+    }
+}
+
+impl From<core::NoteHit> for NoteHit {
+    fn from(hit: core::NoteHit) -> Self {
+        Self {
+            meta: hit.meta.into(),
+            preview: hit.preview,
+        }
+    }
+}
+
+/// The list as it is shown: Pinned (in pin order), then by when each was last changed. Pure; nothing is read.
+#[uniffi::export]
+pub fn group_notes(
+    notes: Vec<NoteHit>,
+    pinned: Vec<String>,
+    now_ms: i64,
+    utc_offset_seconds: i64,
+) -> Vec<NoteGroup> {
+    let hits = notes.into_iter().map(core::NoteHit::from).collect();
+    core::group_hits(hits, &pinned, now_ms, utc_offset_seconds)
+        .into_iter()
+        .map(Into::into)
+        .collect()
+}
+
+impl From<core::GroupKind> for GroupKind {
+    fn from(kind: core::GroupKind) -> Self {
+        match kind {
+            core::GroupKind::Pinned => Self::Pinned,
+            core::GroupKind::Today => Self::Today,
+            core::GroupKind::Yesterday => Self::Yesterday,
+            core::GroupKind::Previous7Days => Self::Previous7Days,
+            core::GroupKind::Previous30Days => Self::Previous30Days,
+            core::GroupKind::Month => Self::Month,
+            core::GroupKind::Results => Self::Results,
+        }
+    }
+}
+
+impl From<core::NoteGroup> for NoteGroup {
+    fn from(group: core::NoteGroup) -> Self {
+        Self {
+            kind: group.kind.into(),
+            year: group.year,
+            month: group.month,
+            notes: group.notes.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<NoteMeta> for core::NoteMeta {
+    fn from(meta: NoteMeta) -> Self {
+        Self {
+            id: meta.id,
+            path: meta.path,
+            title: meta.title,
+            modified_ms: meta.modified_ms,
+            has_stable_id: meta.has_stable_id,
+        }
+    }
+}
+
+impl From<NoteHit> for core::NoteHit {
+    fn from(hit: NoteHit) -> Self {
+        Self {
+            meta: hit.meta.into(),
+            preview: hit.preview,
         }
     }
 }
@@ -97,6 +214,33 @@ impl From<core::SaveResult> for SaveResult {
         match result {
             core::SaveResult::Saved { note } => Self::Saved { note: note.into() },
             core::SaveResult::Conflict { copy } => Self::Conflict { copy: copy.into() },
+        }
+    }
+}
+
+impl From<core::LooksFile> for LooksFile {
+    fn from(file: core::LooksFile) -> Self {
+        Self {
+            text: file.text,
+            hash: file.hash,
+        }
+    }
+}
+
+impl From<core::LooksSave> for LooksSave {
+    fn from(result: core::LooksSave) -> Self {
+        match result {
+            core::LooksSave::Saved { file } => Self::Saved { file: file.into() },
+            core::LooksSave::Changed { file } => Self::Changed { file: file.into() },
+        }
+    }
+}
+
+impl From<core::Attachment> for Attachment {
+    fn from(attachment: core::Attachment) -> Self {
+        Self {
+            path: attachment.path,
+            link: attachment.link,
         }
     }
 }
@@ -127,6 +271,17 @@ impl Vault {
 
     pub fn list_notes(&self) -> Result<Vec<NoteMeta>, VaultError> {
         Ok(self.0.list_notes()?.into_iter().map(Into::into).collect())
+    }
+
+    /// Read-only. Notes containing every word of `query`, newest first, with a
+    /// preview. An empty query lists every note.
+    pub fn search_notes(&self, query: String) -> Result<Vec<NoteHit>, VaultError> {
+        Ok(self
+            .0
+            .search_notes(&query)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub fn read_note(&self, id: String) -> Result<NoteContent, VaultError> {
@@ -164,6 +319,53 @@ impl Vault {
 
     pub fn purge_deleted(&self, deletion_id: String) -> Result<(), VaultError> {
         Ok(self.0.purge_deleted(&deletion_id)?)
+    }
+
+    pub fn list_pinned(&self) -> Result<Vec<String>, VaultError> {
+        Ok(self.0.list_pinned()?)
+    }
+
+    pub fn pin(&self, id: String) -> Result<(), VaultError> {
+        Ok(self.0.pin(&id)?)
+    }
+
+    pub fn unpin(&self, id: String) -> Result<(), VaultError> {
+        Ok(self.0.unpin(&id)?)
+    }
+
+    pub fn grouped_notes(
+        &self,
+        query: String,
+        now_ms: i64,
+        utc_offset_seconds: i64,
+    ) -> Result<Vec<NoteGroup>, VaultError> {
+        Ok(self
+            .0
+            .grouped_notes(&query, now_ms, utc_offset_seconds)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn read_looks(&self) -> Result<LooksFile, VaultError> {
+        Ok(self.0.read_looks()?.into())
+    }
+
+    pub fn save_looks(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
+        Ok(self.0.save_looks(&text, &base_hash)?.into())
+    }
+
+    pub fn add_attachment(
+        &self,
+        name: String,
+        bytes: Vec<u8>,
+        note_id: String,
+    ) -> Result<Attachment, VaultError> {
+        Ok(self.0.add_attachment(&name, &bytes, &note_id)?.into())
+    }
+
+    pub fn read_attachment(&self, path: String) -> Result<Vec<u8>, VaultError> {
+        Ok(self.0.read_attachment(&path)?)
     }
 }
 

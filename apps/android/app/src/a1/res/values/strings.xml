@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Commonplace A1 Preview</string>
+    <bool name="preview_blur">true</bool>
+</resources>

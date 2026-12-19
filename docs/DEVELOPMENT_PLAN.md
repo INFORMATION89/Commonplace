@@ -53,6 +53,10 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 - Craft-inspired personalization and actual Wada color combinations are desired; specific palettes, fonts, treatments and decoration remain research. Canvas/moodboard visual export is a future requirement; format and behavior remain open. Motion-UI is a design-language reference, not a required runtime.
 - Native controls and motion first; Windows writing surfaces remain opaque and legible. Mica default, optional Acrylic/Solid are the documented desktop design direction subject to validation.
 
+### List and Canvas on Android and desktop
+
+Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home is a manually arranged workspace. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
+
 ## 1. Product delivery roadmap (active order)
 
 Each slice delivers an observable end-to-end workflow; build only the core, UI and integration needed. Order is not blanket approval of feature designs or releases. An isolated prototype may validate a later risk early.
@@ -94,6 +98,8 @@ Follow the current core contract and decision log. Historical [vault layout, Mar
 The editor boundary stays local, vault-bounded and strictly secured. [Historical bridge proposal](HISTORICAL_PLAN.md#5-editor-bridge-contract-historical-proposal-revalidate-before-richer-editor-work) is not a current API. Validate against the approved writing design before implementation.
 
 ## 6. Design guidelines
+
+Consolidated agent-facing summaries: [design direction](DESIGN_DIRECTION.md), [desktop](DESIGN_DESKTOP.md), [mobile](DESIGN_MOBILE.md). This section and [DECISIONS.md](DECISIONS.md) remain the authority; the summaries must not contradict them.
 
 - **Follow each platform's design guidelines:** Apple Human Interface Guidelines on macOS; Fluent 2 and Windows design guidelines on Windows; Material 3 on Android.
 - **Standard values only:**
