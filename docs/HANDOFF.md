@@ -1,5 +1,13 @@
 # Handoff
 
+## Agent rules tightened · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Rewrote `AGENTS.md` for shorter, higher-signal AI coding: read-first list with document precedence, workflow rules (real product, no vibe coding, bounded research, no hard-coding, risk-proportional verification, approved batches, ask-before rules), non-negotiables, design rules and definition of done. No policy change; same constraints, less prose.
+
+## Design consolidation · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Consolidated the UI/UX research into [design direction](DESIGN_DIRECTION.md) (principles, typography, motion, research index), [desktop](DESIGN_DESKTOP.md) and [mobile](DESIGN_MOBILE.md) design docs. Catalogued the owner's 39-pin Notes App Design Pinterest board in `docs/design/inspiration/` as compressed reference copies; full-size originals can stay in Drive. Added a Design rules section to `AGENTS.md` and an Android design pointer in `apps/android/AGENTS.md`. Archived `PREPLAN.md` as not in active use. Documentation only: no product, format, dependency or code change.
+
 ## J16 block drag spec · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Prepared [the block drag and drop spec](specs/EDITOR_BLOCK_DRAG.md) for the owner's F7 item J16: expected behavior, an 89-case matrix with priorities and what is already covered, the open decisions and a development brief. Documentation only: no editor, product, format, dependency or bridge change. The owner decided the move shortcut is `⌘⇧↑↓` and that reordering and nesting run in one batch; five smaller questions remain in the spec. Nothing has been sent to Sonnet.
@@ -147,6 +155,77 @@ Not checked: real-hardware motion, Reduce Motion, pre-macOS-26 fallbacks.
 - **Review round (Opus):** Escape with the command list, selection tools, palette or a popover open now only closes it (decided before the key; self-test added); the swipe is Delete then Pin on the trailing side, a full swipe deletes (A9/D-055); the pins file is never read past `MAX_PINS_BYTES`; the list's groups are stored, not worked out at every redraw (refreshed when the list or pins change, so also when the app becomes active; a window left open across midnight regroups at the next refresh); the autosave name and the note-menu items are named in one place. A flaky Android API 26 step (`test-core-on-device.ps1` read an empty processor type just after boot) now asks again up to 10 times.
 - **Also:** `AppConfig.pageLoad` (20 s) only bounds how long opening a note waits for the page; quit and saving keep the 5 s bound, with a self-test that proves it.
 - **Unverified:** a real ⌘K key press (self-test proves menu ownership and runs the item), swipe and right-click on the list by hand, Reduce Motion on screen, XCUITests (CI only), C6 (selection box 23 vs 30 px line is not fixed).
+
+## Platform branch audit · 2026-12-18 · Model: SubQ Savant 1.4 Free
+
+Audit of local branches and `origin` refs. `origin/main` is `badcaf2` (2026-12-12); a fetch on 2026-12-18 confirmed it and added `docs/android-product-plan`. Keep the workstreams below. The local, fully merged `claude/al-1-al-2-windows-local-notes` was deleted earlier; nine merged or patch-equivalent `origin` branches were purged after owner approval, and remote-tracking refs were pruned. 20 `origin` branches remain including `main`.
+
+- **Android:** `codex/android-a2` is active with 22 uncommitted status entries (26 files) at `3a2eae0`; commit them in that session before any cleanup. `codex/android-list-l1` (`68e11bd`) awaits review. Keep `codex/android-a1` as the base and `codex/android-research` for planning, plus remote `docs/w1-android-trial`.
+- **macOS:** keep `claude/m1-macos-foundation`, the M2 branches `claude/m2-mac-writing-app`, `claude/m2-mac-shell-339c6e`, `claude/m2-editor-batch4`, and integration `opus/m2-merge`. The local duplicate `claude/m2-editor-4e1a06` (same tip as `m2-mac-writing-app`) was deleted.
+- **Windows:** AL-1/AL-2 are merged in `main`; `codex/cross-platform-line-endings` is the only unmerged Windows-specific branch.
+- **Shared/reliability:** keep AL-4 (`claude/al-4-psc-sync`, `codex/al-4-acceptance-audit`, `claude/vigilant-ritchie-63vhxg`), AL-5 (`claude/al-5-beta-prep`), W1 (`codex/w1-writing`, `codex/w1-recovery`, `codex/writing-editor-proposal`), E1 (`claude/e1-everyday-notes`) and the planning branches.
+- **Purged on 2026-12-18 with owner approval:** `ccr-46acdf69-sgozb9`, `chatgpt/windows-android-sync-alpha`, `claude/al-1-al-2-windows-local-notes`, `claude/al-3-1-android-storage`, `design/desktop-direction-research`, `docs/reconcile-product-plan-2026-12-08` and `planning/licensing-editor-updates` (already merged into `origin/main`), plus `docs/human-first-ai-product-philosophy` and `research/preliminary` (patch-equivalent content already in `main`, checked before deletion).
+
+## Shared editor data-loss warning · 2026-12-18 · Model: GPT-6
+
+A2 reported corruption after first-save ID insertion. Reserve the separator fix in
+`editor/src/markdown.mjs` and its regression in `editor/test/library.cjs` for
+`codex/android-a2`. Coordinate with the editor owner before parallel edits.
+The affected sources match across `3a2eae0`, `aff46b4` and `49063bb`.
+
+Independent synthetic Node check on `3a2eae0` using the installed CodeMirror
+packages and unmodified editor modules. Type one character at the end, prepend
+three LF-terminated ID lines using a non-history transaction and `endingsAt`,
+then serialize immediately after each command. Single-line, mixed-ending and
+LF bodies each matched exactly on insertion. Undo produced three literal
+`undefined` strings in each case. Redo matched in this sequence. A save between
+Undo and Redo could persist corrupted text. This check did not write a note.
+
+History restores the pre-insertion array of separators after the document has
+gained lines. Existing tests check an ID prefix after Undo and CRLF before Undo.
+Require complete byte comparisons after each history step, including a mixed
+body, delayed save and another edit. Recheck the fix independently before merge.
+Never mask the mismatch by defaulting all missing separators to LF.
+
+## List and Canvas · 2026-12-18 · Model: GPT-6
+
+The owner confirmed both experiences on Android and desktop. The [L1 brief](ANDROID_LIST_L1.md) reserves the list screen and a dedicated test for a separate Android session based on A1. A2 retains the navigation shell, session and store. The
+[comparison and list brief](LIST_AND_CANVAS.md) identifies a list-only improvement
+for separate ownership while A2 proceeds. Pin actions touch the active A2 session
+and store files. Coordinate before editing them. No Home rollout or new coding
+session started.
+
+## Android Home · 2026-12-18 · Model: GPT-6
+
+[Mobile Home comparison](ANDROID_HOME.md) proposes a readable view into a shared
+arrangement, named jumps and explicit placement. No implementation approval.
+Next design questions are direct opening versus selection and where quick capture lands.
+Keep this work separate from A2.
+
+## Android writing research · 2026-12-18 · Model: GPT-6
+
+[A2 brief](ANDROID_A2.md) compares the A1 checkpoint `3a2eae0` with M2 `49063bb`.
+A1 reports local verification and awaits independent review. This branch contains
+research only. The owner approved A2 and AndroidX WebKit for the existing A1 session. A2 has started from `3a2eae0`.
+For `codex/android-a2`, reserve `editor/src/main.mjs`, `editor/src/host.mjs` and
+`editor/build.mjs` for the minimal Android transport and packaging changes.
+All three match `aff46b4` and `49063bb` at coordination time. No pending changes
+in the editor or integration worktrees at this check. Keep the existing behavior,
+avoid importing unrelated batches and seek approval for any new bridge calls. Test late saves, renderer loss, keyboard insets
+and native slash dismissal. The [modern Android follow-up](ANDROID_A2_MODERN.md)
+prioritizes Android 15–18 without changing the minimum SDK or CI. An isolated
+editor check found Enter can invoke a command after a native-only dismissal.
+Verify title focus and dismissal on device. No API, app, editor or PSC changes here.
+
+## Android research · 2026-12-18 · Model: GPT-6
+
+[Mobile comparisons and Android proposals](ANDROID_RESEARCH.md) reconcile M2 through
+`042dc66` with the older main checkout. The [A1 coding brief](ANDROID_A1.md) uses that M2 base for a separate
+Android worktree. The owner approved A1 including dependency upgrades. The A1 session records build verification in its own branch.
+The phone swipe interaction and blur over the editor remain unverified.
+The [workflow proposals](ANDROID_RESEARCH.md#where-commonplace-can-improve-the-mobile-workflow)
+start with distinguishing duplicate titles and keeping search context as results change.
+This branch contains documentation only. Existing safety and review gates remain in force.
 
 ## Done
 

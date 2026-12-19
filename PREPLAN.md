@@ -1,6 +1,21 @@
-# Commonplace — Pre-plan
+# Commonplace — Pre-plan (archived)
 
-**Status:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-031–D-033), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
+**Status: Archived 2026-12-19. This document is not in active use.** It is the original 27 November 2026 pre-plan, kept only as product history. Do not implement from it, and do not treat its phases, platform order, provider order, pricing ideas or feature list as scope.
+
+Where the live information is now:
+
+- **Rules and agent behavior:** [AGENTS.md](AGENTS.md) and [rules.md](rules.md)
+- **Delivery plan, reliability track and product order:** [development plan](docs/DEVELOPMENT_PLAN.md)
+- **Accepted decisions:** [decision log](docs/DECISIONS.md)
+- **Consolidated design:** [design direction](docs/DESIGN_DIRECTION.md), [desktop](docs/DESIGN_DESKTOP.md), [mobile](docs/DESIGN_MOBILE.md)
+- **Detailed design research:** [desktop](docs/DESKTOP_DESIGN_RESEARCH.md), [writing](docs/WRITING_EXPERIENCE_RESEARCH.md)
+- **Old backlog and task sequence:** [historical plan](docs/HISTORICAL_PLAN.md)
+
+Its product principles (§2) and human-first AI stance (§9) were the seed of later rules; read them as history, not authority. The platform, sync, pricing, release and open-decision sections are superseded or were never approved. Everything below is the original text, unchanged.
+
+---
+
+**Original header:** Historical initial pre-plan; proposals are not implementation commitments. Superseded where different by the [active development plan](docs/DEVELOPMENT_PLAN.md), [decisions](docs/DECISIONS.md) (D-014, D-031–D-033), [desktop design research](docs/DESKTOP_DESIGN_RESEARCH.md) and [writing research](docs/WRITING_EXPERIENCE_RESEARCH.md) (reconciled 2026-12-08). Old phase/platform/provider assignments, required Motion-UI and shared-content proposals are not active scope. Windows/Android GitHub sync alpha first; no new file format or advanced-feature schedule approved.  
 **Date:** 2026-11-27  
 **Repository:** https://github.com/INFORMATION89/Commonplace
 

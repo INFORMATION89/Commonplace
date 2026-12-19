@@ -462,8 +462,7 @@ The columns use only `NSSplitViewItem`'s animated collapse; our alpha fade and i
 
 Model: GPT-6
 
-The A1 brief on the research branch
-is available locally with `git show 41d412b:docs/ANDROID_A1.md`. Use the existing Android app
+The [A1 brief](ANDROID_A1.md) defines the scope. Use the existing Android app
 with a separate evaluation ID and first-use samples. This keeps real libraries and W1 separate
 while exercising the native save path. Use the Rust search and grouping APIs. Merge previews
 onto the complete unfiltered list so unreadable entries keep their normal open error.
