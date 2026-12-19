@@ -138,18 +138,50 @@ const allowed = (names, index, last, slot) => keepsSections(names, index, slot) 
 // heading with its whole section, as whole lines. Null where nothing can move.
 export function carried(state, pos) { return blockUnits(state, pos)?.own ?? null; }
 
+// How deeply an item is nested: one per ListItem around and including it.
+function itemDepth(node) {
+  let depth = 0;
+  for (let at = node; at; at = at.parent) if (at.name === "ListItem") depth++;
+  return depth;
+}
+const leading = text => /^[ \t]*/.exec(text)[0].length;
+const lineIndent = (doc, pos) => leading(doc.lineAt(pos).text);
+const markerWidth = node => node.firstChild ? node.firstChild.to - node.firstChild.from : 2;
+function firstChildItem(node) {
+  for (const list of node.getChildren("List")) { const child = list.getChild("ListItem"); if (child) return child; }
+  return null;
+}
+// The places a list item may nest into: the end of each sibling's children,
+// and beside each item above it (out one level).
+function nestedPoints(state, found) {
+  const { doc } = state, { raw, nodes, index } = found, points = [];
+  raw.forEach((node, j) => {
+    if (j === index || node.name !== "ListItem") return;
+    const child = firstChildItem(node);
+    const indent = child ? lineIndent(doc, child.from) : lineIndent(doc, node.from) + markerWidth(node) + 1;
+    points.push({ pos: node.to, slot: j + 1, child: j, indent, depth: itemDepth(node) + 1, after: true });
+  });
+  for (let parent = raw[index].parent?.parent; parent?.name === "ListItem"; parent = parent.parent?.parent) {
+    const indent = lineIndent(doc, parent.from), depth = itemDepth(parent);
+    points.push({ pos: parent.from, slot: 0, out: parent.from, indent, depth, after: false });
+    points.push({ pos: parent.to, slot: 0, out: parent.to, indent, depth, after: true });
+  }
+  return points;
+}
+
 // Where a dragged block can land: its own place (dropping there changes
 // nothing), the start of each sibling outside it, and the end of the last one.
 // Places that would join two lists or move a heading into another section are left out.
 export function dropPoints(state, pos) {
   const found = blockUnits(state, pos);
   if (!found) return null;
-  const { nodes, names, index, last } = found, points = [{ pos: nodes[index].from, slot: index, own: true }];
+  const { raw, nodes, names, index, last, item } = found, points = [{ pos: nodes[index].from, slot: index, own: true, depth: item ? itemDepth(raw[index]) : 0 }];
   for (let slot = 0; slot <= nodes.length; slot++) {
     if (slot >= index && slot <= last + 1) continue;
-    if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot });
+    if (allowed(names, index, last, slot)) points.push({ pos: slot < nodes.length ? nodes[slot].from : nodes.at(-1).to, slot, depth: item ? itemDepth(raw[index]) : 0 });
   }
-  return { ...found, points };
+  if (item) points.push(...nestedPoints(state, found));
+  return { ...found, depth: item ? itemDepth(raw[index]) : 0, points };
 }
 
 // --- Line endings carried by a move ---
@@ -258,9 +290,58 @@ function relocate(state, { nodes, names, index, last, own }, slot) {
   return { ...moved(state, edits), jump: { ...own, start }, start, own, items: names[index] === "ListItem" };
 }
 
+// --- Moving an item to another level ---
+//
+// The run is lifted (with one separator) and put down at a line boundary of
+// its new level, every line shifted by the level's indent change. Children
+// keep their own extra indent because every line moves by the same amount.
+function shiftLines(doc, from, to, delta) {
+  if (!delta) return doc.sliceString(from, to);
+  const lines = [];
+  for (let line = doc.lineAt(from); line.from <= to; line = doc.line(line.number + 1)) {
+    const lead = /^[ \t]*/.exec(line.text)[0].length;
+    if (delta > 0) lines.push(line.text.trim() ? " ".repeat(delta) + line.text : line.text);
+    else lines.push(line.text.slice(Math.min(lead, -delta)));
+    if (line.number === doc.lines) break;
+  }
+  return lines.join("\n");
+}
+// A plain line that a list item would run into without a blank line.
+function runsOn(text) {
+  if (!text.trim()) return false;
+  const block = prefix(text);
+  return !block || (block.kind !== "list" && block.kind !== "heading");
+}
+function indentMove(state, found, point) {
+  const { doc } = state, { nodes, index, last, own } = found;
+  const prev = nodes[index - 1], next = nodes[last + 1], pos = point.pos;
+  const text = shiftLines(doc, own.from, own.to, point.indent - lineIndent(doc, own.from));
+  // Take the run out with the separator that would otherwise double.
+  const [from, to] = next ? [own.from, next.from] : prev ? [prev.to, own.to] : [Math.max(0, own.from - 1), own.to];
+  // A new seam break takes the ending already used at that seam.
+  const seam = point.after ? endingAfter(state, pos) : endingBefore(state, pos);
+  const run = breaksBetween(state, own.from, own.to);
+  let insert, pieces, lead;
+  if (point.after) {
+    const blank = pos < doc.length && runsOn(doc.lineAt(pos + 1).text);
+    insert = "\n" + text + (blank ? "\n" : "");
+    pieces = [breaksOf([seam]), breaksOf(run), ...(blank ? [breaksOf([seam])] : [])];
+    lead = 1;
+  } else {
+    const blank = pos > 0 && runsOn(doc.line(doc.lineAt(pos).number - 1).text);
+    insert = (blank ? "\n" : "") + text + "\n";
+    pieces = [...(blank ? [breaksOf([seam])] : []), breaksOf(run), breaksOf([seam])];
+    lead = blank ? 1 : 0;
+  }
+  const kept = to - from, shift = to <= pos ? -kept : 0, start = pos + shift + lead;
+  const edits = [{ from, to, insert: "", pieces: [] }, { from: pos, insert, pieces }].sort((a, b) => a.from - b.from);
+  return { ...moved(state, edits), jump: { from: own.from, to: own.to, start }, start, own, items: true };
+}
+
 // Drag: move the run holding pos (a block, or a heading with its section) to any landing place.
-export function moveBlockTo(state, pos, slot) {
-  const found = blockUnits(state, pos), result = found && relocate(state, found, slot);
+export function moveBlockTo(state, pos, place) {
+  const found = blockUnits(state, pos), point = typeof place === "number" ? { slot: place } : place;
+  const result = found && (point.indent === undefined ? relocate(state, found, point.slot) : indentMove(state, found, point));
   if (!result) return null;
   const { start, own } = result, head = state.selection.main.head;
   return { ...result, selection: head >= own.from && head <= own.to ? { anchor: start + head - own.from } : undefined };

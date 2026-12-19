@@ -14,13 +14,14 @@ import { dragging, motion } from "./config.mjs";
 export const setDrag = StateEffect.define();
 
 class Gap extends WidgetType {
-  constructor(height, slot) { super(); Object.assign(this, { height, slot }); }
-  eq(other) { return other.height === this.height && other.slot === this.slot; }
+  constructor(height, slot, depth = 0) { super(); Object.assign(this, { height, slot, depth }); }
+  eq(other) { return other.height === this.height && other.slot === this.slot && other.depth === this.depth; }
   get estimatedHeight() { return this.height; }
   toDOM() {
     const node = document.createElement("div");
     node.className = this.slot ? "dropslot" : "dragvoid";
     node.style.height = this.height + "px";
+    if (this.slot) node.style.marginInlineStart = `calc(var(--column) + ${this.depth} * var(--indent))`;
     node.setAttribute("aria-hidden", "true");
     return node;
   }
@@ -37,8 +38,8 @@ export const dragField = StateField.define({
   },
   provide: field => Prec.highest(EditorView.decorations.from(field, drag => {
     if (!drag) return Decoration.none;
-    const list = [Decoration.replace({ widget: new Gap(drag.own ? drag.run : 0, drag.own), block: true }).range(drag.from, drag.to)];
-    if (!drag.own) list.push(Decoration.widget({ widget: new Gap(drag.height, true), block: true, side: drag.end ? 1 : -1 }).range(drag.at));
+    const list = [Decoration.replace({ widget: new Gap(drag.own ? drag.run : 0, drag.own, drag.depth), block: true }).range(drag.from, drag.to)];
+    if (!drag.own) list.push(Decoration.widget({ widget: new Gap(drag.height, true, drag.depth), block: true, side: drag.end ? 1 : -1 }).range(drag.at));
     return Decoration.set(list, true);
   })),
 });
@@ -47,7 +48,7 @@ export const dragField = StateField.define({
 // nor the slot in it. That y stays the same for the whole drag, whatever the
 // slot is doing, which is what keeps the choice from flickering.
 export function landingTop(view, point, drag) {
-  const block = view.lineBlockAt(point.pos), end = point.slot === point.count;
+  const block = view.lineBlockAt(point.pos), end = point.slot === point.count || point.after;
   let y = end ? block.bottom : block.top;
   if (point.pos > drag.to) y -= drag.own ? drag.run : 0;
   if (!drag.own && (drag.at < point.pos || (end && drag.at === point.pos))) y -= drag.height;

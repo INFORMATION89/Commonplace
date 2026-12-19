@@ -127,6 +127,8 @@ test("the handle carries a block, an item with its children, or a heading with i
   assert.equal(text.slice(at(text, "## A1").from, at(text, "## A1").to), "## A1\n\nsub");
   assert.equal(text.slice(at(text, "- one").from, at(text, "- one").to), "- one\n  - child", "an item with its children");
   assert.equal(text.slice(at(text, "- two").from, at(text, "- two").to), "- two");
+  const holder = "- one\n  ## Inside\n\n  more\n- two";
+  assert.equal(holder.slice(at(holder, "## Inside").from, at(holder, "## Inside").to), "- one\n  ## Inside\n\n  more", "a heading inside an item carries the item, not a section");
 });
 test("a section lands only where it cannot capture or lose text", () => {
   const text = "# A\n\nalpha\n\n## A1\n\nsub\n\n# B\n\nbeta\n\n## B1\n\nsub2\n\n# C\n\ngamma";
@@ -194,4 +196,39 @@ test("front matter stays untouched and cannot be dragged", () => {
   assert.equal(moveBlock(documentState(text, inside + 1), true), null);
   const crlf = "---\r\nid: abc\r\n---\r\n\r\nOne.\r\n\r\nTwo.";
   assert.equal(moveMarkdown(crlf, "One.", 2).text, "---\r\nid: abc\r\n---\r\n\r\nTwo.\r\n\r\nOne.");
+});
+
+// --- Nesting by drag (J16b) ---
+const pointFor = (text, word, test) => dropPoints(documentState(text), text.indexOf(word)).points.find(test);
+test("an item nests into a sibling and comes back out, every line rebased", () => {
+  const text = "- a\n  - a1\n  - a2\n- b\n- c";
+  assert.equal(move(text, "- b", pointFor(text, "- b", point => point.child === 0)), "- a\n  - a1\n  - a2\n  - b\n- c", "b becomes a's last child");
+  const nested = "- a\n  - a1\n  - a2\n- b";
+  assert.equal(move(nested, "- a1", pointFor(nested, "- a1", point => point.out !== undefined && point.after)), "- a\n  - a2\n- a1\n- b", "a1 moves out to a's level");
+  const before = "- x\n- a\n  - a1";
+  assert.equal(move(before, "- a1", pointFor(before, "- a1", point => point.out !== undefined && !point.after)), "- x\n- a1\n- a", "and out above its parent");
+});
+test("a child keeps its own children and their relative indent", () => {
+  const text = "- a\n  - a1\n    - deep\n  - a2\n- b";
+  assert.equal(move(text, "- a1", pointFor(text, "- a1", point => point.out !== undefined && point.after)), "- a\n  - a2\n- a1\n  - deep\n- b");
+});
+test("a drop is never offered inside the carried item or its children", () => {
+  const text = "- a\n  - a1\n  - a2\n- b";
+  const own = carried(documentState(text), text.indexOf("- a"));
+  for (const point of dropPoints(documentState(text), text.indexOf("- a")).points) {
+    assert.ok(point.pos <= own.from || point.pos >= own.to, "point at " + point.pos + " outside " + JSON.stringify(own));
+  }
+});
+test("task text, markers and line endings survive a nested move", () => {
+  const tasks = "- [ ] a\n- [x] b";
+  assert.equal(move(tasks, "- [x] b", pointFor(tasks, "- [x] b", point => point.child === 0)), "- [ ] a\n  - [x] b");
+  const crlf = "- a\r\n- b\r\n- c";
+  assert.equal(moveMarkdown(crlf, "- b", pointFor(crlf, "- b", point => point.child === 0)).text, "- a\r\n  - b\r\n- c");
+  const numbered = "1. one\n2. two\n3. three";
+  assert.equal(move(numbered, "3. three", pointFor(numbered, "3. three", point => point.child === 0)), "1. one\n   3. three\n2. two", "the marker is not rewritten by the move");
+});
+test("a child point is drawn one level deeper than its parent", () => {
+  const text = "- a\n- b";
+  assert.equal(pointFor(text, "- b", point => point.child === 0).depth, 2);
+  assert.equal(pointFor(text, "- b", point => point.slot === 0).depth, 1);
 });

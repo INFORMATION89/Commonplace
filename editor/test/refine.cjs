@@ -1274,3 +1274,45 @@ suite({
     assert.equal(await source(), "Before.\n\nAfter.\n\n| a | b |\n|---|---|\n| 1 | 2 |", "the whole table lands last");
   },
 });
+
+// J16b: nesting by drag, added with the level-aware block model.
+suite({
+  async "a list item nests by dragging right and comes back out by dragging left"({ load, page, settle, source, run }) {
+    const line = text => page.locator(".cm-line", { hasText: text }).first();
+    // Hover 40px left of the line's first drawn character, at any nesting.
+    const marginOf = async locator => {
+      const box = await locator.boundingBox();
+      const left = await locator.evaluate(node => {
+        const range = document.createRange(); range.selectNodeContents(node);
+        return Math.min(...[...range.getClientRects()].map(rect => rect.left));
+      });
+      return { ...box, x: left - 40 };
+    };
+    const grip = async text => {
+      const box = await marginOf(line(text));
+      await page.mouse.move(box.x + 20, box.y + 8); await page.mouse.move(box.x + 24, box.y + 8);
+      await page.waitForSelector(".blockhandle[data-shown]");
+      const at = await page.locator(".blockhandle").boundingBox();
+      await page.mouse.move(at.x + 4, at.y + 4); await page.mouse.down();
+      await page.mouse.move(at.x + 4, at.y + 40, { steps: 4 });
+      return { at, box };
+    };
+    await load("- alpha\n- beta\n- gamma");
+    let { box } = await grip("beta");
+    const alpha = await marginOf(line("alpha"));
+    // Right of the margin widens the levels: below alpha's line, beta becomes its child.
+    await page.mouse.move(alpha.x + 80, alpha.y + alpha.height + 2, { steps: 10 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "- alpha\n  - beta\n- gamma", "nested under alpha");
+    await run("undo"); await settle();
+    assert.equal(await source(), "- alpha\n- beta\n- gamma", "one undo");
+    // From the nested place, the margin narrows to the first level: it comes back out.
+    await load("- alpha\n  - beta\n- gamma");
+    ({ box } = await grip("beta"));
+    await page.mouse.move(box.x + 20, box.y + box.height + 2, { steps: 10 });
+    await page.mouse.up(); await settle();
+    await page.waitForFunction(() => !document.querySelector(".dragcard"));
+    assert.equal(await source(), "- alpha\n- beta\n- gamma", "out beside alpha");
+  },
+});

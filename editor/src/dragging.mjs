@@ -149,12 +149,13 @@ export class BlockDrag {
     const region = next ? { from: own.from, to: next.from - 1 } : prev ? { from: prev.to + 1, to: own.to } : own;
     const total = view.lineBlockAt(region.to).bottom - view.lineBlockAt(region.from).top;
     const made = makeCard(view, own);
+    const textLeft = view.coordsAtPos(own.from, 1)?.left ?? view.contentDOM.getBoundingClientRect().left;
     Object.assign(drag, { started: true, card: made.card, grab: { x: drag.startX - made.left, y: drag.startY - top }, left: made.left,
-      run: total, height: total, sep: total - run, count: nodes.length, points: drag.found.points, at: own.from });
+      run: total, height: total, sep: total - run, count: nodes.length, points: drag.found.points, at: own.from, depth: drag.found.depth ?? 0, textLeft });
     moveCard(made.card, made.left, top);
     document.documentElement.classList.add("dragging");
     this.handle.removeAttribute("data-shown");
-    view.dispatch({ effects: setDrag.of({ from: region.from, to: region.to, at: own.from, end: false, own: true, run: total, height: total }) });
+    view.dispatch({ effects: setDrag.of({ from: region.from, to: region.to, at: own.from, end: false, own: true, run: total, height: total, depth: 0 }) });
     this.scrolling();
   }
   retarget() {
@@ -164,16 +165,23 @@ export class BlockDrag {
     if (!current) return this.finish(null, false);
     const cardTop = drag.y - drag.grab.y;
     moveCard(drag.card, drag.left, cardTop);
-    // The landing place whose fixed top is nearest the card's top edge.
+    // Moving right of the carry's own text widens the levels a drop may use;
+    // at its text or in the margin only its own level and above are open. The
+    // landing place whose fixed top is nearest the card's top edge wins, the
+    // deeper one on a tie.
+    const indent = parseFloat(getComputedStyle(view.contentDOM).getPropertyValue("--indent")) || 0;
+    const depth = drag.depth ?? 0;
+    const reach = Math.max(1, depth + (indent ? Math.max(0, Math.floor((drag.x - drag.textLeft) / indent)) : 0));
     let best = null;
     for (const point of drag.points) {
+      if ((point.depth ?? 0) > reach) continue;
       const y = landingTop(view, { ...point, count: drag.count }, current), distance = Math.abs(y - cardTop);
-      if (!best || distance < best.distance) best = { ...point, distance };
+      if (!best || distance < best.distance || (distance === best.distance && (point.depth ?? 0) > (best.depth ?? 0))) best = { ...point, distance };
     }
     drag.target = best;
-    if (!best || (best.own ? current.own : !current.own && current.at === best.pos && current.end === (best.slot === drag.count))) return;
-    const end = best.slot === drag.count;
-    slide(view, () => view.dispatch({ effects: setDrag.of({ ...current, at: best.pos, end, own: !!best.own }) }));
+    const end = !!best && (best.slot === drag.count || !!best.after);
+    if (!best || (best.own ? current.own : !current.own && current.at === best.pos && current.end === end && (current.depth ?? 0) === (best.depth ?? 0))) return;
+    slide(view, () => view.dispatch({ effects: setDrag.of({ ...current, at: best.pos, end, own: !!best.own, depth: best.depth ?? 0 }) }));
   }
   // Near the top or bottom of the window the page scrolls under the pointer.
   scrolling() {
@@ -216,7 +224,7 @@ export class BlockDrag {
     // neighbours glide from where they are drawn now over the same time as the card, so nothing snaps first.
     if (drop && target && !target.own && current && !instant) {
       const top = landingTop(view, { ...target, count: drag.count }, current) + (target.slot === drag.count ? drag.sep : 0);
-      slide(view, () => { if (!this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false)) view.dispatch({ effects: setDrag.of(null) }); }, dragging.dropMs);
+      slide(view, () => { if (!this.writing.moveBlockTo(drag.pos, target, [setDrag.of(null)], false)) view.dispatch({ effects: setDrag.of(null) }); }, dragging.dropMs);
       this.glide(card, { left: drag.left, top: Math.min(Math.max(top, 0), room) });
     } else if (instant) {
       // The view is changing or the note changed from outside: end the drag at once, keeping the reading place.

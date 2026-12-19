@@ -473,8 +473,8 @@ export class Writing {
     return true;
   }
   // follow: the page goes to the caret. A drop with the pointer does not: the block lands where the slot was.
-  moveBlockTo(pos, slot, effects = [], follow = true) {
-    const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
+  moveBlockTo(pos, place, effects = [], follow = true) {
+    const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, place);
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
