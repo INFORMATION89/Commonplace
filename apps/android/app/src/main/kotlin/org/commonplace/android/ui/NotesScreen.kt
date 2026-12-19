@@ -301,6 +301,8 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
         trailingContent = {
             NoteMenu(
                 title = note.title,
+                pinned = note.id in session.pinned,
+                onTogglePin = { session.togglePin(note.id) },
                 onRename = { session.rename(note.id, it) },
                 onDelete = { session.delete(note.id) },
                 expanded = menu,

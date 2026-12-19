@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Facet } from "@codemirror/state";
+import { Compartment, EditorState, Facet, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
 import { motion } from "./config.mjs";
 
@@ -7,8 +7,8 @@ const emphasis = Facet.define({ combine: values => values[0] ?? "off" });
 const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 const dimLine = Decoration.line({ class: "dim" }), dimText = Decoration.mark({ class: "dim" });
 
-function activeRange(state, mode) {
-  const { doc } = state, { from, to } = state.selection.main;
+function activeRange(state, mode, from = state.selection.main.from, to = state.selection.main.to) {
+  const { doc } = state;
   let first = doc.lineAt(from), last = doc.lineAt(to);
   while (first.text.trim() && first.number > 1 && doc.line(first.number - 1).text.trim()) first = doc.line(first.number - 1);
   while (last.text.trim() && last.number < doc.lines && doc.line(last.number + 1).text.trim()) last = doc.line(last.number + 1);
@@ -23,16 +23,48 @@ function activeRange(state, mode) {
   return { paragraph, sentence: { from: start, to: end } };
 }
 
+const setHover = StateEffect.define();
+const hovered = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    if (tr.docChanged || tr.selectionSet) value = null;
+    for (const effect of tr.effects) if (effect.is(setHover)) value = effect.value;
+    return value;
+  },
+});
+
 const dimming = ViewPlugin.fromClass(class {
-  constructor(view) { this.decorations = this.build(view); }
-  update(update) {
-    if (update.docChanged || update.selectionSet || update.viewportChanged || update.startState.facet(emphasis) !== update.state.facet(emphasis))
-      this.decorations = this.build(update.view);
+  constructor(view) {
+    this.view = view;
+    this.decorations = this.build();
+    this.onMove = event => this.point(event);
+    this.onLeave = () => this.leave();
+    view.dom.addEventListener("pointermove", this.onMove, { passive: true });
+    view.dom.addEventListener("pointerleave", this.onLeave);
   }
-  build({ state, visibleRanges }) {
-    const mode = state.facet(emphasis);
+  destroy() {
+    this.view.dom.removeEventListener("pointermove", this.onMove);
+    this.view.dom.removeEventListener("pointerleave", this.onLeave);
+  }
+  // In focus mode the bright part follows the pointer over a paragraph, without
+  // moving the selection or the text.
+  point(event) {
+    const { view } = this;
+    if (view.state.facet(emphasis) === "off" || !view.state.selection.main.empty) return;
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    const at = pos === null ? null : view.state.doc.lineAt(pos).from;
+    if (at !== view.state.field(hovered)) view.dispatch({ effects: setHover.of(at) });
+  }
+  leave() { if (this.view.state.field(hovered) !== null) this.view.dispatch({ effects: setHover.of(null) }); }
+  update(update) {
+    if (update.docChanged || update.selectionSet || update.viewportChanged || update.state.field(hovered) !== update.startState.field(hovered)
+      || update.startState.facet(emphasis) !== update.state.facet(emphasis)) this.decorations = this.build();
+  }
+  build() {
+    const { view: { state, visibleRanges } } = this, mode = state.facet(emphasis);
     if (mode === "off") return Decoration.none;
-    const { paragraph, sentence } = activeRange(state, mode), ranges = [];
+    const hover = state.field(hovered), at = hover ?? state.selection.main.from;
+    const { paragraph, sentence } = activeRange(state, mode, at, hover ?? state.selection.main.to), ranges = [];
     const seen = new Set();
     for (const { from, to } of visibleRanges) for (let line = state.doc.lineAt(from); ; line = state.doc.line(line.number + 1)) {
       if (!seen.has(line.from)) {
@@ -70,8 +102,14 @@ export function glideToCaret(view) {
   glide = requestAnimationFrame(step);
 }
 const centered = ViewPlugin.fromClass(class {
+  constructor() { this.line = -1; }
   update(update) {
     if (!(update.docChanged || update.selectionSet) || update.transactions.some(tr => tr.isUserEvent("select.pointer")) || !update.state.selection.main.empty) return;
+    // Centre the caret's line when it changes. Typing on the line, or letting it
+    // wrap, keeps the line still: only moving to another line glides.
+    const at = update.state.doc.lineAt(update.state.selection.main.head).from;
+    if (at === this.line) return;
+    this.line = at;
     requestAnimationFrame(() => glideToCaret(update.view));
   }
 });
@@ -79,7 +117,7 @@ const centered = ViewPlugin.fromClass(class {
 export function focusModes() {
   const dim = new Compartment(), typewriter = new Compartment();
   return {
-    extension: [dim.of(emphasis.of("off")), typewriter.of([]), dimming],
+    extension: [hovered, dim.of(emphasis.of("off")), typewriter.of([]), dimming],
     effects: ({ emphasis: mode, typewriter: on }) => [dim.reconfigure(emphasis.of(mode)), typewriter.reconfigure(on ? centered : [])],
   };
 }

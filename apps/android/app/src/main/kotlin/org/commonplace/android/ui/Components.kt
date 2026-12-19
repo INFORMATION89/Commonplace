@@ -39,10 +39,12 @@ const val RENAME_TAG = "rename-field"
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-/** "More", with the two things that can be done to a note. */
+/** "More", with what can be done to a note. */
 @Composable
 fun NoteMenu(
     title: String,
+    pinned: Boolean,
+    onTogglePin: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     expanded: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
@@ -53,6 +55,13 @@ fun NoteMenu(
         Icon(painterResource(R.drawable.more_vert), stringResource(R.string.more))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) },
+            onClick = {
+                open = false
+                onTogglePin()
+            },
+        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.rename)) },
             onClick = {
@@ -125,6 +134,7 @@ private fun title(notice: Notice): String = stringResource(
             Task.Delete -> R.string.failed_delete
             Task.Restore -> R.string.failed_restore
             Task.Purge -> R.string.failed_purge
+            Task.Pin -> R.string.failed_pin
         }
         is Notice.Conflict -> R.string.conflict_title
         is Notice.OpenNoteGone -> R.string.gone_title

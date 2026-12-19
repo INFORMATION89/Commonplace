@@ -1,5 +1,12 @@
 # Handoff
 
+## Android pin actions · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The note menu in the Android library and the open editor now offers Pin/Unpin,
+using the core's existing pin API. The list refreshes after the change, so a
+pinned note moves under Pinned and returns to its date when unpinned, and a
+failed pin has its own message. Covered by a new instrumented test; not yet seen
+on a phone.
 ## Android interface and minimum SDK · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The owner raised the Android minimum to Android 12 (API 31, D-108) and asked for

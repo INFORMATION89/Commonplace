@@ -30,6 +30,8 @@
 
     <string name="back">Back</string>
     <string name="more">More</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="restore">Restore</string>
@@ -58,6 +60,7 @@
     <string name="failed_delete">The note was not deleted</string>
     <string name="failed_restore">The note was not restored</string>
     <string name="failed_purge">The note was not permanently deleted</string>
+    <string name="failed_pin">The pin was not changed</string>
 
     <string name="conflict_title">This note changed outside the app</string>
     <string name="conflict_message">Your version was saved as a separate note, “%1$s” (file %2$s). “%3$s” was left as it is.</string>
