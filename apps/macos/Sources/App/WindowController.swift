@@ -72,7 +72,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     window.isReleasedWhenClosed = false
     window.contentMinSize = Metric.minimumWindow
     // Without this AppKit draws its own title-bar background and a line under it.
-    window.titlebarAppearsTransparent = true
+    window.titlebarAppearsTransparent = false
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.delegate = self
