@@ -33,7 +33,8 @@ export class NativeHost {
     window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
-    window.addEventListener("scrollend", () => writing.publish());
+    window.addEventListener("scroll", () => this.slashList?.hold(), { passive: true });
+    window.addEventListener("scrollend", () => { this.slashList?.resume(); writing.publish(); });
     this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
