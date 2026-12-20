@@ -11,6 +11,28 @@ Branch `mac/library-binders` (pushed; no PR yet). Mac app only; the editor stays
 - **Not verified:** a very long font name on the Font row ("IBM Plex Sans" was seen); the app self-test still does not start on `main`; no PR opened for this branch yet.
 - **Session note:** several tool calls in this session were emitted malformed and did not run. Nothing half-applied was left in the tree, but the next session should re-read the diff before continuing.
 
+## Android formatting bar sits on the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The docked formatting bar keeps Material's 64 dp floating-toolbar height but is
+now rounded only on top (the large shape token) and flush at the bottom, so it
+reads as part of the keyboard. The floating placement keeps the standard pill.
+
+## Android toolbar icons and host audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The writing toolbar is icons only (Material Symbols bold, italic, checklist,
+undo, redo), full width, and shorter: the five commands fit a phone, so the old
+width branch and its magic threshold are gone. The floating bar tries Haze over
+the page with its fallback tint; the docked bar stays on the standard surface.
+Audit of the host files: no fully qualified names left in code, no hardcoded
+text, no TODO, no spacing arithmetic, and the one remaining dp constant is
+documented. Not yet seen on a device.
+
+## Android formatting bar follows the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The writing page's formatting toolbar now shows only while the keyboard is up
+(WindowInsets.isImeVisible), in both the docked and the floating placement. With
+the keyboard closed the page keeps the whole area.
+
 ## Android writing page in the app · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The main Android app now opens notes in the shared writing page: WritingHost and

@@ -79,7 +79,7 @@ private val appType = Typography().run {
     )
 }
 
-internal const val HEADER_TINT_ALPHA = 0.78f
+internal const val OVERLAY_TINT_ALPHA = 0.78f
 
 @Composable
 fun CommonplaceTheme(content: @Composable () -> Unit) {
