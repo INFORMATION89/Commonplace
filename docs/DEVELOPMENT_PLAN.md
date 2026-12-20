@@ -83,6 +83,35 @@ W1 is the current product slice. Preserve the existing [Codex screen proposal an
 
 Detailed scope and previous acceptance ideas: [historical feature inventory](HISTORICAL_PLAN.md#1-broader-feature-backlog-historical-mvp-scope-not-scheduled). Later slices are priorities, not approved implementation packages or release promises. No change to privacy, security, licenses, file formats, provider scope or private-alpha acceptance criteria.
 
+### Mac review follow-up
+
+Review of [#41](https://github.com/INFORMATION89/Commonplace/pull/41) and [#42](https://github.com/INFORMATION89/Commonplace/pull/42) through `e0d088a` · 2026-12-20 · Model: GPT-6
+
+**Next Mac session.** Use the [F7 brief](F7.md) for the approved appearance and command palette changes and screenshot checks. Follow one desktop workflow from finding and editing notes to deleting a selection and undoing it.
+
+#### List behavior and recovery
+
+These findings come from reading the Mac sources and tests. Reproduce with made-up notes in the [evaluation app](../apps/macos/README.md) before changing code.
+
+- [ ] **MR1 🔒 High — Show exactly what Delete will affect.** In `Menus.swift`, “Delete Note” depends only on an open editor. In `WindowController.commandNoteIDs`, several selected rows can be deleted and an empty list selection falls back to the open note. Open A, switch to a binder that excludes A and focus the empty list. Verify that ⌥⌘⌫ cannot delete A there. Select two rows and check that the Note menu names the count, matches the shortcut and deletes only those two. Check right-click inside and outside the selection and that editor focus still targets only the open note.
+- [ ] **MR2 🔒 High — Keep the error and Undo together.** In `NotesModel.deleteNotes`, only failures for closed notes set the batch error. If `deleteOpen` returns nil and another note moves, a success message replaces the warning. Extend `ModelSelectionTests` with A explicitly open and edited. Force A’s save or deletion to fail while B moves. Verify A’s latest text survives, the message explains the failure and one Undo restores only B. Also check a failed restore leaves the item recoverable in Recently Deleted.
+- [ ] **MR3 Medium — Keep the selected binder visible.** In `NotesModel.reloadList`, binder names come from remaining notes, while `Sidebar.swift` lists only those names. Delete the last note in a nested binder with search cleared. Its sidebar item disappears while the filter stays active. Keep the active location identifiable and All Notes reachable. Verify Undo brings the note back in scope without duplicating folders. Repeat with search active, then clear it. A failed scope change must never show the previous binder’s rows under the new name.
+
+#### Desktop List interface
+
+The owner’s screenshot shows All Notes with eight entries, “Untitled 4” open and the Info inspector visible. Recreate this with synthetic notes. Check the live build before treating a visual concern as a defect. Follow [desktop guidance](DESIGN_DESKTOP.md) and [accepted decisions](DECISIONS.md). Ask the owner before changing an established interaction or adopting a new design.
+
+- [ ] **UI1 High — Explain what is saved.** The toolbar says “Saved” while the inspector says “Not saved” and warns that everything disappears on quit. Identify the active library and verify what survives editing, quitting and reopening. Check an actual save failure with a test fixture. Toolbar, inspector and evaluation notice must agree about local persistence and distinguish it from sync. Keep the evaluation warning accurate. Any change to saving or recovery needs independent review.
+- [ ] **UI2 High — Make the list easier to scan.** Compare the space above All Notes and between Pinned, Today and Yesterday with the spacing between rows. Check whether headings compete with titles and repeated “No additional text” obscures meaningful previews. Keep groups distinct, titles easy to scan and the selection clear as headings scroll.
+- [ ] **UI3 High — Make folder paths readable.** Check faint breadcrumbs such as Work › Trips, previews and long names on selected and unselected rows. Test increased contrast and similarly named nested binders. Verify that the current location remains identifiable visually and with VoiceOver.
+- [ ] **UI4 Medium — Review duplicate sidebar actions.** Compare the Commands section with toolbar New Note and list search, including when columns are hidden. Recommend keeping or removing the duplicates and explain the trade-off. Get owner approval before removing commands. Preserve menu and keyboard access.
+- [ ] **UI5 Medium — Check column widths and writing space.** Resize from narrow to wide, hide and restore both side panels and reopen the window. Check long titles, Recently Deleted, the search field, writing margins and title size with a populated note. Verify that controls remain reachable and selection, scroll position and caret survive resizing.
+- [ ] **UI6 Medium — Review inspector layout.** Check the space around the four-part picker, the weight of the information groups and the room used by evaluation text. Try long values and larger text. Keep labels and values unambiguous, preserve Find in the fourth position and preserve the overall Text Size stepper per D-109.
+- [ ] **UI7 Medium — Review toolbar grouping.** Check whether New Note beside Saved is easy to distinguish from note editing actions. Verify that the first line and caret remain visible at the top and after scrolling back. Present any proposed rearrangement for approval.
+- [ ] **UI8 High — Verify the whole flow once.** Use mixed-length notes with headings, paragraphs, lists and images. Search inside a binder, select several rows, pin, delete and undo. Check keyboard and VoiceOver access, focus, selection and scrolling as rows move. Open and close inspector Find without losing the writing position. Check what ⌘N does from an empty binder and whether its hint explains the return to All Notes. Record unexpected behavior separately from design preferences.
+
+**Finish the batch** with the Mac README checks and focused regression tests. Use UI8 for the shared live check. Follow [proportionate testing](../rules.md#12-testing-and-verification) for screenshots and accessibility. Record results, open choices and unverified items in the handoff. Require independent review of deletion, pins and recovery before merge. Stay within the Mac app. New sorting controls and binder management are outside this batch.
+
 ## 2. Architecture
 
 - Native WinUI 3 and Jetpack Compose/Material 3 shells; SwiftUI later. CodeMirror 6 is allowed only in the editor area (D-003), with Android host feasibility to validate. No Electron or custom motion runtime requirement.
