@@ -49,7 +49,7 @@ fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: Snackba
         Column(Modifier.padding(padding).fillMaxSize()) {
             NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.deleted.isEmpty()) {
-                Text(stringResource(R.string.nothing_deleted), Modifier.padding(Spacing.medium))
+                EmptyState(stringResource(R.string.nothing_deleted))
             }
             LazyColumn {
                 items(session.deleted, key = { it.deletionId }) { note ->

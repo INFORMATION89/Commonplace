@@ -24,6 +24,8 @@
     <string name="results">Results</string>
     <string name="new_note">New note</string>
     <string name="no_notes">No notes yet.</string>
+    <string name="empty_library_body">Tap New note to write your first one.</string>
+    <string name="empty_search_body">Try another word, or clear the search.</string>
     <string name="recently_deleted">Recently Deleted</string>
     <string name="nothing_deleted">Nothing has been deleted.</string>
     <string name="deleted_at">Deleted %1$s</string>

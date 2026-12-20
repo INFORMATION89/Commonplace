@@ -11,13 +11,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
+import org.commonplace.core.GroupKind
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
 import org.commonplace.android.ui.LIST_TAG
+import org.commonplace.android.ui.NOTE_ROW_TAG
 import org.commonplace.android.ui.NotesApp
 import org.commonplace.android.ui.SEARCH_TAG
 import org.commonplace.android.ui.RENAME_TAG
@@ -160,6 +165,32 @@ class ScreenTest {
         tapIcon(R.string.back)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+    }
+
+    @Test
+    fun swipingARowPinsItAndSwipingItAgainDeletesItWithUndo() {
+        val session = show()
+        tapIcon(R.string.new_note)
+        waitForText(text(R.string.state_saved))
+        // The file gets its id on the first save; the core refuses to pin a note without one (D-006).
+        screen.onNodeWithTag(EDITOR_TAG).performTextInput("pin me")
+        tapIcon(R.string.back)
+        screen.waitUntil(10_000) { onMain { session.open == null } }
+
+        // Start inset from the edges, as a finger does: the system's back gesture owns them.
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.3f, centerY), Offset(width * 0.9f, centerY))
+        }
+        screen.waitUntil(10_000) { onMain { session.pinned.isNotEmpty() || session.notice != null } }
+        assertTrue("notice=${onMain { session.notice }}", onMain { session.pinned.isNotEmpty() })
+        screen.waitUntil(10_000) { onMain { session.groups.any { it.kind == GroupKind.PINNED } } }
+
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.7f, centerY), Offset(width * 0.1f, centerY))
+        }
+        waitForText(text(R.string.undo))
+        tap(R.string.undo)
+        screen.waitUntil(10_000) { onMain { session.notes.any { it.title == "Untitled" } } }
     }
 
     @Test
