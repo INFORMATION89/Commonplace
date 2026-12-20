@@ -2,7 +2,7 @@
 
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
-[F7 screenshot review](F7.md#f7-d--screenshot-review) covers all 16 captures. Start with dark list headings,
+[F7 screenshot review](F7.md#f7-d--screenshot-review) covers all 16 captures. Use the [research checklist](F7.md#f7-e--research-needed-before-implementation) to avoid duplicate investigation. Start with dark list headings,
 conflicting save labels and the Shortcuts title collision. D-109 records approved appearance and adaptive ⌘K choices.
 System is the declared default. Verify launch behavior and binder scope in the evaluation build.
 
