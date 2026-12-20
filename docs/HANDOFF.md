@@ -1,5 +1,12 @@
 # Handoff
 
+## Mac F7 dark list headings · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Branch `mac/f7-dark-headings`. Mac app only.
+- **Fix:** `NoteListCoordinator.apply` now sets `headingPaper` on existing section-heading rows to the current paper during list updates, so switching appearance or paper no longer leaves an old white strip in dark mode.
+- **Verified:** focused check with synthetic notes in an isolated evaluation profile: Light launch → scroll to a section heading → switch to Dark in place, plus fresh Dark launch, ⌘K and search with no bright heading bands. System appearance restored; owner library left untouched.
+- **Not verified:** full logic suite not rerun for this one-file UI fix; CI will run the Mac checks. See F7-B for the remaining launch and palette checks.
+
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
 [F7 screenshot review](F7.md#f7-d--screenshot-review) covers all 16 captures. Use the [research checklist](F7.md#f7-e--research-needed-before-implementation) to avoid duplicate investigation. Start with dark list headings,
