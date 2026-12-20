@@ -1,5 +1,11 @@
 # Handoff
 
+## Android formatting bar follows the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The writing page's formatting toolbar now shows only while the keyboard is up
+(WindowInsets.isImeVisible), in both the docked and the floating placement. With
+the keyboard closed the page keeps the whole area.
+
 ## Android writing page in the app · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The main Android app now opens notes in the shared writing page: WritingHost and
