@@ -436,6 +436,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     model.pane = model.lastPane
     editor.focus()
   }
+  /// Find in the note, from the search button in the inspector's pane row.
+  func searchInInspector() {
+    if model.pane != .find || !inspectorVisible { openBeforeSearch = inspectorVisible }
+    show(.find)
+    model.searchFocus += 1
+  }
   /// Too narrow for the note and the columns showing: the note list goes first, then the sidebar, and they come back when
   /// there is room again (unless the person had hidden them).
   private func adaptColumns() {
