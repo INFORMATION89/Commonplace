@@ -93,7 +93,11 @@ final class NotesModel {
     private(set) var showingDeleted = false
     private(set) var query = ""
     /// Which part of the library the list shows, besides Recently Deleted.
-    enum Scope: Equatable { case all, binder(String), loose }
+    enum Scope: Equatable {
+        case all
+        case binder(String)
+        case loose
+    }
     private(set) var scope = Scope.all
     /// Every folder in the library, as "A/B", for the sidebar's binders. Kept from the last full listing.
     private(set) var binders: [String] = []
