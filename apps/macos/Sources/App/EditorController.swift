@@ -49,38 +49,6 @@ final class PageView: NSView {
   }
 }
 
-/// A paper-coloured gradient over the top edge, passing every click through.
-final class EdgeFade: NSView {
-  private let gradient = CAGradientLayer()
-  var paper: NSColor? { didSet { recolor() } }
-  override init(frame: NSRect) {
-    super.init(frame: frame)
-    wantsLayer = true
-    layer?.addSublayer(gradient)
-    gradient.startPoint = CGPoint(x: 0.5, y: 1)
-    gradient.endPoint = CGPoint(x: 0.5, y: 0)
-    let last = CGFloat(Metric.edgeFade.count - 1)
-    gradient.locations = Metric.edgeFade.indices.map { NSNumber(value: Double(CGFloat($0) / last)) }
-    setAccessibilityElement(false)
-  }
-  required init?(coder: NSCoder) { nil }
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-  override func layout() {
-    super.layout()
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    gradient.frame = bounds
-    CATransaction.commit()
-  }
-  private func recolor() {
-    guard let paper else { return }
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    gradient.colors = Metric.edgeFade.map { paper.withAlphaComponent($0).cgColor }
-    CATransaction.commit()
-  }
-}
-
 /// Owns the writing area and everything anchored to a place in the text.
 final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMessageHandler, NSPopoverDelegate {
   let model: EditorModel
@@ -104,10 +72,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   /// What the Undo in a message does.
   var undo: () async -> Void = {}
   private var noticeHost: NSView?
-  private(set) lazy var fade = EdgeFade()
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
-    didSet { if let paper { web.underPageBackgroundColor = paper; fade.paper = paper; (view as? PageView)?.paper = paper } }
+    didSet { if let paper { web.underPageBackgroundColor = paper; (view as? PageView)?.paper = paper } }
   }
   private let files = TemporaryFiles()
   private var previewed: URL?
@@ -151,17 +118,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     view.page = web
     view.paper = paper
     view.addSubview(web)
-    // From macOS 26 text passes under the floating toolbar; a fade in the paper
-    // colour lets it leave the top edge softly. A fade, not a blur: every route
-    // to a blur over web content either did nothing or changed the paper colour.
-    if #available(macOS 26, *) {
-      view.addSubview(fade)
-      fade.translatesAutoresizingMaskIntoConstraints = false
-      NSLayoutConstraint.activate([
-        fade.topAnchor.constraint(equalTo: view.topAnchor), fade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-        fade.trailingAnchor.constraint(equalTo: view.trailingAnchor), fade.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      ])
-    }
     emptyNote.alignment = .center
     emptyNote.font = .preferredFont(forTextStyle: .title3)
     emptyNote.textColor = .secondaryLabelColor
@@ -169,12 +125,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     emptyNote.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(emptyNote)
     NSLayoutConstraint.activate([emptyNote.centerXAnchor.constraint(equalTo: view.centerXAnchor), emptyNote.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-    var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
-    // Text scrolls beneath the toolbar where the system draws its own edge
-    // effect. Earlier systems keep the text below the toolbar.
-    if #available(macOS 26, *) { top = web.topAnchor.constraint(equalTo: view.topAnchor) }
+    // The page stays below the toolbar: the strip above it shows the paper colour through the
+    // toolbar's glass, so a tinted page is not topped by a white bar.
     NSLayoutConstraint.activate([
-      top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
     ])
     // As wide as the pane, weakly: the page never sizes the pane, and a held width wins.
@@ -258,13 +212,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       })
     }
   }
-  override func viewDidLayout() {
-    super.viewDidLayout()
-    if #available(macOS 26, *) {
-      let top = view.safeAreaInsets.top
-      if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
-    }
-  }
   func load() {
     guard let page else { return fail() }
     web.loadFileURL(page, allowingReadAccessTo: page)
@@ -329,6 +276,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .notice(let text): say(text)
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
+    case .leave: onPageEvent(request)
     case .changed, .titled, .looks, .attach: onPageEvent(request)
     }
   }

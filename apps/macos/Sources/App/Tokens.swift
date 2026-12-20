@@ -45,8 +45,6 @@ enum Metric {
   /// Floating panels: clear room around the glass so its edge is not cut off,
   /// and the padding between the glass and what it holds.
   static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
-  /// Opacity of the paper-coloured fade under the toolbar, from the top edge down.
-  static let edgeFade: [CGFloat] = [1, 0.96, 0.8, 0.45, 0.13, 0]
   static let linkForm: CGFloat = 380
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.

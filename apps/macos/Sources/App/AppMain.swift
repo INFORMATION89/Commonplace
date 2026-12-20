@@ -70,6 +70,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         case .titled(let session): notes.pageTitled(session: session)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
+        case .leave: controller.focusListRow()
         default: break
         }
       }

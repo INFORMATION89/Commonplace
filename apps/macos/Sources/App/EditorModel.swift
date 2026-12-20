@@ -58,6 +58,8 @@ final class EditorModel {
     case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case bindings
+    /// The page has nothing left to close and Escape should leave the note for the list.
+    case leave
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
@@ -166,6 +168,7 @@ final class EditorModel {
     case "open": if let url = URL(string: body["url"] as? String ?? "") { received(.open(url)) }
     case "notice": received(.notice(body["text"] as? String ?? ""))
     case "present": received(.present(body["id"] as? String ?? ""))
+    case "leave": received(.leave)
     default: break
     }
   }
