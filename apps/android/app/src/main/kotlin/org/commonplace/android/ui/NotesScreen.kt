@@ -100,7 +100,7 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState, position: La
     val style = remember(surface) {
         HazeBlurStyle {
             backgroundColor(surface)
-            colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = HEADER_TINT_ALPHA))))
+            colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = OVERLAY_TINT_ALPHA))))
             fallbackColorEffect(HazeColorEffect.tint(surface))
         }
     }

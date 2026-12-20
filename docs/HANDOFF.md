@@ -1,5 +1,15 @@
 # Handoff
 
+## Android toolbar icons and host audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The writing toolbar is icons only (Material Symbols bold, italic, checklist,
+undo, redo), full width, and shorter: the five commands fit a phone, so the old
+width branch and its magic threshold are gone. The floating bar tries Haze over
+the page with its fallback tint; the docked bar stays on the standard surface.
+Audit of the host files: no fully qualified names left in code, no hardcoded
+text, no TODO, no spacing arithmetic, and the one remaining dp constant is
+documented. Not yet seen on a device.
+
 ## Android formatting bar follows the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The writing page's formatting toolbar now shows only while the keyboard is up
