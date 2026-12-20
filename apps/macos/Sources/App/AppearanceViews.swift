@@ -225,10 +225,20 @@ private struct FontList: View {
             }
           }
           if moreFonts {
-            Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } }
+            Section {
+              ForEach(installed, id: \.self) { row($0) }
+            } header: {
+              HStack {
+                Text("Installed on This Mac")
+                Spacer()
+                Button("Back") { moreFonts = false }
+                  .buttonStyle(.plain)
+                  .accessibilityIdentifier("fontBack")
+              }
+            }
           } else {
             Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } }
-            Button("More Fonts…") { moreFonts = true; filter = "" }
+            Button("More Fonts…") { moreFonts = true }
           }
         }
         .listStyle(.plain)
