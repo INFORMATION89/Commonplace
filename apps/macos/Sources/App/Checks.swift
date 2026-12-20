@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -1372,6 +1372,49 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(table.reloads == reloads && table.numberOfRows == before.0, "clearing the search did not bring the rows back")
         expect(notes.notice == nil, "a notice appeared: \(notes.notice?.title ?? "")")
       }),
+      ("the list takes several rows: Pin and Delete act on the whole selection, with one Undo", {
+        guard let notes = window.library?.notes, let list = window.noteList else { return }
+        await notes.refresh()
+        guard let table = Self.noteTable(in: list.viewController.view) else { fail("the note list has no table") }
+        @MainActor func cellID(_ row: Int) -> String? {
+          table.rowView(atRow: row, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier()
+        }
+        let noteRows = (0..<table.numberOfRows).filter { cellID($0)?.hasPrefix("noteRow.") == true }
+        guard noteRows.count >= 3 else { print("  NOT RUN: fewer than three notes in this library"); return }
+        window.window?.makeFirstResponder(table)
+        await pause(300)
+        var chosen = IndexSet()
+        for row in [noteRows[0], noteRows[2]] { chosen.insert(row) }
+        table.selectRowIndexes(chosen, byExtendingSelection: false)
+        await pause(700)
+        let ids = chosen.compactMap { cellID($0).map { String($0.dropFirst("noteRow.".count)) } }
+        expect(ids.count == 2, "the chosen rows have no note ids")
+        expect(table.selectedRowIndexes == chosen, "the selection is \(table.selectedRowIndexes), not the two rows chosen")
+        if let open = notes.openID {
+          expect(ids.contains(open), "the open note \(open) is not one of the selected")
+        } else {
+          fail("selecting rows opened no note")
+        }
+        // The menu bar's Pin acts on both, and the rows moving under Pinned keep the selection.
+        window.togglePin()
+        await pause(1000)
+        expect(ids.allSatisfy { notes.pinned.contains($0) }, "not every selected note was pinned: \(notes.pinned) for \(ids)")
+        expect(table.selectedRowIndexes.count == 2, "pinning collapsed the selection to \(table.selectedRowIndexes)")
+        window.togglePin()
+        await pause(1000)
+        expect(ids.allSatisfy { !notes.pinned.contains($0) }, "not every selected note was unpinned: \(notes.pinned)")
+        expect(table.selectedRowIndexes.count == 2, "unpinning collapsed the selection")
+        // Delete takes the whole selection, and one Undo brings it all back.
+        let before = Set(notes.notes.map(\.meta.id))
+        window.deleteNote()
+        await pause(1800)
+        expect(Set(notes.notes.map(\.meta.id)) == before.subtracting(ids), "the list after deleting is \(notes.notes.map(\.meta.id))")
+        guard case .delete(let undo)? = notes.notice?.undo else { fail("no Undo was offered for the batch") }
+        expect(undo.count == 2, "the Undo holds \(undo.count) entries, not 2")
+        await notes.undoDelete()
+        await pause(1800)
+        expect(before.isSubset(of: Set(notes.notes.map(\.meta.id))), "the Undo did not bring both back: \(notes.notes.map(\.meta.id))")
+      }),
       ("the three columns: sidebar, note list and note, with each hide state kept", {
         guard window.library != nil, let sidebar = window.sidebar, let list = window.noteList else { return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
@@ -1661,7 +1704,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(names.contains(wanted), "the palette cannot offer \(wanted)")
         }
         if window.library != nil {
-          for wanted in ["Pin Note", "Delete Note", "Show in Finder", "Go to Note List", "Search Notes", "Show Recently Deleted"] where !wanted.hasPrefix("Pin") || window.canPinOpenNote {
+          for wanted in ["Pin Note", "Delete Note", "Show in Finder", "Go to Note List", "Search Notes", "Show Recently Deleted"] where !wanted.hasPrefix("Pin") || window.canPinTarget {
             expect(names.contains(wanted), "the palette cannot offer \(wanted) with a note open")
           }
         }

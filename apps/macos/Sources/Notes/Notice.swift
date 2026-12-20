@@ -23,7 +23,8 @@ struct Notice: Equatable {
     }
 
     enum Undo: Equatable {
-        case delete(deletionId: String)
+        /// One entry, or a batch deleted together: the ids still in Recently Deleted.
+        case delete(deletionIds: [String])
     }
 }
 

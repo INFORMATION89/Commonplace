@@ -121,6 +121,8 @@ struct Sidebar: View {
       rename: { id in Task { await notes.renameNote(id) } },
       setPinned: { id, pin in Task { await notes.setPinned(id, pin) } },
       delete: { id in Task { await notes.deleteNote(id) } },
+      setPinnedMany: { ids, pin in Task { for id in ids { await notes.setPinned(id, pin) } } },
+      deleteMany: { ids in Task { await notes.deleteNotes(ids) } },
       showInFinder: { hit in
         if let url = library?.folder?.appending(path: hit.meta.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
       },
