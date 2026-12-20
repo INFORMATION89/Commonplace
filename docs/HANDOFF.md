@@ -1,5 +1,13 @@
 # Handoff
 
+## Android kept-text access · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Recovered text after a failed save was invisible in the app. Recently Deleted
+now lists the kept copies (date, newest first) with Show and Delete. Show opens
+a selectable read-only view, so Android's own menu copies it. Delete asks first.
+Only files inside the recovery folder can be read or removed, which is tested.
+Not yet checked on a device.
+
 ## Android formatting bar sits on the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The docked formatting bar keeps Material's 64 dp floating-toolbar height but is

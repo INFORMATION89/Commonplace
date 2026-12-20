@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -284,6 +285,41 @@ class SessionTest {
         assertEquals(emptySet<String>(), onMain { session.pinned })
         assertTrue(onMain { session.groups.none { it.kind == GroupKind.PINNED } })
         assertEquals(setOf("Older", "Newer"), onMain { session.notes.map { it.title }.toSet() })
+    }
+
+    @Test
+    fun keptTextIsListedShownAndDiscarded() {
+        val session = session()
+        paths.recovered.mkdirs()
+        val kept = File(paths.recovered, "unsaved-20260101-120000-test.md")
+        kept.writeText("text that failed to save")
+
+        await { session.reloadRecovered() }
+        assertEquals(listOf(kept.name), onMain { session.recovered.map { it.name } })
+
+        await { session.showRecovered(kept) }
+        val shown = onMain { session.shownRecovered }
+        assertNotNull(shown)
+        assertEquals("text that failed to save", shown!!.text)
+
+        await { session.discardRecovered(kept) }
+        assertFalse(kept.exists())
+        assertEquals(emptyList<File>(), onMain { session.recovered })
+        assertNull(onMain { session.shownRecovered })
+    }
+
+    @Test
+    fun onlyTheRecoveryFolderCanBeReadOrDiscarded() {
+        val session = session()
+        val outside = File(paths.root, "Outside.md")
+        outside.writeText("not a recovery copy")
+
+        await { session.showRecovered(outside) }
+        assertTrue((onMain { session.notice } as Notice.Failed).error is IOException)
+        assertNull(onMain { session.shownRecovered })
+
+        await { session.discardRecovered(outside) }
+        assertTrue(outside.exists())
     }
 
     @Test

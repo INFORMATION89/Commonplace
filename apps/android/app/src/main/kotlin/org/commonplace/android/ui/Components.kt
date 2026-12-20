@@ -139,6 +139,7 @@ private fun title(notice: Notice): String = stringResource(
             Task.Restore -> R.string.failed_restore
             Task.Purge -> R.string.failed_purge
             Task.Pin -> R.string.failed_pin
+            Task.Recovery -> R.string.failed_recovery
         }
         is Notice.Conflict -> R.string.conflict_title
         is Notice.OpenNoteGone -> R.string.gone_title

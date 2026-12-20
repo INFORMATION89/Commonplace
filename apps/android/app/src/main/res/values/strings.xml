@@ -28,6 +28,11 @@
     <string name="empty_search_body">Try another word, or clear the search.</string>
     <string name="recently_deleted">Recently Deleted</string>
     <string name="nothing_deleted">Nothing has been deleted.</string>
+    <string name="recovered_title">Kept text</string>
+    <string name="recovered_row_title">Text kept when a save failed</string>
+    <string name="recovered_show">Show</string>
+    <string name="recovered_delete_title">Delete kept text?</string>
+    <string name="recovered_delete_message">This copy will be removed for good. Copy anything you need first.</string>
     <string name="deleted_at">Deleted %1$s</string>
 
     <string name="back">Back</string>
@@ -63,6 +68,7 @@
     <string name="failed_restore">The note was not restored</string>
     <string name="failed_purge">The note was not permanently deleted</string>
     <string name="failed_pin">The pin was not changed</string>
+    <string name="failed_recovery">The kept text could not be read</string>
 
     <string name="conflict_title">This note changed outside the app</string>
     <string name="conflict_message">Your version was saved as a separate note, “%1$s” (file %2$s). “%3$s” was left as it is.</string>
