@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -146,6 +148,8 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val wide = maxWidth >= narrowToolbar * scale
+                // The formatting bar belongs to the keyboard: no keyboard, no bar.
+                val showToolbar = host.opened && WindowInsets.isImeVisible
                 val bottom = host.selection?.optDouble("bottom")?.takeIf { it.isFinite() }?.toFloat()?.dp
                 val floatAt = bottom?.plus(Spacing.medium)?.takeIf {
                     host.floating && it >= Spacing.medium && it + toolbarClearance < maxHeight
@@ -163,11 +167,11 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
                             )
                         }
                     } ?: androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    if (host.opened && floatAt == null) {
+                    if (showToolbar && floatAt == null) {
                         FormattingToolbar(host, wide, Modifier.align(Alignment.CenterHorizontally))
                     }
                 }
-                if (host.opened && floatAt != null) {
+                if (showToolbar && floatAt != null) {
                     FormattingToolbar(host, wide, Modifier.align(Alignment.TopCenter).offset(y = floatAt))
                 }
             }
