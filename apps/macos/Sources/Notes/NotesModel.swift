@@ -687,41 +687,85 @@ final class NotesModel {
     func deleteOpenNote() async {
         let session = open?.session
         await enqueue {
-            guard let session, self.open?.session == session else { return }
-            var closed = false
-            for _ in 0..<AppConfig.leaveAttempts {
-                let outcome = await self.performSave()
-                guard outcome == .clean || outcome == .saved, let current = self.open,
-                    current.session == session
-                else { return }
-                let leaving = Leaving(session: session, revision: self.clean, title: current.meta.title)
-                switch await self.page.close(session: session, leaving: leaving) {
-                case .ready: closed = true
-                case .behind: continue
-                case .silent:
-                    await self.pageNotAnswering()
-                    return
-                }
-                break
-            }
-            guard closed, let target = self.open?.meta.id else { return }
-            do {
-                let gone = try self.store.delete(target)
-                self.reset()
-                self.places.save(nil)
-                self.attempt("Your notes could not be listed") { try self.reloadList() }
-                self.notice = Notice(
-                    kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
-                    undo: .delete(deletionId: gone.deletionId))
-            } catch {
-                self.notice = Notice(
-                    kind: .error, title: "The note was not deleted", message: self.describe(error))
-                // The page was closed: show the note again from disk, where its text was just saved.
-                if let note = try? self.store.read(target) {
-                    self.reset()
-                    _ = await self.show(note, place: self.places.load()?.place)
+            guard let session, let gone = await self.deleteOpen(session) else { return }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            self.notice = Notice(
+                kind: .info, title: "Moved “\(gone.title)” to Recently Deleted", message: "",
+                undo: .delete(deletionIds: [gone.deletionId]))
+        }
+    }
+
+    /// Deletes the given notes from the list, with one message whose Undo brings them all back. The open note is
+    /// saved and closed first, as for a single delete; the others are moved straight to Recently Deleted.
+    func deleteNotes(_ ids: [String]) async {
+        await enqueue {
+            var gone: [DeletedNote] = []
+            var failure: Error?
+            for id in ids {
+                if let session = self.open?.session, id == self.openID {
+                    if let entry = await self.deleteOpen(session) { gone.append(entry) }
+                } else {
+                    do { gone.append(try self.store.delete(id)) } catch { failure = failure ?? error }
                 }
             }
+            guard !gone.isEmpty else {
+                if let failure {
+                    self.notice = Notice(
+                        kind: .error, title: "The note was not deleted", message: self.describe(failure))
+                }
+                return
+            }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            let undo = Notice.Undo.delete(deletionIds: gone.map(\.deletionId))
+            if let failure {
+                self.notice = Notice(
+                    kind: .error, title: "Some notes were not deleted", message: self.describe(failure),
+                    undo: undo)
+            } else {
+                let title =
+                    gone.count == 1
+                    ? "Moved “\(gone[0].title)” to Recently Deleted"
+                    : "Moved \(gone.count) notes to Recently Deleted"
+                self.notice = Notice(kind: .info, title: title, message: "", undo: undo)
+            }
+        }
+    }
+
+    /// Saves and closes the open note of `session`, then moves it to Recently Deleted. Returns its entry; on a
+    /// failure it says why and leaves the note open or shows it again. Runs inside the queue.
+    private func deleteOpen(_ session: String) async -> DeletedNote? {
+        guard open?.session == session else { return nil }
+        var closed = false
+        for _ in 0..<AppConfig.leaveAttempts {
+            let outcome = await performSave()
+            guard outcome == .clean || outcome == .saved, let current = open,
+                current.session == session
+            else { return nil }
+            let leaving = Leaving(session: session, revision: clean, title: current.meta.title)
+            switch await page.close(session: session, leaving: leaving) {
+            case .ready: closed = true
+            case .behind: continue
+            case .silent:
+                await pageNotAnswering()
+                return nil
+            }
+            break
+        }
+        guard closed, let target = open?.meta.id else { return nil }
+        do {
+            let gone = try store.delete(target)
+            reset()
+            places.save(nil)
+            return gone
+        } catch {
+            notice = Notice(
+                kind: .error, title: "The note was not deleted", message: describe(error))
+            // The page was closed: show the note again from disk, where its text was just saved.
+            if let note = try? store.read(target) {
+                reset()
+                _ = await show(note, place: places.load()?.place)
+            }
+            return nil
         }
     }
 
@@ -763,7 +807,11 @@ final class NotesModel {
                 try self.reloadDeleted()
                 try self.reloadList()
             }
-            if case .delete(let pending)? = self.notice?.undo, pending == deletionId { self.notice = nil }
+            // The Undo drops the entry that just came back; it stays while others of its batch do.
+            if case .delete(var pending)? = self.notice?.undo {
+                pending.removeAll { $0 == deletionId }
+                self.notice?.undo = pending.isEmpty ? nil : .delete(deletionIds: pending)
+            }
             guard thenOpen, let meta else { return }
             self.showingDeleted = false
             await self.performOpen(meta.id, place: nil)
@@ -771,8 +819,10 @@ final class NotesModel {
     }
 
     func undoDelete() async {
-        guard case .delete(let id)? = notice?.undo else { return }
-        await restore(id, thenOpen: true)
+        guard case .delete(let ids)? = notice?.undo, !ids.isEmpty else { return }
+        // Cleared first, so a second click restores nothing more while these run.
+        notice = nil
+        for (index, id) in ids.enumerated() { await restore(id, thenOpen: index == ids.count - 1) }
     }
 
     /// Removes a deleted note for good. The caller asks the user first.

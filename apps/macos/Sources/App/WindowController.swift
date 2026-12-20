@@ -675,18 +675,50 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   // MARK: Notes
 
   func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
-  func deleteNote() { if let notes = library?.notes { Task { await notes.deleteOpenNote() } } }
+  /// The notes the note commands act on: the list's selection while the keyboard is in it, otherwise the open note.
+  var commandNoteIDs: [String] {
+    let selected = selectedNoteIDs
+    return selected.isEmpty ? [library?.notes.openID].compactMap { $0 } : selected
+  }
+  func deleteNote() {
+    guard let notes = library?.notes else { return }
+    let ids = commandNoteIDs
+    Task {
+      if ids.count > 1 {
+        await notes.deleteNotes(ids)
+      } else if let id = ids.first {
+        await notes.deleteNote(id)
+      } else {
+        await notes.deleteOpenNote()
+      }
+    }
+  }
   func renameNote() { model.send("focusTitle") }
-  /// Pin or Unpin for the open note (a note without an id of its own cannot be pinned until it is first edited).
-  var isOpenNotePinned: Bool { library?.notes.openID.map { library?.notes.pinned.contains($0) == true } ?? false }
-  var canPinOpenNote: Bool {
-    guard let notes = library?.notes, let id = notes.openID else { return false }
-    return notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
+  /// Whether every note the Pin command would act on is pinned.
+  var isPinTargetPinned: Bool {
+    guard let pinned = library?.notes.pinned else { return false }
+    let ids = commandNoteIDs
+    return !ids.isEmpty && ids.allSatisfy { pinned.contains($0) }
+  }
+  /// A note without an id of its own cannot be pinned until it is first edited.
+  var canPinTarget: Bool {
+    guard let notes = library?.notes else { return false }
+    let ids = commandNoteIDs
+    return !ids.isEmpty && ids.allSatisfy { id in
+      notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
+    }
+  }
+  /// "Pin Note"/"Pin Notes" for the menu, matching what the command acts on.
+  var pinMenuTitle: String {
+    let many = commandNoteIDs.count > 1
+    return (isPinTargetPinned ? "Unpin " : "Pin ") + (many ? "Notes" : "Note")
   }
   func togglePin() {
-    guard let notes = library?.notes, let id = notes.openID else { return }
-    let pin = !notes.pinned.contains(id)
-    Task { await notes.setPinned(id, pin) }
+    guard let notes = library?.notes else { return }
+    let ids = commandNoteIDs
+    guard !ids.isEmpty else { return }
+    let pin = !ids.allSatisfy { notes.pinned.contains($0) }
+    Task { for id in ids { await notes.setPinned(id, pin) } }
   }
   func showOpenNoteInFinder() {
     guard let path = library?.notes.openPath, let url = library?.folder?.appending(path: path) else { return }
@@ -700,11 +732,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if #available(macOS 26, *) { places += noteList?.topAlignedAccessoryViewControllers.map(\.view) ?? [] }
     return places.contains { field.isDescendant(of: $0) }
   }
+  /// The notes selected in the list, when the keyboard is in it (and never from the pointer alone).
+  var selectedNoteIDs: [String] {
+    guard focusIsInList, let list = noteList, !list.isCollapsed, let table = noteTable,
+      let coordinator = table.delegate as? NoteListCoordinator
+    else { return [] }
+    return coordinator.selectedNoteIDs
+  }
+  /// The note list's table, wherever it sits in the column's view.
+  private var noteTable: NSTableView? {
+    guard let view = noteList?.viewController.view else { return nil }
+    func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+    return table(view)
+  }
   /// Moves the keyboard to the open note's row in the list, if the list is showing.
   func focusListRow() {
-    guard let list = noteList, !list.isCollapsed else { return }
-    func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
-    if let table = table(list.viewController.view) { window?.makeFirstResponder(table) }
+    guard let list = noteList, !list.isCollapsed, let table = noteTable else { return }
+    window?.makeFirstResponder(table)
   }
   func focusSearch() {
     guard let library else { return }

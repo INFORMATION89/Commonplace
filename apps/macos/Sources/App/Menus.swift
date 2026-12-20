@@ -121,8 +121,8 @@ import AppKit
     let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin() }
     pin.keyEquivalentModifierMask = [.command, .shift]
     pin.identifier = Self.pinNoteID
-    pin.retitle = { window.isOpenNotePinned ? "Unpin Note" : "Pin Note" }
-    pin.available = { window.canPinOpenNote }
+    pin.retitle = { window.pinMenuTitle }
+    pin.available = { window.canPinTarget }
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
     finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }

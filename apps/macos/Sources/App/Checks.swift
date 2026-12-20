@@ -1661,7 +1661,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(names.contains(wanted), "the palette cannot offer \(wanted)")
         }
         if window.library != nil {
-          for wanted in ["Pin Note", "Delete Note", "Show in Finder", "Go to Note List", "Search Notes", "Show Recently Deleted"] where !wanted.hasPrefix("Pin") || window.canPinOpenNote {
+          for wanted in ["Pin Note", "Delete Note", "Show in Finder", "Go to Note List", "Search Notes", "Show Recently Deleted"] where !wanted.hasPrefix("Pin") || window.canPinTarget {
             expect(names.contains(wanted), "the palette cannot offer \(wanted) with a note open")
           }
         }

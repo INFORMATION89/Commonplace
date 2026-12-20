@@ -8,6 +8,9 @@ struct NoteListActions {
   var rename: (String) -> Void
   var setPinned: (String, Bool) -> Void
   var delete: (String) -> Void
+  /// The same two for a whole selection, as one batch.
+  var setPinnedMany: ([String], Bool) -> Void
+  var deleteMany: ([String]) -> Void
   var showInFinder: (NoteHit) -> Void
   var focusNote: () -> Void
 }
@@ -55,7 +58,7 @@ struct NoteListView: NSViewRepresentable {
     table.gridStyleMask = .solidHorizontalGridLineMask
     table.gridColor = .separatorColor
     table.allowsEmptySelection = true
-    table.allowsMultipleSelection = false
+    table.allowsMultipleSelection = true
     table.floatsGroupRows = true
     table.intercellSpacing = .zero
     table.backgroundColor = .clear
@@ -145,6 +148,8 @@ struct NoteListView: NSViewRepresentable {
   private func select(_ id: String?) {
     guard let table else { return }
     let wanted = id.flatMap { id in rows.firstIndex { $0.hit?.meta.id == id } }
+    // A multi-selection that already holds the open note is the person's, not the app's to collapse.
+    if let wanted, table.selectedRowIndexes.contains(wanted) { return }
     guard wanted != (table.selectedRow >= 0 ? table.selectedRow : nil) else { return }
     syncing = true
     defer { syncing = false }
@@ -154,6 +159,11 @@ struct NoteListView: NSViewRepresentable {
     } else {
       table.deselectAll(nil)
     }
+  }
+
+  /// The notes selected, in row order.
+  var selectedNoteIDs: [String] {
+    table?.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].hit?.meta.id : nil } ?? []
   }
 
   // MARK: Data
@@ -198,9 +208,14 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    guard !syncing, let table, table.selectedRow >= 0, rows.indices.contains(table.selectedRow),
-      let id = rows[table.selectedRow].hit?.meta.id
-    else { return }
+    guard !syncing, let table else { return }
+    let ids = selectedNoteIDs
+    guard !ids.isEmpty else { return }
+    // The note already open stays while it is still part of the selection: a multi-selection does not switch notes.
+    if let open = view?.openID, ids.contains(open) { return }
+    // The row just clicked opens; for a keyboard selection, the last row reached.
+    let target = table.clickedRow >= 0 && table.selectedRowIndexes.contains(table.clickedRow) ? table.clickedRow : table.selectedRowIndexes.last
+    guard let target, rows.indices.contains(target), let id = rows[target].hit?.meta.id else { return }
     view?.actions.open(id)
   }
 
@@ -268,17 +283,22 @@ struct NoteListView: NSViewRepresentable {
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
     guard let table, let view, rows.indices.contains(table.clickedRow), let hit = rows[table.clickedRow].hit else { return }
-    let id = hit.meta.id
     let actions = view.actions
-    menu.addItem(ActionItem("Open") { actions.open(id) })
-    menu.addItem(ActionItem("Rename") { actions.rename(id) })
-    let isPinned = view.pinned.contains(id)
-    let pin = ActionItem(isPinned ? "Unpin" : "Pin") { actions.setPinned(id, !isPinned) }
-    pin.isEnabled = isPinned || hit.meta.hasStableId
+    // The menu acts on the whole selection when the clicked row is part of it, as in Finder.
+    let selected = selectedNoteIDs
+    let ids = selected.contains(hit.meta.id) ? selected : [hit.meta.id]
+    let hits = ids.compactMap { id in rows.compactMap(\.hit).first { $0.meta.id == id } }
+    if ids.count == 1 {
+      menu.addItem(ActionItem("Open") { actions.open(hit.meta.id) })
+      menu.addItem(ActionItem("Rename") { actions.rename(hit.meta.id) })
+    }
+    let allPinned = ids.allSatisfy { view.pinned.contains($0) }
+    let pin = ActionItem(allPinned ? "Unpin" : "Pin") { actions.setPinnedMany(ids, !allPinned) }
+    pin.isEnabled = hits.count == ids.count && hits.allSatisfy { view.pinned.contains($0.meta.id) || $0.meta.hasStableId }
     menu.addItem(pin)
-    menu.addItem(ActionItem("Show in Finder") { actions.showInFinder(hit) })
+    if ids.count == 1 { menu.addItem(ActionItem("Show in Finder") { actions.showInFinder(hit) }) }
     menu.addItem(.separator())
-    menu.addItem(ActionItem("Delete") { actions.delete(id) })
+    menu.addItem(ActionItem(ids.count == 1 ? "Delete" : "Delete \(ids.count) Notes") { actions.deleteMany(ids) })
   }
 }
 
