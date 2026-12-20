@@ -569,6 +569,23 @@ values at hidden levels. New installations follow System with Everyday, System f
 text size, Regular width and line spacing, Automatic color and Accent Only treatment.
 Respect explicit appearance choices.
 
+**Approved preset layout defaults**
+
+| Style | Width | Line spacing | Paragraph spacing |
+|---|---|---|---|
+| Everyday | Regular | Regular | Regular |
+| Editorial | Regular | Loose | Regular |
+| Journal | Narrow | Regular | Large |
+| Technical | Regular | Tight | Small |
+
+When switching styles, keep explicit Width and Line Spacing choices at the scope being edited.
+A preset supplies its layout defaults for unset values. Resetting one of those controls uses
+the current preset's default for that control. Preserve overall Text Size, color and stored
+overrides for hidden controls. Binder inheritance is a separate decision. See [F7-E's preset
+research](F7.md#approved-preset-layouts) for the rationale and focused acceptance checks.
+
 Refine D-081 and D-085. Start ⌘K compact and expand with results. Retain native glass,
 menu validation, keyboard behavior and space for no results and suggestions.
 This design approval does not change storage, editor contracts or other platforms.
+
+Preset layout decision recorded by GPT-6 (version not exposed).
