@@ -3,12 +3,13 @@ import SwiftUI
 struct AppearancePane: View {
   let model: EditorModel
   @State private var scope = Scope.document
+  /// Section and paragraph looks stay stored, but are not edited here (D-109).
+  private let scopes: [Scope] = [.application, .notebook, .document]
   var body: some View {
     AppearanceControls(model: model, scope: scope) {
       Picker("Change", selection: $scope) {
-        ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
+        ForEach(scopes) { Text($0.label).tag($0) }
       }
-      if scope == .section, let section = model.appearance.section { LabeledContent("Section", value: section) }
       Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
   }
@@ -29,7 +30,6 @@ struct AppearanceControls<Header: View>: View {
   let model: EditorModel
   let scope: Scope
   @ViewBuilder let header: Header
-  @State private var role = "body"
   @State private var saving = false
   @State private var presetName = ""
 
@@ -40,25 +40,14 @@ struct AppearanceControls<Header: View>: View {
   var body: some View {
     Form {
       Section { header }
+      Section("Style") {
+        StyleCards(presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "") { model.style(scope, "preset", .text($0)) }
+        if owns("preset") {
+          Button("Use Inherited Style") { model.style(scope, "preset", .none) }
+        }
+      }
       Section("Typography") {
-        valuePicker("Style", selection: setting("preset"), own: owns("preset"), reset: { model.style(scope, "preset", .none) }) {
-          ForEach(look.presets) { Text($0.label).tag($0.id) }
-        }
-        Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
-        FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
-        ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
-          if let options = model.catalogue.choices[name] {
-            if options.roles?.contains(role) ?? true {
-              valuePicker(options.label, selection: roleChoice(name), own: owned(name), reset: { model.style(scope, role: role, name, .none) }) {
-                ForEach(options.options) { Text($0.label).tag($0.id) }
-              }
-            }
-          } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
-            // A size is shown as a percentage of the body text.
-            NumberRow(label: property.label, value: current * 100, range: (property.min ?? 0) * 100...(property.max ?? 1) * 100, step: (property.step ?? 0.05) * 100, own: owned(name)) { model.style(scope, role: role, name, $0.scaled(0.01)) }
-          }
-        }
-        if whole { Button("Save as Style…") { presetName = ""; saving = true } }
+        FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
       }
       if whole {
         Section("Layout") {
@@ -73,11 +62,12 @@ struct AppearanceControls<Header: View>: View {
           PaletteRow(model: model, scope: scope)
           Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
         }
+        Button("Save as Style…") { presetName = ""; saving = true }
       } else {
         Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary)
       }
       Section {
-        Button("Reset \(scope.label)") { model.send("styleReset", ["scope": scope.rawValue]) }
+        Button("Reset to Default") { model.send("styleReset", ["scope": scope.rawValue]) }
       }
     }
     .formStyle(.grouped)
@@ -89,36 +79,46 @@ struct AppearanceControls<Header: View>: View {
     } message: { Text("Keeps this note’s typography as a style you can reuse until you quit.") }
   }
 
-  private func value(_ property: String) -> Appearance.RoleValue {
-    look.roles[role]?[property] ?? .init(value: .none, from: nil, own: false)
+  private var bodyFont: String { look.roles["body"]?["family"]?.value.string ?? "" }
+  private var bodyFontOwned: Bool {
+    let value = look.roles["body"]?["family"]
+    return value?.own == true && value?.from == scope.rawValue
   }
-  private func owned(_ property: String) -> Bool { value(property).own && value(property).from == scope.rawValue }
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
-  private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { model.style(scope, name, .text($0)) })
-  }
-  private func roleChoice(_ name: String) -> Binding<String> {
-    Binding(get: { value(name).value.string ?? "regular" }, set: { model.style(scope, role: role, name, .text($0)) })
-  }
-  private func choice(_ label: String, _ name: String, _ choices: [Choice]) -> some View {
-    valuePicker(label, selection: setting(name), own: owns(name), reset: { model.style(scope, name, .none) }) {
-      ForEach(choices) { Text($0.label).tag($0.id) }
-    }
-  }
-  /// A menu of choices that also offers the inherited value when this scope owns one. Choosing
-  /// it resets; it never becomes the selection. No extra arrow, so the menu sits at the row's edge.
-  private func valuePicker<Options: View>(_ label: String, selection: Binding<String>, own: Bool, reset: @escaping () -> Void, @ViewBuilder options: () -> Options) -> some View {
-    Picker(label, selection: Binding(get: { selection.wrappedValue }, set: { chosen in
-      if chosen == inheritedChoice { reset() } else { selection.wrappedValue = chosen }
-    })) {
-      options()
-      if own { Text("Use Inherited Value").tag(inheritedChoice) }
+}
+
+/// The four styles (and any saved ones) as cards. Their typefaces are not sent
+/// to the app yet, so "Aa" is a plain preview and the label names the style.
+private struct StyleCards: View {
+  let presets: [Appearance.Preset]
+  let chosen: String
+  let choose: (String) -> Void
+  var body: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: Metric.styleCard.minimum), spacing: Metric.gap)], spacing: Metric.gap) {
+      ForEach(presets) { preset in
+        let selected = preset.id == chosen
+        Button { choose(preset.id) } label: {
+          VStack(alignment: .leading, spacing: Metric.gap / 2) {
+            HStack {
+              Text("Aa").font(.title2)
+              Spacer()
+              Image(systemName: "checkmark").opacity(selected ? 1 : 0)
+            }
+            Text(preset.label).font(.callout).lineLimit(1)
+          }
+          .padding(Metric.gap)
+          .frame(maxWidth: .infinity, minHeight: Metric.styleCard.height, alignment: .leading)
+          .background(selected ? Color.accentColor.opacity(Metric.currentRow) : Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: Metric.corner))
+          .overlay(RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor)))
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(preset.label) style")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+      }
     }
   }
 }
-
-/// The tag of the "Use Inherited Value" menu item. It is never stored as a value.
-private let inheritedChoice = "\u{0}inherited"
 
 extension EditorModel {
   func palette(_ id: String) -> Palette? { appearance.palettes.first { $0.id == id } ?? catalogue.palettes.first { $0.id == id } }
@@ -317,8 +317,10 @@ private struct NumberRow: View {
 struct LookSliders: View {
   let model: EditorModel
   let scope: Scope
+  /// Paragraph spacing now comes from the style (D-109). Its stored value is left untouched.
+  private var names: [String] { model.catalogue.layout.filter { $0 != "paragraphSpacing" } }
   var body: some View {
-    ForEach(model.catalogue.layout, id: \.self) { name in
+    ForEach(names, id: \.self) { name in
       if let choice = model.catalogue.choices[name], !choice.options.isEmpty {
         let current = model.appearance.settings[name]?.value.string
         ThreeStops(label: choice.label, options: choice.options, selection: current ?? "regular",

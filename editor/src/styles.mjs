@@ -227,7 +227,8 @@ export class Styles {
     const scopes = [...local.map(entry => entry.scope), ...this.shared(note)];
     const names = new Map([...local.map(entry => [entry.scope, entry.kind]), [note.style.document, "document"], [this.notebook, "notebook"], [this.application, "application"]]);
     const cascade = new Cascade(scopes, this.presets);
-    const setting = name => { const { value, from } = cascade.setting(name); return { value, from: names.get(from) }; };
+    // A value the style supplies is shown but not owned by the scope: no reset arrow.
+    const setting = name => { const { value, from, preset } = cascade.setting(name); return { value, from: preset ? null : names.get(from) }; };
     return {
       settings: Object.fromEntries(settingNames.map(name => [name, setting(name)])),
       roles: Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(typography.map(name => {

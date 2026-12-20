@@ -1,5 +1,14 @@
 # Handoff
 
+## Mac F7 appearance controls and compact palette · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Branch `mac/f7-appearance`, local only (no PR). Mac app and its embedded editor.
+- **Appearance controls:** the inspector and Settings now show the styles as a card grid with a checkmark, keep the font row, overall Text Size, Column and Line Spacing, color use and palette, Save as Style and Reset to Default. The text-role picker and per-role size, weight, letter spacing, heading space and paragraph space controls are gone. Paragraph spacing is no longer drawn, and the Section and Paragraph scopes are hidden; their stored looks are left untouched.
+- **Preset layouts:** the four editor presets carry the approved Width / Line Spacing / Paragraph Spacing defaults. A preset supplies a layout value where the edited scope has no explicit choice, an explicit Width or Line Spacing wins through a style switch, and resetting a control returns the current preset's value. Values supplied by a preset are shown without a reset arrow. Application defaults no longer pre-store layout values, so fresh profiles follow the style; existing stored values stay explicit.
+- **Compact ⌘K:** an empty query shows three Recent notes and three Suggested commands. The panel width and height fit the window, results expand up to eight rows, the search field stays at the top, the selected row stays visible, and a no-results state stays inside the window.
+- **Verified:** the app built with the Command Line Tools; editor lint, editor build and `appearance.test.mjs` passed; a cascade check confirmed preset defaults, explicit overrides and reset. In one synthetic isolated profile: Editorial showed Loose line spacing; a manual Wide width survived the switch to Journal while line spacing became Regular; resetting Width gave Journal's Narrow; `looks.json` held only the Journal preset for the note (no layout values) and no layout in application defaults. The palette measured 640×352 compact on the full window, 547×312 in a 571×400 window, 310 with no results, and returned to 312 after clearing; Escape returned focus to the editor.
+- **Remaining / needs approval:** the four style cards do not yet preview their actual typefaces: the editor catalogue sends only preset names, so that needs an additive editor/bridge change. Binder inheritance, a Find dismissal control, and any storage or editor contract change are left for separate approval. A live window resize while ⌘K is open does not refit it (opening or changing results does). The full suite, CI and PR work were skipped as requested. `docs/F7.md` and `docs/DECISIONS.md` updates are in the main workspace, not this branch.
+
 ## Mac F7 trust labels and Shortcuts title · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Branch `mac/f7-trust-shortcuts`. Mac app only.

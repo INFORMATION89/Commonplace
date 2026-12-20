@@ -28,7 +28,7 @@ enum Metric {
   static let noticeRise: CGFloat = 6
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
-  static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  static let palette = (width: CGFloat(640), minWidth: CGFloat(360), field: CGFloat(52), row: CGFloat(40), rows: 8, compact: 3, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
   /// The palette's inner spacing: the inset from its edge for the search field and the section titles, a row's own
   /// inset, the gap after a row's icon, the list's inset, the corner of the chosen row, and the width kept for an icon.
   static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))
@@ -51,6 +51,8 @@ enum Metric {
   static let currentRow = 0.2
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
+  /// A style card in the appearance panel: the least width before the grid adds a column, and its height.
+  static let styleCard = (minimum: CGFloat(120), height: CGFloat(64))
   /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
   static let settings = CGSize(width: 620, height: 520)
