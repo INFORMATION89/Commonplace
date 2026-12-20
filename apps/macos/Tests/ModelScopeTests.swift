@@ -1,0 +1,77 @@
+import CommonplaceCore
+import Foundation
+import Testing
+
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
+
+// The list's places: the whole library, a binder, the loose notes.
+
+@MainActor
+struct ModelScopeTests {
+    private func rigWithFolders() -> Rig {
+        let rig = Rig()
+        rig.note("root")
+        rig.store.add("work", title: "Work note", in: "Work", text: "---\nid: work\n---\nBudget\n")
+        rig.store.add("trip", title: "Trip note", in: "Work/Trips", text: "---\nid: trip\n---\nPacking\n")
+        rig.store.add("home", title: "Home note", in: "Personal", text: "---\nid: home\n---\nGroceries\n")
+        return rig
+    }
+
+    @Test func aBinderHoldsItsOwnNotesAndTheOnesUnderIt() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        await rig.model.showScope(.binder("Work"))
+        #expect(rig.model.notes.map(\.meta.id).sorted() == ["trip", "work"])
+        #expect(rig.model.placeTitle == "Work")
+        // A nested binder holds only what is under it.
+        await rig.model.showScope(.binder("Work/Trips"))
+        #expect(rig.model.notes.map(\.meta.id) == ["trip"])
+        #expect(rig.model.placeTitle == "Trips")
+    }
+
+    @Test func looseNotesAreTheOnesOutsideEveryBinder() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        await rig.model.showScope(.loose)
+        #expect(rig.model.notes.map(\.meta.id) == ["root"])
+        #expect(rig.model.placeTitle == "Loose Notes")
+    }
+
+    @Test func bindersListEveryFolderAndItsParents() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        #expect(rig.model.binders == ["Personal", "Work", "Work/Trips"])
+        // A search does not empty the sidebar's binders.
+        rig.model.search("Packing")
+        await rig.clock.advance(AppConfig.searchPause)
+        await rig.model.idle()
+        #expect(rig.model.notes.map(\.meta.id) == ["trip"])
+        #expect(rig.model.binders == ["Personal", "Work", "Work/Trips"])
+    }
+
+    @Test func aSearchStaysInsideTheBinder() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        await rig.model.showScope(.binder("Work"))
+        rig.model.search("Groceries")
+        await rig.clock.advance(AppConfig.searchPause)
+        await rig.model.idle()
+        #expect(rig.model.notes.isEmpty)
+        rig.model.search("Packing")
+        await rig.clock.advance(AppConfig.searchPause)
+        await rig.model.idle()
+        #expect(rig.model.notes.map(\.meta.id) == ["trip"])
+    }
+
+    @Test func aNewNoteLeavesTheBinderScope() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        await rig.model.showScope(.binder("Work"))
+        await rig.model.newNote()
+        // New notes are made in the library's root, so the whole library is shown again.
+        #expect(rig.model.scope == .all)
+        #expect(rig.model.notes.count == 5)
+    }
+}

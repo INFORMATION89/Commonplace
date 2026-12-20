@@ -12,23 +12,65 @@ import SwiftUI
   var headerInAccessory = false
 }
 
-/// What the sidebar offers: the library's notes, and the ones deleted.
-private enum SidebarPlace: Hashable { case all, deleted }
+/// What the sidebar offers: the whole library, the loose notes, a binder, and the ones deleted.
+private enum SidebarPlace: Hashable { case all, loose, deleted, binder(String) }
+
+/// A binder in the sidebar: one folder, with the folders inside it.
+private struct BinderNode: Identifiable {
+  let path: String
+  let name: String
+  let children: [BinderNode]?
+  var id: String { path }
+
+  /// The folders "A", "A/B"... as a tree, each with the folders directly inside it.
+  static func tree(_ paths: [String], under parent: String? = nil) -> [BinderNode] {
+    let depth = parent.map { $0.split(separator: "/").count } ?? 0
+    return paths.compactMap { path in
+      let parts = path.split(separator: "/").map(String.init)
+      guard parts.count == depth + 1, parent.map({ path.hasPrefix($0 + "/") }) ?? true else { return nil }
+      let children = tree(paths, under: path)
+      return BinderNode(path: path, name: parts.last ?? path, children: children.isEmpty ? nil : children)
+    }
+  }
+}
 
 /// The left column: All Notes and Recently Deleted, with the library's own commands.
 struct LibrarySidebar: View {
   let notes: NotesModel
   let search: () -> Void
 
+  private func place(_ place: SidebarPlace) -> Task<Void, Never> {
+    Task {
+      switch place {
+      case .deleted: await notes.showDeleted()
+      case .all: await notes.showScope(.all)
+      case .loose: await notes.showScope(.loose)
+      case .binder(let path): await notes.showScope(.binder(path))
+      }
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
-      List(selection: Binding<SidebarPlace?>(get: { notes.showingDeleted ? .deleted : .all }, set: { place in
-        guard let place else { return }
-        Task { if place == .deleted { await notes.showDeleted() } else { await notes.hideDeleted() } }
-      })) {
+      List(selection: Binding<SidebarPlace?>(get: {
+        if notes.showingDeleted { return .deleted }
+        switch notes.scope {
+        case .all: return .all
+        case .loose: return .loose
+        case .binder(let path): return .binder(path)
+        }
+      }, set: { place in if let place { _ = self.place(place) } })) {
         Section("Library") {
           Label("All Notes", systemImage: "note.text").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
+          Label("Loose Notes", systemImage: "doc").tag(SidebarPlace.loose).accessibilityIdentifier("looseNotes")
           Label("Recently Deleted", systemImage: "trash").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
+        }
+        if !notes.binders.isEmpty {
+          Section("Binders") {
+            OutlineGroup(BinderNode.tree(notes.binders), children: \.children) { node in
+              Label(node.name, systemImage: "folder").tag(SidebarPlace.binder(node.path))
+            }
+          }
         }
         Section("Commands") {
           Button { Task { await notes.newNote() } } label: { Label("New Note", systemImage: "square.and.pencil") }

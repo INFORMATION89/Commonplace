@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac binders and inspector · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/library-binders` (pushed; no PR yet). Mac app only; the editor stays with its own session.
+- **Binders and Loose Notes** in the sidebar, with scoped lists (a binder holds its notes and everything under it; search stays in the scope; a new note returns to All Notes). `NotesModel.Scope`, `NotesModel.binders`, `Sidebar.swift`. 5 new tests in `ModelScopeTests`; 141 in all passed.
+- **Toolbar material:** forcing the titlebar transparent had switched the material off. The page now draws under the toolbar (obscured content insets) and the web view is non-opaque, so the strip is a translucent tint of the page and text under it is softened.
+- **Inspector picker:** search is its fourth segment (magnifier, at the right), sharing one background with info, outline and appearance. The owner's choice of place.
+- **Sidebar width:** a restored column width below the minimum is set back to the ideal (the "Recently Deleted" label had truncated again).
+- **Left alone by the owner's instruction:** the steppers.
+- **Not verified:** a very long font name on the Font row ("IBM Plex Sans" was seen); the app self-test still does not start on `main`; no PR opened for this branch yet.
+- **Session note:** several tool calls in this session were emitted malformed and did not run. Nothing half-applied was left in the tree, but the next session should re-read the diff before continuing.
+
 ## Android formatting bar sits on the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The docked formatting bar keeps Material's 64 dp floating-toolbar height but is

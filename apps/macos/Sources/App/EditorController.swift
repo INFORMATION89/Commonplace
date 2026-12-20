@@ -14,6 +14,9 @@ final class WritingView: WKWebView {
     layer?.backgroundColor = underPageBackgroundColor.cgColor
   }
   override var underPageBackgroundColor: NSColor! { didSet { needsDisplay = true } }
+  /// Not opaque, so the page's paper colour shows in the strip the toolbar covers, and the toolbar's
+  /// glass stays translucent over it.
+  override var isOpaque: Bool { false }
   private static let browser: Set<String> = ["WKMenuItemIdentifierReload", "WKMenuItemIdentifierGoBack", "WKMenuItemIdentifierGoForward",
     "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage"]
 
@@ -125,10 +128,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     emptyNote.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(emptyNote)
     NSLayoutConstraint.activate([emptyNote.centerXAnchor.constraint(equalTo: view.centerXAnchor), emptyNote.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-    // The page stays below the toolbar: the strip above it shows the paper colour through the
-    // toolbar's glass, so a tinted page is not topped by a white bar.
+    var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+    // Text scrolls beneath the floating toolbar where the system draws its own edge
+    // effect. Earlier systems keep the text below the toolbar.
+    if #available(macOS 26, *) { top = web.topAnchor.constraint(equalTo: view.topAnchor) }
     NSLayoutConstraint.activate([
-      web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
     ])
     // As wide as the pane, weakly: the page never sizes the pane, and a held width wins.
@@ -210,6 +215,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }, completionHandler: { [weak host, weak self] in
         MainActor.assumeIsolated { if self?.messages.current == nil { host?.isHidden = true } }
       })
+    }
+  }
+  override func viewDidLayout() {
+    super.viewDidLayout()
+    if #available(macOS 26, *) {
+      // The text is inset past the toolbar, but the page's own background still shows under it.
+      let top = view.safeAreaInsets.top
+      if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
     }
   }
   func load() {

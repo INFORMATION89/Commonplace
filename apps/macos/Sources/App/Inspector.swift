@@ -9,8 +9,11 @@ struct Inspector: View {
     VStack(spacing: 0) {
       // Search has its own field at the top, so the picker steps aside for it.
       if model.pane != .find {
-        Picker("Panel", selection: $model.pane) {
-          ForEach([Pane.info, .outline, .appearance]) { pane in
+        // Search is one of the picker's choices, at the right, so every control shares one background.
+        Picker("Panel", selection: Binding(get: { model.pane }, set: { pane in
+          if pane == .find { window?.searchInInspector() } else { model.pane = pane }
+        })) {
+          ForEach([Pane.info, .outline, .appearance, .find]) { pane in
             Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
           }
         }

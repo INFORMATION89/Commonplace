@@ -72,7 +72,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     window.isReleasedWhenClosed = false
     window.contentMinSize = Metric.minimumWindow
     // Without this AppKit draws its own title-bar background and a line under it.
-    window.titlebarAppearsTransparent = true
+    window.titlebarAppearsTransparent = false
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.delegate = self
@@ -128,6 +128,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames " + AppConfig.columnsAutosaveName) == nil {
         split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
         split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
+      }
+      // A width saved by an older build can be narrower than the column's minimum now: the label would truncate.
+      if split.splitView.subviews.first?.frame.width ?? 0 < Metric.sidebar.minimum {
+        split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
       }
     }
     if let notes = library?.notes {
@@ -431,6 +435,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     model.send("endSearch")
     model.pane = model.lastPane
     editor.focus()
+  }
+  /// Find in the note, from the search button in the inspector's pane row.
+  func searchInInspector() {
+    if model.pane != .find || !inspectorVisible { openBeforeSearch = inspectorVisible }
+    show(.find)
+    model.searchFocus += 1
   }
   /// Too narrow for the note and the columns showing: the note list goes first, then the sidebar, and they come back when
   /// there is room again (unless the person had hidden them).
