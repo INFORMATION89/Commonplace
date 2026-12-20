@@ -91,6 +91,106 @@ suite({
     await grip("column").click({ button: "right" }); await settle();
     assert.equal((await message("context")).tableLine, "column");
   },
+  async "G9: the grip menu opens with search first, lists every entry and filters"({ load, page, settle, key }) {
+    await load("before\n\n| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n\nafter");
+    await cell(page, 0, 1).hover(); await settle();
+    await page.locator(".tablegrip.row").click(); await settle();
+    const menu = page.locator(".tablemenu");
+    assert.equal(await menu.count(), 1, "the grip draws the menu");
+    assert.equal(await menu.locator(".tablesearch").count(), 1, "it starts with a search field");
+    assert.deepEqual(await menu.locator(".tablelabel").allTextContents(),
+      ["Make Header Row", "Colour…", "Insert Row Above", "Insert Row Below", "Duplicate Row", "Clear Contents", "Delete Row"]);
+    assert.equal(await menu.locator("button", { hasText: "Make Header Row" }).isDisabled(), true, "the first row is the header: the entry is shown disabled");
+    await menu.locator(".tablesearch").fill("dup");
+    assert.deepEqual(await menu.locator(".tablelabel").allTextContents(), ["Duplicate Row"], "the search filters as you type");
+    await page.mouse.click(8, 8); await settle();
+    assert.equal(await menu.count(), 0, "a click outside closes it");
+    await page.locator(".tablegrip.row").click(); await settle();
+    await key("Escape");
+    assert.equal(await menu.count(), 0, "Escape closes it");
+    assert.ok((await page.evaluate(() => document.activeElement.className)).includes("cm-content"), "and gives the key back to the note");
+  },
+  async "G9: insert, duplicate and clear from the menu, each one undo step"({ load, page, settle, key, type, source }) {
+    const grid = "before\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\nafter";
+    const open = async (kind, row, column) => { await cell(page, row, column).hover(); await settle(); await page.locator(".tablegrip." + kind).click(); await settle(); };
+    const entry = label => page.locator(".tablemenu button", { hasText: label });
+    await load(grid);
+    // Insert below: a blank row appears and the caret waits in it.
+    await open("row", 1, 0);
+    await entry("Insert Row Below").click(); await type("N"); await key("Escape");
+    assert.equal(await source(), grid.replace("| 1 | 2 |", "| 1 | 2 |\n| N |  |"));
+    for (let i = 0; i < 4 && await source() !== grid; i++) await key("ControlOrMeta+z");
+    assert.equal(await source(), grid);
+    // Duplicate copies the line right after it.
+    await open("row", 1, 0);
+    await entry("Duplicate Row").click(); await key("Escape");
+    assert.equal(await source(), grid.replace("| 1 | 2 |", "| 1 | 2 |\n| 1 | 2 |"));
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), grid, "one undo step");
+    // Clear empties the line but keeps it.
+    await open("column", 1, 1);
+    await entry("Clear Contents").click(); await key("Escape");
+    assert.equal(await source(), "before\n\n| a | |\n| --- | --- |\n| 1 | |\n| 3 | |\n\nafter");
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), grid);
+  },
+  async "G9: delete keeps the header and the last line, and undoes as one step"({ load, page, settle, key, source }) {
+    await load("| a | b |\n| --- | --- |\n| 1 | 2 |");
+    const open = async (row, column) => { await cell(page, row, column).hover(); await settle(); await page.locator(".tablegrip.row").click(); await settle(); };
+    await open(1, 0);
+    assert.equal(await page.locator(".tablemenu button", { hasText: "Delete Row" }).isDisabled(), true, "the last body row stays");
+    await key("Escape");
+    await open(0, 0);
+    assert.equal(await page.locator(".tablemenu button", { hasText: "Delete Row" }).isDisabled(), true, "the header row stays");
+    await key("Escape");
+    const three = "| a |\n| --- |\n| 1 |\n| 2 |";
+    await load(three);
+    await open(2, 0);
+    await page.locator(".tablemenu button", { hasText: "Delete Row" }).click();
+    assert.equal(await source(), "| a |\n| --- |\n| 1 |");
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), three, "one undo brings it back");
+  },
+  async "G9: the header entry swaps a row and marks a column as a look"({ load, page, settle, key, source }) {
+    const grid = "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |";
+    await load(grid);
+    await cell(page, 2, 0).hover(); await settle();
+    await page.locator(".tablegrip.row").click(); await settle();
+    await page.locator(".tablemenu button", { hasText: "Make Header Row" }).click();
+    assert.equal(await source(), "| 3 | 4 |\n| --- | --- |\n| 1 | 2 |\n| a | b |");
+    await key("ControlOrMeta+z");
+    assert.equal(await source(), grid);
+    // A column's header is a look: the Markdown does not change.
+    await cell(page, 0, 1).hover(); await settle();
+    await page.locator(".tablegrip.column").click(); await settle();
+    await page.locator(".tablemenu button", { hasText: "Make Header Column" }).click(); await settle();
+    assert.equal(await page.locator(".tablewrap .headerlook").count(), 3, "every cell of the column");
+    assert.equal(await source(), grid);
+    await key("ControlOrMeta+z"); await settle();
+    assert.equal(await page.locator(".tablewrap .headerlook").count(), 0);
+  },
+  async "G9: colour paints the cells as a look, never the Markdown, and undoes"({ load, page, settle, key, source }) {
+    const grid = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+    await load(grid);
+    await cell(page, 1, 0).hover(); await settle();
+    await page.locator(".tablegrip.column").click(); await settle();
+    await page.locator(".tablemenu button", { hasText: "Colour" }).click();
+    assert.ok(await page.locator(".tablemenu .tableswatch").count() > 0, "the note's palette is offered");
+    await page.locator(".tablemenu button").first().click(); await settle();
+    assert.ok(await page.locator(".tablewrap :is(td, th)").evaluateAll(nodes => nodes.filter(node => node.style.color).length) >= 2, "the column's cells take the colour");
+    assert.equal(await source(), grid, "the Markdown is untouched");
+    await key("ControlOrMeta+z"); await settle();
+    assert.equal(await page.locator(".tablewrap :is(td, th)").evaluateAll(nodes => nodes.filter(node => node.style.color).length), 0);
+  },
+  async "G9: the keyboard opens the menu and reaches every entry"({ load, page, settle, key, type, source, run }) {
+    await load("| a | b |\n| --- | --- |\n| 1 | 2 |");
+    await cell(page, 1, 0).click();
+    await run("table.rowMenu"); await settle();
+    assert.equal(await page.evaluate(() => document.activeElement.className), "tablesearch", "the search has the keyboard");
+    await type("duplicate");
+    await key("Enter");
+    assert.equal(await source(), "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 1 | 2 |");
+  },
   async "the add row strip under a table is fully drawn, with its icon"({ load, page, settle }) {
     await load("Before.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter.");
     await page.locator(".tablewrap").hover(); await settle();

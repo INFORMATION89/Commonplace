@@ -1,7 +1,9 @@
-import { WidgetType } from "@codemirror/view";
+import { MapMode, StateEffect, StateField } from "@codemirror/state";
+import { EditorView, WidgetType } from "@codemirror/view";
+import { invertedEffects } from "@codemirror/commands";
 import { element, environment } from "./widgets.mjs";
 import { inlineNodes } from "./inline.mjs";
-import { table as defaults } from "./config.mjs";
+import { placement, table as defaults } from "./config.mjs";
 
 // --- Source model. Offsets are relative to the start of the table. ---
 
@@ -133,8 +135,35 @@ export function tableEdit(source, action, row, column, value) {
       if (value < 0 || value >= columns || value === column) return null;
       return { changes: columnWise(cells => move(cells, column, value)), row, column: value };
     }
-    case "deleteRow": {
+    case "duplicateRow": {
+      // A header's copy starts the body, after the alignment line.
+      const line = rows[row], at = row === 0 ? lines[1] : line;
+      return { changes: [{ from: at.to, insert: "\n" + line.text }], row: row + 1, column };
+    }
+    case "duplicateColumn":
+      return { changes: columnWise(cells => cells.toSpliced(column + 1, 0, cells[column] ?? "")), row, column: column + 1 };
+    // Clearing empties each cell in place: no pipe or untouched cell is rewritten.
+    case "clearRow": {
+      const changes = rows[row].cells.filter(cell => cell.text).map(cell => ({ from: cell.start, to: cell.end, insert: " " }));
+      return { changes, row, column };
+    }
+    case "clearColumn": {
+      const changes = [];
+      lines.forEach((line, i) => {
+        const cell = i === 1 ? null : line.cells[column];
+        if (cell?.text) changes.push({ from: cell.start, to: cell.end, insert: " " });
+      });
+      return { changes, row, column };
+    }
+    case "headerRow": {
+      // The first row is the header in Markdown: swap the line with it.
       if (row < 1) return null;
+      const header = rows[0], line = rows[row];
+      return { changes: [{ from: header.from, to: header.to, insert: line.text }, { from: line.from, to: line.to, insert: header.text }], row: 0, column };
+    }
+    case "deleteRow": {
+      // The header stays, and so does the last row: a table keeps one.
+      if (row < 1 || rows.length <= 2) return null;
       const line = rows[row];
       return { changes: [{ from: line.from - 1, to: line.to }], row: Math.max(0, Math.min(row, rows.length - 2)), column };
     }
@@ -163,6 +192,37 @@ export function tableEdit(source, action, row, column, value) {
   }
   return null;
 }
+
+// --- Cell looks: a row's or column's colour or header mark, kept beside the
+// text (never in the Markdown), undone with the edits around it and lasting as
+// long as this editing session. An entry sits at the start of a cell's text. ---
+
+export const setCellLook = StateEffect.define();
+export const cellLooks = StateField.define({
+  create: () => new Map(),
+  update(looks, tr) {
+    for (const effect of tr.effects) if (effect.is(setCellLook)) {
+      looks = new Map(looks);
+      const { pos, look } = effect.value;
+      if (look) looks.set(pos, look); else looks.delete(pos);
+    }
+    if (!tr.docChanged) return looks;
+    // A look whose cell was rewritten away is dropped, never moved onto another cell.
+    const moved = new Map();
+    for (const [pos, look] of looks) {
+      const at = tr.changes.mapPos(pos, 1, MapMode.TrackDel);
+      if (at !== null) moved.set(at, look);
+    }
+    return moved;
+  },
+  provide: field => invertedEffects.of(tr => tr.effects.filter(effect => effect.is(setCellLook))
+    .map(({ value: { pos } }) => setCellLook.of({ pos, look: tr.startState.field(field).get(pos) ?? null }))),
+});
+// Undo or a command can change a look without changing the table's text: draw again.
+export const cellLooksRedraw = EditorView.updateListener.of(update => {
+  if (update.startState.field(cellLooks) === update.state.field(cellLooks)) return;
+  queueMicrotask(() => { for (const wrap of update.view.contentDOM.querySelectorAll(".tablewrap")) wrap.widgetFill?.(); });
+});
 
 // --- Widget. The focused cell hosts a small editor over the same source. ---
 
@@ -201,8 +261,10 @@ export class TableWidget extends WidgetType {
   }
   fill(dom, view) {
     const model = parseTable(this.source), grid = dom.firstChild;
+    if (dom.tableMenu && dom.tableMenu.source !== this.source) closeMenu();
     dom.source = this.source;
     dom.widgetFill = () => this.fill(dom, view);
+    const start = tableStart(view, dom), looks = start === null ? null : view.state.field(cellLooks, false);
     while (grid.rows.length > model.rows.length) {
       for (const cell of grid.rows[grid.rows.length - 1].cells) cell.editor?.close();
       grid.deleteRow(-1);
@@ -220,6 +282,9 @@ export class TableWidget extends WidgetType {
         if (cell.editor) cell.editor.sync(text);
         else if (cell.source !== text) cell.replaceChildren(...inlineNodes(text));
         cell.source = text;
+        const look = looks && row.cells[c] ? lookIn(looks, start + row.cells[c].from, start + row.cells[c].to) : null;
+        cell.style.color = look?.color ?? "";
+        cell.classList.toggle("headerlook", !!look?.header);
       }
     });
     markPicked(dom);
@@ -235,7 +300,7 @@ export class TableWidget extends WidgetType {
       },
     });
   }
-  destroy(dom) { for (const cell of dom.querySelectorAll("td,th")) cell.editor?.close(); }
+  destroy(dom) { if (dom.tableMenu) closeMenu(); for (const cell of dom.querySelectorAll("td,th")) cell.editor?.close(); }
   ignoreEvent() { return true; }
 }
 
@@ -244,6 +309,18 @@ export class TableWidget extends WidgetType {
 
 const grid = dom => dom.firstChild;
 function cellOf(dom, kind, index) { const g = grid(dom); return kind === "row" ? g.rows[index]?.cells[0] : g.rows[0]?.cells[index]; }
+
+// Put a grip against the cell it belongs to.
+function follow(dom, cell) {
+  if (!cell) return;
+  const g = grid(dom), box = dom.getBoundingClientRect(), table = g.getBoundingClientRect(), line = cell.parentNode.getBoundingClientRect(), at = cell.getBoundingClientRect();
+  const size = defaults.grip, gap = defaults.gripGap;
+  const row = dom.querySelector(".tablegrip.row"), column = dom.querySelector(".tablegrip.column");
+  row.dataset.index = cell.parentNode.rowIndex; row.dataset.row = cell.parentNode.rowIndex; row.dataset.column = 0;
+  column.dataset.index = cell.cellIndex; column.dataset.row = 0; column.dataset.column = cell.cellIndex;
+  Object.assign(row.style, { left: table.left - box.left + dom.scrollLeft - gap + "px", top: line.top - box.top + dom.scrollTop + "px", width: size + "px", height: line.height + "px" });
+  Object.assign(column.style, { left: at.left - box.left + dom.scrollLeft + "px", top: table.top - box.top + dom.scrollTop - size / 2 + "px", width: at.width + "px", height: size + "px" });
+}
 
 // Highlight the selected row or column; it follows the table as it is redrawn.
 function markPicked(dom) {
@@ -256,8 +333,9 @@ function markPicked(dom) {
 function grips(dom, view) {
   const call = (...args) => view.state.facet(environment).tableLine?.(dom, ...args);
   const make = kind => {
-    const grip = element("button", { class: "tablegrip " + kind, type: "button", tabindex: "-1", contenteditable: "false",
-      "aria-label": kind === "row" ? "Row: click to select, drag to move" : "Column: click to select, drag to move", title: kind === "row" ? "Select or move this row" : "Select or move this column" });
+    const grip = element("button", { class: "tablegrip " + kind, type: "button", tabindex: "0", contenteditable: "false", "aria-haspopup": "dialog",
+      "aria-label": kind === "row" ? "Row actions: click to select, open the menu or drag to move" : "Column actions: click to select, open the menu or drag to move",
+      title: kind === "row" ? "Select, edit or move this row" : "Select, edit or move this column" });
     grip.dataset.kind = kind;
     grip.addEventListener("mousedown", event => event.preventDefault());
     grip.addEventListener("pointerdown", event => {
@@ -277,28 +355,202 @@ function grips(dom, view) {
         for (const cell of dom.querySelectorAll(".dropto")) cell.classList.remove("dropto");
         if (e.type === "pointercancel") return;
         if (moved) { if (target !== index) { dom.picked = null; call("move", kind, index, target); } }
-        else { dom.picked = { kind, index }; markPicked(dom); grip.focus(); }
+        else { dom.picked = { kind, index }; markPicked(dom); grip.focus(); openMenu(dom, view, kind, index, { focus: false }); }
       };
       grip.addEventListener("pointermove", over); grip.addEventListener("pointerup", done); grip.addEventListener("pointercancel", done);
+    });
+    // A press from the keyboard (Enter or Space) opens the menu with its search ready.
+    grip.addEventListener("click", event => {
+      if (event.detail !== 0) return;
+      const index = Number.isInteger(+grip.dataset.index) ? +grip.dataset.index : 0;
+      dom.picked = { kind, index }; markPicked(dom);
+      openMenu(dom, view, kind, index, { focus: true });
     });
     grip.addEventListener("keydown", event => {
       if (/^(Backspace|Delete)$/.test(event.key) && dom.picked) { event.preventDefault(); const { kind: k, index } = dom.picked; dom.picked = null; call("delete", k, index); markPicked(dom); }
       else if (event.key === "Escape" && dom.picked) { event.preventDefault(); event.stopPropagation(); dom.picked = null; markPicked(dom); }
     });
-    grip.addEventListener("blur", () => { if (dom.picked) { dom.picked = null; markPicked(dom); } });
+    // A menu holds the selection while it has the keyboard.
+    grip.addEventListener("blur", () => { if (dom.picked && !dom.tableMenu) { dom.picked = null; markPicked(dom); } });
     return grip;
   };
   const row = make("row"), column = make("column");
   dom.append(row, column);
-  // The grips follow the cell under the pointer.
+  // The grips follow the cell under the pointer, standing still while a menu is open.
   dom.addEventListener("mousemove", event => {
     const cell = event.target.closest?.("td,th");
-    if (!cell || dom.querySelector(".tablegrip:active")) return;
-    const g = grid(dom), box = dom.getBoundingClientRect(), table = g.getBoundingClientRect(), line = cell.parentNode.getBoundingClientRect(), at = cell.getBoundingClientRect();
-    const size = defaults.grip, gap = defaults.gripGap;
-    row.dataset.index = cell.parentNode.rowIndex; row.dataset.row = cell.parentNode.rowIndex; row.dataset.column = 0;
-    column.dataset.index = cell.cellIndex; column.dataset.row = 0; column.dataset.column = cell.cellIndex;
-    Object.assign(row.style, { left: table.left - box.left + dom.scrollLeft - gap + "px", top: line.top - box.top + dom.scrollTop + "px", width: size + "px", height: line.height + "px" });
-    Object.assign(column.style, { left: at.left - box.left + dom.scrollLeft + "px", top: table.top - box.top + dom.scrollTop - size / 2 + "px", width: at.width + "px", height: size + "px" });
+    if (!cell || dom.tableMenu || dom.querySelector(".tablegrip:active")) return;
+    follow(dom, cell);
   });
+}
+
+// --- The grip menu. A row or column grip opens it; it starts with a search field
+// and offers the line's actions in a fixed order. The page draws it, so every host
+// gets the same menu, and every entry is reachable by keyboard. ---
+
+let shownMenu = null, menus = 0;
+
+// The table's own place in the note, or null while it is not on the page yet.
+function tableStart(view, dom) {
+  try { return view.posAtDOM(dom); } catch { return null; }
+}
+function lookIn(looks, from, to) {
+  for (const [pos, look] of looks) if (from <= pos && pos <= to) return look;
+  return null;
+}
+
+function closeMenu({ focus = null } = {}) {
+  if (!shownMenu) return;
+  const { node, listeners, grip, view, dom } = shownMenu;
+  shownMenu = null;
+  if (dom.tableMenu === node) dom.tableMenu = null;
+  node.remove();
+  for (const [target, type, run, capture] of listeners) target.removeEventListener(type, run, capture);
+  if (focus === "grip") grip.focus();
+  else if (focus === "note") view.focus();
+}
+
+export function openMenu(dom, view, kind, index, { focus = true } = {}) {
+  closeMenu();
+  const model = parseTable(dom.source ?? ""), grip = dom.querySelector(".tablegrip." + kind);
+  if (!model || !grip) return;
+  follow(dom, cellOf(dom, kind, index));
+  const row = kind === "row", id = "tablemenu-" + (++menus);
+  const menu = element("div", { class: "tablemenu", role: "dialog", "aria-label": row ? "Row actions" : "Column actions" });
+  const search = element("input", { type: "search", class: "tablesearch", placeholder: "Search", "aria-label": "Search actions", role: "combobox",
+    "aria-expanded": "true", "aria-autocomplete": "list", "aria-controls": id, autocomplete: "off", spellcheck: "false" });
+  const list = element("div", { class: "tablelist", id, role: "listbox", "aria-label": "Actions" });
+  menu.append(search, list);
+  document.body.append(menu);
+
+  const palette = view.state.facet(environment).palette?.() ?? [];
+  const state = { colour: false, query: "", at: 0 };
+
+  // The cells a look lands on: the whole line, including the header row.
+  const lineCells = () => row ? model.rows[index]?.cells ?? [] : model.rows.map(line => line.cells[index]).filter(Boolean);
+  const looksNow = () => {
+    const at = tableStart(view, dom), looks = view.state.field(cellLooks, false);
+    if (at === null || !looks) return [];
+    return lineCells().map(cell => lookIn(looks, at + cell.from, at + cell.to));
+  };
+  // One dispatch, so one undo step, for every cell of the line.
+  const setLooks = change => {
+    const at = tableStart(view, dom), cells = lineCells(), now = looksNow();
+    if (at === null) return;
+    view.dispatch({ effects: cells.map((cell, i) => {
+      const look = change({ ...(now[i] ?? {}) });
+      return setCellLook.of({ pos: at + cell.from, look: Object.keys(look).length ? look : null });
+    }) });
+    dom.widgetFill?.();
+  };
+  const colour = hex => {
+    const on = !looksNow().every(look => look?.color === hex);
+    setLooks(look => { if (on) look.color = hex; else delete look.color; return look; });
+    closeMenu({ focus: "grip" });
+  };
+  const headerColumn = () => {
+    const on = !looksNow().every(look => look?.header);
+    setLooks(look => { if (on) look.header = true; else delete look.header; return look; });
+    closeMenu({ focus: "grip" });
+  };
+  const act = (op, target) => {
+    if (op === "delete") { dom.picked = null; markPicked(dom); }
+    if (op === "header") dom.picked = { kind, index: 0 };
+    closeMenu({ focus: op === "insert" || op === "duplicate" ? null : "grip" });
+    view.state.facet(environment).tableLine?.(dom, op, kind, index, target);
+    if (op === "header") markPicked(dom);
+  };
+
+  const entries = () => {
+    if (state.colour) {
+      const colors = palette.filter(({ name, hex }) => !state.query || name?.toLowerCase().includes(state.query) || hex.includes(state.query));
+      return [...colors.map(({ name, hex }) => ({ id: "colour-" + hex, label: name || hex, swatch: hex, run: () => colour(hex) })),
+        { id: "back", label: "Back", run: () => { state.colour = false; state.query = ""; search.value = ""; draw(); search.focus(); } }];
+    }
+    const source = dom.source ?? "", canDelete = tableEdit(source, row ? "deleteRow" : "deleteColumn", row ? index : 0, row ? 0 : index) !== null;
+    const all = row ? [
+      { id: "header", label: "Make Header Row", enabled: index > 0, hint: "the first row is the header", run: () => act("header") },
+      { id: "colour", label: "Colour…", enabled: palette.length > 0, hint: "this note has no palette", run: () => { state.colour = true; state.query = ""; search.value = ""; draw(); search.focus(); } },
+      { id: "above", label: "Insert Row Above", run: () => act("insert", "above") },
+      { id: "below", label: "Insert Row Below", run: () => act("insert", "below") },
+      { id: "duplicate", label: "Duplicate Row", run: () => act("duplicate") },
+      { id: "clear", label: "Clear Contents", run: () => act("clear") },
+      { id: "delete", label: "Delete Row", enabled: canDelete, hint: index === 0 ? "the header row stays" : "the last row stays", run: () => act("delete") },
+    ] : [
+      { id: "header", label: "Make Header Column", enabled: index > 0, hint: "the first column is the header", run: headerColumn },
+      { id: "colour", label: "Colour…", enabled: palette.length > 0, hint: "this note has no palette", run: () => { state.colour = true; state.query = ""; search.value = ""; draw(); search.focus(); } },
+      { id: "before", label: "Insert Column Left", run: () => act("insert", "before") },
+      { id: "after", label: "Insert Column Right", run: () => act("insert", "after") },
+      { id: "duplicate", label: "Duplicate Column", run: () => act("duplicate") },
+      { id: "clear", label: "Clear Contents", run: () => act("clear") },
+      { id: "delete", label: "Delete Column", enabled: canDelete, hint: "the last column stays", run: () => act("delete") },
+    ];
+    return all.filter(entry => !state.query || entry.label.toLowerCase().includes(state.query));
+  };
+
+  const place = () => {
+    const at = grip.getBoundingClientRect(), box = menu.getBoundingClientRect(), edge = placement.edge, gap = defaults.menuGap;
+    let left = row ? at.right + gap : at.left;
+    let top = row ? at.top : at.bottom + gap;
+    if (left + box.width > innerWidth - edge) left = Math.max(edge, at.left - box.width - gap);
+    if (top + box.height > innerHeight - edge) top = Math.max(edge, at.top - box.height - gap);
+    Object.assign(menu.style, { left: left + "px", top: top + "px" });
+  };
+
+  const draw = () => {
+    const items = entries(), usable = items.filter(entry => entry.enabled !== false);
+    state.at = Math.min(state.at, Math.max(0, usable.length - 1));
+    let number = 0;
+    const nodes = items.map(entry => {
+      const disabled = entry.enabled === false, current = !disabled && number === state.at;
+      if (!disabled) number++;
+      const node = element("button", { type: "button", role: "option", id: id + "-" + entry.id, "aria-selected": String(current), "aria-disabled": disabled ? "true" : null,
+        class: current ? "current" : null, ...(disabled ? { disabled: true } : {}) },
+        entry.swatch ? element("span", { class: "tableswatch", style: "background:" + entry.swatch, "aria-hidden": "true" }) : null,
+        element("span", { class: "tablelabel" }, entry.label),
+        disabled && entry.hint ? element("span", { class: "tablehint" }, entry.hint) : null);
+      node.addEventListener("mousedown", event => event.preventDefault());
+      node.addEventListener("click", () => entry.run());
+      return node;
+    });
+    list.replaceChildren(...nodes.length ? nodes : [element("p", { class: "tableempty" }, "No matching actions")]);
+    search.setAttribute("aria-activedescendant", usable[state.at] ? id + "-" + usable[state.at].id : "");
+    place();
+  };
+
+  search.addEventListener("input", () => { state.query = search.value.trim().toLowerCase(); state.at = 0; draw(); });
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target === search) { event.preventDefault(); list.querySelector("button.current")?.click(); return; }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const usable = entries().filter(entry => entry.enabled !== false);
+    if (!usable.length) return;
+    event.preventDefault();
+    state.at = (state.at + (event.key === "ArrowDown" ? 1 : -1) + usable.length) % usable.length;
+    draw();
+  });
+
+  const listeners = [];
+  const listen = (target, type, run, capture = false) => { target.addEventListener(type, run, capture); listeners.push([target, type, run, capture]); };
+  // A press anywhere else, or a scroll of the page or table, closes it.
+  listen(document, "pointerdown", event => {
+    if (menu.contains(event.target)) return;
+    dom.picked = null; markPicked(dom);
+    closeMenu();
+  }, true);
+  listen(document, "scroll", event => { if (!menu.contains(event.target)) closeMenu(); }, true);
+  listen(window, "resize", () => closeMenu());
+  // Escape closes it and puts the key back to the note.
+  listen(document, "keydown", event => {
+    if (event.key !== "Escape" || !shownMenu) return;
+    event.preventDefault(); event.stopPropagation();
+    dom.picked = null; markPicked(dom);
+    closeMenu({ focus: "note" });
+  }, true);
+
+  shownMenu = { node: menu, listeners, grip, view, dom };
+  // The table's text as it was when the menu opened: a change closes it.
+  menu.source = dom.source;
+  dom.tableMenu = menu;
+  draw();
+  if (focus) search.focus();
 }

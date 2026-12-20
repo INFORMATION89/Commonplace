@@ -73,7 +73,7 @@ export const assets = Object.freeze({
   maxHeight: 60, // percent of the window's height, Automatic only
   sizes: [{ label: "Small", width: 40 }, { label: "Medium", width: 70 }, { label: "Full", width: 100 }],
 });
-export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 10, gripGap: 3, gripDrag: 4 });
+export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 10, gripGap: 3, gripDrag: 4, menuGap: 4 });
 // The thin ring that shows a picture is selected: its width and the gap between it and the picture, in pixels.
 export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });

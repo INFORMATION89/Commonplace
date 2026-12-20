@@ -1,5 +1,13 @@
 # Handoff
 
+## Editor J9 grip menu · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Branch `editor/f7-checklist` (PR #39), editor only.
+
+- **Done.** A row or column grip now opens a menu anchored to it: a search field first, then Header, Colour, Insert, Duplicate, Clear contents and Delete, disabled entries shown with their reason. Header swaps a row into the Markdown header (first row/column disabled); a column's header is a look, since Markdown has none. Colour paints cell text from the note's palette as a session look (state field, undoable, never in the file). New `tableEdit` actions: `duplicateRow`, `duplicateColumn`, `clearRow`, `clearColumn`, `headerRow`; `deleteRow` keeps the last body row. Keyboard: `table.rowMenu` / `table.columnMenu`, tabbable grips and full menu navigation. Decision in D-109.
+- **Verified.** `npm run lint && npm test` (83 tests), `npm run build`, and every browser suite (refine, editing, keyboard, tables, panels, web, selection) on Chrome with Playwright 1.62 installed outside the repo. Six new `tables.cjs` cases cover the menu.
+- **Not verified.** Not seen in the Mac app or on Android; the Mac's own table menu is unchanged. A cell colour follows its cell while the text survives, but a structural edit that rewrites the whole line drops it by design rather than moving it onto another cell.
+
 ## Android toolbar icons and host audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The writing toolbar is icons only (Material Symbols bold, italic, checklist,

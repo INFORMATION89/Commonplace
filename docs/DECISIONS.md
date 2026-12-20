@@ -551,3 +551,9 @@ The owner raised the Android minimum from API 26 (Android 8.0) to API 31
 from Android 12, so the static-scheme fallback is removed. CI tests API 31 and
 API 37 emulators in place of API 26 and 37. The design research keeps Android
 15-18 as the evaluation priority; this sets the floor, not the target.
+
+## D-109 — The grip menu is drawn by the page (2026-12-19, F7 J9)
+
+Model: SubQ Savant 1.4 Free
+
+The row and column grips open a menu drawn by the page, which supersedes "The grip's own pop-up menu is not drawn by the page: the host's right-click menu serves" in D-071. The menu is anchored to the grip and starts with a search field; its entries, in order, are Header, Colour, Insert, Duplicate, Clear contents and Delete, and a disabled entry is shown with the reason rather than left out. Header on a row swaps it with the Markdown header row (the first row is disabled); Markdown has no header column, so a column's header is a look (bold and wash) and the first column is disabled. Colour paints the line's cell text with a colour from the note's palette as a session look held in a state field beside the picture widths: it undoes with the text and is never written into the note. Delete is disabled where it would remove the header or the last row or column. The menu closes on Escape, an outside click or a scroll, and each of its actions is one undo step. `table.rowMenu` and `table.columnMenu` are the keyboard way in, and the menu is fully keyboard operable.

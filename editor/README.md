@@ -77,29 +77,28 @@ Invented notes only; nothing is saved or sent.
 
 ## J9 table controls: the remaining parts
 
-Part A is done (the add-row strip under a table is fully visible, and the row and column
-grips already follow only the cell under the pointer). The rest is split so it can be
-done and checked one piece at a time. Every size and timing comes from `config.mjs`
-(`table`) or `writing.css`, never a literal in `table.mjs`.
+Parts A and B are done. The rest is kept so it can be checked piece by piece. Every
+size and timing comes from `config.mjs` (`table`) or `writing.css`, never a literal
+in `table.mjs`.
 
-**Part B: the grip menu.** Clicking a row or column grip selects that line (outline on
-its cells) and opens a menu anchored to the grip.
+**Part A: done.** The add-row strip under a table is fully visible, and the row and
+column grips follow only the cell under the pointer.
 
-- The menu starts with a search field that filters its entries as you type.
-- Entries, in order: Header, Colour, Insert left or right, Duplicate, Clear contents,
-  Delete. (A row says "Insert above/below"; a column says "Insert left/right".)
-- Header: the row or column becomes a header row/column (the first row/column of a
-  table is already a header in Markdown: for it, the entry is disabled or toggles the
-  alignment line). Disabled entries are visibly disabled, never silently absent.
-- Colour: the note's palette choices, applied to the cell text or background as looks,
-  not written into the Markdown.
-- Insert: a new blank row or column next to the line, caret stays in the table.
-- Duplicate: a copy of the line's text directly after it.
-- Clear contents: the line's cells become empty but the line stays.
-- Delete: the line goes; the table is never left invalid (a table keeps at least its
-  header and one row/column, or is turned back into paragraphs).
-- Escape closes the menu and puts the key back to the note; a click outside does too.
-- One undo step per menu action.
+**Part B: done.** Clicking a row or column grip selects the line and opens a menu
+anchored to it: search field first, then Header, Colour, Insert, Duplicate, Clear
+contents and Delete, with disabled entries shown and explained. Where the list left a
+choice open:
+
+- Header on a row swaps it with the Markdown header row; the first row is disabled.
+  Markdown has no header column, so a column's header is a look (bold and wash, kept
+  outside the file) and the first column is disabled.
+- Colour paints the line's cell text with a colour from the note's palette. It is a
+  session look in a state field (like picture widths): undone with the text, never
+  written into the Markdown.
+- Delete is disabled when it would remove the header or the last row or column.
+- The page draws the menu (D-109 supersedes the host-menu note in D-071). The
+  keyboard path is `table.rowMenu` / `table.columnMenu` in `commands.mjs`, the grips
+  are tabbable, and the menu is fully keyboard operable.
 
 **Part C: the edge bars.** A thin "+" bar shows full width under the table and full
 height at its right, only while the pointer is near that edge, with the same fade as
@@ -108,5 +107,4 @@ the thin bar look and one behavior shared with the grips.
 
 **Checks for each part.** `npm run lint && npm test`, then `npm run build` and
 `node test/tables.cjs` (a new case per bullet, using the existing harness), plus a
-keyboard path for everything the menu does (the commands already exist in
-`commands.mjs`).
+keyboard path for everything the menu does.

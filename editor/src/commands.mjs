@@ -35,6 +35,9 @@ export const commands = Object.freeze([
   c("table.alignRight", "Align Column Right", "Table"),
   c("table.deleteRow", "Delete Row", "Table"), c("table.deleteColumn", "Delete Column", "Table"),
   c("table.delete", "Delete Table", "Table"),
+  // The keyboard way into the grips' menu; it holds every line action.
+  c("table.rowMenu", "Row Actions…", "Table", null, { aliases: ["row menu", "grip", "header", "duplicate", "clear"] }),
+  c("table.columnMenu", "Column Actions…", "Table", null, { aliases: ["column menu", "grip", "header", "duplicate", "clear"] }),
   c("undo", "Undo", "Edit", "Mod-z"), c("redo", "Redo", "Edit", ["Mod-Shift-z", "Mod-y"]),
   c("moveUp", "Move Up", "Edit", ["Ctrl-Cmd-ArrowUp", "Alt-ArrowUp"], { aliases: ["move paragraph up", "move item up"] }),
   c("moveDown", "Move Down", "Edit", ["Ctrl-Cmd-ArrowDown", "Alt-ArrowDown"], { aliases: ["move paragraph down", "move item down"] }),

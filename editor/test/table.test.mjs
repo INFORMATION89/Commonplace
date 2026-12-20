@@ -32,6 +32,20 @@ test("rows and columns", () => {
   ]) assert.equal(edit(small, action, row, column), expected, action);
   for (const [action, row, column] of [["rowUp", 1, 0], ["rowDown", 2, 0], ["deleteRow", 0, 0], ["columnLeft", 0, 0]]) assert.equal(tableEdit(small, action, row, column), null, action);
 });
+test("duplicating, clearing and making a header", () => {
+  const small = "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |";
+  assert.equal(edit(small, "duplicateRow", 1, 0), "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 1 | 2 |\n| 3 | 4 |");
+  // A header's copy starts the body.
+  assert.equal(edit(small, "duplicateRow", 0, 0), "| a | b |\n| --- | --- |\n| a | b |\n| 1 | 2 |\n| 3 | 4 |");
+  assert.equal(edit(small, "duplicateColumn", 0, 1), "| a | b | b |\n| --- | --- | --- |\n| 1 | 2 | 2 |\n| 3 | 4 | 4 |");
+  assert.equal(edit(small, "clearRow", 1, 0), "| a | b |\n| --- | --- |\n| | |\n| 3 | 4 |");
+  assert.equal(edit(small, "clearColumn", 0, 0), "| | b |\n| --- | --- |\n| | 2 |\n| | 4 |");
+  assert.equal(edit(small, "headerRow", 2, 0), "| 3 | 4 |\n| --- | --- |\n| 1 | 2 |\n| a | b |");
+  assert.equal(tableEdit(small, "headerRow", 0, 0), null);
+  // The header and the last row stay.
+  assert.equal(tableEdit("| a |\n| --- |\n| 1 |", "deleteRow", 1, 0), null);
+  assert.notEqual(tableEdit(small, "deleteRow", 1, 0), null);
+});
 test("spreadsheet text", () => {
   assert.deepEqual(parseTabular("a\tb\r\n\"1\n2\"\t\"say \"\"hi\"\"\"\n"), [["a", "b"], ["1\n2", 'say "hi"']]);
   assert.equal(parseTabular("no tabs\nhere"), null);

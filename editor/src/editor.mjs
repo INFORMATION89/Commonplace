@@ -14,7 +14,7 @@ import { blockChange, leaveBlock, prefix } from "./structure.mjs";
 import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
-import { newTable, parseTabular } from "./table.mjs";
+import { newTable, parseTabular, cellLooks, cellLooksRedraw } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
@@ -80,6 +80,7 @@ export class Writing {
       openCell: (...args) => this.cells.open(...args),
       addToTable: (...args) => this.cells.append(...args),
       tableLine: (...args) => this.cells.line(...args),
+      palette: () => this.styles.palette(this.note)?.colors.map(({ name, hex }) => ({ name, hex })) ?? [],
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
@@ -120,7 +121,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights,
+      preserveEndings(text), environment.of(this.environment), imageSizes, cellLooks, cellLooksRedraw, dragField, localStylesExtension(this.styles), highlights,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -347,6 +348,7 @@ export class Writing {
     if (command.marker) return this.inline(command, slash);
     if (command.block !== undefined) return this.block(command, slash);
     if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
+    if (id === "table.rowMenu" || id === "table.columnMenu") return this.cells.menu(id === "table.rowMenu" ? "row" : "column");
     if (command.category === "Table") return this.cells.edit(id.slice(6)) || (id === "table.delete" && this.deleteTable());
     switch (id) {
       case "undo": return undo(view);
