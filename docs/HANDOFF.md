@@ -2,17 +2,14 @@
 
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
-[Mac F7 brief and Sol handoff](F7.md) · D-109 records approved appearance and adaptive ⌘K choices.
-Start with dark list headings, conflicting save labels, Shortcuts overlap and safe Delete targeting.
-System is already the declared default. Verify startup and binder scope in the evaluation build.
-Screenshot and source review only on `docs/mac-list-review`. No app changes or runtime tests.
+[F7 screenshot review](F7.md#f7-d--screenshot-review) covers all 16 captures. Start with dark list headings,
+conflicting save labels and the Shortcuts title collision. D-109 records approved appearance and adaptive ⌘K choices.
+System is the declared default. Verify launch behavior and binder scope in the evaluation build.
 
-Merged #41 and #42 are on main at `e0d088a`, superseding the branch status below.
-[Next Mac session — MR1–MR3 and UI1–UI8](DEVELOPMENT_PLAN.md#mac-review-follow-up) · suggested model GPT-6.2 Sol.
-First verify the conflicting save labels, Delete targets and partial failures. Then check binder navigation,
-list density, folder paths, sidebar, resizing, inspector and toolbar in one live workflow.
-The two reviews used source, tests and an owner screenshot. No app changes, build or runtime checks.
-Design proposals await owner approval. Independent review is required for safety fixes.
+[Mac session tasks](DEVELOPMENT_PLAN.md#mac-review-follow-up) follow merged #41 and #42.
+The recovery session owns MR1–MR3 and Pin/Delete targeting. Sol should coordinate the ⌘K integration
+and cover UI1–UI8 using the [F7 handoff](F7.md#sol-handoff). Safety fixes need independent review.
+Documentation only on `docs/mac-list-review`. No runtime checks in this review.
 
 ## Mac multi-select in the note list · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
