@@ -1,23 +1,4 @@
 <resources>
     <string name="app_name">Commonplace A2 Preview</string>
     <bool name="preview_blur">true</bool>
-    <string name="writing_unavailable">The editor could not load. The saved note is still in your library.</string>
-    <string name="writing_reopened">The editor restarted. Recent edits may be missing. Check the saved note.</string>
-    <string name="writing_save_failed">The latest edit could not be saved. Retry before leaving.</string>
-    <string name="writing_retry">Retry</string>
-    <string name="writing_float">Float formatting toolbar</string>
-    <string name="writing_dock">Dock formatting toolbar</string>
-    <string name="writing_attachment">Adding attachments is unavailable in this preview.</string>
-    <string name="writing_appearance_changed">Appearance could not be saved. The saved note text is safe.</string>
-    <string name="writing_recovery_failed">The editor stopped and the recovery copy could not be written.</string>
-    <string name="writing_source">Markdown source</string>
-    <string name="writing_live">Live Preview</string>
-    <string name="writing_bold">Bold</string>
-    <string name="writing_italic">Italic</string>
-    <string name="writing_task">Checklist</string>
-    <string name="writing_redo">Redo</string>
-    <string name="writing_mixed">Mixed</string>
-    <string name="writing_snapshot_kept">The note could not be saved. A recovery copy is in private storage.</string>
-    <string name="writing_notice">Note alert</string>
-    <string name="writing_details">Details</string>
 </resources>

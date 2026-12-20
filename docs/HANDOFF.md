@@ -1,5 +1,16 @@
 # Handoff
 
+## Android writing page in the app · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The main Android app now opens notes in the shared writing page: WritingHost and
+EditorPage moved from the A2 preview source set to main, the writing screen is a
+shared ui/WritingScreen, every variant packages the editor assets, WebKit is a
+normal dependency and a PAGE_EDITOR build flag decides the page. The instrumented
+test build keeps PAGE_EDITOR=false, because Compose tests drive the plain source
+box while the WebView page gets its device checks (docs/testing/ANDROID_A2.md).
+The A2 preview keeps its launcher activity. Not yet run on a device in this
+session; the editor/ sources were not touched.
+
 ## Android M3E audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Audited the Android interface on main against Material 3 Expressive: every type

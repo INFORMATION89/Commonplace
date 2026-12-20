@@ -49,16 +49,23 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "PAGE_EDITOR", "true")
+        }
+
         create("a2") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a2"
             matchingFallbacks += "debug"
+            buildConfigField("boolean", "PAGE_EDITOR", "true")
         }
 
         create("a1") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a1"
             matchingFallbacks += "debug"
+            // The library preview keeps the plain source box.
+            buildConfigField("boolean", "PAGE_EDITOR", "false")
         }
 
         // Instrumented tests install their own app, so running them can never
@@ -67,6 +74,9 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".instrumented"
             matchingFallbacks += "debug"
+            // Compose tests drive the plain source box; the writing page is a WebView
+            // and gets its device checks instead (docs/testing/ANDROID_A2.md).
+            buildConfigField("boolean", "PAGE_EDITOR", "false")
         }
     }
     testBuildType = "instrumented"
@@ -108,13 +118,14 @@ androidComponents.onVariants { variant ->
     if (variant.name == "a2") {
         checkNotNull(variant.sources.kotlin).addStaticSourceDirectory("src/a1/kotlin")
         checkNotNull(variant.sources.assets).addStaticSourceDirectory("src/a1/assets")
-        val editor = tasks.register<PackageEditor>("packageA2EditorAsset") {
-            html.set(layout.file(providers.gradleProperty("commonplace.editorAssets").map { directory ->
-                file(directory).resolve("index.html")
-            }))
-        }
-        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(editor, PackageEditor::assets)
     }
+    // The writing page is the app's editor, so every variant carries the shared editor.
+    val editor = tasks.register<PackageEditor>("packageEditorAsset${variant.name.replaceFirstChar { it.uppercase() }}") {
+        html.set(layout.file(providers.gradleProperty("commonplace.editorAssets").map { directory ->
+            file(directory).resolve("index.html")
+        }))
+    }
+    checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(editor, PackageEditor::assets)
     checkNotNull(variant.sources.jniLibs).addStaticSourceDirectory(nativeDir.resolve("jniLibs").path)
 }
 
@@ -124,7 +135,7 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.compose.material3)
     implementation(libs.haze.blur)
-    "a2Implementation"(libs.androidx.webkit)
+    implementation(libs.androidx.webkit)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
