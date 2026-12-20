@@ -271,6 +271,18 @@ const cases = {
     await type(" "); await settle();
     assert.equal(await left(), number, "and so is a number");
   },
+  async "checking a task box plays a short animation, and none with Reduce Motion"({ load, page }) {
+    const playing = () => page.evaluate(() => document.getAnimations().filter(a => a.effect?.target?.classList?.contains("checkbox")).length);
+    await load("- [ ] a task");
+    await page.locator(".checkbox").first().click();
+    assert.equal(await page.locator('.checkbox[aria-checked="true"]').count(), 1, "the box toggled");
+    assert.ok(await playing() > 0, "the checked box animates");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await load("- [ ] b task");
+    await page.locator(".checkbox").first().click();
+    assert.equal(await page.locator('.checkbox[aria-checked="true"]').count(), 1, "the box toggled");
+    assert.equal(await playing(), 0, "no animation with Reduce Motion");
+  },
   async "Tab in a plain paragraph indents and Shift-Tab takes it back; Escape then Tab leaves"({ load, type, key, page, source }) {
     await load("");
     await type("plain words");

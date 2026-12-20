@@ -35,11 +35,17 @@ export class Checkbox extends WidgetType {
   eq(other) { return other.done === this.done; }
   toDOM(view) {
     const box = element("span", { class: "marker checkbox", role: "checkbox", "aria-checked": String(this.done),
-      "aria-label": "Done", ...press(() => view.state.facet(environment).toggleTask?.(view, view.posAtDOM(box))) });
+      "aria-label": "Done", ...press(() => {
+        // The box this press draws next plays the check, not every box on every redraw.
+        checking = true; queueMicrotask(() => checking = false);
+        view.state.facet(environment).toggleTask?.(view, view.posAtDOM(box));
+      }) });
+    if (checking) box.classList.add("checking");
     return box;
   }
   ignoreEvent() { return true; }
 }
+let checking = false;
 
 export class Rule extends WidgetType {
   eq() { return true; }
