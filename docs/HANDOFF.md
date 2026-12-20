@@ -1,5 +1,14 @@
 # Handoff
 
+## Android M3E audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Audited the Android interface on main against Material 3 Expressive: every type
+role mapped to Roboto Flex, one spacing scale, theme roles for shape, colour and
+motion, and Haze preview-only on a stationary header with the list as its source.
+Two deliberate deviations (inline search field, baseline ListItem) and minor notes
+are in [the audit](testing/ANDROID_M3E_AUDIT.md). The Android plan's "Maintain API
+26" line now follows D-108's Android 12 minimum.
+
 ## Android list swipe and row polish · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Note rows swipe with Material's SwipeToDismissBox: right pins or unpins, left
