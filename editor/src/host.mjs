@@ -188,7 +188,7 @@ export class NativeHost {
       case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
       case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));
-      case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: "document", property: "palette", value: id }); });
+      case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: value.scope ?? "document", property: "palette", value: id }); });
       case "favorite": { const { favorites } = writing.styles; if (!favorites.delete(value.id)) favorites.add(value.id); return writing.publish(); }
       case "checkKey": { const result = writing.bindings.check(value.id, value.key); return { ...result, label: display(result.key, writing.bindings.apple) }; }
       case "assignKey": { const result = writing.bindings.assign(value.id, value.key, value.replace); writing.rebind(); this.sendBindings(); return result; }

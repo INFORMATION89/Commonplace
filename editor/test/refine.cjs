@@ -944,6 +944,25 @@ suite({
     assert.ok(widths[0] < widths[1] && widths[1] < widths[2], "the column grows with its choice: " + widths);
     assert.ok(widths[1] <= 44 * 17 + 1, "Regular stops at its ceiling: " + widths[1]);
   },
+  async "a layout choice equal to the style survives a style switch"({ load, call, state }) {
+    await load("# Head\n\nOne paragraph that is here.");
+    const style = (scope, property, value) => call("style", { scope, property, value });
+    const look = async () => (await state()).appearance.settings;
+    await style("document", "preset", "everyday");
+    // Everyday is Regular. Choosing Regular is a deliberate choice, not a no-op.
+    await style("document", "lineSpacing", "regular");
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.lineSpacing.from]), ["regular", "document"]);
+    await style("document", "preset", "editorial");
+    assert.equal((await look()).lineSpacing.value, "regular", "the chosen Regular survives Editorial's Loose");
+    await style("document", "lineSpacing", null);
+    assert.equal((await look()).lineSpacing.value, "loose", "resetting takes Editorial's Loose");
+    // The same for Width: a manual Wide survives Journal, and reset takes Narrow.
+    await style("document", "column", "wide");
+    await style("document", "preset", "journal");
+    assert.equal((await look()).column.value, "wide", "the chosen Wide survives Journal");
+    await style("document", "column", null);
+    assert.equal((await look()).column.value, "narrow", "resetting takes Journal's Narrow");
+  },
   async "a table is as wide as the text at every column width"({ load, call, page }) {
     const text = "A paragraph long enough to fill the whole column of the note, twice over if it has to, so its width is the column's.\n\n| a | b |\n| - | - |\n| 1 | 2 |";
     for (const width of [1100, 360]) {

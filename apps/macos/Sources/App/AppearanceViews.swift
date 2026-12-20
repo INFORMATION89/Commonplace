@@ -62,7 +62,8 @@ struct AppearanceControls<Header: View>: View {
           PaletteRow(model: model, scope: scope)
           Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
         }
-        Button("Save as Style…") { presetName = ""; saving = true }
+        // A saved style is applied to the open note, so it is offered only where that is the scope.
+        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true } }
       } else {
         Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary)
       }
@@ -432,7 +433,7 @@ struct PalettePicker: View {
       .buttonStyle(.plain)
       Text("From Sanzo Wada’s A Dictionary of Color Combinations").font(.caption).foregroundStyle(.secondary).padding(Metric.gap)
     }
-    .sheet(isPresented: $making) { PaletteMaker(model: model) { making = false } }
+    .sheet(isPresented: $making) { PaletteMaker(model: model, scope: scope) { making = false } }
   }
   private func matches(_ palette: Palette) -> Bool {
     filter.isEmpty || palette.name.localizedCaseInsensitiveContains(filter) || palette.colors.contains { $0.name.localizedCaseInsensitiveContains(filter) }
@@ -467,6 +468,7 @@ struct PalettePicker: View {
 
 private struct PaletteMaker: View {
   let model: EditorModel
+  let scope: Scope
   let close: () -> Void
   @State private var name = ""
   @State private var colors = [Color.accentColor, Color.orange]
@@ -490,7 +492,7 @@ private struct PaletteMaker: View {
         Spacer()
         Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
         Button("Use Palette") {
-          var value: [String: Any] = ["name": name, "colors": colors.compactMap { NSColor($0).hex }]
+          var value: [String: Any] = ["name": name, "colors": colors.compactMap { NSColor($0).hex }, "scope": scope.rawValue]
           if adjustsDark { value["dark"] = NSColor(dark).hex }
           model.send("savePalette", value)
           close()

@@ -1,5 +1,15 @@
 # Handoff
 
+## Mac F7 appearance scope pass · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Continues `mac/f7-appearance` from `2b4095c`, local only. The approved preset table is in the main workspace's D-109.
+- **Manual layout choices survive a style switch.** A Width or Line Spacing choice equal to the current style is now kept instead of discarded. The check accepts the style from the edited scope or any wider scope. Reset clears it and the current style supplies the value.
+- **Scoped actions.** Save as Style is offered only at This Note, since it applies to the open note. Making a palette now applies it to the scope the palette sheet was opened from, not always This Note.
+- **Verified in the evaluation app on synthetic notes:** chose Regular line spacing under Everyday, switched to Editorial, saw Regular stay with its reset arrow, reset and saw Loose. Also set Text Size 110 and a palette, switched styles, and saw both unchanged. At All Notes, Save as Style is gone.
+- **Known gap (needs a bridge change):** Settings and the inspector still show the open note's effective values at wider scopes. At All Notes the pane showed Journal, IBM Plex Sans, Wide and Regular from the note while the application defaults are Everyday, System and Regular. Showing true per-scope values needs the page to describe a requested scope.
+- **Regression test added, not run locally:** `refine.cjs` has "a layout choice equal to the style survives a style switch"; the browser harness needs Playwright, which is not installed here.
+- **Not verified:** making a palette through the sheet (the popover closed before the sheet appeared). Full suite, CI and PR skipped as asked.
+
 ## Mac F7 appearance controls and compact palette · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Branch `mac/f7-appearance`, local only (no PR). Mac app and its embedded editor.

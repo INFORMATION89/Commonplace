@@ -173,7 +173,12 @@ export class Styles {
       const chosen = write(target, next);
       if (next === null) return chosen;
       const without = write(target, null);
-      return this.resolved([chosen, ...parents]) === this.resolved([without, ...parents]) ? without : chosen;
+      if (this.resolved([chosen, ...parents]) !== this.resolved([without, ...parents])) return chosen;
+      // A layout choice equal to the style's value is still a deliberate choice: keep it, or the
+      // next style would quietly replace it. A value a wider scope already supplies stays unstored.
+      const styleId = [target, ...parents].map(scope => scope?.preset).find(Boolean);
+      const style = styleId && [...presets, ...this.presets].find(entry => entry.id === styleId);
+      return !role && layout.includes(property) && style?.layout?.[property] === next ? chosen : without;
     };
     if (scope === "application") this.application = change(this.application, []);
     else if (scope === "notebook") this.notebook = change(this.notebook, [this.application]);
