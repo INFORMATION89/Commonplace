@@ -20,6 +20,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -63,6 +67,18 @@ import org.commonplace.android.WritingHost
 
 // The floating bar's height plus its margin: only place it when it fits on screen.
 private val toolbarClearance = 80.dp
+
+/** The docked bar sits on the keyboard: rounded on top, flush with it below. */
+@Composable
+private fun keyboardBarShape(): Shape {
+    val large = MaterialTheme.shapes.large as CornerBasedShape
+    return RoundedCornerShape(
+        topStart = large.topStart,
+        topEnd = large.topEnd,
+        bottomEnd = CornerSize(0.dp),
+        bottomStart = CornerSize(0.dp),
+    )
+}
 
 /** The writing experience: the shared editor page, its formatting toolbar and its save state. */
 @Composable
@@ -224,6 +240,7 @@ private fun FormattingToolbar(host: WritingHost, modifier: Modifier, haze: HazeS
         ),
         // No vertical padding: the 48 dp touch targets are the shortest the component allows.
         contentPadding = PaddingValues(horizontal = Spacing.medium),
+        shape = if (haze == null) keyboardBarShape() else FloatingToolbarDefaults.ContainerShape,
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
             toolbarContainerColor = if (useBlur) Color.Transparent else container,
         ),

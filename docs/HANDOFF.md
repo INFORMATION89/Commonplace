@@ -1,5 +1,11 @@
 # Handoff
 
+## Android formatting bar sits on the keyboard · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+The docked formatting bar keeps Material's 64 dp floating-toolbar height but is
+now rounded only on top (the large shape token) and flush at the bottom, so it
+reads as part of the keyboard. The floating placement keeps the standard pill.
+
 ## Android toolbar icons and host audit · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 The writing toolbar is icons only (Material Symbols bold, italic, checklist,
