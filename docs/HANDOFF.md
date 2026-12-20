@@ -1,5 +1,14 @@
 # Handoff
 
+## Mac F7 trust labels and Shortcuts title · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Branch `mac/f7-trust-shortcuts`. Mac app only.
+- **Shortcuts pane:** the pane name was drawn twice, once in the sidebar and once as the window's navigation title over the search field. The navigation title is gone (the window is called "Settings" for the Window menu and VoiceOver). Checked opening Shortcuts directly and after scrolling Appearance: the search field, focus ring and Reset All are fully visible and clickable.
+- **Info pane (UI1):** with a real library it shows the note's folders under "Evaluation Library", the same save words as the toolbar (`Saved`, `Edited`, `Not saved`, `Conflict: saved as a copy`), and "Sync: Off" with "Notes are saved on this Mac in the evaluation library. Nothing is synced or sent anywhere." Without a library it says "Practice Note", "This window only", "Not saved", and that the made-up note disappears when you quit.
+- **Settings and sidebar wording:** the General footer now says what is actually remembered (appearance, focus, swipe choices) and what resets (word count, custom shortcuts), plus whether notes are saved. The sidebar notice adds that the evaluation library is kept on this Mac.
+- **Verified:** 145 logic tests passed; the Command Line Tools app build; in an isolated synthetic profile `Saved` → `Edited` while typing → `Saved` after autosave, `Not saved` with the error notice when the library folder was read-only, and back to `Saved` after ⌘S when it was writable again; practice-mode Info in the self-test app. The owner's library and preferences were not touched.
+- **Not verified:** VoiceOver pass and very small window sizes beyond the fixed Settings size. No save or recovery behavior was changed.
+
 ## Mac F7 dark list headings · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Branch `mac/f7-dark-headings`. Mac app only.

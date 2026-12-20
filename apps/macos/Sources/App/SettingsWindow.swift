@@ -1,8 +1,8 @@
 import SwiftUI
 
 @MainActor enum SettingsWindow {
-  static func make(_ model: EditorModel, changed: @escaping () -> Void) -> NSWindowController {
-    let controller = NSHostingController(rootView: SettingsView(model: model, changed: changed))
+  static func make(_ model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void) -> NSWindowController {
+    let controller = NSHostingController(rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed))
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
@@ -11,6 +11,8 @@ import SwiftUI
     window.titlebarAppearsTransparent = true
     window.titlebarSeparatorStyle = .none
     window.titleVisibility = .hidden
+    // Kept for the Window menu and accessibility; the pane is already named in the sidebar.
+    window.title = "Settings"
     window.isReleasedWhenClosed = false
     window.setContentSize(Metric.settings)
     window.center()
@@ -22,6 +24,7 @@ import SwiftUI
 /// The same shape as System Settings and Craft, so panes can be added as the app grows.
 private struct SettingsView: View {
   let model: EditorModel
+  let usesLibrary: Bool
   let changed: () -> Void
   @State private var pane: SettingsPane? = .general
   var body: some View {
@@ -37,13 +40,12 @@ private struct SettingsView: View {
       .navigationSplitViewColumnWidth(min: Metric.settingsSidebar.minimum, ideal: Metric.settingsSidebar.ideal, max: Metric.settingsSidebar.maximum)
     } detail: {
       switch pane ?? .general {
-      case .general: GeneralSettings(model: model, changed: changed)
+      case .general: GeneralSettings(model: model, usesLibrary: usesLibrary, changed: changed)
       case .writing: WritingSettings(model: model)
       case .appearance: AppearanceSettings(model: model)
       case .shortcuts: ShortcutSettings(model: model)
       }
     }
-    .navigationTitle((pane ?? .general).name)
   }
 }
 
@@ -70,6 +72,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
 
 private struct GeneralSettings: View {
   @Bindable var model: EditorModel
+  let usesLibrary: Bool
   let changed: () -> Void
   @AppStorage(AppConfig.appearanceModeKey) private var appearanceMode = WindowController.appearanceDefault
   var body: some View {
@@ -84,7 +87,11 @@ private struct GeneralSettings: View {
         Toggle("Show word count", isOn: $model.showDetails)
       }
       Section {
-        Text("This is a practice app. All settings return to their defaults when you quit.").foregroundStyle(.secondary)
+        Text("Appearance, focus and swipe choices are remembered on this Mac. “Show word count” and custom shortcuts return to their defaults when you quit. "
+          + (usesLibrary
+            ? "Notes and looks are saved in the evaluation library."
+            : "Practice notes are not saved and disappear when you quit."))
+          .foregroundStyle(.secondary)
       }
     }
     .formStyle(.grouped)

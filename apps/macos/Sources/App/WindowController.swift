@@ -79,7 +79,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     let main = NSSplitViewItem(viewController: editor)
     main.minimumThickness = Metric.minimumEditor
-    let panel = NSHostingController(rootView: Inspector(model: model, window: self))
+    let panel = NSHostingController(rootView: Inspector(model: model, notes: library?.notes, window: self))
     panel.sizingOptions = []
     inspector = NSSplitViewItem(inspectorWithViewController: panel)
     inspector.minimumThickness = Metric.inspector.minimum
@@ -417,7 +417,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     model.pane = pane
     if isCompact {
       guard popoverKind != "inspector" || popover == nil else { return }
-      present(Inspector(model: model, window: self).frame(width: Metric.popover.width, height: Metric.popover.height), kind: "inspector", from: .inspectorButton)
+      present(Inspector(model: model, notes: library?.notes, window: self).frame(width: Metric.popover.width, height: Metric.popover.height), kind: "inspector", from: .inspectorButton)
     } else { setInspector(true) }
   }
   func closeInspector() {
@@ -517,7 +517,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       from: window?.toolbar?.visibleItems?.contains { $0.itemIdentifier == .quickAppearance } == true ? .quickAppearance : .options)
   }
   func showSettings() {
-    if settings == nil { settings = SettingsWindow.make(model) { [weak self] in self?.refresh() } }
+    if settings == nil { settings = SettingsWindow.make(model, usesLibrary: library != nil) { [weak self] in self?.refresh() } }
     settings?.showWindow(nil)
     settings?.window?.makeKeyAndOrderFront(nil)
   }
