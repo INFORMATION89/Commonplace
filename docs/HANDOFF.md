@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac list review · 2026-12-20 · Model: GPT-6
+
+[F7 screenshot review](F7.md#f7-d--screenshot-review) covers all 16 captures. Use the [research checklist](F7.md#f7-e--research-needed-before-implementation) to avoid duplicate investigation. Start with dark list headings,
+conflicting save labels and the Shortcuts title collision. D-109 records approved appearance and adaptive ⌘K choices.
+System is the declared default. Verify launch behavior and binder scope in the evaluation build.
+
+[Mac session tasks](DEVELOPMENT_PLAN.md#mac-review-follow-up) follow merged #41 and #42.
+The recovery session owns MR1–MR3 and Pin/Delete targeting. Sol should coordinate the ⌘K integration
+and cover UI1–UI8 using the [F7 handoff](F7.md#sol-handoff). Safety fixes need independent review.
+Documentation only on `docs/mac-list-review`. No runtime checks in this review.
+
 ## Mac multi-select in the note list · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/list-multi-select`. Mac app only.
