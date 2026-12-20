@@ -1,5 +1,12 @@
 # Handoff
 
+## Mac list review · 2026-12-20 · Model: GPT-6
+
+Merged #41 and #42 are on main at `e0d088a`, superseding the branch status below.
+[Next Mac session — MR1–MR3](DEVELOPMENT_PLAN.md#mac-review-follow-up) is unassigned.
+Start with Delete targeting and partial failures, then check the last note in a binder.
+Reviewed source and tests only on `docs/mac-list-review`. No app changes, build or runtime checks.
+
 ## Mac multi-select in the note list · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/list-multi-select`. Mac app only.
