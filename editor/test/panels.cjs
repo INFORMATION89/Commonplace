@@ -160,6 +160,37 @@ suite({
     assert.equal(await page.locator(".missing, .filecard").count(), 2);
     assert.equal(await source(), text);
   },
+  async "Escape is consumed whenever the page acts on it, and left to the host otherwise"({ load, page }) {
+    // One capture listener records whether each Escape was consumed, after it ran.
+    await page.evaluate(() => {
+      window.escapes = [];
+      window.addEventListener("keydown", event => {
+        if (event.key === "Escape") setTimeout(() => window.escapes.push(event.defaultPrevented), 0);
+      }, { capture: true });
+    });
+    const escapes = async () => { await page.waitForTimeout(60); return page.evaluate(() => window.escapes); };
+    const slash = () => page.waitForFunction(() => window.native.slash?.items?.length > 0, null, { timeout: 4000 })
+      .catch(async error => { console.log("slash state:", await page.evaluate(() => JSON.stringify(window.native.slash))); throw error; });
+    await load(""); await page.waitForTimeout(100); await page.keyboard.type("/");
+    await slash();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await escapes(), [true], "an open slash menu consumes Escape");
+    assert.equal(await page.evaluate(() => window.native.slash.items.length), 0, "and the menu closed");
+    await load("one two");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await escapes(), [true, false], "with an empty caret the page does not consume Escape");
+    await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("Escape");
+    assert.deepEqual(await escapes(), [true, false, true], "a selection is collapsed by the page first");
+  },
+  async "the page reports its paper colour to the host"({ load, page, state }) {
+    await load("one");
+    const paper = (await state()).colors?.paper;
+    assert.match(paper, /^#[0-9a-f]{6}$/i, "the host gets the page's paper colour: " + paper);
+    const drawn = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+    const rgb = [1, 3, 5].map(at => parseInt(paper.slice(at, at + 2), 16)).join(", ");
+    assert.equal(drawn, `rgb(${rgb})`, "and it is the colour the page is painted with");
+  },
   async "typewriter keeps the line still while typing on it and glides only when the line changes"({ load, page, run, key, type, settle }) {
     await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some words in it.`).join("\n\n"));
     await run("focus.typewriter");

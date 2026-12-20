@@ -119,8 +119,8 @@ export class WebHost {
     if (event.isComposing) return;
     if (this.slashList.key(event)) return;
     const popup = ["sheet", "palette", "tools", "linkform"].some(id => !$(id).hidden);
-    if (event.key === "Escape" && popup) { this.dismissed = true; this.dismiss(); this.writing.target.focus(); }
-    else if (event.key === "Escape" && !$("find").hidden) this.closeSearch();
+    if (event.key === "Escape" && popup) { event.preventDefault(); this.dismissed = true; this.dismiss(); this.writing.target.focus(); }
+    else if (event.key === "Escape" && !$("find").hidden) { event.preventDefault(); this.closeSearch(); }
     else if (event.key.toLowerCase() === "f" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && $("find").contains(event.target)) this.closeSearch();
     else if (!$("palette").hidden && event.target === $("filter") && ["ArrowUp", "ArrowDown"].includes(event.key) && this.matches.length)
       { this.index = (this.index + (event.key === "ArrowUp" ? -1 : 1) + this.matches.length) % this.matches.length; this.list(this.matches, this.index, i => this.choose(i)); }
