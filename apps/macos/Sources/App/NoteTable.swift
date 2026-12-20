@@ -114,6 +114,8 @@ struct NoteListView: NSViewRepresentable {
       return
     }
     let old = rows
+    // A selection of several notes follows them through the update: a pin moves rows, and rows come and go.
+    let kept = selectedNoteIDs
     let change = ListChange(from: old.map(\.id), to: new.map(\.id))
     rows = new
     if !change.isEmpty {
@@ -143,6 +145,14 @@ struct NoteListView: NSViewRepresentable {
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let changed = IndexSet(new.indices.filter { index in before[new[index].id].map { $0 != new[index] } ?? false })
     if !changed.isEmpty { table.reloadData(forRowIndexes: changed, columnIndexes: [0]) }
+    if kept.count > 1 {
+      let restored = IndexSet(new.indices.filter { index in new[index].hit.map { kept.contains($0.meta.id) } ?? false })
+      if !restored.isEmpty, restored != table.selectedRowIndexes {
+        syncing = true
+        table.selectRowIndexes(restored, byExtendingSelection: false)
+        syncing = false
+      }
+    }
   }
 
   private func select(_ id: String?) {

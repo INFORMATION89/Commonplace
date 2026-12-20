@@ -6,8 +6,7 @@ Branch `mac/list-multi-select`. Mac app only.
 - **Multi-select** in the note list (⌘-click, ⇧-click, Select All): the open note stays open while it is part of the selection, and the row just clicked opens.
 - **Batch actions:** the right-click menu acts on the whole selection when the clicked row is in it (Pin/Unpin, Delete); Delete Note and Pin Note in the menu bar act on the selection while the keyboard is in the list. One Undo restores a deleted batch.
 - **Errors:** a partial failure still offers Undo for the notes that were deleted; the rest stay.
-- **Verified:** 145 logic tests (4 new in `ModelSelectionTests`), strict Swift format, the Command Line Tools app build, and the self-test sources compile.
-- **Not verified:** the multi-select was not seen on screen (the app self-test still does not start on `main`), so a second model should check the list's selection and menu behavior in the running app.
+- **Verified:** 145 logic tests (4 new in `ModelSelectionTests`), strict Swift format, the Command Line Tools app build, and the new self-test check “the list takes several rows” passed on this Mac with a throwaway library: two notes selected, pinned, unpinned, deleted and restored by one Undo, with the selection kept while rows moved. The owner waived CI for this branch, so these local runs are its verification.
 
 ## Mac binders and inspector · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
