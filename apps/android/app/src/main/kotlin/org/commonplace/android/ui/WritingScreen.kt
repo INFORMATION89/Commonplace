@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -29,28 +31,37 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import android.view.ViewGroup
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurDefaults
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.rememberHazeState
 import org.commonplace.android.Notice
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
 import org.commonplace.android.SaveState
 import org.commonplace.android.WritingHost
 
+// The floating bar's height plus its margin: only place it when it fits on screen.
 private val toolbarClearance = 80.dp
-private val narrowToolbar = 390.dp
 
 /** The writing experience: the shared editor page, its formatting toolbar and its save state. */
 @Composable
@@ -58,6 +69,7 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
     val note = notes.open ?: return
     LaunchedEffect(note.document) { host.ensureOpen() }
     var menu by remember { mutableStateOf(false) }
+    val haze = rememberHazeState()
     var noticeDetails by remember { mutableStateOf(false) }
     BackHandler {
         if (menu) menu = false else host.back()
@@ -146,8 +158,6 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val wide = maxWidth >= narrowToolbar * scale
                 // The formatting bar belongs to the keyboard: no keyboard, no bar.
                 val showToolbar = host.opened && WindowInsets.isImeVisible
                 val bottom = host.selection?.optDouble("bottom")?.takeIf { it.isFinite() }?.toFloat()?.dp
@@ -157,57 +167,82 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
                 Column(Modifier.fillMaxSize()) {
                     host.page?.let { page ->
                         val view = page.view
-                        androidx.compose.runtime.key(view) {
+                        key(view) {
                             AndroidView(
                                 factory = {
-                                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                    (view.parent as? ViewGroup)?.removeView(view)
                                     view
                                 },
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             )
                         }
-                    } ?: androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    } ?: Spacer(Modifier.weight(1f))
                     if (showToolbar && floatAt == null) {
-                        FormattingToolbar(host, wide, Modifier.align(Alignment.CenterHorizontally))
+                        FormattingToolbar(host, Modifier.align(Alignment.CenterHorizontally))
                     }
                 }
                 if (showToolbar && floatAt != null) {
-                    FormattingToolbar(host, wide, Modifier.align(Alignment.TopCenter).offset(y = floatAt))
+                    FormattingToolbar(host, Modifier.align(Alignment.TopCenter).offset(y = floatAt), haze)
                 }
             }
         }
     }
 }
 
-private data class Command(val id: String, val label: Int)
+private data class Command(val id: String, val label: Int, val icon: Int)
 
 private val commands = listOf(
-    Command("bold", R.string.writing_bold),
-    Command("italic", R.string.writing_italic),
-    Command("task", R.string.writing_task),
-    Command("undo", R.string.undo),
-    Command("redo", R.string.writing_redo),
+    Command("bold", R.string.writing_bold, R.drawable.format_bold),
+    Command("italic", R.string.writing_italic, R.drawable.format_italic),
+    Command("task", R.string.writing_task, R.drawable.checklist),
+    Command("undo", R.string.undo, R.drawable.undo),
+    Command("redo", R.string.writing_redo, R.drawable.redo),
 )
 
 private fun WritingHost.enabled(id: String) = commands.optJSONObject(id)?.optBoolean("enabled") == true
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FormattingToolbar(host: WritingHost, wide: Boolean, modifier: Modifier) {
-    val visible = if (host.source) commands.takeLast(2) else if (wide) commands else commands.take(3)
-    HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
-        Row(horizontalArrangement = Arrangement.Center) {
+private fun FormattingToolbar(host: WritingHost, modifier: Modifier, haze: HazeState? = null) {
+    // The five commands fit a phone's width as icons; source mode only needs undo and redo.
+    val visible = if (host.source) commands.takeLast(2) else commands
+    val container = MaterialTheme.colorScheme.surfaceContainer
+    // Haze can sample what was drawn before it, so only the floating bar, over the page, is blurred.
+    val useBlur = haze != null && HazeBlurDefaults.isBlurEnabledByDefault()
+    val style = remember(container) {
+        HazeBlurStyle {
+            backgroundColor(container)
+            colorEffects(listOf(HazeColorEffect.tint(container.copy(alpha = OVERLAY_TINT_ALPHA))))
+            fallbackColorEffect(HazeColorEffect.tint(container))
+        }
+    }
+    HorizontalFloatingToolbar(
+        expanded = true,
+        modifier = modifier.fillMaxWidth().then(
+            if (haze != null && useBlur) Modifier.hazeBlur(HazeInput.Backdrop(haze), style) else Modifier,
+        ),
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = if (useBlur) Color.Transparent else container,
+        ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             for (command in visible) {
                 val active = host.commands.optJSONObject(command.id)?.opt("active")
                 val mixed = stringResource(R.string.writing_mixed)
-                TextButton(
+                IconButton(
                     onClick = { host.run(command.id) },
                     enabled = host.enabled(command.id),
                     modifier = Modifier.semantics {
                         selected = active == true
                         if (active == "mixed") stateDescription = mixed
                     },
-                ) { Text(stringResource(command.label)) }
+                ) {
+                    Icon(painterResource(command.icon), stringResource(command.label))
+                }
             }
         }
     }
