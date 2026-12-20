@@ -12,7 +12,9 @@ export function caretMotion(previous, current, lineHeight, {
   const x = previous.left - current.left;
   const y = previous.top - current.top;
   const distance = Math.hypot(x, y);
-  if (!distance || distance > lineHeight * motion.nearbyLines) return null;
+  // Sideways is always near: a word or line deleted, or a long step along one
+  // line, still glides. Only a jump to another line farther than nearbyLines is immediate.
+  if (!distance || Math.abs(y) > lineHeight * motion.nearbyLines) return null;
   return [
     [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
     { duration: motion.caretMs, easing: motion.easing },

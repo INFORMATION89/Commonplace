@@ -189,6 +189,21 @@ suite({
     await page.mouse.move(box.x + 5, 0); await settle();
     assert.equal(await dim("one"), false, "leaving the text goes back to the caret");
   },
+  async "the slash menu steps aside while scrolling and comes back when it stops"({ load, page }) {
+    await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i}.`).join("\n\n"));
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/");
+    await page.waitForFunction(() => window.native.slash?.items?.length > 0);
+    const items = await page.evaluate(() => window.native.slash.items.length);
+    const seen = await page.evaluate(() => window.sent.length);
+    await page.evaluate(() => scrollBy(0, -300));
+    await page.waitForFunction(start => window.sent.slice(start).some(message => message.type === "slash" && !message.items.length), seen);
+    await page.evaluate(() => dispatchEvent(new Event("scrollend")));
+    await page.waitForFunction(() => window.native.slash?.items?.length > 0);
+    assert.equal(await page.evaluate(() => window.native.slash.items.length), items, "the same list comes back");
+  },
   async "H3: the dimming fades with the configured time, and typewriter scrolling glides instead of jumping"({ load, page, run, key, type, settle }) {
     await load(Array.from({ length: 40 }, (_, i) => `Paragraph ${i} with some words in it.`).join("\n\n"));
     await run("focus.paragraph"); await run("focus.typewriter");

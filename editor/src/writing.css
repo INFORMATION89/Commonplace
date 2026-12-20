@@ -175,6 +175,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
 .checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
 .checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.checkbox.checking::before { animation: check var(--check) var(--handle-ease, ease); }
+@keyframes check { from { transform: scale(.5); } 70% { transform: scale(1.2); } to { transform: scale(1); } }
 .cm-editor .cm-line.done { color: var(--quiet); }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 
@@ -192,7 +194,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .codeblock .tok-comment { color: var(--quiet); font-style: italic; }
 
 /* Tables may use more than the writing column when they need it. */
-.tablewrap { overflow-x: auto; padding-block: var(--unit); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
+.tablewrap { overflow-x: auto; padding-block: var(--unit) calc(var(--unit) + 2.5 * var(--unit)); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
 .tablewrap table {
   border-collapse: collapse;
   min-width: min(100%, var(--measure));
@@ -310,7 +312,7 @@ kbd { float: right; font: inherit; opacity: .7; }
 .blockhandle[data-shown] { opacity: .65; visibility: visible; transition: opacity var(--handle-fade, 0s) var(--handle-ease, linear), visibility 0s; }
 .blockhandle[data-shown]:hover, .blockhandle[data-shown]:focus-visible { opacity: 1; background: var(--wash); }
 @media (any-pointer: coarse) { .blockhandle { min-width: var(--touch-control); } }
-@media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .blockhandle, .blockhandle[data-shown] { transition: none; } .checkbox.checking::before { animation: none; } }
 
 /* Dragging a block: a card showing the block, and a slot where it will land. */
 .dragcard { position: fixed; left: 0; top: 0; z-index: var(--layer); margin: 0; pointer-events: none; will-change: transform, opacity; transform-origin: var(--column) 0; opacity: var(--card-opacity, 1); }
