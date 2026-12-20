@@ -74,3 +74,39 @@ Invented notes only; nothing is saved or sent.
 - `commonplace-w1-android-…`: install `Commonplace-W1.apk`. CI signs with a new debug key every time, so uninstall an earlier copy first (`adb uninstall org.commonplace.writing.preview`); its practice notes are only in memory.
 
 **Rebuild from source** (this always works, whatever has expired): clone the repository, then in `editor/` run `npm ci --ignore-scripts && npm run build`, and `bash mac/build.sh` (Swift 6 with the macOS 26 SDK). For Android run `bash apps/android/w1/build.sh` with `ANDROID_HOME` (platform `android-37.0`, build tools 36.0.0) and JDK 17. Outside Git you need only those toolchains; the build makes its own debug key if none exists.
+
+## J9 table controls: the remaining parts
+
+Part A is done (the add-row strip under a table is fully visible, and the row and column
+grips already follow only the cell under the pointer). The rest is split so it can be
+done and checked one piece at a time. Every size and timing comes from `config.mjs`
+(`table`) or `writing.css`, never a literal in `table.mjs`.
+
+**Part B: the grip menu.** Clicking a row or column grip selects that line (outline on
+its cells) and opens a menu anchored to the grip.
+
+- The menu starts with a search field that filters its entries as you type.
+- Entries, in order: Header, Colour, Insert left or right, Duplicate, Clear contents,
+  Delete. (A row says "Insert above/below"; a column says "Insert left/right".)
+- Header: the row or column becomes a header row/column (the first row/column of a
+  table is already a header in Markdown: for it, the entry is disabled or toggles the
+  alignment line). Disabled entries are visibly disabled, never silently absent.
+- Colour: the note's palette choices, applied to the cell text or background as looks,
+  not written into the Markdown.
+- Insert: a new blank row or column next to the line, caret stays in the table.
+- Duplicate: a copy of the line's text directly after it.
+- Clear contents: the line's cells become empty but the line stays.
+- Delete: the line goes; the table is never left invalid (a table keeps at least its
+  header and one row/column, or is turned back into paragraphs).
+- Escape closes the menu and puts the key back to the note; a click outside does too.
+- One undo step per menu action.
+
+**Part C: the edge bars.** A thin "+" bar shows full width under the table and full
+height at its right, only while the pointer is near that edge, with the same fade as
+the grips (none with Reduce Motion). Part A's strip is the first half of this: give it
+the thin bar look and one behavior shared with the grips.
+
+**Checks for each part.** `npm run lint && npm test`, then `npm run build` and
+`node test/tables.cjs` (a new case per bullet, using the existing harness), plus a
+keyboard path for everything the menu does (the commands already exist in
+`commands.mjs`).
