@@ -17,13 +17,15 @@ import SwiftUI
   private var find: (String) -> [NoteHit] = { _ in [] }
   /// Raised when the number of rows changes, so the panel can change its height.
   @ObservationIgnored var resized: () -> Void = {}
+  /// How many rows fit: the window's room, set by the panel before it measures.
+  var rowLimit = Metric.palette.rows
 
   var items: [PaletteItem] { sections.flatMap(\.items) }
   var emptyHeight: CGFloat { noMatches ? Metric.palette.empty : 0 }
   /// The height of the rows and headings, up to what fits before it scrolls.
   var listHeight: CGFloat {
     let full = sections.reduce(CGFloat(0)) { $0 + Metric.palette.header + CGFloat($1.items.count) * Metric.palette.row }
-    let most = CGFloat(Metric.palette.rows) * Metric.palette.row + 2 * Metric.palette.header
+    let most = CGFloat(rowLimit) * Metric.palette.row + CGFloat(sections.count) * Metric.palette.header
     return min(full, most)
   }
 
@@ -42,12 +44,14 @@ import SwiftUI
   func refresh() {
     var next: [PaletteSection]
     var empty = false
+    let compact = text.trimmingCharacters(in: .whitespaces).isEmpty
     // Suggested commands come from the menus named in the config, in their order.
     func suggested(_ recent: [NoteHit]) -> [PaletteSection] {
       let fit = commands.filter { command in AppConfig.paletteSuggestedMenus.contains { command.menu == $0 || command.menu.hasPrefix($0 + " ›") } }
-      return PaletteRanking.suggestions(recent: recent, commands: fit, commandLimit: AppConfig.paletteSuggested)
+      let limit = compact ? Metric.palette.compact : AppConfig.paletteSuggested
+      return PaletteRanking.suggestions(recent: compact ? Array(recent.prefix(limit)) : recent, commands: fit, commandLimit: limit)
     }
-    if text.trimmingCharacters(in: .whitespaces).isEmpty {
+    if compact {
       next = suggested(recent())
     } else {
       next = PaletteRanking.results(query: text, notes: find(text), commands: commands, noteLimit: AppConfig.paletteNotes, commandLimit: AppConfig.paletteCommands)
@@ -80,6 +84,8 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   /// Gives the keyboard back to where it was (the window knows how to wake the page's own focus).
   var restore: (NSResponder?) -> Void = { _ in }
   private var top: CGFloat = 0
+  /// The window the palette sits over, so a later result can refit within its current size.
+  private weak var host: NSWindow?
 
   init(model: EditorModel, notes: NotesModel?, recents: @escaping () -> [NoteHit]) {
     self.notes = notes
@@ -93,6 +99,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     isMovable = false
     animationBehavior = .none
     delegate = self
+    NotificationCenter.default.addObserver(self, selector: #selector(hostResized(_:)), name: NSWindow.didResizeNotification, object: nil)
     let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     host.sizingOptions = []
     contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
@@ -136,12 +143,26 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   }
   private var closing = false
 
+  @objc private func hostResized(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, window === host, isVisible else { return }
+    top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
+    fit()
+  }
+
   private func fit(centeredOn window: NSWindow? = nil) {
+    if let window { host = window }
+    // Within a small window the panel narrows and shortens; the field stays at the top.
+    let width = host.map { min(Metric.palette.width, max(Metric.palette.minWidth, $0.frame.width - 2 * Metric.panelMargin)) } ?? frame.width
+    if let host {
+      let room = top - host.frame.minY - Metric.panelMargin - Metric.palette.field - Metric.gap - palette.emptyHeight
+      let rows = (room - CGFloat(palette.sections.count) * Metric.palette.header) / Metric.palette.row
+      palette.rowLimit = max(1, min(Metric.palette.rows, Int(rows)))
+    }
     let list = palette.listHeight
     let below = list + palette.emptyHeight
     let height = Metric.palette.field + (below > 0 ? below + Metric.gap : 0)
-    let x = window.map { $0.frame.midX - Metric.palette.width / 2 } ?? frame.minX
-    setFrame(NSRect(x: x, y: top - height, width: Metric.palette.width, height: height), display: true)
+    let x = host.map { $0.frame.midX - width / 2 } ?? frame.minX
+    setFrame(NSRect(x: x, y: top - height, width: width, height: height), display: true)
   }
 
   private func choose(_ item: PaletteItem?) {

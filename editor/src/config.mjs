@@ -39,6 +39,8 @@ export const fontPreview = Object.freeze({
   sample: "Sphinx of black quartz, judge my vow.",
   // The name alone, at the size of a pop-up's value, for the closed Font row.
   rowSize: 13, rowHeight: 16, rowBaseline: 12.5,
+  // "Aa" in each style's body font, for the style cards.
+  presetWidth: 48, presetHeight: 28, presetSize: 20,
 });
 export const placement = Object.freeze({ edge: 8, touchClearance: 32 });
 export const search = Object.freeze({

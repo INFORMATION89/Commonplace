@@ -1,5 +1,24 @@
 # Handoff
 
+## Mac F7 appearance scope pass · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Continues `mac/f7-appearance` from `2b4095c`, local only. The approved preset table is in the main workspace's D-109.
+- **Manual layout choices survive a style switch.** A Width or Line Spacing choice equal to the current style is now kept instead of discarded. The check accepts the style from the edited scope or any wider scope. Reset clears it and the current style supplies the value.
+- **Scoped actions.** Save as Style is offered only at This Note, since it applies to the open note. Making a palette now applies it to the scope the palette sheet was opened from, not always This Note.
+- **Verified in the evaluation app on synthetic notes:** chose Regular line spacing under Everyday, switched to Editorial, saw Regular stay with its reset arrow, reset and saw Loose. Also set Text Size 110 and a palette, switched styles, and saw both unchanged. At All Notes, Save as Style is gone.
+- **Known gap (needs a bridge change):** Settings and the inspector still show the open note's effective values at wider scopes. At All Notes the pane showed Journal, IBM Plex Sans, Wide and Regular from the note while the application defaults are Everyday, System and Regular. Showing true per-scope values needs the page to describe a requested scope.
+- **Regression test added, not run locally:** `refine.cjs` has "a layout choice equal to the style survives a style switch"; the browser harness needs Playwright, which is not installed here.
+- **Not verified:** making a palette through the sheet (the popover closed before the sheet appeared). Full suite, CI and PR skipped as asked.
+
+## Mac F7 appearance controls and compact palette · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
+
+Branch `mac/f7-appearance`, local only (no PR). Mac app and its embedded editor.
+- **Appearance controls:** the inspector and Settings now show the styles as a card grid with a checkmark, keep the font row, overall Text Size, Column and Line Spacing, color use and palette, Save as Style and Reset to Default. The text-role picker and per-role size, weight, letter spacing, heading space and paragraph space controls are gone. Paragraph spacing is no longer drawn, and the Section and Paragraph scopes are hidden; their stored looks are left untouched.
+- **Preset layouts:** the four editor presets carry the approved Width / Line Spacing / Paragraph Spacing defaults. A preset supplies a layout value where the edited scope has no explicit choice, an explicit Width or Line Spacing wins through a style switch, and resetting a control returns the current preset's value. Values supplied by a preset are shown without a reset arrow. Application defaults no longer pre-store layout values, so fresh profiles follow the style; existing stored values stay explicit.
+- **Compact ⌘K:** an empty query shows three Recent notes and three Suggested commands. The panel width and height fit the window, results expand up to eight rows, the search field stays at the top, the selected row stays visible, and a no-results state stays inside the window.
+- **Verified:** the app built with the Command Line Tools; editor lint, editor build and `appearance.test.mjs` passed; a cascade check confirmed preset defaults, explicit overrides and reset. In one synthetic isolated profile: Editorial showed Loose line spacing; a manual Wide width survived the switch to Journal while line spacing became Regular; resetting Width gave Journal's Narrow; `looks.json` held only the Journal preset for the note (no layout values) and no layout in application defaults. The palette measured 640×352 compact on the full window, 547×312 in a 571×400 window, 310 with no results, and returned to 312 after clearing; Escape returned focus to the editor.
+- **Remaining / needs approval:** the four style cards do not yet preview their actual typefaces: the editor catalogue sends only preset names, so that needs an additive editor/bridge change. Binder inheritance, a Find dismissal control, and any storage or editor contract change are left for separate approval. A live window resize while ⌘K is open does not refit it (opening or changing results does). The full suite, CI and PR work were skipped as requested. `docs/F7.md` and `docs/DECISIONS.md` updates are in the main workspace, not this branch.
+
 ## Mac F7 trust labels and Shortcuts title · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Branch `mac/f7-trust-shortcuts`. Mac app only.
@@ -705,3 +724,9 @@ W1 Polished (Claude Sonnet 5.5): panel margins and shapes, top-edge colour fade 
 W1 Final (Claude Sonnet 5.5): Move Up/Down moves a heading's section (D-049), caret-at-edge and list-renumbering fixes, a Linux "Shared editor" CI job, more Mac self-test checks. See [W1 refinement](testing/W1_REFINEMENT.md). Needs the owner: Reduce Transparency, Increase Contrast, a real trackpad, a phone. See the [PR checks](https://github.com/INFORMATION89/Commonplace/pull/15) for the CI result.
 
 W1 review corrections (2026-12-16, Claude Sonnet 5.5, `claude-sonnet-5-5`): see the last section of [W1 refinement](testing/W1_REFINEMENT.md). Next: full Mac self-test unlocked, owner checklist, CI. No merge or release.
+
+### F7 local continuation · GPT-6
+
+Local changes on `mac/f7-appearance` provide separate read-only appearance snapshots for All Notes, This Notebook and This Note. The font list starts with the curated choices and offers More Fonts; Find has Done; the command palette refits as its host window resizes. New palette sheets retain their opening scope. Explicit Width and Line Spacing survive style changes even when equal to inherited or preset values; their reset controls use the current style, including at application scope. The editor host contract describes the new snapshots.
+
+Verified: editor syntax lint and build, the focused scope/layout test, Mac evaluation app build, signature verification and diff whitespace check. The app was not walked through after these edits. Still verify scope changes, palette creation at each scope, fonts, Done and writing position, command palette query/selection/focus during resize and Escape, and layout and color preservation on synthetic notes. The full checks, CI, and independent safety review remain before merge. The binder and recovery worktrees remain untouched; recovery is paused.

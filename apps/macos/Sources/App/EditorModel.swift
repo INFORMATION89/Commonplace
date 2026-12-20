@@ -21,11 +21,15 @@ final class EditorModel {
   private(set) var search = SearchState()
   private(set) var link: String?
   private(set) var appearance = Appearance()
+  private(set) var appearanceScopes: [String: Appearance] = [:]
+  func appearance(for scope: Scope) -> Appearance { appearanceScopes[scope.rawValue] ?? appearance }
   private(set) var colors: Colors?
   private(set) var context = ContextTarget()
   private(set) var ready = false
   /// The page's own pictures of its bundled typefaces, keyed by family.
   private(set) var fontImages: [String: NSImage] = [:]
+  /// "Aa" drawn in each style's real body font, keyed by style.
+  private(set) var presetImages: [String: NSImage] = [:]
   /// Each family's name alone, drawn in it at the size of a pop-up's value.
   /// Sizes and sample sentence of the font pictures, as the page drew them.
   private(set) var fontPreview = FontPreview()
@@ -135,6 +139,13 @@ final class EditorModel {
         image.isTemplate = true
         return image
       }
+      let presetSize = NSSize(width: body["presetWidth"] as? Double ?? 0, height: body["presetHeight"] as? Double ?? 0)
+      presetImages = (body["presetImages"] as? [String: String] ?? [:]).compactMapValues { text in
+        guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = presetSize
+        image.isTemplate = true
+        return image
+      }
     case "bindings":
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
       received(.bindings)
@@ -195,6 +206,7 @@ final class EditorModel {
       case "table": inTable = value as? Bool ?? false
       case "search": search = read(SearchState.self, value) ?? search
       case "link": link = value as? String
+      case "appearanceScopes": appearanceScopes = read([String: Appearance].self, value) ?? appearanceScopes
       case "appearance": appearance = read(Appearance.self, value) ?? appearance
       case "colors": colors = read(Colors.self, value)
       default: break
