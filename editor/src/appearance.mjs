@@ -63,7 +63,7 @@ export const families = Object.freeze([
   { id: "plexSerif", label: "IBM Plex Serif", css: "'IBM Plex Serif', ui-serif, Georgia, serif" },
   { id: "plexMono", label: "IBM Plex Mono", css: "'IBM Plex Mono', ui-monospace, Menlo, monospace" },
 ]);
-const familyCss = id => families.find(family => family.id === id)?.css ??
+export const familyCss = id => families.find(family => family.id === id)?.css ??
   // An installed font named by the host. Quote it; fall back if absent.
   `"${String(id).replace(/["\;{}<>\n]/g, "")}", system-ui, sans-serif`;
 

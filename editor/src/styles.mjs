@@ -171,14 +171,10 @@ export class Styles {
     const write = writer({ scope, role, property }), next = tidy(value, role, property);
     const change = (target, parents) => {
       const chosen = write(target, next);
-      if (next === null) return chosen;
+      if (next === null || (!role && ["column", "lineSpacing"].includes(property))) return chosen;
       const without = write(target, null);
       if (this.resolved([chosen, ...parents]) !== this.resolved([without, ...parents])) return chosen;
-      // A layout choice equal to the style's value is still a deliberate choice: keep it, or the
-      // next style would quietly replace it. A value a wider scope already supplies stays unstored.
-      const styleId = [target, ...parents].map(scope => scope?.preset).find(Boolean);
-      const style = styleId && [...presets, ...this.presets].find(entry => entry.id === styleId);
-      return !role && layout.includes(property) && style?.layout?.[property] === next ? chosen : without;
+      return without;
     };
     if (scope === "application") this.application = change(this.application, []);
     else if (scope === "notebook") this.notebook = change(this.notebook, [this.application]);
@@ -225,11 +221,11 @@ export class Styles {
     return palette.id;
   }
 
-  // Everything a native panel shows, resolved for the caret's position.
-  describe(note, state) {
+  // Resolve the caret or a specific whole-note scope for native panels.
+  describe(note, state, scope = null) {
     const pos = state.selection.main.head, visible = !!state.field(visual, false);
-    const local = visible ? localScopes(state, pos) : [];
-    const scopes = [...local.map(entry => entry.scope), ...this.shared(note)];
+    const local = scope === null && visible ? localScopes(state, pos) : [];
+    const scopes = scope === "application" ? [this.application] : scope === "notebook" ? [this.notebook, this.application] : [...local.map(entry => entry.scope), ...this.shared(note)];
     const names = new Map([...local.map(entry => [entry.scope, entry.kind]), [note.style.document, "document"], [this.notebook, "notebook"], [this.application, "application"]]);
     const cascade = new Cascade(scopes, this.presets);
     // A value the style supplies is shown but not owned by the scope: no reset arrow.
@@ -242,7 +238,7 @@ export class Styles {
         const shown = choices[name] ? (name === "weight" ? choiceOf(name, resolve(cascade, id, "weight").value) : choiceOf(name, value)) : value ?? null;
         return [name, { value: shown, from: names.get(from) ?? null, own }];
       }))])),
-      palette: this.paletteId(note), automatic: this.paletteId(note) === note.style.automatic,
+      palette: cascade.setting("palette").value === "auto" ? note.style.automatic : cascade.setting("palette").value, automatic: cascade.setting("palette").value === "auto",
       section: visible ? (heading => heading && state.doc.lineAt(heading.from).text.replace(/^#+\s*/, ""))(sectionAt(state, pos)) ?? null : null,
       presets: [...presets, ...this.presets].map(({ id, label, custom }) => ({ id, label, custom: !!custom })),
       palettes: this.palettes.map(({ id, name, colors }) => ({ id, name, colors })), favorites: [...this.favorites],

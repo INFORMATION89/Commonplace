@@ -58,6 +58,7 @@ struct SearchPane: View {
           .onChange(of: search.query.text, initial: true) { _, value in if value != text { text = value } }
           // The last words stay in the field, so their matches come back too.
           .onAppear { if !search.query.text.isEmpty { model.send("search", ["text": search.query.text]) } }
+        Button("Done", action: close)
       }
       HStack {
         Picker("Matching", selection: option("fuzzy", \.fuzzy)) {

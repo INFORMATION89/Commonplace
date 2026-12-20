@@ -724,3 +724,9 @@ W1 Polished (Claude Sonnet 5.5): panel margins and shapes, top-edge colour fade 
 W1 Final (Claude Sonnet 5.5): Move Up/Down moves a heading's section (D-049), caret-at-edge and list-renumbering fixes, a Linux "Shared editor" CI job, more Mac self-test checks. See [W1 refinement](testing/W1_REFINEMENT.md). Needs the owner: Reduce Transparency, Increase Contrast, a real trackpad, a phone. See the [PR checks](https://github.com/INFORMATION89/Commonplace/pull/15) for the CI result.
 
 W1 review corrections (2026-12-16, Claude Sonnet 5.5, `claude-sonnet-5-5`): see the last section of [W1 refinement](testing/W1_REFINEMENT.md). Next: full Mac self-test unlocked, owner checklist, CI. No merge or release.
+
+### F7 local continuation · GPT-6
+
+Local changes on `mac/f7-appearance` provide separate read-only appearance snapshots for All Notes, This Notebook and This Note. The font list starts with the curated choices and offers More Fonts; Find has Done; the command palette refits as its host window resizes. New palette sheets retain their opening scope. Explicit Width and Line Spacing survive style changes even when equal to inherited or preset values; their reset controls use the current style, including at application scope. The editor host contract describes the new snapshots.
+
+Verified: editor syntax lint and build, the focused scope/layout test, Mac evaluation app build, signature verification and diff whitespace check. The app was not walked through after these edits. Still verify scope changes, palette creation at each scope, fonts, Done and writing position, command palette query/selection/focus during resize and Escape, and layout and color preservation on synthetic notes. The full checks, CI, and independent safety review remain before merge. The binder and recovery worktrees remain untouched; recovery is paused.

@@ -5,7 +5,7 @@ import { codeLanguages } from "./editor.mjs";
 import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
-import { families } from "./appearance.mjs";
+import { families, familyCss, presets as builtInPresets } from "./appearance.mjs";
 import { fontPreview, motion } from "./config.mjs";
 
 // Evaluation-only connection to the Mac practice window. Plain data in both
@@ -45,7 +45,7 @@ export class NativeHost {
   // Each bundled family drawn in itself, as black-on-clear pictures the
   // window tints to the current text colour. System families the window draws.
   async sendFontPreviews() {
-    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample, rowSize, rowHeight, rowBaseline } = fontPreview, images = {}, names = {};
+    const { width, height, scale, nameSize, nameWeight, sampleSize, nameHeight, sample, rowSize, rowHeight, rowBaseline, presetWidth, presetHeight, presetSize } = fontPreview, images = {}, names = {}, presetImages = {};
     for (const family of families.filter(({ id }) => !id.startsWith("system"))) {
       await Promise.all([`${nameWeight} ${nameSize}px ${family.css}`, `400 ${sampleSize}px ${family.css}`, `400 ${rowSize}px ${family.css}`].map(font => document.fonts.load(font, family.label + sample)));
       const canvas = Object.assign(document.createElement("canvas"), { width: width * scale, height: height * scale }), context = canvas.getContext("2d");
@@ -65,7 +65,19 @@ export class NativeHost {
       ink.fillText(family.label, 0, rowBaseline);
       names[family.id] = { width: wide, image: row.toDataURL("image/png").split(",")[1] };
     }
-    this.post({ type: "fontPreviews", images, names, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
+    // "Aa" in each style's body font, so a style card previews its real typeface.
+    for (const preset of [...builtInPresets, ...this.writing.styles.presets]) {
+      const css = familyCss(preset.roles?.body?.family ?? "system");
+      await document.fonts.load(`400 ${presetSize}px ${css}`, "Aa");
+      const canvas = Object.assign(document.createElement("canvas"), { width: presetWidth * scale, height: presetHeight * scale }), ink = canvas.getContext("2d");
+      ink.scale(scale, scale);
+      ink.fillStyle = "#000";
+      ink.textBaseline = "middle";
+      ink.font = `400 ${presetSize}px ${css}`;
+      ink.fillText("Aa", 2, presetHeight / 2);
+      presetImages[preset.id] = canvas.toDataURL("image/png").split(",")[1];
+    }
+    this.post({ type: "fontPreviews", images, names, presetImages, presetWidth, presetHeight, rowHeight, width, height, nameSize, sampleSize, nameHeight, sample });
   }
   send(message) { this.post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
@@ -98,7 +110,7 @@ export class NativeHost {
   update(snapshot) {
     const parts = {};
     const { styles, note, view } = this.writing;
-    for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state) })) {
+    for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state), appearanceScopes: Object.fromEntries(["application", "notebook", "document"].map(scope => [scope, styles.describe(note, view.state, scope)])) })) {
       // The very same object as last time needs no comparing.
       if (value !== null && typeof value === "object" && this.objects[name] === value) continue;
       this.objects[name] = value;

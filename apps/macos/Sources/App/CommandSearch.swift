@@ -99,6 +99,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     isMovable = false
     animationBehavior = .none
     delegate = self
+    NotificationCenter.default.addObserver(self, selector: #selector(hostResized(_:)), name: NSWindow.didResizeNotification, object: nil)
     let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     host.sizingOptions = []
     contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
@@ -141,6 +142,12 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     }
   }
   private var closing = false
+
+  @objc private func hostResized(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, window === host, isVisible else { return }
+    top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
+    fit()
+  }
 
   private func fit(centeredOn window: NSWindow? = nil) {
     if let window { host = window }

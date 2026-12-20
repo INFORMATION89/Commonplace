@@ -918,9 +918,11 @@ suite({
     await style("application", "lineSpacing", "loose");
     assert.equal((await look()).lineSpacing.value, "tight", "nearer wins");
     await style("document", "lineSpacing", "loose");
-    assert.equal((await look()).lineSpacing.from, "application", "the same as inherited is not stored");
+    assert.equal((await look()).lineSpacing.from, "document", "an explicit choice is retained even when inherited");
     await style("application", "lineSpacing", "regular");
-    assert.equal((await look()).lineSpacing.value, "regular", "so it follows a later change");
+    assert.equal((await look()).lineSpacing.value, "loose", "the explicit choice survives a parent change");
+    await style("document", "lineSpacing", null);
+    assert.equal((await look()).lineSpacing.value, "regular", "reset follows the current parent");
     assert.equal(await style("document", "lineSpacing", "nonsense"), null, "an unknown choice is refused");
     assert.equal(await style("document", "column", 70), null, "a number is not a choice");
     await style("document", "bodySize", 100);

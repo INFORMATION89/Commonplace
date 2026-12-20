@@ -33,7 +33,7 @@ struct AppearanceControls<Header: View>: View {
   @State private var saving = false
   @State private var presetName = ""
 
-  private var look: Appearance { model.appearance }
+  private var look: Appearance { model.appearance(for: scope) }
   /// Sections and paragraphs change type only.
   private var whole: Bool { [.application, .notebook, .document].contains(scope) }
 
@@ -41,7 +41,7 @@ struct AppearanceControls<Header: View>: View {
     Form {
       Section { header }
       Section("Style") {
-        StyleCards(presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "") { model.style(scope, "preset", .text($0)) }
+        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "") { model.style(scope, "preset", .text($0)) }
         if owns("preset") {
           Button("Use Inherited Style") { model.style(scope, "preset", .none) }
         }
@@ -88,9 +88,10 @@ struct AppearanceControls<Header: View>: View {
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
 }
 
-/// The four styles (and any saved ones) as cards. Their typefaces are not sent
-/// to the app yet, so "Aa" is a plain preview and the label names the style.
+/// The four styles (and any saved ones) as cards, each showing "Aa" in its
+/// real body typeface (drawn by the page, which can read the bundled fonts).
 private struct StyleCards: View {
+  let model: EditorModel
   let presets: [Appearance.Preset]
   let chosen: String
   let choose: (String) -> Void
@@ -101,7 +102,12 @@ private struct StyleCards: View {
         Button { choose(preset.id) } label: {
           VStack(alignment: .leading, spacing: Metric.gap / 2) {
             HStack {
-              Text("Aa").font(.title2)
+              if let image = model.presetImages[preset.id] {
+                Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit)
+                  .frame(width: image.size.width, height: image.size.height)
+              } else {
+                Text("Aa").font(.title2)
+              }
               Spacer()
               Image(systemName: "checkmark").opacity(selected ? 1 : 0)
             }
@@ -190,13 +196,14 @@ private struct FontList: View {
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
+  @State private var moreFonts = false
   /// Where the pointer last chose a row: rows that slide under it do not count.
   @State private var pointer = NSEvent.mouseLocation
   private static let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
 
   var body: some View {
     let bundled = model.catalogue.families.map(\.id).filter(matches), installed = Self.installed.filter(matches)
-    let shown = bundled + installed
+    let shown = moreFonts ? installed : bundled
     VStack(spacing: 0) {
       SearchField(prompt: "Find a Font", text: $filter, focus: 1,
         onMove: { move($0, in: shown) }, onReturn: { _ in choose(shown.contains(current ?? "") ? current : shown.first) },
@@ -217,13 +224,16 @@ private struct FontList: View {
               .accessibilityIdentifier("fontUseInherited")
             }
           }
-          if !bundled.isEmpty { Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } } }
-          // Installed fonts stay on this Mac. Another device uses its own.
-          if !installed.isEmpty { Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } } }
+          if moreFonts {
+            Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } }
+          } else {
+            Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } }
+            Button("More Fonts…") { moreFonts = true; filter = "" }
+          }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .overlay { if shown.isEmpty { Text("No matching fonts").foregroundStyle(.secondary) } }
+        .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
           if opened == nil { opened = (original, own) }
           current = original
@@ -323,9 +333,9 @@ struct LookSliders: View {
   var body: some View {
     ForEach(names, id: \.self) { name in
       if let choice = model.catalogue.choices[name], !choice.options.isEmpty {
-        let current = model.appearance.settings[name]?.value.string
+        let current = model.appearance(for: scope).settings[name]?.value.string
         ThreeStops(label: choice.label, options: choice.options, selection: current ?? "regular",
-          own: scope != .application && model.appearance.settings[name]?.from == scope.rawValue,
+          own: model.appearance(for: scope).settings[name]?.from == scope.rawValue,
           change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
       }
     }
@@ -372,7 +382,7 @@ private struct PaletteRow: View {
   let scope: Scope
   @State private var choosing = false
   var body: some View {
-    let look = model.appearance, current = model.palette(look.palette)
+    let look = model.appearance(for: scope), current = model.palette(look.palette)
     LabeledContent("Palette") {
       HStack {
         Button { choosing = true } label: {
@@ -407,14 +417,15 @@ struct PalettePicker: View {
   let scope: Scope
   @State private var filter = ""
   @State private var making = false
+  @State private var makerScope = Scope.document
 
   var body: some View {
-    let look = model.appearance, automatic = Set(model.catalogue.automatic), favorites = Set(look.favorites)
+    let look = model.appearance(for: scope), automatic = Set(model.catalogue.automatic), favorites = Set(look.favorites)
     let all = (look.palettes + model.catalogue.palettes).filter(matches)
     VStack(spacing: 0) {
       HStack {
         SearchField(prompt: "Color or Number", text: $filter)
-        Button { making = true } label: { Image(systemName: "plus") }.help("Make a palette").accessibilityLabel("Make a palette")
+        Button { makerScope = scope; making = true } label: { Image(systemName: "plus") }.help("Make a palette").accessibilityLabel("Make a palette")
       }
       .padding(Metric.gap)
       List {
@@ -433,7 +444,7 @@ struct PalettePicker: View {
       .buttonStyle(.plain)
       Text("From Sanzo Wada’s A Dictionary of Color Combinations").font(.caption).foregroundStyle(.secondary).padding(Metric.gap)
     }
-    .sheet(isPresented: $making) { PaletteMaker(model: model, scope: scope) { making = false } }
+    .sheet(isPresented: $making) { PaletteMaker(model: model, scope: makerScope) { making = false } }
   }
   private func matches(_ palette: Palette) -> Bool {
     filter.isEmpty || palette.name.localizedCaseInsensitiveContains(filter) || palette.colors.contains { $0.name.localizedCaseInsensitiveContains(filter) }
@@ -533,7 +544,7 @@ struct QuickAppearance: View {
     .frame(width: Metric.popover.width)
   }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
+    Binding(get: { model.appearance(for: .document).settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
   }
 }
 
