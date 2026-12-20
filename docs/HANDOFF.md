@@ -3,9 +3,11 @@
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
 Merged #41 and #42 are on main at `e0d088a`, superseding the branch status below.
-[Next Mac session — MR1–MR3](DEVELOPMENT_PLAN.md#mac-review-follow-up) is unassigned.
-Start with Delete targeting and partial failures, then check the last note in a binder.
-Reviewed source and tests only on `docs/mac-list-review`. No app changes, build or runtime checks.
+[Next Mac session — MR1–MR3 and UI1–UI8](DEVELOPMENT_PLAN.md#mac-review-follow-up) · suggested model GPT-6.2 Sol.
+First verify the conflicting save labels, Delete targets and partial failures. Then check binder navigation,
+list density, folder paths, sidebar, resizing, inspector and toolbar in one live workflow.
+The two reviews used source, tests and an owner screenshot. No app changes, build or runtime checks.
+Design proposals await owner approval. Independent review is required for safety fixes.
 
 ## Mac multi-select in the note list · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
