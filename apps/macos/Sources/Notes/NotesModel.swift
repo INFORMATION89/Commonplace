@@ -92,6 +92,11 @@ final class NotesModel {
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
+    /// Which part of the library the list shows, besides Recently Deleted.
+    enum Scope: Equatable { case all, binder(String), loose }
+    private(set) var scope = Scope.all
+    /// Every folder in the library, as "A/B", for the sidebar's binders. Kept from the last full listing.
+    private(set) var binders: [String] = []
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     /// Every transient message of the app goes through this one place (see `MessageCenter`).
     @ObservationIgnored let messages: MessageCenter
@@ -119,7 +124,14 @@ final class NotesModel {
     var openTitle: String { open?.meta.title ?? "" }
     /// The folders the open note is in.
     /// The list's heading: where it is.
-    var placeTitle: String { showingDeleted ? "Recently Deleted" : "All Notes" }
+    var placeTitle: String {
+        if showingDeleted { return "Recently Deleted" }
+        switch scope {
+        case .all: return "All Notes"
+        case .loose: return "Loose Notes"
+        case .binder(let path): return path.split(separator: "/").last.map(String.init) ?? path
+        }
+    }
     /// How many notes it holds, or how many a search found.
     var countText: String {
         let count = showingDeleted ? deleted.count : notes.count
@@ -217,6 +229,8 @@ final class NotesModel {
             self.attempt("A new note could not be created") {
                 made = try self.store.create(title: nil)
                 self.showingDeleted = false
+                // A new note is made in the library's root, so the whole library shows it.
+                self.scope = .all
                 self.query = ""
                 try self.reloadList()
             }
@@ -773,6 +787,15 @@ final class NotesModel {
         }
     }
 
+    /// Shows one binder, the loose notes, or the whole library.
+    func showScope(_ next: Scope) async {
+        await enqueue {
+            self.showingDeleted = false
+            self.scope = next
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
     func hideDeleted() async {
         await enqueue {
             self.showingDeleted = false
@@ -872,7 +895,10 @@ final class NotesModel {
     }
 
     private func reloadList() throws {
-        notes = try store.search(query)
+        let listed = try store.search(query)
+        // The sidebar's binders come from the whole library, so a search does not empty them.
+        if query.isEmpty { binders = Self.folders(of: listed) }
+        notes = listed.filter(inScope)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         pinned = (try? store.pinned()) ?? []
@@ -886,6 +912,30 @@ final class NotesModel {
         notes = notes.enumerated().sorted {
             ($0.element.meta.modifiedMs, $1.offset) > ($1.element.meta.modifiedMs, $0.offset)
         }.map(\.element)
+    }
+
+    /// Whether a note belongs to the place the list shows.
+    private func inScope(_ hit: NoteHit) -> Bool {
+        let folders = NoteFolders(path: hit.meta.path).names
+        switch scope {
+        case .all: return true
+        case .loose: return folders.isEmpty
+        case .binder(let path):
+            // A binder holds its own notes and everything under it.
+            let parts = path.split(separator: "/").map(String.init)
+            return folders.count >= parts.count && Array(folders.prefix(parts.count)) == parts
+        }
+    }
+
+    /// Every folder and its parents, once, in order, from the notes' paths.
+    static func folders(of notes: [NoteHit]) -> [String] {
+        var seen = Set<String>()
+        for hit in notes {
+            let names = NoteFolders(path: hit.meta.path).names
+            guard !names.isEmpty else { continue }
+            for end in 1...names.count { seen.insert(names.prefix(end).joined(separator: "/")) }
+        }
+        return seen.sorted()
     }
 
     private func reloadDeleted() throws { deleted = try store.listDeleted() }

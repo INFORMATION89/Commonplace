@@ -129,6 +129,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
         split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
         split.splitView.setPosition(Metric.sidebar.ideal + Metric.noteList.ideal, ofDividerAt: 1)
       }
+      // A width saved by an older build can be narrower than the column's minimum now: the label would truncate.
+      if split.splitView.subviews.first?.frame.width ?? 0 < Metric.sidebar.minimum {
+        split.splitView.setPosition(Metric.sidebar.ideal, ofDividerAt: 0)
+      }
     }
     if let notes = library?.notes {
       editor.undo = { await notes.undoDelete() }
