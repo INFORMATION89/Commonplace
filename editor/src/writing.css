@@ -194,7 +194,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .codeblock .tok-comment { color: var(--quiet); font-style: italic; }
 
 /* Tables may use more than the writing column when they need it. */
-.tablewrap { overflow-x: auto; padding-block: var(--unit); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
+.tablewrap { overflow-x: auto; padding-block: var(--unit) calc(var(--unit) + 2.5 * var(--unit)); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
 .tablewrap table {
   border-collapse: collapse;
   min-width: min(100%, var(--measure));

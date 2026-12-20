@@ -91,4 +91,18 @@ suite({
     await grip("column").click({ button: "right" }); await settle();
     assert.equal((await message("context")).tableLine, "column");
   },
+  async "the add row strip under a table is fully drawn, with its icon"({ load, page, settle }) {
+    await load("Before.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter.");
+    await page.locator(".tablewrap").hover(); await settle();
+    const add = page.locator(".tableadd.row");
+    assert.equal(await add.textContent(), "+");
+    const hit = await page.evaluate(() => {
+      const node = document.querySelector(".tableadd.row"), box = node.getBoundingClientRect();
+      const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { reachable: at === node || node.contains(at), box: { top: box.top, bottom: box.bottom } };
+    });
+    assert.equal(hit.reachable, true, "the whole strip and its icon are visible: " + JSON.stringify(hit.box));
+    const wrap = await page.locator(".tablewrap").boundingBox();
+    assert.ok(hit.box.bottom <= wrap.y + wrap.height + 0.5, "it stays inside the table's box");
+  },
 });
