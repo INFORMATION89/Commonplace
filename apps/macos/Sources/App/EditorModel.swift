@@ -27,7 +27,6 @@ final class EditorModel {
   /// The page's own pictures of its bundled typefaces, keyed by family.
   private(set) var fontImages: [String: NSImage] = [:]
   /// Each family's name alone, drawn in it at the size of a pop-up's value.
-  private(set) var nameImages: [String: NSImage] = [:]
   /// Sizes and sample sentence of the font pictures, as the page drew them.
   private(set) var fontPreview = FontPreview()
 
@@ -59,6 +58,8 @@ final class EditorModel {
     case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case bindings
+    /// The page has nothing left to close and Escape should leave the note for the list.
+    case leave
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
@@ -134,12 +135,6 @@ final class EditorModel {
         image.isTemplate = true
         return image
       }
-      nameImages = (body["names"] as? [String: [String: Any]] ?? [:]).compactMapValues { entry in
-        guard let text = entry["image"] as? String, let width = entry["width"] as? Double, let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
-        image.size = NSSize(width: width, height: body["rowHeight"] as? Double ?? 0)
-        image.isTemplate = true
-        return image
-      }
     case "bindings":
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
       received(.bindings)
@@ -173,6 +168,7 @@ final class EditorModel {
     case "open": if let url = URL(string: body["url"] as? String ?? "") { received(.open(url)) }
     case "notice": received(.notice(body["text"] as? String ?? ""))
     case "present": received(.present(body["id"] as? String ?? ""))
+    case "leave": received(.leave)
     default: break
     }
   }

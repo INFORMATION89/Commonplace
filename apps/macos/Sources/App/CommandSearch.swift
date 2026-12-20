@@ -199,7 +199,7 @@ private struct PaletteView: View {
         SearchField(prompt: "Search notes and commands", text: $palette.text, focus: palette.focusTick, onMove: { palette.move($0) },
           onReturn: { _ in choose(palette.current) }, onCancel: cancel, large: true)
       }
-      .padding(.horizontal, 2 * Metric.gap)
+      .padding(.horizontal, Metric.paletteInsets.text)
       .frame(height: Metric.palette.field)
       if palette.noMatches {
         Text("No Results").foregroundStyle(.secondary).frame(maxWidth: .infinity).frame(height: Metric.palette.empty)
@@ -218,11 +218,11 @@ private struct PaletteView: View {
           ForEach(palette.sections) { section in
             Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).frame(height: Metric.palette.header, alignment: .bottom)
-              .padding(.horizontal, 2 * Metric.gap).accessibilityAddTraits(.isHeader)
+              .padding(.horizontal, Metric.paletteInsets.text).accessibilityAddTraits(.isHeader)
             ForEach(section.items) { item in row(item) }
           }
         }
-        .padding(.horizontal, Metric.gap / 2)
+        .padding(.horizontal, Metric.paletteInsets.list)
       }
       .scrollIndicators(.never)
       .onChange(of: palette.index) { _, index in
@@ -238,25 +238,25 @@ private struct PaletteView: View {
     let position = palette.items.firstIndex { $0.id == item.id } ?? -1
     let selected = position == palette.index
     return Button { choose(item) } label: {
-      HStack(spacing: Metric.gap + 4) {
-        icon(item).frame(width: 1.4 * Metric.swatch)
+      HStack(spacing: Metric.paletteInsets.icon) {
+        icon(item).frame(width: Metric.paletteInsets.iconWidth).accessibilityHidden(true)
         switch item {
         case .note(let hit):
           Text(hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title).lineLimit(1)
           let place = NoteFolders(path: hit.meta.path).line
-          if !place.isEmpty { Text(place).font(.callout).opacity(0.7).lineLimit(1) }
+          if !place.isEmpty { Text(place).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
           Spacer(minLength: 0)
         case .command(let command):
           Text(command.title).lineLimit(1)
-          Text(command.menu).font(.callout).opacity(0.7).lineLimit(1)
+          Text(command.menu).font(.callout).foregroundStyle(.secondary).lineLimit(1)
           Spacer(minLength: 0)
-          Text(command.shortcut).opacity(0.7)
+          Text(command.shortcut).foregroundStyle(.secondary)
         }
       }
-      .padding(.horizontal, Metric.gap + 2)
+      .padding(.horizontal, Metric.paletteInsets.row)
       .frame(height: Metric.palette.row)
       .foregroundStyle(selected ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-      .background(selected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.palette.row / 2 - 4, style: .continuous))
+      .background(selected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.paletteInsets.chosenCorner, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

@@ -9,8 +9,10 @@ enum Metric {
   /// How far inside the page's edge a click beside it lands.
   static let bandClickInset: CGFloat = 1
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
-  /// The sidebar (All Notes, Recently Deleted) on the far left.
-  static let sidebar = (minimum: CGFloat(150), ideal: CGFloat(190), maximum: CGFloat(260))
+  /// The sidebar (All Notes, Recently Deleted) on the far left. The longest built-in label,
+  /// "Recently Deleted", is 103 px at the sidebar's 13 pt size; its icon, spacing and row insets
+  /// add about 42, so 170 fits it with room to spare and nothing is truncated.
+  static let sidebar = (minimum: CGFloat(170), ideal: CGFloat(190), maximum: CGFloat(260))
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
@@ -27,6 +29,9 @@ enum Metric {
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
   static let palette = (width: CGFloat(640), field: CGFloat(52), row: CGFloat(40), rows: 8, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  /// The palette's inner spacing: the inset from its edge for the search field and the section titles, a row's own
+  /// inset, the gap after a row's icon, the list's inset, the corner of the chosen row, and the width kept for an icon.
+  static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))
   /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
   static let paletteTint: CGFloat = 0.55
   /// Below this window width the inspector opens as a popover instead.
@@ -40,8 +45,6 @@ enum Metric {
   /// Floating panels: clear room around the glass so its edge is not cut off,
   /// and the padding between the glass and what it holds.
   static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
-  /// Opacity of the paper-coloured fade under the toolbar, from the top edge down.
-  static let edgeFade: [CGFloat] = [1, 0.96, 0.8, 0.45, 0.13, 0]
   static let linkForm: CGFloat = 380
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.
@@ -51,12 +54,12 @@ enum Metric {
   /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
   static let settings = CGSize(width: 620, height: 520)
+  /// The Settings window's pane list, the same kind of column as the note sidebar.
+  static let settingsSidebar = (minimum: CGFloat(150), ideal: CGFloat(170), maximum: CGFloat(220))
   /// Height of a button in the selection bar, the size of the window toolbar's own.
   static let barControl: CGFloat = 28
   /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).
   static let popUpBadge: CGFloat = 20, popUpGlyph: CGFloat = 10, popUpGap: CGFloat = 12.5, popUpInset: CGFloat = 3.5, popUpHeight: CGFloat = 24
-  /// The most a family's name may take of the closed Font row before it is cut off.
-  static let fontNameMax: CGFloat = 130
   /// Full screen's toolbar band, as the checks sample it: how far down, the
   /// distance either side of the inspector's edge, and how many levels of
   /// 255 two neighbours or the paper may differ by.
