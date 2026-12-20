@@ -80,7 +80,7 @@ struct LibrarySidebar: View {
         }
       }
       .listStyle(.sidebar)
-      Text("Evaluation library. Separate from any other version of Commonplace.")
+      Text("Evaluation library. Kept on this Mac, separate from any other version of Commonplace.")
         .font(.caption)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)

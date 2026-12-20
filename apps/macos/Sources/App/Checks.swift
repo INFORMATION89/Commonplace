@@ -644,6 +644,13 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
           "a slider drag moved the reading place: \(before) then \(dragged)")
       }),
+      ("the info pane names what is saved", {
+        guard window.library == nil else { print("  NOT RUN: needs a window without a library"); return }
+        window.show(.info)
+        await until("the Info pane opens") { window.inspectorVisible && model.pane == .info }
+        await pause(400)
+        await shoot("info-practice")
+      }),
       ("pictures", {
         guard shots != nil else { return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"

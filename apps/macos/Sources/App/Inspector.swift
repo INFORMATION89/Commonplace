@@ -3,6 +3,7 @@ import SwiftUI
 /// The docked trailing panel, also used as a popover in narrow windows.
 struct Inspector: View {
   @Bindable var model: EditorModel
+  var notes: NotesModel?
   weak var window: WindowController?
 
   var body: some View {
@@ -25,7 +26,7 @@ struct Inspector: View {
       switch model.pane {
       case .find: SearchPane(model: model) { window?.closeSearch() }
       case .outline: OutlinePane(model: model)
-      case .info: InfoPane(model: model)
+      case .info: InfoPane(model: model, notes: notes)
       case .appearance: AppearancePane(model: model)
       }
     }
@@ -185,6 +186,7 @@ struct OutlinePane: View {
 
 struct InfoPane: View {
   let model: EditorModel
+  var notes: NotesModel?
   var body: some View {
     Form {
       Section("Writing") {
@@ -193,14 +195,37 @@ struct InfoPane: View {
         LabeledContent("Reading time", value: "\(model.statistics.minutes) min")
         LabeledContent("Headings", value: model.outline.count.formatted())
       }
-      Section("This Sample") {
-        LabeledContent("Location", value: "Practice Notes")
-        LabeledContent("Saved", value: "Not saved")
-        LabeledContent("Sync", value: "Not connected")
-        Text("Everything in this window is invented and disappears when you quit.").font(.callout).foregroundStyle(.secondary)
+      if let notes {
+        Section("Note") {
+          LabeledContent("Location", value: location(notes))
+          LabeledContent("Saved", value: saved(notes))
+          LabeledContent("Sync", value: "Off")
+        }
+        Text("Notes are saved on this Mac in the evaluation library. Nothing is synced or sent anywhere.")
+          .font(.callout).foregroundStyle(.secondary)
+      } else {
+        Section("Practice Note") {
+          LabeledContent("Location", value: "This window only")
+          LabeledContent("Saved", value: "Not saved")
+          LabeledContent("Sync", value: "Off")
+        }
+        Text("This is a made-up practice note. Nothing here is saved, and it disappears when you quit.")
+          .font(.callout).foregroundStyle(.secondary)
       }
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
+  }
+  /// The library and, inside it, the note's folders.
+  private func location(_ notes: NotesModel) -> String {
+    let library = "Evaluation Library"
+    guard let folders = notes.openFolders, !folders.isEmpty else { return library }
+    return library + NoteFolders.separator + folders.line
+  }
+  /// The same words as the toolbar's save state, so the two never disagree.
+  private func saved(_ notes: NotesModel) -> String {
+    if !notes.stateText.isEmpty { return notes.stateText }
+    if notes.openID == nil { return "No note open" }
+    return notes.hasUnsavedChanges ? "Not yet saved" : "Saved"
   }
 }
