@@ -132,7 +132,7 @@ export class Writing {
           if (range) view.dispatch({ changes: range, userEvent: "delete.cut", scrollIntoView: true });
           return !!range;
         },
-        drop: event => this.dropped(event), click: event => this.clicked(event),
+        drop: event => this.dropped(event), click: event => this.clicked(event), mouseup: event => this.released(event),
       }),
       this.keys.of(keymap.of(this.bound())),
       keymap.of([
@@ -654,6 +654,18 @@ export class Writing {
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
     return pos !== null && !!event.target.closest(".link") && this.linkAction({ action: "open", position: pos });
   }
+  // A triple click selects a line and its break, so the caret lands at the next
+  // line's start. A heading is one line: keep its selection and caret on it.
+  released(event) {
+    if (event.detail !== 3 || event.button !== 0) return false;
+    const { view } = this, { main } = view.state.selection;
+    if (main.empty || main.head <= main.anchor) return false;
+    const line = view.state.doc.lineAt(main.anchor);
+    if (main.anchor !== line.from || main.head <= line.to) return false;
+    if (view.state.field(visual).blocks.get(line.from)?.kind !== "heading") return false;
+    view.dispatch({ selection: { anchor: line.from, head: line.to }, userEvent: "select.pointer" });
+    return true;
+  }
 
   // --- Structural keys ---
 
@@ -665,9 +677,22 @@ export class Writing {
     if (key === "Tab" || key === "Shift-Tab") {
       if (block?.kind === "list") { this.indent(key === "Tab"); return true; }
       if (this.codeAt(range.head) && key === "Tab") { view.dispatch(state.replaceSelection("  "), { userEvent: "input", scrollIntoView: true }); return true; }
-      // In a plain paragraph Tab keeps the caret in the note and does nothing. The way out for keyboard users is
-      // CodeMirror's convention: Escape, then Tab, moves focus on.
-      return !this.escaped;
+      // The way out for keyboard users is CodeMirror's convention: Escape, then Tab, moves focus on.
+      if (this.escaped) return false;
+      // In a plain paragraph Tab indents the line and Shift-Tab takes the indent back.
+      if (key === "Tab") {
+        const changes = [];
+        for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n++) changes.push({ from: state.doc.line(n).from, insert: "  " });
+        view.dispatch({ changes, userEvent: "input", scrollIntoView: true });
+      } else {
+        const changes = [];
+        for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n++) {
+          const at = state.doc.line(n), lead = /^ */.exec(at.text)[0].length;
+          if (lead) changes.push({ from: at.from, to: at.from + Math.min(lead, 2) });
+        }
+        if (changes.length) view.dispatch({ changes, userEvent: "delete" });
+      }
+      return true;
     }
     if (key === "Enter") {
       const fence = /^(`{3,}|~{3,})[\w#+.-]*$/.exec(line.text);

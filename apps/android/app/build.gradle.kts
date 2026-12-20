@@ -49,16 +49,23 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "PAGE_EDITOR", "true")
+        }
+
         create("a2") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a2"
             matchingFallbacks += "debug"
+            buildConfigField("boolean", "PAGE_EDITOR", "true")
         }
 
         create("a1") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a1"
             matchingFallbacks += "debug"
+            // The library preview keeps the plain source box.
+            buildConfigField("boolean", "PAGE_EDITOR", "false")
         }
 
         // Instrumented tests install their own app, so running them can never
@@ -67,11 +74,30 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".instrumented"
             matchingFallbacks += "debug"
+            // Compose tests drive the plain source box; the writing page is a WebView
+            // and gets its device checks instead (docs/testing/ANDROID_A2.md).
+            buildConfigField("boolean", "PAGE_EDITOR", "false")
         }
     }
     testBuildType = "instrumented"
+    // Never shipped: ci/check-backup.sh uses them to test its own check. They
+    // exist only when asked for, so no ordinary build can produce them.
+    if (providers.gradleProperty("commonplace.backupProbes").isPresent) {
+        buildTypes {
+            listOf("backupRules", "backupOpen").forEach { name ->
+                create(name) {
+                    initWith(getByName("debug"))
+                    applicationIdSuffix = "." + name.lowercase()
+                    matchingFallbacks += "debug"
+                }
+            }
+        }
+    }
 
-    buildFeatures.compose = true
+    buildFeatures {
+        compose = true
+        buildConfig = true // The app version PSC records.
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -92,13 +118,14 @@ androidComponents.onVariants { variant ->
     if (variant.name == "a2") {
         checkNotNull(variant.sources.kotlin).addStaticSourceDirectory("src/a1/kotlin")
         checkNotNull(variant.sources.assets).addStaticSourceDirectory("src/a1/assets")
-        val editor = tasks.register<PackageEditor>("packageA2EditorAsset") {
-            html.set(layout.file(providers.gradleProperty("commonplace.editorAssets").map { directory ->
-                file(directory).resolve("index.html")
-            }))
-        }
-        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(editor, PackageEditor::assets)
     }
+    // The writing page is the app's editor, so every variant carries the shared editor.
+    val editor = tasks.register<PackageEditor>("packageEditorAsset${variant.name.replaceFirstChar { it.uppercase() }}") {
+        html.set(layout.file(providers.gradleProperty("commonplace.editorAssets").map { directory ->
+            file(directory).resolve("index.html")
+        }))
+    }
+    checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(editor, PackageEditor::assets)
     checkNotNull(variant.sources.jniLibs).addStaticSourceDirectory(nativeDir.resolve("jniLibs").path)
 }
 
@@ -108,15 +135,16 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.compose.material3)
     implementation(libs.haze.blur)
-    "a2Implementation"(libs.androidx.webkit)
+    implementation(libs.androidx.webkit)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
     implementation(variantOf(libs.jna) { artifactType("aar") })
 
-    // Load check only (docs/PSC_SDK.md). Its other dependency, androidx.browser,
-    // is for sign-in and is not added until sync needs it.
+    // GitHub sync (docs/PSC_SDK.md). A local package brings no dependencies of
+    // its own, so JNA, coroutines and androidx.browser are listed here.
     implementation(files(pscAar))
+    implementation(libs.androidx.browser)
 
     androidTestImplementation(composeBom)
     androidTestImplementation(libs.compose.ui.test.junit4)

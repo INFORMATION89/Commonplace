@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -21,21 +23,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
+import org.commonplace.android.SyncController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
+fun DeletedScreen(session: NotesSession, sync: SyncController, snackbar: SnackbarHostState) {
     var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.recently_deleted)) },
                 navigationIcon = {
-                    TextButton(onClick = { session.hideDeleted() }) {
-                        Text(stringResource(R.string.back))
+                    IconButton(onClick = { session.hideDeleted() }) {
+                        Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
                     }
                 },
             )
@@ -43,9 +47,9 @@ fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            NoticeCard(session.notice, session::dismissNotice)
+            NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
             if (session.deleted.isEmpty()) {
-                Text(stringResource(R.string.nothing_deleted), Modifier.padding(Spacing.medium))
+                EmptyState(stringResource(R.string.nothing_deleted))
             }
             LazyColumn {
                 items(session.deleted, key = { it.deletionId }) { note ->
@@ -72,7 +76,12 @@ fun DeletedScreen(session: NotesSession, snackbar: SnackbarHostState) {
         AlertDialog(
             onDismissRequest = { confirming = null },
             title = { Text(stringResource(R.string.purge_title)) },
-            text = { Text(stringResource(R.string.purge_message, note.title)) },
+            text = {
+                val message = stringResource(R.string.purge_message, note.title)
+                // Deleting here cannot reach what GitHub already remembers.
+                val history = stringResource(R.string.purge_history)
+                Text(if (sync.settings == null) message else "$message $history")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

@@ -8,6 +8,7 @@ import org.commonplace.core.NoteMeta
 import org.commonplace.core.SaveResult
 import org.commonplace.core.Vault
 import org.commonplace.core.groupNotes
+import org.psc.android.ManagedFileCoordinator
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -19,21 +20,55 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+/** A sync holds the library. Nothing was written; try again after it. */
+class LibraryBusyException : IOException("a sync is using the notes folder")
+
+/** A conflict copy that has not been through a second sync yet (D-027). */
+class CopyHeldException : IOException("this copy is still being synced")
+
+/** Connected, but not synced yet: a removal now would come back (D-030). */
+class FirstSyncException : IOException("sync once first")
+
 /**
  * The only door to the note library. Every call that can change a file goes
  * through [write]. All calls block, so they never run on the main thread.
+ *
+ * [testSharedFolders] are used only by automated tests, which share a folder
+ * instead of GitHub.
  */
 class NoteStore(
     private val paths: AppPaths,
     starter: ((File) -> Unit)? = null,
+    testSharedFolders: List<File> = emptyList(),
 ) : AutoCloseable {
+    // Decided before init creates the folders: a starter seeds only a library that does not exist yet.
+    private val starterToRun: ((File) -> Unit)? = starter?.takeIf { !paths.library.exists() }
+
+    /** Exactly the folders PSC may ask to lock. */
+    val managedDirectories: List<File> =
+        listOf(paths.library, paths.pscData) + testSharedFolders.map { it.canonicalFile }
+
+    /** The one file lock of this process, shared with PSC. */
+    val files: ManagedFileCoordinator
+
+    init {
+        managedDirectories.forEach {
+            if (!it.isDirectory && !it.mkdirs()) throw IOException("a data folder could not be created")
+        }
+        files = ManagedFileCoordinator(managedDirectories)
+    }
+
     // Opening can move a leftover temporary file, so it counts as a write.
     private val vault: Vault = write {
-        if (starter != null && !paths.library.exists()) {
+        if (starterToRun != null) {
             Files.createDirectories(paths.root.toPath())
             val staging = Files.createTempDirectory(paths.root.toPath(), "starter").toFile()
             try {
-                starter(staging)
+                starterToRun(staging)
+                // The folder init just made is empty; the seeded library takes its place.
+                if (paths.library.exists() && !paths.library.delete()) {
+                    throw IOException("the starter library could not be placed")
+                }
                 // Only the first open, on this process's single writer. Never merge fixtures into a library.
                 Files.move(staging.toPath(), paths.library.toPath(), StandardCopyOption.ATOMIC_MOVE)
             } finally {
@@ -57,6 +92,9 @@ class NoteStore(
         return groupNotes(all, vault.listPinned(), millis, offset)
     }
 
+    /** Every note's metadata, including ones whose text cannot be read. */
+    fun list(): List<NoteMeta> = vault.listNotes()
+
     fun readLooks() = vault.readLooks()
 
     fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }
@@ -73,6 +111,13 @@ class NoteStore(
     fun delete(id: String): DeletedNote = write { vault.deleteNote(id) }
 
     fun listDeleted(): List<DeletedNote> = vault.listDeleted()
+
+    /** Pinned note ids in pin order. */
+    fun listPinned(): List<String> = vault.listPinned()
+
+    fun pin(id: String) = write { vault.pin(id) }
+
+    fun unpin(id: String) = write { vault.unpin(id) }
 
     fun restore(deletionId: String): NoteMeta = write { vault.restoreDeleted(deletionId) }
 
@@ -95,6 +140,12 @@ class NoteStore(
 
     override fun close() = vault.close()
 
-    // Milestone AL-4 wraps this one method in the sync library's file access.
-    private fun <T> write(operation: () -> T): T = operation()
+    private fun <T> write(operation: () -> T): T {
+        val lease = files.acquire(listOf(paths.library.path)) ?: throw LibraryBusyException()
+        try {
+            return operation()
+        } finally {
+            files.release(lease)
+        }
+    }
 }

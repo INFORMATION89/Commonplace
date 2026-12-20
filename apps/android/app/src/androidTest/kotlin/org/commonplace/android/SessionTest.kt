@@ -2,6 +2,7 @@ package org.commonplace.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.asCoroutineDispatcher
+import org.commonplace.core.GroupKind
 import org.commonplace.core.VaultException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -258,6 +259,31 @@ class SessionTest {
         await { session.purge(session.deleted.single().deletionId) }
         assertEquals(0, onMain { session.deleted.size })
         assertEquals(emptyList<String>(), noteFiles())
+    }
+
+    @Test
+    fun pinningMovesTheNoteUnderPinnedAndUnpinningReturnsIt() {
+        val session = session()
+        await { session.newNote() }
+        session.type("old")
+        val older = onMain { session.open!!.id }
+        await { session.rename(older, "Older") }
+        await { session.newNote() }
+        session.type("new")
+        val newer = onMain { session.open!!.id }
+        await { session.rename(newer, "Newer") }
+
+        await { session.pin(older) }
+        assertEquals(setOf(older), onMain { session.pinned })
+        val pinned = onMain { session.groups.first() }
+        assertEquals(GroupKind.PINNED, pinned.kind)
+        assertEquals(listOf("Older"), pinned.notes.map { it.meta.title })
+        assertEquals(listOf("Newer"), onMain { session.groups.last().notes.map { it.meta.title } })
+
+        await { session.unpin(older) }
+        assertEquals(emptySet<String>(), onMain { session.pinned })
+        assertTrue(onMain { session.groups.none { it.kind == GroupKind.PINNED } })
+        assertEquals(setOf("Older", "Newer"), onMain { session.notes.map { it.title }.toSet() })
     }
 
     @Test

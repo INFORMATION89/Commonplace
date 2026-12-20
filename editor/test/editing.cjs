@@ -271,14 +271,15 @@ const cases = {
     await type(" "); await settle();
     assert.equal(await left(), number, "and so is a number");
   },
-  async "Tab in a plain paragraph keeps focus in the note and does nothing; Escape then Tab leaves it"({ load, type, key, page, source }) {
+  async "Tab in a plain paragraph indents and Shift-Tab takes it back; Escape then Tab leaves"({ load, type, key, page, source }) {
     await load("");
     await type("plain words");
     const focused = () => page.evaluate(() => document.activeElement?.classList.contains("cm-content"));
     await key("Tab");
-    assert.equal(await source(), "plain words", "Tab changes nothing");
+    assert.equal(await source(), "  plain words", "Tab indents the line");
     assert.equal(await focused(), true, "and focus stays in the note");
     await key("Shift+Tab");
+    assert.equal(await source(), "plain words", "Shift-Tab takes the indent back");
     assert.equal(await focused(), true);
     await key("Escape"); await key("Tab");
     assert.equal(await focused(), false, "Escape then Tab is the way out");

@@ -1,6 +1,9 @@
 package org.commonplace.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -20,9 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import org.commonplace.android.CopyHeldException
+import org.commonplace.android.FirstSyncException
+import org.commonplace.android.LibraryBusyException
 import org.commonplace.android.Notice
 import org.commonplace.android.R
 import org.commonplace.android.Task
@@ -35,10 +43,12 @@ const val RENAME_TAG = "rename-field"
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-/** "More", with the two things that can be done to a note. */
+/** "More", with what can be done to a note. */
 @Composable
 fun NoteMenu(
     title: String,
+    pinned: Boolean,
+    onTogglePin: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     expanded: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
@@ -49,6 +59,13 @@ fun NoteMenu(
         Icon(painterResource(R.drawable.more_vert), stringResource(R.string.more))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) },
+            onClick = {
+                open = false
+                onTogglePin()
+            },
+        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.rename)) },
             onClick = {
@@ -93,13 +110,18 @@ fun NoteMenu(
 }
 
 @Composable
-fun NoticeCard(notice: Notice?, onDismiss: () -> Unit) {
+fun NoticeCard(notice: Notice?, onDismiss: () -> Unit, onSync: () -> Unit) {
     if (notice == null) return
-    Card(Modifier.fillMaxWidth().padding(Spacing.small)) {
+    Card(Modifier.fillMaxWidth().padding(Spacing.medium)) {
         Column(Modifier.padding(Spacing.medium)) {
             Text(title(notice), style = MaterialTheme.typography.titleMedium)
             Text(message(notice))
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+            Row {
+                if ((notice as? Notice.Failed)?.error is FirstSyncException) {
+                    TextButton(onClick = onSync) { Text(stringResource(R.string.sync_now)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+            }
         }
     }
 }
@@ -116,6 +138,7 @@ private fun title(notice: Notice): String = stringResource(
             Task.Delete -> R.string.failed_delete
             Task.Restore -> R.string.failed_restore
             Task.Purge -> R.string.failed_purge
+            Task.Pin -> R.string.failed_pin
         }
         is Notice.Conflict -> R.string.conflict_title
         is Notice.OpenNoteGone -> R.string.gone_title
@@ -141,6 +164,11 @@ private fun message(notice: Notice): String = when (notice) {
 
 @Composable
 private fun reason(task: Task, error: Throwable): String = when (error) {
+    is LibraryBusyException -> stringResource(R.string.error_syncing)
+    is CopyHeldException -> stringResource(R.string.sync_copy_held)
+    is FirstSyncException -> stringResource(
+        if (task == Task.Delete) R.string.sync_before_deletion else R.string.sync_before_change,
+    )
     is VaultException.InvalidName -> stringResource(R.string.error_name, error.reason)
     is VaultException.AlreadyExists, is VaultException.Conflict -> stringResource(
         if (task == Task.Restore) R.string.error_restore_occupied else R.string.error_exists,
@@ -150,4 +178,25 @@ private fun reason(task: Task, error: Throwable): String = when (error) {
     is VaultException.UnsafePath -> stringResource(R.string.error_unsafe_path)
     is VaultException.Io -> stringResource(R.string.error_io, error.detail)
     else -> stringResource(R.string.error_other)
+}
+
+/** A quiet centred message for an empty list or a search with no matches. */
+@Composable
+fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = null) {
+    Column(
+        modifier.fillMaxSize().padding(Spacing.large),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (body != null) {
+            Text(
+                body,
+                Modifier.padding(top = Spacing.small),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }

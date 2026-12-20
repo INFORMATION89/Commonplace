@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,9 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,6 +30,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -82,6 +87,7 @@ import java.time.format.DateTimeFormatter
 
 const val SEARCH_TAG = "search"
 const val LIST_TAG = "notes"
+const val NOTE_ROW_TAG = "note-row"
 private const val NOTE_CONTENT = "note"
 
 @Composable
@@ -134,23 +140,29 @@ fun NotesScreen(session: NotesSession, snackbar: SnackbarHostState, position: La
     ) { padding ->
         if (session.groups.isEmpty()) {
             if (!session.searching && session.notice == null) {
-                Column(
-                    Modifier.fillMaxSize().padding(padding),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(stringResource(if (session.query.isBlank()) R.string.no_notes else R.string.no_matches))
+                if (session.query.isBlank()) {
+                    EmptyState(
+                        stringResource(R.string.no_notes),
+                        Modifier.padding(padding),
+                        stringResource(R.string.empty_library_body),
+                    )
+                } else {
+                    EmptyState(
+                        stringResource(R.string.no_matches),
+                        Modifier.padding(padding),
+                        stringResource(R.string.empty_search_body),
+                    )
                 }
             }
         } else {
             val source = if (useBlur) Modifier.hazeSource(haze) else Modifier
             NoteList(
-                session, position,
-                // Compose pins at the viewport edge, including any list content padding.
-                // Start the viewport below the measured header, even when its height changes.
-                source.padding(top = padding.calculateTopPadding()),
+                session, position, source,
+                // Content padding, not layout padding, so notes scroll under the header
+                // and the blur has something to sample. Sticky headings pin below it.
                 PaddingValues(
-                    bottom = padding.calculateBottomPadding() + fabHeight + Spacing.medium * 2,
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + fabHeight + Spacing.extraLarge,
                 ),
             )
         }
@@ -173,6 +185,9 @@ private fun LibraryHeader(session: NotesSession, focus: FocusRequester, modifier
             subtitle = { Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             actions = {
+                TextButton(onClick = { session.showSync() }) {
+                    Text(stringResource(R.string.sync))
+                }
                 IconButton(onClick = { session.showDeleted() }) {
                     Icon(painterResource(R.drawable.delete_history), stringResource(R.string.recently_deleted))
                 }
@@ -204,7 +219,7 @@ private fun LibraryHeader(session: NotesSession, focus: FocusRequester, modifier
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.medium)
                 .padding(bottom = Spacing.small).focusRequester(focus).testTag(SEARCH_TAG),
         )
-        NoticeCard(session.notice, session::dismissNotice)
+        NoticeCard(session.notice, session::dismissNotice, session::syncFromNotice)
     }
 }
 
@@ -249,7 +264,7 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         // Shield the row underneath while leaving the list's drag handling intact.
                         .pointerInput(Unit) { awaitCancellation() }
-                        .padding(horizontal = Spacing.medium, vertical = Spacing.small / 2)
+                        .padding(horizontal = Spacing.medium, vertical = Spacing.small)
                         .semantics { heading() },
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -265,7 +280,8 @@ private fun NoteList(session: NotesSession, position: LazyListState, modifier: M
                 ) {
                     NoteRow(session, hit)
                     if (index < group.notes.lastIndex) {
-                        HorizontalDivider(Modifier.padding(horizontal = Spacing.medium))
+                        // M3 list divider insets: 16 dp from the leading edge, 24 from the trailing.
+                        HorizontalDivider(Modifier.padding(start = Spacing.medium, end = Spacing.large))
                     }
                 }
             }
@@ -278,47 +294,99 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
     val note = hit.meta
     val folder = note.path.substringBeforeLast('/', "")
     val menu = remember { mutableStateOf(false) }
-    ListItem(
-        onClick = { session.openNote(note.id) },
-        onLongClick = { menu.value = true },
-        onLongClickLabel = stringResource(R.string.more),
-        modifier = Modifier.semantics { stateDescription = note.path },
-        supportingContent = if (hit.preview.isBlank()) null else {
-            {
-                Text(
-                    hit.preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    val dismiss = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> session.togglePin(note.id)
+                SwipeToDismissBoxValue.EndToStart -> session.delete(note.id)
+                SwipeToDismissBoxValue.Settled -> {}
             }
+            // The list moves or keeps the row itself; never leave it dismissed.
+            false
         },
-        trailingContent = {
-            NoteMenu(
-                title = note.title,
-                onRename = { session.rename(note.id, it) },
-                onDelete = { session.delete(note.id) },
-                expanded = menu,
-            )
-        },
+    )
+    SwipeToDismissBox(
+        state = dismiss,
+        backgroundContent = { SwipeBackground(dismiss.dismissDirection) },
     ) {
-        Column {
-            Text(
-                note.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (folder.isNotEmpty()) {
+        ListItem(
+            onClick = { session.openNote(note.id) },
+            onLongClick = { menu.value = true },
+            onLongClickLabel = stringResource(R.string.more),
+            modifier = Modifier.testTag(NOTE_ROW_TAG).semantics { stateDescription = note.path },
+            supportingContent = if (hit.preview.isBlank()) null else {
+                {
+                    Text(
+                        hit.preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            trailingContent = {
+                NoteMenu(
+                    title = note.title,
+                    pinned = note.id in session.pinned,
+                    onTogglePin = { session.togglePin(note.id) },
+                    onRename = { session.rename(note.id, it) },
+                    onDelete = { session.delete(note.id) },
+                    expanded = menu,
+                )
+            },
+        ) {
+            Column {
                 Text(
-                    folder,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    note.title,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // The folder is the note's identity in results (the two-Trip case), so it stays.
+                if (folder.isNotEmpty()) {
+                    Text(
+                        folder,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
+    }
+}
+
+/** What a row reveals while it is dragged: delete on the end, pin or unpin on the start. */
+@Composable
+private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
+    when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> SwipeReveal(
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            icon = R.drawable.push_pin,
+            label = R.string.pin,
+            atStart = true,
+        )
+        SwipeToDismissBoxValue.EndToStart -> SwipeReveal(
+            container = MaterialTheme.colorScheme.errorContainer,
+            content = MaterialTheme.colorScheme.onErrorContainer,
+            icon = R.drawable.delete,
+            label = R.string.delete,
+            atStart = false,
+        )
+        SwipeToDismissBoxValue.Settled -> Unit
+    }
+}
+
+@Composable
+private fun SwipeReveal(container: Color, content: Color, icon: Int, label: Int, atStart: Boolean) {
+    Row(
+        Modifier.fillMaxSize().background(container).padding(horizontal = Spacing.large),
+        horizontalArrangement = if (atStart) Arrangement.Start else Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), stringResource(label), tint = content)
     }
 }
 

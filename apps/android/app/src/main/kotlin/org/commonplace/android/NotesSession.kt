@@ -25,9 +25,10 @@ import org.commonplace.core.NoteGroup
 import org.commonplace.core.VaultException
 import java.io.File
 
-enum class SaveState { Saved, Saving, Failed, Conflict }
+/** [Waiting] means a sync is running and the text will be saved after it. */
+enum class SaveState { Saved, Saving, Failed, Conflict, Waiting }
 
-enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge }
+enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge, Pin }
 
 /** Something the user needs to be told. The screen turns it into words. */
 sealed interface Notice {
@@ -52,12 +53,13 @@ class NotesSession(
     private val writerDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     starter: ((File) -> Unit)? = null,
     private val pageEditor: Boolean = false,
+    testSharedFolders: List<java.io.File> = emptyList(),
 ) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // Never cancelled: a save that has been asked for always runs to its end.
     private val writer = CoroutineScope(SupervisorJob() + writerDispatcher)
-    private val store: Deferred<NoteStore> = writer.async { NoteStore(paths, starter) }
+    private val store: Deferred<NoteStore> = writer.async { NoteStore(paths, starter, testSharedFolders) }
     private val actions = Mutex()
     private var autosave: Job? = null
 
@@ -67,6 +69,10 @@ class NotesSession(
     var searching by mutableStateOf(false)
         private set
     var groups by mutableStateOf<List<NoteGroup>>(emptyList())
+        private set
+
+    /** Pinned note ids, in pin order, as the list groups them. */
+    var pinned by mutableStateOf<Set<String>>(emptySet())
         private set
     var deleted by mutableStateOf<List<DeletedNote>>(emptyList())
         private set
@@ -83,6 +89,12 @@ class NotesSession(
     var undoable by mutableStateOf<DeletedNote?>(null)
         private set
     var showingDeleted by mutableStateOf(false)
+        private set
+    var showingSync by mutableStateOf(false)
+        private set
+
+    /** A sync owns the library: nothing may be written until it ends. */
+    var syncing by mutableStateOf(false)
         private set
 
     /** An action is running; the editor must not take new text meanwhile. */
@@ -143,7 +155,7 @@ class NotesSession(
         if (changed && busy) return
         editor = value
         if (!changed) return
-        saveState = SaveState.Saving
+        saveState = if (syncing) SaveState.Waiting else SaveState.Saving
         autosave?.cancel()
         autosave = main.launch {
             delay(AppConfig.AUTOSAVE_DELAY_MILLIS)
@@ -155,6 +167,10 @@ class NotesSession(
     fun save(): Job? {
         check(!pageEditor)
         val current = open ?: return null
+        if (syncing) {
+            if (!clean()) saveState = SaveState.Waiting
+            return null
+        }
         val snapshot = editor.text
         val result = writer.async { runCatching { current.document.save(snapshot) } }
         return main.launch { apply(current.document, snapshot, result.await()) }
@@ -165,6 +181,8 @@ class NotesSession(
      * for the save, up to a limit; the save itself runs on even past it.
      */
     fun stop() {
+        // A running sync has already been told to stop (SyncController.stop), so
+        // this save is tried even if the screen has not caught up with that yet.
         check(!pageEditor)
         autosave?.cancel()
         val current = open ?: return
@@ -188,6 +206,7 @@ class NotesSession(
 
     /** Picks up changes made outside the app. */
     fun refresh(): Job = action {
+        if (syncing) return@action // The files are still changing.
         val current = open
         if (current == null) {
             reloadList()
@@ -217,7 +236,7 @@ class NotesSession(
     }
 
     fun newNote(): Job = action {
-        if (!saveNow()) return@action
+        if (refusedBySync(Task.Create) || !saveNow()) return@action
         perform(Task.Create) { store -> store.create().let { Document(store, it) to it } }
             ?.let { (document, note) ->
                 query = ""
@@ -233,7 +252,36 @@ class NotesSession(
         reloadList()
     }
 
+    /** Set by sync: notes that must not be removed or renamed yet. */
+    internal var held: (suspend (String) -> Boolean)? = null
+
+    /** Set by sync: connected, but no sync has finished yet (D-030). */
+    internal var awaitsFirstSync: (() -> Boolean)? = null
+
+    /** Set by sync: starts "Sync now" from a message that asks for it. */
+    internal var requestSync: (() -> Unit)? = null
+
+    fun syncFromNotice() {
+        dismissNotice()
+        requestSync?.invoke()
+    }
+
+    private suspend fun refusedAsHeld(task: Task, id: String): Boolean {
+        if (awaitsFirstSync?.invoke() == true) {
+            notice = Notice.Failed(task, FirstSyncException())
+            return true
+        }
+        val check = held ?: return false
+        val path = runCatching { withStore { it.read(id).meta.path } }.getOrNull()
+            ?: groups.flatMap { it.notes }.firstOrNull { it.meta.id == id }?.meta?.path
+            ?: return false
+        if (!check(path)) return false
+        notice = Notice.Failed(task, CopyHeldException())
+        return true
+    }
+
     fun rename(id: String, title: String): Job = action {
+        if (refusedBySync(Task.Rename) || refusedAsHeld(Task.Rename, id)) return@action
         val current = open?.takeIf { it.id == id }
         // After a conflict the open note is the copy, not the one being renamed.
         if (current != null && (!saveNow() || open?.id != id)) return@action
@@ -245,6 +293,7 @@ class NotesSession(
     }
 
     fun delete(id: String): Job = action {
+        if (refusedBySync(Task.Delete) || refusedAsHeld(Task.Delete, id)) return@action
         val current = open?.takeIf { it.id == id }
         if (current != null && (!saveNow() || open?.id != id)) return@action
         val removed = perform(Task.Delete) { current?.document?.delete() ?: it.delete(id) }
@@ -268,14 +317,74 @@ class NotesSession(
     }
 
     fun restore(deletionId: String): Job = action {
+        if (refusedBySync(Task.Restore)) return@action
         perform(Task.Restore) { it.restore(deletionId) }
         if (showingDeleted) reloadDeleted() else if (open == null) reloadList()
     }
 
     fun purge(deletionId: String): Job = action {
+        if (refusedBySync(Task.Purge)) return@action
         perform(Task.Purge) { it.purge(deletionId) }
         reloadDeleted()
     }
+
+    fun showSync(): Job = action {
+        if (!saveNow()) return@action
+        open = null
+        showingDeleted = false
+        showingSync = true
+    }
+
+    fun hideSync(): Job = action {
+        showingSync = false
+        reloadList()
+    }
+
+    /**
+     * Saves what is open, then holds every write until [releaseWrites]. False,
+     * and nothing held, if the open note could not be saved.
+     */
+    internal suspend fun holdWrites(): Boolean {
+        var held = false
+        action {
+            if (!saveNow()) return@action
+            syncing = true
+            held = true
+        }.join()
+        // Wait for writes already on their way, such as an autosave.
+        if (held) writer.async {}.await()
+        return held
+    }
+
+    /** Saves what was typed meanwhile, then reads the files again. */
+    internal fun releaseWrites(): Job {
+        syncing = false
+        return refresh()
+    }
+
+    /** Runs [operation] on the writer, in turn with every note write. */
+    internal suspend fun <T> withStore(operation: (NoteStore) -> T): T =
+        writer.async { runCatching { operation(store.await()) } }.await().getOrThrow()
+
+    private fun refusedBySync(task: Task): Boolean {
+        if (syncing) notice = Notice.Failed(task, LibraryBusyException())
+        return syncing
+    }
+
+    private fun clean() = saveState == SaveState.Saved || saveState == SaveState.Conflict
+
+    /** Pinning moves the note under Pinned; unpinning returns it to its date. */
+    fun pin(id: String): Job = action {
+        perform(Task.Pin) { it.pin(id) }
+        reloadList()
+    }
+
+    fun unpin(id: String): Job = action {
+        perform(Task.Pin) { it.unpin(id) }
+        reloadList()
+    }
+
+    fun togglePin(id: String): Job = if (id in pinned) unpin(id) else pin(id)
 
     private fun action(block: suspend () -> Unit): Job = main.launch {
         actions.withLock {
@@ -311,9 +420,14 @@ class NotesSession(
         return main.launch {
             if (debounce) delay(AppConfig.SEARCH_DELAY_MILLIS)
             withContext(writerDispatcher) {
-                runCatching { store.await().groups(requested) }
-            }.onSuccess { groups = it }
-                .onFailure { notice = Notice.Failed(Task.List, it) }
+                runCatching {
+                    val notes = store.await()
+                    notes.groups(requested) to notes.listPinned().toSet()
+                }
+            }.onSuccess {
+                groups = it.first
+                pinned = it.second
+            }.onFailure { notice = Notice.Failed(Task.List, it) }
             searching = false
         }.also { scan = it }
     }
@@ -329,6 +443,8 @@ class NotesSession(
         if (pageEditor) return open == null
         autosave?.cancel()
         val current = open ?: return true
+        // While a sync runs, only leaving a note with nothing to save is safe.
+        if (syncing) return clean()
         val snapshot = editor.text
         val result = writer.async { runCatching { current.document.save(snapshot) } }.await()
         apply(current.document, snapshot, result)
@@ -342,11 +458,16 @@ class NotesSession(
         open = OpenNote(document, note.meta.id, note.meta.title, isNew)
         saveState = SaveState.Saved
         showingDeleted = false
+        showingSync = false
     }
 
     private suspend fun apply(document: Document, snapshot: String, result: Result<SaveReport>) {
         val current = open?.takeIf { it.document === document } ?: return
         val report = result.getOrElse {
+            if (it is LibraryBusyException) {
+                saveState = SaveState.Waiting // Not an error: the text stays here.
+                return
+            }
             saveState = SaveState.Failed
             notice = Notice.Failed(Task.Save, it)
             return

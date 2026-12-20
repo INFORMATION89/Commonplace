@@ -95,7 +95,7 @@ class ListContinuityTest {
         work.performClick()
         waitForText(resources.getString(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).assertTextContains("Conference badge and charger.")
-        screen.onNodeWithText(resources.getString(R.string.back)).performClick()
+        screen.onNodeWithContentDescription(resources.getString(R.string.back)).performClick()
 
         search.assertTextContains("charger")
         assertEquals(previousPosition, scrollPosition(), 0f)
@@ -106,7 +106,7 @@ class ListContinuityTest {
         work.performClick()
         waitForText(resources.getString(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextReplacement("Conference badge.")
-        screen.onNodeWithText(resources.getString(R.string.back)).performClick()
+        screen.onNodeWithContentDescription(resources.getString(R.string.back)).performClick()
         waitForCount(25)
         search.assertTextContains("charger")
         assertHeading(R.string.results)
@@ -120,7 +120,11 @@ class ListContinuityTest {
 
     private fun show(): NotesSession {
         val session = NotesSession(paths).start()
-        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sync = onMain {
+            SyncController(paths, session, null) { id, values -> context.getString(id, *values) }
+        }
+        screen.setContent { CommonplaceTheme { NotesApp(session, sync) } }
         return session
     }
 

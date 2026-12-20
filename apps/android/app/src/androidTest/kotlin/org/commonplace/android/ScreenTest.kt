@@ -8,14 +8,21 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
+import org.commonplace.core.GroupKind
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.EDITOR_TAG
 import org.commonplace.android.ui.LIST_TAG
+import org.commonplace.android.ui.NOTE_ROW_TAG
 import org.commonplace.android.ui.NotesApp
 import org.commonplace.android.ui.SEARCH_TAG
 import org.commonplace.android.ui.RENAME_TAG
@@ -35,7 +42,11 @@ class ScreenTest {
 
     private fun show(): NotesSession {
         val session = NotesSession(paths).start()
-        screen.setContent { CommonplaceTheme { NotesApp(session) } }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sync = onMain {
+            SyncController(paths, session, null) { id, values -> context.getString(id, *values) }
+        }
+        screen.setContent { CommonplaceTheme { NotesApp(session, sync) } }
         return session
     }
 
@@ -44,7 +55,12 @@ class ScreenTest {
 
     private fun tap(id: Int) = screen.onNodeWithText(text(id)).performClick()
 
-    private fun tapIcon(id: Int) = screen.onNodeWithContentDescription(text(id)).performClick()
+    // Icons are chrome, never typed into: a keyboard still closing from the editor
+    // must not swallow the tap (it made this API 37 test flaky).
+    private fun tapIcon(id: Int) {
+        Espresso.closeSoftKeyboard()
+        screen.onNodeWithContentDescription(text(id)).performClick()
+    }
 
     private fun waitForText(value: String) = screen.waitUntil(10_000) {
         runCatching { screen.onNodeWithText(value).assertExists() }.isSuccess
@@ -72,7 +88,7 @@ class ScreenTest {
         screen.onNodeWithText("Item 12").performClick()
         waitForText(text(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextReplacement("Packing list")
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText(resources.getQuantityString(R.plurals.found_count, 29, 29))
         field.assertTextContains("charger")
         screen.onNodeWithText("Item 13").assertIsDisplayed()
@@ -106,7 +122,7 @@ class ScreenTest {
         screen.waitForIdle()
         assertEquals(original, onMain { session.editor.text.replace("X", "").replace("y", "") })
 
-        tap(R.string.back)
+        tapIcon(R.string.back)
         screen.waitUntil(10_000) { session.open == null }
         val saved = paths.note("Odd.md").bytesAsText()
         assertTrue(saved.replace("X", "").replace("y", "").endsWith(original))
@@ -118,7 +134,7 @@ class ScreenTest {
         tapIcon(R.string.new_note)
         waitForText(text(R.string.state_saved))
         screen.onNodeWithTag(EDITOR_TAG).performTextInput("from the screen")
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText("Untitled")
 
         tapIcon(R.string.more)
@@ -146,9 +162,55 @@ class ScreenTest {
         screen.onNodeWithText("Groceries").assertIsDisplayed()
         tap(R.string.restore)
         waitForText(text(R.string.nothing_deleted))
-        tap(R.string.back)
+        tapIcon(R.string.back)
         waitForText("Groceries")
         assertTrue(paths.note("Groceries.md").bytesAsText().contains("from the screen"))
+    }
+
+    @Test
+    fun swipingARowPinsItAndSwipingItAgainDeletesItWithUndo() {
+        val session = show()
+        tapIcon(R.string.new_note)
+        waitForText(text(R.string.state_saved))
+        // The file gets its id on the first save; the core refuses to pin a note without one (D-006).
+        screen.onNodeWithTag(EDITOR_TAG).performTextInput("pin me")
+        tapIcon(R.string.back)
+        screen.waitUntil(10_000) { onMain { session.open == null } }
+
+        // Start inset from the edges, as a finger does: the system's back gesture owns them.
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.3f, centerY), Offset(width * 0.9f, centerY))
+        }
+        screen.waitUntil(10_000) { onMain { session.pinned.isNotEmpty() || session.notice != null } }
+        assertTrue("notice=${onMain { session.notice }}", onMain { session.pinned.isNotEmpty() })
+        screen.waitUntil(10_000) { onMain { session.groups.any { it.kind == GroupKind.PINNED } } }
+
+        screen.onNodeWithTag(NOTE_ROW_TAG).performTouchInput {
+            swipe(Offset(width * 0.7f, centerY), Offset(width * 0.1f, centerY))
+        }
+        waitForText(text(R.string.undo))
+        tap(R.string.undo)
+        screen.waitUntil(10_000) { onMain { session.notes.any { it.title == "Untitled" } } }
+    }
+
+    @Test
+    fun theSyncScreenOffersToConnectAndSendsNothing() {
+        show()
+        tap(R.string.sync)
+        waitForText(text(R.string.sync_connect_title))
+        listOf(
+            R.string.sync_owner,
+            R.string.sync_repository,
+            R.string.sync_branch,
+            R.string.sync_client_id,
+            R.string.sync_device_label,
+            R.string.sync_new_repository,
+        ).forEach { screen.onNodeWithText(text(it)).assertExists() }
+        screen.onNodeWithText(text(R.string.sync_connect)).performScrollTo().performClick()
+        waitForText(text(R.string.sync_fill_fields))
+        assertTrue(!paths.syncSettings.exists())
+        tap(R.string.back)
+        waitForText(text(R.string.no_notes))
     }
 
     @Test
