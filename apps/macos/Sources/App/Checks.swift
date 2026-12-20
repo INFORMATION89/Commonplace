@@ -550,7 +550,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await model.call("note", ["id": "shore"])
         await model.call("title", ["text": String(repeating: "A very long note name ", count: 6)])
         _ = await js("scrollTo(0, 600); 1")
-        for width in [Metric.window.width, 520, 480] {
+        for width in [Metric.window.width, 520, 480] as [CGFloat] {
           window.window!.setContentSize(NSSize(width: width, height: 640))
           await pause(500)
           let toolbar = window.window!.toolbar!, shown = Set(toolbar.visibleItems?.map(\.itemIdentifier.rawValue) ?? [])
@@ -593,13 +593,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
         }
       }),
-      ("the top edge: a fade that takes clicks through, over exact paper", {
+      ("the top edge: the band above the page is the paper colour", {
         await model.call("note", ["id": "shore"])
         _ = await js("scrollTo(0, 0); 1")
         NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_BAND"] == "dark" ? .darkAqua : .aqua)
         await pause(600)
         if #available(macOS 26, *) {
-          expect(window.editor.fade.hitTest(NSPoint(x: 20, y: 5)) == nil, "the fade view takes clicks")
           let off = await bandOff()
           expect(off != nil && off!.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(String(describing: off))")
         }
@@ -1242,13 +1241,13 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           notes.dismissNotice()
         }
       }),
-      ("full screen keeps the toolbar, the fade and the caret", {
+      ("full screen keeps the toolbar, the top inset and the caret", {
         let w = window.window!
         await load("one two three")
         await pause(200)
-        @MainActor func look() async -> (toolbar: Bool, top: Int, fade: Int, caret: Int) {
+        @MainActor func look() async -> (toolbar: Bool, top: Int, caret: Int) {
           let caret = await js("getSelection().anchorOffset") as? Int ?? -1
-          return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), Int(window.editor.fade.frame.height.rounded()), caret)
+          return (w.toolbar?.isVisible ?? false, Int(web.safeAreaInsets.top.rounded()), caret)
         }
         let before = await look()
         guard await enterFullScreen(w) else { print("  NOT RUN: the system never finished entering full screen (no didEnter), so nothing here was checked"); return }
@@ -1259,7 +1258,6 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(1000)
         let after = await look()
         print("  full screen before \(before), during \(during), after \(after)")
-        for (name, phase) in [("before", before), ("during", during), ("after", after)] where phase.fade != phase.top { if #available(macOS 26, *) { expect(false, "the fade is \(phase.fade) pt but the top inset is \(phase.top) pt \(name) full screen") } }
         expect(before.toolbar == after.toolbar && before.toolbar == during.toolbar, "the toolbar changed visibility: \(before.toolbar) \(during.toolbar) \(after.toolbar)")
         expect(before.caret == during.caret && during.caret == after.caret, "the caret moved: \(before.caret) \(during.caret) \(after.caret)")
         expect(before.top == after.top, "the top inset differs after: \(before.top) \(after.top)")
