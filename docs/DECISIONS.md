@@ -551,3 +551,24 @@ The owner raised the Android minimum from API 26 (Android 8.0) to API 31
 from Android 12, so the static-scheme fallback is removed. CI tests API 31 and
 API 37 emulators in place of API 26 and 37. The design research keeps Android
 15-18 as the evaluation priority; this sets the floor, not the target.
+
+## D-109 — Mac F7 appearance and adaptive command palette (2026-12-20, owner decision)
+
+Model: GPT-6
+
+For [Mac F7](F7.md), refine D-040 and D-051. Offer a curated font list plus More Fonts.
+Remove individual text-role controls for size, weight, letter spacing, heading spacing and
+paragraph spacing from the interface, including Customize Style. Presets determine those
+values. Keep overall text size, width and line spacing adjustable. Preview Everyday,
+Editorial, Journal and Technical. Choosing a preset applies typography, spacing and layout
+and leaves colors alone. Offer curated color swatches and an optional custom color picker
+with automatic contrast protection.
+
+Offer application defaults, binder overrides and individual note overrides. Preserve existing
+values at hidden levels. New installations follow System with Everyday, System font, 100%
+text size, Regular width and line spacing, Automatic color and Accent Only treatment.
+Respect explicit appearance choices.
+
+Refine D-081 and D-085. Start ⌘K compact and expand with results. Retain native glass,
+menu validation, keyboard behavior and space for no results and suggestions.
+This design approval does not change storage, editor contracts or other platforms.

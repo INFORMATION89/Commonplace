@@ -87,7 +87,7 @@ Detailed scope and previous acceptance ideas: [historical feature inventory](HIS
 
 Review of [#41](https://github.com/INFORMATION89/Commonplace/pull/41) and [#42](https://github.com/INFORMATION89/Commonplace/pull/42) through `e0d088a` · 2026-12-20 · Model: GPT-6
 
-**Next session · unassigned · proposed fixes only.** Follow one desktop workflow from finding and editing notes to deleting a selection and undoing it.
+**Next Mac session.** Use the [F7 brief](F7.md) for the approved appearance and command palette changes and screenshot checks. Follow one desktop workflow from finding and editing notes to deleting a selection and undoing it.
 
 #### List behavior and recovery
 
@@ -106,7 +106,7 @@ The owner’s screenshot shows All Notes with eight entries, “Untitled 4” op
 - [ ] **UI3 High — Make folder paths readable.** Check faint breadcrumbs such as Work › Trips, previews and long names on selected and unselected rows. Test increased contrast and similarly named nested binders. Verify that the current location remains identifiable visually and with VoiceOver.
 - [ ] **UI4 Medium — Review duplicate sidebar actions.** Compare the Commands section with toolbar New Note and list search, including when columns are hidden. Recommend keeping or removing the duplicates and explain the trade-off. Get owner approval before removing commands. Preserve menu and keyboard access.
 - [ ] **UI5 Medium — Check column widths and writing space.** Resize from narrow to wide, hide and restore both side panels and reopen the window. Check long titles, Recently Deleted, the search field, writing margins and title size with a populated note. Verify that controls remain reachable and selection, scroll position and caret survive resizing.
-- [ ] **UI6 Medium — Review inspector layout.** Check the space around the four-part picker, the weight of the information groups and the room used by evaluation text. Try long values and larger text. Keep labels and values unambiguous, preserve Find in the fourth position and leave the steppers alone.
+- [ ] **UI6 Medium — Review inspector layout.** Check the space around the four-part picker, the weight of the information groups and the room used by evaluation text. Try long values and larger text. Keep labels and values unambiguous, preserve Find in the fourth position and preserve the overall Text Size stepper per D-109.
 - [ ] **UI7 Medium — Review toolbar grouping.** Check whether New Note beside Saved is easy to distinguish from note editing actions. Verify that the first line and caret remain visible at the top and after scrolling back. Present any proposed rearrangement for approval.
 - [ ] **UI8 High — Verify the whole flow once.** Use mixed-length notes with headings, paragraphs, lists and images. Search inside a binder, select several rows, pin, delete and undo. Check keyboard and VoiceOver access, focus, selection and scrolling as rows move. Open and close inspector Find without losing the writing position. Check what ⌘N does from an empty binder and whether its hint explains the return to All Notes. Record unexpected behavior separately from design preferences.
 

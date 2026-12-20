@@ -2,7 +2,11 @@
 
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
-[Mac F7 appearance and command palette](F7.md) · Review the open appearance choices with the owner before implementation. System is the declared default. Launch behavior remains unverified.
+[Mac F7 brief and Sol handoff](F7.md) · D-109 records approved appearance and adaptive ⌘K choices.
+Start with dark list headings, conflicting save labels, Shortcuts overlap and safe Delete targeting.
+System is already the declared default. Verify startup and binder scope in the evaluation build.
+Screenshot and source review only on `docs/mac-list-review`. No app changes or runtime tests.
+
 Merged #41 and #42 are on main at `e0d088a`, superseding the branch status below.
 [Next Mac session — MR1–MR3 and UI1–UI8](DEVELOPMENT_PLAN.md#mac-review-follow-up) · suggested model GPT-6.2 Sol.
 First verify the conflicting save labels, Delete targets and partial failures. Then check binder navigation,
