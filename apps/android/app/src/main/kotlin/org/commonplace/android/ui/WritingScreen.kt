@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -221,6 +222,8 @@ private fun FormattingToolbar(host: WritingHost, modifier: Modifier, haze: HazeS
         modifier = modifier.fillMaxWidth().then(
             if (haze != null && useBlur) Modifier.hazeBlur(HazeInput.Backdrop(haze), style) else Modifier,
         ),
+        // No vertical padding: the 48 dp touch targets are the shortest the component allows.
+        contentPadding = PaddingValues(horizontal = Spacing.medium),
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
             toolbarContainerColor = if (useBlur) Color.Transparent else container,
         ),
