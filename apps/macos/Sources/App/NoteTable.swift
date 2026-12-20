@@ -137,9 +137,12 @@ struct NoteListView: NSViewRepresentable {
       }
       table.endUpdates()
     }
-    // What follows each visible line may have changed.
-    table.enumerateAvailableRowViews { view, row in
-      (view as? NoteRowView)?.beforeHeading = new.indices.contains(row + 1) && new[row + 1].hit == nil
+    // What follows each visible line may have changed, and existing headings follow the current paper:
+    // a row created before an appearance or palette change would otherwise keep the old heading colour.
+    table.enumerateAvailableRowViews { view, index in
+      guard let row = view as? NoteRowView else { return }
+      row.beforeHeading = new.indices.contains(index + 1) && new[index + 1].hit == nil
+      row.headingPaper = new.indices.contains(index) && new[index].hit == nil ? paper : nil
     }
     // A line that stayed but reads differently (a new title or preview) is redrawn alone.
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
