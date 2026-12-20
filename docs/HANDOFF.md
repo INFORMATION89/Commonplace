@@ -2,6 +2,7 @@
 
 ## Mac list review · 2026-12-20 · Model: GPT-6
 
+[Mac F7 appearance and command palette](F7.md) · Review the open appearance choices with the owner before implementation. System is the declared default. Launch behavior remains unverified.
 Merged #41 and #42 are on main at `e0d088a`, superseding the branch status below.
 [Next Mac session — MR1–MR3 and UI1–UI8](DEVELOPMENT_PLAN.md#mac-review-follow-up) · suggested model GPT-6.2 Sol.
 First verify the conflicting save labels, Delete targets and partial failures. Then check binder navigation,
