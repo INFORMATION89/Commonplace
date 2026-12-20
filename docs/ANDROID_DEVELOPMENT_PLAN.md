@@ -50,7 +50,7 @@ For each session record evidence, alternatives, recommendation, owner decision, 
 
 Retain Rust note storage, PSC sync and CodeMirror 6 editing-area-only architecture. Share command semantics, Markdown behavior and approved appearance contracts; keep navigation, system integrations and settings presentation native Compose. Reuse existing W1 work rather than fork an Android editor. Preserve authoritative Markdown and existing file contracts. Use native components and centralized tokens, no speculative framework, no duplicated business logic, no unapproved dependencies. Keep app-private data and recovery protections; no real notes until cleared.
 
-Use bounded independent implementation batches with explicit stop conditions, local targeted tests and consolidated required CI. Maintain API 26 and current-target coverage; test Pixel, stable Android where available, TalkBack, large fonts, dark mode, rotation and IME. Record untested cases. On Mac, verify command-line build workflow before assuming the existing Windows PowerShell scripts are portable. Do not weaken tests to save usage. Keep docs-only changes separate from implementation; owner approves merges and releases.
+Use bounded independent implementation batches with explicit stop conditions, local targeted tests and consolidated required CI. Maintain the minimum and current-target coverage (D-108: Android 12 minimum); test Pixel, stable Android where available, TalkBack, large fonts, dark mode, rotation and IME. Record untested cases. On Mac, verify command-line build workflow before assuming the existing Windows PowerShell scripts are portable. Do not weaken tests to save usage. Keep docs-only changes separate from implementation; owner approves merges and releases.
 
 ## Next decision
 
