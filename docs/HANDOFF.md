@@ -1,5 +1,12 @@
 # Handoff
 
+## Android kept-text access · 2026-12-19 · Model: SubQ Savant 1.4 Free
+
+Recovered text after a failed save was invisible in the app. Recently Deleted
+now lists the kept copies (date, newest first) with Show and Delete. Show opens
+a selectable read-only view, so Android's own menu copies it. Delete asks first.
+Only files inside the recovery folder can be read or removed, which is tested.
+Not yet checked on a device.
 ## Mac binders and inspector · 2026-12-19 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/library-binders` (pushed; no PR yet). Mac app only; the editor stays with its own session.
@@ -527,7 +534,6 @@ Review nits:
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
 - A new note is not focused and shows its id block.
-- Recovery copies are not visible in the UI.
 
 From AL-4:
 
