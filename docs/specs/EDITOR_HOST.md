@@ -50,6 +50,7 @@ Page to app:
 | `changed {session, revision}` | The text changed. Small, sent once per change, never the text itself |
 | `title {session, title}` | The person finished editing the title (Return, or leaving the field), not each letter |
 | `looks {session}` | Looks changed without a text change |
+| `leave` | Escape has closed everything the page could (no menu, popover, drag or selection left): the app should leave the note for the list. Carries nothing else; the page does not block the key itself |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
 The existing command, state, search and panel messages stay as they are. Notes no

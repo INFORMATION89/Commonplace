@@ -160,7 +160,7 @@ suite({
     assert.equal(await page.locator(".missing, .filecard").count(), 2);
     assert.equal(await source(), text);
   },
-  async "Escape is consumed whenever the page acts on it, and left to the host otherwise"({ load, page }) {
+  async "Escape is consumed whenever the page acts on it, and the app is told when nothing is left"({ load, page, sent }) {
     // One capture listener records whether each Escape was consumed, after it ran.
     await page.evaluate(() => {
       window.escapes = [];
@@ -176,12 +176,15 @@ suite({
     await page.keyboard.press("Escape");
     assert.deepEqual(await escapes(), [true], "an open slash menu consumes Escape");
     assert.equal(await page.evaluate(() => window.native.slash.items.length), 0, "and the menu closed");
+    assert.equal((await sent("leave")).length, 0, "closing the menu does not leave the note");
     await load("one two");
     await page.locator(".cm-line").first().click();
     await page.keyboard.press("Escape");
     assert.deepEqual(await escapes(), [true, false], "with an empty caret the page does not consume Escape");
+    assert.deepEqual(await sent("leave"), [{ type: "leave" }], "and the app is told to leave the note");
     await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("Escape");
     assert.deepEqual(await escapes(), [true, false, true], "a selection is collapsed by the page first");
+    assert.equal((await sent("leave")).length, 1, "collapsing a selection does not leave again");
   },
   async "the page reports its paper colour to the host"({ load, page, state }) {
     await load("one");
