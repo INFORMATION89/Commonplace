@@ -1,19 +1,22 @@
 # Commonplace for Android
 
-A small Jetpack Compose app on the shared Rust core: a list of notes, a plain
-Markdown editor, Recently Deleted and sync with a private GitHub repository
+A small Jetpack Compose app on the shared Rust core: a list of notes, the shared
+writing editor, Recently Deleted and sync with a private GitHub repository
 through PSC ([how sync behaves](../../docs/specs/SYNC_CONTRACT.md)). Nothing is
-sent until you connect, and nothing syncs until you tap Sync now. The editor is a
-temporary alpha text field, not the planned CodeMirror editor.
+sent until you connect, and nothing syncs until you tap Sync now. Notes open in
+the shared CodeMirror writing page: the `editor/` sources are packaged into the
+APK, and AndroidX WebKit hosts them.
 
 ## A2 writing preview
 
 Model: GPT-6.2-sol · [A2 verification](../../docs/testing/ANDROID_A2.md)
 
 **Commonplace A2 Preview** uses `org.commonplace.android.a2` and a separate
-synthetic library. APKs for A1 and A2 can remain installed together. For A2,
-install Node 24 and npm 11 in addition to the Android prerequisites below.
-The build compiles the repository's locked shared editor to a local HTML asset.
+synthetic library. APKs for A1 and A2 can remain installed together. The main app
+now uses the same writing page; the A2 preview stays as a separate install for
+comparing builds. For A2, install Node 24 and npm 11 in addition to the Android
+prerequisites below. The build compiles the repository's locked shared editor to a
+local HTML asset.
 
 ```powershell
 pwsh apps/android/build.ps1 -A2 -Test
@@ -157,7 +160,9 @@ Uninstalling the app deletes them.
 | `SyncController.kt` | Connect, Sync now, deletions, disconnect (PSC). |
 | `ConflictResolver.kt` | What each conflict choice does to the files. |
 | `ConflictDecisions.kt` | Which conflicts still wait for the user (D-026). |
-| `ui/` | The screens. Words are in `res/values/strings.xml`. |
+| `WritingHost.kt` | The writing page's host: opening, saving, commands, recovery. |
+| `EditorPage.kt` | The WebView that serves the packaged editor page. |
+| `ui/` | The screens, including `WritingScreen.kt`. Words are in `res/values/strings.xml`. |
 | `AppConfig.kt` | Delays and folder names. |
 
 Versions are pinned in `gradle/libs.versions.toml`.

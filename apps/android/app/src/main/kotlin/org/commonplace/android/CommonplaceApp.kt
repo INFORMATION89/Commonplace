@@ -7,7 +7,7 @@ import java.io.File
 open class CommonplaceApp : Application() {
     protected open val starter: ((File) -> Unit)? = null
 
-    private val pageEditor get() = packageName.endsWith(".a2")
+    private val pageEditor get() = BuildConfig.PAGE_EDITOR
 
     private val paths by lazy { AppPaths(noBackupFilesDir) }
 

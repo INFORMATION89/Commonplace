@@ -51,17 +51,15 @@ finally {
     Pop-Location
 }
 
-$editorArgs = @()
-if ($A2) {
-    $editorAssets = Join-Path $BuildDir 'android/editor'
-    Push-Location (Join-Path $Repository 'editor')
-    try {
-        Invoke-Checked 'npm' @('ci', '--ignore-scripts')
-        Invoke-Checked 'node' @('build.mjs', '--android', $editorAssets)
-    }
-    finally { Pop-Location }
-    $editorArgs += "-Pcommonplace.editorAssets=$editorAssets"
+# Every variant carries the writing page, so the shared editor is always built.
+$editorAssets = Join-Path $BuildDir 'android/editor'
+Push-Location (Join-Path $Repository 'editor')
+try {
+    Invoke-Checked 'npm' @('ci', '--ignore-scripts')
+    Invoke-Checked 'node' @('build.mjs', '--android', $editorAssets)
 }
+finally { Pop-Location }
+$editorArgs = @("-Pcommonplace.editorAssets=$editorAssets")
 $tasks = @(':app:assembleDebug')
 if ($Test) { $tasks += ':app:lintDebug' }
 if ($BackupProbes) {
