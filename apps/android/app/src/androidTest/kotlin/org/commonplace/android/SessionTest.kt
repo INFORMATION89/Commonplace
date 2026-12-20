@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -320,6 +321,24 @@ class SessionTest {
 
         await { session.discardRecovered(outside) }
         assertTrue(outside.exists())
+    }
+
+    @Test
+    fun aLinkOutOfTheRecoveryFolderIsRefused() {
+        val session = session()
+        val outside = File(paths.root, "Outside.md")
+        outside.writeText("keep me")
+        paths.recovered.mkdirs()
+        val link = File(paths.recovered, "evil.md")
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
+
+        await { session.showRecovered(link) }
+        assertTrue((onMain { session.notice } as Notice.Failed).error is IOException)
+        assertNull(onMain { session.shownRecovered })
+
+        await { session.discardRecovered(link) }
+        assertTrue(outside.exists())
+        assertTrue(Files.isSymbolicLink(link.toPath()))
     }
 
     @Test

@@ -524,7 +524,6 @@ Review nits:
 - Platform checks are outstanding: only beta hardware tested so far, and CRLF line breaks typed in become LF.
 - Autosave has no maximum wait.
 - A new note is not focused and shows its id block.
-- Recovery copies are not visible in the UI.
 
 From AL-4:
 
