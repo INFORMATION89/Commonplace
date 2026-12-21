@@ -72,8 +72,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     super.init(window: window)
     window.isReleasedWhenClosed = false
     window.contentMinSize = Metric.minimumWindow
-    // Without this AppKit draws its own title-bar background and a line under it.
-    window.titlebarAppearsTransparent = false
+    // From macOS 26 the page runs under the toolbar behind our glass, so AppKit draws no title-bar background of its own
+    // (it is opaque and ends in a hard line). Earlier systems keep the page below a standard title bar.
+    if #available(macOS 26, *) { window.titlebarAppearsTransparent = true } else { window.titlebarAppearsTransparent = false }
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.delegate = self
@@ -203,27 +204,24 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Title, colour and focus
 
-  /// The toolbar's material over the top of the note only, there from the start: the system's scroll edge effect alone
+  /// The toolbar's glass over the top of the note only, there from the start: the system's scroll edge effect alone
   /// appears abruptly once text passes under the bar. It lives in the editor's own view, so the sidebar, the list and
-  /// the inspector keep their backgrounds, and it is as tall as that view's safe area says (nothing when nothing covers it).
+  /// the inspector keep their backgrounds, and it follows that view's safe area (nothing when nothing covers it).
   private func installEditorEdge() {
     guard #available(macOS 26, *) else { return }
     let page = editor.view
-    let edge = EdgeMaterial()
-    edge.material = .headerView
-    // The page behind it is opaque, so the material has to sample inside the window.
-    edge.blendingMode = .withinWindow
-    edge.state = .followsWindowActiveState
-    edge.setAccessibilityElement(false)
+    let edge = ToolbarGlass()
     edge.translatesAutoresizingMaskIntoConstraints = false
     page.addSubview(edge)
     NSLayoutConstraint.activate([
       edge.topAnchor.constraint(equalTo: page.topAnchor),
-      edge.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor),
+      edge.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor, constant: Metric.toolbarGlass.below),
       edge.leadingAnchor.constraint(equalTo: page.leadingAnchor),
       edge.trailingAnchor.constraint(equalTo: page.trailingAnchor),
     ])
+    toolbarGlass = edge
   }
+  private var toolbarGlass: NSView?
 
   /// The title bar stays transparent in full screen, so the page's colour shows behind the toolbar. A full-height inspector
   /// would then be drawn a second time as a pale rectangle at the far left (seen with the sidebar hidden), so there it
@@ -247,6 +245,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       let chrome = tinted ? NSColor.textBackgroundColor : paper
       if window.backgroundColor != chrome { window.backgroundColor = chrome }
       if editor.paper != paper { editor.paper = paper }
+      if #available(macOS 26, *) { (toolbarGlass as? ToolbarGlass)?.paper = paper }
     }
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
@@ -976,9 +975,89 @@ private final class ClosureToolbarItem: NSToolbarItem {
   }
 }
 
-/// A material that is only looked at: clicks pass to what is under it.
-private final class EdgeMaterial: NSVisualEffectView {
+/// The system's regular glass tinted with the page's paper, only looked at: clicks pass to what is under it.
+/// The glass is larger than what shows of it, so its bent and lit rim is cut away (at the bar's foot it mirrored the
+/// text and drew a hard line), and the last points fade out. Where the glass would not read as paper (the system draws
+/// it grey in a window that is not in front) or the person asked for less transparency, a plain wash of the paper
+/// takes its place, with the same fade.
+@available(macOS 26, *)
+final class ToolbarGlass: NSView {
+  private let glass = NSGlassEffectView()
+  private let wash = NSView()
+  private let fade = CAGradientLayer()
+  var paper: NSColor? { didSet { refresh() } }
+
+  init() {
+    super.init(frame: .zero)
+    wantsLayer = true
+    glass.style = .regular
+    glass.cornerRadius = 0
+    addSubview(glass)
+    wash.wantsLayer = true
+    addSubview(wash)
+    fade.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+    fade.startPoint = CGPoint(x: 0.5, y: 1)
+    fade.endPoint = CGPoint(x: 0.5, y: 0)
+    layer?.mask = fade
+    setAccessibilityElement(false)
+  }
+  required init?(coder: NSCoder) { nil }
+
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func layout() {
+    super.layout()
+    let spill = Metric.toolbarGlass.spill
+    glass.frame = bounds.insetBy(dx: -spill, dy: -spill)
+    wash.frame = bounds
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fade.frame = bounds
+    fade.locations = [0, NSNumber(value: max(0, 1 - Metric.toolbarGlass.fade / max(1, bounds.height))), 1]
+    CATransaction.commit()
+    refresh()
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    refresh()
+  }
+
+  private var watch: [NSObjectProtocol] = []
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    watch.forEach { NotificationCenter.default.removeObserver($0) }
+    watch = []
+    if let window {
+      for name in [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification] {
+        watch.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+          MainActor.assumeIsolated { self?.refresh() }
+        })
+      }
+      watch.append(NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } })
+    }
+    refresh()
+  }
+
+  /// The system draws glass grey in a window that is not the main window (another app in front, or this app's own
+  /// Settings in front), not merely when the keyboard is elsewhere: the palette or a popover with a field keeps it glass.
+  private var greyed: Bool { window?.isMainWindow == false }
+  var showing: String { glass.isHidden ? (wash.isHidden ? "none" : "wash") : "glass" }
+
+  private func refresh() {
+    // Nothing covers the page (focus mode hides the toolbar): no strip is left behind.
+    let covering = bounds.height > Metric.toolbarGlass.below
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    let solid: CGFloat =
+      NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1
+      : greyed ? Metric.toolbarGlass.inactiveWash : 0
+    glass.isHidden = !covering || solid > 0
+    wash.isHidden = !covering || solid == 0
+    glass.tintColor = paper?.withAlphaComponent(dark ? Metric.toolbarGlass.darkTint : Metric.toolbarGlass.lightTint)
+    wash.layer?.backgroundColor = (paper ?? .textBackgroundColor).withAlphaComponent(solid).cgColor
+  }
 }
 
 /// The save state in the toolbar. A click on it drags the window like the title bar behind it.
