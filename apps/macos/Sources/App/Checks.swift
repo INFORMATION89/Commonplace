@@ -662,6 +662,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(500)
         guard let glass = page.subviews.compactMap({ $0 as? ToolbarGlass }).first, let frame = whole else { expect(false, "no glass over the note"); return }
         expect(w.titlebarAppearsTransparent, "the title bar draws its own background over the page")
+        let want = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || !w.isMainWindow ? "wash" : "glass"
+        expect(glass.showing == want, "the bar shows \(glass.showing), expected \(want), main \(w.isMainWindow)")
         let bar = page.safeAreaInsets.top
         expect(bar > 0 && abs(glass.frame.height - bar - Metric.toolbarGlass.below) < 1 && abs(glass.frame.width - page.bounds.width) < 1,
           "the glass \(glass.frame) does not cover the bar of \(page.bounds), inset \(bar)")

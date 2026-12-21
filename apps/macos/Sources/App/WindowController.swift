@@ -1029,7 +1029,7 @@ final class ToolbarGlass: NSView {
     watch.forEach { NotificationCenter.default.removeObserver($0) }
     watch = []
     if let window {
-      for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+      for name in [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification] {
         watch.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
           MainActor.assumeIsolated { self?.refresh() }
         })
@@ -1041,13 +1041,18 @@ final class ToolbarGlass: NSView {
     refresh()
   }
 
+  /// The system draws glass grey in a window that is not the main window (another app in front, or this app's own
+  /// Settings in front), not merely when the keyboard is elsewhere: the palette or a popover with a field keeps it glass.
+  private var greyed: Bool { window?.isMainWindow == false }
+  var showing: String { glass.isHidden ? (wash.isHidden ? "none" : "wash") : "glass" }
+
   private func refresh() {
     // Nothing covers the page (focus mode hides the toolbar): no strip is left behind.
     let covering = bounds.height > Metric.toolbarGlass.below
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     let solid: CGFloat =
       NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1
-      : window?.isKeyWindow == false ? Metric.toolbarGlass.inactiveWash : 0
+      : greyed ? Metric.toolbarGlass.inactiveWash : 0
     glass.isHidden = !covering || solid > 0
     wash.isHidden = !covering || solid == 0
     glass.tintColor = paper?.withAlphaComponent(dark ? Metric.toolbarGlass.darkTint : Metric.toolbarGlass.lightTint)

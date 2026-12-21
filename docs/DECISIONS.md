@@ -634,10 +634,6 @@ Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the
 
 Model: SubQ Savant 1.4 Free
 
-## D-112 — The editor toolbar is translucent glass (2026-12-21, owner request)
-
-On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window not in front, or Reduce Transparency, uses a plain paper wash. No custom blur. Sidebar, list and inspector still reach the top.
-
 ## D-111 — Routine work needs no approval (2026-12-21, owner decision)
 
 The owner found that agents asked for approval at every step, and that a session would not act on the coordinator's instructions until the owner repeated them.
@@ -648,3 +644,9 @@ The owner found that agents asked for approval at every step, and that a session
 - **Limit.** This file cannot switch off an app's own permission prompts or an agent's built-in safety rules.
 
 Model: Claude Opus 5.6
+
+## D-112 — The editor toolbar is translucent glass (2026-12-21, owner request)
+
+On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
+
+Model: Claude Sonnet 5.5

@@ -22,7 +22,7 @@ enum Metric {
   /// The glass under the toolbar: how far it reaches past what shows (to cut off its rim), how far it runs below the
   /// bar and fades out, how strongly it takes the paper's colour (dark glass lifts towards grey, so it takes more), and how opaque the plain
   /// paper wash is that replaces it in a window that is not in front.
-  static let toolbarGlass = (spill: CGFloat(24), below: CGFloat(6), fade: CGFloat(16), lightTint: CGFloat(0.4), darkTint: CGFloat(0.85), inactiveWash: CGFloat(1))
+  static let toolbarGlass = (spill: CGFloat(24), below: CGFloat(6), fade: CGFloat(16), lightTint: CGFloat(0.4), darkTint: CGFloat(0.85), inactiveWash: CGFloat(0.92))
   /// The note list's lines: a note (without and with its folders under it) and a date heading. The system's inset
   /// table adds its own space above each later heading, so the heading itself stays short.
   static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(20))
