@@ -5,7 +5,7 @@ private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let leaveFocus = Self("leaveFocus")
-  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
+  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState"), wordCount = Self("wordCount")
 }
 
 /// One window: the writing area, a docked inspector and the toolbar.
@@ -236,10 +236,35 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       if stateLabel.stringValue != word { stateLabel.stringValue = word }
       stateLabel.isHidden = word.isEmpty
     } else {
-      let details = [model.showDetails ? "\(model.statistics.words.formatted()) words" : nil, saved.isEmpty ? nil : saved]
+      let details = [model.showDetails ? wordText : nil, saved.isEmpty ? nil : saved]
       let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
       if window.subtitle != subtitle { window.subtitle = subtitle }
     }
+    refreshWordCount()
+  }
+
+  private var wordText: String {
+    let words = model.statistics.words
+    return words == 1 ? "1 word" : "\(words.formatted()) words"
+  }
+
+  /// The toolbar's word count follows "Show word count". It sits beside the save state and is updated while typing and
+  /// when another note opens; without it the toolbar is exactly as before.
+  private func refreshWordCount() {
+    guard let toolbar = window?.toolbar else { return }
+    let shown = library != nil && model.showDetails
+    let present = toolbar.items.contains { $0.itemIdentifier == .wordCount }
+    if shown != present {
+      if shown {
+        let index = toolbar.items.firstIndex { $0.itemIdentifier == .saveState } ?? toolbar.items.count
+        toolbar.insertItem(withItemIdentifier: .wordCount, at: index)
+      } else if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .wordCount }) {
+        toolbar.removeItem(at: index)
+      }
+    }
+    let text = wordText
+    if wordLabel.stringValue != text { wordLabel.stringValue = text }
+    wordLabel.setAccessibilityValue(text)
   }
 
   // MARK: Focus mode
@@ -532,6 +557,24 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   var stateWord: String { stateLabel.stringValue }
   /// The slot's frame in the window (for the self-test).
   var stateSlot: CGRect { stateLabel.frame }
+  /// The word count, shown only while "Show word count" is on and a library is open. It is short and low priority, so a
+  /// narrow window drops it with the save state instead of squeezing the writing tools.
+  private let wordLabel = NSTextField(labelWithString: "")
+  private lazy var wordItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .wordCount)
+    wordLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    wordLabel.textColor = .secondaryLabelColor
+    wordLabel.alignment = .center
+    wordLabel.lineBreakMode = .byClipping
+    wordLabel.maximumNumberOfLines = 1
+    wordLabel.cell?.wraps = false
+    wordLabel.setAccessibilityLabel("Word count")
+    item.view = wordLabel
+    item.label = "Word Count"
+    item.paletteLabel = "Word Count"
+    item.visibilityPriority = .low
+    return item
+  }()
   private lazy var stateItem: NSToolbarItem = {
     let item = NSToolbarItem(itemIdentifier: .saveState)
     stateLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -555,7 +598,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .listTrackingSeparator, .saveState, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .wordCount, .saveState, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
   func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState] }
@@ -569,6 +612,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .inspectorTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
     case .saveState: return stateItem
+    case .wordCount: return wordItem
     case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }

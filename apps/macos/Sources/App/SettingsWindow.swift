@@ -87,7 +87,7 @@ private struct GeneralSettings: View {
         Toggle("Show word count", isOn: $model.showDetails)
       }
       Section {
-        Text("Appearance, focus and swipe choices are remembered on this Mac. “Show word count” and custom shortcuts return to their defaults when you quit. "
+        Text("Appearance, focus, swipe, word count and shortcut choices are remembered on this Mac. "
           + (usesLibrary
             ? "Notes and looks are saved in the evaluation library."
             : "Practice notes are not saved and disappear when you quit."))

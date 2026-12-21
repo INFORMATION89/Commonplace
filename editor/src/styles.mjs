@@ -201,17 +201,21 @@ export class Styles {
     else return this.setLocal(view, scope, () => ({}));
     return true;
   }
+  // Only the note's automatic palette changes; a chosen palette at any scope stays as it is.
   regenerate(note) {
     const before = note.style.automatic;
     do note.style.automatic = assign(note.title, note.id, ++note.style.seed); while (note.style.automatic === before);
-    delete note.style.document.palette;
   }
   savePreset(note, label) {
     const cascade = new Cascade(this.shared(note), this.presets);
     const saved = Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(resolved
       .map(name => [name, resolve(cascade, id, name).value]).filter(([, value]) => value !== undefined))]));
-    const preset = { id: "custom-" + (this.presets.length + 1), label: label.trim() || "My Preset", roles: saved, custom: true };
+    // The layout is part of the look, so the style carries it too; otherwise applying it later would quietly
+    // change width, line spacing or paragraph spacing.
+    const savedLayout = Object.fromEntries(layout.map(name => [name, cascade.setting(name).value]).filter(([, value]) => value !== undefined));
+    const preset = { id: "custom-" + (this.presets.length + 1), label: label.trim() || "My Preset", roles: saved, layout: savedLayout, custom: true };
     this.presets.push(preset);
+    // Width and line spacing stay the note's own explicit choices (D-109); they are kept through the switch.
     note.style.document = { ...note.style.document, preset: preset.id, roles: {} };
   }
   savePalette({ id, name, colors, dark }) {

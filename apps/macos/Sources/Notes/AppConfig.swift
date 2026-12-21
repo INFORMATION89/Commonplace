@@ -62,6 +62,10 @@ enum AppConfig {
     ]
     /// The preference that remembers Light, Dark or System ("light", "dark", "system").
     static let appearanceModeKey = "appearance.mode"
+    /// Whether the toolbar shows the word count.
+    static let wordCountKey = "toolbar.wordCount"
+    /// The shortcuts the person changed, kept by command id ("", or a missing id, means the default).
+    static let shortcutsKey = "shortcuts.custom"
     /// Focus Mode: what entering it turns on, and the choices the person made are kept under these keys.
     static let focusKeys = (
         hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"

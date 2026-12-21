@@ -77,7 +77,7 @@ struct AppearanceControls<Header: View>: View {
       TextField("Name", text: $presetName)
       Button("Save") { model.send("savePreset", ["label": presetName]) }
       Button("Cancel", role: .cancel) {}
-    } message: { Text("Keeps this note’s typography as a style you can reuse until you quit.") }
+    } message: { Text("Keeps this note’s type and spacing as a style you can reuse in this library.") }
   }
 
   private var bodyFont: String { look.roles["body"]?["family"]?.value.string ?? "" }
@@ -400,7 +400,7 @@ private struct PaletteRow: View {
         }
         .accessibilityLabel("Palette").accessibilityValue(current?.name ?? "")
         .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
-        if scope == .document {
+        if scope == .document, look.automatic {
           Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
             .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
         }
@@ -439,16 +439,24 @@ struct PalettePicker: View {
       }
       .padding(Metric.gap)
       List {
-        if scope != .application && scope != .notebook {
-          Section {
+        Section {
+          if scope == .application {
+            // The automatic colour is the default here; nothing wider exists to inherit from.
+            Button { model.style(scope, "palette", .text("auto")) } label: { Label("Use Automatic Color", systemImage: look.automatic ? "checkmark" : "sparkles") }
+          } else if scope != .notebook {
             Button { model.style(scope, "palette", .text("auto")) } label: { Label("Automatic for This Note", systemImage: look.automatic ? "checkmark" : "sparkles") }
-            Button { model.send("regenerate") } label: { Label("Choose Another", systemImage: "arrow.triangle.2.circlepath") }
+            // Choosing another only means something while the automatic palette is the one in use.
+            if look.automatic { Button { model.send("regenerate") } label: { Label("Choose Another", systemImage: "arrow.triangle.2.circlepath") } }
+          }
+          // Back to the wider scope's colour, leaving the rest of this scope's appearance alone.
+          if scope != .application, look.settings["palette"]?.from == scope.rawValue {
+            Button { model.style(scope, "palette", .none) } label: { Label("Use Inherited Color", systemImage: "arrow.up") }
           }
         }
-        group("Favorites", all.filter { favorites.contains($0.id) })
-        group("My Palettes", look.palettes.filter(matches))
-        group("Suggested", all.filter { automatic.contains($0.id) })
-        group("All Combinations", all.filter { $0.id.hasPrefix("wada-") })
+        group("Favorites", all.filter { favorites.contains($0.id) }, chosen: look.palette, favorites: favorites)
+        group("My Palettes", look.palettes.filter(matches), chosen: look.palette, favorites: favorites)
+        group("Suggested", all.filter { automatic.contains($0.id) }, chosen: look.palette, favorites: favorites)
+        group("All Combinations", all.filter { $0.id.hasPrefix("wada-") }, chosen: look.palette, favorites: favorites)
       }
       .scrollContentBackground(.hidden)
       .buttonStyle(.plain)
@@ -459,11 +467,11 @@ struct PalettePicker: View {
   private func matches(_ palette: Palette) -> Bool {
     filter.isEmpty || palette.name.localizedCaseInsensitiveContains(filter) || palette.colors.contains { $0.name.localizedCaseInsensitiveContains(filter) }
   }
-  @ViewBuilder private func group(_ title: String, _ palettes: [Palette]) -> some View {
+  @ViewBuilder private func group(_ title: String, _ palettes: [Palette], chosen chosenId: String?, favorites: Set<String>) -> some View {
     if !palettes.isEmpty {
       Section(title) {
         ForEach(palettes) { palette in
-          let chosen = palette.id == model.appearance.palette, favorite = model.appearance.favorites.contains(palette.id)
+          let chosen = palette.id == chosenId, favorite = favorites.contains(palette.id)
           HStack {
             Button { model.style(scope, "palette", .text(palette.id)) } label: {
               HStack {

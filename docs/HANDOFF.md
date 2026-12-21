@@ -1,5 +1,18 @@
 # Handoff
 
+## Mac F7 functional fixes · 2026-12-20 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/f7-functional-fixes`, from `origin/main` (`c573c4a`), local only (no PR). Mac app and its embedded editor.
+
+- **Toolbar word count.** It is its own low-priority toolbar item beside the save state, shown only with a library open and "Show word count" on, and refreshed while typing and when another note opens. In an isolated synthetic library it showed 91 words, became 92 while typing, 34 after switching notes, disappeared at once when the preference was turned off, and came back after relaunch.
+- **Remembered preferences.** "Show word count" (`toolbar.wordCount`) and custom shortcuts (`shortcuts.custom`) are kept in UserDefaults. Shortcuts are replayed through the page's own assignment commands, so conflicts and reserved keys are still checked, and Reset All clears the stored set. ⌥⌘B for Bold survived quitting and reopening, and Reset All returned it to ⌘B. The Settings footer now says these choices are remembered.
+- **Palette.** Rows compare against the selected scope's resolved palette, so the button, checkmark and accessibility selection agree with what is applied. Choose Another appears only while the automatic palette is in use, and now only advances the note's automatic palette instead of deleting a chosen one. Explicit "Use Automatic Color" (All Notes) and "Use Inherited Color" (This Note and narrower) restore color without resetting anything else. Checked at both scopes: inherited display, a manual choice at each, restoring inheritance, regenerating (281 → 280, application unchanged), and making a palette from each scope.
+- **Saved styles.** Save as Style stores the resolved layout with the typography, so applying it later cannot quietly change width, line spacing or paragraph spacing; the note's own width and line spacing stay explicit (D-109). The alert no longer says styles last only until quitting. One editor test was added and a saved style was still listed after relaunch.
+- **Scope consistency.** Resetting This Note cleared only the note's look and resetting All Notes left the note's own values alone. Switching inspector tabs kept the editor's selection (`AXSelectedTextRange` 90,91 unchanged through Info, Outline, Appearance and back).
+- **Checks:** editor lint and 83 editor tests (1 new in `f7-scopes.test.mjs`), 145 Mac logic tests, Swift format on its documented scope, the Command Line Tools app build, and the focused runs above.
+- **Overlap:** `mac/binder-appearance` (`d6e599f`) also reworks palette resolution (`paletteId(note, scopes)`, `paletteSetting`) and the scope controls. It was inspected only; nothing was merged or changed there, and a merge needs coordination.
+- **Not verified:** the "Use Automatic Color" button in the Settings pane instance was built but not pressed (its palette row sits below the fixed window and could not be scrolled into view); the same automatic action was checked at This Note. Window widths below the app's minimum were not tried. Full walkthrough, CI and PR work were skipped as asked.
+
 ## Mac F7 appearance scope pass · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Continues `mac/f7-appearance` from `2b4095c`, local only. The approved preset table is in the main workspace's D-109.
