@@ -1,5 +1,15 @@
 # Handoff
 
+## Mac list presentation implementation · 2026-12-21 · Model: GPT-6 (version not exposed)
+
+Branch `mac/list-presentation` in `/private/tmp/commonplace-mac-list-presentation`, local only; builds and notes are isolated. This continues the incomplete entry below and retains the Saved inset report.
+
+- **Implemented:** View Options beside New Note and Group By/Sort By in View. Date, Binder and None use the existing note list and modified times; Title and Last Edited order within the selected groups. Paths stay on rows with a full-path tooltip and accessibility label. Info shows Last Edited. Single-note menus offer Show in Binder when the path identifies one and Note Info, with menu-bar equivalents. Row updates retain selection by note ID and suppress accidental selection callbacks. No role, move, sync, or recovery contract changed.
+- **Toolbar:** Fixed automatic list collapse not adding New Note and the word-count preference not refreshing the toolbar immediately. The synthetic window run before the strengthened walkthrough passed with these fixes, showing New Note in the collapsed layout and count on/off; its wide screenshot had a collapsed list, so it does not verify the requested wide layout. Earlier wide list-visible capture showed the Saved inset at about 14–15 pt. The original natural-width Saved/Edited check passed in the earlier focused run.
+- **Checks:** Mac logic suite: 146 tests passed, including a new duplicate-title grouping/sorting test. `swift format lint --strict --recursive Sources/Notes Tests UITests` and `git diff --check` passed. The native self-test compiled with the current sources.
+- **Blocking verification:** The strengthened window walkthrough could not begin: the editor reported `ready true, states 0, colors false` and timed out. The same failure repeated with a fresh synthetic library and with practice notes, so it is not specific to the fixture; the cause remains unconfirmed. The prior walkthrough did not require a nonempty selected row, so do not treat it as proof of selection retention. Re-run the strengthened walkthrough in light and dark, including Saved/Edited and count in both layouts, and verify row right-click actions, keyboard navigation and VoiceOver before considering the batch complete. CI was not run. Earlier practice-note failures in inspector resize, floating-panel click-through and slider/font controls remain separately uninvestigated.
+- **Next:** Resolve the editor test startup issue, complete the focused walkthrough and inspect the actual status glyph-to-divider measurements. Do not start the separate binder filing proposal as part of this batch.
+
 ## Mac list presentation — incomplete · 2026-12-21 · Model: GPT-6 (version not exposed)
 
 Worktree `/private/tmp/commonplace-mac-list-presentation`, branch `mac/list-presentation`, based on `e33d771` (contains `289e16c`). The Saved inset code and its earlier report from `26fa903` are included below; the owner's uncommitted research in the main checkout was left intact.

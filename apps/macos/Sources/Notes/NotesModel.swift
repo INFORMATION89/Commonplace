@@ -143,6 +143,7 @@ final class NotesModel {
         return !showingDeleted && !query.isEmpty ? "\(count) found" : "\(count) \(word)"
     }
     var openFolders: NoteFolders? { open.map { NoteFolders(path: $0.meta.path) } }
+    var openModified: Date? { open.map { Date(timeIntervalSince1970: Double($0.meta.modifiedMs) / 1000) } }
     /// The open note's name as the window and VoiceOver call it.
     var windowTitle: String {
         open.map { $0.meta.title.isEmpty ? AppConfig.untitledName : $0.meta.title } ?? AppConfig.untitledName

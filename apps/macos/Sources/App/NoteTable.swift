@@ -12,6 +12,8 @@ struct NoteListActions {
   var setPinnedMany: ([String], Bool) -> Void
   var deleteMany: ([String]) -> Void
   var showInFinder: (NoteHit) -> Void
+  var showInBinder: (NoteHit) -> Void
+  var noteInfo: (NoteHit) -> Void
   var focusNote: () -> Void
 }
 
@@ -97,11 +99,12 @@ struct NoteListView: NSViewRepresentable {
   private var filled = false
 
   func update(_ new: NoteListView) {
+    let keepSelection = view?.openID == new.openID && rows != new.rows && !selectedNoteIDs.isEmpty
     view = new
     paper = new.paper
     table?.onReturn = new.actions.focusNote
     apply(new.rows)
-    select(new.openID)
+    if !keepSelection || selectedNoteIDs.isEmpty { select(new.openID) }
   }
 
   /// Takes the table from the old lines to the new ones with row changes, never a whole reload (the first fill apart).
@@ -116,6 +119,8 @@ struct NoteListView: NSViewRepresentable {
     let old = rows
     // A selection of several notes follows them through the update: a pin moves rows, and rows come and go.
     let kept = selectedNoteIDs
+    syncing = true
+    defer { syncing = false }
     let change = ListChange(from: old.map(\.id), to: new.map(\.id))
     rows = new
     if !change.isEmpty {
@@ -148,12 +153,10 @@ struct NoteListView: NSViewRepresentable {
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let changed = IndexSet(new.indices.filter { index in before[new[index].id].map { $0 != new[index] } ?? false })
     if !changed.isEmpty { table.reloadData(forRowIndexes: changed, columnIndexes: [0]) }
-    if kept.count > 1 {
+    if !kept.isEmpty {
       let restored = IndexSet(new.indices.filter { index in new[index].hit.map { kept.contains($0.meta.id) } ?? false })
       if !restored.isEmpty, restored != table.selectedRowIndexes {
-        syncing = true
         table.selectRowIndexes(restored, byExtendingSelection: false)
-        syncing = false
       }
     }
   }
@@ -304,6 +307,10 @@ struct NoteListView: NSViewRepresentable {
     if ids.count == 1 {
       menu.addItem(ActionItem("Open") { actions.open(hit.meta.id) })
       menu.addItem(ActionItem("Rename") { actions.rename(hit.meta.id) })
+      if !NoteFolders(path: hit.meta.path).isEmpty {
+        menu.addItem(ActionItem("Show in Binder") { actions.showInBinder(hit) })
+      }
+      menu.addItem(ActionItem("Note Info") { actions.noteInfo(hit) })
     }
     let allPinned = ids.allSatisfy { view.pinned.contains($0) }
     let pin = ActionItem(allPinned ? "Unpin" : "Pin") { actions.setPinnedMany(ids, !allPinned) }
@@ -421,6 +428,7 @@ private final class NoteCell: NSTableCellView {
     name.stringValue = title
     preview.stringValue = hit.preview.isEmpty ? "No additional text" : hit.preview
     folders.stringValue = place.line
+    folders.toolTip = place.isEmpty ? nil : place.line
     folders.isHidden = place.isEmpty
     setAccessibilityElement(true)
     setAccessibilityRole(.row)

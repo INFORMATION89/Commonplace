@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -1328,6 +1328,87 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         print("  \(scheme): compared \(compared) neighbouring pairs in the band, note list \(window.sidebar?.isCollapsed == false ? "shown" : "absent or hidden")")
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
         else { expect(compared + listSkipped == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
+      }),
+      ("list presentation walkthrough: duplicate titles, selection and status", {
+        guard let library = window.library, let list = window.noteList else { fail("a synthetic library is required") }
+        let notes = library.notes, state = library.sidebar
+        window.window!.setContentSize(Metric.window)
+        await pause(500)
+        if list.isCollapsed { window.toggleNoteList(); await pause(500) }
+        expect(!list.isCollapsed, "the wide note list is not visible")
+        await notes.showScope(.all)
+        notes.search("Trip")
+        await pause(900)
+        let matches = notes.notes.filter { $0.meta.title == "Trip" }
+        expect(matches.count >= 2, "the fixture needs two notes named Trip")
+        guard let target = matches.first, let table = Self.noteTable(in: list.viewController.view) else { fail("the fixture or note table is missing") }
+        await notes.openNote(target.meta.id)
+        await pause(500)
+        @MainActor func selectedIDs() -> [String] {
+          table.selectedRowIndexes.compactMap { index in
+            table.rowView(atRow: index, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier()
+          }
+        }
+        let selected = selectedIDs(), open = notes.openID
+        expect(selected.count == 1, "the open synthetic note did not have a selected row")
+        window.window?.makeFirstResponder(table)
+        for group in ListGrouping.allCases {
+          state.grouping = group
+          for sort in ListSorting.allCases {
+            state.sorting = sort
+            await pause(400)
+            expect(notes.query == "Trip" && notes.openID == open, "changing \(group.rawValue) / \(sort.rawValue) lost search or the open note")
+            expect(selectedIDs() == selected, "changing \(group.rawValue) / \(sort.rawValue) lost the selected row")
+          }
+        }
+        expect(window.focusIsInList, "changing presentation lost keyboard focus from the list")
+        library.showInfo()
+        await until("Note Info opens") { window.inspectorVisible && model.pane == .info }
+        expect(notes.openModified != nil, "the open note has no last edited date")
+        window.closeInspector()
+        let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        @MainActor func compareStatus(_ size: String) async {
+          await until("Saved before \(size) edit") { notes.stateText == "Saved" }
+          let saved = window.stateSlot
+          window.editor.focus()
+          _ = await js("document.querySelector('.cm-content').focus(); 1")
+          await type("x")
+          await until("Edited in \(size)") { notes.stateText == "Edited" }
+          let edited = window.stateSlot
+          expect(abs(saved.minX - edited.minX) <= 1 && edited.width > 0, "\(size): Saved and Edited moved: \(saved), \(edited)")
+          if let (image, _) = capture(w), let shots {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "presentation-\(scheme)-\(size)-edited.png"))
+          }
+          await until("Saved after \(size) edit") { notes.stateText == "Saved" }
+        }
+        w.setContentSize(Metric.window)
+        await pause(500)
+        for count in [false, true] {
+          model.showDetails = count
+          await pause(400)
+          expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "wordCount" }) == count,
+            "wide word count visibility does not match the setting \(count)")
+          print("  wide count \(count): state frame \(window.stateSlot)")
+          await shoot("presentation-\(scheme)-wide-count-\(count)")
+        }
+        await compareStatus("wide")
+        w.setContentSize(NSSize(width: 520, height: Metric.window.height))
+        await pause(700)
+        expect(list.isCollapsed, "the list did not collapse in the narrow window")
+        expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "newNote" }) == true,
+          "New Note is missing when the list collapses")
+        for count in [false, true] {
+          model.showDetails = count
+          await pause(400)
+          expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "wordCount" }) == false,
+            "the count did not give way in the narrow window")
+          print("  narrow count \(count): state frame \(window.stateSlot)")
+          await shoot("presentation-\(scheme)-narrow-count-\(count)")
+        }
+        await compareStatus("narrow")
+        w.setContentSize(Metric.window)
+        state.grouping = .date; state.sorting = .edited
+        notes.search("")
       }),
       ("the list's rows: swipe actions are Delete then Pin, and a pin moves its row without a reload", {
         guard let notes = window.library?.notes, let list = window.noteList else { return }

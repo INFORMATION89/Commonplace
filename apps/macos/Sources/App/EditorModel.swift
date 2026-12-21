@@ -47,7 +47,10 @@ final class EditorModel {
   var fontMenu = false
   /// Whether the toolbar shows the word count; remembered on this Mac.
   var showDetails = UserDefaults.standard.bool(forKey: AppConfig.wordCountKey) {
-    didSet { UserDefaults.standard.set(showDetails, forKey: AppConfig.wordCountKey) }
+    didSet {
+      UserDefaults.standard.set(showDetails, forKey: AppConfig.wordCountKey)
+      stateChanged()
+    }
   }
   /// Raised to move focus into the search field, even when already visible.
   var searchFocus = 0

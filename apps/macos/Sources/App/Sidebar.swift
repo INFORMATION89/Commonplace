@@ -5,6 +5,8 @@ import SwiftUI
 @Observable @MainActor final class SidebarState {
   /// Raised to move focus into the search field.
   var searchFocus = 0
+  var grouping: ListGrouping = .date
+  var sorting: ListSorting = .edited
   var purging: DeletedNote?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
@@ -115,7 +117,7 @@ struct Sidebar: View {
 
   private var list: some View {
     let now = Date()
-    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current)
+    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: state.grouping, sorting: state.sorting)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -125,6 +127,21 @@ struct Sidebar: View {
       deleteMany: { ids in Task { await notes.deleteNotes(ids) } },
       showInFinder: { hit in
         if let url = library?.folder?.appending(path: hit.meta.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      },
+      showInBinder: { hit in
+        let folders = NoteFolders(path: hit.meta.path)
+        guard !folders.isEmpty else { return }
+        Task {
+          await notes.openNote(hit.meta.id)
+          guard notes.openID == hit.meta.id else { return }
+          await notes.showScope(.binder(folders.names.joined(separator: "/")))
+        }
+      },
+      noteInfo: { hit in
+        Task {
+          await notes.openNote(hit.meta.id)
+          if notes.openID == hit.meta.id { library?.showInfo() }
+        }
       },
       focusNote: { library?.focusNote() })
     return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), paper: state.paper, actions: actions)
@@ -176,6 +193,19 @@ struct ListHeader: View {
         .accessibilityIdentifier("listHeader")
         // Compose sits above the search field, at the list's trailing edge, as in Apple Notes.
         if !notes.showingDeleted {
+          Menu {
+            Picker("Group By", selection: $state.grouping) {
+              ForEach(ListGrouping.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Sort By", selection: $state.sorting) {
+              ForEach(ListSorting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+          } label: { Image(systemName: "slider.horizontal.3") }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("View Options")
+            .accessibilityLabel("View Options")
+            .accessibilityIdentifier("listViewOptions")
           Button { Task { await notes.newNote() } } label: { Image(systemName: "square.and.pencil") }
             .buttonStyle(.borderless)
             .help("New Note")

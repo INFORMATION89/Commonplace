@@ -203,6 +203,9 @@ struct InfoPane: View {
           LabeledContent("Status", value: saved(notes))
           LabeledContent("Sync", value: "Off")
         }
+        if let modified = notes.openModified {
+          Section("Dates") { LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened)) }
+        }
         Text("Saved on this Mac in the evaluation library; nothing is synced.")
           .font(.callout).foregroundStyle(.secondary)
       } else {

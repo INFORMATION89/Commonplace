@@ -9,6 +9,7 @@ import Foundation
   let folder: URL?
   /// Moves the keyboard from the list to the open note (set by the window).
   var focusNote: () -> Void = {}
+  var showInfo: () -> Void = {}
 
   init(notes: NotesModel, pictures: AttachmentScheme, folder: URL? = nil) {
     self.notes = notes

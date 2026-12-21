@@ -166,6 +166,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
+    library?.showInfo = { [weak self] in self?.show(.info) }
     library?.notes.changed = { [weak self] in self?.refresh() }
     library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
     editor.present = { [weak self] in self?.present($0) }
@@ -523,6 +524,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let showList = wantsList && fitsList, showSidebar = wantsSidebar && (fitsBoth || (!showList && room >= Metric.sidebar.minimum))
     if noteList.isCollapsed == showList { noteList.isCollapsed = !showList }
     if sidebar.isCollapsed == showSidebar { sidebar.isCollapsed = !showSidebar }
+    refreshCompose()
   }
   func windowDidResize(_ notification: Notification) {
     adaptColumns()

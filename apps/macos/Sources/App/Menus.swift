@@ -126,6 +126,15 @@ import AppKit
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
     finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }
+    let binder = ActionItem("Show in Binder", symbol: "folder") {
+      guard let notes = window.library?.notes, let path = notes.openPath else { return }
+      let folders = NoteFolders(path: path)
+      guard !folders.isEmpty else { return }
+      Task { await notes.showScope(.binder(folders.names.joined(separator: "/"))) }
+    }
+    binder.available = { window.library?.notes.openFolders?.isEmpty == false }
+    let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
+    info.available = open
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
     let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
@@ -135,7 +144,7 @@ import AppKit
     let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, rename, pin, delete, finder, .separator(), search, deleted, toList]
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, rename, pin, delete, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
@@ -288,6 +297,22 @@ import AppKit
       if window.library != nil {
         system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
         shared($0, ["notelist"])
+        if let state = window.library?.sidebar {
+          nested($0, "Group By") { menu in
+            for choice in ListGrouping.allCases {
+              let item = ActionItem(choice.rawValue) { state.grouping = choice }
+              item.checked = { state.grouping == choice }
+              menu.addItem(item)
+            }
+          }
+          nested($0, "Sort By") { menu in
+            for choice in ListSorting.allCases {
+              let item = ActionItem(choice.rawValue) { state.sorting = choice }
+              item.checked = { state.sorting == choice }
+              menu.addItem(item)
+            }
+          }
+        }
       }
       system($0, "Show Toolbar", "toggleToolbarShown:", symbol: "menubar.rectangle")
       system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:", symbol: "slider.horizontal.3")
