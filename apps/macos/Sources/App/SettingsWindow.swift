@@ -130,7 +130,7 @@ private struct WritingSettings: View {
 private struct AppearanceSettings: View {
   let model: EditorModel
   var body: some View {
-    AppearanceControls(model: model, scope: .application) {
+    AppearanceControls(model: model, scope: .application, styleLayout: .grid) {
       Text("These choices apply to every note. The open note can override any of them.")
         .font(.callout).foregroundStyle(.secondary)
     }
