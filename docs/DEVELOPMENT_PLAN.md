@@ -99,6 +99,8 @@ These findings come from reading the Mac sources and tests. Reproduce with made-
 
 #### Desktop List interface
 
+**Review context · Model: GPT-6.** The items below record the original screenshot and acceptance checks. Check [F7 follow-up](F7.md#post-merge-findings) before reopening an issue. PR #45 addressed the contradictory labels in UI1. For UI7 use the [approved toolbar arrangement](F7.md#word-count-and-style-picker). An approval alone does not complete the verification.
+
 The owner’s screenshot shows All Notes with eight entries, “Untitled 4” open and the Info inspector visible. Recreate this with synthetic notes. Check the live build before treating a visual concern as a defect. Follow [desktop guidance](DESIGN_DESKTOP.md) and [accepted decisions](DECISIONS.md). Ask the owner before changing an established interaction or adopting a new design.
 
 - [ ] **UI1 High — Explain what is saved.** The toolbar says “Saved” while the inspector says “Not saved” and warns that everything disappears on quit. Identify the active library and verify what survives editing, quitting and reopening. Check an actual save failure with a test fixture. Toolbar, inspector and evaluation notice must agree about local persistence and distinguish it from sync. Keep the evaluation warning accurate. Any change to saving or recovery needs independent review.

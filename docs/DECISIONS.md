@@ -75,6 +75,12 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Validate the shared sync SDK with the owner's PC and phone, before committing to stable contracts or broad UI scope.
 - **Consequences:** Private alpha with synthetic notes; GitHub via pinned PSC SDK first, no direct provider implementation in Commonplace. Bring the minimal PSC Windows binding forward; prove its C# integration, secure credentials and native coordination before claiming support. No full public Windows release, extra provider or breaking format decision implied. Advanced note functionality remains deferred until the first sync milestone. Explicit owner approval still required for merges and distribution. See [PSC #86](https://github.com/INFORMATION89/Personal-Systems-Coordinator/issues/86).
 
+### D-014 addendum — Whole-library sync (owner decision)
+
+Start with one optional PSC connection for the entire library. All existing and future Markdown notes in that library are in scope, including loose notes and notes in folders. Omit individual note and folder switches so people can predict what a sync includes. A person can keep the library local by leaving sync off. The [alpha sync contract](specs/SYNC_CONTRACT.md#2-folders-and-scope) still applies. Sync is manual and excludes attachments and local history.
+
+Model: GPT-6
+
 ## D-015 — Windows alpha ships unpackaged and self-contained (2026-12-07, Accepted for the alpha)
 - **Decision:** The WinUI 3 app is built unpackaged, with the Windows App SDK included and the Rust library linking the C runtime statically.
 - **Why:** It builds and starts without certificates, Developer Mode or installers.
@@ -176,6 +182,15 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Personal-desk Home canvas, structured Binder bookshelf, contained Notebook canvas, contextual sticky notes including page overlays, connected global/scoped List with optional split editor and Show on canvas. Layout and filing are separate. List defaults: last-edited grouping, title/preview/path and collapsible sidebar. Quick view switching and configurable defaults are goals. Visual export is a future requirement; Craft-inspired personalization and Wada palettes are desired. Motion-UI is a design reference, not a runtime dependency requirement.
 - **Why:** Spatial organization and conventional retrieval should coexist on the same library.
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
+
+### D-032 addendum — Home and moodboard formats
+
+20 December 2026 · Owner approved the format direction. Model: GPT-6
+
+- **Home uses option C**, JSON Canvas with optional Commonplace details. Preserve a usable standard layout for other readers. Reserve extra fields for behavior the standard cannot express.
+- **Moodboards use option A**, standard JSON Canvas 1.0 in `.canvas` files. Keep them portable without requiring Commonplace. Any extension to moodboards needs a new decision.
+- Both share the same open foundation. A custom JSON format (B) would require a separate translation step for other apps. Standard JSON Canvas alone lacks the richer Home behaviors. See the [comparison and compatibility checks](LIST_AND_CANVAS.md#one-json-file-per-board).
+- This settles the board format question in D-032. File locations, exact Home fields, attachment transfer, PSC scope, conflict handling and implementation remain open. D-014’s Markdown-only alpha scope still applies.
 
 ## D-033 — Consolidated development batches (2026-12-07–08, Owner-confirmed working method)
 - **Decision:** Opus coordinates architecture/acceptance and reviews; Sonnet implements related work independently in substantial batches. Reuse existing sessions or request one, no subagents, no unnecessary back-and-forth, batch CI and diagnose failures before rerunning. Opus avoids routine coding. Preserve independent data-safety review, owner testing, approval for material decisions and merge/release gates.
@@ -589,3 +604,11 @@ menu validation, keyboard behavior and space for no results and suggestions.
 This design approval does not change storage, editor contracts or other platforms.
 
 Preset layout decision recorded by GPT-6 (version not exposed).
+
+### D-109 addendum — Mac toolbar and style choices (owner decision)
+
+Group save status and optional word count on the left of the writing toolbar, in that order, as “Saved · 34 words”. Keep writing controls on the right. Use compact style rows in the inspector and a two-by-two grid for the four built-in styles in Settings. The inspector prioritizes access to nearby controls while Settings gives the previews room for comparison.
+
+The owner chose plain, noninteractive status text with a small icon beside each label. Leave the background clear. Hide the word-count icon and separator with the count. Move **New Note** to the top right of the note list, above Search Notes. Keep the editor’s + for inserting content into the open note. Defer the [F7 follow-up](F7.md#word-count-and-style-picker) until visual refinement and experience research are finished.
+
+Model: GPT-6

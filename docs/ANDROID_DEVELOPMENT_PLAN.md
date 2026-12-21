@@ -2,6 +2,8 @@
 
 **Status:** Draft for owner review, 2026-12-18. Design and research only; no implementation or release authorization. Author: GPT-6.2 Sol.
 
+**Current reading guide · Model: GPT-6.** The draft originally reversed A1 and A2. The sequence below now follows D-106 through D-108 in [Decisions](DECISIONS.md). Later slices remain proposals. See [mobile design](DESIGN_MOBILE.md) for the experience and the [handoff](HANDOFF.md) for delivery status.
+
 ## Baseline and purpose
 
 Extend the [active development plan](DEVELOPMENT_PLAN.md), not replace it. Android should provide fast capture and comfortable writing while preserving the desktop-first workspace model. The [handoff](HANDOFF.md) and [Android README](../apps/android/README.md) describe the merged local-note foundation: native Compose shell, shared Rust storage, plain editor, autosave and Recently Deleted. AL-4 sync and W1 branch status must be reconciled before integration; main documentation alone is not proof of current branch acceptance.
@@ -24,14 +26,14 @@ Further research before relevant design sessions: Obsidian mobile toolbar and va
 
 | Slice | Deliverable | Acceptance / dependency |
 | --- | --- | --- |
-| A1 Writing | W1 shared editor inside native Android shell; live preview and source, configurable touch controls | Synthetic notes first; IME composition, selection, undo, keyboard insets, rotation, process recreation, Markdown preservation and offline operation; real-note integration separately cleared |
-| A2 Everyday notes | Native library, quick capture, search, recent notes, recovery access | Create/open/find/reopen offline; preserve note identity; no duplicate content on navigation; search meets existing performance budget |
+| [A1 · Library](ANDROID_A1.md) | Native note list, search and return | [Preview evidence](testing/ANDROID_A1.md). Keep the selected note, scroll and query. [L1](testing/ANDROID_LIST_L1.md) covers sticky headings. |
+| [A2 · Writing](ANDROID_A2.md) | Shared editor, Live Preview and source, native formatting controls | [Preview evidence](testing/ANDROID_A2.md). Check text composition, selection, Undo, rotation, offline saving and return. Keep real-note clearance separate. |
 | A3 Appearance | Shared typography, Wada palettes, optional focus controls and native settings | Relative typography and spacing; readable light/dark, large text; app and document appearance independent; sync only approved metadata |
 | A4 Organization | Binders/notebooks/pages, tags and attachments in incremental slices | Approve identity, move/reference and storage contracts first; desktop and phone see same logical organization; attachment recovery and export tested |
 | A5 Spatial workspace | Touch-friendly desk and notebook canvas | Prototype with synthetic objects first; verify pan/zoom, selection and accessibility; preserve desktop layout when switching presentations; approve layout contract before production |
 | A6 Android integrations | Share intake, shortcuts, widgets and later reminders | Stable deep links, explicit permissions, safe capture while offline, no note contents exposed on lock screen without user choice |
 
-A1 and A2 are the first proposed implementation targets. Adaptive layouts and accessibility begin with A1, not at the end. Reliability AL-4/AL-5 continues separately; do not bypass physical acceptance or merge gates. Each approved slice should produce an installable APK and concise owner checklist.
+A1 and A2 have approved preview scopes. AL-4 and AL-5 retain independent safety and device checks. An approved preview does not clear a release.
 
 ## Design sessions
 
@@ -52,6 +54,6 @@ Retain Rust note storage, PSC sync and CodeMirror 6 editing-area-only architectu
 
 Use bounded independent implementation batches with explicit stop conditions, local targeted tests and consolidated required CI. Maintain the minimum and current-target coverage (D-108: Android 12 minimum); test Pixel, stable Android where available, TalkBack, large fonts, dark mode, rotation and IME. Record untested cases. On Mac, verify command-line build workflow before assuming the existing Windows PowerShell scripts are portable. Do not weaken tests to save usage. Keep docs-only changes separate from implementation; owner approves merges and releases.
 
-## Next decision
+## Entry point under review
 
-Session 01: determine whether the phone opens into a practical library, the personal desk, or a configurable entry point. Compare real products and sketch compact and expanded layouts before committing to a navigation structure. Reconcile current W1/AL branches before assigning A1 implementation.
+The [first-run proposal](DESIGN_DIRECTION.md#the-first-five-minutes) starts in All Notes. The [Home study](ANDROID_HOME.md) covers the desk on a phone. A per-device start preference is still open.

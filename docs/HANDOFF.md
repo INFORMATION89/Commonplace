@@ -1,5 +1,14 @@
 # Handoff
 
+## Experience review · Model: GPT-6
+
+- [Research rules](../rules.md#reuse-design-research) and `AGENTS.md` now require checking existing design work first. Identify any gap before researching further and consolidate findings in the existing study.
+
+- [Board comparison](LIST_AND_CANVAS.md#one-json-file-per-board) · Model: GPT-6. Owner approved [extended JSON Canvas for Home and standard for moodboards](DECISIONS.md#d-032-addendum--home-and-moodboard-formats). External editing and PSC scope need verification. [Attachment research](WRITING_EXPERIENCE_RESEARCH.md#rich-content-and-attachments) proposes images first, PDFs next. Check attached Markdown against sync exclusions. No app or sync changes. Next [review area](DESIGN_DIRECTION.md#experience-research-checklist) is personalization. Hold further coding prompts until the review finishes.
+- [List and Canvas](LIST_AND_CANVAS.md#home-across-devices) consolidates shared desk proposals and links the desktop and Android studies. The [whole-library decision](DECISIONS.md#d-014-addendum--whole-library-sync-owner-decision) covers Markdown notes. Layout sync, durable placement, binder versus notebook naming and the experiment remain open.
+- [Writing review](WRITING_EXPERIENCE_RESEARCH.md#cross-platform-writing-review) flags possible stale clipboard formatting. [F7](F7.md#word-count-and-style-picker) records the approved toolbar and style choices. Recheck against the functional and binder work before visual follow-up. Defer that follow-up until current visual refinement and experience research finish.
+- Design consistency pass · Model: GPT-6. Start with [Design Direction](DESIGN_DIRECTION.md#platform-design-docs). Cross-checked the library controls, Mac toolbar and Focus, Android preview order and literal slash, and writing shortcuts. Earlier briefs and results retain their historical context. Documentation only. No app tests, prototype or recovery work.
+
 ## Mac F7 trust labels and Shortcuts title · 2026-12-20 · Model: DeepSeek V4.1 Flash 1214 Free
 
 Branch `mac/f7-trust-shortcuts`. Mac app only.

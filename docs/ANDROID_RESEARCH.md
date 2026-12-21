@@ -2,11 +2,11 @@
 
 18 December 2026 · Model: GPT-6 · Research and recommendations for review
 
-The [A1 coding brief](ANDROID_A1.md) selects the M2 base, records build prerequisites and bounds the approved first assignment.
+**Current scope · Model: GPT-6.** [A1](ANDROID_A1.md) covered the library, [L1](ANDROID_LIST_L1.md) its group headings and [A2](ANDROID_A2.md) the editor. D-106 through D-108 in [Decisions](DECISIONS.md) supersede the historical dependency baseline below. Read [mobile design](DESIGN_MOBILE.md) for current interaction guidance.
 
 **Start with the trip from a search result into a note and back.** On a phone, every trip replaces the list with the editor. Keeping the query, selected note and scroll position makes the library feel continuous. On a wider screen the same selection can stay beside the list. This is a useful first test of navigation, typography and motion together.
 
-The owner wants native Android controls, Material 3 Expressive, variable Roboto Flex, current Android animation support and Haze. Use component defaults and theme roles. Keep any necessary choices in the existing component configuration. The owner approved A1 and its dependency upgrades. Ideas beyond the A1 brief remain proposals. This research changes no dependency, storage, editor contract or release gate.
+The original A1 comparison considered native Material 3 Expressive, local Roboto Flex, Android motion and Haze. Later preview results and approval limits are recorded in the [handoff](HANDOFF.md).
 
 See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. The [modern Android supplement](ANDROID_A2_MODERN.md) prioritizes Android 15–18 and records what the platform can handle. The owner approved A2 and AndroidX WebKit.
 
@@ -38,7 +38,7 @@ These observations come from product documentation and release notes. Craft's iP
 
 1. **Find.** Search stays with the list. Use the shared plain-text preview and every-word matching across title and content (D-054). Keep search within a note separate. Show title, one preview line and path when space permits. Use core pin order and date groups (D-056, D-059). Check the selected branch exposes these functions to Android before assigning work. Avoid a Kotlin copy of the rules.
 2. **Open and return.** Use Android's [adaptive list-detail pattern](https://developer.android.com/develop/ui/compose/layouts/adaptive/list-detail). Let available width determine how many panes fit, including split screen. Keep one selected note when resizing. Back should dismiss the active overlay or keyboard before leaving the note. Returning to the list restores context. Check any additional adaptive library with the owner before adding it.
-3. **Write.** Keep the native title, save status, menus and formatting controls outside the CodeMirror area. Preserve Live Preview and editable Markdown source, selection, undo, slash commands and the existing image and table behaviors. Use the shared D-051 appearance choices. For fast style changes use the newest pending choice per property (D-092). Verify the keyboard never covers the caret. Recheck W1's known long-press issue at the edge of styled text.
+3. **Write.** Keep a single editable title in the shared page. The native app bar holds navigation, save status and overflow. Preserve Live Preview and editable Markdown source, selection, and Undo. Under D-107, slash stays literal. Check image and table support against the preview results. Use the shared D-051 appearance choices. For fast style changes use the newest pending choice per property (D-092). Verify the keyboard never covers the caret. Recheck W1's known long-press issue at the edge of styled text.
 4. **Focus.** Preserve the three choices in D-082, including paragraph emphasis and typewriter scrolling. D-089 supersedes the floating Mac exit. Try a standard exit action in a stable toolbar slot on Android. Keep errors and Undo available with the rest of the interface hidden.
 5. **Organize.** Pinning should move one row. Unpinning returns it to its date. Deletion moves it to Recently Deleted and Undo restores its position. The touch spec calls for revealing Delete and Pin together and full-swipe deletion. D-090 adds Mac preferences. Android customization remains open.
 
@@ -89,7 +89,7 @@ Try deleting a pinned search result, opening another note and choosing Undo whil
 
 Snapshot on 18 December 2026. “Latest” here means stable releases. The [project catalog](../apps/android/gradle/libs.versions.toml) and cached Compose dependency table establish the baseline. The proposed combination has yet to be built.
 
-| Area | Current project | Candidate and reason |
+| Area | Original comparison baseline | Candidate and reason |
 | --- | --- | --- |
 | Android SDK | Minimum 26, compile 37.0, target 37 | Compile against 37.1, already installed locally. Keep minimum and target unchanged for this experiment. Check CI provision and build tooling together. |
 | Compose | BOM 2026.09.00 | Start with Google's [BOM 2026.12.00](https://developer.android.com/develop/ui/compose/bom). Inspect the resolved versions before deciding if a newer table or explicit override is needed. |
@@ -106,6 +106,8 @@ Snapshot on 18 December 2026. “Latest” here means stable releases. The [proj
 - **Color.** Use Material roles for surfaces, content and selection. The existing Android theme already follows system dynamic color on Android 12 and later. Check both light and dark defaults. D-091's Expressive page tint is a document appearance choice separate from Material 3 Expressive.
 
 ## Independent work batches for review
+
+Historical planning options. Use the [Android sequence](ANDROID_DEVELOPMENT_PLAN.md#proposed-delivery-sequence) and preview results before assigning work.
 
 | Batch and owner | Deliverable | Focused evidence |
 | --- | --- | --- |

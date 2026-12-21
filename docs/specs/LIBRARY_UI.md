@@ -1,8 +1,11 @@
 # Library UI: behaviour on every platform
 
-What the sidebar, the note list and the note do. Written before Android and Windows build their versions, so they start from
-this and not from reading the Mac code. The Mac builds it in Batch 2 (see [HANDOFF](../HANDOFF.md)); this file is the spec,
-not a description of what the evaluation app does today.
+Shared design targets for the sidebar, list and note. Platform availability varies. See [desktop](../DESIGN_DESKTOP.md) and [mobile](../DESIGN_MOBILE.md) for the current scope.
+
+Alignment with later owner decisions · Model: GPT-6
+
+The Mac layout follows D-061, D-089, D-100, D-101 and the [D-109 toolbar addendum](../DECISIONS.md#d-109-addendum--mac-toolbar-and-style-choices-owner-decision).
+Use the [handoff](../HANDOFF.md) for implementation status.
 
 Decisions behind it: [D-055 to D-059](../DECISIONS.md). Writing-area behaviour is in [EDITOR_HOST](EDITOR_HOST.md); the
 rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.md).
@@ -12,7 +15,7 @@ rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.
 | Column | Holds | Hideable |
 | --- | --- | --- |
 | **Sidebar** | The places: All Notes, Recently Deleted, later Home, Binders, Notebooks. The library commands: New Note, Search Notes, Recently Deleted. | Yes |
-| **List** | The search field at the top, then rows grouped by date, with a Pinned group first. | Yes (with the sidebar already hidden) |
+| **List** | Search, then rows grouped by date with Pinned first. The approved Mac layout puts New Note at the top right above search. | Yes (with the sidebar already hidden) |
 | **Note** | The title, the writing area, and the note's own commands in "…". | Never |
 
 Library commands live in the sidebar. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
@@ -26,7 +29,7 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 - A narrow window chooses for itself and tells nobody: it never shows more columns than the minimum widths allow
   (minimum note width first, then list, then sidebar). The remembered choice returns when the window is wide again.
 - A toolbar control steps through the states; the menu names each one (Show/Hide Sidebar, Show/Hide Note List).
-- Focus mode ([D-082](../DECISIONS.md)) is three switches: hide the interface (columns, inspector, toolbar; leaving puts back exactly what was showing), emphasize the paragraph, typewriter scrolling. Entering turns on the first two; each choice is remembered. A quiet exit appears at the top edge.
+- Focus on Mac follows D-082, D-089 and D-104. Remember Hide Interface, paragraph emphasis and typewriter scrolling independently. Hiding the interface keeps the writing width steady and leaves only the toolbar exit where supported. Before macOS 15 the toolbar hides. Restore the prior pane choices on exit.
 - Hiding a column never loses a message: errors and Undo show over the writing area, whatever is hidden.
 
 ## 2. Search
@@ -56,8 +59,8 @@ highlighted. Hover highlights the row under the pointer (every list does).
 | --- | --- | --- |
 | Open | Click, Return | Tap |
 | Row menu | Right-click or Control-click: Open, Rename, Pin or Unpin, Show in Finder (desktop), Delete | Long press |
-| Pin, Delete | Row menu; Delete key | **Swipe** shows Delete and Pin (Delete first) |
-| Delete at once | Delete key | **Full swipe** deletes (Mac: native row actions on the list's table, D-061) |
+| Pin, Delete | Row menu. Delete key for deletion. | Swipe exposes configured actions. Mac defaults to Delete then Pin on the left swipe and Pin on the right swipe. |
+| Full swipe | Mac uses native row actions under D-100 and D-101. | On Mac the first configured action runs. A deletion offers Undo. |
 
 Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 
@@ -88,14 +91,14 @@ the selected row is rounded, in the accent colour while the list has the keyboar
 | ⇧⌘K / Ctrl+Shift+K | Add link |
 | ⌃⌘S | Hide or show the sidebar (Mac) |
 
-Every command, name and shortcut is defined once in the editor's command list; menus, the palette and the Android and Windows key
-bindings read from it.
+Shared editor commands come from the editor catalogue. The Mac palette uses the native menus and their validation under D-081. Check platform availability before presenting shortcuts.
+The table describes intended bindings. It does not establish that every client implements them.
 
 ## 5. The window title, as in Apple Notes ([D-061](../DECISIONS.md), replaces D-060)
 
 - **No note name in the toolbar.** The window's own title is still the note's name (Window menu, Mission Control, VoiceOver) but is not drawn.
 - **Above the list column: the current place** ("All Notes", "Recently Deleted") **with the note count as its subtitle** ("295 notes", "1 note", "N found" while searching). Plain text, no pill, no animation.
-- The note's toolbar holds only buttons and **Saved / Edited as a small secondary label in a slot of fixed width** (the wider of the two words, measured), so nothing moves or animates when it changes.
+- The approved Mac follow-up groups plain save status and optional word count with small icons on the left. Keep the writing controls on the right. Keep controls steady during updates and leave room for save warnings.
 - **Folder paths stay visible in list rows.** There is no breadcrumb and no scroll rule; the page sends the app no title-visibility event.
 
 | Platform | Control |
@@ -124,7 +127,7 @@ The behaviour above is shared. The controls are each platform's own ([D-003](../
 | Search field | Search field in the list's toolbar | Search bar at the top of the list pane | `AutoSuggestBox` at the top of the list |
 | Row actions | Context menu; two-finger swipe | Long-press menu; swipe to reveal | Context menu; swipe with `SwipeControl` |
 | Undo | Glass capsule over the writing area | Snackbar with Undo | `InfoBar` / teaching tip with Undo |
-| Window title | Title and subtitle of the window | Top app bar title and subtitle | Title bar text |
+| Window title | Hidden document title for system UI. Place and count above the list. | Top app bar title and subtitle | Title bar text |
 | Surfaces (bar, popover, card, menu) | System glass (macOS 26) or materials | Material 3 surfaces | Mica / acrylic |
 | Reduce Motion | Respected everywhere | `ANIMATOR_DURATION_SCALE` and the accessibility setting | `UISettings.AnimationsEnabled` |
 

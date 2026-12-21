@@ -6,7 +6,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 - `rules.md` for the full project rules (especially §14 for branches and delivery), then `docs/HANDOFF.md` and the active tracks in `docs/DEVELOPMENT_PLAN.md` (§10 is history).
 - Only the specs and files this task needs (`docs/specs/`, the component). Never scan the whole repo.
-- For UI work: `docs/DESIGN_DIRECTION.md`, plus `docs/DESIGN_DESKTOP.md` or `docs/DESIGN_MOBILE.md`.
+- Before UI or UX research, planning, review or implementation, read `docs/DESIGN_DIRECTION.md`, the relevant desktop or mobile design guide (both for cross-platform work), and the linked research and decisions for the topic. Follow [rules.md §1](rules.md#reuse-design-research).
 - Before using an API: the pinned version in the repo and its official docs for that version.
 - When documents disagree: `docs/DECISIONS.md` wins, then the current contract, then the plan, then research.
 
@@ -14,7 +14,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 - **Build the real product.** Each batch delivers one usable end-to-end workflow. Prefer real device feedback and synthetic notes over speculative infrastructure.
 - **No vibe coding.** Read the existing code first. Changes must be maintainable, consistent with their surroundings, tested proportionally and documented. No half-wired features.
-- **Research first, bounded.** Check maintained alternatives and prior findings before writing new code; stop once the decision is covered.
+- **Reuse research first.** Check prior findings and maintained alternatives before coding. Name the unresolved question or outdated evidence before researching further. Stop when covered. Update the existing study and follow [rules.md §13](rules.md#13-documentation-and-decisions) before creating a new document.
 - **No hard-coding.** One config or token place per component. Platform-standard spacing, fonts, colors and controls first (plan §6).
 - **Verify by risk, not habit.** Docs-only: links, consistency, diff. UI: working preview and accessibility on the touched flows. Navigation/editor: focused behavior checks. Saving, files, sync, security, recovery: rigorous regression tests and independent review. No redundant runs, new test frameworks or removed coverage.
 - **Approved consolidated batches.** Opus coordinates and reviews; Sonnet and Codex implement non-overlapping batches. Reuse sessions; no subagents, polling loops or repeated handoffs. Keep separate branch ownership and stop at the batch boundary.

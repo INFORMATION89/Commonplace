@@ -19,6 +19,12 @@ At the start of each work session:
 
 Do not invent requirements. A proposal in a draft plan is not an approved architectural decision.
 
+### Reuse design research
+
+Before UI or UX research, planning, review or implementation, read [Design Direction](docs/DESIGN_DIRECTION.md#platform-design-docs) and the relevant [desktop](docs/DESIGN_DESKTOP.md) or [mobile](docs/DESIGN_MOBILE.md) guide. Read both for cross-platform work. Follow the reference map to the relevant study and check the [decision log](docs/DECISIONS.md).
+
+Reuse findings that still answer the question. Before doing more research, name the remaining question or the evidence that needs updating. Investigate only that gap. If the only missing step is owner approval, present the existing options.
+
 ## 2. Product identity and boundaries
 
 1. Commonplace is a personal knowledge and organization space for notes, thoughts, reminders, lists and references. Distribution to friends does not authorize content sharing; collaboration is a separate future decision.
@@ -197,6 +203,7 @@ A passing build is not proof of sync safety, accessibility, or device behavior. 
 5. Record significant decisions with date, context, alternatives, consequences, and status.
 6. Do not let contradictory documents remain equally authoritative.
 7. Keep handoffs concise and actionable: current status, decisions, branch/commit, changed files, commands/results, risks, and next step.
+8. Consolidate design findings in the existing document for that topic and link to it from other guides. Create a new design or research document only when no existing one fits. Explain why in the handoff and add it to the Design Direction reference map.
 
 ## 14. Git and delivery
 

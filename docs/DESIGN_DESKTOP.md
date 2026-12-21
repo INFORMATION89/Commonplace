@@ -1,14 +1,16 @@
 # Design · Desktop (Windows and macOS)
 
-**Status:** Consolidated design reference, 19 December 2026. Owner-confirmed direction only where [D-032](#decisions) or the desktop research says so; everything else is a proposal. It does not authorize implementation.
+**Status.** Desktop summary. Follow [owner decisions](DECISIONS.md), current contracts and the [active plan](DEVELOPMENT_PLAN.md) before research or this summary. Design direction alone does not authorize implementation.
+
+Consolidation review · Model: GPT-6
 
 Model: SubQ Savant 1.4 Free
 
-This is the short version agents should read before desktop UI work. The detailed evidence and references stay in [desktop design research](DESKTOP_DESIGN_RESEARCH.md), [List and Canvas](LIST_AND_CANVAS.md) and [development plan](DEVELOPMENT_PLAN.md) §0.2. Precedence: [DECISIONS.md](DECISIONS.md) governs, then the research, then this summary.
+Use the [library contract](specs/LIBRARY_UI.md) for navigation and shortcuts, [F7](F7.md#word-count-and-style-picker) for Mac refinements, and [desktop research](DESKTOP_DESIGN_RESEARCH.md) for platform comparisons.
 
 ## The model
 
-Home → Binder → Notebook → Page, all views of one library.
+**Planned spatial hierarchy.** Home → Binder → Notebook → Page. This describes one route through the library. Loose notes remain directly accessible. The [folder mapping](DESKTOP_DESIGN_RESEARCH.md#d-010-and-file-mapping) is open.
 
 | Where | What it is |
 |---|---|
@@ -18,7 +20,7 @@ Home → Binder → Notebook → Page, all views of one library.
 | **Page** | The writing surface. A sticky may sit beside or over a page without rewriting its Markdown. |
 | **List** | A complete alternative to the canvas, not a fallback. All Notes covers the full library, including unplaced notes. |
 
-Breadcrumbs plus a direct route Home keep deep navigation predictable. The same note must be reachable through the canvas and the list.
+Keep the location of a note distinct from the [route back to it](LIST_AND_CANVAS.md#back-follows-the-visit-location-follows-the-filing). A breadcrumb above the writing area is a proposal. The Mac toolbar omits the document title and path under D-061.
 
 ## Principles
 
@@ -34,8 +36,8 @@ Breadcrumbs plus a direct route Home keep deep navigation predictable. The same 
 ## Platform rules
 
 - **Windows:** WinUI 3, native title bar with content extending into it. Mica default for persistent chrome; Acrylic for transient surfaces; Solid always available. Segoe UI Variable, Fluent icons, `NavigationView`, `ListView`, `AutoSuggestBox`, `ContentDialog`. Keep caption controls, Snap, DPI and narrow windows working.
-- **macOS:** SwiftUI with AppKit interop only for a real platform gap. `NavigationSplitView`, `List`, `Table`, `.searchable`, `Settings` scene, `commands`. SF Pro and SF Symbols only on Apple platforms.
-- **Editor area:** CodeMirror 6 only, inside the system web view (D-003). Bundled local files only, no network, strict CSP, vault-bounded assets, native theming. Everything around it stays native.
+- **macOS.** Use native SwiftUI and AppKit controls. The note list uses an AppKit table under D-061. Keep SF Pro and SF Symbols for native controls and respect the chosen typeface in the document.
+- **Writing area.** CodeMirror 6 runs only in the editor web view, with bundled local assets and no network calls. The [Windows alpha](../apps/windows/README.md) currently uses a native plain Markdown editor. Keep surrounding controls native on both platforms.
 
 ## Interaction rules for agents
 
@@ -60,4 +62,4 @@ Record any change to accepted organization in a new owner-approved decision firs
 
 ## Decisions
 
-[D-010](DECISIONS.md) file mapping · [D-011](DECISIONS.md) tasks and reminders · [D-003](DECISIONS.md) editor web view · [D-032](DECISIONS.md) desktop spatial and list direction.
+See [Decisions](DECISIONS.md) for D-003 (editor), D-010 (filing), D-011 (tasks), D-032 (spatial views) and D-109 (Mac appearance).
