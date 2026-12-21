@@ -11,6 +11,7 @@ Same branch and worktree as the entry below (`mac/binder-books-filing`), from th
 - **Editor:** typing `[] ` at the start of a line makes a checklist item, and checking a box plays a short pop (none with Reduce Motion).
 - **Slash list:** it now hides while the note scrolls and comes back at the caret when scrolling stops (`motion.scrollSettleMs`), like the selection bar. The Mac no longer turns a scroll into Escape, which closed it for good.
 - **Checks:** editor lint and 86 tests; 154 Mac logic tests; the app build; the self-test type-checks. Not verified on screen: the style typefaces, how the list animation feels, the header targets, the checkbox pop, and the slash list returning after a scroll.
+- **Visual audit of captured screens** (main window at normal and minimum width, Appearance top and bottom, Quick Appearance, font list, search, slash list, format popover, high contrast, message capsule, style rows): the style names do take their typefaces (Editorial serif, Technical mono), and the panels read cleanly. Two apparent defects were checked: dark popovers in the pictures are a capture artifact of their translucent material, not a real appearance (the popover's effective appearance is Aqua), so nothing was changed for them. One real defect was fixed: **Move To…** used ⇧⌘M, which is Inline Code, and is now ⌥⌘M. The style rows' "Aa" previews still fall back to plain text in the self-test because the page's preset images are absent there.
 
 ## Mac books, note filing and appearance fixes · 2026-12-21 · Model: SubQ Savant 1.4 Free
 

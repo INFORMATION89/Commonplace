@@ -145,7 +145,8 @@ import AppKit
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
     let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote() }
-    move.keyEquivalentModifierMask = [.command, .shift]
+    // Not Shift-Command-M: that is Inline Code in the editor.
+    move.keyEquivalentModifierMask = [.command, .option]
     move.available = { window.commandNoteIDs.count == 1 }
     let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
     book.keyEquivalentModifierMask = [.command, .shift]
