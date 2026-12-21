@@ -73,11 +73,12 @@ struct SearchPane: View {
           Divider()
           Toggle("Show Replace", isOn: $model.replacing)
         } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
-        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.visible).fixedSize()
         .help("Search options").accessibilityLabel("Search options")
         Spacer()
-        Button { model.run("findPrevious") } label: { Image(systemName: "chevron.up") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match")
-        Button { model.run("findNext") } label: { Image(systemName: "chevron.down") }.help(model.tip("findNext")).accessibilityLabel("Next match")
+        // With nothing to move through the arrows step back rather than looking live.
+        Button { model.run("findPrevious") } label: { Image(systemName: "chevron.up") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match").disabled(search.count == 0)
+        Button { model.run("findNext") } label: { Image(systemName: "chevron.down") }.help(model.tip("findNext")).accessibilityLabel("Next match").disabled(search.count == 0)
       }
       .buttonStyle(.borderless)
       if model.replacing {
@@ -199,18 +200,18 @@ struct InfoPane: View {
       if let notes {
         Section("Note") {
           LabeledContent("Location", value: location(notes))
-          LabeledContent("Saved", value: saved(notes))
+          LabeledContent("Status", value: saved(notes))
           LabeledContent("Sync", value: "Off")
         }
-        Text("Notes are saved on this Mac in the evaluation library. Nothing is synced or sent anywhere.")
+        Text("Saved on this Mac in the evaluation library; nothing is synced.")
           .font(.callout).foregroundStyle(.secondary)
       } else {
         Section("Practice Note") {
           LabeledContent("Location", value: "This window only")
-          LabeledContent("Saved", value: "Not saved")
+          LabeledContent("Status", value: "Not saved")
           LabeledContent("Sync", value: "Off")
         }
-        Text("This is a made-up practice note. Nothing here is saved, and it disappears when you quit.")
+        Text("A made-up practice note: it disappears when you quit.")
           .font(.callout).foregroundStyle(.secondary)
       }
     }

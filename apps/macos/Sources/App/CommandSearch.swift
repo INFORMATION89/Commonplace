@@ -125,6 +125,19 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     closing = false
     makeKeyAndOrderFront(nil)
     comeIn()
+    // SwiftUI's scrolling view paints an opaque rectangle inside the glass; let the glass show through.
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let content = self.contentView else { return }
+      self.clearScrollBackgrounds(content)
+    }
+  }
+
+  private func clearScrollBackgrounds(_ view: NSView) {
+    if let scroll = view as? NSScrollView {
+      scroll.drawsBackground = false
+      scroll.backgroundColor = .clear
+    }
+    for child in view.subviews { clearScrollBackgrounds(child) }
   }
 
   /// It fades in and grows slightly, like Spotlight; with Reduce Motion it only fades.
@@ -216,7 +229,7 @@ private struct PaletteView: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: Metric.gap) {
-        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+        Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
         SearchField(prompt: "Search notes and commands", text: $palette.text, focus: palette.focusTick, onMove: { palette.move($0) },
           onReturn: { _ in choose(palette.current) }, onCancel: cancel, large: true)
       }
@@ -230,6 +243,8 @@ private struct PaletteView: View {
           .padding(.bottom, Metric.gap / 2)
       }
     }
+    // The glass is the only surface: no pane or row may paint its own rectangle over it.
+    .background(.clear)
   }
 
   private var list: some View {
@@ -246,6 +261,8 @@ private struct PaletteView: View {
         .padding(.horizontal, Metric.paletteInsets.list)
       }
       .scrollIndicators(.never)
+      .scrollContentBackground(.hidden)
+      .background(.clear)
       .onChange(of: palette.index) { _, index in
         if palette.items.indices.contains(index) { scroll.scrollTo(palette.items[index].id) }
       }

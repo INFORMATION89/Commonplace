@@ -1,5 +1,23 @@
 # Handoff
 
+## Mac F7 visual polish · 2026-12-20 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/f7-visual-polish`, stacked on `mac/f7-functional-fixes` (`a15f87c`), local only (no PR). Mac app and its embedded editor. No screenshots were supplied in this session, so the changes follow the written list and F7/D-109.
+
+- **Editor typography.** Title 2.2 → 1.9 em with slightly tighter tracking; each heading's space is split 60% above and 30% below instead of all above, so a heading no longer opens a wide gap above it and crowds the line below. Preset faces and D-109 layout defaults are untouched, and manual spacing still scales.
+- **Appearance controls.** Style cards are an even two-column grid, Text Size sits with Font under Typography, Column reads Column Width, the three slider stops are named under the slider, the reset arrow is filled and tinted with clearer help, and Reset is named for its scope (All Notes / This Notebook / This Note) with a footer saying other scopes keep theirs.
+- **Info inspector.** "Saved" is now "Status", so it no longer reads "Saved  Saved"; the library and practice explanations are shorter.
+- **Find.** The options menu shows its indicator and Previous/Next are disabled when there are no matches. Done and the keyboard behavior stay.
+- **Settings.** The General selector is "App Appearance", the Focus copy is shorter, a footer says Paragraph and Sentence are alternatives, and every pane gets the same bottom margin. Appearance copy no longer describes the hidden Section and Paragraph scopes.
+- **Colors.** The chosen row gets an accent background and a filled check, its name is semibold, color names use a middle dot, and make-palette is a labeled "New". Favorites, search and attribution stay.
+- **Command palette.** The opaque scroll-view rectangle inside the glass is turned off at the AppKit level (the artifact in the owner's capture); the field is 20 pt with a matching magnifier, and section headers are a little taller. Native material, resizing, keyboard behavior and command targeting are unchanged.
+- **Main window.** Folder lines in the note list are readable in dark mode, and a long title gives way last to the preview and folders.
+- **Binder wording.** The appearance "notebook" scope is a window-wide scope, not a binder (F7), so it kept its name and no binder override is claimed in its copy.
+
+Verified: editor lint and 84 tests, the app build, and one visual pass in an isolated synthetic library (main window, Appearance in the inspector and Settings, Writing, Find, ⌘K, Shortcuts). The palette now draws directly on the glass with no rectangular band.
+
+Not verified: the palette picker's selected row and "New" button were not seen in a capture (that row sits below the fixed Settings window); those changes are structural. Without the owner's screenshots, finer comparisons with the references remain open. Full walkthrough, CI and PR work were skipped as asked.
+
 ## Mac F7 functional fixes · 2026-12-20 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/f7-functional-fixes`, from `origin/main` (`c573c4a`), local only (no PR). Mac app and its embedded editor.

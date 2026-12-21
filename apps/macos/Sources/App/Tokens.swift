@@ -28,7 +28,7 @@ enum Metric {
   static let noticeRise: CGFloat = 6
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
-  static let palette = (width: CGFloat(640), minWidth: CGFloat(360), field: CGFloat(52), row: CGFloat(40), rows: 8, compact: 3, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  static let palette = (width: CGFloat(640), minWidth: CGFloat(360), field: CGFloat(52), row: CGFloat(40), rows: 8, compact: 3, corner: CGFloat(26), fontSize: CGFloat(20), header: CGFloat(28), empty: CGFloat(64))
   /// The palette's inner spacing: the inset from its edge for the search field and the section titles, a row's own
   /// inset, the gap after a row's icon, the list's inset, the corner of the chosen row, and the width kept for an icon.
   static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))

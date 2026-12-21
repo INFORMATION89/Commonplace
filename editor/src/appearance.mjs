@@ -69,7 +69,7 @@ export const familyCss = id => families.find(family => family.id === id)?.css ??
 
 const heading = { weight: 600, letterSpacing: -0.01, lineHeight: 1.3 };
 const base = {
-  title: { family: "system", size: 2.2, weight: 700, lineHeight: 1.15, letterSpacing: -0.025, spacing: 0 },
+  title: { family: "system", size: 1.9, weight: 700, lineHeight: 1.15, letterSpacing: -0.02, spacing: 0 },
   h1: { family: "system", size: 1.7, spacing: 1.1, ...heading }, h2: { size: 1.4, spacing: 1 }, h3: { size: 1.2, spacing: 0.9 },
   h4: { size: 1.08, spacing: 0.8 }, h5: { size: 1, spacing: 0.7 }, h6: { size: 0.92, spacing: 0.7 },
   body: { family: "system", size: 1, weight: 400, lineHeight: 1.6, letterSpacing: 0, spacing: 0 },
