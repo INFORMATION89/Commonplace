@@ -357,7 +357,7 @@ const cases = {
     await settle();
     assert.equal(await shown(), false, "a real scroll sends it away");
   },
-  async "spacing glides and the column cross-fades, keeping the reading place; a new change takes over; none with Reduce Motion"({ load, page, settle }) {
+  async "spacing and the column glide, keeping the reading place; a new change takes over; none with Reduce Motion"({ load, page, settle }) {
     await load(Array.from({ length: 120 }, (_, i) => "paragraph number " + i + " with a few words in it").join("\n\n"));
     await page.evaluate(() => scrollTo(0, 900));
     await settle();
@@ -369,18 +369,43 @@ const cases = {
       // Only animations the page itself started: the caret's blink is a CSS animation of its own.
       const moving = document.getAnimations().filter(a => a.constructor === Animation);
       window.__running = moving;
-      return { moving: moving.length, column: moving.some(a => a.effect.target?.classList.contains("cm-editor")),
-        drift: Math.abs(line.getBoundingClientRect().top - before), cost };
+      return { moving: moving.length, drift: Math.abs(line.getBoundingClientRect().top - before), cost };
     }, [property, value]);
     const spacing = await change("lineSpacing", "loose");
-    assert.ok(spacing.moving > 0 && !spacing.column, "rows glide to their new places");
+    assert.ok(spacing.moving > 0, "rows glide to their new places");
     assert.ok(spacing.drift < 2, "the line being read stays where it was: " + spacing.drift);
     const first = await page.evaluate(() => window.__running.length);
     const again = await change("paragraphSpacing", "large");
     assert.ok(again.drift < 2);
     assert.equal(await page.evaluate(() => window.__running.length && true), true);
-    const column = await change("column", "narrow");
-    assert.ok(column.column, "the column cross-fades");
+    // The column is a CSS transition: read the text's width frame by frame until it ends.
+    const glide = (value, next) => page.evaluate(async ([value, next]) => {
+      // Rows still gliding from a spacing change would be measured mid-way.
+      await Promise.allSettled(document.getAnimations().filter(a => a.constructor === Animation).map(a => a.finished));
+      // The reading place is the first line on screen.
+      const line = [...document.querySelectorAll(".cm-line")].find(node => node.getBoundingClientRect().bottom > 0), before = line.getBoundingClientRect().top;
+      const width = () => { const s = getComputedStyle(line); return line.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); };
+      const style = value => window.commonplace.call("style", { scope: "document", property: "column", value });
+      const widths = [width()], started = performance.now();
+      await style(value);
+      const cost = performance.now() - started;
+      while (document.documentElement.classList.contains("column-moving")) {
+        await new Promise(requestAnimationFrame);
+        widths.push(width());
+        // A second choice part of the way through.
+        if (next && widths.at(-1) !== widths[0]) { await style(next); next = null; widths.push(width()); }
+      }
+      widths.push(width());
+      return { widths, cost, drift: Math.abs(line.getBoundingClientRect().top - before) };
+    }, [value, next]);
+    const between = ({ widths }) => widths.filter(w => w > Math.min(widths[0], widths.at(-1)) + 1 && w < Math.max(widths[0], widths.at(-1)) - 1);
+    const column = await glide("narrow");
+    assert.ok(column.widths.at(-1) < column.widths[0] && between(column).length, "the column glides: " + column.widths);
+    assert.ok(column.drift < 2, "the reading place is kept: " + column.drift);
+    const wide = await glide("wide");
+    const taken = await glide("narrow");
+    const over = await glide("wide", "regular");
+    assert.ok(over.widths.at(-1) > taken.widths.at(-1) && over.widths.at(-1) < wide.widths.at(-1), "the new choice takes over: " + over.widths);
     assert.ok(first > 0);
     console.log("  layout cost ms (line, paragraph, column):", [spacing.cost, again.cost, column.cost].map(Math.round).join(", "));
     assert.ok(spacing.cost < 120 && again.cost < 120 && column.cost < 120, "layout stays cheap: " + [spacing.cost, again.cost, column.cost].map(Math.round));
@@ -394,10 +419,9 @@ const cases = {
     });
     assert.equal(old, 0, "the new change interrupts the old one");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const [property, value] of [["lineSpacing", "loose"], ["column", "wide"]]) {
-      const still = await change(property, value);
-      assert.equal(still.moving, 0, property + " does not animate with Reduce Motion");
-    }
+    assert.equal((await change("lineSpacing", "loose")).moving, 0, "spacing does not animate with Reduce Motion");
+    const still = await glide("wide");
+    assert.ok(still.widths.at(-1) > still.widths[0] && !between(still).length, "the column does not glide with Reduce Motion: " + still.widths);
   },
   async "the slash list's current row follows the pointer"({ load, type, message, call }) {
     await load("");

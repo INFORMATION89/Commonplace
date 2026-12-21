@@ -942,7 +942,12 @@ suite({
     const share = () => page.evaluate(() => { const l = document.querySelector(".cm-line:last-child"), s = getComputedStyle(l); return l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); });
     await page.setViewportSize({ width: 1600, height: 800 });
     const widths = [];
-    for (const value of ["narrow", "regular", "wide"]) { await style("document", "column", value); widths.push(await share()); }
+    for (const value of ["narrow", "regular", "wide"]) {
+      await style("document", "column", value);
+      // The column glides: measure once it has arrived.
+      await page.waitForFunction(() => !document.documentElement.classList.contains("column-moving"));
+      widths.push(await share());
+    }
     assert.ok(widths[0] < widths[1] && widths[1] < widths[2], "the column grows with its choice: " + widths);
     assert.ok(widths[1] <= 44 * 17 + 1, "Regular stops at its ceiling: " + widths[1]);
   },
