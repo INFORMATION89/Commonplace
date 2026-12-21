@@ -47,6 +47,9 @@ enum Metric {
   /// Floating panels: clear room around the glass so its edge is not cut off,
   /// and the padding between the glass and what it holds.
   static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
+  /// The transparent room a floating panel keeps around its glass, so the glass's shadow fades out before the
+  /// window's rectangular bounds cut it.
+  static let glassShadow: CGFloat = 28
   static let linkForm: CGFloat = 380
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.

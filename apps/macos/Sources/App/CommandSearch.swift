@@ -112,10 +112,10 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     shell.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(shell)
     NSLayoutConstraint.activate([
-      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.panelMargin),
-      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.panelMargin),
-      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.panelMargin),
-      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.panelMargin),
+      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.glassShadow),
+      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.glassShadow),
+      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.glassShadow),
+      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
     ])
     contentView = container
     palette.resized = { [weak self] in self?.fit() }
@@ -131,10 +131,11 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     openings += 1
     previous = window.firstResponder
     // The palette follows the app's own Light/Dark/System choice, not the system's alone.
-    appearance = window.effectiveAppearance
+    let look = window.effectiveAppearance
+    appearance = look
     if #available(macOS 26, *), let glass = shell as? NSGlassEffectView {
-      glass.appearance = window.effectiveAppearance
-      glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
+      glass.appearance = look
+      glass.tintColor = Self.glassTint(for: look)
     }
     // Read the menus first: once the palette is the key window they would be checked against it.
     let entries = MenuBuilder.paletteCommands(NSApp.mainMenu)
@@ -151,6 +152,16 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
       guard let self, let content = self.contentView else { return }
       self.clearScrollBackgrounds(content)
     }
+  }
+
+  /// The tint resolved for the appearance the palette draws in. `windowBackgroundColor` is dynamic, and left alone
+  /// it resolves against the system's appearance instead of the app's own Light/Dark choice.
+  private static func glassTint(for appearance: NSAppearance) -> NSColor {
+    var color = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
+    appearance.performAsCurrentDrawingAppearance {
+      color = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint).usingColorSpace(.sRGB) ?? color
+    }
+    return color
   }
 
   private func clearScrollBackgrounds(_ view: NSView) {
@@ -186,7 +197,8 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   private func fit(centeredOn window: NSWindow? = nil) {
     if let window { host = window }
     // Within a small window the panel narrows and shortens; the field stays at the top.
-    let width = host.map { min(Metric.palette.width, max(Metric.palette.minWidth, $0.frame.width - 2 * Metric.panelMargin)) } ?? frame.width
+    // The glass plus its shadow margin has to fit inside the window it sits over.
+    let width = host.map { min(Metric.palette.width, max(Metric.palette.minWidth, $0.frame.width - 2 * Metric.glassShadow)) } ?? frame.width - 2 * Metric.glassShadow
     if let host {
       let room = top - host.frame.minY - Metric.panelMargin - Metric.palette.field - Metric.gap - palette.emptyHeight
       let rows = (room - CGFloat(palette.sections.count) * Metric.palette.header) / Metric.palette.row
@@ -197,7 +209,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     let height = Metric.palette.field + (below > 0 ? below + Metric.gap : 0)
     let x = host.map { $0.frame.midX - width / 2 } ?? frame.minX
     // The glass keeps the place it had; the window grows around it for the shadow.
-    let margin = Metric.panelMargin
+    let margin = Metric.glassShadow
     setFrame(NSRect(x: x - margin, y: top - height - margin, width: width + 2 * margin, height: height + 2 * margin), display: true)
   }
 
