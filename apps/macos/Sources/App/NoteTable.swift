@@ -381,8 +381,9 @@ private final class NoteCell: NSTableCellView {
     name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
     preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     preview.textColor = .secondaryLabelColor
-    folders.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
-    folders.textColor = .tertiaryLabelColor
+    folders.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    // The folders were nearly invisible in dark appearance; they stay quieter than the preview, but readable.
+    folders.textColor = .secondaryLabelColor
     let stack = NSStackView(views: [name, preview, folders])
     stack.orientation = .vertical
     stack.alignment = .leading
@@ -393,6 +394,8 @@ private final class NoteCell: NSTableCellView {
       label.maximumNumberOfLines = 1
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
+    // A long title gives way last: the preview and the folders truncate before it.
+    name.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
     addSubview(stack)
     restyle()
     NSLayoutConstraint.activate([
@@ -409,7 +412,7 @@ private final class NoteCell: NSTableCellView {
     let selected = backgroundStyle == .emphasized
     name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
     preview.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
-    folders.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.7) : .tertiaryLabelColor
+    folders.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
   }
 
   func show(_ hit: NoteHit) {

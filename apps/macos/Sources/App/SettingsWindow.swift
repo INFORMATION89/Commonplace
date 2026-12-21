@@ -78,7 +78,7 @@ private struct GeneralSettings: View {
   var body: some View {
     Form {
       Section {
-        Picker("Appearance", selection: $appearanceMode) {
+        Picker("App Appearance", selection: $appearanceMode) {
           ForEach(WindowController.appearanceChoices, id: \.mode) { Text($0.title).tag($0.mode) }
         }
         .onChange(of: appearanceMode) { _, mode in WindowController.applyAppearanceMode(mode) }
@@ -87,7 +87,7 @@ private struct GeneralSettings: View {
         Toggle("Show word count", isOn: $model.showDetails)
       }
       Section {
-        Text("Appearance, focus and swipe choices are remembered on this Mac. “Show word count” and custom shortcuts return to their defaults when you quit. "
+        Text("Appearance, focus, swipe, word count and shortcut choices are remembered on this Mac. "
           + (usesLibrary
             ? "Notes and looks are saved in the evaluation library."
             : "Practice notes are not saved and disappear when you quit."))
@@ -95,6 +95,8 @@ private struct GeneralSettings: View {
       }
     }
     .formStyle(.grouped)
+    // A consistent breath below the last section in every pane.
+    .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .onChange(of: [model.showDetails]) { changed() }
   }
 }
@@ -104,15 +106,23 @@ private struct WritingSettings: View {
   let model: EditorModel
   var body: some View {
     Form {
-      Section("Focus") {
-        Text("Focus Mode and its three parts (hide the interface, emphasize the paragraph, typewriter scrolling) are in View › Focus. These choose what the page emphasizes.").font(.callout).foregroundStyle(.secondary)
+      Section {
+        Text("Choose what the page emphasizes. Turn Focus Mode on, and hide the interface, in View › Focus.")
+          .font(.callout).foregroundStyle(.secondary)
         ForEach(["focus.paragraph", "focus.sentence", "focus.typewriter"], id: \.self) { id in
           Toggle(model.command(id)?.name ?? id, isOn: Binding(get: { model.state(id).isOn }, set: { _ in model.run(id) }))
         }
+      } header: {
+        Text("Focus")
+      } footer: {
+        // They are alternatives, not layers: one emphasis is active at a time.
+        Text("Paragraph dims everything outside the paragraph at the caret; Sentence narrows that to the current sentence.")
       }
       SwipeSettings()
     }
     .formStyle(.grouped)
+    // A consistent breath below the last section in every pane.
+    .contentMargins(.bottom, Metric.gap, for: .scrollContent)
   }
 }
 
@@ -120,8 +130,9 @@ private struct WritingSettings: View {
 private struct AppearanceSettings: View {
   let model: EditorModel
   var body: some View {
-    AppearanceControls(model: model, scope: .application) {
-      Text("These choices apply to every note. A notebook, note, section or paragraph can override any of them.").font(.callout).foregroundStyle(.secondary)
+    AppearanceControls(model: model, scope: .application, styleLayout: .grid) {
+      Text("These choices apply to every note. The open note can override any of them.")
+        .font(.callout).foregroundStyle(.secondary)
     }
   }
 }
@@ -181,6 +192,8 @@ private struct ShortcutSettings: View {
       }
     }
     .formStyle(.grouped)
+    // A consistent breath below the last section in every pane.
+    .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .task(id: text) {
       let query = text.trimmingCharacters(in: .whitespaces)
       let next = query.isEmpty ? nil : await model.call("filter", ["text": query]) as? [String]

@@ -21,11 +21,15 @@ final class EditorModel {
   private(set) var search = SearchState()
   private(set) var link: String?
   private(set) var appearance = Appearance()
+  private(set) var appearanceScopes: [String: Appearance] = [:]
+  func appearance(for scope: Scope) -> Appearance { appearanceScopes[scope.rawValue] ?? appearance }
   private(set) var colors: Colors?
   private(set) var context = ContextTarget()
   private(set) var ready = false
   /// The page's own pictures of its bundled typefaces, keyed by family.
   private(set) var fontImages: [String: NSImage] = [:]
+  /// "Aa" drawn in each style's real body font, keyed by style.
+  private(set) var presetImages: [String: NSImage] = [:]
   /// Each family's name alone, drawn in it at the size of a pop-up's value.
   /// Sizes and sample sentence of the font pictures, as the page drew them.
   private(set) var fontPreview = FontPreview()
@@ -41,7 +45,10 @@ final class EditorModel {
   private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
-  var showDetails = false
+  /// Whether the toolbar shows the word count; remembered on this Mac.
+  var showDetails = UserDefaults.standard.bool(forKey: AppConfig.wordCountKey) {
+    didSet { UserDefaults.standard.set(showDetails, forKey: AppConfig.wordCountKey) }
+  }
   /// Raised to move focus into the search field, even when already visible.
   var searchFocus = 0
   var replacing = false
@@ -64,8 +71,26 @@ final class EditorModel {
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
 
+  /// Whether this load of the page has already been given the remembered shortcuts.
+  @ObservationIgnored private var restoredKeys = false
+
   /// Marks the page as not ready: it is being loaded again.
-  func reloading() { ready = false }
+  func reloading() { ready = false; restoredKeys = false }
+
+  /// Replays the shortcuts remembered on this Mac through the page's own assignment commands, so conflict checks and
+  /// reserved keys still apply. A shortcut that no longer fits is left at its default.
+  private func restoreKeys() {
+    guard let stored = UserDefaults.standard.dictionary(forKey: AppConfig.shortcutsKey) as? [String: String] else { return }
+    for (id, key) in stored.sorted(by: { $0.key < $1.key }) {
+      if key.isEmpty { send("clearKey", ["id": id]) } else { send("assignKey", ["id": id, "key": key]) }
+    }
+  }
+
+  /// Keeps only the commands the person changed; "" is a shortcut they cleared.
+  private func rememberKeys() {
+    let custom = bindings.compactMapValues { $0.custom ? ($0.key ?? "") : nil }
+    UserDefaults.standard.set(custom, forKey: AppConfig.shortcutsKey)
+  }
 
   /// Returns once the page has said it is ready.
   func untilReady() async {
@@ -135,8 +160,18 @@ final class EditorModel {
         image.isTemplate = true
         return image
       }
+      let presetSize = NSSize(width: body["presetWidth"] as? Double ?? 0, height: body["presetHeight"] as? Double ?? 0)
+      presetImages = (body["presetImages"] as? [String: String] ?? [:]).compactMapValues { text in
+        guard let data = Data(base64Encoded: text), let image = NSImage(data: data) else { return nil }
+        image.size = presetSize
+        image.isTemplate = true
+        return image
+      }
     case "bindings":
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
+      // The page keeps the shortcuts in memory, so the first report after a load restores this Mac's changes; later
+      // reports (an assignment, a reset, Reset All) are what gets remembered.
+      if !restoredKeys { restoredKeys = true; restoreKeys() } else { rememberKeys() }
       received(.bindings)
     case "state": apply(body["state"] as? [String: Any] ?? [:])
     case "changed":
@@ -195,6 +230,7 @@ final class EditorModel {
       case "table": inTable = value as? Bool ?? false
       case "search": search = read(SearchState.self, value) ?? search
       case "link": link = value as? String
+      case "appearanceScopes": appearanceScopes = read([String: Appearance].self, value) ?? appearanceScopes
       case "appearance": appearance = read(Appearance.self, value) ?? appearance
       case "colors": colors = read(Colors.self, value)
       default: break

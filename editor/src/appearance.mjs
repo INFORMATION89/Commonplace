@@ -63,13 +63,13 @@ export const families = Object.freeze([
   { id: "plexSerif", label: "IBM Plex Serif", css: "'IBM Plex Serif', ui-serif, Georgia, serif" },
   { id: "plexMono", label: "IBM Plex Mono", css: "'IBM Plex Mono', ui-monospace, Menlo, monospace" },
 ]);
-const familyCss = id => families.find(family => family.id === id)?.css ??
+export const familyCss = id => families.find(family => family.id === id)?.css ??
   // An installed font named by the host. Quote it; fall back if absent.
   `"${String(id).replace(/["\;{}<>\n]/g, "")}", system-ui, sans-serif`;
 
 const heading = { weight: 600, letterSpacing: -0.01, lineHeight: 1.3 };
 const base = {
-  title: { family: "system", size: 2.2, weight: 700, lineHeight: 1.15, letterSpacing: -0.025, spacing: 0 },
+  title: { family: "system", size: 1.9, weight: 700, lineHeight: 1.15, letterSpacing: -0.02, spacing: 0 },
   h1: { family: "system", size: 1.7, spacing: 1.1, ...heading }, h2: { size: 1.4, spacing: 1 }, h3: { size: 1.2, spacing: 0.9 },
   h4: { size: 1.08, spacing: 0.8 }, h5: { size: 1, spacing: 0.7 }, h6: { size: 0.92, spacing: 0.7 },
   body: { family: "system", size: 1, weight: 400, lineHeight: 1.6, letterSpacing: 0, spacing: 0 },
@@ -77,15 +77,22 @@ const base = {
   codeBlock: { size: 0.88 }, table: { size: 0.95, lineHeight: 1.45 }, caption: { size: 0.85, lineHeight: 1.4 },
 };
 const variant = changes => Object.fromEntries(Object.keys({ ...base, ...changes }).map(role => [role, { ...base[role], ...changes[role] }]));
+// A style's layout defaults (D-109). An explicit setting at a scope wins, then that scope's style.
+const presetLayout = {
+  everyday: { column: "regular", lineSpacing: "regular", paragraphSpacing: "regular" },
+  editorial: { column: "regular", lineSpacing: "loose", paragraphSpacing: "regular" },
+  journal: { column: "narrow", lineSpacing: "regular", paragraphSpacing: "large" },
+  technical: { column: "regular", lineSpacing: "tight", paragraphSpacing: "small" },
+};
 export const presets = Object.freeze([
-  { id: "everyday", label: "Everyday", roles: base },
-  { id: "editorial", label: "Editorial", roles: variant({
+  { id: "everyday", label: "Everyday", roles: base, layout: presetLayout.everyday },
+  { id: "editorial", label: "Editorial", layout: presetLayout.editorial, roles: variant({
     title: { family: "sourceSerif", weight: 600 }, h1: { family: "sourceSerif" }, body: { family: "sourceSerif", lineHeight: 1.65 },
     quote: { size: 1.08 }, inlineCode: { family: "plexMono", size: 0.86 }, table: { family: "sourceSans" }, caption: { family: "sourceSans" } }) },
-  { id: "journal", label: "Journal", roles: variant({
+  { id: "journal", label: "Journal", layout: presetLayout.journal, roles: variant({
     title: { family: "plexSerif", weight: 400, letterSpacing: -0.02 }, h1: { family: "plexSerif", weight: 400 },
     body: { family: "plexSans", lineHeight: 1.7 }, quote: { family: "plexSerif" }, inlineCode: { family: "plexMono", size: 0.88 } }) },
-  { id: "technical", label: "Technical", roles: variant({
+  { id: "technical", label: "Technical", layout: presetLayout.technical, roles: variant({
     title: { family: "plexSans", weight: 600 }, h1: { family: "plexSans" }, body: { family: "plexMono", size: 0.92, lineHeight: 1.6 },
     inlineCode: { family: "plexMono", size: 0.92 }, table: { family: "plexSans" } }) },
 ]);
@@ -97,8 +104,8 @@ export const treatments = Object.freeze({ accent: "Accent Only", tinted: "Tinted
 // Text Size is a percentage of the default size.
 export const bodySize = Object.freeze({ min: 80, max: 160, step: 5, base: 17 });
 
-// Application-wide defaults. Every narrower scope starts empty.
-export const initial = () => ({ preset: "everyday", bodySize: 100, column: "regular", lineSpacing: "regular", paragraphSpacing: "regular", palette: "auto", treatment: "accent", roles: {} });
+// Application-wide defaults. Width and spacing follow the style unless set.
+export const initial = () => ({ preset: "everyday", bodySize: 100, palette: "auto", treatment: "accent", roles: {} });
 
 // Scopes run from nearest to farthest. Each property is found on its own,
 // so a section can change one value and still follow the document.
@@ -108,7 +115,13 @@ export class Cascade {
     this.presets = [...presets, ...customPresets];
   }
   setting(name) {
-    for (const scope of this.scopes) if (scope[name] !== undefined) return { value: scope[name], from: scope };
+    for (const scope of this.scopes) {
+      if (scope[name] !== undefined) return { value: scope[name], from: scope };
+      // A style supplies its layout where this scope has no explicit choice.
+      const preset = scope.preset && this.presets.find(entry => entry.id === scope.preset);
+      const value = preset?.layout?.[name];
+      if (value !== undefined) return { value, from: scope, preset: true };
+    }
     return { value: undefined, from: null };
   }
   role(role, property) {

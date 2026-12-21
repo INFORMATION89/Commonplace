@@ -171,9 +171,10 @@ export class Styles {
     const write = writer({ scope, role, property }), next = tidy(value, role, property);
     const change = (target, parents) => {
       const chosen = write(target, next);
-      if (next === null) return chosen;
+      if (next === null || (!role && ["column", "lineSpacing"].includes(property))) return chosen;
       const without = write(target, null);
-      return this.resolved([chosen, ...parents]) === this.resolved([without, ...parents]) ? without : chosen;
+      if (this.resolved([chosen, ...parents]) !== this.resolved([without, ...parents])) return chosen;
+      return without;
     };
     if (scope === "application") this.application = change(this.application, []);
     else if (scope === "notebook") this.notebook = change(this.notebook, [this.application]);
@@ -200,17 +201,21 @@ export class Styles {
     else return this.setLocal(view, scope, () => ({}));
     return true;
   }
+  // Only the note's automatic palette changes; a chosen palette at any scope stays as it is.
   regenerate(note) {
     const before = note.style.automatic;
     do note.style.automatic = assign(note.title, note.id, ++note.style.seed); while (note.style.automatic === before);
-    delete note.style.document.palette;
   }
   savePreset(note, label) {
     const cascade = new Cascade(this.shared(note), this.presets);
     const saved = Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(resolved
       .map(name => [name, resolve(cascade, id, name).value]).filter(([, value]) => value !== undefined))]));
-    const preset = { id: "custom-" + (this.presets.length + 1), label: label.trim() || "My Preset", roles: saved, custom: true };
+    // The layout is part of the look, so the style carries it too; otherwise applying it later would quietly
+    // change width, line spacing or paragraph spacing.
+    const savedLayout = Object.fromEntries(layout.map(name => [name, cascade.setting(name).value]).filter(([, value]) => value !== undefined));
+    const preset = { id: "custom-" + (this.presets.length + 1), label: label.trim() || "My Preset", roles: saved, layout: savedLayout, custom: true };
     this.presets.push(preset);
+    // Width and line spacing stay the note's own explicit choices (D-109); they are kept through the switch.
     note.style.document = { ...note.style.document, preset: preset.id, roles: {} };
   }
   savePalette({ id, name, colors, dark }) {
@@ -220,14 +225,15 @@ export class Styles {
     return palette.id;
   }
 
-  // Everything a native panel shows, resolved for the caret's position.
-  describe(note, state) {
+  // Resolve the caret or a specific whole-note scope for native panels.
+  describe(note, state, scope = null) {
     const pos = state.selection.main.head, visible = !!state.field(visual, false);
-    const local = visible ? localScopes(state, pos) : [];
-    const scopes = [...local.map(entry => entry.scope), ...this.shared(note)];
+    const local = scope === null && visible ? localScopes(state, pos) : [];
+    const scopes = scope === "application" ? [this.application] : scope === "notebook" ? [this.notebook, this.application] : [...local.map(entry => entry.scope), ...this.shared(note)];
     const names = new Map([...local.map(entry => [entry.scope, entry.kind]), [note.style.document, "document"], [this.notebook, "notebook"], [this.application, "application"]]);
     const cascade = new Cascade(scopes, this.presets);
-    const setting = name => { const { value, from } = cascade.setting(name); return { value, from: names.get(from) }; };
+    // A value the style supplies is shown but not owned by the scope: no reset arrow.
+    const setting = name => { const { value, from, preset } = cascade.setting(name); return { value, from: preset ? null : names.get(from) }; };
     return {
       settings: Object.fromEntries(settingNames.map(name => [name, setting(name)])),
       roles: Object.fromEntries(roles.map(({ id }) => [id, Object.fromEntries(typography.map(name => {
@@ -236,7 +242,7 @@ export class Styles {
         const shown = choices[name] ? (name === "weight" ? choiceOf(name, resolve(cascade, id, "weight").value) : choiceOf(name, value)) : value ?? null;
         return [name, { value: shown, from: names.get(from) ?? null, own }];
       }))])),
-      palette: this.paletteId(note), automatic: this.paletteId(note) === note.style.automatic,
+      palette: cascade.setting("palette").value === "auto" ? note.style.automatic : cascade.setting("palette").value, automatic: cascade.setting("palette").value === "auto",
       section: visible ? (heading => heading && state.doc.lineAt(heading.from).text.replace(/^#+\s*/, ""))(sectionAt(state, pos)) ?? null : null,
       presets: [...presets, ...this.presets].map(({ id, label, custom }) => ({ id, label, custom: !!custom })),
       palettes: this.palettes.map(({ id, name, colors }) => ({ id, name, colors })), favorites: [...this.favorites],

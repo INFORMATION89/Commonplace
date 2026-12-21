@@ -918,9 +918,11 @@ suite({
     await style("application", "lineSpacing", "loose");
     assert.equal((await look()).lineSpacing.value, "tight", "nearer wins");
     await style("document", "lineSpacing", "loose");
-    assert.equal((await look()).lineSpacing.from, "application", "the same as inherited is not stored");
+    assert.equal((await look()).lineSpacing.from, "document", "an explicit choice is retained even when inherited");
     await style("application", "lineSpacing", "regular");
-    assert.equal((await look()).lineSpacing.value, "regular", "so it follows a later change");
+    assert.equal((await look()).lineSpacing.value, "loose", "the explicit choice survives a parent change");
+    await style("document", "lineSpacing", null);
+    assert.equal((await look()).lineSpacing.value, "regular", "reset follows the current parent");
     assert.equal(await style("document", "lineSpacing", "nonsense"), null, "an unknown choice is refused");
     assert.equal(await style("document", "column", 70), null, "a number is not a choice");
     await style("document", "bodySize", 100);
@@ -943,6 +945,25 @@ suite({
     for (const value of ["narrow", "regular", "wide"]) { await style("document", "column", value); widths.push(await share()); }
     assert.ok(widths[0] < widths[1] && widths[1] < widths[2], "the column grows with its choice: " + widths);
     assert.ok(widths[1] <= 44 * 17 + 1, "Regular stops at its ceiling: " + widths[1]);
+  },
+  async "a layout choice equal to the style survives a style switch"({ load, call, state }) {
+    await load("# Head\n\nOne paragraph that is here.");
+    const style = (scope, property, value) => call("style", { scope, property, value });
+    const look = async () => (await state()).appearance.settings;
+    await style("document", "preset", "everyday");
+    // Everyday is Regular. Choosing Regular is a deliberate choice, not a no-op.
+    await style("document", "lineSpacing", "regular");
+    assert.deepEqual(await look().then(s => [s.lineSpacing.value, s.lineSpacing.from]), ["regular", "document"]);
+    await style("document", "preset", "editorial");
+    assert.equal((await look()).lineSpacing.value, "regular", "the chosen Regular survives Editorial's Loose");
+    await style("document", "lineSpacing", null);
+    assert.equal((await look()).lineSpacing.value, "loose", "resetting takes Editorial's Loose");
+    // The same for Width: a manual Wide survives Journal, and reset takes Narrow.
+    await style("document", "column", "wide");
+    await style("document", "preset", "journal");
+    assert.equal((await look()).column.value, "wide", "the chosen Wide survives Journal");
+    await style("document", "column", null);
+    assert.equal((await look()).column.value, "narrow", "resetting takes Journal's Narrow");
   },
   async "a table is as wide as the text at every column width"({ load, call, page }) {
     const text = "A paragraph long enough to fill the whole column of the note, twice over if it has to, so its width is the column's.\n\n| a | b |\n| - | - |\n| 1 | 2 |";

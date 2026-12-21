@@ -88,7 +88,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h1-weight);
   line-height: var(--h1-lineHeight);
   letter-spacing: var(--h1-letterSpacing);
-  padding-top: calc(var(--h1-spacing));
+  padding-top: calc(var(--h1-spacing) * .6);
+  padding-bottom: calc(var(--h1-spacing) * .3);
 }
 .cm-editor .cm-line.h2 {
   font-family: var(--h2-family);
@@ -96,7 +97,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h2-weight);
   line-height: var(--h2-lineHeight);
   letter-spacing: var(--h2-letterSpacing);
-  padding-top: calc(var(--h2-spacing));
+  padding-top: calc(var(--h2-spacing) * .6);
+  padding-bottom: calc(var(--h2-spacing) * .3);
 }
 .cm-editor .cm-line.h3 {
   font-family: var(--h3-family);
@@ -104,7 +106,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h3-weight);
   line-height: var(--h3-lineHeight);
   letter-spacing: var(--h3-letterSpacing);
-  padding-top: calc(var(--h3-spacing));
+  padding-top: calc(var(--h3-spacing) * .6);
+  padding-bottom: calc(var(--h3-spacing) * .3);
 }
 .cm-editor .cm-line.h4 {
   font-family: var(--h4-family);
@@ -112,7 +115,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h4-weight);
   line-height: var(--h4-lineHeight);
   letter-spacing: var(--h4-letterSpacing);
-  padding-top: calc(var(--h4-spacing));
+  padding-top: calc(var(--h4-spacing) * .6);
+  padding-bottom: calc(var(--h4-spacing) * .3);
 }
 .cm-editor .cm-line.h5 {
   font-family: var(--h5-family);
@@ -120,7 +124,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h5-weight);
   line-height: var(--h5-lineHeight);
   letter-spacing: var(--h5-letterSpacing);
-  padding-top: calc(var(--h5-spacing));
+  padding-top: calc(var(--h5-spacing) * .6);
+  padding-bottom: calc(var(--h5-spacing) * .3);
 }
 .cm-editor .cm-line.h6 {
   font-family: var(--h6-family);
@@ -128,7 +133,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h6-weight);
   line-height: var(--h6-lineHeight);
   letter-spacing: var(--h6-letterSpacing);
-  padding-top: calc(var(--h6-spacing));
+  padding-top: calc(var(--h6-spacing) * .6);
+  padding-bottom: calc(var(--h6-spacing) * .3);
 }
 .cm-editor .cm-line.quote {
   font-family: var(--quote-family);

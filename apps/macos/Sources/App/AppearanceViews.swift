@@ -3,19 +3,20 @@ import SwiftUI
 struct AppearancePane: View {
   let model: EditorModel
   @State private var scope = Scope.document
+  /// Section and paragraph looks stay stored, but are not edited here (D-109).
+  private let scopes: [Scope] = [.application, .notebook, .document]
   var body: some View {
     AppearanceControls(model: model, scope: scope) {
       Picker("Change", selection: $scope) {
-        ForEach(Scope.allCases) { Text($0.label).tag($0).disabled($0 == .section && model.appearance.section == nil) }
+        ForEach(scopes) { Text($0.label).tag($0) }
       }
-      if scope == .section, let section = model.appearance.section { LabeledContent("Section", value: section) }
       Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
   }
   private var explanation: String {
     switch scope {
     case .application: "The starting point for every note."
-    case .notebook: "Every practice note in this window."
+    case .notebook: "Every note in this window."
     case .document: "Only “\(model.note.title)”."
     case .section: "The heading at the caret and everything under it."
     case .paragraph: "The paragraph at the caret."
@@ -28,43 +29,38 @@ struct AppearancePane: View {
 struct AppearanceControls<Header: View>: View {
   let model: EditorModel
   let scope: Scope
+  /// Rows in the inspector; the grid in Settings (D-109 addendum).
+  var styleLayout = StyleLayout.rows
   @ViewBuilder let header: Header
-  @State private var role = "body"
   @State private var saving = false
   @State private var presetName = ""
 
-  private var look: Appearance { model.appearance }
+  private var look: Appearance { model.appearance(for: scope) }
   /// Sections and paragraphs change type only.
   private var whole: Bool { [.application, .notebook, .document].contains(scope) }
 
   var body: some View {
     Form {
-      Section { header }
+      Section { header } footer: {
+        // At the application scope the header already says who these defaults are for.
+        if scope != .application {
+          Text("Values not set here follow the wider scope. The arrow beside one resets just that value.")
+        }
+      }
+      Section("Style") {
+        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
+        if owns("preset") {
+          Button("Use Inherited Style") { model.style(scope, "preset", .none) }
+        }
+      }
       Section("Typography") {
-        valuePicker("Style", selection: setting("preset"), own: owns("preset"), reset: { model.style(scope, "preset", .none) }) {
-          ForEach(look.presets) { Text($0.label).tag($0.id) }
+        FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
+        if whole, let size = look.settings["bodySize"]?.value.double {
+          NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize")) { model.style(scope, "bodySize", $0) }
         }
-        Picker("Text", selection: $role) { ForEach(model.catalogue.roles) { Text($0.label).tag($0.id) } }
-        FontRow(model: model, value: value("family").value.string ?? "", own: owned("family")) { model.style(scope, role: role, "family", $0) }
-        ForEach(model.catalogue.typography.filter { $0 != "family" }, id: \.self) { name in
-          if let options = model.catalogue.choices[name] {
-            if options.roles?.contains(role) ?? true {
-              valuePicker(options.label, selection: roleChoice(name), own: owned(name), reset: { model.style(scope, role: role, name, .none) }) {
-                ForEach(options.options) { Text($0.label).tag($0.id) }
-              }
-            }
-          } else if let property = model.catalogue.properties[name], let current = value(name).value.double {
-            // A size is shown as a percentage of the body text.
-            NumberRow(label: property.label, value: current * 100, range: (property.min ?? 0) * 100...(property.max ?? 1) * 100, step: (property.step ?? 0.05) * 100, own: owned(name)) { model.style(scope, role: role, name, $0.scaled(0.01)) }
-          }
-        }
-        if whole { Button("Save as Style…") { presetName = ""; saving = true } }
       }
       if whole {
         Section("Layout") {
-          if let size = look.settings["bodySize"]?.value.double {
-            NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize")) { model.style(scope, "bodySize", $0) }
-          }
           LookSliders(model: model, scope: scope)
         }
         Section("Color") {
@@ -73,52 +69,141 @@ struct AppearanceControls<Header: View>: View {
           PaletteRow(model: model, scope: scope)
           Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
         }
+        // A saved style is applied to the open note, so it is offered only where that is the scope.
+        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true } }
       } else {
         Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary)
       }
       Section {
-        Button("Reset \(scope.label)") { model.send("styleReset", ["scope": scope.rawValue]) }
+        let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Notebook" : "Reset This Note"
+        Button(reset) { model.send("styleReset", ["scope": scope.rawValue]) }
+          .help("Clears every appearance choice at this scope. Other scopes keep theirs.")
+      } footer: {
+        Text("Other scopes keep their own appearance, and the note's words are untouched.")
       }
     }
     .formStyle(.grouped)
+    .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
     .alert("Save as Style", isPresented: $saving) {
       TextField("Name", text: $presetName)
       Button("Save") { model.send("savePreset", ["label": presetName]) }
       Button("Cancel", role: .cancel) {}
-    } message: { Text("Keeps this note’s typography as a style you can reuse until you quit.") }
+    } message: { Text("Keeps this note’s type and spacing as a style you can reuse in this library.") }
   }
 
-  private func value(_ property: String) -> Appearance.RoleValue {
-    look.roles[role]?[property] ?? .init(value: .none, from: nil, own: false)
+  private var bodyFont: String { look.roles["body"]?["family"]?.value.string ?? "" }
+  private var bodyFontOwned: Bool {
+    let value = look.roles["body"]?["family"]
+    return value?.own == true && value?.from == scope.rawValue
   }
-  private func owned(_ property: String) -> Bool { value(property).own && value(property).from == scope.rawValue }
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
-  private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { look.settings[name]?.value.string ?? "" }, set: { model.style(scope, name, .text($0)) })
-  }
-  private func roleChoice(_ name: String) -> Binding<String> {
-    Binding(get: { value(name).value.string ?? "regular" }, set: { model.style(scope, role: role, name, .text($0)) })
-  }
-  private func choice(_ label: String, _ name: String, _ choices: [Choice]) -> some View {
-    valuePicker(label, selection: setting(name), own: owns(name), reset: { model.style(scope, name, .none) }) {
-      ForEach(choices) { Text($0.label).tag($0.id) }
-    }
-  }
-  /// A menu of choices that also offers the inherited value when this scope owns one. Choosing
-  /// it resets; it never becomes the selection. No extra arrow, so the menu sits at the row's edge.
-  private func valuePicker<Options: View>(_ label: String, selection: Binding<String>, own: Bool, reset: @escaping () -> Void, @ViewBuilder options: () -> Options) -> some View {
-    Picker(label, selection: Binding(get: { selection.wrappedValue }, set: { chosen in
-      if chosen == inheritedChoice { reset() } else { selection.wrappedValue = chosen }
-    })) {
-      options()
-      if own { Text("Use Inherited Value").tag(inheritedChoice) }
-    }
-  }
 }
 
-/// The tag of the "Use Inherited Value" menu item. It is never stored as a value.
-private let inheritedChoice = "\u{0}inherited"
+/// How style choices are arranged: compact rows in the inspector, where the
+/// controls around them matter most, and a grid in Settings, where the
+/// previews have room to be compared side by side (D-109 addendum).
+enum StyleLayout { case rows, grid }
+
+/// The four styles (and any saved ones), each showing "Aa" in its real body
+/// typeface (drawn by the page, which can read the bundled fonts).
+private struct StyleCards: View {
+  let model: EditorModel
+  let presets: [Appearance.Preset]
+  let chosen: String
+  var layout = StyleLayout.rows
+  let choose: (String) -> Void
+
+  var body: some View {
+    switch layout {
+    case .rows:
+      VStack(spacing: 0) {
+        ForEach(Array(presets.enumerated()), id: \.element.id) { index, preset in
+          if index > 0 { Divider() }
+          row(preset)
+        }
+      }
+    case .grid:
+      // Two even columns: the four styles read as one balanced 2×2 block at every pane width.
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: Metric.gap), GridItem(.flexible(), spacing: Metric.gap)], spacing: Metric.gap) {
+        ForEach(presets) { preset in
+          card(preset)
+        }
+      }
+    }
+  }
+
+  /// One compact line: the typeface on the left, the name beside it and the
+  /// check at the trailing edge, in the same place for every row.
+  private func row(_ preset: Appearance.Preset) -> some View {
+    let selected = preset.id == chosen
+    return Button { choose(preset.id) } label: {
+      HStack(spacing: Metric.gap) {
+        preview(preset).frame(width: Metric.styleRow.preview, alignment: .leading)
+        Text(preset.label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        checkmark(selected)
+      }
+      .padding(.vertical, Metric.styleRow.padding)
+      .padding(.horizontal, Metric.gap)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .help(preset.label)
+    .accessibilityLabel("\(preset.label) style")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private func card(_ preset: Appearance.Preset) -> some View {
+    let selected = preset.id == chosen
+    return Button { choose(preset.id) } label: {
+      VStack(alignment: .leading, spacing: Metric.gap / 2) {
+        HStack(spacing: Metric.gap) {
+          preview(preset)
+          Spacer(minLength: 0)
+          checkmark(selected)
+        }
+        .frame(height: Metric.styleRow.aa)
+        // Two lines keep longer saved names readable without shrinking the text.
+        Text(preset.label)
+          .font(.callout)
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, minHeight: Metric.styleCard.name, alignment: .topLeading)
+      }
+      .padding(Metric.gap)
+      .frame(maxWidth: .infinity, minHeight: Metric.styleCard.height, alignment: .topLeading)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: Metric.corner))
+      .overlay(RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor)))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .help(preset.label)
+    .accessibilityLabel("\(preset.label) style")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  @ViewBuilder private func preview(_ preset: Appearance.Preset) -> some View {
+    if let image = model.presetImages[preset.id] {
+      Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit)
+        .frame(height: Metric.styleRow.aa)
+        .accessibilityHidden(true)
+    } else {
+      Text("Aa").font(.title3).accessibilityHidden(true)
+    }
+  }
+
+  /// The same mark and reserved place in both arrangements; the selected trait
+  /// says the same thing to VoiceOver, so colour is never the only signal.
+  private func checkmark(_ selected: Bool) -> some View {
+    Image(systemName: "checkmark")
+      .font(.body.weight(.semibold))
+      .foregroundStyle(.tint)
+      .frame(minWidth: Metric.styleRow.check, alignment: .trailing)
+      .opacity(selected ? 1 : 0)
+      .accessibilityHidden(true)
+  }
+}
 
 extension EditorModel {
   func palette(_ id: String) -> Palette? { appearance.palettes.first { $0.id == id } ?? catalogue.palettes.first { $0.id == id } }
@@ -131,8 +216,8 @@ private struct ResetButton: View {
   let action: () -> Void
   @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
-    Button(action: action) { Image(systemName: "arrow.uturn.backward.circle") }
-      .buttonStyle(.borderless).help("Use the inherited value").accessibilityLabel("Use the inherited value")
+    Button(action: action) { Image(systemName: "arrow.uturn.backward.circle.fill") }
+      .buttonStyle(.borderless).tint(.accentColor).help("Reset to the inherited value").accessibilityLabel("Reset to the inherited value")
       .opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
       .animation(still ? nil : .easeInOut(duration: Timing.reset), value: shown)
   }
@@ -189,13 +274,14 @@ private struct FontList: View {
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
+  @State private var moreFonts = false
   /// Where the pointer last chose a row: rows that slide under it do not count.
   @State private var pointer = NSEvent.mouseLocation
   private static let installed = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
 
   var body: some View {
     let bundled = model.catalogue.families.map(\.id).filter(matches), installed = Self.installed.filter(matches)
-    let shown = bundled + installed
+    let shown = moreFonts ? installed : bundled
     VStack(spacing: 0) {
       SearchField(prompt: "Find a Font", text: $filter, focus: 1,
         onMove: { move($0, in: shown) }, onReturn: { _ in choose(shown.contains(current ?? "") ? current : shown.first) },
@@ -216,13 +302,26 @@ private struct FontList: View {
               .accessibilityIdentifier("fontUseInherited")
             }
           }
-          if !bundled.isEmpty { Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } } }
-          // Installed fonts stay on this Mac. Another device uses its own.
-          if !installed.isEmpty { Section("Installed on This Mac") { ForEach(installed, id: \.self) { row($0) } } }
+          if moreFonts {
+            Section {
+              ForEach(installed, id: \.self) { row($0) }
+            } header: {
+              HStack {
+                Text("Installed on This Mac")
+                Spacer()
+                Button("Back") { moreFonts = false }
+                  .buttonStyle(.plain)
+                  .accessibilityIdentifier("fontBack")
+              }
+            }
+          } else {
+            Section("Fonts in Commonplace") { ForEach(bundled, id: \.self) { row($0) } }
+            Button("More Fonts…") { moreFonts = true }
+          }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .overlay { if shown.isEmpty { Text("No matching fonts").foregroundStyle(.secondary) } }
+        .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
           if opened == nil { opened = (original, own) }
           current = original
@@ -317,12 +416,15 @@ private struct NumberRow: View {
 struct LookSliders: View {
   let model: EditorModel
   let scope: Scope
+  /// Paragraph spacing now comes from the style (D-109). Its stored value is left untouched.
+  private var names: [String] { model.catalogue.layout.filter { $0 != "paragraphSpacing" } }
   var body: some View {
-    ForEach(model.catalogue.layout, id: \.self) { name in
+    ForEach(names, id: \.self) { name in
       if let choice = model.catalogue.choices[name], !choice.options.isEmpty {
-        let current = model.appearance.settings[name]?.value.string
-        ThreeStops(label: choice.label, options: choice.options, selection: current ?? "regular",
-          own: scope != .application && model.appearance.settings[name]?.from == scope.rawValue,
+        let current = model.appearance(for: scope).settings[name]?.value.string
+        // The catalogue's name is shared with the editor; the Mac panel says what the choice changes.
+        ThreeStops(label: name == "column" ? "Column Width" : choice.label, options: choice.options, selection: current ?? "regular",
+          own: model.appearance(for: scope).settings[name]?.from == scope.rawValue,
           change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
       }
     }
@@ -352,6 +454,14 @@ private struct ThreeStops: View {
         stops = tracker
       }), in: 0...Double(options.count - 1), step: 1)
       .labelsHidden().accessibilityLabel(label).accessibilityValue(options[index].label)
+      // The three stops, named: the slider alone gives no hint of what lies between its ends.
+      HStack {
+        ForEach(options) { option in
+          Text(option.label).font(.caption2).foregroundStyle(option.id == selection ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+          if option.id != options.last?.id { Spacer() }
+        }
+      }
+      .accessibilityHidden(true)
     }
     .onChange(of: index) { _, shown in
       var tracker = stops ?? StopTracker(shown: shown)
@@ -369,7 +479,7 @@ private struct PaletteRow: View {
   let scope: Scope
   @State private var choosing = false
   var body: some View {
-    let look = model.appearance, current = model.palette(look.palette)
+    let look = model.appearance(for: scope), current = model.palette(look.palette)
     LabeledContent("Palette") {
       HStack {
         Button { choosing = true } label: {
@@ -377,7 +487,7 @@ private struct PaletteRow: View {
         }
         .accessibilityLabel("Palette").accessibilityValue(current?.name ?? "")
         .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
-        if scope == .document {
+        if scope == .document, look.automatic {
           Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
             .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
         }
@@ -404,56 +514,68 @@ struct PalettePicker: View {
   let scope: Scope
   @State private var filter = ""
   @State private var making = false
+  @State private var makerScope = Scope.document
 
   var body: some View {
-    let look = model.appearance, automatic = Set(model.catalogue.automatic), favorites = Set(look.favorites)
+    let look = model.appearance(for: scope), automatic = Set(model.catalogue.automatic), favorites = Set(look.favorites)
     let all = (look.palettes + model.catalogue.palettes).filter(matches)
     VStack(spacing: 0) {
       HStack {
         SearchField(prompt: "Color or Number", text: $filter)
-        Button { making = true } label: { Image(systemName: "plus") }.help("Make a palette").accessibilityLabel("Make a palette")
+        Button { makerScope = scope; making = true } label: { Label("New", systemImage: "plus") }
+          .buttonStyle(.bordered).help("Make a palette").accessibilityLabel("Make a palette")
       }
       .padding(Metric.gap)
       List {
-        if scope != .application && scope != .notebook {
-          Section {
+        Section {
+          if scope == .application {
+            // The automatic colour is the default here; nothing wider exists to inherit from.
+            Button { model.style(scope, "palette", .text("auto")) } label: { Label("Use Automatic Color", systemImage: look.automatic ? "checkmark" : "sparkles") }
+          } else if scope != .notebook {
             Button { model.style(scope, "palette", .text("auto")) } label: { Label("Automatic for This Note", systemImage: look.automatic ? "checkmark" : "sparkles") }
-            Button { model.send("regenerate") } label: { Label("Choose Another", systemImage: "arrow.triangle.2.circlepath") }
+            // Choosing another only means something while the automatic palette is the one in use.
+            if look.automatic { Button { model.send("regenerate") } label: { Label("Choose Another", systemImage: "arrow.triangle.2.circlepath") } }
+          }
+          // Back to the wider scope's colour, leaving the rest of this scope's appearance alone.
+          if scope != .application, look.settings["palette"]?.from == scope.rawValue {
+            Button { model.style(scope, "palette", .none) } label: { Label("Use Inherited Color", systemImage: "arrow.up") }
           }
         }
-        group("Favorites", all.filter { favorites.contains($0.id) })
-        group("My Palettes", look.palettes.filter(matches))
-        group("Suggested", all.filter { automatic.contains($0.id) })
-        group("All Combinations", all.filter { $0.id.hasPrefix("wada-") })
+        group("Favorites", all.filter { favorites.contains($0.id) }, chosen: look.palette, favorites: favorites)
+        group("My Palettes", look.palettes.filter(matches), chosen: look.palette, favorites: favorites)
+        group("Suggested", all.filter { automatic.contains($0.id) }, chosen: look.palette, favorites: favorites)
+        group("All Combinations", all.filter { $0.id.hasPrefix("wada-") }, chosen: look.palette, favorites: favorites)
       }
       .scrollContentBackground(.hidden)
       .buttonStyle(.plain)
       Text("From Sanzo Wada’s A Dictionary of Color Combinations").font(.caption).foregroundStyle(.secondary).padding(Metric.gap)
     }
-    .sheet(isPresented: $making) { PaletteMaker(model: model) { making = false } }
+    .sheet(isPresented: $making) { PaletteMaker(model: model, scope: makerScope) { making = false } }
   }
   private func matches(_ palette: Palette) -> Bool {
     filter.isEmpty || palette.name.localizedCaseInsensitiveContains(filter) || palette.colors.contains { $0.name.localizedCaseInsensitiveContains(filter) }
   }
-  @ViewBuilder private func group(_ title: String, _ palettes: [Palette]) -> some View {
+  @ViewBuilder private func group(_ title: String, _ palettes: [Palette], chosen chosenId: String?, favorites: Set<String>) -> some View {
     if !palettes.isEmpty {
       Section(title) {
         ForEach(palettes) { palette in
-          let chosen = palette.id == model.appearance.palette, favorite = model.appearance.favorites.contains(palette.id)
+          let chosen = palette.id == chosenId, favorite = favorites.contains(palette.id)
           HStack {
             Button { model.style(scope, "palette", .text(palette.id)) } label: {
-              HStack {
+              HStack(spacing: Metric.gap) {
                 Swatches(colors: palette.colors)
-                VStack(alignment: .leading) {
-                  Text(palette.name)
-                  Text(palette.colors.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                  Text(palette.name).fontWeight(chosen ? .semibold : .regular)
+                  Text(palette.colors.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                if chosen { Image(systemName: "checkmark") }
+                // One unmistakable mark: the filled check in the accent colour, plus the selected trait.
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).opacity(chosen ? 1 : 0)
               }
               .contentShape(.rect)
             }
             .accessibilityAddTraits(chosen ? .isSelected : [])
+            .listRowBackground(chosen ? Color.accentColor.opacity(Metric.currentRow) : nil)
             Button { model.send("favorite", ["id": palette.id]) } label: { Image(systemName: favorite ? "star.fill" : "star") }
               .help(favorite ? "Remove from favorites" : "Add to favorites").accessibilityLabel(favorite ? "Remove \(palette.name) from favorites" : "Add \(palette.name) to favorites")
           }
@@ -465,6 +587,7 @@ struct PalettePicker: View {
 
 private struct PaletteMaker: View {
   let model: EditorModel
+  let scope: Scope
   let close: () -> Void
   @State private var name = ""
   @State private var colors = [Color.accentColor, Color.orange]
@@ -488,7 +611,7 @@ private struct PaletteMaker: View {
         Spacer()
         Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
         Button("Use Palette") {
-          var value: [String: Any] = ["name": name, "colors": colors.compactMap { NSColor($0).hex }]
+          var value: [String: Any] = ["name": name, "colors": colors.compactMap { NSColor($0).hex }, "scope": scope.rawValue]
           if adjustsDark { value["dark"] = NSColor(dark).hex }
           model.send("savePalette", value)
           close()
@@ -529,7 +652,7 @@ struct QuickAppearance: View {
     .frame(width: Metric.popover.width)
   }
   private func setting(_ name: String) -> Binding<String> {
-    Binding(get: { model.appearance.settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
+    Binding(get: { model.appearance(for: .document).settings[name]?.value.string ?? "" }, set: { model.style(.document, name, .text($0)) })
   }
 }
 
