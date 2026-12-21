@@ -1,5 +1,16 @@
 # Handoff
 
+## Web link icons in the Mac app · 2026-12-21 · Model: Claude Opus 5.5
+
+Branch `mac/link-icons`, from `mac/window-list-refinement` (`9c0d512`), in `/private/tmp/commonplace-mac-link-icons`. Local only (no push, PR or merge).
+
+- **Done.** The editor change from `editor/default-type-link-icons` (`0a91b77`, Model: GPT-6, version not exposed): in Live Preview a web link shows a small monochrome icon before its text, from validated local image data or a globe. Its parent `c45577e` (built-in title typography) is left out and still needs its own review. No other dependency was needed.
+- **Changed in review.** The original always moved the caret inside a link's label when arrowing right up to it, so text typed there joined the link instead of going before it. That rule now covers only bare addresses. At a labelled link the caret stops before the icon (outside the link) going right and after it (inside the label) going left, as it already did without a visible difference; the arrow-key test now expects that one gap.
+- **Checked in the Mac app** (self-test build, own bundle id, invented notes, new check "web links show a site icon or a globe"): local icon and globe with practice notes in light and dark, globes with a library in light; a plain click places the caret, Command-click asks to open the address, typing, arrows, undo, copying the label, the line and the address, and the Markdown in the saved file. Requests to open or copy were intercepted, so no browser or clipboard was used. The app bundles the same page as the fresh editor build.
+- **Other checks.** Editor lint, 86 unit tests and the eight browser suites; 171 Mac logic tests; `swift format lint`; `git diff --check`. Three browser tests fail the same way on `9c0d512`: "named choices at every scope", "a table is as wide as the text" and "spacing glides and the column cross-fades". One unit run failed a test once and passed on two reruns; the test was not identified.
+- **Limits.** The library has no source of site icons, so every web link shows a globe. Links inside tables and email links have no icon. Fetching and caching icons stay separate decisions.
+- **Not verified.** VoiceOver, the system clipboard and a real browser opening, Android, CI, and the rest of the Mac self-test.
+
 ## Mac window and list refinement · 2026-12-21 · Model: Claude Sonnet 5.5
 
 Branch `mac/window-list-refinement`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-window-list-refinement`. Local only (no push, PR or merge). **The filing and Undo changes need independent review before merge.**

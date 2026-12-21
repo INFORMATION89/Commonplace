@@ -2,6 +2,8 @@
 
 One CodeMirror document in plain Markdown, shown as styled text. `src/` is shared by the Mac app, the Android preview and a browser page for tests. This is an evaluation with invented notes: no files, saving or network.
 
+In Live Preview, web links show a small monochrome destination icon. The practice editor supplies an invented icon for `example.com`; other sites use a globe. The editor only accepts already-local image data and does not retrieve sites. A production icon cache and acquisition remain separate decisions. The icons are decorative; labels, destinations and Markdown remain the source of the link.
+
 ## Build and check
 
 Node 24, npm 11, a POSIX shell.

@@ -82,7 +82,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     /// typing and editing (on a new note the library opens), the toolbar and menus, messages and full screen.
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
-        "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
+        "typing, Return and undo", "web links show", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
         "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
@@ -321,6 +321,67 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let closing = ContinuousClock.now
         _ = await transport.close(session: "none", leaving: nil)
         expect(ContinuousClock.now - closing < AppConfig.pageAnswer + .seconds(2), "closing a note on a page that is not ready waited too long")
+      }),
+      ("web links show a site icon or a globe and stay plain Markdown", {
+        let markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z"
+        // Requests are kept here: nothing opens in a browser or reaches the clipboard.
+        var copied: [String] = [], opened: [String] = []
+        let handle = model.received
+        model.received = { request in
+          switch request {
+          case .copy(let text): copied.append(text)
+          case .open(let url): opened.append(url.absoluteString)
+          default: handle(request)
+          }
+        }
+        defer { model.received = handle }
+        // A library note gets its id block with its first save (D-006): only the text under it is compared.
+        func body() async -> String { let all = await source(); return all.hasPrefix("---\nid: ") ? all.components(separatedBy: "\n---\n").dropFirst().joined(separator: "\n---\n") : all }
+        await load(markdown)
+        let icons = "[...document.querySelectorAll('.link-icon-start')].map(e => { const s = getComputedStyle(e, '::before'); return [e.textContent, String(parseFloat(s.width) > 5), String((s.maskImage || s.webkitMaskImage || '').includes('blob:'))].join('|'); }).join(' ')"
+        // Only the practice notes carry an invented local icon, for example.com. A library has none: every site is a globe.
+        let wanted = window.library == nil ? "word|true|true other|true|false" : "word|true|false other|true|false"
+        await until("each web link has one icon: \(wanted)") { await js(icons) as? String == wanted }
+        await same(await text, "A word other Z")
+        await shoot("web-links-" + (window.library == nil ? "practice" : "library") + "-" + (ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"))
+        // A click on the icon or the label puts the caret there. Only Command opens the link.
+        let word = await edge("word")
+        await click(CGPoint(x: word.x - 8, y: word.y))
+        expect(opened.isEmpty, "a plain click opened \(opened)")
+        await type("X")
+        let typed = await body()
+        expect(["A X[word]", "A [Xword]"].contains { typed.hasPrefix($0) }, "typing after a click on the icon gave \(typed)")
+        await model.call("run", ["id": "undo"])
+        await same(await body(), markdown)
+        let at = await edge("ord")
+        for (kind, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+          let event = NSEvent.mouseEvent(with: kind, location: web.convert(at, to: nil), modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: pressure)!
+          if kind == .leftMouseDown { web.mouseDown(with: event) } else { web.mouseUp(with: event) }
+        }
+        await until("Command-click opens the address (opened \(opened))") { opened == ["https://example.com/path"] }
+        // Arrow keys: typing before a link stays before it, and its whole label can be selected and copied.
+        let right = { (extra: NSEvent.ModifierFlags) async in await key("\u{f703}", 124, extra.union([.function, .numericPad])) }
+        let home = { () async in await key("\u{f702}", 123, [.command, .function, .numericPad]) }
+        await home(); await right([]); await right([])
+        await type("X")
+        await same(await body(), markdown.replacingOccurrences(of: "A [", with: "A X["))
+        await model.call("run", ["id": "undo"])
+        await home(); await right([]); await right([])
+        for _ in 0..<4 { await right(.shift) }
+        await model.call("run", ["id": "copyMarkdown"])
+        await home(); await key("\u{f703}", 124, [.command, .shift, .function, .numericPad])
+        await model.call("run", ["id": "copyMarkdown"])
+        await click(await edge("ord"))
+        await model.call("linkAction", ["action": "copy"])
+        await until("the label, the line and the address were copied") { copied.count == 3 }
+        expect(copied == ["word", markdown, "https://example.com/path"], "copied \(copied)")
+        await same(await body(), markdown)
+        if let library = window.library, let path = library.notes.openPath, let folder = library.folder {
+          _ = await library.notes.save()
+          let saved = (try? String(contentsOf: folder.appending(path: path), encoding: .utf8)) ?? ""
+          expect(saved.hasSuffix(markdown) || saved.hasSuffix(markdown + "\n"), "the file holds \(saved)")
+        }
       }),
       ("typing, Return and undo", {
         await load("")

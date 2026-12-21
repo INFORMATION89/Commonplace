@@ -52,8 +52,9 @@ const full = isolateHistory.of("full");
 export class Writing {
   // notes: the notes to start with. None is a window whose notes come from the app (Library): the editor then waits,
   // empty, until it is given one.
-  constructor({ parent, titleField, notes, host, assets = new Map(), library = false }) {
+  constructor({ parent, titleField, notes, host, assets = new Map(), favicons = new Map(), library = false }) {
     Object.assign(this, { host, titleField, assets });
+    const localIcons = new Map();
     this.app = library ? new Library(this, message => host.send(message)) : null;
     this.notes = new Map((notes.length ? notes : [{ id: "", title: "", text: "" }]).map(note => [note.id, { ...note }]));
     this.bindings = new Bindings(apple);
@@ -74,6 +75,7 @@ export class Writing {
       input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
       undo: view => undo(view), redo: view => redo(view) });
     this.environment = {
+      favicon: source => { try { return localIcons.get(new URL(source).origin); } catch { return null; } },
       asset: source => this.assetFor(source),
       attachment: source => this.app ? this.app.attachment(source) : source.startsWith(assetLimits.folder) ? source : null,
       codeLines: () => this.flags.codeLines,
@@ -90,6 +92,12 @@ export class Writing {
     this.note = this.notes.values().next().value;
     this.styles.note = this.note;
     this.view = new EditorView({ parent, state: this.createState(this.note) });
+    for (const [origin, url] of favicons) {
+      if (typeof url !== "string" || !/^blob:[a-z0-9:/.-]+$/i.test(url)) continue;
+      const icon = new Image();
+      icon.onload = () => { if (icon.naturalWidth && icon.naturalHeight) { localIcons.set(origin, url); this.view.dispatch({ effects: rerender.of(null) }); } };
+      icon.src = url;
+    }
     // A picture's proportions learned after the note was drawn: measure the column and draw again, so heights are right.
     let redraw = 0;
     onShapeLearned(() => { cancelAnimationFrame(redraw); redraw = requestAnimationFrame(() => {
@@ -817,6 +825,14 @@ export class Writing {
         if (from === low && to === high && !decoration.spec.widget) hidden = true;
       });
       if (!hidden) {
+        // A bare address has its site icon before its first letter and no hidden bracket: from either side the caret
+        // belongs after the icon. A labelled link keeps its two stops, before the link and inside its label.
+        const bare = forward && state.field(visual).links.some(item => item.from === next.head && item.labelFrom === item.from && /^https?:\/\//i.test(item.url));
+        if (bare) {
+          const selection = extend ? EditorSelection.range(range.anchor, next.head, undefined, undefined, 1) : EditorSelection.cursor(next.head, 1);
+          view.dispatch({ selection: EditorSelection.create([selection]), scrollIntoView: true, userEvent: "select" });
+          return true;
+        }
         if (current === range) return false;
         view.dispatch({ selection: { anchor: !extend ? next.head : range.empty ? current.head : range.anchor, head: next.head }, scrollIntoView: true, userEvent: "select" });
         return true;
