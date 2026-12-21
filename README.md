@@ -1,12 +1,24 @@
 # Commonplace
 
-A native, Markdown-first personal space for writing, collecting ideas and organizing notes. Your notes remain ordinary files under your control.
+A native, Markdown-first app for writing, collecting ideas and organizing notes. Your notes stay ordinary files under your control.
 
-## Where we are
+**Status:** private alpha. Local notes on Windows and Android (AL-1 to AL-3) and private GitHub sync through PSC ([AL-4](https://github.com/INFORMATION89/Commonplace/pull/13)) are merged. AL-5, private beta fixes, is in progress, and the writing editor (W1) and a Mac evaluation app are being built alongside it. There is no public release.
 
-Windows and Android local-note foundations (AL-1–AL-3) are complete. [AL-4](https://github.com/INFORMATION89/Commonplace/pull/13) is the private GitHub sync milestone under review; AL-5 is stabilization and private beta. In parallel, the writing editor and everyday note-taking are the next product priorities. macOS app delivery comes later; the Mac can host an editor prototype now. See the [active plan](docs/DEVELOPMENT_PLAN.md) and [handoff](docs/HANDOFF.md) for current scope and acceptance.
+## What it does
 
-## Start here
+- Writes and stores notes as plain Markdown files on your device.
+- Runs on Windows and Android, with macOS to follow.
+- Syncs notes between devices through a private GitHub repository, using [PSC](https://github.com/INFORMATION89/Personal-Systems-Coordinator).
+
+## Try it
+
+Build and run instructions are per app: [Windows](apps/windows/README.md), [Android](apps/android/README.md) and the [Mac evaluation app](apps/macos/README.md). They are private alpha builds, so don't count on live sync being accepted yet.
+
+## Platforms
+
+Windows and Android are the first pair. The Mac app is an evaluation build for now.
+
+## Documentation
 
 | If you want to… | Read |
 | --- | --- |
@@ -14,14 +26,15 @@ Windows and Android local-note foundations (AL-1–AL-3) are complete. [AL-4](ht
 | See what has been agreed | [Decision log](docs/DECISIONS.md) |
 | See what we are building next | [Development plan](docs/DEVELOPMENT_PLAN.md) · [Handoff](docs/HANDOFF.md) |
 | Build or review a change | [Agent rules](AGENTS.md) · [Project rules](rules.md) · [AI usage policy](AI_USAGE_POLICY.md) |
-| Find the actual technical contract | [Core API](docs/specs/CORE_API.md) · [PSC SDK](docs/PSC_SDK.md) · [Licenses](docs/LICENSES.md) |
+| Find the technical contract | [Core API](docs/specs/CORE_API.md) · [PSC SDK](docs/PSC_SDK.md) · [Licenses](docs/LICENSES.md) |
+| Read the background | [Research overview](docs/RESEARCH.md) · [Historical plan](docs/HISTORICAL_PLAN.md) · [Original pre-plan](PREPLAN.md) · [Licensing and updates brief](docs/OPUS_RESEARCH_BRIEF.md) |
 
-## Try the current apps
+The business model is undecided. Sharing notes with other people is a separate future decision and isn't needed to give Commonplace to friends. Design research doesn't authorize implementation.
 
-[Windows build and run](apps/windows/README.md) · [Android build and run](apps/android/README.md). Follow the private alpha instructions; do not assume a public release or live sync acceptance.
+## Development
 
-## Research and history
+Follow [AGENTS.md](AGENTS.md) and [rules.md](rules.md). Each app's README lists its build and test commands.
 
-[Research overview and background](docs/RESEARCH.md) · [Historical plan](docs/HISTORICAL_PLAN.md) · [Original pre-plan](PREPLAN.md) · [Licensing and updates research brief](docs/OPUS_RESEARCH_BRIEF.md).
+## License
 
-The business model is undecided. Sharing notes with other people is a separate future product decision, not a requirement for distributing Commonplace to friends. Design research does not authorize implementation.
+No license has been chosen for Commonplace yet. Dependency licenses are listed in [docs/LICENSES.md](docs/LICENSES.md).

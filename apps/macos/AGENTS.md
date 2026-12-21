@@ -8,4 +8,5 @@
 - `Sources/Notes` is compiled into the logic tests, so keep AppKit and SwiftUI out of it.
 - Sizes, timings and names live in `Sources/Notes/AppConfig.swift` and `Sources/App/Tokens.swift`.
 - Compare note text by UTF-8 bytes, not with `==`.
-- Contracts: `docs/specs/EDITOR_HOST.md` (page), `docs/specs/CORE_API.md` (core).
+- Contracts: `docs/specs/EDITOR_HOST.md` (page), `docs/specs/CORE_API.md` (core), `docs/specs/LIBRARY_UI.md` (sidebar, list, note).
+- Design: `docs/DESIGN_DESKTOP.md` and `docs/DESIGN_DIRECTION.md`. Check every evaluation build against `docs/KNOWN_MISTAKES.md` before the owner sees it.

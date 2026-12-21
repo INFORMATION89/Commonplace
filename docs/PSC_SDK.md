@@ -36,6 +36,16 @@ only and has not been run.
 | Needs | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
 | Permissions | `INTERNET`, `ACCESS_NETWORK_STATE` |
 
+## macOS
+
+Not integrated yet. The Mac app has no sync code and opens only its evaluation
+library. PSC's plan for Mac sync, with the ordered tasks and the owner's
+decisions, is in PSC's
+[`docs/MAC_SYNC_HANDOFF.md`](https://github.com/INFORMATION89/Personal-Systems-Coordinator/blob/main/docs/MAC_SYNC_HANDOFF.md)
+(proposed in [PSC #96](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/96)).
+It starts with PSC #94 and the pin bump that the AL-5 handoff describes on
+branch `claude/al-5-beta-prep`.
+
 ## How the apps use it
 
 - One `ManagedFileCoordinator` per process, registered with exactly the Library

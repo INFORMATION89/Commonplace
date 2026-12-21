@@ -6,7 +6,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 - `rules.md` for the full project rules (especially §14 for branches and delivery), then `docs/HANDOFF.md` and the active tracks in `docs/DEVELOPMENT_PLAN.md` (§10 is history).
 - Only the specs and files this task needs (`docs/specs/`, the component). Never scan the whole repo.
-- Before UI or UX research, planning, review or implementation, read `docs/DESIGN_DIRECTION.md`, the relevant desktop or mobile design guide (both for cross-platform work), and the linked research and decisions for the topic. Follow [rules.md §1](rules.md#reuse-design-research).
+- For UI work: `docs/DESIGN_DIRECTION.md`, plus `docs/DESIGN_DESKTOP.md` or `docs/DESIGN_MOBILE.md`, and `docs/KNOWN_MISTAKES.md`, which every platform batch and evaluation build is checked against.
 - Before using an API: the pinned version in the repo and its official docs for that version.
 - When documents disagree: `docs/DECISIONS.md` wins, then the current contract, then the plan, then research.
 
@@ -32,7 +32,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 ## Design rules
 
-- `docs/DECISIONS.md` wins over research; research wins over the design summaries. A proposal is never a requirement.
+- Research wins over the design summaries, and `docs/DECISIONS.md` wins over both. A proposal is never a requirement.
 - Native controls and platform guidelines first: Material 3 on Android, Fluent/WinUI on Windows, HIG/SwiftUI on macOS. A custom control needs a real product gap.
 - Every canvas or gesture action needs a keyboard, list or explicit-command alternative.
 - Preserve the person's place: search query, selection, scroll position and the open editor.
@@ -53,4 +53,8 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 
 ## Further rules
 
-Full project rules: `rules.md`. AI cost policy: `AI_USAGE_POLICY.md`. Per-component notes: each component's own `AGENTS.md` in `core/`, `editor/` and `apps/*`.
+Full project rules: `rules.md`. AI cost policy: `AI_USAGE_POLICY.md`. Per-component notes: `apps/android/AGENTS.md`, `apps/macos/AGENTS.md` and `apps/windows/AGENTS.md`. The editor's notes are in `editor/README.md`; the core follows `docs/specs/CORE_API.md`.
+
+## Writing
+
+Before writing any prose (README, docs, comments, commit messages, PR descriptions, app text), read [docs/WRITING.md](docs/WRITING.md) and follow it. A README follows [docs/README_TEMPLATE.md](docs/README_TEMPLATE.md). Both files are copies from INFORMATION89/writing-guide; change them there, not here.

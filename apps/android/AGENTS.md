@@ -8,4 +8,5 @@
 - The Compose text field keeps line breaks and byte-order marks as they are
   (`ScreenTest`). Re-check that if the editor control changes.
 - Contract: `docs/specs/CORE_API.md`.
-- Design: `docs/DESIGN_MOBILE.md` and `docs/DESIGN_DIRECTION.md`; detailed research in `docs/ANDROID_RESEARCH.md` and `docs/ANDROID_HOME.md`.
+- Library behavior: `docs/specs/LIBRARY_UI.md`.
+- Design: `docs/DESIGN_MOBILE.md` and `docs/DESIGN_DIRECTION.md`; detailed research in `docs/ANDROID_RESEARCH.md` and `docs/ANDROID_HOME.md`. Check UI changes against `docs/KNOWN_MISTAKES.md`.

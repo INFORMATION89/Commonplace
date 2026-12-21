@@ -16,7 +16,7 @@ See [Android research](ANDROID_RESEARCH.md) for design alternatives, [Home](ANDR
 - **Dynamic color** on Android 12 and later under D-108. The static scheme fallback was removed. Keep the document’s page tint separate from the app’s light and dark themes.
 - **One web view, editor area only.** The shared CodeMirror editor is confined to the writing area; library, controls, menus, errors and save feedback stay Compose (D-003).
 - **Blur is seasoning.** Try Haze on one small stationary surface (for example a list header) against a stock Material surface. No blur on moving content, no per-row blur, no blur over the editor.
-- **Design and test around Android 15–18** with Android 12 as the floor (D-108) and the newest SDK as the target. Edge-to-edge, gesture navigation and predictive Back are the baseline. Edge-to-edge, gesture navigation and predictive Back are the baseline.
+- **Design and test around Android 15–18** with Android 12 as the floor (D-108) and the newest SDK as the target. Edge-to-edge, gesture navigation and predictive Back are the baseline.
 
 ## The library (List first)
 
