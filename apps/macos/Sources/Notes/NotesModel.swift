@@ -889,11 +889,25 @@ final class NotesModel {
             }
             let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let path = parent.isEmpty ? folder : parent + "/" + folder
-            if self.roles[path] == .book {
+            // The file may have changed since launch: this change is applied to what it holds now,
+            // and a file that cannot be read whole is left alone.
+            var next: LibraryRoles
+            do {
+                next = try LibraryRoles.whole(text: self.store.readRoles())
+            } catch {
+                self.notice = Notice(
+                    kind: .error, title: "The book was not created",
+                    message:
+                        "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
+                        + "so it was left unchanged.")
+                return
+            }
+            if next[path] == .book {
+                self.roles = next
+                self.attempt("Your notes could not be listed") { try self.reloadList() }
                 self.notice = Notice(kind: .info, title: "“\(folder)” is already a book here", message: "")
                 return
             }
-            var next = self.roles
             // A book needs a binder above it; only an explicit role makes one.
             if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
             next.set(path, .book)

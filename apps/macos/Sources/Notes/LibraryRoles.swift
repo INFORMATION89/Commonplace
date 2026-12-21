@@ -67,6 +67,20 @@ struct LibraryRoles: Equatable {
         self.init(roles: stored)
     }
 
+    /// The file holds more than this app understands, so rewriting it would lose some of it.
+    struct Incomplete: Error {}
+
+    /// The stored roles of a file about to be rewritten: every entry understood, or an error.
+    static func whole(text: String) throws -> LibraryRoles {
+        let roles = try LibraryRoles(text: text)
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            try JSONDecoder().decode([String: Role].self, from: Data(text.utf8)).count != roles.roles.count
+        {
+            throw Incomplete()
+        }
+        return roles
+    }
+
     /// The file's text: one sorted key per line, so a diff shows only real changes.
     func text() throws -> String {
         let encoder = JSONEncoder()

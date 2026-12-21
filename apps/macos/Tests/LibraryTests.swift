@@ -39,6 +39,21 @@ private func real(_ folder: Folder) throws -> (NotesModel, FakePage, NoteStore) 
 
 @MainActor
 struct LibraryTests {
+    @Test func aRolesFileWithBytesThatAreNotTextIsLeftAsItIs() async throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let (model, _, _) = try real(folder)
+        let name = "\(AppConfig.appFolder)/\(AppConfig.rolesFile)"
+        try FileManager.default.createDirectory(
+            at: folder.file(AppConfig.appFolder), withIntermediateDirectories: true)
+        let damaged = Data("{\"Tr".utf8) + Data([0xFF]) + Data("vel\": \"binder\"}".utf8)
+        try damaged.write(to: folder.file(name))
+        await model.start()
+        await model.createBook(named: "Japan", under: "Travel")
+        #expect(folder.bytes(name) == damaged)
+        #expect(model.notice?.title == "The book was not created")
+    }
+
     // MARK: Exact bytes
 
     nonisolated static let bodies: [(name: String, text: String)] = [

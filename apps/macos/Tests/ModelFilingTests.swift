@@ -112,6 +112,41 @@ struct ModelFilingTests {
         #expect(rig.model.notes.map(\.meta.id).sorted() == ["root", "trip"])
         #expect(rig.model.notice?.kind == .error)
     }
+
+    @Test(arguments: [
+        "not json",
+        #"{"Travel": "binder", "Work": "shelf"}"#,
+        #"{"Travel": "binder", "../out": "book"}"#,
+    ])
+    func aRolesFileNotReadWholeIsNeverRewritten(_ file: String) async {
+        let rig = rigWithTravel()
+        rig.store.roles = file
+        await rig.model.start()
+        rig.model.dismissNotice()
+        await rig.model.createBook(named: "Japan", under: "Travel")
+        #expect(rig.store.roles == file)
+        #expect(rig.model.notice?.title == "The book was not created")
+    }
+
+    @Test func aRolesFileUnreadableAtStartKeepsItsRolesWhenABookIsMade() async throws {
+        let rig = rigWithTravel()
+        rig.store.roles = try LibraryRoles(roles: ["Work": .binder]).text()
+        rig.store.broken.insert("readRoles")
+        await rig.model.start()
+        rig.store.broken.remove("readRoles")
+        await rig.model.createBook(named: "Japan", under: "Travel")
+        #expect(try LibraryRoles(text: rig.store.roles).folders == ["Travel", "Travel/Japan", "Work"])
+    }
+
+    @Test func rolesChangedOnDiskSinceStartAreKept() async throws {
+        let rig = rigWithTravel()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder]).text()
+        await rig.model.start()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Work": .binder]).text()
+        await rig.model.createBook(named: "Japan", under: "Travel")
+        #expect(try LibraryRoles(text: rig.store.roles).folders == ["Travel", "Travel/Japan", "Work"])
+        #expect(rig.model.roles["Work"] == .binder)
+    }
 }
 
 // What a drop is, what Undo may do, and what a move must not hide.
