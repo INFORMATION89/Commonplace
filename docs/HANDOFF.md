@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac F7 style picker refinement · 2026-12-20 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/style-picker-refinement`, from `mac/f7-visual-polish` (`b735bb1`), in its own worktree. Local only (no PR or push). Mac app only: `AppearanceViews.swift`, `SettingsWindow.swift`, `Tokens.swift`.
+
+- **Inspector.** The oversized style cards are now compact rows: the page's real "Aa" preview on the left, the style name beside it and a checkmark at the trailing edge. Light separators sit between rows, the selected row gets a subtle accent tint, and the whole row is the button. All four built-in styles plus Font and Text Size fit without scrolling at the evaluation window size; custom styles continue below.
+- **Settings.** The same choices use a balanced 2×2 grid, with the same names, order, previews and checkmark. Saved style names may take two lines, and custom styles flow below the built-ins.
+- **Kept as they were.** Only the arrangement changed: selection still calls the same `model.style` action, so scope, inheritance, manual width and line-spacing overrides, palette choice, reset behavior and the writing position are untouched. No preset default changed. No dependency, editor bridge or storage change.
+- **Accessibility.** Each choice is one labelled element ("Everyday style") with a selected trait, and the checkmark and preview are hidden from VoiceOver, so selection never depends on colour.
+- **Verified.** App build; 145 Mac logic tests; the Appearance panel and the Settings Appearance pane captured in light and dark; "a style change keeps the reading place"; one accessibility element found per style in Settings.
+- **Not verified.** Large-text scaling was reasoned from content-sized rows and semantic fonts, not simulated. In the self-test run every "Aa" drew the fallback because the page's preset preview images were absent from that run (the same path the earlier cards used); the real typeface previews still need a check in the app. The pre-existing check "the Font row matches the pop-up rows beside it" fails because it still expects the Style pop-up this branch replaced with cards, and the "pictures" check crashes on the old `NSTabViewController` Settings assumption; both were already stale at `b735bb1` and are untouched. Long suites and CI were skipped as asked.
+
 ## Mac F7 visual polish · 2026-12-20 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/f7-visual-polish`, stacked on `mac/f7-functional-fixes` (`a15f87c`), local only (no PR). Mac app and its embedded editor. No screenshots were supplied in this session, so the changes follow the written list and F7/D-109.

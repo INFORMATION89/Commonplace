@@ -29,6 +29,8 @@ struct AppearancePane: View {
 struct AppearanceControls<Header: View>: View {
   let model: EditorModel
   let scope: Scope
+  /// Rows in the inspector; the grid in Settings (D-109 addendum).
+  var styleLayout = StyleLayout.rows
   @ViewBuilder let header: Header
   @State private var saving = false
   @State private var presetName = ""
@@ -46,7 +48,7 @@ struct AppearanceControls<Header: View>: View {
         }
       }
       Section("Style") {
-        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "") { model.style(scope, "preset", .text($0)) }
+        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
         if owns("preset") {
           Button("Use Inherited Style") { model.style(scope, "preset", .none) }
         }
@@ -98,43 +100,108 @@ struct AppearanceControls<Header: View>: View {
   private func owns(_ name: String) -> Bool { scope != .application && look.settings[name]?.from == scope.rawValue }
 }
 
-/// The four styles (and any saved ones) as cards, each showing "Aa" in its
-/// real body typeface (drawn by the page, which can read the bundled fonts).
+/// How style choices are arranged: compact rows in the inspector, where the
+/// controls around them matter most, and a grid in Settings, where the
+/// previews have room to be compared side by side (D-109 addendum).
+enum StyleLayout { case rows, grid }
+
+/// The four styles (and any saved ones), each showing "Aa" in its real body
+/// typeface (drawn by the page, which can read the bundled fonts).
 private struct StyleCards: View {
   let model: EditorModel
   let presets: [Appearance.Preset]
   let chosen: String
+  var layout = StyleLayout.rows
   let choose: (String) -> Void
+
   var body: some View {
-    // Two even columns: the four styles read as one balanced 2×2 block at every pane width.
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: Metric.gap), GridItem(.flexible(), spacing: Metric.gap)], spacing: Metric.gap) {
-      ForEach(presets) { preset in
-        let selected = preset.id == chosen
-        Button { choose(preset.id) } label: {
-          VStack(alignment: .leading, spacing: Metric.gap / 2) {
-            HStack {
-              if let image = model.presetImages[preset.id] {
-                Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit)
-                  .frame(width: image.size.width, height: image.size.height)
-              } else {
-                Text("Aa").font(.title2)
-              }
-              Spacer()
-              Image(systemName: "checkmark").opacity(selected ? 1 : 0)
-            }
-            Text(preset.label).font(.callout).lineLimit(1)
-          }
-          .padding(Metric.gap)
-          .frame(maxWidth: .infinity, minHeight: Metric.styleCard.height, alignment: .leading)
-          .background(selected ? Color.accentColor.opacity(Metric.currentRow) : Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: Metric.corner))
-          .overlay(RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor)))
-          .contentShape(.rect)
+    switch layout {
+    case .rows:
+      VStack(spacing: 0) {
+        ForEach(Array(presets.enumerated()), id: \.element.id) { index, preset in
+          if index > 0 { Divider() }
+          row(preset)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(preset.label) style")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+      }
+    case .grid:
+      // Two even columns: the four styles read as one balanced 2×2 block at every pane width.
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: Metric.gap), GridItem(.flexible(), spacing: Metric.gap)], spacing: Metric.gap) {
+        ForEach(presets) { preset in
+          card(preset)
+        }
       }
     }
+  }
+
+  /// One compact line: the typeface on the left, the name beside it and the
+  /// check at the trailing edge, in the same place for every row.
+  private func row(_ preset: Appearance.Preset) -> some View {
+    let selected = preset.id == chosen
+    return Button { choose(preset.id) } label: {
+      HStack(spacing: Metric.gap) {
+        preview(preset).frame(width: Metric.styleRow.preview, alignment: .leading)
+        Text(preset.label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        checkmark(selected)
+      }
+      .padding(.vertical, Metric.styleRow.padding)
+      .padding(.horizontal, Metric.gap)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .help(preset.label)
+    .accessibilityLabel("\(preset.label) style")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private func card(_ preset: Appearance.Preset) -> some View {
+    let selected = preset.id == chosen
+    return Button { choose(preset.id) } label: {
+      VStack(alignment: .leading, spacing: Metric.gap / 2) {
+        HStack(spacing: Metric.gap) {
+          preview(preset)
+          Spacer(minLength: 0)
+          checkmark(selected)
+        }
+        .frame(height: Metric.styleRow.aa)
+        // Two lines keep longer saved names readable without shrinking the text.
+        Text(preset.label)
+          .font(.callout)
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, minHeight: Metric.styleCard.name, alignment: .topLeading)
+      }
+      .padding(Metric.gap)
+      .frame(maxWidth: .infinity, minHeight: Metric.styleCard.height, alignment: .topLeading)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: Metric.corner))
+      .overlay(RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor)))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .help(preset.label)
+    .accessibilityLabel("\(preset.label) style")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  @ViewBuilder private func preview(_ preset: Appearance.Preset) -> some View {
+    if let image = model.presetImages[preset.id] {
+      Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit)
+        .frame(height: Metric.styleRow.aa)
+        .accessibilityHidden(true)
+    } else {
+      Text("Aa").font(.title3).accessibilityHidden(true)
+    }
+  }
+
+  /// The same mark and reserved place in both arrangements; the selected trait
+  /// says the same thing to VoiceOver, so colour is never the only signal.
+  private func checkmark(_ selected: Bool) -> some View {
+    Image(systemName: "checkmark")
+      .font(.body.weight(.semibold))
+      .foregroundStyle(.tint)
+      .frame(minWidth: Metric.styleRow.check, alignment: .trailing)
+      .opacity(selected ? 1 : 0)
+      .accessibilityHidden(true)
   }
 }
 

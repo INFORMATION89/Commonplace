@@ -51,8 +51,11 @@ enum Metric {
   static let currentRow = 0.2
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
-  /// A style card in the appearance panel: the least width before the grid adds a column, and its height.
-  static let styleCard = (minimum: CGFloat(120), height: CGFloat(64))
+  /// The style choices: a compact inspector row (its preview column, the type
+  /// sample's height, the vertical inset, the check's reserved width and the
+  /// selection tint) and a Settings card (its height and the room a two-line name gets).
+  static let styleRow = (preview: CGFloat(30), aa: CGFloat(20), check: CGFloat(14), padding: CGFloat(5), tint: CGFloat(0.12))
+  static let styleCard = (height: CGFloat(64), name: CGFloat(32))
   /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
   static let settings = CGSize(width: 620, height: 520)
