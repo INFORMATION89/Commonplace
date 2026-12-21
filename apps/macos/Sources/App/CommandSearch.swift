@@ -275,8 +275,9 @@ private struct PaletteView: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           ForEach(palette.sections) { section in
+            // Centred in its band: at the bottom the title all but touched the first row of its section.
             Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity, alignment: .leading).frame(height: Metric.palette.header, alignment: .bottom)
+              .frame(maxWidth: .infinity, alignment: .leading).frame(height: Metric.palette.header, alignment: .center)
               .padding(.horizontal, Metric.paletteInsets.text).accessibilityAddTraits(.isHeader)
             ForEach(section.items) { item in row(item) }
           }

@@ -33,7 +33,7 @@ Branch `mac/f7-visual-polish`, stacked on `mac/f7-functional-fixes` (`a15f87c`),
 - **Find.** The options menu shows its indicator and Previous/Next are disabled when there are no matches. Done and the keyboard behavior stay.
 - **Settings.** The General selector is "App Appearance", the Focus copy is shorter, a footer says Paragraph and Sentence are alternatives, and every pane gets the same bottom margin. Appearance copy no longer describes the hidden Section and Paragraph scopes.
 - **Colors.** The chosen row gets an accent background and a filled check, its name is semibold, color names use a middle dot, and make-palette is a labeled "New". Favorites, search and attribution stay.
-- **Command palette.** The opaque scroll-view rectangle inside the glass is turned off at the AppKit level (the artifact in the owner's capture); the field is 20 pt with a matching magnifier, and section headers are a little taller. Native material, resizing, keyboard behavior and command targeting are unchanged.
+- **Command palette.** The opaque scroll-view rectangle inside the glass is turned off at the AppKit level (the artifact in the owner's capture); the field is 20 pt with a matching magnifier, and section titles are centred in their band so they no longer crowd the first row. Native material, resizing, keyboard behavior and command targeting are unchanged.
 - **Main window.** Folder lines in the note list are readable in dark mode, and a long title gives way last to the preview and folders.
 - **Binder wording.** The appearance "notebook" scope is a window-wide scope, not a binder (F7), so it kept its name and no binder override is claimed in its copy.
 
