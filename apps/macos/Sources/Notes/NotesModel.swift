@@ -146,7 +146,8 @@ final class NotesModel {
         switch scope {
         case .all: return "All Notes"
         case .loose: return "Loose Notes"
-        case .binder(let path), .book(let path): return path.split(separator: "/").last.map(String.init) ?? path
+        case .binder(let path), .book(let path):
+            return path.split(separator: "/").last.map(String.init) ?? path
         }
     }
     /// How many notes it holds, or how many a search found.
@@ -915,7 +916,9 @@ final class NotesModel {
         let isCurrent: Bool
         var id: String { path }
         /// The full path, so two books with one name can be told apart.
-        var title: String { path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ") }
+        var title: String {
+            path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ")
+        }
     }
 
     /// Where this note can go, its current place included (the menu disables that one).
@@ -932,25 +935,94 @@ final class NotesModel {
         return notes.first { $0.meta.id == id }?.meta
     }
 
+    /// A drop from the list. Only one note is ever filed this way: more are refused whole, never a part of them.
+    func drop(_ decision: NoteDrop, on destination: String) async {
+        switch decision {
+        case .move(let id): await moveNote(id, to: destination)
+        case .several(let count):
+            notice = Notice(
+                kind: .warning, title: "Move one note at a time",
+                message: "\(count) notes were dragged. Nothing was moved.")
+        case .foreign: return
+        }
+    }
+
     /// Files one note elsewhere. The open note stays open with the same session and reading place;
     /// a name already taken at the destination is never replaced, and a failed move changes nothing.
     func moveNote(_ id: String, to destination: String) async {
-        await enqueue {
-            let wasOpen = self.openID == id
-            if wasOpen, !(await self.performSave()).isSafe { return }
-            let from = self.meta(id).map { NoteFolders(path: $0.path).names.joined(separator: "/") } ?? ""
-            guard from != destination else { return }
-            do {
-                let moved = try self.store.move(id, to: destination)
-                if wasOpen, self.open?.meta.id == id { self.open?.meta = moved }
-                self.attempt("Your notes could not be listed") { try self.reloadList() }
-                let place = destination.isEmpty ? "Loose Notes" : destination.split(separator: "/").joined(separator: " › ")
-                self.notice = Notice(
-                    kind: .info, title: "Moved “\(moved.title)” to \(place)", message: "",
-                    undo: .move(id: id, to: from))
-            } catch {
-                self.notice = Notice(kind: .error, title: "The note was not moved", message: self.describe(error))
+        await enqueue { await self.performMove(id, to: destination) }
+    }
+
+    /// Where the last move put its note, so Undo never moves a note that has since gone elsewhere.
+    @ObservationIgnored private var lastMove: (id: String, destination: String)?
+
+    /// `undoing` is set when this move takes an earlier one back; its offer stays if this one does not happen.
+    private func performMove(_ id: String, to destination: String, undoing: Notice.Undo? = nil) async {
+        let wasOpen = openID == id
+        // A warning from the save before the move (such as the looks not being written) is not replaced by success.
+        var earlier: Notice?
+        if wasOpen {
+            let before = notice
+            let outcome = await performSave()
+            // After a conflict the typed text is in a copy, which is now the open note: the original stays put.
+            guard outcome == .clean || outcome == .saved, openID == id else {
+                if outcome == .conflict, let told = notice {
+                    notice = Notice(
+                        kind: told.kind, title: told.title, message: told.message + " Nothing was moved.")
+                }
+                notice?.undo = undoing
+                return
             }
+            if let told = notice, told != before, told.kind != .info { earlier = told }
+        }
+        // The source comes from the library, never from the list: the list may not hold this note (another place
+        // or a search), and a guess would send Undo to the wrong folder.
+        let from: String
+        do {
+            from = NoteFolders(path: try store.read(id).meta.path).names.joined(separator: "/")
+        } catch {
+            notice = Notice(
+                kind: .error, title: "The note was not moved", message: describe(error), undo: undoing)
+            return
+        }
+        if undoing != nil, lastMove?.id != id || lastMove?.destination != from {
+            notice = Notice(
+                kind: .warning, title: "The move was not undone",
+                message: "The note has been moved since, so it was left where it is.")
+            return
+        }
+        guard from != destination else { return }
+        let moved: NoteMeta
+        do {
+            moved = try store.move(id, to: destination)
+        } catch {
+            notice = Notice(
+                kind: .error, title: "The note was not moved", message: describe(error), undo: undoing)
+            return
+        }
+        lastMove = (id, destination)
+        if wasOpen, open?.meta.id == id { open?.meta = moved }
+        updateRow(moved)
+        let place =
+            destination.isEmpty ? "Loose Notes" : destination.split(separator: "/").joined(separator: " › ")
+        let done = "Moved “\(moved.title)” to \(place)"
+        let undo = Notice.Undo.move(id: id, to: from)
+        do {
+            try reloadList()
+        } catch {
+            notice = Notice(
+                kind: .error, title: done,
+                message: "The list could not be refreshed. " + describe(error)
+                    + (earlier.map { " \($0.title). \($0.message)" } ?? ""),
+                undo: undo)
+            return
+        }
+        if let earlier {
+            notice = Notice(
+                kind: earlier.kind, title: earlier.title, message: earlier.message + " " + done + ".",
+                undo: undo)
+        } else {
+            notice = Notice(kind: .info, title: done, message: "", undo: undo)
         }
     }
 
@@ -959,10 +1031,17 @@ final class NotesModel {
         switch notice?.undo {
         case .delete: await undoDelete()
         case .move(let id, let to):
+            let offer = notice?.undo
+            // Cleared first, so a second click does nothing more while this runs.
             notice = nil
-            await moveNote(id, to: to)
+            await enqueue { await self.performMove(id, to: to, undoing: offer) }
         case nil: return
         }
+    }
+
+    /// Shows the folder a note is in, as the book or binder it is.
+    func showContainer(_ path: String) async {
+        await showScope(roles.isBook(path) ? .book(path) : .binder(path))
     }
 
     // MARK: Search and refresh

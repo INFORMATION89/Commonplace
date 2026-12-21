@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac window and list refinement · 2026-12-21 · Model: Claude Sonnet 5.5
+
+Branch `mac/window-list-refinement`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-window-list-refinement`. Local only (no push, PR or merge). **The filing and Undo changes need independent review before merge.**
+
+- **Toolbar.** The full-window material from `4455202` is gone and the title bar flags are as before it, so the sidebar, list and inspector reach the top again. The same material now sits only inside the editor's view, sized by its safe area. No private window views.
+- **List.** View Options and New Note are two system accessory-bar buttons on the title's line. Title, search, headings and rows share one margin (`Metric.listInset`). Headings are shorter; the system still adds its own space above each. A row's place has a book or folder symbol, keeps both ends when truncated, and "Show in Book" opens a book as a book.
+- **Filing findings, all five confirmed and fixed.** Plain text could file a note (now a private type and per-drag token, `NoteDrag.swift`, declared in `Info.plist` and `project.yml`); a multi-note drag moved one (now refused whole, with a message); the success message replaced a list-refresh failure; a source missing from the list recorded Loose Notes, so Undo went to the wrong place or did nothing (now read from the library); Book grouping stayed chosen inside a book (now shows Date there and returns outside).
+- **Also fixed.** A save conflict before a move no longer moves the original or hides the warning. A failed Undo keeps its offer. Undo leaves a note that has moved since.
+- **Checks.** 166 Mac logic tests (12 new), app build, self-test type-check, `swift format lint`, `git diff --check`. In an isolated copy on synthetic notes: real drag of one note with Undo, two-note refusal, book grouping fallback, scrolling under the toolbar, dark, list hidden, narrow window, full screen, Return from a row to the note.
+- **Not verified.** VoiceOver speech; keyboard focus on the two header buttons and opening View Options by click (a menu-bar utility covered it); toolbar appearance in full screen (captures omit it); the header before macOS 26; the self-test run itself; CI.
+
 ## Mac UI follow-ups · 2026-12-21 · Model: SubQ Savant 1.4 Free
 
 Same branch and worktree as the entry below (`mac/binder-books-filing`), from the owner's screenshots and notes. Local only.

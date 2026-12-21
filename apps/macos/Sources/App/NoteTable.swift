@@ -43,6 +43,8 @@ struct NoteListView: NSViewRepresentable {
   let rows: [ListRow]
   let openID: String?
   let pinned: Set<String>
+  /// The folders that are books, so a row's place shows which kind it is.
+  let books: Set<String>
   /// The window's colour for the sticky section headings, so rows never show through them.
   let paper: NSColor?
   let actions: NoteListActions
@@ -66,7 +68,7 @@ struct NoteListView: NSViewRepresentable {
     table.intercellSpacing = .zero
     table.backgroundColor = .clear
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-    // A note can be dragged into the sidebar, and only there: the id travels as text, never out of the app.
+    // A note can be dragged into the sidebar, and only there: a private type, never out of the app.
     table.setDraggingSourceOperationMask(.move, forLocal: true)
     table.setDraggingSourceOperationMask([], forLocal: false)
     table.setAccessibilityIdentifier("noteList")
@@ -104,10 +106,12 @@ struct NoteListView: NSViewRepresentable {
 
   func update(_ new: NoteListView) {
     let keepSelection = view?.openID == new.openID && rows != new.rows && !selectedNoteIDs.isEmpty
+    let booksChanged = filled && view?.books != new.books
     view = new
     paper = new.paper
     table?.onReturn = new.actions.focusNote
     apply(new.rows)
+    if booksChanged { table?.reloadData(forRowIndexes: IndexSet(rows.indices), columnIndexes: [0]) }
     if !keepSelection || selectedNoteIDs.isEmpty { select(new.openID) }
   }
 
@@ -223,7 +227,7 @@ struct NoteListView: NSViewRepresentable {
       return cell
     case .note(let hit):
       let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
-      cell.show(hit)
+      cell.show(hit, books: view?.books ?? [])
       return cell
     }
   }
@@ -242,12 +246,21 @@ struct NoteListView: NSViewRepresentable {
 
   // MARK: Dragging
 
-  /// Rows drag as the note's id, which only the sidebar's drop targets accept.
+  /// Rows drag as this drag's token under the app's own type, which only the sidebar's drop targets accept.
+  /// The notes themselves are remembered here, not read back from the pasteboard.
   func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-    guard rows.indices.contains(row), let id = rows[row].hit?.meta.id else { return nil }
+    guard rows.indices.contains(row), rows[row].hit != nil else { return nil }
     let item = NSPasteboardItem()
-    item.setString(NoteDrag.text(id), forType: .string)
+    item.setString(NoteDragSession.shared.token, forType: NSPasteboard.PasteboardType(NoteDragSession.type))
     return item
+  }
+
+  func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+    NoteDragSession.shared.begin(rowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].hit?.meta.id : nil })
+  }
+
+  func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+    NoteDragSession.shared.end()
   }
 
   // MARK: Row actions (the system's swipe)
@@ -322,8 +335,10 @@ struct NoteListView: NSViewRepresentable {
     if ids.count == 1 {
       menu.addItem(ActionItem("Open") { actions.open(hit.meta.id) })
       menu.addItem(ActionItem("Rename") { actions.rename(hit.meta.id) })
-      if !NoteFolders(path: hit.meta.path).isEmpty {
-        menu.addItem(ActionItem("Show in Binder") { actions.showInBinder(hit) })
+      let place = NoteFolders(path: hit.meta.path)
+      if !place.isEmpty {
+        let title = view.books.contains(place.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
+        menu.addItem(ActionItem(title) { actions.showInBinder(hit) })
       }
       menu.addItem(ActionItem("Move To…") { actions.move(hit) })
       menu.addItem(ActionItem("Note Info") { actions.noteInfo(hit) })
@@ -397,6 +412,8 @@ private final class NoteCell: NSTableCellView {
   private let name = NSTextField(labelWithString: "")
   private let preview = NSTextField(labelWithString: "")
   private let folders = NSTextField(labelWithString: "")
+  private let placeIcon = NSImageView()
+  private let placeLine = NSStackView()
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -407,13 +424,19 @@ private final class NoteCell: NSTableCellView {
     folders.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     // The folders were nearly invisible in dark appearance; they stay quieter than the preview, but readable.
     folders.textColor = .secondaryLabelColor
-    let stack = NSStackView(views: [name, preview, folders])
+    placeIcon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
+    placeIcon.setAccessibilityElement(false)
+    placeIcon.setContentHuggingPriority(.required, for: .horizontal)
+    placeLine.setViews([placeIcon, folders], in: .leading)
+    placeLine.spacing = Metric.rowGap * 2
+    let stack = NSStackView(views: [name, preview, placeLine])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.spacing = Metric.rowGap
     stack.translatesAutoresizingMaskIntoConstraints = false
     for label in [name, preview, folders] {
-      label.lineBreakMode = .byTruncatingTail
+      // A path keeps both ends: the binder that tells two apart and the book it is in.
+      label.lineBreakMode = label === folders ? .byTruncatingMiddle : .byTruncatingTail
       label.maximumNumberOfLines = 1
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
@@ -436,19 +459,22 @@ private final class NoteCell: NSTableCellView {
     name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
     preview.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
     folders.textColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
+    placeIcon.contentTintColor = folders.textColor
   }
 
-  func show(_ hit: NoteHit) {
+  func show(_ hit: NoteHit, books: Set<String>) {
     let title = hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title
     let place = NoteFolders(path: hit.meta.path)
     name.stringValue = title
     preview.stringValue = hit.preview.isEmpty ? "No additional text" : hit.preview
     folders.stringValue = place.line
     folders.toolTip = place.isEmpty ? nil : place.line
-    folders.isHidden = place.isEmpty
+    let isBook = books.contains(place.names.joined(separator: "/"))
+    placeIcon.image = NSImage(systemSymbolName: isBook ? "book.pages" : "folder", accessibilityDescription: nil)
+    placeLine.isHidden = place.isEmpty
     setAccessibilityElement(true)
     setAccessibilityRole(.row)
-    setAccessibilityLabel([title, preview.stringValue, place.isEmpty ? nil : "in " + place.line].compactMap { $0 }.joined(separator: ", "))
+    setAccessibilityLabel([title, preview.stringValue, place.isEmpty ? nil : (isBook ? "in book " : "in binder ") + place.line].compactMap { $0 }.joined(separator: ", "))
     setAccessibilityIdentifier("noteRow." + hit.meta.id)
   }
 }

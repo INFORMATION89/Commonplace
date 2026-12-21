@@ -130,7 +130,11 @@ import AppKit
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
       let folders = NoteFolders(path: path)
       guard !folders.isEmpty else { return }
-      Task { await notes.showScope(.binder(folders.names.joined(separator: "/"))) }
+      Task { await notes.showContainer(folders.names.joined(separator: "/")) }
+    }
+    binder.retitle = {
+      guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
+      return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
     }
     binder.available = { window.library?.notes.openFolders?.isEmpty == false }
     let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
@@ -308,7 +312,7 @@ import AppKit
           nested($0, "Group By") { menu in
             for choice in ListGrouping.allCases where !(choice == .book && window.library?.notes.scopeIsBook == true) {
               let item = ActionItem(choice.rawValue) { state.grouping = choice }
-              item.checked = { state.grouping == choice }
+              item.checked = { state.grouping.effective(inBook: window.library?.notes.scopeIsBook == true) == choice }
               menu.addItem(item)
             }
           }

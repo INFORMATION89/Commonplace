@@ -6,6 +6,10 @@ enum ListGrouping: String, CaseIterable {
     case binder = "Binder"
     case book = "Book"
     case none = "None"
+
+    /// Inside one book, grouping by book would only repeat its title, so the list goes by date. The choice itself
+    /// is kept for the places where it applies.
+    func effective(inBook: Bool) -> ListGrouping { inBook && self == .book ? .date : self }
 }
 enum ListSorting: String, CaseIterable {
     case edited = "Last Edited"
