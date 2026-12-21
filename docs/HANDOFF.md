@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac UI follow-ups · 2026-12-21 · Model: SubQ Savant 1.4 Free
+
+Same branch and worktree as the entry below (`mac/binder-books-filing`), from the owner's screenshots and notes. Local only.
+
+- **Style names** are drawn in each style's own typeface, in the inspector rows and the Settings grid. The page now reports each preset's body family with the preset.
+- **Recently Deleted** no longer repeats its heading (the place title already says it); each row is one title with trailing Restore and a red Delete… instead of two loose buttons.
+- **Note list animation:** rows are inserted and removed with a plain fade, not a slide and fade at once.
+- **List header:** View Options and New Note share one square target with a hover highlight, so the symbols line up and the click area is visible.
+- **Editor:** typing `[] ` at the start of a line makes a checklist item, and checking a box plays a short pop (none with Reduce Motion).
+- **Checks:** editor lint and 86 tests; 154 Mac logic tests; the app build; the self-test type-checks. Not verified on screen: the style typefaces, how the list animation feels, the header targets, and the checkbox pop.
+
 ## Mac books, note filing and appearance fixes · 2026-12-21 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/binder-books-filing`, from `mac/list-presentation` (`aecbc31`), in its own worktree under `opencode/`. Local only (no PR or push). Core, Mac app and its embedded editor. The owner chose option A for the two open decisions, recorded as [D-110](DECISIONS.md#d-110--explicit-book-roles-and-the-first-note-move-2026-12-21-owner-decision).

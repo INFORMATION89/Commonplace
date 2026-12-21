@@ -136,12 +136,13 @@ struct NoteListView: NSViewRepresentable {
         case .remove(let first):
           var indexes = IndexSet(integer: first), last = first
           while case .remove(let next)? = steps.first, next == last - 1 { indexes.insert(next); last = next; steps.removeFirst() }
-          table.removeRows(at: indexes, withAnimation: [.slideUp, .effectFade])
+          // A fade alone: sliding rows at the same time as the ones beside them move reads as a jump.
+          table.removeRows(at: indexes, withAnimation: .effectFade)
         case .move(let from, let to): table.moveRow(at: from, to: to)
         case .insert(let first):
           var indexes = IndexSet(integer: first), last = first
           while case .insert(let next)? = steps.first, next == last + 1 { indexes.insert(next); last = next; steps.removeFirst() }
-          table.insertRows(at: indexes, withAnimation: [.slideDown, .effectFade])
+          table.insertRows(at: indexes, withAnimation: .effectFade)
         }
       }
       table.endUpdates()

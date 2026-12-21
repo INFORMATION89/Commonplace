@@ -140,7 +140,9 @@ private struct StyleCards: View {
     return Button { choose(preset.id) } label: {
       HStack(spacing: Metric.gap) {
         preview(preset).frame(width: Metric.styleRow.preview, alignment: .leading)
-        Text(preset.label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        // The name in the style's own typeface, as the font list draws its names.
+        Text(preset.label).font(PreviewFont.font(preset.family ?? "system", NSFont.systemFontSize))
+          .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         checkmark(selected)
       }
       .padding(.vertical, Metric.styleRow.padding)
@@ -166,7 +168,7 @@ private struct StyleCards: View {
         .frame(height: Metric.styleRow.aa)
         // Two lines keep longer saved names readable without shrinking the text.
         Text(preset.label)
-          .font(.callout)
+          .font(PreviewFont.font(preset.family ?? "system", NSFont.systemFontSize))
           .lineLimit(2)
           .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, minHeight: Metric.styleCard.name, alignment: .topLeading)

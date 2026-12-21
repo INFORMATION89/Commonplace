@@ -190,8 +190,13 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
 .marker[data-mark]::before { content: attr(data-mark); }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
-.checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%; }
+.checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%;
+  transition: border-color var(--appear, 0s) var(--handle-ease, linear); }
 .checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+/* A short pop when a box is checked or unchecked; the class is set only for the change. */
+.checkbox.toggled::before { animation: checkbox-pop var(--appear, 0s) var(--handle-ease, linear); }
+@keyframes checkbox-pop { from { transform: scale(.72); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .checkbox::before { transition: none; } .checkbox.toggled::before { animation: none; } }
 .cm-editor .cm-line.done { color: var(--quiet); }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 

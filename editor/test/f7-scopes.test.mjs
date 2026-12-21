@@ -48,6 +48,10 @@ test("a setting reports its style default, and an explicit equal choice is still
     const state = EditorState.create({ doc: "Synthetic note" });
     const set = (scope, property, value) => styles.set(note, null, { scope, property, value });
     const look = scope => styles.describe(note, state, scope).settings;
+    // Each style carries the family its name is drawn in.
+    const stylesShown = styles.describe(note, state, "document").presets;
+    assert.deepEqual(stylesShown.slice(0, 4).map(entry => entry.id), ["everyday", "editorial", "journal", "technical"]);
+    assert.ok(stylesShown.every(entry => typeof entry.family === "string" && entry.family));
     set("document", "preset", "everyday");
     assert.equal(look("document").column.preset, "regular");
     assert.equal(look("document").column.from, null);

@@ -143,6 +143,13 @@ struct LibrarySidebar: View {
   }
 }
 
+private extension View {
+  /// One square target for a header symbol, whatever the glyph's own size.
+  func squareTarget() -> some View {
+    frame(width: Metric.barControl, height: Metric.barControl).contentShape(.rect)
+  }
+}
+
 /// Chooses a note's destination. One list of every binder, book and Loose Notes,
 /// the current place disabled, the full path shown so two books with one name differ.
 private struct MoveSheet: View {
@@ -271,17 +278,20 @@ struct Sidebar: View {
   }
 
   private var deleted: some View {
+    // The place and count above already say "Recently Deleted": no second heading.
     List {
-      Section("Recently Deleted") {
-        ForEach(notes.deleted, id: \.deletionId) { note in
-          HStack {
-            Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
-            Spacer()
-            Button("Restore") { Task { await notes.restore(note.deletionId, thenOpen: false) } }
-            Button("Delete…", role: .destructive) { state.purging = note }
-          }
-          .accessibilityIdentifier("deletedRow.\(note.deletionId)")
+      ForEach(notes.deleted, id: \.deletionId) { note in
+        HStack(spacing: Metric.gap) {
+          Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
+          Spacer(minLength: Metric.gap)
+          Button("Restore") { Task { await notes.restore(note.deletionId, thenOpen: false) } }
+            .buttonStyle(.borderless)
+          Button(role: .destructive) { state.purging = note } label: { Text("Delete…") }
+            .buttonStyle(.borderless).foregroundStyle(.red)
         }
+        .padding(.vertical, Metric.rowGap)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("deletedRow.\(note.deletionId)")
       }
     }
     .listStyle(.sidebar)
@@ -295,6 +305,8 @@ struct Sidebar: View {
 struct ListHeader: View {
   let notes: NotesModel
   @Bindable var state: SidebarState
+  @State private var hoveringViewOptions = false
+  @State private var hoveringNewNote = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -307,25 +319,31 @@ struct ListHeader: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("listHeader")
         // Compose sits above the search field, at the list's trailing edge, as in Apple Notes.
+        // Both controls share one square target, so their symbols line up and each lights on hover.
         if !notes.showingDeleted {
-          Menu {
-            Picker("Group By", selection: $state.grouping) {
-              ForEach(ListGrouping.allCases.filter { $0 != .book || !notes.scopeIsBook }, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            Picker("Sort By", selection: $state.sorting) {
-              ForEach(ListSorting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-          } label: { Image(systemName: "slider.horizontal.3") }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("View Options")
-            .accessibilityLabel("View Options")
-            .accessibilityIdentifier("listViewOptions")
-          Button { Task { await notes.newNote() } } label: { Image(systemName: "square.and.pencil") }
-            .buttonStyle(.borderless)
-            .help("New Note")
-            .accessibilityLabel("New Note")
-            .accessibilityIdentifier("listNewNote")
+          HStack(spacing: Metric.gap) {
+            Menu {
+              Picker("Group By", selection: $state.grouping) {
+                ForEach(ListGrouping.allCases.filter { $0 != .book || !notes.scopeIsBook }, id: \.self) { Text($0.rawValue).tag($0) }
+              }
+              Picker("Sort By", selection: $state.sorting) {
+                ForEach(ListSorting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+              }
+            } label: { Image(systemName: "slider.horizontal.3").squareTarget() }
+              .menuStyle(.borderlessButton).menuIndicator(.hidden)
+              .onHover { hoveringViewOptions = $0 }
+              .background(hoveringViewOptions ? Color.primary.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
+              .help("View Options")
+              .accessibilityLabel("View Options")
+              .accessibilityIdentifier("listViewOptions")
+            Button { Task { await notes.newNote() } } label: { Image(systemName: "square.and.pencil").squareTarget() }
+              .buttonStyle(.borderless)
+              .onHover { hoveringNewNote = $0 }
+              .background(hoveringNewNote ? Color.primary.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
+              .help("New Note")
+              .accessibilityLabel("New Note")
+              .accessibilityIdentifier("listNewNote")
+          }
         }
       }
       .padding(.horizontal, Metric.gap + Metric.rowGap * 2)

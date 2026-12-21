@@ -10,7 +10,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
-import { blockChange, leaveBlock, prefix } from "./structure.mjs";
+import { blockChange, checklistPrefix, leaveBlock, prefix } from "./structure.mjs";
 import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
@@ -825,6 +825,15 @@ export class Writing {
   styledInput(view, from, to, text) {
     if (!view.state.field(visual, false) || view.composing || from !== to || !text) return false;
     const { state } = view, { spans } = state.field(visual);
+    // "[] " at the start of a line is a checklist item, as the Checklist command makes it.
+    if (text === " ") {
+      const line = state.doc.lineAt(from), lead = line.text.slice(0, from - line.from), made = checklistPrefix(lead);
+      if (made) {
+        view.dispatch({ changes: { from: line.from, to: from, insert: made }, selection: { anchor: line.from + made.length },
+          userEvent: "input.type", scrollIntoView: true });
+        return true;
+      }
+    }
     const trailing = spans.find(s => s.close.from === from && s.name !== "Link");
     if (trailing && !text.trim() && trailing.name !== "InlineCode") {
       this.pending = commands.find(command => command.node === trailing.name);

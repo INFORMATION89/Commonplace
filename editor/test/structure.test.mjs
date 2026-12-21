@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prefix, separators, blockChange, blockId, leaveBlock, removePrefix } from "../src/structure.mjs";
+import { prefix, separators, blockChange, blockId, leaveBlock, removePrefix, checklistPrefix } from "../src/structure.mjs";
 import { inlineChange } from "../src/format.mjs";
 import { moveBlock, indentItems, renumber } from "../src/blocks.mjs";
 import { visual, boundaryDelete } from "../src/markdown.mjs";
@@ -72,4 +72,13 @@ test("deleting beside a hidden block never exposes or breaks it", () => {
   assert.ok(state.field(visual).barriers.length);
   assert.equal(boundaryDelete(documentState("| a |\n| - |\n\nb", 12), true), false);
   assert.equal(change(documentState(text), boundaryDelete(documentState(text, 7), true)), "a\n\n\nb");
+});
+
+test("typing a space after [] starts a checklist item", () => {
+  assert.equal(checklistPrefix("[]"), "- [ ] ");
+  assert.equal(checklistPrefix("  []"), "  - [ ] ");
+  // Only the bare box at the start of the line: not a checked box, not mid-sentence.
+  assert.equal(checklistPrefix("[x]"), null);
+  assert.equal(checklistPrefix("word []"), null);
+  assert.equal(checklistPrefix("[] more"), null);
 });

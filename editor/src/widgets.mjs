@@ -33,6 +33,16 @@ export class Marker extends WidgetType {
 export class Checkbox extends WidgetType {
   constructor(done) { super(); this.done = done; }
   eq(other) { return other.done === this.done; }
+  // Kept and changed in place, so checking it can animate; a fresh element would just appear.
+  updateDOM(dom, view, previous) {
+    dom.setAttribute("aria-checked", String(this.done));
+    if (previous.done !== this.done) {
+      dom.classList.remove("toggled");
+      void dom.offsetWidth;
+      dom.classList.add("toggled");
+    }
+    return true;
+  }
   toDOM(view) {
     const box = element("span", { class: "marker checkbox", role: "checkbox", "aria-checked": String(this.done),
       "aria-label": "Done", ...press(() => view.state.facet(environment).toggleTask?.(view, view.posAtDOM(box))) });

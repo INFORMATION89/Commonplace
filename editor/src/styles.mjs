@@ -251,7 +251,8 @@ export class Styles {
       }))])),
       palette: cascade.setting("palette").value === "auto" ? note.style.automatic : cascade.setting("palette").value, automatic: cascade.setting("palette").value === "auto",
       section: visible ? (heading => heading && state.doc.lineAt(heading.from).text.replace(/^#+\s*/, ""))(sectionAt(state, pos)) ?? null : null,
-      presets: [...presets, ...this.presets].map(({ id, label, custom }) => ({ id, label, custom: !!custom })),
+      // The family travels with each style, so a native panel can draw its name in it.
+      presets: allPresets.map(entry => ({ id: entry.id, label: entry.label, custom: !!entry.custom, family: entry.roles?.body?.family ?? "system" })),
       palettes: this.palettes.map(({ id, name, colors }) => ({ id, name, colors })), favorites: [...this.favorites],
     };
   }
