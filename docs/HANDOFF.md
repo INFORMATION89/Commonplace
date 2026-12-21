@@ -1,5 +1,15 @@
 # Handoff
 
+## Mac appearance fixes; books and filing proposed · 2026-12-21 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/binder-books-filing`, from `mac/list-presentation` (`aecbc31`), in its own worktree under `opencode/`. Local only (no PR or push). Mac app and its embedded editor.
+
+- **Font search placeholder (done).** Reproduced from a capture first: the field drew "Find a Font" under the text being typed, leaving "a Font" beside it. The placeholder is now hidden while there is text and put back when the field is empty, and the field keeps focus through filtering, a no-match result and Escape. The prompt is sentence case ("Find a font", "Find a style").
+- **Column Width glides (done).** `--column` is a registered custom property with a CSS transition (`motion.columnMs`, 150 ms), and the class that enables it is added only for a change, so opening a note does not animate. The reading place is restored again when the glide ends. Reduce Motion skips it. Rapid slider changes retarget the same transition instead of jumping.
+- **Slider reset (done).** The appearance snapshot now reports each setting's `preset` default. Moving Column Width or Line Spacing back to it clears the override (the reset arrow hides) instead of storing a choice equal to the default. Loading a note or switching styles still keeps explicit choices, including one equal to a preset. One additive field in the page report, documented in [EDITOR_HOST](specs/EDITOR_HOST.md).
+- **Checks:** editor lint and 85 tests (one new scope test); 146 Mac logic tests; the app build; `git diff --check`; the documented `swift format` scope. Focused self-tests, each run alone: the real font list ✓, the three-stop sliders ✓, a style change keeps the reading place ✓ (sampled 8 distinct column paddings). No further GUI run after the owner asked not to bring the test app to the front. Not verified: full self-test, VoiceOver, Reduce Motion on screen, CI.
+- **Books and Move To… are not implemented.** D-010's addendum leaves role storage and the move contract open, so neither can be built without an approved change. Proposals are in this report: a small explicit role file for binders and books, and one atomic core move used by both drag and Move To…. Both await the owner's decision.
+
 ## Mac list presentation implementation · 2026-12-21 · Model: GPT-6 (version not exposed)
 
 Branch `mac/list-presentation` in `/private/tmp/commonplace-mac-list-presentation`, local only; builds and notes are isolated. This continues the incomplete entry below and retains the Saved inset report.

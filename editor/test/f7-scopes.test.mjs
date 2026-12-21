@@ -39,6 +39,32 @@ test("appearance snapshots and manual layout remain scoped through style changes
   }
 });
 
+test("a setting reports its style default, and an explicit equal choice is still kept", () => {
+  const previous = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const styles = new Styles({}), note = { id: "synthetic", title: "Synthetic" };
+    styles.adopt(note);
+    const state = EditorState.create({ doc: "Synthetic note" });
+    const set = (scope, property, value) => styles.set(note, null, { scope, property, value });
+    const look = scope => styles.describe(note, state, scope).settings;
+    set("document", "preset", "everyday");
+    assert.equal(look("document").column.preset, "regular");
+    assert.equal(look("document").column.from, null);
+    // A choice that happens to equal the style default stays the scope's own.
+    set("document", "column", "regular");
+    assert.deepEqual([look("document").column.value, look("document").column.from, look("document").column.preset], ["regular", "document", "regular"]);
+    // The style's default follows the style, not the stored choice.
+    set("document", "preset", "journal");
+    assert.equal(look("document").column.preset, "narrow");
+    assert.equal(look("document").column.from, "document");
+    set("document", "column", null);
+    assert.equal(look("document").column.from, null);
+  } finally {
+    globalThis.matchMedia = previous;
+  }
+});
+
 test("a saved style keeps the layout, and regenerating keeps a chosen palette", () => {
   const previous = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: false });

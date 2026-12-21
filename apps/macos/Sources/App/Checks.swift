@@ -643,6 +643,34 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let dragged = await js(script) as? [Any] ?? []
         expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
           "a slider drag moved the reading place: \(before) then \(dragged)")
+        // The column travels through the stops instead of jumping, and the reading place is kept.
+        if await js("matchMedia('(prefers-reduced-motion: reduce)').matches") as? Bool == true {
+          print("  NOT RUN: Reduce Motion is on, so the column does not glide")
+          return
+        }
+        await model.call("style", ["scope": "document", "property": "column", "value": "regular"])
+        await pause(400)
+        _ = await js("""
+          (() => { window.__glide = []; const t0 = performance.now();
+            (function sample() { window.__glide.push(parseFloat(getComputedStyle(document.querySelector('.cm-line')).paddingLeft));
+              if (performance.now() - t0 < 400) requestAnimationFrame(sample); })();
+            return 1; })()
+          """)
+        await model.call("style", ["scope": "document", "property": "column", "value": "narrow"])
+        await pause(600)
+        let glide = await js("""
+          (() => { const widths = window.__glide;
+            return [new Set(widths.map(w => Math.round(w))).size, widths[0], widths[widths.length - 1]]; })()
+          """) as? [Any] ?? []
+        func number(_ index: Int) -> Double { (glide.indices.contains(index) ? glide[index] as? NSNumber : nil)?.doubleValue ?? -1 }
+        expect(number(0) >= 3, "the column jumped instead of gliding: \(glide)")
+        expect(number(1) < number(2), "the column did not widen its margins: \(glide)")
+        let settled = await js(script) as? [Any] ?? []
+        expect(settled.first as? String == before.first as? String && abs((settled.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
+          "the column moved the reading place: \(before) then \(settled)")
+        await model.call("style", ["scope": "document", "property": "column", "value": NSNull()])
+        // Let the last glide finish so nothing of it runs during the next check.
+        await pause(400)
       }),
       ("the info pane names what is saved", {
         guard window.library == nil else { print("  NOT RUN: needs a window without a library"); return }
@@ -906,7 +934,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           return popover.convertFromScreen(rect)
         }
         guard let target = popover() else { fail("no Quick Appearance popover") }
-        for (name, label, stops) in [("column", "Column", ["narrow", "wide", "regular"]), ("lineSpacing", "Line Spacing", ["tight", "loose", "regular"]), ("paragraphSpacing", "Paragraph Spacing", ["small", "large", "regular"])] {
+        for (name, label, stops) in [("column", "Column Width", ["narrow", "wide", "regular"]), ("lineSpacing", "Line Spacing", ["tight", "loose", "regular"])] {
           await model.call("style", ["scope": "document", "property": name, "value": NSNull()])
           await pause(200)
           guard let box = frame(label) else { expect(false, "\(label): no slider found"); continue }
@@ -1011,6 +1039,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let all = rows()
         await enter("Plex")
         expect(rows() > 0 && rows() < all, "filtering left \(rows()) of \(all) rows")
+        expect(search()?.placeholderString == "", "the placeholder stayed while filtering")
+        expect(search()?.currentEditor() != nil, "the search field lost focus while filtering")
         await command(#selector(NSResponder.moveDown(_:)))
         await until("an arrow previews a filtered font") { family().hasPrefix("plex") }
         let chosen = family()
@@ -1020,9 +1050,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("it opens again") { search() != nil }
         await pause(300)
         await enter("zzzz")
-        expect(rows() == 0, "no match still lists \(rows()) rows")
+        expect(rows() < all, "no match still lists \(rows()) of \(all) rows")
+        expect(search()?.currentEditor() != nil, "the search field lost focus with no match")
+        // The structural rows (inherited value, section, More Fonts) may stay, but no font does.
+        @MainActor func shown(_ family: String) -> Bool { search().map { !elements($0.window, family).isEmpty } ?? true }
+        expect(!shown("System") && !shown("IBM Plex Sans"), "no match still shows a font")
         await command(#selector(NSResponder.cancelOperation(_:)))
         expect(model.fontMenu && search()?.stringValue == "" && rows() > 8, "the first Escape did not just clear the search")
+        expect(search()?.placeholderString == "Find a font", "the placeholder did not return after clearing")
+        expect(search()?.currentEditor() != nil, "the search field lost focus after clearing")
         await command(#selector(NSResponder.moveDown(_:)))
         await command(#selector(NSResponder.cancelOperation(_:)))
         await until("the second Escape closes and keeps the chosen font") { !model.fontMenu && family() == chosen }

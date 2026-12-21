@@ -283,7 +283,7 @@ private struct FontList: View {
     let bundled = model.catalogue.families.map(\.id).filter(matches), installed = Self.installed.filter(matches)
     let shown = moreFonts ? installed : bundled
     VStack(spacing: 0) {
-      SearchField(prompt: "Find a Font", text: $filter, focus: 1,
+      SearchField(prompt: "Find a font", text: $filter, focus: 1,
         onMove: { move($0, in: shown) }, onReturn: { _ in choose(shown.contains(current ?? "") ? current : shown.first) },
         onCancel: { if filter.isEmpty { restore(); close() } else { filter = "" } })
         .padding(Metric.gap)
@@ -425,6 +425,7 @@ struct LookSliders: View {
         // The catalogue's name is shared with the editor; the Mac panel says what the choice changes.
         ThreeStops(label: name == "column" ? "Column Width" : choice.label, options: choice.options, selection: current ?? "regular",
           own: model.appearance(for: scope).settings[name]?.from == scope.rawValue,
+          preset: model.appearance(for: scope).settings[name]?.preset?.string,
           change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
       }
     }
@@ -435,6 +436,8 @@ private struct ThreeStops: View {
   let options: [Choice]
   let selection: String
   let own: Bool
+  /// The current style's default for this control, when it has one.
+  var preset: String?
   let change: (String) -> Void
   let reset: () -> Void
   @State private var stops: StopTracker?
@@ -450,7 +453,11 @@ private struct ThreeStops: View {
       Slider(value: Binding(get: { Double(index) }, set: {
         // Compared with the stop last chosen, not the one shown: that only catches up after the change has travelled.
         var tracker = stops ?? StopTracker(shown: index)
-        if let next = tracker.choose(Int($0.rounded())) { change(options[next].id) }
+        // Only the slider's own action clears a choice back to the style's default:
+        // loading a note or switching styles keeps an explicit choice, even one equal to it.
+        if let next = tracker.choose(Int($0.rounded())) {
+          if options[next].id == preset { reset() } else { change(options[next].id) }
+        }
         stops = tracker
       }), in: 0...Double(options.count - 1), step: 1)
       .labelsHidden().accessibilityLabel(label).accessibilityValue(options[index].label)
@@ -669,7 +676,7 @@ struct FormatPopover: View {
   var body: some View {
     VStack(spacing: 0) {
       VStack(spacing: Metric.gap) {
-        SearchField(prompt: "Find a Style", text: $filter, focus: 1, onMove: move, onReturn: { _ in choose(shown.indices.contains(index) ? shown[index] : nil) }, onCancel: close)
+        SearchField(prompt: "Find a style", text: $filter, focus: 1, onMove: move, onReturn: { _ in choose(shown.indices.contains(index) ? shown[index] : nil) }, onCancel: close)
           .onChange(of: filter) { _, text in update(text) }
         if matches == nil {
           HStack { ForEach(inline, id: \.self) { CommandButton(model: model, id: $0) } }.controlSize(.large)

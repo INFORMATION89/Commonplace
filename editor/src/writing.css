@@ -38,8 +38,19 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 [hidden] { display: none !important; }
 
 /* Title. The hidden copy gives the field its natural height. */
-/* One definition of the writing column's left and right edge. */
+/* One definition of the writing column's left and right edge. Registered so a
+   width change can glide; the percentage still resolves on each line. */
+@property --column {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 0px;
+}
 :root { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
+/* The column glides between width stops. The class is added only for a change,
+   so opening a note does not animate, and Reduce Motion never matches. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.column-moving { transition: --column var(--column-time, 0ms) var(--column-ease, linear); }
+}
 #heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
 #heading { display: grid; padding-top: var(--top-space); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
 #heading::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }

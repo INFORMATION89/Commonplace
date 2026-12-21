@@ -10,7 +10,7 @@ export const motion = Object.freeze({
   typewriterMs: 180, // typewriter scrolling gliding the caret's line to the middle; instant with Reduce Motion
   appearMs: 160, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
   spacingMs: 180, // line and paragraph spacing gliding to their new values
-  columnFadeMs: 150, // the column's width: a short cross-fade, never an animated rewrap
+  columnMs: 150, // the writing column gliding between width stops
   toolsHideScroll: 24, // pixels the page scrolls before the selection's floating bar steps aside
   easing: "cubic-bezier(.2,0,.2,1)",
 });

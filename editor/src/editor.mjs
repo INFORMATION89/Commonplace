@@ -906,14 +906,32 @@ export class Writing {
   }
   // Heights change under the reader, so the first visible line is put back
   // where it was. At the very top the page stays at the top.
-  // `property` is what a style call changes: spacing glides to its new values and the column cross-fades, neither with
+  // `property` is what a style call changes: spacing and the column glide to their new values, neither with
   // Reduce Motion, and a new change takes over from one still running.
   restyle(change = null, property = null) {
-    this.columnFade?.cancel();
-    this.columnFade = null;
+    clearTimeout(this.columnGlide);
+    this.columnGlide = null;
     if (property === "lineSpacing" || property === "paragraphSpacing") return slide(this.view, () => this.restyled(change), motion.spacingMs);
+    if (property === "column" && !still()) return this.glideColumn(change);
     this.restyled(change);
-    if (property === "column" && !still()) this.columnFade = this.view.dom.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: motion.columnFadeMs, easing: motion.easing });
+  }
+  // The column's width is a CSS transition (writing.css), so the text rewraps
+  // smoothly and a new change takes over from one still running.
+  glideColumn(change) {
+    const root = document.documentElement, { view } = this;
+    if (!root.classList.contains("column-moving")) {
+      root.classList.add("column-moving");
+      // Start from the style in effect now, not one set in the same frame.
+      void root.offsetWidth;
+    }
+    this.restyled(change);
+    this.columnGlide = setTimeout(() => {
+      root.classList.remove("column-moving");
+      // The rewrap has finished: put the reading place back once more. The
+      // reflow itself can shift the scroll, so only new text cancels this.
+      if (this.held?.doc === view.state.doc) this.restore(this.held.place);
+      this.columnGlide = null;
+    }, motion.columnMs);
   }
   restyled(change) {
     // Scroll positions are rounded. While nothing was typed or scrolled, go back

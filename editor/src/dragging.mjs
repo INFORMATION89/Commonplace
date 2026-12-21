@@ -18,6 +18,9 @@ export class BlockDrag {
     // Things that appear on hover or selection: table controls and the picture ring.
     document.documentElement.style.setProperty("--appear", motion.appearMs + "ms");
     document.documentElement.style.setProperty("--focus-fade", motion.focusFadeMs + "ms");
+    // The writing column's glide between width stops.
+    document.documentElement.style.setProperty("--column-time", motion.columnMs + "ms");
+    document.documentElement.style.setProperty("--column-ease", motion.easing);
     document.documentElement.style.setProperty("--ring-width", pictureRing.width + "px");
     document.documentElement.style.setProperty("--ring-gap", pictureRing.gap + "px");
     document.documentElement.style.setProperty("--card-max", dragging.cardMax + "px");

@@ -52,7 +52,7 @@ Page to app:
 | `looks {session}` | Looks changed without a text change |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
-The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope.
+The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope. Each `settings` entry is `{value, from, preset}`: `from` names the scope that owns the value (null when a style supplies it), and `preset` is the current style's own default for that setting, or null when the style sets none. A control's own action may clear an override when it returns to `preset`; loading a note or switching styles must not, because an explicit choice equal to the default is still the person's choice.
 
 The existing command, state, search and panel messages otherwise stay as they are. Notes no
 longer come from the page: a native host starts with none. The browser preview and
