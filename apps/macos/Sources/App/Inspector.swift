@@ -9,7 +9,8 @@ struct Inspector: View {
   var body: some View {
     VStack(spacing: 0) {
       // The tabs stay in place in every pane, search included, so the system can slide the selection between them.
-      Picker("Panel", selection: Binding(get: { model.pane }, set: show)) {
+      // Keep the explicit closure: Swift 6.3 (CI's Xcode) crashes compiling `set: show`.
+      Picker("Panel", selection: Binding(get: { model.pane }, set: { show($0) })) {
         ForEach([Pane.info, .outline, .appearance, .find]) { pane in
           Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
         }
