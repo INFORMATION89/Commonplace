@@ -1,5 +1,14 @@
 # Handoff
 
+## Mac translucent editor toolbar · 2026-12-21 · Model: Claude Sonnet 5.5
+
+Branch `mac/toolbar-translucency`, from `mac/inspector-notices` (`03f41b4`), in `/private/tmp/commonplace-mac-toolbar`. Pushed; no PR yet (waits for PR 50 to merge).
+
+- **Why it was solid.** With the title bar not transparent, the window's own opaque bar drew a hard line. With it transparent, the old `.headerView` material flattened text to a wash.
+- **Done.** On macOS 26 the title bar is transparent in windowed mode too. `ToolbarGlass` (`WindowController.swift`) puts the system's regular `NSGlassEffectView`, tinted with the paper, over the editor column only. The glass is larger than what shows and is clipped, so its bent, lit rim (which mirrored text and drew a hard line) is cut off, and a 16 pt fade softens the bottom edge. Text blurs steadily from the first scrolled pixel. Clear glass alone only lensed the text, which stayed sharp, so it was not used. Tokens are in `Metric.toolbarGlass`. A window that is not in front, or Reduce Transparency, gets a plain paper wash with the same fade, because the system draws inactive glass grey. Clicks and dragging in the bar still reach the title bar. Before macOS 26 nothing changed.
+- **Checked** (isolated build, invented notes): new permanent check for the glass; toolbar, full-screen and focus checks in light; captures in light, dark, a tinted palette, inspector open and closed, list hidden, editor only, inactive window, Increase Contrast, scroll at rest. 174 logic tests; format lint.
+- **Not verified.** Reduce Transparency (needs the system setting; the wash path is untested on screen), a real inactive window (checked by forcing the wash), VoiceOver, macOS before 26. In dark, the band above the page and the full-screen band checks fail the same way on `03f41b4` (the glass lifts dark about 10 levels toward grey; not caused here). The same three self-test checks as before fail without a library.
+
 ## Mac inspector and notifications · 2026-12-21 · Model: Claude Sonnet 5.5
 
 Branch `mac/inspector-notices`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-inspector-notices`. Pushed, with a draft PR into `main`; because the parent branches are not on GitHub, it also carries their commits. This batch is Mac app only; no core, editor, bridge or file format change.

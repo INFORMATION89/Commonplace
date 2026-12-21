@@ -654,6 +654,22 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
         }
       }),
+      ("toolbar glass: over the note only, and clicks in the bar go to the title bar", {
+        guard #available(macOS 26, *) else { return }
+        let w = window.window!, page = window.editor.view
+        window.closeInspector()
+        w.setContentSize(Metric.window)
+        await pause(500)
+        guard let glass = page.subviews.compactMap({ $0 as? ToolbarGlass }).first, let frame = whole else { expect(false, "no glass over the note"); return }
+        expect(w.titlebarAppearsTransparent, "the title bar draws its own background over the page")
+        let bar = page.safeAreaInsets.top
+        expect(bar > 0 && abs(glass.frame.height - bar - Metric.toolbarGlass.below) < 1 && abs(glass.frame.width - page.bounds.width) < 1,
+          "the glass \(glass.frame) does not cover the bar of \(page.bounds), inset \(bar)")
+        // The middle of the bar above the note: the title bar answers, so dragging and double-click still work.
+        let middle = page.convert(NSPoint(x: page.bounds.midX, y: page.isFlipped ? bar / 2 : page.bounds.maxY - bar / 2), to: nil)
+        let hit = frame.hitTest(frame.convert(middle, from: nil))
+        expect(hit != nil && !hit!.isDescendant(of: page), "a click in the bar reaches \(String(describing: hit.map { Swift.type(of: $0) })), not the title bar")
+      }),
       ("the top edge: the band above the page is the paper colour", {
         await model.call("note", ["id": "shore"])
         _ = await js("scrollTo(0, 0); 1")
