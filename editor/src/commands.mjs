@@ -36,8 +36,9 @@ export const commands = Object.freeze([
   c("table.deleteRow", "Delete Row", "Table"), c("table.deleteColumn", "Delete Column", "Table"),
   c("table.delete", "Delete Table", "Table"),
   c("undo", "Undo", "Edit", "Mod-z"), c("redo", "Redo", "Edit", ["Mod-Shift-z", "Mod-y"]),
-  c("moveUp", "Move Up", "Edit", ["Ctrl-Cmd-ArrowUp", "Alt-ArrowUp"], { aliases: ["move paragraph up", "move item up"] }),
-  c("moveDown", "Move Down", "Edit", ["Ctrl-Cmd-ArrowDown", "Alt-ArrowDown"], { aliases: ["move paragraph down", "move item down"] }),
+  // Command-Shift arrows move the block, as in Notion; Option-Shift still extends the text selection.
+  c("moveUp", "Move Up", "Edit", ["Mod-Shift-ArrowUp", "Alt-ArrowUp"], { aliases: ["move paragraph up", "move item up"] }),
+  c("moveDown", "Move Down", "Edit", ["Mod-Shift-ArrowDown", "Alt-ArrowDown"], { aliases: ["move paragraph down", "move item down"] }),
   // The keyboard route to what the block handle carries, for those who do not drag.
   c("selectBlock", "Select Block", "Edit", null, { aliases: ["select paragraph", "select section", "select item"] }),
   c("pastePlain", "Paste and Match Style", "Edit", ["Mod-Alt-Shift-v", "Mod-Shift-v"], { aliases: ["paste plain"] }),

@@ -70,6 +70,12 @@ export function preserveEndings(text) {
     })];
   })];
 }
+// The line endings of the open note, one per line break in the document text,
+// for code that moves whole lines and needs to carry or keep them.
+export function lineEndings(state) {
+  return state.field(endings, false) ?? null;
+}
+
 export function markdownText(state) {
   const breaks = state.field(endings);
   let index = 0;
@@ -82,7 +88,7 @@ export const inlineOnly = Facet.define({ combine: values => values.some(Boolean)
 const roles = { StrongEmphasis: "strong", Emphasis: "emphasis", InlineCode: "code", Strikethrough: "strike" };
 const opaque = /^(CodeBlock|HTMLBlock|CommentBlock|HTMLTag|Comment|ProcessingInstruction(Block)?|LinkReference)$/;
 
-function metadataEnd(doc) {
+export function metadataEnd(doc) {
   if (!/^\uFEFF?---$/.test(doc.line(1).text)) return 0;
   for (let n = 2; n <= doc.lines; n++) {
     const line = doc.line(n);

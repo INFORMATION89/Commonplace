@@ -360,9 +360,9 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | PK-02 | 1 | A | Two paragraphs | Move the pointer from one block's margin to the next | The handle fades in at the new block; it does not slide across the text | yes |
 | PK-03 | 1 | A | Handle shown | Leave the page; type; scroll; blur the window | The handle hides on each | yes |
 | PK-04 | 0 | A | Two paragraphs | Press the handle and release without moving; then Shift-press another | The first block is selected; Shift extends; focus is in the note; no card | yes |
-| PK-05 | 0 | A | Solo picture | Press and drag; then press and release | Drag moves the picture; a press selects its line | part |
-| PK-06 | 0 | A | Table with a cell being edited | Start a block drag from the table's handle | The cell editor closes first; the table is carried | part |
-| PK-07 | 1 | A | Markdown Source view | Hover the margin | No handle | no |
+| PK-05 | 0 | A | Solo picture | Press and drag; then press and release | Drag moves the picture; a press selects its line | yes |
+| PK-06 | 0 | A | Table with a cell being edited | Start a block drag from the table's handle | The cell editor closes first; the table is carried | yes |
+| PK-07 | 1 | A | Markdown Source view | Hover the margin | No handle | yes |
 | PK-08 | 1 | A | IME composition | Try to pick up a block | Nothing is picked up; the composition is untouched | no (manual) |
 | PK-09 | 2 | A | Narrow window; coarse pointer | Hover; then put the caret in a block on a touch screen | No handle when there is no room; on touch the handle belongs to the caret's block | yes |
 
@@ -376,7 +376,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | DR-04 | 1 | A | Paragraph | Lift | The source run is a void; no caret or selection is drawn | yes |
 | DR-05 | 1 | A | Paragraph | Lift and move over several blocks | Exactly one slot exists at all times | yes |
 | DR-06 | 2 | A | Paragraph | Drag left and right | The card's left edge never moves sideways | yes |
-| DR-07 | 1 | A | Any | Repeat a drag with Reduce Motion on | No slide, glide or fade; the card still follows and lands instantly | part |
+| DR-07 | 1 | A | Any | Repeat a drag with Reduce Motion on | No slide, glide or fade; the card still follows and lands instantly | yes |
 
 ### Slot (SL)
 
@@ -385,7 +385,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | SL-01 | 0 | A | Paragraph | Drag to every offered place | The slot only appears at a place where a drop succeeds | part |
 | SL-02 | 1 | A | Paragraph | Drag over a target and release | The slot's top equals the landed block's top, within 1 px | part |
 | SL-03 | 1 | A | Three paragraphs | Drag above the first and below the last | A slot appears at the very top and the very bottom | part |
-| SL-04 | 1 | B | Nested list | Drag an item to a sibling level and to a child level | The slot's indent matches the target level | no |
+| SL-04 | 1 | B | Nested list | Drag an item to a sibling level and to a child level | The slot's indent matches the target level | part |
 | SL-05 | 2 | A | Paragraph | Move the pointer slowly between two neighbours | The slot does not flicker back and forth | no |
 | SL-06 | 2 | A | Any | Check light, dark and high contrast | The slot and handle stay visible, not by colour alone | part |
 | SL-07 | 1 | A | Paragraph | Return the card to its own place | The slot shows there; release changes nothing | part |
@@ -403,7 +403,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | DP-07 | 1 | A | Same | Drop on the own place | No text change and no undo step | yes |
 | DP-08 | 1 | A | Long note, scrolled | Drop a block | The reading place is kept; the page does not jump to the caret | yes |
 | DP-09 | 1 | A | Caret in another block | Drag and drop | The caret stays unless it was inside the carry, then it follows | part |
-| DP-10 | 0 | A | Any | Change the document from the host during the drag, then release | Cancel; text unchanged; no stale drop | no (unit) |
+| DP-10 | 0 | A | Any | Change the document from the host during the drag, then release | Cancel; text unchanged; no stale drop | yes |
 
 ### Cancel (CX)
 
@@ -411,39 +411,39 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 |---|---|---|---|---|---|---|
 | CX-01 | 0 | A | Mid-drag | Press Escape before and after the lift | Cancel; exact text | yes |
 | CX-02 | 0 | A | Mid-drag | Release outside; send `pointercancel`; lose capture | Cancel each time | part |
-| CX-03 | 0 | A | Mid-drag | Blur the window | Cancel | no |
-| CX-04 | 1 | A | Mid-drag | Switch or close the note | Cancel first, then switch | no |
-| CX-05 | 1 | A | Mid-drag | An outside change arrives | Cancel; no stale move | no |
+| CX-03 | 0 | A | Mid-drag | Blur the window | Cancel | part |
+| CX-04 | 1 | A | Mid-drag | Switch or close the note | Cancel first, then switch | yes |
+| CX-05 | 1 | A | Mid-drag | An outside change arrives | Cancel; no stale move | yes |
 | CX-06 | 0 | A | Mid-drag over another block | Cancel | Exact original bytes; no undo step | yes |
 | CX-07 | 1 | A | Scrolled note | Cancel | The reading place is kept; the card returns to the block, never fades | yes |
-| CX-08 | 1 | A | Drop, then Escape during the landing | Wait for it to settle | The drop stands; no second text change and no extra undo step | no |
+| CX-08 | 1 | A | Drop, then Escape during the landing | Wait for it to settle | The drop stands; no second text change and no extra undo step | yes |
 
 ### Undo and data safety (UN)
 
 | ID | P | B | Start | Do | Expect | Now |
 |---|---|---|---|---|---|---|
 | UN-01 | 0 | A | Paragraph moved | Undo; redo | One undo returns it; redo moves it again | yes |
-| UN-02 | 0 | A | Note with blank lines, CRLF and no final newline | Drag; undo | Byte-identical to the start | part |
-| UN-03 | 0 | A | CRLF note | Drag across blocks that need a separator | Every inserted separator is CRLF; no LF is introduced | no |
-| UN-04 | 0 | A | Note with front matter | Drag the first content block | The front matter and id are identical | no |
-| UN-05 | 0 | A | Native host | Save during a drag; drop; save again | The first save has the old text; the second has the final text once | no |
+| UN-02 | 0 | A | Note with blank lines, CRLF and no final newline | Drag; undo | Byte-identical to the start | yes |
+| UN-03 | 0 | A | CRLF note | Drag across blocks that need a separator | Every inserted separator is CRLF; no LF is introduced | yes |
+| UN-04 | 0 | A | Note with front matter | Drag the first content block | The front matter and id are identical | yes |
+| UN-05 | 0 | A | Native host | Save during a drag; drop; save again | The first save has the old text; the second has the final text once | yes |
 | UN-06 | 0 | A | A move that the rules refuse | Try it by drag and by keyboard | Nothing changes; no partial edit | part |
-| UN-07 | 1 | A | Native host | Drag | The host sees one `changed`, not the void or slot | no |
-| UN-08 | 0 | A | Type, then drag, then undo twice | Undo twice | The drag is undone first, then the typing | part |
+| UN-07 | 1 | A | Native host | Drag | The host sees one `changed`, not the void or slot | yes |
+| UN-08 | 0 | A | Type, then drag, then undo twice | Undo twice | The drag is undone first, then the typing | yes |
 
 ### Lists and nesting (LS)
 
 | ID | P | B | Start | Do | Expect | Now |
 |---|---|---|---|---|---|---|
-| LS-01 | 1 | B | Item with children | Drag the item | Children travel, relative indent kept | part |
-| LS-02 | 0 | B | Nested item | Drop it at a shallower level | Every line is rebased; children keep relative indent | no |
-| LS-03 | 1 | B | Item with children | Drop another item into it | The item becomes its last child at the right indent | no |
-| LS-04 | 0 | B | Item with a child | Try to drop the parent into its own child | No slot is offered; nothing changes | no |
+| LS-01 | 1 | B | Item with children | Drag the item | Children travel, relative indent kept | yes |
+| LS-02 | 0 | B | Nested item | Drop it at a shallower level | Every line is rebased; children keep relative indent | yes |
+| LS-03 | 1 | B | Item with children | Drop another item into it | The item becomes its last child at the right indent | yes |
+| LS-04 | 0 | B | Item with a child | Try to drop the parent into its own child | No slot is offered; nothing changes | yes |
 | LS-05 | 1 | B | Ordered list | Reorder items; then undo | Renumbered in the same step; undo restores the numbers | yes |
-| LS-06 | 1 | B | Task list | Move a task item | `[ ]`/`[x]` text and state unchanged | no |
-| LS-07 | 1 | B | Bullet item, numbered target | Drop it between numbered items | The bullet stays; a new list starts; no silent conversion | no |
+| LS-06 | 1 | B | Task list | Move a task item | `[ ]`/`[x]` text and state unchanged | yes |
+| LS-07 | 1 | B | Bullet item, numbered target | Drop it between numbered items | The bullet stays; a new list starts; no silent conversion | no (parked: cross-list points) |
 | LS-08 | 1 | B | Last item | Move another item to the end | Separators are right; no blank line inside the list | part |
-| LS-09 | 1 | B | First item | Drag it above itself and out | Above itself is a no-op; out changes the level | no |
+| LS-09 | 1 | B | First item | Drag it above itself and out | Above itself is a no-op; out changes the level | part |
 
 ### Headings (HD)
 
@@ -451,7 +451,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 |---|---|---|---|---|---|---|
 | HD-01 | 1 | A | Heading with paragraphs | Drag the heading | The whole section travels | yes |
 | HD-02 | 1 | A | Heading H2 and another H2 | Drag the first section past the second | It lands only before a same/higher heading or at the end | yes |
-| HD-03 | 1 | B | Heading inside a list item | Hover its margin | The item is carried, not the heading section | no |
+| HD-03 | 1 | B | Heading inside a list item | Hover its margin | The item is carried, not the heading section | yes |
 | HD-04 | 1 | A | Folded section | Drag it | Folds stay folded | yes |
 | HD-05 | 1 | A | Section after other blocks | Release at the top edge | The section is first | part |
 
@@ -493,7 +493,7 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 | KB-03 | 1 | B | Nested ordered items | Move an item | Children move; numbering follows; one undo step | yes |
 | KB-04 | 1 | A | A move the rules refuse | Move | Nothing changes | yes |
 | KB-05 | 1 | A | Caret in the moved block | Move it | The caret stays with it; folds are restored | yes |
-| KB-06 | 1 | A | Any block | Use `⌘⇧↑↓` to move, then `⌥⇧↑↓` | The block moves with `⌘⇧↑↓`; `⌥⇧↑↓` still extends the text selection by paragraph | no |
+| KB-06 | 1 | A | Any block | Use `⌘⇧↑↓` to move, then `⌥⇧↑↓` | The block moves with `⌘⇧↑↓`; `⌥⇧↑↓` still extends the text selection by paragraph | yes |
 
 ### Accessibility and motion (AX)
 
@@ -524,14 +524,9 @@ case. The test names are from `editor/test/refine.cjs` and the other suites at `
 
 Known gaps in the code, which the matrix turns into failing tests first:
 
-1. `dropPoints` only offers sibling slots; there is no child slot and no level choice
-   (LS-02, LS-03).
-2. `relocate` moves text as written without rebasing indentation (LS-02).
-3. Inserted separators are always `\n`, whatever the note's line ending (UN-03).
-4. Blur already cancels, but no test covers it. An external document change relies on
-   the drag field resetting, with no explicit cancel path or test (CX-03, CX-04, CX-05,
-   DP-10).
-5. Multi-block selection drag and multi-note drag do not exist (LATER).
+1. A drop between the items of a *different* list is not offered: points are per
+   parent, so a bullet cannot be dropped between numbered items (LS-07, parked).
+2. Multi-block selection drag and multi-note drag do not exist (LATER).
 
 ## Appendix C: what we borrow from Notion
 

@@ -12,6 +12,15 @@ test("every default is unique and allowed on each platform", () => {
     }
   }
 });
+test("Move Up and Down default to Command-Shift arrows, leaving Option-Shift to extend the selection", () => {
+  const bindings = new Bindings(true);
+  assert.equal(bindings.get("moveUp"), "Mod-Shift-ArrowUp");
+  assert.equal(bindings.get("moveDown"), "Mod-Shift-ArrowDown");
+  assert.equal(bindings.label("moveUp"), "⇧⌘↑");
+  assert.equal(bindings.label("moveDown"), "⇧⌘↓");
+  assert.equal(bindings.owner("Alt-Shift-ArrowUp"), null);
+  assert.equal(bindings.owner("Alt-Shift-ArrowDown"), null);
+});
 test("conflicts are reported before anything changes", () => {
   const bindings = new Bindings(true);
   assert.deepEqual(bindings.assign("bold", "Mod-i"), { key: "Mod-i", problem: "conflict", other: "italic" });
