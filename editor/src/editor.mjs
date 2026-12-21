@@ -191,7 +191,21 @@ export class Writing {
     });
     // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
-    const scrolled = () => { this.moved = true; this.schedule(); };
+    const scrolled = () => {
+      this.moved = true;
+      // The slash list steps aside while scrolling and comes back when it stops,
+      // as the selection bar does, at the caret's new place.
+      if (this.slashStart !== null) {
+        this.host.slash(null);
+        clearTimeout(this.slashReturn);
+        this.slashReturn = setTimeout(() => {
+          const { state } = this.view, range = state.selection.main, line = state.doc.lineAt(range.head);
+          if (this.slashStart === null || !range.empty || range.head !== line.to || !line.text.startsWith("/")) return;
+          this.host.slash({ query: line.text, rect: () => this.rect(line.from, line.to), range: { from: line.from, to: line.to } });
+        }, motion.scrollSettleMs);
+      }
+      this.schedule();
+    };
     window.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", scrolled);
   }

@@ -12,6 +12,7 @@ export const motion = Object.freeze({
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
   toolsHideScroll: 24, // pixels the page scrolls before the selection's floating bar steps aside
+  scrollSettleMs: 150, // the slash list returns this long after the page stops scrolling
   easing: "cubic-bezier(.2,0,.2,1)",
 });
 export const dragging = Object.freeze({

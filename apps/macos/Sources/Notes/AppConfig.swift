@@ -82,7 +82,6 @@ enum AppConfig {
         left: "Swipe Left", right: "Swipe Right", full: "Full swipe", second: "Second action", none: "None"
     )
     static let swipeSlots = 2
-    static let escapeKeyCode: UInt16 = 53
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.
