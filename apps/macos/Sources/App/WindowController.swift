@@ -102,10 +102,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       listItem.maximumThickness = Metric.noteList.maximum
       listItem.canCollapse = true
       noteList = listItem
-      // The choice of hidden columns is remembered.
+      // The sidebar's hidden choice is remembered; the note list always starts visible, so its key is cleared
+      // first (the owner asked for that). Hiding it again in this run still works as usual.
       let defaults = UserDefaults.standard
+      defaults.set(false, forKey: AppConfig.hiddenNoteListKey)
       item.isCollapsed = defaults.bool(forKey: AppConfig.hiddenSidebarKey)
-      listItem.isCollapsed = defaults.bool(forKey: AppConfig.hiddenNoteListKey)
+      listItem.isCollapsed = false
       collapseWatch = [
         item.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
           if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenSidebarKey) }
