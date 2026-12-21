@@ -33,15 +33,13 @@ Do not invent requirements. A proposal in a draft plan is not an approved archit
 
 1. Do not assume Commonplace must be free, ad-supported, or freemium. A paid app or other paid model remains a valid future direction.
 2. Do not choose pricing, billing cadence, tiers, or paid/free feature boundaries during routine implementation. Record those as product decisions when there is sufficient cost and market evidence.
-3. Do not add ads, tracking, sale of user data, artificial engagement loops, or degraded privacy as monetization mechanisms.
-4. Paid features must not make ordinary Markdown content inaccessible, non-exportable, or dependent on continued payment to retrieve.
+3. Do not add ads, tracking, sale of user data, forced cloud dependence, artificial engagement loops, or degraded privacy as monetization mechanisms.
+4. Paid status must never trap users' ordinary Markdown content: it stays accessible, exportable and recoverable, local files stay reachable, and retrieving it never depends on continued payment. Preserve local-only and user-selected-provider paths.
 5. Do not build a proprietary backend or subscription enforcement before there is a justified service requirement and an approved business model.
 6. Distinguish app purchase revenue from recurring infrastructure and AI-provider costs. Do not silently subsidize unbounded per-user usage.
 7. Before choosing a business model or building payment systems, create a documented commercial-feasibility assessment. Compare suitable models using market evidence, user value, distribution rules, costs, risks, and long-term obligations.
 8. Include fixed and variable costs: development, maintenance, support, platform testing, distribution/payment fees, refunds, taxes and applicable obligations, third-party APIs, providers, datasets, AI/model usage, and any service operations.
 9. Do not assume a subscription is appropriate. A recurring payment must correspond to a clear ongoing benefit or cost; one-time purchase and paid-upgrade models must also be evaluated where relevant.
-10. Do not introduce ads, tracking, sale of user data, forced cloud dependence, artificial engagement, or reduced privacy as monetization mechanisms.
-11. Paid status must never trap users' ordinary Markdown content, prevent export/recovery, or remove access to local files. Preserve local-only and user-selected-provider paths.
 
 ## 4. Markdown and data integrity
 
