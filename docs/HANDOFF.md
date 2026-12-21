@@ -1,5 +1,23 @@
 # Handoff
 
+## Mac list presentation — incomplete · 2026-12-21 · Model: GPT-6 (version not exposed)
+
+Worktree `/private/tmp/commonplace-mac-list-presentation`, branch `mac/list-presentation`, based on `e33d771` (contains `289e16c`). The Saved inset code and its earlier report from `26fa903` are included below; the owner's uncommitted research in the main checkout was left intact.
+
+- **Done:** Built the editor and core with offline dependencies and separate output. In a synthetic library, the wide list-visible image showed approximately 14–15 pt from divider to Saved glyph. The old Saved/Edited equal-frame assertion failed on natural-width labels; it now checks their leading positions in window coordinates. The focused native title/status check passes.
+- **Next:** Reproduce the narrow list-hidden layout with New Note in the toolbar, compare Saved and Edited and word count on and off at both sizes, and measure divider-to-glyph distances. Then implement the approved View Options, sorting, grouping, Note Info and single-note commands, and verify duplicate titles, selection, search, editor and accessibility. This batch is not complete.
+- **Verification limits:** The practice-note self-test was interrupted after failures in inspector resize, floating-panel click-through and slider/font controls; its title/status library check was skipped in that run. The focused library check passed separately. No full native regression, VoiceOver, dark appearance, or CI result is claimed. The follow-up binder/book design review has not started.
+
+## Mac F7 toolbar status inset · 2026-12-21 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/toolbar-status-inset`, from `main` (`e33d771`), local only (no PR). Mac app only: `WindowController.swift`.
+
+- **Cause.** Commit `c27338b` replaced the old fixed-width, centred state label (the widest state word plus 2 × 8 pt) with a natural-width attributed label whose first glyph is the status symbol. Nothing sat between the list-tracking divider and that glyph, so the visible gap fell to about 4–5 pt.
+- **Fix.** A standard toolbar space item (`.space`) now sits between the divider and the status group, so the inset uses the toolbar's own spacing convention instead of a magic number. The symbol–text spacing stays as designed, and the count with its dot still comes and goes as one.
+- **Measured** in the evaluation app on synthetic notes at 1280 pt: divider → check glyph about 4–5 pt before and about 16 pt after. Checked with the note list shown and hidden, word count on and off, in light and dark appearance. Save states and their symbols are untouched, and each value keeps one VoiceOver label.
+- **Not done.** No check was added to `Checks.swift`, which the list session owns; the real-app measurement covers it for now. That harness could measure `stateSlot` against the divider if the session wants a regression check.
+
+
 ## Experience review · Model: GPT-6
 
 - [Research rules](../rules.md#reuse-design-research) and `AGENTS.md` now require checking existing design work first. Identify any gap before researching further and consolidate findings in the existing study.

@@ -598,8 +598,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The save state as plain words (for the self-test); the label draws a symbol before them.
   private var stateWordValue = ""
   var stateWord: String { stateWordValue }
-  /// The slot's frame in the window (for the self-test).
-  var stateSlot: CGRect { stateLabel.frame }
+  /// The label frame in window coordinates (for the self-test).
+  var stateSlot: CGRect { stateLabel.convert(stateLabel.bounds, to: nil) }
   /// The word count, shown while "Show word count" is on, a note is open and the window has room.
   private let wordLabel = NSTextField(labelWithString: "")
   /// The quiet dot between the save state and the word count.
@@ -657,7 +657,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    // The standard space keeps the status off the list divider, the same gap the toolbar uses between items.
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.space, .saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
     [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]

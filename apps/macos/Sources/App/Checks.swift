@@ -746,7 +746,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("title-2-nested-scrolled")
         _ = await js("scrollTo(0, 0); 1")
         await pause(300)
-        // "Saved" and "Edited" sit in one slot of the toolbar that never moves or changes size.
+        // The natural-width words may differ in width, but their leading position stays put.
         await until("the state reads Saved") { notes.stateText == "Saved" }
         let saved = window.stateSlot
         expect(window.stateWord == "Saved", "the toolbar shows \(window.stateWord), not Saved")
@@ -760,7 +760,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-title-3-state-edited.png"))
         }
         expect(window.stateWord == "Edited", "the toolbar shows \(window.stateWord), not Edited")
-        expect(saved == edited && saved.width > 0, "Saved and Edited do not sit in the same slot (\(saved) and \(edited))")
+        expect(saved.width > 0 && edited.width > 0 && abs(saved.minX - edited.minX) <= 1, "Saved and Edited do not share a leading position (\(saved) and \(edited))")
         await until("the state reads Saved again") { notes.stateText == "Saved" }
         await open("Rooted")
         expect(title() == "Rooted", "the window title is \(title())")
