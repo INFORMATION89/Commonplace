@@ -28,6 +28,8 @@ enum AppConfig {
     static let briefMessage: Duration = .seconds(3)
     static let undoMessage: Duration = .seconds(10)
     static let problemMessage: Duration = .seconds(15)
+    /// How often a held message checks that the pointer is still over it.
+    static let holdCheck: Duration = .milliseconds(500)
     /// How many times leaving a note saves again when the page says it holds something newer.
     static let leaveAttempts = 8
     /// How long a search waits for typing to pause.

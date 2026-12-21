@@ -55,6 +55,8 @@ final class EditorModel {
   /// Raised to move focus into the search field, even when already visible.
   var searchFocus = 0
   var replacing = false
+  /// Kept here so switching tabs does not lose it.
+  var replacement = ""
 
   @ObservationIgnored weak var web: WKWebView?
   /// Callers waiting for the page to say it is ready.

@@ -613,6 +613,14 @@ The owner chose plain, noninteractive status text with a small icon beside each 
 
 Model: GPT-6
 
+### D-109 addendum — Inspector tabs, style rows and spacing (2026-12-21, owner decision)
+
+- The inspector's Info, Outline, Appearance and Search tabs stay visible in one system segmented control, in every pane. Search's field and Done sit beneath them.
+- Inspector style rows drop the "Aa" sample. Each shows the name in the style's body typeface, a short description and a trailing check: Everyday "Clean and versatile", Editorial "Classic serif, long-form writing", Journal "Personal and relaxed", Technical "Precise and monospaced". Saved styles say "Saved style". The Settings comparison cards keep "Aa". This replaces the row design in the addendum above.
+- Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
+
+Model: Claude Sonnet 5.5
+
 ## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
 
 Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the contract it left open. The owner chose option A for both questions.

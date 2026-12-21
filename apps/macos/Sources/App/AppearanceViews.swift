@@ -3,14 +3,27 @@ import SwiftUI
 struct AppearancePane: View {
   let model: EditorModel
   @State private var scope = Scope.document
+  @State private var helping = false
   /// Section and paragraph looks stay stored, but are not edited here (D-109).
   private let scopes: [Scope] = [.application, .notebook, .document]
   var body: some View {
     AppearanceControls(model: model, scope: scope) {
-      Picker("Change", selection: $scope) {
-        ForEach(scopes) { Text($0.label).tag($0) }
+      HStack {
+        Picker("Change", selection: $scope) {
+          ForEach(scopes) { Text($0.label).tag($0) }
+        }
+        .help(explanation)
+        HelpLink { helping.toggle() }
+          .controlSize(.small)
+          .accessibilityLabel("About these settings")
+          .popover(isPresented: $helping) {
+            Text([explanation,
+              scope == .application ? nil : "Values not set here follow the wider scope. The arrow beside one resets just that value.",
+              "Other scopes keep their own appearance, and the note’s words are untouched.",
+              "Text colors are adjusted where needed so they stay readable in light and dark."].compactMap { $0 }.joined(separator: "\n\n"))
+              .font(.callout).frame(width: Metric.popover.width, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding()
+          }
       }
-      Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
   }
   private var explanation: String {
@@ -41,12 +54,7 @@ struct AppearanceControls<Header: View>: View {
 
   var body: some View {
     Form {
-      Section { header } footer: {
-        // At the application scope the header already says who these defaults are for.
-        if scope != .application {
-          Text("Values not set here follow the wider scope. The arrow beside one resets just that value.")
-        }
-      }
+      Section { header }
       Section("Style") {
         StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
         if owns("preset") {
@@ -67,7 +75,7 @@ struct AppearanceControls<Header: View>: View {
           ThreeStops(label: "Color Use", options: model.catalogue.treatments, selection: look.settings["treatment"]?.value.string ?? "", own: owns("treatment"),
             change: { model.style(scope, "treatment", .text($0)) }, reset: { model.style(scope, "treatment", .none) })
           PaletteRow(model: model, scope: scope)
-          Text("Text colors are adjusted where needed so they stay readable in light and dark.").font(.callout).foregroundStyle(.secondary)
+            .help("Text colors are adjusted where needed so they stay readable in light and dark.")
         }
         // A saved style is applied to the open note, so it is offered only where that is the scope.
         if scope == .document { Button("Save as Style…") { presetName = ""; saving = true } }
@@ -77,9 +85,7 @@ struct AppearanceControls<Header: View>: View {
       Section {
         let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Notebook" : "Reset This Note"
         Button(reset) { model.send("styleReset", ["scope": scope.rawValue]) }
-          .help("Clears every appearance choice at this scope. Other scopes keep theirs.")
-      } footer: {
-        Text("Other scopes keep their own appearance, and the note's words are untouched.")
+          .help("Clears every appearance choice at this scope. Other scopes keep theirs, and the note’s words are untouched.")
       }
     }
     .formStyle(.grouped)
@@ -105,8 +111,8 @@ struct AppearanceControls<Header: View>: View {
 /// previews have room to be compared side by side (D-109 addendum).
 enum StyleLayout { case rows, grid }
 
-/// The four styles (and any saved ones), each showing "Aa" in its real body
-/// typeface (drawn by the page, which can read the bundled fonts).
+/// The four styles (and any saved ones), each named in its real body typeface.
+/// Rows add a short description; the Settings cards add "Aa" as the page draws it.
 private struct StyleCards: View {
   let model: EditorModel
   let presets: [Appearance.Preset]
@@ -133,16 +139,24 @@ private struct StyleCards: View {
     }
   }
 
-  /// One compact line: the typeface on the left, the name beside it and the
-  /// check at the trailing edge, in the same place for every row.
+  /// What each built-in style is for; a style the person saved says only that.
+  private static let summaries = [
+    "everyday": "Clean and versatile", "editorial": "Classic serif, long-form writing",
+    "journal": "Personal and relaxed", "technical": "Precise and monospaced",
+  ]
+
+  /// The name in the style's typeface, what it is for under it, and the check
+  /// at the trailing edge, in the same place for every row.
   private func row(_ preset: Appearance.Preset) -> some View {
     let selected = preset.id == chosen
+    let summary = Self.summaries[preset.id] ?? "Saved style"
     return Button { choose(preset.id) } label: {
       HStack(spacing: Metric.gap) {
-        preview(preset).frame(width: Metric.styleRow.preview, alignment: .leading)
-        // The name in the style's own typeface, as the font list draws its names.
-        Text(preset.label).font(PreviewFont.font(preset.family ?? "system", NSFont.systemFontSize))
-          .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 1) {
+          name(preset).lineLimit(1).truncationMode(.tail)
+          Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         checkmark(selected)
       }
       .padding(.vertical, Metric.styleRow.padding)
@@ -151,9 +165,15 @@ private struct StyleCards: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .help(preset.label)
+    .help(summary)
     .accessibilityLabel("\(preset.label) style")
+    .accessibilityHint(summary)
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private func name(_ preset: Appearance.Preset) -> Text {
+    let family = preset.family ?? "system", size = NSFont.systemFontSize
+    return Text(preset.label).font(BundledFace.font(family, size) ?? PreviewFont.font(family, size))
   }
 
   private func card(_ preset: Appearance.Preset) -> some View {
@@ -167,8 +187,7 @@ private struct StyleCards: View {
         }
         .frame(height: Metric.styleRow.aa)
         // Two lines keep longer saved names readable without shrinking the text.
-        Text(preset.label)
-          .font(PreviewFont.font(preset.family ?? "system", NSFont.systemFontSize))
+        name(preset)
           .lineLimit(2)
           .multilineTextAlignment(.leading)
           .frame(maxWidth: .infinity, minHeight: Metric.styleCard.name, alignment: .topLeading)
@@ -446,10 +465,10 @@ private struct ThreeStops: View {
   var body: some View {
     let index = options.firstIndex { $0.id == selection } ?? 0
     VStack(alignment: .leading, spacing: Metric.gap / 2) {
+      // The chosen stop is named once, under the slider.
       HStack {
         Text(label)
         Spacer()
-        Text(options[index].label).foregroundStyle(.secondary)
         ResetButton(shown: own, action: reset)
       }
       Slider(value: Binding(get: { Double(index) }, set: {
@@ -466,7 +485,7 @@ private struct ThreeStops: View {
       // The three stops, named: the slider alone gives no hint of what lies between its ends.
       HStack {
         ForEach(options) { option in
-          Text(option.label).font(.caption2).foregroundStyle(option.id == selection ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+          Text(option.label).font(.caption2).fontWeight(option.id == selection ? .semibold : .regular).foregroundStyle(option.id == selection ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
           if option.id != options.last?.id { Spacer() }
         }
       }
@@ -762,5 +781,38 @@ enum PreviewFont {
     case "systemMono", "plexMono": .system(size: size, design: .monospaced)
     default: .custom(family, size: size)
     }
+  }
+}
+
+/// The page's bundled fonts, read from the page file itself (the one place they
+/// ship), so a native label can use the real typeface. Nothing is installed.
+@MainActor enum BundledFace {
+  private static let names = ["sourceSans": "Source Sans 3", "sourceSerif": "Source Serif 4",
+    "plexSans": "IBM Plex Sans", "plexSerif": "IBM Plex Serif", "plexMono": "IBM Plex Mono"]
+  private static let faces: [String: CTFontDescriptor] = load()
+
+  static func font(_ family: String, _ size: CGFloat) -> Font? {
+    faces[family].map { Font(CTFontCreateWithFontDescriptor($0, size, nil)) }
+  }
+
+  /// The upright, regular-weight face of each family in the page's `@font-face` rules.
+  private static func load() -> [String: CTFontDescriptor] {
+    guard let url = Bundle.main.url(forResource: "index", withExtension: "html"),
+      let page = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+    var found: [String: CTFontDescriptor] = [:]
+    for (id, name) in names {
+      for weight in ["400", "200 900"] {
+        let rule = "@font-face{font-family:\"\(name)\";font-weight:\(weight);font-style:normal;"
+        guard let head = page.range(of: rule),
+          let start = page.range(of: "base64,", range: head.upperBound..<page.endIndex),
+          let end = page.range(of: ")", range: start.upperBound..<page.endIndex),
+          let data = Data(base64Encoded: String(page[start.upperBound..<end.lowerBound])),
+          var face = CTFontManagerCreateFontDescriptorFromData(data as CFData) else { continue }
+        // A variable font opens at its lightest weight: ask for regular.
+        if weight != "400" { face = CTFontDescriptorCreateCopyWithVariation(face, NSNumber(value: 0x7767_6874), 400) }
+        found[id] = face
+      }
+    }
+    return found
   }
 }
