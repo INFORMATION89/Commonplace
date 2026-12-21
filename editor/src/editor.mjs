@@ -10,7 +10,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
-import { blockChange, leaveBlock, prefix } from "./structure.mjs";
+import { blockChange, checklistPrefix, leaveBlock, prefix } from "./structure.mjs";
 import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
@@ -52,8 +52,9 @@ const full = isolateHistory.of("full");
 export class Writing {
   // notes: the notes to start with. None is a window whose notes come from the app (Library): the editor then waits,
   // empty, until it is given one.
-  constructor({ parent, titleField, notes, host, assets = new Map(), library = false }) {
+  constructor({ parent, titleField, notes, host, assets = new Map(), favicons = new Map(), library = false }) {
     Object.assign(this, { host, titleField, assets });
+    const localIcons = new Map();
     this.app = library ? new Library(this, message => host.send(message)) : null;
     this.notes = new Map((notes.length ? notes : [{ id: "", title: "", text: "" }]).map(note => [note.id, { ...note }]));
     this.bindings = new Bindings(apple);
@@ -74,6 +75,7 @@ export class Writing {
       input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
       undo: view => undo(view), redo: view => redo(view) });
     this.environment = {
+      favicon: source => { try { return localIcons.get(new URL(source).origin); } catch { return null; } },
       asset: source => this.assetFor(source),
       attachment: source => this.app ? this.app.attachment(source) : source.startsWith(assetLimits.folder) ? source : null,
       codeLines: () => this.flags.codeLines,
@@ -90,6 +92,12 @@ export class Writing {
     this.note = this.notes.values().next().value;
     this.styles.note = this.note;
     this.view = new EditorView({ parent, state: this.createState(this.note) });
+    for (const [origin, url] of favicons) {
+      if (typeof url !== "string" || !/^blob:[a-z0-9:/.-]+$/i.test(url)) continue;
+      const icon = new Image();
+      icon.onload = () => { if (icon.naturalWidth && icon.naturalHeight) { localIcons.set(origin, url); this.view.dispatch({ effects: rerender.of(null) }); } };
+      icon.src = url;
+    }
     // A picture's proportions learned after the note was drawn: measure the column and draw again, so heights are right.
     let redraw = 0;
     onShapeLearned(() => { cancelAnimationFrame(redraw); redraw = requestAnimationFrame(() => {
@@ -191,7 +199,21 @@ export class Writing {
     });
     // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
-    const scrolled = () => { this.moved = true; this.schedule(); };
+    const scrolled = () => {
+      this.moved = true;
+      // The slash list steps aside while scrolling and comes back when it stops,
+      // as the selection bar does, at the caret's new place.
+      if (this.slashStart !== null) {
+        this.host.slash(null);
+        clearTimeout(this.slashReturn);
+        this.slashReturn = setTimeout(() => {
+          const { state } = this.view, range = state.selection.main, line = state.doc.lineAt(range.head);
+          if (this.slashStart === null || !range.empty || range.head !== line.to || !line.text.startsWith("/")) return;
+          this.host.slash({ query: line.text, rect: () => this.rect(line.from, line.to), range: { from: line.from, to: line.to } });
+        }, motion.scrollSettleMs);
+      }
+      this.schedule();
+    };
     window.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", scrolled);
   }
@@ -803,6 +825,14 @@ export class Writing {
         if (from === low && to === high && !decoration.spec.widget) hidden = true;
       });
       if (!hidden) {
+        // A bare address has its site icon before its first letter and no hidden bracket: from either side the caret
+        // belongs after the icon. A labelled link keeps its two stops, before the link and inside its label.
+        const bare = forward && state.field(visual).links.some(item => item.from === next.head && item.labelFrom === item.from && /^https?:\/\//i.test(item.url));
+        if (bare) {
+          const selection = extend ? EditorSelection.range(range.anchor, next.head, undefined, undefined, 1) : EditorSelection.cursor(next.head, 1);
+          view.dispatch({ selection: EditorSelection.create([selection]), scrollIntoView: true, userEvent: "select" });
+          return true;
+        }
         if (current === range) return false;
         view.dispatch({ selection: { anchor: !extend ? next.head : range.empty ? current.head : range.anchor, head: next.head }, scrollIntoView: true, userEvent: "select" });
         return true;
@@ -825,6 +855,15 @@ export class Writing {
   styledInput(view, from, to, text) {
     if (!view.state.field(visual, false) || view.composing || from !== to || !text) return false;
     const { state } = view, { spans } = state.field(visual);
+    // "[] " at the start of a line is a checklist item, as the Checklist command makes it. In code it stays as typed.
+    if (text === " " && !protectedAt(state, from)) {
+      const line = state.doc.lineAt(from), lead = line.text.slice(0, from - line.from), made = checklistPrefix(lead);
+      if (made) {
+        view.dispatch({ changes: { from: line.from, to: from, insert: made }, selection: { anchor: line.from + made.length },
+          userEvent: "input.type", annotations: isolateHistory.of("full"), scrollIntoView: true });
+        return true;
+      }
+    }
     const trailing = spans.find(s => s.close.from === from && s.name !== "Link");
     if (trailing && !text.trim() && trailing.name !== "InlineCode") {
       this.pending = commands.find(command => command.node === trailing.name);
@@ -906,14 +945,32 @@ export class Writing {
   }
   // Heights change under the reader, so the first visible line is put back
   // where it was. At the very top the page stays at the top.
-  // `property` is what a style call changes: spacing glides to its new values and the column cross-fades, neither with
+  // `property` is what a style call changes: spacing and the column glide to their new values, neither with
   // Reduce Motion, and a new change takes over from one still running.
   restyle(change = null, property = null) {
-    this.columnFade?.cancel();
-    this.columnFade = null;
+    clearTimeout(this.columnGlide);
+    this.columnGlide = null;
     if (property === "lineSpacing" || property === "paragraphSpacing") return slide(this.view, () => this.restyled(change), motion.spacingMs);
+    if (property === "column" && !still()) return this.glideColumn(change);
     this.restyled(change);
-    if (property === "column" && !still()) this.columnFade = this.view.dom.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: motion.columnFadeMs, easing: motion.easing });
+  }
+  // The column's width is a CSS transition (writing.css), so the text rewraps
+  // smoothly and a new change takes over from one still running.
+  glideColumn(change) {
+    const root = document.documentElement, { view } = this;
+    if (!root.classList.contains("column-moving")) {
+      root.classList.add("column-moving");
+      // Start from the style in effect now, not one set in the same frame.
+      void root.offsetWidth;
+    }
+    this.restyled(change);
+    this.columnGlide = setTimeout(() => {
+      root.classList.remove("column-moving");
+      // The rewrap has finished: put the reading place back once more. The
+      // reflow itself can shift the scroll, so only new text cancels this.
+      if (this.held?.doc === view.state.doc) this.restore(this.held.place);
+      this.columnGlide = null;
+    }, motion.columnMs);
   }
   restyled(change) {
     // Scroll positions are rounded. While nothing was typed or scrolled, go back

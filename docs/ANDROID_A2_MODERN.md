@@ -1,10 +1,10 @@
 # A2 · Writing on recent Android versions
 
-18 December 2026 · Model: GPT-6 · Research supplement to the [A2 proposal](ANDROID_A2.md)
+18 December 2026 · Model: GPT-6 · Research supplement to the [A2 preview](ANDROID_A2.md). The comparisons below concern the original trial. Refer to [mobile design](DESIGN_MOBILE.md#writing-on-the-phone) for the current controls.
 
 **Keep one writing surface and one set of formatting actions.** Open an existing note without raising the keyboard. Tap to write, or create a note and land directly in the body. When the keyboard rises, the same actions should stay within reach. Selecting text should change which actions are active without changing their order.
 
-The owner prioritizes roughly Android 15–18. A1 at `3a2eae067a16d53fd05db57a84fe8e6361fac871` still targets API 37, compiles against 37.1 and supports API 26. This changes where to spend design and device time. It does not authorize a higher installation minimum, an upper limit or removal of CI checks. Android 18 is a forward-compatibility goal here. No Android 18 behavior or device results are assumed.
+Prioritize Android 15–18 for evaluation. The original A1 baseline supported API 26. D-108 raised the minimum to Android 12 (API 31). See the [current versions](../apps/android/gradle/libs.versions.toml).
 
 ## What can get simpler
 
@@ -27,11 +27,11 @@ Several of these capabilities predate Android 15. The modern focus makes them se
 | Open Work/Trip after typing in Search | Transfer focus away from Search, preserve the query and restore the editor's reading place. Show the keyboard only on a writing action. | A keyboard still attached to Search, or automatic body focus that scrolls back to the start. |
 | Create a note | After the active page acknowledges open, request body focus once. Respect a hardware keyboard. Keep title editing available above the body. | A late focus request steals the first tap on the title or reopens the keyboard after dismissal. |
 | Tap Bold with no selection | Let the editor's existing pending formatting state drive the button. Start typing without inserting visible empty Markdown markers. | The button looks active because of local UI state even though the editor declined the command during composition. |
-| Select across mixed formatting | Keep Bold, Italic, Checklist and More in order. Announce mixed formatting distinctly. Keep Android's clipboard actions accessible. | `active` can be the string `mixed` in the editor. Treating every nonempty value as true gives incorrect feedback. |
+| Select across mixed formatting | Keep Bold, Italic, Checklist, Undo and Redo in order. Announce mixed formatting distinctly. Keep Android's clipboard actions accessible. | `active` can be the string `mixed` in the editor. Treating every nonempty value as true gives incorrect feedback. |
 | Edit the title | Keep the native app bar steady. Suppress body formatting until the body is active again. | A tap on Bold changes the last body selection while the user is naming the note. See the focus finding below. |
 | Switch to source | Use the existing `source` command. Keep Undo, Redo and the return action accessible. Hide inapplicable visual formatting. | Rebuilding the editor loses undo or jumps to the top. The existing `toggleSource()` already restores its anchor. |
 | Hide the keyboard, then go Back | Let Android manage its keyboard. Dismiss an active command surface without leaving the note. Only a committed request to leave starts the save-and-close sequence. | A cancelled gesture closes the note or one Back both hides the keyboard and abandons editing. Check actual dispatch order with Gboard and an external keyboard. |
-| Resize while typing | Keep the live page and adapt the controls to the remaining width. Collapse low-priority commands into More. | A narrow window starts a fresh session or changes the saved placement preference. |
+| Resize while typing | Keep the live page and adapt the controls to the remaining width. Keep each visible action reachable. | A narrow window starts a fresh session or changes the saved placement preference. |
 
 ### One toolbar, two placements
 
@@ -62,7 +62,7 @@ Ran an isolated Node check against the unmodified `slash.mjs`, `commands.mjs`, `
 
 This tests the editor command state only. It does not establish Android event ordering or prove a device bug. An ordinary Enter must remain available after dismissal. While composing, the keyboard retains control.
 
-**Recommendation for separate approval.** Add one narrowly scoped `slashDismiss` host call if device verification confirms the gap. Clear the active request and the editor's `slashStart` together, without altering text or selection. Reuse that dismissal for Escape, scroll and native dismissal. Ignore stale requests after changing notes. Test continuing to type after dismissal, then starting a fresh slash on a new line. Keep More usable independently. A native popup that merely disappears cannot guarantee this behavior.
+**D-107 defers the Android slash menu.** Keep slash literal. The following is a future option requiring separate approval. Add one narrowly scoped `slashDismiss` host call if device verification confirms the gap. Clear the active request and the editor's `slashStart` together, without altering text or selection. Reuse that dismissal for Escape, scroll and native dismissal. Ignore stale requests after changing notes. Test continuing to type after dismissal, then starting a fresh slash on a new line. Keep More usable independently. A native popup that merely disappears cannot guarantee this behavior.
 
 ## Modern Android changes the test priorities
 
@@ -73,7 +73,7 @@ This tests the editor command state only. It does not establish Android event or
 
 **The WebView version matters as much as the OS.** [Android's WebView inset guidance](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets?hl=en) identifies M139 keyboard-driven viewport resizing and M144 broader cutout and system-bar support. W1 exercised M134. Give the WebView only the portion of each inset still overlapping it. If the parent already applied an inset, pass zero for that dimension while continuing to deliver changes. Test showing and hiding the keyboard twice, rotating once and tapping the final line. A persistent gap or covered caret indicates an ownership problem. Never ship hardcoded version checks for this test.
 
-**One device pass can cover most of the writing UX.** Search for charger, open Work/Trip, use Gboard suggestions and an accented word, format a mixed selection, edit the title, dismiss a slash menu, inspect source and switch back. Rotate, cancel Back once, then leave and reopen. Repeat only the relevant steps with TalkBack speech and an external keyboard. Record actual input methods, versions and unsupported hardware. Keep the separate delayed-save, recovery, renderer-loss and byte-preservation checks in the A2 brief. Modern Android does not guarantee a final save.
+**One device pass can cover most of the writing UX.** Search for charger, open Work/Trip, use Gboard suggestions and an accented word, format a mixed selection, edit the title, type a literal slash and confirm Enter behaves normally, inspect source and switch back. Rotate, cancel Back once, then leave and reopen. Repeat only the relevant steps with TalkBack speech and an external keyboard. Record actual input methods, versions and unsupported hardware. Keep the separate delayed-save, recovery, renderer-loss and byte-preservation checks in the A2 brief. Modern Android does not guarantee a final save.
 
 ## Scope for the coordinator
 

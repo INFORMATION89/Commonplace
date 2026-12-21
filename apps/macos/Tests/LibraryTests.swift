@@ -39,6 +39,40 @@ private func real(_ folder: Folder) throws -> (NotesModel, FakePage, NoteStore) 
 
 @MainActor
 struct LibraryTests {
+    @Test func deletingSeveralNotesTakesOnlyThoseAndUndoBringsBackTheirExactBytes() async throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let (model, _, _) = try real(folder)
+        // No id line: the library knows these only by where they are.
+        let files = ["One.md": "first\r\nnote\r\n", "Two.md": "second note\n", "Kept.md": "not selected\n"]
+        for (name, text) in files { try Data(text.utf8).write(to: folder.file(name)) }
+        await model.start()
+        let ids = model.notes.filter { $0.meta.title != "Kept" }.map(\.meta.id)
+        #expect(ids.count == 2)
+        await model.deleteNotes(ids)
+        #expect(folder.bytes("One.md") == nil)
+        #expect(folder.bytes("Two.md") == nil)
+        #expect(folder.bytes("Kept.md") == Data("not selected\n".utf8))
+        await model.undoDelete()
+        for (name, text) in files { #expect(folder.bytes(name) == Data(text.utf8)) }
+        #expect(model.notes.count == 3)
+    }
+
+    @Test func aRolesFileWithBytesThatAreNotTextIsLeftAsItIs() async throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let (model, _, _) = try real(folder)
+        let name = "\(AppConfig.appFolder)/\(AppConfig.rolesFile)"
+        try FileManager.default.createDirectory(
+            at: folder.file(AppConfig.appFolder), withIntermediateDirectories: true)
+        let damaged = Data("{\"Tr".utf8) + Data([0xFF]) + Data("vel\": \"binder\"}".utf8)
+        try damaged.write(to: folder.file(name))
+        await model.start()
+        await model.createBook(named: "Japan", under: "Travel")
+        #expect(folder.bytes(name) == damaged)
+        #expect(model.notice?.title == "The book was not created")
+    }
+
     // MARK: Exact bytes
 
     nonisolated static let bodies: [(name: String, text: String)] = [

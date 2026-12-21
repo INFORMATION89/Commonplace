@@ -1,17 +1,19 @@
 # Design · Mobile (Android)
 
-**Status:** Consolidated design reference, 19 December 2026. The List + Canvas direction is owner-confirmed; individual phone interactions remain proposals. It does not authorize implementation.
+**Status.** List and Canvas are owner-confirmed directions. D-106 through D-108 cover the Android previews and version floor. Home interactions remain proposals. Follow [decisions](DECISIONS.md), current contracts and the active plan before research.
+
+Consolidation review · Model: GPT-6
 
 Model: SubQ Savant 1.4 Free
 
-The short version agents should read before Android UI work. Detailed evidence stays in [Android research](ANDROID_RESEARCH.md), [Home study](ANDROID_HOME.md), [List and Canvas](LIST_AND_CANVAS.md), [A1](ANDROID_A1.md), [A2](ANDROID_A2.md) and [A2 modern](ANDROID_A2_MODERN.md). Precedence: [DECISIONS.md](DECISIONS.md) governs, then the research, then this summary.
+See [Android research](ANDROID_RESEARCH.md) for design alternatives, [Home](ANDROID_HOME.md) for gestures and [List and Canvas](LIST_AND_CANVAS.md) for shared behavior. Compare the original assignments with [A1 results](testing/ANDROID_A1.md) and [A2 results](testing/ANDROID_A2.md).
 
 ## Platform
 
 - **Jetpack Compose with Material 3**, following Material 3 Expressive where the pinned version supports it. Native controls and theme roles first; no custom replacement for an ordinary button, field, sheet or bar.
 - **Roboto Flex** bundled locally with its license, mapped to Material emphasis and scaled type. Preserve system text scaling and language fallback. Document typography stays independent from UI type.
 - **Material Symbols** for icons. System icon sets only; no generated art.
-- **Dynamic color** on Android 12+, with checked light and dark fallbacks. A document page tint is an appearance choice, separate from Material theming.
+- **Dynamic color** on Android 12 and later under D-108. The static scheme fallback was removed. Keep the document’s page tint separate from the app’s light and dark themes.
 - **One web view, editor area only.** The shared CodeMirror editor is confined to the writing area; library, controls, menus, errors and save feedback stay Compose (D-003).
 - **Blur is seasoning.** Try Haze on one small stationary surface (for example a list header) against a stock Material surface. No blur on moving content, no per-row blur, no blur over the editor.
 - **Design and test around Android 15–18** with Android 12 as the floor (D-108) and the newest SDK as the target. Edge-to-edge, gesture navigation and predictive Back are the baseline.
@@ -40,10 +42,10 @@ The short version agents should read before Android UI work. Detailed evidence s
 
 - **Keyboard never covers the caret.** Compose sizes the editing area and moves the toolbar with animated keyboard insets. Avoid keyboard-height polling or a second animation timer.
 - **One writing surface, one title.** The shared editor owns the body; the native app bar holds navigation, save status and overflow. Never create a second editable title with its own pending name.
-- **Formatting row:** Bold, Italic, Checklist and More in stable order; Undo and Redo in stable slots when width allows; the same commands in docked and floating placements. Default to docked for the trial. Let Android own selection handles and the clipboard menu.
+- **Formatting row.** The current writing preview offers Bold, Italic, Checklist, Undo and Redo while the keyboard is visible. Source uses Undo and Redo. Docked is the default with a floating option. Keep native selection and clipboard controls. More is an earlier proposal. Review access with a hardware keyboard.
 - **Back order:** dismiss an active command surface, let Android hide the keyboard, then leave only on a committed request. Leaving waits for a confirmed save and close. A cancelled predictive Back gesture keeps the session intact.
-- **Slash dismissal must clear editor state.** Hiding the popup alone can leave Enter targeting an invisible command. Verify on device; if the gap is real, request the narrow `slashDismiss` host call rather than simulating keys.
-- **Resize and rotation:** keep the live page, selection and reading position. Collapse low-priority controls into More before shrinking targets. Do not start a fresh session or change a placement preference.
+- **Slash stays literal in A2.** D-107 defers the command menu until dismissal can reliably clear the request. Do not teach a shortcut that could leave Enter acting on a hidden command.
+- **Resize and rotation.** Keep the active page, selection, reading position and toolbar preference. Preserve readable labels and touch targets when space is tight.
 - **Autosave:** pause plus a maximum wait while typing; save at once when leaving. A delayed save must never let an old acknowledgement mark newer text clean. Renderer loss reopens the durable version in a fresh view with an honest warning; edits held only in a killed renderer are a reported boundary, not silently invented recovery.
 
 ## Accessibility and verification

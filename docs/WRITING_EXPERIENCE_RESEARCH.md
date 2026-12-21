@@ -1,6 +1,6 @@
 # Writing in Commonplace
 
-**Design status:** Sessions 01–13 consolidated, 14 December 2026. Owner-approved product direction; W1 Batch 1 explicitly authorized by D-044. The proposed completion assignment requires separate implementation approval. Historical proposals remain below for provenance. The existing Mac/Android prototype remains feasibility evidence, not final UX.
+**Reading guide · Model: GPT-6.** D-047 authorized the W1 evaluation. The [results](testing/W1_COMPLETION.md) record its limits. Start with the updated product summary and the [cross-platform review](#cross-platform-writing-review). Earlier session notes preserve design history. Use [library controls](specs/LIBRARY_UI.md), [Mac refinements](F7.md#word-count-and-style-picker) and [Android guidance](DESIGN_MOBILE.md#writing-on-the-phone) for later platform choices.
 
 ## W1 writing completion — consolidated design brief
 
@@ -8,20 +8,22 @@
 
 ### Product requirements
 
+The table includes later owner decisions. The original W1 delivery instructions and session records below are historical. They do not reopen completed work.
+
 | Area | Approved direction |
 | --- | --- |
 | Editing | Continuous visual Markdown, secondary source action, stable completed formatting, contextual transformations and continuation, smart Enter/Backspace, shared undo and selection. Nearby animated caret only if accurate; distant jumps immediate, reduced-motion fallback. |
 | Native shell | CodeMirror remains the shared editing area; macOS uses native menus, popovers, toolbar, inspector and settings. Transparent integrated title/toolbar, supported system scroll-edge effects first. Stable selection toolbar appears after completed selection, anchored without independent scroll animation, preserves selection, does not compete with native context menu. Retain configurable mobile floating/keyboard-adjacent controls. |
-| Toolbar | Balanced default: Aa, checklist, insert (+), document options (ellipsis), Search. Native visibility/order customization and reset; Search permanently visible, fixed rightmost and excluded from reorder. Visual continuity on opening inspector; immediate search focus and reduced motion. |
+| Toolbar | Mac uses Aa, checklist, insert and document options with a separate Inspector button under D-050. For the approved next arrangement see the [D-109 addendum](DECISIONS.md#d-109-addendum--mac-toolbar-and-style-choices-owner-decision). |
 | Formatting | Bold, italic, strikethrough, inline code, editable links, H1–H6, bullet/number lists, nesting/indentation, checklists, quotes, dividers, fenced code, editable tables, images and attachments. Evaluate CommonMark + GFM; no proprietary syntax assumed. Footnotes, math, highlights, underline and callouts not approved. |
-| Commands | Native searchable Aa popover with visual style previews; fuzzy slash and explicit command search, aliases, native menus and keyboard access. Slash at empty paragraph start or explicit invocation; dismissal preserves input, no interception of URLs/paths/code. Shared semantic command registry, availability, formatting state, current/default platform bindings. |
-| Advanced interactions | Tables: visual cells, Tab/Shift-Tab, add/remove/reorder rows/columns, alignment, spreadsheet paste, contextual wide layout; no formulas/merged cells. Links: click edits, Cmd-click opens, Cmd-K edit/create, paste URL over selection, auto detection, open/edit/copy/remove. Code: language, highlighting, copy, optional line numbers; no execution or Markdown/slash transforms inside. Images: inline, drag/drop and paste, proportional non-destructive resize, captions and alt text. Files: compact cards, native Quick Look/equivalent. |
+| Commands | Keep manual access to formatting. On Mac, ⌘K searches notes and available menu commands under D-081. Where supported, slash opens commands at an empty paragraph. Preserve input on dismissal. Android A2 keeps slash literal under D-107. |
+| Advanced interactions | Tables: visual cells, Tab/Shift-Tab, add/remove/reorder rows/columns, alignment, spreadsheet paste, contextual wide layout; no formulas/merged cells. Links: click edits, Cmd-click opens, Shift-Command-K edit/create on Mac (D-057), paste URL over selection, auto detection, open/edit/copy/remove. Code: language, highlighting, copy, optional line numbers; no execution or Markdown/slash transforms inside. Images: inline, drag/drop and paste, proportional non-destructive resize, captions and alt text. Files: compact cards, native Quick Look/equivalent. |
 | Inspector | One resizable native docked full-height trailing column for Search, Outline, Info and Appearance; not floating on desktop. Native compact adaptation. Independent scrolling; preserve document anchor, selection and editor focus across reflow. |
-| Search | Cmd-F in-note search, fuzzy by default, exact matches first, contextual excerpts grouped by heading, highlight matches, case/accent-insensitive defaults, optional whole-word matching, exact mode, Find and Replace. No advanced regex selected. Automatic replace-all limited to exact matches; review fuzzy matches individually. Map rendered text to original Markdown; source search may include syntax. Separate document, library and command searches. |
+| Search | Cmd-F follows focus under D-055. In-note search is fuzzy by default, exact matches first, contextual excerpts grouped by heading, highlight matches, case/accent-insensitive defaults, optional whole-word matching, exact mode, Find and Replace. No advanced regex selected. Automatic replace-all limited to exact matches; review fuzzy matches individually. Map rendered text to original Markdown; source search may include syntax. Separate document, library and command searches. |
 | Utilities | Word/character count, reading time, heading outline, move paragraphs/list items, Paste and Match Style, Paste as Markdown, Copy as Markdown, restore last editing position, native spelling/grammar, case transformations, collapsible headings, customizable shortcuts. Outline navigation and folding separate from edits. |
-| Keyboard-first | Searchable shortcut settings inspired by Obsidian, fuzzy commands, current shortcut labels on command results, toolbar tooltips, contextual key hints inspired by Arc, conflict detection, individual/global reset, complete keyboard navigation, platform defaults. Standard native menu shortcuts and context-menu conventions. Reuse command foundation for future slices without implementing future features. |
-| Typography | Native quick appearance popover + docked appearance inspector + dedicated settings. Editable reusable presets; independent title, each H1–H6, body, quotes, lists, inline code, code blocks, tables, captions. Initial catalog native system, Source Sans 3/Serif 4, IBM Plex Sans/Serif/Mono; verify licensing, glyphs and distribution. Installed/imported fonts approved direction. No arbitrary inline font styling. |
-| Layout | Centered adaptive column, automatic margins, editable density presets, contextual wide elements; expressive editable title collapses into native header, independent of Markdown H1 and uses safe rename. Optional breadcrumb/metadata, local save vs sync distinction, errors visible. Tags/origin/statistics in Info. |
+| Keyboard-first | Make commands available through menus, keyboard and command search. Keep current shortcut labels, conflict detection and reset. D-058 removes post-click hints and D-098 removes floating bar tooltips. |
+| Typography | Mac F7 uses four typeface previews, a curated font picker and controls for overall size, width and line spacing. Preserve existing hidden overrides. Use [D-109](DECISIONS.md#d-109--mac-f7-appearance-and-adaptive-command-palette-2026-12-20-owner-decision) for preset defaults. |
+| Layout | Center the writing column, adapt margins and accommodate wide blocks. Keep the title separate from Markdown H1. On Mac D-061 keeps the title on the page, without repeating it in the toolbar. |
 | Palettes | Complete verified Wada catalog for manual selection, curated eligible subset for automatic assignment; custom/favorites, independent application/document palettes with inheritance, derived dark with manual refinement. Accent-only default; Tinted and Expressive optional. Stable title-informed local automatic identity, untitled fallback, retain on rename/duplicate, regenerate/manual override/reset. No remote inference. Optional decoration remains approved design direction. |
 | Focus | Composable chrome hiding, sentence/paragraph emphasis, typewriter scrolling; off by default; View/options/shortcut access, clear exit, preserve document and selection. |
 
@@ -30,10 +32,12 @@
 - Markdown content remains authoritative and separate from appearance metadata, managed attachments and application preferences. Appearance-only changes must not rewrite Markdown. Preserve unknown metadata, unsupported syntax, encoding and line endings.
 - Property-level appearance inheritance: application → binder → notebook → page → heading-defined section → paragraph; explicit overrides and reset to inherited. Preserve section styling when content moves. Stable anchor, nested boundary, split/merge, duplication and external-edit behavior require a proposed contract and review before persistent representation.
 - Managed local attachment copies; preserve originals during resize, stable references on rename, safe removal, missing-file placeholders and system previews. Relative portable references, vault bounds, import validation, limits, recovery, cleanup, deduplication and PSC sync require a reviewed contract; no silent permanent deletion or overwrite. Synthetic fixtures only before real-note gate.
-- Synchronize appearance preferences through PSC as approved product goal: presets, palettes, document appearance and section/paragraph styles. Toolbar and shortcut preferences are platform-specific (do not apply another platform's bindings); device-local inspector geometry and last editing position initially. Sync font intent, not font binaries by default. OS accessibility remains local. Whether platform-specific preference sets sync between same-platform devices is still open; no PSC change or new schema approved.
+- Synchronize appearance preferences through PSC as approved product goal: presets, palettes, document appearance and section/paragraph styles. Toolbar and shortcut preferences are platform-specific (do not apply another platform's bindings); device-local inspector geometry and last editing position initially. Sync font intent, not font binaries by default. OS accessibility remains local. Whether platform-specific preference sets sync between same-platform devices is still open; no PSC change or new schema approved. The [initial PSC scope](DECISIONS.md#d-014-addendum--whole-library-sync-owner-decision) covers Markdown notes only.
 - One consolidated independent Codex assignment, with ordered internal checkpoints, and separate safety gate for real-note integration. This is approval of planning directions only, not authorization to implement a new batch.
 
-### Proposed execution boundary (ready for separate owner authorization)
+### Original W1 execution boundary
+
+Historical assignment fulfilled for evaluation under D-047. The accompanying acceptance gates describe that pass.
 
 Use existing clean W1 session/branch and approved shared editor architecture. Reconcile this documentation from PR #14 into the implementation checkout, without losing local changes or parallel AL-5 work. Deliver one coherent runnable isolated Mac evaluation using synthetic documents, with Android compatibility maintained. First correct foreground caret/selection and formatting integrity, then complete approved editing actions, native UI/command registry/search, typography/palettes/layout/focus, and engineering audit. Use native platform APIs and pinned supported dependencies first; propose any required new dependency, schema, storage or bridge contract for owner review rather than assuming authorization. In-memory/temporary synthetic fixture implementations may demonstrate appearance and assets without claiming persistent or synchronized support. If a feature depends on an unapproved contract, implement only the safe approved portion and report the exact decision needed. No production note access, PSC modifications, merges or releases.
 
@@ -41,7 +45,7 @@ Use existing clean W1 session/branch and approved shared editor architecture. Re
 
 - Reproduce and resolve owner-reported selection anomaly in foreground WKWebView; distinguish actual copied range, newline and painting. Verify clicks, bidirectional drags, wrap/hidden markers, native clipboard, vertical navigation, Command-Delete, system accent/contrast, formatting toggles and no accumulating syntax.
 - Test every approved editor operation against Markdown round-trip, ordinary undo, source/visual switching, Unicode, English/Spanish input and IME, literal/unsupported syntax, existing save/conflict boundaries. Verify table/link/code/asset interactions with synthetic fixtures.
-- Native UI: actual native popovers/menus/inspector, toolbar customization with fixed Search, keyboard-only navigation and shortcut conflicts/reset, safe search ranges/replacement, selection/scroll through resize, inspector reflow, typography changes, focus and reduced motion. No competing overlays or custom fake menus.
+- Native UI: actual native popovers/menus/inspector, toolbar customization and access to Find through the inspector and Edit menu, keyboard-only navigation and shortcut conflicts/reset, safe search ranges/replacement, selection/scroll through resize, inspector reflow, typography changes, focus and reduced motion. No competing overlays or custom fake menus.
 - Verify accessibility and performance, including large documents, light/dark, contrast, VoiceOver and Android TalkBack/Gboard where available. Distinguish automated, simulated and physical checks; unavailable platforms explicitly unverified. Do not claim W1 acceptance from M1 checklist or existing automated suites.
 - Audit hardcoded UI/geometry, duplicate logic, unsupported APIs, dependencies/licensing, arbitrary timing, resource lifecycles, accessibility and regressions. Reuse maintained mechanisms; no speculative framework. Local checks first, proportional CI, preserve required gates.
 - Deliver runnable Mac evaluation, targeted regression checklist, current limitations, code/engineering review and recommendation for integration. Existing PR #15 reports outstanding foreground drag, native clipboard, IME, accessibility and device checks; preserve these until verified.
@@ -54,6 +58,8 @@ These are bounded engineering proposals, not reasons to reopen approved visual d
 Model: GPT-6.2
 
 ## Consolidated writing design
+
+**Historical design sessions.** Earlier alternatives below include superseded shortcuts, configurable type roles and platform trials. Refer to [Product requirements](#product-requirements) for current choices.
 
 This is the original sessions 01–07 baseline, retained for history and existing links. The W1 writing completion brief above consolidates subsequent owner decisions; D-044 remains the only authorized implementation scope.
 
@@ -87,7 +93,7 @@ This is the original sessions 01–07 baseline, retained for history and existin
 | Find within note | Fuzzy search on by default. Owner leans toward option C (results inspector) over B (compact floating Find), specifically because excerpts show context before jumping. Inspector is preferred, not yet a final layout approval. |
 | Work sequencing | Consolidate decisions first, then give Codex a substantial independent writing-experience completion assignment; no immediate coding prompt. Mac desktop is current evaluation priority; preserve Android and future Windows portability. |
 
-**Confirmed toolbar detail:** The search icon stays rightmost, so the opening search interface can animate from its existing position naturally. Preserve that placement and visual continuity when refining the toolbar. The surrounding control order, exact animation, and inspector/compact presentation remain open; respect reduced motion and immediate search focus.
+**Original toolbar choice, replaced by D-050.** The search icon stays rightmost, so the opening search interface can animate from its existing position naturally. Preserve that placement and visual continuity when refining the toolbar. The surrounding control order, exact animation, and inspector/compact presentation remain open; respect reduced motion and immediate search focus.
 
 #### Session 08 — toolbar composition (owner-confirmed, design only)
 
@@ -293,6 +299,91 @@ Use existing W1 prototype and native shells; no architecture replacement. Delive
 - Final font/palette catalog, Wada provenance, exact design tokens, icon placement, timing/easing, title/metadata composition and compact/default mobile control placement remain refinable.
 - Appearance persistence, section anchors, inheritance precedence, font file rights and cross-device synchronization require explicit contracts. Keep appearance separate from authoritative Markdown; no new schema approved.
 - The owner has approved Batch 1 and these acceptance criteria (D-044). Codex owns the editor/product batch, Sonnet continues independent AL-5 work, Opus coordinates shared boundaries; existing agent/CI/merge/release rules apply. No later batch, new dependency, schema, sync contract, merge or release is authorized.
+
+## Cross-platform writing review
+
+20 December 2026 · Model: GPT-6. Research against GitHub main `c573c4a`. These are recommendations and source findings for owner review. The W1 brief above and later decisions govern. No device tests in this pass. The [Windows alpha](../apps/windows/README.md) currently edits plain Markdown. Compare outcomes there without assuming it has the shared visual editor.
+
+### From a blank page to the first sentence
+
+Keep the title separate from the first Markdown heading. [Bear](https://blog.bear.app/2023/07/get-started-with-bear/) uses the first line as a title. That saves one step, but Commonplace already lets people name a file independently of its contents. Keep ordinary writing out of the filename. The [capture comparison](LIST_AND_CANVAS.md#where-does-a-new-note-go) covers title-first and body-first entry.
+
+**Recommendation.** Request initial focus once, only for the note the person just created. If they tap the body, begin dictation or move to another field while the document loads, honor their later action. Reopening an existing note should restore the reading place. On touch, wait for an editing action before raising the keyboard. A hardware keyboard user should be able to reach both fields directly. While the title is active, body formatting must never change a previous body selection.
+
+### What will the next formatting action do?
+
+[Word’s Mini toolbar](https://support.microsoft.com/en-us/word/use-the-mini-toolbar-to-format-text) brings frequent commands close to selected text. Preserve the desktop selection bar and manual keyboard access. On Android keep the existing docked trial and floating option, with room for native handles and clipboard actions. [Compose semantics](https://developer.android.com/develop/ui/compose/accessibility/semantics) let an accessible state describe the same choice a sighted reader sees.
+
+| Starting point | Expected outcome when choosing Bold | Feedback |
+|---|---|---|
+| Insertion point in plain prose | The next text is bold. Cancelling before typing leaves no empty markers. | Show the pending state immediately. |
+| Plain selection | Format the selected words once. | On, with the range still available. |
+| Partly bold selection | Extend bold across the eligible selection. A second activation removes it. | Distinguish Mixed from On and Off before the first press. |
+| Title, unavailable command or protected source region | Leave the previous body selection untouched. | Hide or disable actions that cannot apply. |
+
+**Evidence.** The [editor regression](../editor/test/format.test.mjs) already covers extending bold across a mixed range. The [Mac floating bar](../apps/macos/Sources/App/Floating.swift) announces Mixed but draws it as On. [Android’s writing toolbar](../apps/android/app/src/main/kotlin/org/commonplace/android/ui/WritingScreen.kt) exposes mixed semantics but draws the same icon for active and inactive commands. Recommend a distinct non-color mixed indicator and visible active state. Undo and Redo are actions and should never appear selected. Check a backward selection and native text composition before changing shared editor behavior.
+
+### Copy and paste without surprises
+
+[Pages](https://support.apple.com/en-gb/guide/pages/tan6f943622b/mac) separates ordinary paste from matching the destination style. Keep Commonplace’s explicit Markdown and plain-text actions discoverable. A user should be able to predict a paste from the current clipboard and the command they chose.
+
+**Priority source finding.** [Clipboard.markdownFor](../editor/src/clipboard.mjs) compares incoming plain text with the last internal copy after normalizing line endings. [The paste handler](../editor/src/editor.mjs) can then insert the earlier Markdown. Equal visible words do not establish that it is the same copy. A later external copy could regain a previous link or formatting.
+
+**Discriminating check.** In a synthetic note copy a formatted link labeled “Trip”. Paste once into ordinary prose to check internal fidelity. Then copy plain “Trip” from a different app and paste into an empty paragraph. Inspect source for an unexpected link. Repeat with the explicit plain-text action and Undo. If the current clipboard cannot establish the origin, prefer its present content. Do not read the clipboard in the background. This risk needs reproduction before choosing a fix.
+
+### Focus without losing the writing position
+
+[iA Writer](https://ia.net/writer/support/editor/focus-mode?tab=focus-mode-mac) offers sentence and paragraph focus. For Commonplace, recommend one **Emphasis** choice with Off, Sentence and Paragraph. Leave Hide Interface and Typewriter Scrolling independent. Preserve D-082’s entry defaults and D-089’s reachable exit. A change to the approved Mac menu or remembered choices needs owner review.
+
+The [shared editor](../editor/src/editor.mjs) already treats sentence and paragraph as mutually exclusive. [Mac Settings](../apps/macos/Sources/App/SettingsWindow.swift) shows independent toggles that run editor commands directly. The [window controller](../apps/macos/Sources/App/WindowController.swift) remembers paragraph as a Boolean. Its calculation can clear sentence emphasis when an unrelated focus option changes. Compare Settings and the View menu by choosing Sentence, toggling Typewriter, then leaving and re-entering Focus. Verify what remains selected and where typing resumes. Keep source text and the selection unchanged.
+
+### Return to the same words
+
+Use one synthetic note with two identical paragraphs, a list and an image. Select the second occurrence, open and dismiss Find without navigating, then resize. Preserve the logical range and the same nearby passage even when lines wrap differently. A deliberate jump to a match should remain at that match. When reopening after a document change, avoid silently selecting another identical phrase by text alone.
+
+On Android include keyboard dismissal and a cancelled Back gesture. On desktop include the transition between keyboard and pointer. On Windows, [ShowDocument](../apps/windows/Commonplace.App/MainWindow.xaml.cs) restores a caret offset after replacing text. Verify a nonempty selection separately when a save inserts metadata. Distinguish refreshing the same note from opening another. Preserve line endings, Undo and save safeguards. See [Android writing behavior](ANDROID_A2_MODERN.md) and the [editor host contract](specs/EDITOR_HOST.md).
+
+## Rich content and attachments
+
+20 December 2026 · Model: GPT-6 · Cross-platform research. D-046, D-050, D-051 and D-053 in the [decision log](DECISIONS.md) cover the writing direction and local handling. The [current sync scope](specs/SYNC_CONTRACT.md#2-folders-and-scope) is Markdown notes only. The transfer, presentation and export choices below are proposals.
+
+### One trip, from capture to another device
+
+Imagine adding a station photo and a ticket PDF to Trip, then placing the photo on a travel moodboard. At the station, the phone is offline. The useful question is “Can I open my ticket?” A saved note alone cannot answer it.
+
+| Moment | Recommended experience |
+|---|---|
+| Add | Keep **Attach File…** as the single explicit action. Support paste and drop on desktop and a native picker on touch. Show the insertion point. Keep typing possible while copying. If copying fails, preserve the draft and offer Retry without inserting a broken link. |
+| Read | Show pictures inline, centered at the approved Automatic size. Keep alt text distinct from a visible caption. Use a compact card for other files with name, type, size and a clear Preview or Open action. Preserve the filename at larger text sizes. Return from preview to the same sentence. |
+| Reuse | Let people choose an existing library file for a board. A note and a moodboard can reference the same photo. Resizing changes its presentation in that location. Removing it from either surface leaves the original and other references intact. |
+| Check before leaving | In the sync summary, show “Trip · 1 of 2 attachments available on this device” when known. Name the missing file and explain what to do. Leave ordinary writing free of repeated success badges. |
+| Arrive offline | Open any downloaded file locally. If a file is known to be remote, show **Available after sync** and offer **Sync Now** when connected. For an excluded type explain “PDFs don’t sync yet.” For an unresolved reference say **File unavailable** and offer **Locate File**. Never infer a remote copy from a link alone. |
+
+The [editor contract](specs/EDITOR_HOST.md#attachments) already requires a durable local copy before inserting a relative link. The [core contract](specs/CORE_API.md#looks-and-attachments) uses one shared attachments folder, unique readable names and a 10 MiB import limit. Explain a refusal before changing the note. Keep the original unchanged. A move between folders can change the relative path even when a rename within one folder does not.
+
+### What should sync through PSC?
+
+[Obsidian](https://obsidian.md/help/attachments) shows how a pasted image becomes a regular file. Its [sync settings](https://obsidian.md/help/sync/settings) distinguish categories. [Joplin](https://joplinapp.org/help/apps/attachments/) separates attaching a file from when it downloads. For Commonplace, favor predictable offline access after a successful manual sync over extra download settings in the first release.
+
+| Option | What someone can count on | Cost |
+|---|---|---|
+| Notes only, current scope | Text travels. A link may point to a file on another device. | A photo or ticket can be absent even after a successful note sync. |
+| Notes plus supported images, recommended first expansion | Photos used by notes and approved boards can travel with the library. Keep downloaded originals available offline. | PDFs still need clear local-only treatment. Board files require their own scope approval. |
+| Add PDFs, then consider other categories | A trip can include a readable ticket on another device. | Requires provider, file size, preview and recovery checks for each category. Avoid silently adding every locally accepted type. |
+
+**Scope and consent.** Keep the whole-library connection. Before widening an existing connection, preview eligible files, total size and exclusions. Explain that original photos can carry metadata. Offer to keep the current scope. Start with supported managed images actually referenced by eligible notes or boards. Never upload unrelated images, abandoned imports or local history just because an extension matches. If this boundary cannot be enforced, defer the expansion. Removing the last visible link must not trigger file deletion. Explain separately how to remove previously uploaded copies and what may remain in provider history.
+
+**Limits and recovery.** The [pinned PSC study](https://github.com/INFORMATION89/Personal-Systems-Coordinator/blob/1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c/docs/INTEGRATION_COMMONPLACE.md) suggests images first. [PSC’s configuration](https://github.com/INFORMATION89/Personal-Systems-Coordinator/blob/1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c/spec/CONFIG.md) lists image extensions and provider limits. Local acceptance does not guarantee transfer. Keep the lower applicable limit. Report skipped or interrupted files by name. Distinguish “Notes synced · 1 image pending” from a fully available library. Retry without duplicate insertions. When two devices attach different files called ticket.png offline, preserve both and verify that each note and board still opens its intended picture. If uncertain, show both previews for review.
+
+**Scope check before broader sync.** The [local type list](../core/crates/commonplace-core/src/config.rs) accepts Markdown attachments. The [Windows](../apps/windows/Commonplace.Notes/AppConfig.cs) and [Android](../apps/android/app/src/main/kotlin/org/commonplace/android/AppConfig.kt) extension lists include Markdown and their ignore lists do not explicitly name the attachments folder. Verify with a synthetic attached Markdown file that the intended exclusion holds end to end. This is an open question, with no observed upload.
+
+### Keeping rich content portable
+
+- **Links.** Keep ordinary Markdown destinations. Offer Open, Edit, Copy Link and Remove Link without sacrificing caret placement. Keep ⇧⌘K for Add Link on Mac under D-057. A pasted web address stays a link unless the person explicitly imports content. Avoid automatic network previews.
+- **Tables and code.** Follow [GitHub Flavored Markdown](https://github.github.com/gfm/) for supported tables and fenced code. On phones, scroll the wide element independently and keep the active cell visible. Preserve literal code, indentation and language when copying. Offer to attach a source file when a spreadsheet contains features a Markdown table cannot represent.
+- **Import and export.** Preserve unfamiliar Markdown and original files. Offer **Markdown Only** with a warning for dependencies and **Include Attachments** with a review of exactly which files leave the library. Copy only intended assets and adjust relative links in the exported copy. Apply the same review to [portable moodboards](LIST_AND_CANVAS.md#one-json-file-per-board). Keep local paths, unrelated notes and history private. Never silently substitute a lower-resolution preview.
+
+**Proposed walkthrough, not run.** Use invented station photos, a PDF, a table and a code sample. Try keyboard and touch insertion, screen reader labels, a nested folder move, Undo, removal from a board and offline reopening after interrupted transfer. Include one unrelated image and one attached Markdown file. Check the remote contents and correct image references after a filename collision. Open an exported copy elsewhere with the original library unavailable. Verify text, alt text, links, attachments and code survive.
 
 ## How writing should feel
 

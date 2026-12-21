@@ -16,8 +16,12 @@ enum Metric {
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
-  /// The note list's lines: a note (without and with its folders under it) and a date heading.
-  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(28))
+  /// The list column's one side margin: title, search field, headings and rows line up on it.
+  static let listInset = (accessory: CGFloat(14), plain: CGFloat(24))
+  static let listActionSymbol: CGFloat = 15
+  /// The note list's lines: a note (without and with its folders under it) and a date heading. The system's inset
+  /// table adds its own space above each later heading, so the heading itself stays short.
+  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(20))
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
@@ -28,7 +32,7 @@ enum Metric {
   static let noticeRise: CGFloat = 6
   /// The command palette (Spotlight's proportions): its width, the height of its search field and of a row, how many rows
   /// show before it scrolls, and its corner.
-  static let palette = (width: CGFloat(640), minWidth: CGFloat(360), field: CGFloat(52), row: CGFloat(40), rows: 8, compact: 3, corner: CGFloat(26), fontSize: CGFloat(22), header: CGFloat(26), empty: CGFloat(64))
+  static let palette = (width: CGFloat(640), minWidth: CGFloat(360), field: CGFloat(52), row: CGFloat(40), rows: 8, compact: 3, corner: CGFloat(26), fontSize: CGFloat(20), header: CGFloat(28), empty: CGFloat(64))
   /// The palette's inner spacing: the inset from its edge for the search field and the section titles, a row's own
   /// inset, the gap after a row's icon, the list's inset, the corner of the chosen row, and the width kept for an icon.
   static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))
@@ -38,21 +42,31 @@ enum Metric {
   /// (The note list takes room on the left too.)
   static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
   static let popover = CGSize(width: 320, height: 460)
+  /// The destination list in the Move sheet.
+  static let moveSheet = (width: CGFloat(360), height: CGFloat(260))
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
+  /// Below this window width the toolbar status keeps the save word but drops the optional word count.
+  static let statusCountMinimum: CGFloat = 900
   static let swatch: CGFloat = 18
   static let corner: CGFloat = 6
   /// Floating panels: clear room around the glass so its edge is not cut off,
   /// and the padding between the glass and what it holds.
   static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
+  /// The transparent room a floating panel keeps around its glass, so the glass's shadow fades out before the
+  /// window's rectangular bounds cut it.
+  static let glassShadow: CGFloat = 28
   static let linkForm: CGFloat = 380
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.
   static let currentRow = 0.2
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
-  /// A style card in the appearance panel: the least width before the grid adds a column, and its height.
-  static let styleCard = (minimum: CGFloat(120), height: CGFloat(64))
+  /// The style choices: a compact inspector row (its preview column, the type
+  /// sample's height, the vertical inset, the check's reserved width and the
+  /// selection tint) and a Settings card (its height and the room a two-line name gets).
+  static let styleRow = (aa: CGFloat(20), check: CGFloat(14), padding: CGFloat(5), tint: CGFloat(0.12))
+  static let styleCard = (height: CGFloat(64), name: CGFloat(32))
   /// The font menu: list size. Sample sizes come with the page's pictures.
   static let fontList = CGSize(width: 340, height: 420)
   static let settings = CGSize(width: 620, height: 520)

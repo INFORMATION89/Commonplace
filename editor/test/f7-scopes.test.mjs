@@ -38,3 +38,65 @@ test("appearance snapshots and manual layout remain scoped through style changes
     globalThis.matchMedia = previous;
   }
 });
+
+test("a setting reports its style default, and an explicit equal choice is still kept", () => {
+  const previous = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const styles = new Styles({}), note = { id: "synthetic", title: "Synthetic" };
+    styles.adopt(note);
+    const state = EditorState.create({ doc: "Synthetic note" });
+    const set = (scope, property, value) => styles.set(note, null, { scope, property, value });
+    const look = scope => styles.describe(note, state, scope).settings;
+    // Each style carries the family its name is drawn in.
+    const stylesShown = styles.describe(note, state, "document").presets;
+    assert.deepEqual(stylesShown.slice(0, 4).map(entry => entry.id), ["everyday", "editorial", "journal", "technical"]);
+    assert.ok(stylesShown.every(entry => typeof entry.family === "string" && entry.family));
+    set("document", "preset", "everyday");
+    assert.equal(look("document").column.preset, "regular");
+    assert.equal(look("document").column.from, null);
+    // A choice that happens to equal the style default stays the scope's own.
+    set("document", "column", "regular");
+    assert.deepEqual([look("document").column.value, look("document").column.from, look("document").column.preset], ["regular", "document", "regular"]);
+    // The style's default follows the style, not the stored choice.
+    set("document", "preset", "journal");
+    assert.equal(look("document").column.preset, "narrow");
+    assert.equal(look("document").column.from, "document");
+    set("document", "column", null);
+    assert.equal(look("document").column.from, null);
+  } finally {
+    globalThis.matchMedia = previous;
+  }
+});
+
+test("a saved style keeps the layout, and regenerating keeps a chosen palette", () => {
+  const previous = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const styles = new Styles({}), note = { id: "synthetic", title: "Synthetic" };
+    styles.adopt(note);
+    const state = EditorState.create({ doc: "Synthetic note" });
+    const set = (scope, property, value) => styles.set(note, null, { scope, property, value });
+    const look = scope => styles.describe(note, state, scope).settings;
+    set("application", "preset", "everyday");
+    set("document", "column", "wide");
+    set("document", "lineSpacing", "loose");
+    styles.savePreset(note, "Saved look");
+    const saved = styles.presets.at(-1);
+    assert.deepEqual(saved.layout, { column: "wide", lineSpacing: "loose", paragraphSpacing: "regular" });
+    assert.equal(look("document").column.value, "wide", "saving does not change the note");
+    // With the note's own choice gone, the saved style supplies the layout it was saved with.
+    set("document", "column", null);
+    set("document", "preset", saved.id);
+    assert.equal(look("document").column.value, "wide");
+    assert.equal(look("document").lineSpacing.value, "loose");
+    // Another automatic palette leaves a palette chosen at the note alone.
+    note.style.automatic = "first"; note.style.seed = 0;
+    set("document", "palette", "wada-1");
+    styles.regenerate(note);
+    assert.equal(note.style.document.palette, "wada-1");
+    assert.notEqual(note.style.automatic, "first");
+  } finally {
+    globalThis.matchMedia = previous;
+  }
+});

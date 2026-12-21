@@ -15,6 +15,11 @@ protocol NoteStoring: AnyObject {
     func create(title: String?) throws -> NoteContent
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
     func rename(_ id: String, to title: String) throws -> NoteMeta
+    /// Moves a note into a folder ("" is Loose Notes). Never replaces a note there.
+    func move(_ id: String, to destination: String) throws -> NoteMeta
+    /// The explicit binder/book roles file, or "" when there is none.
+    func readRoles() throws -> String
+    func saveRoles(_ text: String) throws
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -65,6 +70,37 @@ final class NoteStore: NoteStoring {
 
     func rename(_ id: String, to title: String) throws -> NoteMeta {
         try Self.write { try vault.renameNote(id: id, newTitle: title) }
+    }
+
+    func move(_ id: String, to destination: String) throws -> NoteMeta {
+        try Self.write { try vault.moveNote(id: id, destination: destination) }
+    }
+
+    private var rolesFile: URL {
+        paths.library.appending(path: AppConfig.appFolder).appending(path: AppConfig.rolesFile)
+    }
+
+    func readRoles() throws -> String {
+        let file = rolesFile
+        // A link could point anywhere: the roles are never read or replaced through one, even a broken one.
+        guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+            throw VaultError.UnsafePath
+        }
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
+        // Never decoded loosely: replaced characters would be written back over the person's bytes.
+        guard let text = String(bytes: try Data(contentsOf: file), encoding: .utf8) else {
+            throw VaultError.NotText
+        }
+        return text
+    }
+
+    func saveRoles(_ text: String) throws {
+        let file = rolesFile
+        try Self.write {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
     }
 
     func delete(_ id: String) throws -> DeletedNote {

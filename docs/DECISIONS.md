@@ -75,6 +75,12 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** Validate the shared sync SDK with the owner's PC and phone, before committing to stable contracts or broad UI scope.
 - **Consequences:** Private alpha with synthetic notes; GitHub via pinned PSC SDK first, no direct provider implementation in Commonplace. Bring the minimal PSC Windows binding forward; prove its C# integration, secure credentials and native coordination before claiming support. No full public Windows release, extra provider or breaking format decision implied. Advanced note functionality remains deferred until the first sync milestone. Explicit owner approval still required for merges and distribution. See [PSC #86](https://github.com/INFORMATION89/Personal-Systems-Coordinator/issues/86).
 
+### D-014 addendum — Whole-library sync (owner decision)
+
+Start with one optional PSC connection for the entire library. All existing and future Markdown notes in that library are in scope, including loose notes and notes in folders. Omit individual note and folder switches so people can predict what a sync includes. A person can keep the library local by leaving sync off. The [alpha sync contract](specs/SYNC_CONTRACT.md#2-folders-and-scope) still applies. Sync is manual and excludes attachments and local history.
+
+Model: GPT-6
+
 ## D-015 — Windows alpha ships unpackaged and self-contained (2026-12-07, Accepted for the alpha)
 - **Decision:** The WinUI 3 app is built unpackaged, with the Windows App SDK included and the Rust library linking the C runtime statically.
 - **Why:** It builds and starts without certificates, Developer Mode or installers.
@@ -176,6 +182,15 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Decision:** Personal-desk Home canvas, structured Binder bookshelf, contained Notebook canvas, contextual sticky notes including page overlays, connected global/scoped List with optional split editor and Show on canvas. Layout and filing are separate. List defaults: last-edited grouping, title/preview/path and collapsible sidebar. Quick view switching and configurable defaults are goals. Visual export is a future requirement; Craft-inspired personalization and Wada palettes are desired. Motion-UI is a design reference, not a runtime dependency requirement.
 - **Why:** Spatial organization and conventional retrieval should coexist on the same library.
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
+
+### D-032 addendum — Home and moodboard formats
+
+20 December 2026 · Owner approved the format direction. Model: GPT-6
+
+- **Home uses option C**, JSON Canvas with optional Commonplace details. Preserve a usable standard layout for other readers. Reserve extra fields for behavior the standard cannot express.
+- **Moodboards use option A**, standard JSON Canvas 1.0 in `.canvas` files. Keep them portable without requiring Commonplace. Any extension to moodboards needs a new decision.
+- Both share the same open foundation. A custom JSON format (B) would require a separate translation step for other apps. Standard JSON Canvas alone lacks the richer Home behaviors. See the [comparison and compatibility checks](LIST_AND_CANVAS.md#one-json-file-per-board).
+- This settles the board format question in D-032. File locations, exact Home fields, attachment transfer, PSC scope, conflict handling and implementation remain open. D-014’s Markdown-only alpha scope still applies.
 
 ## D-033 — Consolidated development batches (2026-12-07–08, Owner-confirmed working method)
 - **Decision:** Opus coordinates architecture/acceptance and reviews; Sonnet implements related work independently in substantial batches. Reuse existing sessions or request one, no subagents, no unnecessary back-and-forth, batch CI and diagnose failures before rerunning. Opus avoids routine coding. Preserve independent data-safety review, owner testing, approval for material decisions and merge/release gates.
@@ -569,9 +584,55 @@ values at hidden levels. New installations follow System with Everyday, System f
 text size, Regular width and line spacing, Automatic color and Accent Only treatment.
 Respect explicit appearance choices.
 
+**Approved preset layout defaults**
+
+| Style | Width | Line spacing | Paragraph spacing |
+|---|---|---|---|
+| Everyday | Regular | Regular | Regular |
+| Editorial | Regular | Loose | Regular |
+| Journal | Narrow | Regular | Large |
+| Technical | Regular | Tight | Small |
+
+When switching styles, keep explicit Width and Line Spacing choices at the scope being edited.
+A preset supplies its layout defaults for unset values. Resetting one of those controls uses
+the current preset's default for that control. Preserve overall Text Size, color and stored
+overrides for hidden controls. Binder inheritance is a separate decision. See [F7-E's preset
+research](F7.md#approved-preset-layouts) for the rationale and focused acceptance checks.
+
 Refine D-081 and D-085. Start ⌘K compact and expand with results. Retain native glass,
 menu validation, keyboard behavior and space for no results and suggestions.
 This design approval does not change storage, editor contracts or other platforms.
+
+Preset layout decision recorded by GPT-6 (version not exposed).
+
+### D-109 addendum — Mac toolbar and style choices (owner decision)
+
+Group save status and optional word count on the left of the writing toolbar, in that order, as “Saved · 34 words”. Keep writing controls on the right. Use compact style rows in the inspector and a two-by-two grid for the four built-in styles in Settings. The inspector prioritizes access to nearby controls while Settings gives the previews room for comparison.
+
+The owner chose plain, noninteractive status text with a small icon beside each label. Leave the background clear. Hide the word-count icon and separator with the count. Move **New Note** to the top right of the note list, above Search Notes. Keep the editor’s + for inserting content into the open note. Defer the [F7 follow-up](F7.md#word-count-and-style-picker) until visual refinement and experience research are finished.
+
+Model: GPT-6
+
+### D-109 addendum — Inspector tabs, style rows and spacing (2026-12-21, owner decision)
+
+- The inspector's Info, Outline, Appearance and Search tabs stay visible in one system segmented control, in every pane. Search's field and Done sit beneath them.
+- Inspector style rows drop the "Aa" sample. Each shows the name in the style's body typeface, a short description and a trailing check: Everyday "Clean and versatile", Editorial "Classic serif, long-form writing", Journal "Personal and relaxed", Technical "Precise and monospaced". Saved styles say "Saved style". The Settings comparison cards keep "Aa". This replaces the row design in the addendum above.
+- Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
+
+Model: Claude Sonnet 5.5
+
+## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
+
+Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the contract it left open. The owner chose option A for both questions.
+
+- **Roles.** Existing notes and folders stay at their paths. The Mac app keeps explicit binder and book roles in `.commonplace/roles.json`, beside `looks.json`, written only when a role changes. A missing file means no roles, so existing libraries behave as before. The app re-reads the file before writing and applies only its own change; a file it cannot read whole (damaged, not UTF-8, an unknown role or an unusable folder) is left unchanged and the person is told. A folder is a book only because the file says so, never because of its depth. Empty books and binders stay visible and openable. The root is Loose Notes and is never a container role. The file is app metadata, not a note; whole-library sync must treat it like the looks file, not as Markdown content.
+- **Move.** One core operation, `move_note(id, destination)`, is shared by **Move To…** and dragging a note onto the sidebar. It creates the destination folder, keeps the note's name, bytes and id, and never replaces a same-named note. The open note stays open with the same session and reading place; a failed save or move leaves it where it was and says why. Undo moves it back.
+- **Drag safety (21 December 2026, Model: Claude Sonnet 5.5).** A dragged row carries a private type and a per-drag token, and the app remembers which rows it is dragging. A drop counts only when they match. A drag of more than one note is refused whole. Undo moves a note back only while it is still where that move put it.
+- **Why.** One durable file is easy to back up, inspect and exclude from sync, and it survives an empty book. One move operation keeps the two entry points from drifting and keeps identity and links intact.
+- **Alternatives.** A marker file inside each folder (roles travel with a folder, but hidden files scatter through the library); inferring roles from depth (rejected, it makes moving a folder change its meaning); moving files from the app without the core (rejected, it loses the core's identity and conflict guarantees).
+- **Limits.** Mac only for now. Drag and drop needs a real-window check. Relative plain-Markdown links in a note are not rewritten by a move; the app's own attachment links are library-absolute and survive. PSC behavior for roles and moves still needs validation.
+
+Model: SubQ Savant 1.4 Free
 
 ## D-111 — Routine work needs no approval (2026-12-21, owner decision)
 

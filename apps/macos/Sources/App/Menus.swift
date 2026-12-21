@@ -126,6 +126,19 @@ import AppKit
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
     finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }
+    let binder = ActionItem("Show in Binder", symbol: "folder") {
+      guard let notes = window.library?.notes, let path = notes.openPath else { return }
+      let folders = NoteFolders(path: path)
+      guard !folders.isEmpty else { return }
+      Task { await notes.showContainer(folders.names.joined(separator: "/")) }
+    }
+    binder.retitle = {
+      guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
+      return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
+    }
+    binder.available = { window.library?.notes.openFolders?.isEmpty == false }
+    let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
+    info.available = open
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
     let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
@@ -135,7 +148,14 @@ import AppKit
     let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, rename, pin, delete, finder, .separator(), search, deleted, toList]
+    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote() }
+    // Not Shift-Command-M: that is Inline Code in the editor.
+    move.keyEquivalentModifierMask = [.command, .option]
+    move.available = { window.commandNoteIDs.count == 1 }
+    let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
+    book.keyEquivalentModifierMask = [.command, .shift]
+    book.available = { window.library != nil }
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
@@ -288,6 +308,22 @@ import AppKit
       if window.library != nil {
         system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
         shared($0, ["notelist"])
+        if let state = window.library?.sidebar {
+          nested($0, "Group By") { menu in
+            for choice in ListGrouping.allCases where !(choice == .book && window.library?.notes.scopeIsBook == true) {
+              let item = ActionItem(choice.rawValue) { state.grouping = choice }
+              item.checked = { state.grouping.effective(inBook: window.library?.notes.scopeIsBook == true) == choice }
+              menu.addItem(item)
+            }
+          }
+          nested($0, "Sort By") { menu in
+            for choice in ListSorting.allCases {
+              let item = ActionItem(choice.rawValue) { state.sorting = choice }
+              item.checked = { state.sorting == choice }
+              menu.addItem(item)
+            }
+          }
+        }
       }
       system($0, "Show Toolbar", "toggleToolbarShown:", symbol: "menubar.rectangle")
       system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:", symbol: "slider.horizontal.3")

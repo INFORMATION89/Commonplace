@@ -28,6 +28,8 @@ enum AppConfig {
     static let briefMessage: Duration = .seconds(3)
     static let undoMessage: Duration = .seconds(10)
     static let problemMessage: Duration = .seconds(15)
+    /// How often a held message checks that the pointer is still over it.
+    static let holdCheck: Duration = .milliseconds(500)
     /// How many times leaving a note saves again when the page says it holds something newer.
     static let leaveAttempts = 8
     /// How long a search waits for typing to pause.
@@ -37,6 +39,9 @@ enum AppConfig {
     static let attachmentScheme = "commonplace-attachment"
     static let attachmentHost = "library"
     static let attachmentFolder = "attachments"
+    /// The app's own folder in the library, and the explicit binder/book roles inside it.
+    static let appFolder = ".commonplace"
+    static let rolesFile = "roles.json"
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"
@@ -62,6 +67,10 @@ enum AppConfig {
     ]
     /// The preference that remembers Light, Dark or System ("light", "dark", "system").
     static let appearanceModeKey = "appearance.mode"
+    /// Whether the toolbar shows the word count.
+    static let wordCountKey = "toolbar.wordCount"
+    /// The shortcuts the person changed, kept by command id ("", or a missing id, means the default).
+    static let shortcutsKey = "shortcuts.custom"
     /// Focus Mode: what entering it turns on, and the choices the person made are kept under these keys.
     static let focusKeys = (
         hideChrome: "focus.hideChrome", paragraph: "focus.paragraph", typewriter: "focus.typewriter"
@@ -75,7 +84,6 @@ enum AppConfig {
         left: "Swipe Left", right: "Swipe Right", full: "Full swipe", second: "Second action", none: "None"
     )
     static let swipeSlots = 2
-    static let escapeKeyCode: UInt16 = 53
     /// The save-state words the window's title keeps room for, so it does not shift between them.
     static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.

@@ -82,8 +82,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     /// typing and editing (on a new note the library opens), the toolbar and menus, messages and full screen.
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
-        "typing, Return and undo", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
+        "typing, Return and undo", "web links show", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -321,6 +321,67 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let closing = ContinuousClock.now
         _ = await transport.close(session: "none", leaving: nil)
         expect(ContinuousClock.now - closing < AppConfig.pageAnswer + .seconds(2), "closing a note on a page that is not ready waited too long")
+      }),
+      ("web links show a site icon or a globe and stay plain Markdown", {
+        let markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z"
+        // Requests are kept here: nothing opens in a browser or reaches the clipboard.
+        var copied: [String] = [], opened: [String] = []
+        let handle = model.received
+        model.received = { request in
+          switch request {
+          case .copy(let text): copied.append(text)
+          case .open(let url): opened.append(url.absoluteString)
+          default: handle(request)
+          }
+        }
+        defer { model.received = handle }
+        // A library note gets its id block with its first save (D-006): only the text under it is compared.
+        func body() async -> String { let all = await source(); return all.hasPrefix("---\nid: ") ? all.components(separatedBy: "\n---\n").dropFirst().joined(separator: "\n---\n") : all }
+        await load(markdown)
+        let icons = "[...document.querySelectorAll('.link-icon-start')].map(e => { const s = getComputedStyle(e, '::before'); return [e.textContent, String(parseFloat(s.width) > 5), String((s.maskImage || s.webkitMaskImage || '').includes('blob:'))].join('|'); }).join(' ')"
+        // Only the practice notes carry an invented local icon, for example.com. A library has none: every site is a globe.
+        let wanted = window.library == nil ? "word|true|true other|true|false" : "word|true|false other|true|false"
+        await until("each web link has one icon: \(wanted)") { await js(icons) as? String == wanted }
+        await same(await text, "A word other Z")
+        await shoot("web-links-" + (window.library == nil ? "practice" : "library") + "-" + (ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"))
+        // A click on the icon or the label puts the caret there. Only Command opens the link.
+        let word = await edge("word")
+        await click(CGPoint(x: word.x - 8, y: word.y))
+        expect(opened.isEmpty, "a plain click opened \(opened)")
+        await type("X")
+        let typed = await body()
+        expect(["A X[word]", "A [Xword]"].contains { typed.hasPrefix($0) }, "typing after a click on the icon gave \(typed)")
+        await model.call("run", ["id": "undo"])
+        await same(await body(), markdown)
+        let at = await edge("ord")
+        for (kind, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+          let event = NSEvent.mouseEvent(with: kind, location: web.convert(at, to: nil), modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: pressure)!
+          if kind == .leftMouseDown { web.mouseDown(with: event) } else { web.mouseUp(with: event) }
+        }
+        await until("Command-click opens the address (opened \(opened))") { opened == ["https://example.com/path"] }
+        // Arrow keys: typing before a link stays before it, and its whole label can be selected and copied.
+        let right = { (extra: NSEvent.ModifierFlags) async in await key("\u{f703}", 124, extra.union([.function, .numericPad])) }
+        let home = { () async in await key("\u{f702}", 123, [.command, .function, .numericPad]) }
+        await home(); await right([]); await right([])
+        await type("X")
+        await same(await body(), markdown.replacingOccurrences(of: "A [", with: "A X["))
+        await model.call("run", ["id": "undo"])
+        await home(); await right([]); await right([])
+        for _ in 0..<4 { await right(.shift) }
+        await model.call("run", ["id": "copyMarkdown"])
+        await home(); await key("\u{f703}", 124, [.command, .shift, .function, .numericPad])
+        await model.call("run", ["id": "copyMarkdown"])
+        await click(await edge("ord"))
+        await model.call("linkAction", ["action": "copy"])
+        await until("the label, the line and the address were copied") { copied.count == 3 }
+        expect(copied == ["word", markdown, "https://example.com/path"], "copied \(copied)")
+        await same(await body(), markdown)
+        if let library = window.library, let path = library.notes.openPath, let folder = library.folder {
+          _ = await library.notes.save()
+          let saved = (try? String(contentsOf: folder.appending(path: path), encoding: .utf8)) ?? ""
+          expect(saved.hasSuffix(markdown) || saved.hasSuffix(markdown + "\n"), "the file holds \(saved)")
+        }
       }),
       ("typing, Return and undo", {
         await load("")
@@ -643,6 +704,34 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let dragged = await js(script) as? [Any] ?? []
         expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
           "a slider drag moved the reading place: \(before) then \(dragged)")
+        // The column travels through the stops instead of jumping, and the reading place is kept.
+        if await js("matchMedia('(prefers-reduced-motion: reduce)').matches") as? Bool == true {
+          print("  NOT RUN: Reduce Motion is on, so the column does not glide")
+          return
+        }
+        await model.call("style", ["scope": "document", "property": "column", "value": "regular"])
+        await pause(400)
+        _ = await js("""
+          (() => { window.__glide = []; const t0 = performance.now();
+            (function sample() { window.__glide.push(parseFloat(getComputedStyle(document.querySelector('.cm-line')).paddingLeft));
+              if (performance.now() - t0 < 400) requestAnimationFrame(sample); })();
+            return 1; })()
+          """)
+        await model.call("style", ["scope": "document", "property": "column", "value": "narrow"])
+        await pause(600)
+        let glide = await js("""
+          (() => { const widths = window.__glide;
+            return [new Set(widths.map(w => Math.round(w))).size, widths[0], widths[widths.length - 1]]; })()
+          """) as? [Any] ?? []
+        func number(_ index: Int) -> Double { (glide.indices.contains(index) ? glide[index] as? NSNumber : nil)?.doubleValue ?? -1 }
+        expect(number(0) >= 3, "the column jumped instead of gliding: \(glide)")
+        expect(number(1) < number(2), "the column did not widen its margins: \(glide)")
+        let settled = await js(script) as? [Any] ?? []
+        expect(settled.first as? String == before.first as? String && abs((settled.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
+          "the column moved the reading place: \(before) then \(settled)")
+        await model.call("style", ["scope": "document", "property": "column", "value": NSNull()])
+        // Let the last glide finish so nothing of it runs during the next check.
+        await pause(400)
       }),
       ("the info pane names what is saved", {
         guard window.library == nil else { print("  NOT RUN: needs a window without a library"); return }
@@ -746,7 +835,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("title-2-nested-scrolled")
         _ = await js("scrollTo(0, 0); 1")
         await pause(300)
-        // "Saved" and "Edited" sit in one slot of the toolbar that never moves or changes size.
+        // The natural-width words may differ in width, but their leading position stays put.
         await until("the state reads Saved") { notes.stateText == "Saved" }
         let saved = window.stateSlot
         expect(window.stateWord == "Saved", "the toolbar shows \(window.stateWord), not Saved")
@@ -760,7 +849,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "\(scheme)-title-3-state-edited.png"))
         }
         expect(window.stateWord == "Edited", "the toolbar shows \(window.stateWord), not Edited")
-        expect(saved == edited && saved.width > 0, "Saved and Edited do not sit in the same slot (\(saved) and \(edited))")
+        expect(saved.width > 0 && edited.width > 0 && abs(saved.minX - edited.minX) <= 1, "Saved and Edited do not share a leading position (\(saved) and \(edited))")
         await until("the state reads Saved again") { notes.stateText == "Saved" }
         await open("Rooted")
         expect(title() == "Rooted", "the window title is \(title())")
@@ -906,7 +995,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           return popover.convertFromScreen(rect)
         }
         guard let target = popover() else { fail("no Quick Appearance popover") }
-        for (name, label, stops) in [("column", "Column", ["narrow", "wide", "regular"]), ("lineSpacing", "Line Spacing", ["tight", "loose", "regular"]), ("paragraphSpacing", "Paragraph Spacing", ["small", "large", "regular"])] {
+        for (name, label, stops) in [("column", "Column Width", ["narrow", "wide", "regular"]), ("lineSpacing", "Line Spacing", ["tight", "loose", "regular"])] {
           await model.call("style", ["scope": "document", "property": name, "value": NSNull()])
           await pause(200)
           guard let box = frame(label) else { expect(false, "\(label): no slider found"); continue }
@@ -1011,6 +1100,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let all = rows()
         await enter("Plex")
         expect(rows() > 0 && rows() < all, "filtering left \(rows()) of \(all) rows")
+        expect(search()?.placeholderString == "", "the placeholder stayed while filtering")
+        expect(search()?.currentEditor() != nil, "the search field lost focus while filtering")
         await command(#selector(NSResponder.moveDown(_:)))
         await until("an arrow previews a filtered font") { family().hasPrefix("plex") }
         let chosen = family()
@@ -1020,9 +1111,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("it opens again") { search() != nil }
         await pause(300)
         await enter("zzzz")
-        expect(rows() == 0, "no match still lists \(rows()) rows")
+        expect(rows() < all, "no match still lists \(rows()) of \(all) rows")
+        expect(search()?.currentEditor() != nil, "the search field lost focus with no match")
+        // The structural rows (inherited value, section, More Fonts) may stay, but no font does.
+        @MainActor func shown(_ family: String) -> Bool { search().map { !elements($0.window, family).isEmpty } ?? true }
+        expect(!shown("System") && !shown("IBM Plex Sans"), "no match still shows a font")
         await command(#selector(NSResponder.cancelOperation(_:)))
         expect(model.fontMenu && search()?.stringValue == "" && rows() > 8, "the first Escape did not just clear the search")
+        expect(search()?.placeholderString == "Find a font", "the placeholder did not return after clearing")
+        expect(search()?.currentEditor() != nil, "the search field lost focus after clearing")
         await command(#selector(NSResponder.moveDown(_:)))
         await command(#selector(NSResponder.cancelOperation(_:)))
         await until("the second Escape closes and keeps the chosen font") { !model.fontMenu && family() == chosen }
@@ -1329,6 +1426,87 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         if blank > 0 { print("  NOT RUN for \(blank) of 4 cases: the capture shows no window (locked screen?). Compared \(compared) pairs.") }
         else { expect(compared + listSkipped == expected, "compared \(compared) neighbouring pairs, not the \(expected) this layout has") }
       }),
+      ("list presentation walkthrough: duplicate titles, selection and status", {
+        guard let library = window.library, let list = window.noteList else { fail("a synthetic library is required") }
+        let notes = library.notes, state = library.sidebar
+        window.window!.setContentSize(Metric.window)
+        await pause(500)
+        if list.isCollapsed { window.toggleNoteList(); await pause(500) }
+        expect(!list.isCollapsed, "the wide note list is not visible")
+        await notes.showScope(.all)
+        notes.search("Trip")
+        await pause(900)
+        let matches = notes.notes.filter { $0.meta.title == "Trip" }
+        expect(matches.count >= 2, "the fixture needs two notes named Trip")
+        guard let target = matches.first, let table = Self.noteTable(in: list.viewController.view) else { fail("the fixture or note table is missing") }
+        await notes.openNote(target.meta.id)
+        await pause(500)
+        @MainActor func selectedIDs() -> [String] {
+          table.selectedRowIndexes.compactMap { index in
+            table.rowView(atRow: index, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier()
+          }
+        }
+        let selected = selectedIDs(), open = notes.openID
+        expect(selected.count == 1, "the open synthetic note did not have a selected row")
+        window.window?.makeFirstResponder(table)
+        for group in ListGrouping.allCases {
+          state.grouping = group
+          for sort in ListSorting.allCases {
+            state.sorting = sort
+            await pause(400)
+            expect(notes.query == "Trip" && notes.openID == open, "changing \(group.rawValue) / \(sort.rawValue) lost search or the open note")
+            expect(selectedIDs() == selected, "changing \(group.rawValue) / \(sort.rawValue) lost the selected row")
+          }
+        }
+        expect(window.focusIsInList, "changing presentation lost keyboard focus from the list")
+        library.showInfo()
+        await until("Note Info opens") { window.inspectorVisible && model.pane == .info }
+        expect(notes.openModified != nil, "the open note has no last edited date")
+        window.closeInspector()
+        let w = window.window!, scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
+        @MainActor func compareStatus(_ size: String) async {
+          await until("Saved before \(size) edit") { notes.stateText == "Saved" }
+          let saved = window.stateSlot
+          window.editor.focus()
+          _ = await js("document.querySelector('.cm-content').focus(); 1")
+          await type("x")
+          await until("Edited in \(size)") { notes.stateText == "Edited" }
+          let edited = window.stateSlot
+          expect(abs(saved.minX - edited.minX) <= 1 && edited.width > 0, "\(size): Saved and Edited moved: \(saved), \(edited)")
+          if let (image, _) = capture(w), let shots {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: "presentation-\(scheme)-\(size)-edited.png"))
+          }
+          await until("Saved after \(size) edit") { notes.stateText == "Saved" }
+        }
+        w.setContentSize(Metric.window)
+        await pause(500)
+        for count in [false, true] {
+          model.showDetails = count
+          await pause(400)
+          expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "wordCount" }) == count,
+            "wide word count visibility does not match the setting \(count)")
+          print("  wide count \(count): state frame \(window.stateSlot)")
+          await shoot("presentation-\(scheme)-wide-count-\(count)")
+        }
+        await compareStatus("wide")
+        w.setContentSize(NSSize(width: 520, height: Metric.window.height))
+        await pause(700)
+        expect(list.isCollapsed, "the list did not collapse in the narrow window")
+        expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "newNote" }) == true,
+          "New Note is missing when the list collapses")
+        for count in [false, true] {
+          model.showDetails = count
+          await pause(400)
+          expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "wordCount" }) == false,
+            "the count did not give way in the narrow window")
+          print("  narrow count \(count): state frame \(window.stateSlot)")
+          await shoot("presentation-\(scheme)-narrow-count-\(count)")
+        }
+        await compareStatus("narrow")
+        w.setContentSize(Metric.window)
+        state.grouping = .date; state.sorting = .edited
+        notes.search("")
+      }),
       ("the list's rows: swipe actions are Delete then Pin, and a pin moves its row without a reload", {
         guard let notes = window.library?.notes, let list = window.noteList else { return }
         window.editor.linkPopover?.close()  // The palette check ran "Link", which opens its form.
@@ -1386,8 +1564,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         @MainActor func cellID(_ row: Int) -> String? {
           table.rowView(atRow: row, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier()
         }
-        let noteRows = (0..<table.numberOfRows).filter { cellID($0)?.hasPrefix("noteRow.") == true }
-        guard noteRows.count >= 3 else { print("  NOT RUN: fewer than three notes in this library"); return }
+        // Only notes with an id of their own can be pinned (the menu disables Pin otherwise), and only they keep
+        // their id through Delete and Undo. Notes without one are covered by the logic tests.
+        let pinnable = Set(notes.notes.filter(\.meta.hasStableId).map { "noteRow." + $0.meta.id })
+        let noteRows = (0..<table.numberOfRows).filter { cellID($0).map(pinnable.contains) == true }
+        guard noteRows.count >= 3 else { print("  NOT RUN: fewer than three notes with their own id in this library"); return }
         window.window?.makeFirstResponder(table)
         await pause(300)
         var chosen = IndexSet()
@@ -1403,6 +1584,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           fail("selecting rows opened no note")
         }
         // The menu bar's Pin acts on both, and the rows moving under Pinned keep the selection.
+        expect(window.canPinTarget, "Pin is not offered for the selection")
         window.togglePin()
         await pause(1000)
         expect(ids.allSatisfy { notes.pinned.contains($0) }, "not every selected note was pinned: \(notes.pinned) for \(ids)")
@@ -1420,7 +1602,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(undo.count == 2, "the Undo holds \(undo.count) entries, not 2")
         await notes.undoDelete()
         await pause(1800)
-        expect(before.isSubset(of: Set(notes.notes.map(\.meta.id))), "the Undo did not bring both back: \(notes.notes.map(\.meta.id))")
+        expect(Set(notes.notes.map(\.meta.id)) == before, "the Undo did not bring both back: \(notes.notes.map(\.meta.id))")
       }),
       ("the three columns: sidebar, note list and note, with each hide state kept", {
         guard window.library != nil, let sidebar = window.sidebar, let list = window.noteList else { return }

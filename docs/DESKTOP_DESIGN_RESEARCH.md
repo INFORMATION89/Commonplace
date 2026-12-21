@@ -4,7 +4,11 @@
 
 ## A personal desk, with a library behind it
 
+Use [List and Canvas](LIST_AND_CANVAS.md#home-across-devices) for shared behavior, placement identity and sync questions. This study covers desktop presentation, input and filing alternatives. Model: GPT-6.
+
 Imagine opening Commonplace and seeing two binders — Architecture and Personal — a small “This week” group, a task sticky, a reminder and a saved reference. Capture a thought immediately, arrange it where you want, or find an older note through the library. There is no need to place every note on the desk.
+
+**Visual direction to compare.** Use the [existing paper and sticky references](DESIGN_DIRECTION.md#home-and-canvas). Try upright covers with a named spine for binders, a distinct face for notebooks, short excerpts for notes and paper tints for stickies. Give a group a label and quiet boundary. Compare overlap with a clear reading order. Keep names recognizable without color. See [Freeform scenes](https://support.apple.com/guide/freeform/navigate-and-present-scenes-frfm7cc55b64/mac) for jumping between areas and [Milanote shortcuts](https://help.milanote.com/en/articles/2110465-create-a-shortcut-to-a-board) for reaching a notebook from Home without changing its filing.
 
 | Where you are | What you see and do |
 | --- | --- |
@@ -65,7 +69,7 @@ D-010 defines top-level folders as **Books**, folders within them as **Sections*
 | Give binder and notebook distinct responsibilities while keeping both as directories | Same example path, with explicit rules for each level | Makes the levels predictable for new users. Changes how some existing folder trees are interpreted and may require a compatibility policy even if the example path stays the same. |
 | Allow virtual binders or notebooks | Physical paths remain, while app metadata determines membership | Supports cross-folder collections. Requires a separate portable metadata and sync contract with recovery and conflict behavior. Tags and links already cover many cross-folder use cases. |
 
-Recommend testing the first option in design review. Keep root loose notes at the root. Leave Home positions and manual groups as layout state for the design exercise, with durable storage and PSC sync for that state open. Preserve identity and links across rename or move. Moving a card around Home is a layout operation. Filing a loose note into a notebook would be an explicit operation with rename, conflict and recovery behavior inherited from the approved storage rules.
+**Compare two naming approaches before choosing.** The original first option maps names by folder depth. The [navigation review](LIST_AND_CANVAS.md#what-belongs-in-the-sidebar) instead keeps nested binders and reserves Notebook for an explicitly arranged set of pages. Try both on the same tree, including a page directly in Architecture and two nested sections. Ask what moving a folder would change. Keep loose notes at the root, preserve D-010, and leave any migration or new membership rules for owner approval.
 
 Owner questions before adopting a new information architecture:
 
@@ -74,6 +78,17 @@ Owner questions before adopting a new information architecture:
 3. Is a sticky simply a visual style for a loose Markdown note? When filing it in a notebook, should Home offer to keep a reference to that page? Can a notebook appear directly on Home as a shortcut?
 
 Record any change to accepted organization in a new, owner-approved decision before changing file semantics or adding migrations. [Decision log](DECISIONS.md) · [Project rules](../AGENTS.md)
+
+## Desktop canvas controls
+
+Model: GPT-6 · Options for the [shared Home experiment](LIST_AND_CANVAS.md#how-to-build-and-compare-home). Check pinned versions before implementation.
+
+| Platform | Native approach to compare | What to watch |
+|---|---|---|
+| Mac | SwiftUI controls for cards. Compare [AppKit scroll and magnification](https://developer.apple.com/documentation/appkit/nsscrollview/setmagnification%28_%3Acenteredat%3A%29) for precise trackpad interaction if ordinary SwiftUI scrolling falls short. Reserve [Canvas](https://developer.apple.com/documentation/swiftui/canvas) for decoration because its drawn elements lack individual accessibility. | Zoom around the pointer, preserve window drag areas, VoiceOver navigation and the same focus after closing the note. |
+| Windows | WinUI 3 [scroll viewer](https://learn.microsoft.com/windows/apps/develop/ui/controls/scroll-controls) with a positioned surface of native controls. Compare [ItemsRepeater](https://learn.microsoft.com/windows/apps/develop/ui/controls/items-repeater) only if larger fixtures demand it. | Mouse wheel, precision trackpad, touch, keyboard, Narrator and moving a window between displays at different scales. |
+
+Compare click to open with selecting first. Let Return open a focused item, trackpad scroll or background drag pan, and Escape cancel a move. Offer Move, a named destination, arrow adjustments and confirmation as an [alternative to dragging](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop). Keep fixed controls outside the zoomed content.
 
 ## Windows desktop foundation
 

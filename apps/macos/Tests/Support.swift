@@ -206,6 +206,33 @@ final class FakeStore: NoteStoring {
         return entry.meta
     }
 
+    func move(_ id: String, to destination: String) throws -> NoteMeta {
+        try check("move")
+        guard var entry = notes[id] else { throw VaultError.NotFound }
+        let name = entry.meta.path.split(separator: "/").last.map(String.init) ?? entry.meta.title + ".md"
+        let path = destination.isEmpty ? name : destination + "/" + name
+        if notes.values.contains(where: {
+            $0.meta.id != id && $0.meta.path.caseInsensitiveCompare(path) == .orderedSame
+        }) {
+            throw VaultError.AlreadyExists
+        }
+        entry.meta.path = path
+        notes[id] = entry
+        log.append("move")
+        return entry.meta
+    }
+
+    var roles = ""
+    func readRoles() throws -> String {
+        try check("readRoles")
+        return roles
+    }
+
+    func saveRoles(_ text: String) throws {
+        try check("saveRoles")
+        roles = text
+    }
+
     func delete(_ id: String) throws -> DeletedNote {
         try check("delete")
         guard let entry = notes.removeValue(forKey: id) else { throw VaultError.NotFound }

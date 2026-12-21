@@ -4,6 +4,8 @@
 
 **Deliver one separately installable Android preview.** Search a synthetic library, distinguish two similar notes, open one in the existing Android editor and return to the same place. Show the actual app on a phone-sized screen. Keep the editor integration and PSC tracks independent.
 
+**Historical brief · Model: GPT-6.** See the [A1 results](testing/ANDROID_A1.md) and [current mobile guide](DESIGN_MOBILE.md). The original upgrade list below records the preview baseline. D-108 now sets the minimum at Android 12.
+
 ## Assignment for the Android coding session
 
 Use a separate worktree and branch from **`042dc667dc8c7538f73c098fe0e37b9d78673312`** (combined M2 batch 6). This revision descends from the main checkout examined here and contains the required core exports. The research branch alone lacks them. Read the [Android research](ANDROID_RESEARCH.md) and this brief in the worktree. Read the base revision's project rules, handoff, active roadmap, Android notes, library spec and known mistakes. Preserve the other sessions' checkouts and history. Sign your own work with your actual model.

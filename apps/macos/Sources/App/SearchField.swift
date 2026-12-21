@@ -33,6 +33,7 @@ struct SearchField: NSViewRepresentable {
   func updateNSView(_ field: FocusingSearchField, context: Context) {
     context.coordinator.parent = self
     if field.stringValue != text { field.stringValue = text }
+    field.placeholderString = field.stringValue.isEmpty ? prompt : ""
     guard focus != context.coordinator.focused else { return }
     context.coordinator.focused = focus
     field.awaitsFocus = true
@@ -43,7 +44,11 @@ struct SearchField: NSViewRepresentable {
     var focused = 0
     init(_ parent: SearchField) { self.parent = parent }
     func controlTextDidChange(_ notification: Notification) {
-      if let field = notification.object as? NSSearchField { parent.text = field.stringValue }
+      guard let field = notification.object as? NSSearchField else { return }
+      parent.text = field.stringValue
+      // The field draws its placeholder under the field editor's text, so it is
+      // hidden explicitly while there is text and put back when the field is empty.
+      field.placeholderString = field.stringValue.isEmpty ? parent.prompt : ""
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
       switch selector {

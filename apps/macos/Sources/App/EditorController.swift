@@ -142,7 +142,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     fill.isActive = true
     self.view = view
     installNotices()
-    closeListOnScroll()
     model.web = web
     model.received = { [weak self] in self?.handle($0) }
     load()
@@ -159,27 +158,15 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   private var held: NSLayoutConstraint?
 
-  /// Like the system's completion list, the command list closes when the note is scrolled. It is told by the key that closes it.
-  private func closeListOnScroll() {
-    NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-      MainActor.assumeIsolated {
-        guard let self, event.scrollingDeltaY != 0, event.window === self.view.window, self.slashPanel.isVisible,
-          self.web.bounds.contains(self.web.convert(event.locationInWindow, from: nil)),
-          let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: event.timestamp,
-            windowNumber: event.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-            isARepeat: false, keyCode: AppConfig.escapeKeyCode) else { return }
-        self.web.keyDown(with: escape)
-      }
-      return event
-    }
-  }
   private func installNotices() {
     noticeHost?.removeFromSuperview()
     noticeHost = nil
     guard isViewLoaded else { return }
     let content = NSHostingView(rootView: NoticeBar(messages: messages, undo: { [weak self] in await self?.undo() }, present: { [weak self] in self?.presentNotice($0) }))
     // The system's glass capsule (the standard material before macOS 26) around the line.
-    let host = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
+    let shell = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
+    let host = NoticeHost(around: shell, messages: messages)
+    messages.pointerIsOver = { [weak host] in host?.hasPointer == true }
     let bottom = host.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Metric.noticeRest)
     noticeBottom = bottom
     host.isHidden = messages.current == nil
@@ -513,6 +500,30 @@ struct LinkForm: View {
 }
 
 // MARK: Messages from the app
+
+/// Holds the message capsule. With nothing to say it takes no clicks, even while still fading or if a fade never ends.
+private final class NoticeHost: NSView {
+  private let messages: MessageCenter
+  init(around content: NSView, messages: MessageCenter) {
+    self.messages = messages
+    super.init(frame: .zero)
+    translatesAutoresizingMaskIntoConstraints = false
+    addSubview(content)
+    NSLayoutConstraint.activate([
+      content.leadingAnchor.constraint(equalTo: leadingAnchor), content.trailingAnchor.constraint(equalTo: trailingAnchor),
+      content.topAnchor.constraint(equalTo: topAnchor), content.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+  }
+  required init?(coder: NSCoder) { nil }
+  override func hitTest(_ point: NSPoint) -> NSView? { messages.current == nil ? nil : super.hitTest(point) }
+  /// The pointer is on the capsule, in the active app, with no other window over it.
+  var hasPointer: Bool {
+    guard NSApp.isActive, !isHiddenOrHasHiddenAncestor, let window, window.isVisible else { return false }
+    let point = NSEvent.mouseLocation
+    guard NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == window.windowNumber else { return false }
+    return bounds.contains(convert(window.convertPoint(fromScreen: point), from: nil))
+  }
+}
 
 /// A failure, warning or Undo from the notes model, as one line in a capsule: the text, a plain Undo and a small close.
 /// Every message goes by itself after the time `AppConfig` gives its kind and stays while the pointer is over it. It takes

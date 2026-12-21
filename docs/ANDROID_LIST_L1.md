@@ -4,6 +4,8 @@
 
 The owner requested a separate Android List session while A2 integrates the editor. Both List and Canvas remain available in the product plan. Only the existing List is in scope here.
 
+**Review status · Model: GPT-6.** The assignment below is historical. Use [L1 verification](testing/ANDROID_LIST_L1.md) for outcomes and [mobile design](DESIGN_MOBILE.md#the-library-list-first) for current guidance.
+
 ## Isolate the work
 
 - From the same local Commonplace repository, create a new worktree at `~/Developer/Commonplace-android-list-l1` on `codex/android-list-l1` from `3a2eae067a16d53fd05db57a84fe8e6361fac871`. Verify the branch and directory are free first. Never switch or clean another session's checkout.

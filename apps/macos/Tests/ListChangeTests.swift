@@ -107,6 +107,36 @@ struct ListChangeTests {
         #expect(ListRow.rows(groups: [], notes: [], query: "x", now: now, calendar: calendar).isEmpty)
     }
 
+    @Test func presentationSortsAndGroupsDuplicateTitlesByTheirRealPaths() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func hit(_ id: String, _ path: String, _ title: String, _ modified: Int64) -> NoteHit {
+            NoteHit(
+                meta: NoteMeta(id: id, path: path, title: title, modifiedMs: modified, hasStableId: true),
+                preview: "")
+        }
+        let notes = [
+            hit("work", "Work/Japan/Trip.md", "Trip", 1),
+            hit("travel", "Travel/Japan/Trip.md", "Trip", 3),
+            hit("loose", "Alpha.md", "Alpha", 2),
+        ]
+        let groups = groupNotes(
+            notes: notes, pinned: [], nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
+        func rows(_ group: ListGrouping, _ sort: ListSorting) -> [ListRow] {
+            ListRow.rows(
+                groups: groups, notes: notes, query: "Trip", now: now, calendar: .current, grouping: group,
+                sorting: sort)
+        }
+        #expect(rows(.none, .title).compactMap(\.hit).map(\.meta.id) == ["loose", "travel", "work"])
+        #expect(rows(.none, .edited).compactMap(\.hit).map(\.meta.id) == ["travel", "loose", "work"])
+        let binder = rows(.binder, .title)
+        #expect(
+            binder.map(\.id) == [
+                "h-binder-", "n-loose", "h-binder-Travel › Japan", "n-travel", "h-binder-Work › Japan",
+                "n-work",
+            ])
+        #expect(rows(.date, .title).compactMap(\.hit).map(\.meta.id) == ["loose", "travel", "work"])
+    }
+
     @Test func theHeadingAndCountSayWhereTheListIsAndHowManyNotesItHolds() async {
         let rig = Rig()
         rig.note("a")

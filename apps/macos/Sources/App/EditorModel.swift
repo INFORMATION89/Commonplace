@@ -45,10 +45,18 @@ final class EditorModel {
   private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
-  var showDetails = false
+  /// Whether the toolbar shows the word count; remembered on this Mac.
+  var showDetails = UserDefaults.standard.bool(forKey: AppConfig.wordCountKey) {
+    didSet {
+      UserDefaults.standard.set(showDetails, forKey: AppConfig.wordCountKey)
+      stateChanged()
+    }
+  }
   /// Raised to move focus into the search field, even when already visible.
   var searchFocus = 0
   var replacing = false
+  /// Kept here so switching tabs does not lose it.
+  var replacement = ""
 
   @ObservationIgnored weak var web: WKWebView?
   /// Callers waiting for the page to say it is ready.
@@ -68,8 +76,26 @@ final class EditorModel {
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
   }
 
+  /// Whether this load of the page has already been given the remembered shortcuts.
+  @ObservationIgnored private var restoredKeys = false
+
   /// Marks the page as not ready: it is being loaded again.
-  func reloading() { ready = false }
+  func reloading() { ready = false; restoredKeys = false }
+
+  /// Replays the shortcuts remembered on this Mac through the page's own assignment commands, so conflict checks and
+  /// reserved keys still apply. A shortcut that no longer fits is left at its default.
+  private func restoreKeys() {
+    guard let stored = UserDefaults.standard.dictionary(forKey: AppConfig.shortcutsKey) as? [String: String] else { return }
+    for (id, key) in stored.sorted(by: { $0.key < $1.key }) {
+      if key.isEmpty { send("clearKey", ["id": id]) } else { send("assignKey", ["id": id, "key": key]) }
+    }
+  }
+
+  /// Keeps only the commands the person changed; "" is a shortcut they cleared.
+  private func rememberKeys() {
+    let custom = bindings.compactMapValues { $0.custom ? ($0.key ?? "") : nil }
+    UserDefaults.standard.set(custom, forKey: AppConfig.shortcutsKey)
+  }
 
   /// Returns once the page has said it is ready.
   func untilReady() async {
@@ -148,6 +174,9 @@ final class EditorModel {
       }
     case "bindings":
       bindings = read([String: KeyBinding].self, body["keys"]) ?? [:]
+      // The page keeps the shortcuts in memory, so the first report after a load restores this Mac's changes; later
+      // reports (an assignment, a reset, Reset All) are what gets remembered.
+      if !restoredKeys { restoredKeys = true; restoreKeys() } else { rememberKeys() }
       received(.bindings)
     case "state": apply(body["state"] as? [String: Any] ?? [:])
     case "changed":

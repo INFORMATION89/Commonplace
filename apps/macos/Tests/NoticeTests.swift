@@ -1,0 +1,65 @@
+import Testing
+
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
+
+/// The lifecycle of the transient message: hover, lost "pointer left" and replacement.
+@MainActor struct NoticeTests {
+    private let clock = ManualClock()
+    private let problem = Notice(kind: .error, title: "A problem", message: "")
+    private let brief = Notice(kind: .info, title: "Brief", message: "")
+
+    private final class Pointer { var over = false }
+
+    private func center(_ pointer: Pointer) -> MessageCenter {
+        let messages = MessageCenter(sleep: { [clock] in try await clock.sleep($0) })
+        messages.pointerIsOver = { pointer.over }
+        return messages
+    }
+
+    @Test func aMissedPointerExitStillLetsTheMessageGo() async {
+        let pointer = Pointer()
+        let messages = center(pointer)
+        messages.show(brief)
+        pointer.over = true
+        messages.hold(true)
+        await clock.advance(AppConfig.briefMessage * 3)
+        #expect(messages.current == brief)
+        // The pointer is gone, but no `hold(false)` ever arrives.
+        pointer.over = false
+        await clock.advance(AppConfig.holdCheck)
+        await clock.advance(AppConfig.briefMessage - .milliseconds(1))
+        #expect(messages.current == brief)
+        await clock.advance(.milliseconds(1))
+        #expect(messages.current == nil)
+    }
+
+    @Test func aReplacementUnderARestingPointerStaysAndThenGoes() async {
+        let pointer = Pointer()
+        let messages = center(pointer)
+        messages.show(problem)
+        pointer.over = true
+        messages.hold(true)
+        messages.show(brief)
+        await clock.advance(AppConfig.briefMessage)
+        #expect(messages.current == brief)
+        pointer.over = false
+        await clock.advance(AppConfig.holdCheck)
+        await clock.advance(AppConfig.briefMessage)
+        #expect(messages.current == nil)
+    }
+
+    @Test func dismissingWhileHeldLeavesTheNextMessageItsOwnTime() async {
+        let pointer = Pointer()
+        let messages = center(pointer)
+        messages.show(problem)
+        pointer.over = true
+        messages.hold(true)
+        messages.dismiss()
+        pointer.over = false
+        messages.show(brief)
+        await clock.advance(AppConfig.briefMessage)
+        #expect(messages.current == nil)
+    }
+}

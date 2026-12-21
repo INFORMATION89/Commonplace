@@ -1,6 +1,21 @@
 import CommonplaceCore
 import Foundation
 
+enum ListGrouping: String, CaseIterable {
+    case date = "Date"
+    case binder = "Binder"
+    case book = "Book"
+    case none = "None"
+
+    /// Inside one book, grouping by book would only repeat its title, so the list goes by date. The choice itself
+    /// is kept for the places where it applies.
+    func effective(inBook: Bool) -> ListGrouping { inBook && self == .book ? .date : self }
+}
+enum ListSorting: String, CaseIterable {
+    case edited = "Last Edited"
+    case title = "Title"
+}
+
 /// One line of the note list: a heading or a note. The list's state is the model's (`NotesModel.groups`); a table only
 /// draws these lines.
 enum ListRow: Equatable {
@@ -20,18 +35,62 @@ enum ListRow: Equatable {
     }
 
     /// The lines for the groups the core made, or for a search: one heading and the notes found.
-    static func rows(groups: [NoteGroup], notes: [NoteHit], query: String, now: Date, calendar: Calendar)
+    static func rows(
+        groups: [NoteGroup], notes: [NoteHit], query: String, now: Date, calendar: Calendar,
+        grouping: ListGrouping = .date, sorting: ListSorting = .edited,
+        roles: LibraryRoles = LibraryRoles()
+    )
         -> [ListRow]
     {
-        if !query.isEmpty {
+        func ordered(_ hits: [NoteHit]) -> [NoteHit] {
+            hits.sorted { a, b in
+                if sorting == .title {
+                    let order = a.meta.title.localizedStandardCompare(b.meta.title)
+                    if order != .orderedSame { return order == .orderedAscending }
+                } else if a.meta.modifiedMs != b.meta.modifiedMs {
+                    return a.meta.modifiedMs > b.meta.modifiedMs
+                }
+                return a.meta.path.localizedStandardCompare(b.meta.path) == .orderedAscending
+            }
+        }
+        if !query.isEmpty && grouping == .date {
             guard !notes.isEmpty else { return [] }
-            return [.heading(id: "results", title: "\(notes.count) found")]
-                + notes.map(ListRow.note)
+            return [.heading(id: "results", title: "\(notes.count) found")] + ordered(notes).map(ListRow.note)
         }
-        return groups.flatMap { group in
-            [ListRow.heading(id: group.listID, title: group.title(now: now, calendar: calendar))]
-                + group.notes.map(ListRow.note)
+        switch grouping {
+        case .none:
+            return ordered(notes).map(ListRow.note)
+        case .binder:
+            let byFolder = Dictionary(grouping: notes) { NoteFolders(path: $0.meta.path).line }
+            return byFolder.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap {
+                folder in
+                [ListRow.heading(id: "binder-" + folder, title: folder.isEmpty ? "Loose Notes" : folder)]
+                    + ordered(byFolder[folder] ?? []).map(ListRow.note)
+            }
+        case .book:
+            // The nearest folder known as a book; a note outside one keeps its folder line.
+            func book(of hit: NoteHit) -> String {
+                let folders = NoteFolders(path: hit.meta.path).names
+                for end in stride(from: folders.count, through: 1, by: -1)
+                where roles.isBook(folders.prefix(end).joined(separator: "/")) {
+                    return folders.prefix(end).joined(separator: "/")
+                }
+                return folders.joined(separator: "/")
+            }
+            let byBook = Dictionary(grouping: notes, by: book)
+            return byBook.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap {
+                path in
+                let title = path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ")
+                return [ListRow.heading(id: "book-" + path, title: title)]
+                    + ordered(byBook[path] ?? []).map(ListRow.note)
+            }
+        case .date:
+            return groups.flatMap { group in
+                [ListRow.heading(id: group.listID, title: group.title(now: now, calendar: calendar))]
+                    + ordered(group.notes).map(ListRow.note)
+            }
         }
+
     }
 }
 

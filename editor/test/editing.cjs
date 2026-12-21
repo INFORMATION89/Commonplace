@@ -3,6 +3,48 @@ const assert = require("node:assert/strict");
 const { suite } = require("./harness.cjs");
 
 const cases = {
+  async "site icons are decorative and link edges remain editable"({ load, page, source, key, type, run, message, settle }) {
+    const markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z";
+    await load(markdown);
+    await page.waitForFunction(() => document.querySelector('.link-icon-start[style]'));
+    assert.equal(await page.locator('.link-icon-start').count(), 2);
+    assert.equal(await page.locator('.link-icon-start[style]').count(), 1);
+    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://example.com/path');
+    assert.equal(await page.locator('.link-icon-start').first().textContent(), 'word');
+    assert.equal(await page.locator('.link-icon-start [tabindex], .link-icon-start [role]').count(), 0);
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight');
+    for (let i = 0; i < 4; i++) await key('Shift+ArrowRight');
+    await run('copyMarkdown');
+    assert.equal((await message('copy')).text, 'word');
+    await key('Backspace');
+    assert.equal(await source(), 'A  [other](https://elsewhere.invalid/) Z');
+    await run('undo');
+    assert.equal(await source(), markdown);
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await key('Backspace');
+    assert.equal(await source(), 'A[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
+    await run('undo');
+    await key('Home'); await key('Shift+End'); await run('copyMarkdown');
+    assert.equal((await message('copy')).text, markdown);
+    await key('Home');
+    for (let i = 0; i < 6; i++) await key('ArrowRight');
+    for (let i = 0; i < 4; i++) await key('Shift+ArrowLeft');
+    await run('copyMarkdown');
+    assert.equal((await message('copy')).text, 'word');
+    // Arrowing up to a link and typing writes before it, not into its label.
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await type('X');
+    assert.equal(await source(), 'A X[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
+    await load('[a **bold** label](https://example.com/path)');
+    assert.equal(await page.locator('.link-icon-start').count(), 1);
+    assert.equal(await page.locator('.link-icon-start .strong').textContent(), 'bold');
+    await load('a https://example.com z');
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight');
+    await page.waitForTimeout(130);
+    const cursor = () => page.locator('.cm-cursor').evaluate(element => element.getBoundingClientRect().left);
+    const before = await cursor();
+    await key('ArrowRight'); await key('ArrowLeft'); await page.waitForTimeout(130);
+    assert.ok(Math.abs(await cursor() - before) < 2, 'automatic link boundary has one visible caret position');
+    await settle();
+  },
   async "typed Markdown becomes formatting and round-trips"({ load, type, key, source }) {
     await load("");
     await type("# Title");
@@ -40,7 +82,28 @@ const cases = {
     assert.equal(right.length, 12);
     const left = await walk("ArrowLeft", 11);
     assert.equal(left.length, 12);
-    for (const [i, spot] of right.toReversed().entries()) assert.ok(Math.abs(spot.split(",")[0] - left[i].split(",")[0]) <= 5, spot + " / " + left[i]);
+    // Both directions stop at the same places, but for the link's start: going right stops before its icon (outside the
+    // link), going left stops after it (inside the label).
+    const apart = right.toReversed().map((spot, i) => left[i].split(",")[0] - spot.split(",")[0]).filter(gap => Math.abs(gap) > 5);
+    const icon = await page.locator(".link-icon-start").evaluate(link => parseFloat(getComputedStyle(link).paddingLeft) * 10);
+    assert.equal(apart.length, 1, apart.join(" "));
+    assert.ok(Math.abs(apart[0] - icon) <= 10, apart[0] + " / " + icon);
+  },
+  async "[] then a space makes a checklist in text and stays as typed in code"({ load, page, source, run, settle }) {
+    for (const text of ["```\nalpha\n\n```\nend", "    alpha\n    \n\nend"]) {
+      await load(text);
+      await page.locator(".cm-line", { hasText: "alpha" }).click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("End");
+      await page.keyboard.type("[] x"); await settle();
+      assert.ok((await source()).includes("[] x") && !(await source()).includes("- [ ]"), "code is left alone: " + JSON.stringify(await source()));
+    }
+    await load("");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.type("[] "); await settle();
+    assert.equal(await source(), "- [ ] ");
+    await run("undo"); await settle();
+    assert.equal(await source(), "[]", "Undo gives back the typed text");
   },
   async "checklists toggle by pointer and command"({ load, page, source, run, caret }) {
     await load("- [ ] one\n- [x] two");
@@ -310,7 +373,7 @@ const cases = {
     await settle();
     assert.equal(await shown(), false, "a real scroll sends it away");
   },
-  async "spacing glides and the column cross-fades, keeping the reading place; a new change takes over; none with Reduce Motion"({ load, page, settle }) {
+  async "spacing and the column glide, keeping the reading place; a new change takes over; none with Reduce Motion"({ load, page, settle }) {
     await load(Array.from({ length: 120 }, (_, i) => "paragraph number " + i + " with a few words in it").join("\n\n"));
     await page.evaluate(() => scrollTo(0, 900));
     await settle();
@@ -322,18 +385,43 @@ const cases = {
       // Only animations the page itself started: the caret's blink is a CSS animation of its own.
       const moving = document.getAnimations().filter(a => a.constructor === Animation);
       window.__running = moving;
-      return { moving: moving.length, column: moving.some(a => a.effect.target?.classList.contains("cm-editor")),
-        drift: Math.abs(line.getBoundingClientRect().top - before), cost };
+      return { moving: moving.length, drift: Math.abs(line.getBoundingClientRect().top - before), cost };
     }, [property, value]);
     const spacing = await change("lineSpacing", "loose");
-    assert.ok(spacing.moving > 0 && !spacing.column, "rows glide to their new places");
+    assert.ok(spacing.moving > 0, "rows glide to their new places");
     assert.ok(spacing.drift < 2, "the line being read stays where it was: " + spacing.drift);
     const first = await page.evaluate(() => window.__running.length);
     const again = await change("paragraphSpacing", "large");
     assert.ok(again.drift < 2);
     assert.equal(await page.evaluate(() => window.__running.length && true), true);
-    const column = await change("column", "narrow");
-    assert.ok(column.column, "the column cross-fades");
+    // The column is a CSS transition: read the text's width frame by frame until it ends.
+    const glide = (value, next) => page.evaluate(async ([value, next]) => {
+      // Rows still gliding from a spacing change would be measured mid-way.
+      await Promise.allSettled(document.getAnimations().filter(a => a.constructor === Animation).map(a => a.finished));
+      // The reading place is the first line on screen.
+      const line = [...document.querySelectorAll(".cm-line")].find(node => node.getBoundingClientRect().bottom > 0), before = line.getBoundingClientRect().top;
+      const width = () => { const s = getComputedStyle(line); return line.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); };
+      const style = value => window.commonplace.call("style", { scope: "document", property: "column", value });
+      const widths = [width()], started = performance.now();
+      await style(value);
+      const cost = performance.now() - started;
+      while (document.documentElement.classList.contains("column-moving")) {
+        await new Promise(requestAnimationFrame);
+        widths.push(width());
+        // A second choice part of the way through.
+        if (next && widths.at(-1) !== widths[0]) { await style(next); next = null; widths.push(width()); }
+      }
+      widths.push(width());
+      return { widths, cost, drift: Math.abs(line.getBoundingClientRect().top - before) };
+    }, [value, next]);
+    const between = ({ widths }) => widths.filter(w => w > Math.min(widths[0], widths.at(-1)) + 1 && w < Math.max(widths[0], widths.at(-1)) - 1);
+    const column = await glide("narrow");
+    assert.ok(column.widths.at(-1) < column.widths[0] && between(column).length, "the column glides: " + column.widths);
+    assert.ok(column.drift < 2, "the reading place is kept: " + column.drift);
+    const wide = await glide("wide");
+    const taken = await glide("narrow");
+    const over = await glide("wide", "regular");
+    assert.ok(over.widths.at(-1) > taken.widths.at(-1) && over.widths.at(-1) < wide.widths.at(-1), "the new choice takes over: " + over.widths);
     assert.ok(first > 0);
     console.log("  layout cost ms (line, paragraph, column):", [spacing.cost, again.cost, column.cost].map(Math.round).join(", "));
     assert.ok(spacing.cost < 120 && again.cost < 120 && column.cost < 120, "layout stays cheap: " + [spacing.cost, again.cost, column.cost].map(Math.round));
@@ -347,10 +435,9 @@ const cases = {
     });
     assert.equal(old, 0, "the new change interrupts the old one");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const [property, value] of [["lineSpacing", "loose"], ["column", "wide"]]) {
-      const still = await change(property, value);
-      assert.equal(still.moving, 0, property + " does not animate with Reduce Motion");
-    }
+    assert.equal((await change("lineSpacing", "loose")).moving, 0, "spacing does not animate with Reduce Motion");
+    const still = await glide("wide");
+    assert.ok(still.widths.at(-1) > still.widths[0] && !between(still).length, "the column does not glide with Reduce Motion: " + still.widths);
   },
   async "the slash list's current row follows the pointer"({ load, type, message, call }) {
     await load("");

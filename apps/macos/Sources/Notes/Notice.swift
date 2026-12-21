@@ -25,6 +25,8 @@ struct Notice: Equatable {
     enum Undo: Equatable {
         /// One entry, or a batch deleted together: the ids still in Recently Deleted.
         case delete(deletionIds: [String])
+        /// A note moved from `to`'s folder: undo files it there again.
+        case move(id: String, to: String)
     }
 }
 
@@ -43,6 +45,9 @@ enum SaveState: Equatable {
     private(set) var current: Notice?
     @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var dismissing: Task<Void, Never>?
+    /// Whether the pointer really is over the message now. The view's "pointer left" is not always sent (the message
+    /// is replaced or moves from under a still pointer, or the app stops being active), so it is asked, not assumed.
+    @ObservationIgnored var pointerIsOver: (@MainActor () -> Bool)?
 
     init(sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.sleep = sleep
@@ -59,7 +64,20 @@ enum SaveState: Equatable {
     }
 
     func hold(_ hold: Bool) {
-        if hold { dismissing?.cancel() } else { schedule() }
+        if hold { watch() } else { schedule() }
+    }
+
+    /// Waits while the pointer stays, then gives the message its full time again.
+    private func watch() {
+        dismissing?.cancel()
+        guard current != nil, let pointerIsOver else { return }
+        dismissing = Task { [sleep] in
+            repeat {
+                try? await sleep(AppConfig.holdCheck)
+                if Task.isCancelled { return }
+            } while pointerIsOver()
+            self.schedule()
+        }
     }
 
     private func schedule() {
@@ -68,7 +86,9 @@ enum SaveState: Equatable {
         let wait = AppConfig.messageTime(shown)
         dismissing = Task { [sleep] in
             try? await sleep(wait)
-            if !Task.isCancelled, self.current == shown { self.current = nil }
+            guard !Task.isCancelled, self.current == shown else { return }
+            // A newer message can arrive under a resting pointer without any "pointer entered".
+            if self.pointerIsOver?() == true { self.watch() } else { self.current = nil }
         }
     }
 }

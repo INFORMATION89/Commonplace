@@ -71,9 +71,10 @@ struct Catalogue: Decodable {
   var palettes: [Palette] = [], automatic: [String] = []
 }
 struct Appearance: Decodable, Equatable {
-  struct Setting: Decodable, Equatable { let value: Plain; let from: String? }
+  /// `preset` is the current style's own default for the setting, whether or not this scope has an override.
+  struct Setting: Decodable, Equatable { let value: Plain; let from: String?; let preset: Plain? }
   struct RoleValue: Decodable, Equatable { let value: Plain; let from: String?; let own: Bool }
-  struct Preset: Decodable, Identifiable, Hashable { let id, label: String; let custom: Bool }
+  struct Preset: Decodable, Identifiable, Hashable { let id, label: String; let custom: Bool; let family: String? }
   var settings: [String: Setting] = [:], roles: [String: [String: RoleValue]] = [:]
   var palette = "", automatic = true, section: String?, presets: [Preset] = [], palettes: [Palette] = [], favorites: [String] = []
 }

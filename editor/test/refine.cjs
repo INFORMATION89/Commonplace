@@ -328,12 +328,16 @@ suite({
     await page.mouse.move(grip.x + 4, grip.y + 4); await page.mouse.down();
     await page.mouse.move(grip.x + 4, grip.y + 100, { steps: 4 });
     await page.evaluate(() => scrollTo(0, 2800)); await page.waitForFunction(() => scrollY > 2000); await settle();
-    const reading = () => page.evaluate(() => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.getBoundingClientRect().bottom > 10 && x.textContent.trim()); return [l.textContent.slice(0, 14), Math.round(l.getBoundingClientRect().top)]; });
+    const reading = () => page.evaluate(() => { const l = [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].find(x => x.getBoundingClientRect().bottom > 10 && x.textContent.trim()); return [l.textContent.slice(0, 14), l.getBoundingClientRect().top]; });
     await page.waitForFunction(() => [...document.querySelector(".cm-editor").querySelectorAll(".cm-line")].some(l => l.getBoundingClientRect().bottom > 10 && l.textContent.trim()));
     await page.waitForFunction(() => !document.getAnimations().some(x => x.effect?.target?.parentNode?.classList.contains("cm-content")));
     const before = await reading();
     await key("Escape"); await settle();
-    assert.deepEqual(await reading(), before, "the line being read has not moved");
+    const after = await reading();
+    // Not rounded: the page settles 0.125px higher, not growing with repeated cancels, and on some
+    // line positions that alone crosses a rounding step.
+    assert.equal(after[0], before[0]);
+    assert.ok(Math.abs(after[1] - before[1]) < 1, "the line being read has not moved: " + before[1] + " to " + after[1]);
     await page.mouse.up();
     // The whole note, however much of it is drawn.
     await page.focus(".cm-content"); await key("ControlOrMeta+a"); await run("copyMarkdown");
@@ -942,7 +946,12 @@ suite({
     const share = () => page.evaluate(() => { const l = document.querySelector(".cm-line:last-child"), s = getComputedStyle(l); return l.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); });
     await page.setViewportSize({ width: 1600, height: 800 });
     const widths = [];
-    for (const value of ["narrow", "regular", "wide"]) { await style("document", "column", value); widths.push(await share()); }
+    for (const value of ["narrow", "regular", "wide"]) {
+      await style("document", "column", value);
+      // The column glides: measure once it has arrived.
+      await page.waitForFunction(() => !document.documentElement.classList.contains("column-moving"));
+      widths.push(await share());
+    }
     assert.ok(widths[0] < widths[1] && widths[1] < widths[2], "the column grows with its choice: " + widths);
     assert.ok(widths[1] <= 44 * 17 + 1, "Regular stops at its ceiling: " + widths[1]);
   },
@@ -972,11 +981,15 @@ suite({
       await load(text);
       for (const value of ["narrow", "regular", "wide"]) {
         await call("style", { scope: "document", property: "column", value });
+        // Checked part of the way through the glide, and again once it has arrived.
+        for (const arrived of [false, true]) {
+        if (arrived) await page.waitForFunction(() => !document.documentElement.classList.contains("column-moving"));
         const [column, table] = await page.evaluate(() => {
           const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
           return [line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), document.querySelector(".tablewrap table").getBoundingClientRect().width];
         });
         assert.ok(Math.abs(column - table) <= 2, width + "px at " + value + ": text " + column + ", table " + table);
+        }
       }
     }
   },

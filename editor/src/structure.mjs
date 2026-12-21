@@ -18,6 +18,12 @@ export function prefix(text) {
 // Where a list inside this prefix begins: after any quote, else the margin.
 const outside = block => block.quote ? block.lead.length + block.quote.length : 0;
 
+// Typing a space after "[]" at the start of a line makes a checklist item.
+// Returns the marker that replaces it, or null when it is ordinary text.
+export function checklistPrefix(lead) {
+  return /^[ \t]*\[\]$/.test(lead) ? lead.replace(/\[\]$/, "- [ ] ") : null;
+}
+
 // The block command that describes a prefix.
 export function blockId(block) {
   if (!block) return "paragraph";

@@ -54,6 +54,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # One app instance per data folder (docs/specs/CORE_API.md).
         LSMultipleInstancesProhibited: true
+        # A note row dragged to the sidebar. It never leaves the app.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: org.commonplace.mac.note-row
+            UTTypeConformsTo: [public.data]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.commonplace.mac.evaluation

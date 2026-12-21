@@ -10,6 +10,8 @@ The owner confirmed that [List and Canvas](LIST_AND_CANVAS.md) both remain avail
 
 ## What the phone would show
 
+See [Home across devices](LIST_AND_CANVAS.md#home-across-devices) for shared choices and the [desktop comparison](DESKTOP_DESIGN_RESEARCH.md#desktop-canvas-controls). Model: GPT-6.
+
 Imagine Architecture and Personal at the top of the desk, a manually arranged group below them and a loose reference farther right. The outlines show the same content at two scales. The user chose these positions. They are not mandatory sections.
 
 ~~~text
@@ -61,7 +63,7 @@ Try the third option first. The existing library already answers “Which notes 
 
 ### 1. Start somewhere recognizable
 
-- New empty Home offers **New note** and **All Notes**. Keep empty space available. Never populate it with every file.
+- Use the [empty desk choices](LIST_AND_CANVAS.md#home-across-devices). On a phone keep New note in thumb reach, Place from library in the empty area and All Notes available from the top bar.
 - For the first visit to an existing desk, show the whole arrangement if readable. Otherwise show an overview with legible group and binder targets and a visible invitation to choose a place. Never guess that the cluster nearest the coordinate origin is the most important.
 - On return, keep the last useful location on that device. During rotation or a fold, preserve the item under the center of the unobscured area and adapt the surrounding view. Do not stretch the canvas or reset to Fit. For a prototype, hold this in memory only.
 - A distant stray card must not reduce the default reading scale. Fit desk is a deliberate action. Offer **Return to previous view** after Fit or a jump. Ordinary pans do not create a long Back history.
@@ -103,7 +105,7 @@ This is a decision for the owner. Automatic placement makes every new note visib
 
 ## Native Android feasibility and boundaries
 
-A1 reports Compose BOM 2026.12.00, UI 1.13.1 and Material 3 1.5.0. Confirm the resolved Foundation version before implementation.
+A1 reports Compose BOM 2026.12.00, UI 1.13.1 and Material 3 1.5.0. Confirm the resolved Foundation version before implementation. Compare [custom layout](https://developer.android.com/develop/ui/compose/layouts/custom) with the [TalkBack traversal order](https://developer.android.com/develop/ui/compose/accessibility/traversal) for overlapping cards.
 
 - Start with Compose [transform gestures](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/multi-touch) and its [centroid-aware state](https://developer.android.com/reference/kotlin/androidx/compose/foundation/gestures/rememberTransformableState.composable). The library detects motion. Commonplace must still decide which gesture wins, what stays under the fingers and where objects appear. Keep one transform for positioning and hit testing. Test these decisions before evaluating another library.
 - Prefer actual Compose controls for objects and actions. Keep the top bar, sheet and capture control outside the zoomed surface. Expose [accessibility actions](https://developer.android.com/develop/ui/compose/accessibility/semantics) for complex gestures and a descriptive destination list. TalkBack users must be able to locate, open and reposition an item without pinch or drag. Respect [system edge gestures](https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav) and reduced motion.

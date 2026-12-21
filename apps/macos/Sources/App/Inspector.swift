@@ -8,21 +8,17 @@ struct Inspector: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      // Search has its own field at the top, so the picker steps aside for it.
-      if model.pane != .find {
-        // Search is one of the picker's choices, at the right, so every control shares one background.
-        Picker("Panel", selection: Binding(get: { model.pane }, set: { pane in
-          if pane == .find { window?.searchInInspector() } else { model.pane = pane }
-        })) {
-          ForEach([Pane.info, .outline, .appearance, .find]) { pane in
-            Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
-          }
+      // The tabs stay in place in every pane, search included, so the system can slide the selection between them.
+      // Keep the explicit closure: Swift 6.3 (CI's Xcode) crashes compiling `set: show`.
+      Picker("Panel", selection: Binding(get: { model.pane }, set: { show($0) })) {
+        ForEach([Pane.info, .outline, .appearance, .find]) { pane in
+          Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .padding(.horizontal).padding(.vertical, Metric.gap)
-        Divider()
       }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
+      Divider()
       switch model.pane {
       case .find: SearchPane(model: model) { window?.closeSearch() }
       case .outline: OutlinePane(model: model)
@@ -32,6 +28,19 @@ struct Inspector: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
   }
+
+  private func show(_ pane: Pane) {
+    if pane == .find { window?.searchInInspector(); return }
+    // Leaving search while typing in it: the field goes away, so the keyboard returns to the writing place.
+    let typing = model.pane == .find && NSApp.keyWindow?.firstResponder is NSText
+    model.pane = pane
+    if typing { window?.editor.focus() }
+  }
+}
+
+/// The one side margin of the panes, matching the system's grouped forms.
+private enum PaneLayout {
+  static let margin: CGFloat = 20
 }
 
 // MARK: Search
@@ -40,7 +49,6 @@ struct SearchPane: View {
   @Bindable var model: EditorModel
   let close: () -> Void
   @State private var text = ""
-  @State private var replacement = ""
   @State private var replaced: Int?
 
   var body: some View {
@@ -73,18 +81,19 @@ struct SearchPane: View {
           Divider()
           Toggle("Show Replace", isOn: $model.replacing)
         } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
-        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.visible).fixedSize()
         .help("Search options").accessibilityLabel("Search options")
         Spacer()
-        Button { model.run("findPrevious") } label: { Image(systemName: "chevron.up") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match")
-        Button { model.run("findNext") } label: { Image(systemName: "chevron.down") }.help(model.tip("findNext")).accessibilityLabel("Next match")
+        // With nothing to move through the arrows step back rather than looking live.
+        Button { model.run("findPrevious") } label: { Image(systemName: "chevron.up") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match").disabled(search.count == 0)
+        Button { model.run("findNext") } label: { Image(systemName: "chevron.down") }.help(model.tip("findNext")).accessibilityLabel("Next match").disabled(search.count == 0)
       }
       .buttonStyle(.borderless)
       if model.replacing {
         HStack {
-          TextField("Replace With", text: $replacement)
+          TextField("Replace With", text: $model.replacement)
           Button("Replace All") {
-            let value = replacement
+            let value = model.replacement
             Task { replaced = await model.call("replace", ["text": value]) as? Int }
           }
           .disabled(search.exact == 0)
@@ -93,7 +102,7 @@ struct SearchPane: View {
       }
       Text(status(search)).font(.callout).foregroundStyle(.secondary)
     }
-    .padding(.horizontal).padding(.vertical, Metric.gap)
+    .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
     ScrollViewReader { scroll in
       List {
         ForEach(search.groups) { group in
@@ -120,7 +129,7 @@ struct SearchPane: View {
       .buttonStyle(.plain)
       .accessibilityAddTraits(selected ? .isSelected : [])
       if model.replacing && hit.replaceable {
-        Button("Replace") { model.send("replace", ["text": replacement, "index": hit.index]) }
+        Button("Replace") { model.send("replace", ["text": model.replacement, "index": hit.index]) }
           .controlSize(.small).help("Replace only this match")
       }
     }
@@ -177,7 +186,7 @@ struct OutlinePane: View {
             .background(index == model.section ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
           }
         }
-        .padding(Metric.gap)
+        .padding(.horizontal, PaneLayout.margin - Metric.gap / 2).padding(.vertical, Metric.gap)
       }
     }
   }
@@ -199,22 +208,25 @@ struct InfoPane: View {
       if let notes {
         Section("Note") {
           LabeledContent("Location", value: location(notes))
-          LabeledContent("Saved", value: saved(notes))
+          LabeledContent("Status", value: saved(notes))
           LabeledContent("Sync", value: "Off")
+            .help("Saved on this Mac in the evaluation library; nothing is synced.")
         }
-        Text("Notes are saved on this Mac in the evaluation library. Nothing is synced or sent anywhere.")
-          .font(.callout).foregroundStyle(.secondary)
+        if let modified = notes.openModified {
+          Section("Dates") { LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened)) }
+        }
       } else {
         Section("Practice Note") {
           LabeledContent("Location", value: "This window only")
-          LabeledContent("Saved", value: "Not saved")
+          LabeledContent("Status", value: "Not saved")
           LabeledContent("Sync", value: "Off")
         }
-        Text("This is a made-up practice note. Nothing here is saved, and it disappears when you quit.")
+        Text("A made-up practice note: it disappears when you quit.")
           .font(.callout).foregroundStyle(.secondary)
       }
     }
     .formStyle(.grouped)
+    .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
   }
   /// The library and, inside it, the note's folders.
