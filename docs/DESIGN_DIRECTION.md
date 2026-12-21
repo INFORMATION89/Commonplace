@@ -73,10 +73,13 @@ One source per category, so documents do not compete:
 | What did we decide? | [DECISIONS.md](DECISIONS.md) — always wins |
 | What is being built next? | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [HANDOFF.md](HANDOFF.md) |
 | What should the app look and feel like? | This document, plus the platform design docs |
+| Which mistakes has the owner already caught? | [KNOWN_MISTAKES.md](KNOWN_MISTAKES.md), checked before every evaluation build |
 | Why was a design chosen? Detailed evidence and links | [DESKTOP_DESIGN_RESEARCH.md](DESKTOP_DESIGN_RESEARCH.md), [WRITING_EXPERIENCE_RESEARCH.md](WRITING_EXPERIENCE_RESEARCH.md), [ANDROID_RESEARCH.md](ANDROID_RESEARCH.md), [ANDROID_HOME.md](ANDROID_HOME.md), [LIST_AND_CANVAS.md](LIST_AND_CANVAS.md) |
 | What did we once propose? | [PREPLAN.md](../PREPLAN.md) (archived), [HISTORICAL_PLAN.md](HISTORICAL_PLAN.md) |
 
-## Overall aesthetic
+## Inspiration
+
+### Overall aesthetic
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -87,7 +90,7 @@ One source per category, so documents do not compete:
 | [overall-mini-card-01.jpg](design/inspiration/overall-mini-card-01.jpg) | A tiny editorial card with one red accent and small caption type. Useful for empty states and small labels. | [Pin](https://www.pinterest.com/pin/867154103305102440/) |
 | [overall-yellow-sticky-01.jpg](design/inspiration/overall-yellow-sticky-01.jpg) | One yellow sticky, handwritten text, soft shadow. The simplest unit of the Home desk. | [Pin](https://www.pinterest.com/pin/867154103305102365/) |
 
-## Writing
+### Writing
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -99,7 +102,7 @@ One source per category, so documents do not compete:
 | [writing-single-color-01.jpg](design/inspiration/writing-single-color-01.jpg) | One saturated color across a whole spread. A reference for a section override that changes mood without changing structure. | [Pin](https://www.pinterest.com/pin/867154103305102802/) |
 | [writing-dark-surface-01.jpg](design/inspiration/writing-dark-surface-01.jpg) | A dark writing surface with muted text blocks. Reference for a dark mode that stays quiet. | [Pin](https://www.pinterest.com/pin/867154103305102722/) |
 
-## Home and canvas
+### Home and canvas
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -108,7 +111,7 @@ One source per category, so documents do not compete:
 | [home-sticky-cluster-01.jpg](design/inspiration/home-sticky-cluster-01.jpg) | Taped sticky notes with arrows and mixed sizes. Manual groups should feel this physical. | [Pin](https://www.pinterest.com/pin/867154103305102800/) |
 | [home-pastel-stickies-01.jpg](design/inspiration/home-pastel-stickies-01.jpg) | Four pastel stickies on white with soft shadows. A minimal palette for stickies and cards. | [Pin](https://www.pinterest.com/pin/867154103305102784/) |
 
-## List and library
+### List and library
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -119,7 +122,7 @@ One source per category, so documents do not compete:
 | [list-folder-icons-01.jpg](design/inspiration/list-folder-icons-01.jpg) | Two-tone folder icons, blue and yellow. A simple, friendly folder language. | [Pin](https://www.pinterest.com/pin/867154103305102390/) |
 | [list-folder-cards-01.jpg](design/inspiration/list-folder-cards-01.jpg) | Folder cards on white with note previews. Cleaner than heavy folder chrome. | [Pin](https://www.pinterest.com/pin/867154103305102386/) |
 
-## Android
+### Android
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -134,7 +137,7 @@ One source per category, so documents do not compete:
 | [android-folder-cards-01.jpg](design/inspiration/android-folder-cards-01.jpg) | A red All Notes card above purple folder rows. Color-coded organization on a small screen. | [Pin](https://www.pinterest.com/pin/867154103305102377/) |
 | [android-settings-page-01.jpg](design/inspiration/android-settings-page-01.jpg) | A calm white settings page with tiny device previews and one yellow pill. A good default for settings screens. | [Pin](https://www.pinterest.com/pin/867154103305102373/) |
 
-## Desktop
+### Desktop
 
 | Picture | What to borrow | Source |
 |---|---|---|
@@ -143,14 +146,14 @@ One source per category, so documents do not compete:
 | [desktop-glass-folders-01.jpg](design/inspiration/desktop-glass-folders-01.jpg) | Frosted glass tiles on a gray-blue gradient. Use sparingly; glass over text is a readability risk. | [Pin](https://www.pinterest.com/pin/867154103305102410/) |
 | [desktop-folder-tree-01.jpg](design/inspiration/desktop-folder-tree-01.jpg) | A light file tree with purple accents. Tree lines and indentation should stay legible at small sizes. | [Pin](https://www.pinterest.com/pin/867154103305102384/) |
 
-## Typography and color
+### Typography and color
 
 | Picture | What to borrow | Source |
 |---|---|---|
 | [type-planner-01.jpg](design/inspiration/type-planner-01.jpg) | A cream planner with vertical Japanese type and small stamps. Mixed type sizes and orientations can coexist if the grid is strict. | [Pin](https://www.pinterest.com/pin/867154103305104176/) |
 | [type-grid-paper-01.jpg](design/inspiration/type-grid-paper-01.jpg) | A cream card with a faint grid. A sub-1px texture makes a surface feel like paper. | [Pin](https://www.pinterest.com/pin/867154103305102786/) |
 
-## Motion
+### Motion
 
 | Picture | What to borrow | Source |
 |---|---|---|
