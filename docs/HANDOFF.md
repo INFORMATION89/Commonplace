@@ -2,7 +2,7 @@
 
 ## Mac inspector and notifications · 2026-12-21 · Model: Claude Sonnet 5.5
 
-Branch `mac/inspector-notices`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-inspector-notices`. Local only (no PR or push). Mac app only; no core, editor, bridge or file format change.
+Branch `mac/inspector-notices`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-inspector-notices`. Pushed, with a draft PR into `main`; because the parent branches are not on GitHub, it also carries their commits. This batch is Mac app only; no core, editor, bridge or file format change.
 
 - **Done:** the [D-109 inspector addendum](DECISIONS.md#d-109-addendum--inspector-tabs-style-rows-and-spacing-2026-12-21-owner-decision). The replacement text now survives a tab switch. Style names use the real bundled fonts, read from the page file the app already ships (`BundledFace`).
 - **Notifications:** dismissal, replacement and hidden-host cycles worked in a harness. The one path found that never ends is a hover "entered" with no "left": it cancelled the timer for good. A held message now checks the real pointer position (active app, nothing covering it) and resumes its full time; this also covers a replacement arriving under a resting pointer. A dismissed capsule takes no clicks. The owner's exact case was not reproduced live. A problem that is reported again (each failed save) still restarts its time, on purpose.
