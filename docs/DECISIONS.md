@@ -633,3 +633,14 @@ Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the
 - **Limits.** Mac only for now. Drag and drop needs a real-window check. Relative plain-Markdown links in a note are not rewritten by a move; the app's own attachment links are library-absolute and survive. PSC behavior for roles and moves still needs validation.
 
 Model: SubQ Savant 1.4 Free
+
+## D-111 — Routine work needs no approval (2026-12-21, owner decision)
+
+The owner found that agents asked for approval at every step, and that a session would not act on the coordinator's instructions until the owner repeated them.
+
+- **Decision.** The routine steps in [rules.md §14, item 11](../rules.md#14-git-and-delivery) have standing owner approval inside an assigned batch, including one assigned by the session the owner chose as coordinator. Agents report them afterwards.
+- **Still the owner's.** Dependencies, unplanned systems, file format, core API and editor bridge changes, uncovered design choices, possible data loss, force pushes, deleting unmerged work, releases, money, accounts, credentials and permission settings.
+- **Unchanged.** Independent review for data-safety work, and green CI before a merge.
+- **Limit.** This file cannot switch off an app's own permission prompts or an agent's built-in safety rules.
+
+Model: Claude Opus 5.6

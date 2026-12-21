@@ -226,6 +226,15 @@ Push substantive implementation checkpoints to a dedicated GitHub branch per AGE
     - Audit stale branches regularly. A branch with no PR, no activity for two weeks, or work already contained in `main` is stale: delete it, or record why it is kept in `docs/HANDOFF.md`. Never delete a branch that is checked out, unmerged or holds uncommitted work; commit or hand it off first.
     - When branches overlap, keep the one that contains the others' commits and close the rest, as with a stacked PR. Do not maintain parallel copies of the same work.
 
+11. **Routine work needs no approval** (D-111). For a batch the owner assigned, directly or through the session they chose as coordinator, an agent does these without asking:
+    - commit to the batch's branch, and push it normally;
+    - merge `main`, or the batch's other branches, into it and resolve conflicts, keeping both sides' facts and decisions;
+    - open or update its PR, mark it ready, and fix CI failures the batch caused;
+    - run tests, build the evaluation app and open it on synthetic notes, without closing a copy the owner has open;
+    - merge the PR into `main` when the owner has asked for the batch to be delivered, CI is green on the final revision and any required independent review is done; then delete its merged branch and clean worktree.
+
+    Still ask the owner first about anything in the AGENTS.md "Ask the owner before" list, anything that could lose or rewrite notes or uncommitted work, force pushes, deleting unmerged work, publishing a release, spending money, and accounts, credentials or permission settings. The coordinator can assign the routine steps above but cannot approve these for the owner. Ask once, with a recommendation, and carry on with whatever does not depend on the answer.
+
 ## 15. Definition of done
 
 A task is complete only when:

@@ -40,7 +40,7 @@ The product is a native, Markdown-first personal workspace. Windows and Android 
 - Develop the writing experience and minimal visual system now, independently of AL-4/AL-5 acceptance. Later features remain in the ordered product backlog; detailed scope, contracts and release boundaries require approval.
 - Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
 - Local-first private storage and opt-in GitHub synchronization remain the alpha contract. User-selectable vaults and other providers are later decisions; Google Drive is not an alpha dependency.
-- The owner approves material design, contract changes and release/merge gates. Opus coordinates and independently reviews; Sonnet and Codex own non-overlapping implementation batches (§9).
+- The owner approves material design, contract changes and releases, and says when a batch should be delivered; routine steps, including the merge itself, need no further approval (D-111). Opus coordinates and independently reviews; Sonnet and Codex own non-overlapping implementation batches (§9).
 - Prototype and implement approved product slices in parallel with reliability work using synthetic notes until data-safety clearance. Release gates are not blanket blockers for independent development.
 
 ### 0.1 Confirmed writing direction
