@@ -1503,8 +1503,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         @MainActor func cellID(_ row: Int) -> String? {
           table.rowView(atRow: row, makeIfNecessary: true)?.subviews.first(where: { $0 is NSTableCellView })?.accessibilityIdentifier()
         }
-        let noteRows = (0..<table.numberOfRows).filter { cellID($0)?.hasPrefix("noteRow.") == true }
-        guard noteRows.count >= 3 else { print("  NOT RUN: fewer than three notes in this library"); return }
+        // Only notes with an id of their own can be pinned (the menu disables Pin otherwise), and only they keep
+        // their id through Delete and Undo. Notes without one are covered by the logic tests.
+        let pinnable = Set(notes.notes.filter(\.meta.hasStableId).map { "noteRow." + $0.meta.id })
+        let noteRows = (0..<table.numberOfRows).filter { cellID($0).map(pinnable.contains) == true }
+        guard noteRows.count >= 3 else { print("  NOT RUN: fewer than three notes with their own id in this library"); return }
         window.window?.makeFirstResponder(table)
         await pause(300)
         var chosen = IndexSet()
@@ -1520,6 +1523,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           fail("selecting rows opened no note")
         }
         // The menu bar's Pin acts on both, and the rows moving under Pinned keep the selection.
+        expect(window.canPinTarget, "Pin is not offered for the selection")
         window.togglePin()
         await pause(1000)
         expect(ids.allSatisfy { notes.pinned.contains($0) }, "not every selected note was pinned: \(notes.pinned) for \(ids)")
@@ -1537,7 +1541,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(undo.count == 2, "the Undo holds \(undo.count) entries, not 2")
         await notes.undoDelete()
         await pause(1800)
-        expect(before.isSubset(of: Set(notes.notes.map(\.meta.id))), "the Undo did not bring both back: \(notes.notes.map(\.meta.id))")
+        expect(Set(notes.notes.map(\.meta.id)) == before, "the Undo did not bring both back: \(notes.notes.map(\.meta.id))")
       }),
       ("the three columns: sidebar, note list and note, with each hide state kept", {
         guard window.library != nil, let sidebar = window.sidebar, let list = window.noteList else { return }
