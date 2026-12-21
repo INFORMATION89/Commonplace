@@ -3,6 +3,48 @@ const assert = require("node:assert/strict");
 const { suite } = require("./harness.cjs");
 
 const cases = {
+  async "site icons are decorative and link edges remain editable"({ load, page, source, key, type, run, message, settle }) {
+    const markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z";
+    await load(markdown);
+    await page.waitForFunction(() => document.querySelector('.link-icon-start[style]'));
+    assert.equal(await page.locator('.link-icon-start').count(), 2);
+    assert.equal(await page.locator('.link-icon-start[style]').count(), 1);
+    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://example.com/path');
+    assert.equal(await page.locator('.link-icon-start').first().textContent(), 'word');
+    assert.equal(await page.locator('.link-icon-start [tabindex], .link-icon-start [role]').count(), 0);
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight');
+    for (let i = 0; i < 4; i++) await key('Shift+ArrowRight');
+    await run('copyMarkdown');
+    assert.equal((await message('copy')).text, 'word');
+    await key('Backspace');
+    assert.equal(await source(), 'A  [other](https://elsewhere.invalid/) Z');
+    await run('undo');
+    assert.equal(await source(), markdown);
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await key('Backspace');
+    assert.equal(await source(), 'A[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
+    await run('undo');
+    await key('Home'); await key('Shift+End'); await run('copyMarkdown');
+    assert.equal((await message('copy')).text, markdown);
+    await key('Home');
+    for (let i = 0; i < 6; i++) await key('ArrowRight');
+    for (let i = 0; i < 4; i++) await key('Shift+ArrowLeft');
+    await run('copyMarkdown');
+    assert.equal((await message('copy')).text, 'word');
+    // Arrowing up to a link and typing writes before it, not into its label.
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await type('X');
+    assert.equal(await source(), 'A X[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
+    await load('[a **bold** label](https://example.com/path)');
+    assert.equal(await page.locator('.link-icon-start').count(), 1);
+    assert.equal(await page.locator('.link-icon-start .strong').textContent(), 'bold');
+    await load('a https://example.com z');
+    await key('Home'); await key('ArrowRight'); await key('ArrowRight');
+    await page.waitForTimeout(130);
+    const cursor = () => page.locator('.cm-cursor').evaluate(element => element.getBoundingClientRect().left);
+    const before = await cursor();
+    await key('ArrowRight'); await key('ArrowLeft'); await page.waitForTimeout(130);
+    assert.ok(Math.abs(await cursor() - before) < 2, 'automatic link boundary has one visible caret position');
+    await settle();
+  },
   async "typed Markdown becomes formatting and round-trips"({ load, type, key, source }) {
     await load("");
     await type("# Title");
@@ -40,7 +82,12 @@ const cases = {
     assert.equal(right.length, 12);
     const left = await walk("ArrowLeft", 11);
     assert.equal(left.length, 12);
-    for (const [i, spot] of right.toReversed().entries()) assert.ok(Math.abs(spot.split(",")[0] - left[i].split(",")[0]) <= 5, spot + " / " + left[i]);
+    // Both directions stop at the same places, but for the link's start: going right stops before its icon (outside the
+    // link), going left stops after it (inside the label).
+    const apart = right.toReversed().map((spot, i) => left[i].split(",")[0] - spot.split(",")[0]).filter(gap => Math.abs(gap) > 5);
+    const icon = await page.locator(".link-icon-start").evaluate(link => parseFloat(getComputedStyle(link).paddingLeft) * 10);
+    assert.equal(apart.length, 1, apart.join(" "));
+    assert.ok(Math.abs(apart[0] - icon) <= 10, apart[0] + " / " + icon);
   },
   async "checklists toggle by pointer and command"({ load, page, source, run, caret }) {
     await load("- [ ] one\n- [x] two");

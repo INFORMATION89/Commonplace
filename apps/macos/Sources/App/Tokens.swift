@@ -16,8 +16,12 @@ enum Metric {
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
-  /// The note list's lines: a note (without and with its folders under it) and a date heading.
-  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(28))
+  /// The list column's one side margin: title, search field, headings and rows line up on it.
+  static let listInset = (accessory: CGFloat(14), plain: CGFloat(24))
+  static let listActionSymbol: CGFloat = 15
+  /// The note list's lines: a note (without and with its folders under it) and a date heading. The system's inset
+  /// table adds its own space above each later heading, so the heading itself stays short.
+  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(20))
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36

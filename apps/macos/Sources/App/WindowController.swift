@@ -72,8 +72,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     super.init(window: window)
     window.isReleasedWhenClosed = false
     window.contentMinSize = Metric.minimumWindow
-    // Transparent, so the toolbar material installed below is what the strip shows.
-    window.titlebarAppearsTransparent = true
+    // Without this AppKit draws its own title-bar background and a line under it.
+    window.titlebarAppearsTransparent = false
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.delegate = self
@@ -163,7 +163,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbar.autosavesConfiguration = false
     toolbar.displayMode = .iconOnly
     window.toolbar = toolbar
-    installToolbarMaterial()
+    installEditorEdge()
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
     model.stateChanged = { [weak self] in self?.refresh() }
@@ -203,32 +203,26 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Title, colour and focus
 
-  /// The toolbar's material seen at the top of the page. The system's scroll edge effect draws it only once content
-  /// scrolls under the bar; this keeps the same material in the strip all the time. It never takes a click.
-  private var toolbarMaterial: NSView?
-  private func installToolbarMaterial() {
-    guard #available(macOS 26, *), let content = window?.contentView, let theme = content.superview else { return }
-    let glass = NSVisualEffectView()
-    glass.material = .headerView
+  /// The toolbar's material over the top of the note only, there from the start: the system's scroll edge effect alone
+  /// appears abruptly once text passes under the bar. It lives in the editor's own view, so the sidebar, the list and
+  /// the inspector keep their backgrounds, and it is as tall as that view's safe area says (nothing when nothing covers it).
+  private func installEditorEdge() {
+    guard #available(macOS 26, *) else { return }
+    let page = editor.view
+    let edge = EdgeMaterial()
+    edge.material = .headerView
     // The page behind it is opaque, so the material has to sample inside the window.
-    glass.blendingMode = .withinWindow
-    glass.state = .followsWindowActiveState
-    glass.autoresizingMask = [.width, theme.isFlipped ? .maxYMargin : .minYMargin]
-    // Just above the page and below the titlebar, which the window keeps as its next subview.
-    theme.addSubview(glass, positioned: .above, relativeTo: content)
-    toolbarMaterial = glass
-    layoutToolbarMaterial()
-  }
-
-  /// Keeps the strip at the top of the window, or out of the way where the toolbar takes no room (full screen).
-  private func layoutToolbarMaterial() {
-    guard let glass = toolbarMaterial, let theme = window?.contentView?.superview, let window else { return }
-    let height = window.frame.height - window.contentLayoutRect.height
-    glass.isHidden = height <= 0
-    guard height > 0 else { return }
-    glass.frame = NSRect(
-      x: 0, y: theme.isFlipped ? 0 : theme.bounds.height - height,
-      width: theme.bounds.width, height: height)
+    edge.blendingMode = .withinWindow
+    edge.state = .followsWindowActiveState
+    edge.setAccessibilityElement(false)
+    edge.translatesAutoresizingMaskIntoConstraints = false
+    page.addSubview(edge)
+    NSLayoutConstraint.activate([
+      edge.topAnchor.constraint(equalTo: page.topAnchor),
+      edge.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor),
+      edge.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+      edge.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+    ])
   }
 
   /// The title bar stays transparent in full screen, so the page's colour shows behind the toolbar. A full-height inspector
@@ -240,8 +234,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func windowDidFailToExitFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = false }
   /// True once the system has finished entering full screen, false once it has finished leaving.
   private(set) var isInFullScreen = false
-  func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true; layoutToolbarMaterial() }
-  func windowDidExitFullScreen(_ notification: Notification) { isInFullScreen = false; layoutToolbarMaterial() }
+  func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true }
+  func windowDidExitFullScreen(_ notification: Notification) { isInFullScreen = false }
 
   private func refresh() {
     guard let window else { return }
@@ -558,7 +552,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   func windowDidResize(_ notification: Notification) {
     adaptColumns()
-    layoutToolbarMaterial()
     refreshTitle()
     if isCompact, !inspector.isCollapsed {
       inspector.isCollapsed = true
@@ -981,6 +974,11 @@ private final class ClosureToolbarItem: NSToolbarItem {
   override func validate() {
     isEnabled = (toolbar?.delegate as? WindowController)?.enabled(itemIdentifier) ?? true
   }
+}
+
+/// A material that is only looked at: clicks pass to what is under it.
+private final class EdgeMaterial: NSVisualEffectView {
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The save state in the toolbar. A click on it drags the window like the title bar behind it.

@@ -48,17 +48,6 @@ private struct BinderNode: Identifiable {
   }
 }
 
-/// The prefix a note id travels with from the list to the sidebar, so a text drop from elsewhere is not a note.
-enum NoteDrag {
-  static let prefix = "commonplace-note:"
-  static func text(_ id: String) -> String { prefix + id }
-  static func id(_ text: String) -> String? {
-    guard text.hasPrefix(prefix) else { return nil }
-    let id = String(text.dropFirst(prefix.count))
-    return id.isEmpty ? nil : id
-  }
-}
-
 /// The left column: All Notes and Recently Deleted, with the library's own commands.
 struct LibrarySidebar: View {
   let notes: NotesModel
@@ -143,13 +132,6 @@ struct LibrarySidebar: View {
   }
 }
 
-private extension View {
-  /// One square target for a header symbol, whatever the glyph's own size.
-  func squareTarget() -> some View {
-    frame(width: Metric.barControl, height: Metric.barControl).contentShape(.rect)
-  }
-}
-
 /// Chooses a note's destination. One list of every binder, book and Loose Notes,
 /// the current place disabled, the full path shown so two books with one name differ.
 private struct MoveSheet: View {
@@ -200,14 +182,25 @@ private struct DropTarget<Content: View>: View {
   var body: some View {
     content
       .background(targeted ? Color.accentColor.opacity(Metric.currentRow) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .onDrop(of: [.plainText], isTargeted: $targeted) { providers in
-        guard let provider = providers.first else { return false }
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-          guard let text = object as? String, let id = NoteDrag.id(text) else { return }
-          Task { @MainActor in await notes.moveNote(id, to: destination) }
+      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], isTargeted: $targeted) { providers in
+        // Taken now: the drag is over by the time the items are read.
+        let drag = NoteDragSession.shared.current
+        guard drag != nil, !providers.isEmpty else { return false }
+        Task { @MainActor in
+          var tokens: [String] = []
+          for provider in providers { tokens.append(await Self.token(provider)) }
+          await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
         }
         return true
       }
+  }
+
+  private static func token(_ provider: NSItemProvider) async -> String {
+    await withCheckedContinuation { done in
+      _ = provider.loadDataRepresentation(forTypeIdentifier: NoteDragSession.type) { data, _ in
+        done.resume(returning: data.map { String(decoding: $0, as: UTF8.self) } ?? "")
+      }
+    }
   }
 }
 
@@ -238,7 +231,7 @@ struct Sidebar: View {
 
   private var list: some View {
     let now = Date()
-    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: state.grouping, sorting: state.sorting, roles: notes.roles)
+    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: state.grouping.effective(inBook: notes.scopeIsBook), sorting: state.sorting, roles: notes.roles)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -255,7 +248,7 @@ struct Sidebar: View {
         Task {
           await notes.openNote(hit.meta.id)
           guard notes.openID == hit.meta.id else { return }
-          await notes.showScope(.binder(folders.names.joined(separator: "/")))
+          await notes.showContainer(folders.names.joined(separator: "/"))
         }
       },
       move: { hit in state.moving = SidebarState.MoveRequest(id: hit.meta.id, title: hit.meta.title) },
@@ -266,7 +259,8 @@ struct Sidebar: View {
         }
       },
       focusNote: { library?.focusNote() })
-    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), paper: state.paper, actions: actions)
+    let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
+    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), books: books, paper: state.paper, actions: actions)
       // Under the place and count in the column's top accessory: rows scroll beneath it.
       .ignoresSafeArea(.container, edges: state.headerInAccessory ? .top : [])
       .overlay {
@@ -305,57 +299,103 @@ struct Sidebar: View {
 struct ListHeader: View {
   let notes: NotesModel
   @Bindable var state: SidebarState
-  @State private var hoveringViewOptions = false
-  @State private var hoveringNewNote = false
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(alignment: .top, spacing: Metric.gap) {
-        VStack(alignment: .leading, spacing: Metric.rowGap) {
-          Text(notes.placeTitle).font(.title3.bold())
-          Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+        // The actions share the title's line.
+        HStack(spacing: Metric.gap) {
+          Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+          Spacer(minLength: 0)
+          if !notes.showingDeleted { actions }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("listHeader")
-        // Compose sits above the search field, at the list's trailing edge, as in Apple Notes.
-        // Both controls share one square target, so their symbols line up and each lights on hover.
-        if !notes.showingDeleted {
-          HStack(spacing: Metric.gap) {
-            Menu {
-              Picker("Group By", selection: $state.grouping) {
-                ForEach(ListGrouping.allCases.filter { $0 != .book || !notes.scopeIsBook }, id: \.self) { Text($0.rawValue).tag($0) }
-              }
-              Picker("Sort By", selection: $state.sorting) {
-                ForEach(ListSorting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-              }
-            } label: { Image(systemName: "slider.horizontal.3").squareTarget() }
-              .menuStyle(.borderlessButton).menuIndicator(.hidden)
-              .onHover { hoveringViewOptions = $0 }
-              .background(hoveringViewOptions ? Color.primary.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
-              .help("View Options")
-              .accessibilityLabel("View Options")
-              .accessibilityIdentifier("listViewOptions")
-            Button { Task { await notes.newNote() } } label: { Image(systemName: "square.and.pencil").squareTarget() }
-              .buttonStyle(.borderless)
-              .onHover { hoveringNewNote = $0 }
-              .background(hoveringNewNote ? Color.primary.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
-              .help("New Note")
-              .accessibilityLabel("New Note")
-              .accessibilityIdentifier("listNewNote")
-          }
-        }
+        .frame(minHeight: Metric.barControl)
+        Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
       }
-      .padding(.horizontal, Metric.gap + Metric.rowGap * 2)
-      .padding(.top, Metric.gap)
+      .padding(.horizontal, inset)
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("listHeader")
       if !notes.showingDeleted {
         SearchField(prompt: "Search Notes", text: Binding(get: { notes.query }, set: { notes.search($0) }), focus: state.searchFocus,
           onCancel: { notes.search("") })
-          .padding(.horizontal, Metric.gap)
+          .padding(.horizontal, inset)
           .padding(.vertical, Metric.gap)
       } else {
         Spacer().frame(height: Metric.gap)
       }
     }
+  }
+
+  /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
+  private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
+
+  /// View Options and New Note: two of the same system button, so weight, tint, hover and target match. At the
+  /// trailing edge, above the search field, as compose sits in Apple Notes.
+  private var actions: some View {
+    HStack(spacing: Metric.rowGap * 2) {
+      ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
+        viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+      }
+      ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote") { _ in
+        Task { await notes.newNote() }
+      }
+    }
+    .fixedSize()
+  }
+
+  private func viewOptions() -> NSMenu {
+    let menu = NSMenu()
+    let state = state, inBook = notes.scopeIsBook
+    menu.addItem(.sectionHeader(title: "Group By"))
+    for choice in ListGrouping.allCases where !(choice == .book && inBook) {
+      let item = ActionItem(choice.rawValue) { state.grouping = choice }
+      item.checked = { state.grouping.effective(inBook: inBook) == choice }
+      menu.addItem(item)
+    }
+    menu.addItem(.sectionHeader(title: "Sort By"))
+    for choice in ListSorting.allCases {
+      let item = ActionItem(choice.rawValue) { state.sorting = choice }
+      item.checked = { state.sorting == choice }
+      menu.addItem(item)
+    }
+    return menu
+  }
+}
+
+/// A symbol button of the list's header: the system's accessory-bar button, which lights on hover.
+private struct ListActionButton: NSViewRepresentable {
+  let symbol: String
+  let label: String
+  let identifier: String
+  var opensMenu = false
+  let action: (NSButton) -> Void
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class Coordinator: NSObject {
+    var action: (NSButton) -> Void = { _ in }
+    @MainActor @objc func choose(_ sender: NSButton) { action(sender) }
+  }
+
+  func makeNSView(context: Context) -> NSButton {
+    let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
+      .withSymbolConfiguration(.init(pointSize: Metric.listActionSymbol, weight: .regular))
+    let button = NSButton(image: image ?? NSImage(), target: context.coordinator, action: #selector(Coordinator.choose(_:)))
+    button.bezelStyle = .accessoryBar
+    button.showsBorderOnlyWhileMouseInside = true
+    button.imagePosition = .imageOnly
+    button.contentTintColor = .secondaryLabelColor
+    button.toolTip = label
+    button.setAccessibilityLabel(label)
+    button.setAccessibilityIdentifier(identifier)
+    if opensMenu { button.setAccessibilityRole(.menuButton) }
+    return button
+  }
+
+  func updateNSView(_ button: NSButton, context: Context) { context.coordinator.action = action }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
+    CGSize(width: Metric.barControl, height: Metric.barControl)
   }
 }

@@ -11,6 +11,30 @@ Branch `mac/inspector-notices`, from `mac/binder-books-filing` (`4455202`), in `
 - **For the window session (not changed here):** `WindowController.closeInspector` and `closeSearch` send `endSearch` and then set `model.pane`, which sends it again. Both explicit calls can go; keep the one in `popoverDidClose`. Harmless meanwhile.
 - **Seen, unchanged:** with no note open, Info still shows the last note's word count. `swift format lint` reports line-length findings in `NotesModel.swift` and `ModelFilingTests.swift` from before this branch.
 
+## Web link icons in the Mac app · 2026-12-21 · Model: Claude Opus 5.5
+
+Branch `mac/link-icons`, from `mac/window-list-refinement` (`9c0d512`), in `/private/tmp/commonplace-mac-link-icons`. Local only (no push, PR or merge).
+
+- **Done.** The editor change from `editor/default-type-link-icons` (`0a91b77`, Model: GPT-6, version not exposed): in Live Preview a web link shows a small monochrome icon before its text, from validated local image data or a globe. Its parent `c45577e` (built-in title typography) is left out and still needs its own review. No other dependency was needed.
+- **Changed in review.** The original always moved the caret inside a link's label when arrowing right up to it, so text typed there joined the link instead of going before it. That rule now covers only bare addresses. At a labelled link the caret stops before the icon (outside the link) going right and after it (inside the label) going left, as it already did without a visible difference; the arrow-key test now expects that one gap.
+- **Checked in the Mac app** (self-test build, own bundle id, invented notes, new check "web links show a site icon or a globe"): local icon and globe with practice notes in light and dark, globes with a library in light; a plain click places the caret, Command-click asks to open the address, typing, arrows, undo, copying the label, the line and the address, and the Markdown in the saved file. Requests to open or copy were intercepted, so no browser or clipboard was used. The app bundles the same page as the fresh editor build.
+- **Other checks.** Editor lint, 86 unit tests and the eight browser suites; 171 Mac logic tests; `swift format lint`; `git diff --check`. Three browser tests fail the same way on `9c0d512`: "named choices at every scope", "a table is as wide as the text" and "spacing glides and the column cross-fades". One unit run failed a test once and passed on two reruns; the test was not identified.
+- **Limits.** The library has no source of site icons, so every web link shows a globe. Links inside tables and email links have no icon. Fetching and caching icons stay separate decisions.
+- **Not verified.** VoiceOver, the system clipboard and a real browser opening, Android, CI, and the rest of the Mac self-test.
+
+## Mac window and list refinement · 2026-12-21 · Model: Claude Sonnet 5.5
+
+Branch `mac/window-list-refinement`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-window-list-refinement`. Local only (no push, PR or merge). **The filing and Undo changes need independent review before merge.**
+
+- **Toolbar.** The full-window material from `4455202` is gone and the title bar flags are as before it, so the sidebar, list and inspector reach the top again. The same material now sits only inside the editor's view, sized by its safe area. No private window views.
+- **List.** View Options and New Note are two system accessory-bar buttons on the title's line. Title, search, headings and rows share one margin (`Metric.listInset`). Headings are shorter; the system still adds its own space above each. A row's place has a book or folder symbol, keeps both ends when truncated, and "Show in Book" opens a book as a book.
+- **Filing findings, all five confirmed and fixed.** Plain text could file a note (now a private type and per-drag token, `NoteDrag.swift`, declared in `Info.plist` and `project.yml`); a multi-note drag moved one (now refused whole, with a message); the success message replaced a list-refresh failure; a source missing from the list recorded Loose Notes, so Undo went to the wrong place or did nothing (now read from the library); Book grouping stayed chosen inside a book (now shows Date there and returns outside).
+- **Also fixed.** A save conflict before a move no longer moves the original or hides the warning. A failed Undo keeps its offer. Undo leaves a note that has moved since.
+- **Review fix (roles file).** An independent review found that New Book could write the roles held since launch over `roles.json`, losing saved roles after a failed read or a change on disk. It now re-reads before writing and leaves a file it cannot read whole unchanged (D-110). A change between that read and the write is not locked against.
+- **Checks.** 171 Mac logic tests (17 new), app build, self-test type-check, `swift format lint`, `git diff --check`. In an isolated copy on synthetic notes: real drag of one note with Undo, two-note refusal, book grouping fallback, scrolling under the toolbar, dark, list hidden, narrow window, full screen, Return from a row to the note.
+- **Not verified.** VoiceOver speech; keyboard focus on the two header buttons and opening View Options by click (a menu-bar utility covered it); toolbar appearance in full screen (captures omit it); the header before macOS 26; CI.
+- **Self-test.** The Pin/Delete check on several notes failed on `origin/main` too: it chose notes without an id of their own, for which the app disables Pin and which get a new id when restored. The files do come back byte for byte (now a logic test). The check now selects only pinnable notes and passes. Still failing, as on `4455202`: without a library "inspector gives the text its own space", "the Font row matches" and "a synthetic library is required"; with synthetic notes "the palette in pictures" (focus does not return to the list).
+
 ## Mac UI follow-ups · 2026-12-21 · Model: SubQ Savant 1.4 Free
 
 Same branch and worktree as the entry below (`mac/binder-books-filing`), from the owner's screenshots and notes. Local only.

@@ -82,12 +82,16 @@ final class NoteStore: NoteStoring {
 
     func readRoles() throws -> String {
         let file = rolesFile
-        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
-        // A link could point anywhere: the roles are never read through one.
-        guard try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
+        // A link could point anywhere: the roles are never read or replaced through one, even a broken one.
+        guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
             throw VaultError.UnsafePath
         }
-        return String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
+        // Never decoded loosely: replaced characters would be written back over the person's bytes.
+        guard let text = String(bytes: try Data(contentsOf: file), encoding: .utf8) else {
+            throw VaultError.NotText
+        }
+        return text
     }
 
     func saveRoles(_ text: String) throws {

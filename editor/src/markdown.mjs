@@ -104,6 +104,14 @@ function render(state) {
     decorations.push(Decoration.line({ class: name, attributes }).range(line.from));
   const hide = (from, to, widget) => { if (from < to) hidden.push(Decoration.replace({ widget }).range(from, to)); };
   const protect = (from, to, extra) => protectedRanges.push({ from, to, ...extra });
+  // A pseudo-element on the existing link mark has no independent accessible
+  // node. The host can supply an already-local, decoded blob URL only.
+  const siteIcon = url => {
+    if (!/^https?:\/\//i.test(url)) return {};
+    const icon = env.favicon?.(url);
+    const style = typeof icon === "string" && /^blob:[a-z0-9:/.-]+$/i.test(icon) ? `--site-icon:url("${icon}")` : "";
+    return { class: "link link-icon-start", attributes: style ? { style, title: url } : { title: url } };
+  };
   // The block at the top that holds the note's id is the note's own bookkeeping: it is not drawn and
   // nothing in the visual editor can reach it. Markdown Source shows it as the text it is.
   if (end) {
@@ -154,7 +162,7 @@ function render(state) {
     spans.push({ name: "Link", open: { from, to: open.to }, close: { from: close.from, to } });
     hide(from, open.to);
     hide(close.from, to);
-    decorations.push(Decoration.mark({ class: "link", attributes: { title: source } }).range(open.to, close.from));
+    decorations.push(Decoration.mark(/^https?:\/\//i.test(source) ? siteIcon(source) : { class: "link", attributes: { title: source } }).range(open.to, close.from));
   }
 
   function image(node) {
@@ -206,7 +214,8 @@ function render(state) {
       links.push({ from, to, labelFrom: a, labelTo: b, url: /^[a-z][a-z\d+.-]*:/i.test(url) ? url : (url.includes("@") ? "mailto:" : "https://") + url, auto: true });
       hide(from, a);
       hide(b, to);
-      decorations.push(Decoration.mark({ class: "link" }).range(a, b));
+      const site = /^[a-z][a-z\d+.-]*:/i.test(url) ? url : (url.includes("@") ? "mailto:" : "https://") + url;
+      decorations.push(Decoration.mark(/^https?:\/\//i.test(site) ? siteIcon(site) : { class: "link" }).range(a, b));
       return false;
     }
     if (name === "Escape") { escapes.push(from); hide(from, from + 1); return; }
