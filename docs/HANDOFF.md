@@ -1,5 +1,17 @@
 # Handoff
 
+## Mac F7 toolbar and palette refinement · 2026-12-20 · Model: SubQ Savant 1.4 Free
+
+Branch `mac/toolbar-palette-refinement`, stacked on `mac/f7-visual-polish` (`b735bb1`), local only (no PR). Mac app only. Read the uncommitted F7 “Word count and style picker” and D-109 addendum in the main checkout without modifying them; one owner screenshot was supplied.
+
+- **Toolbar status.** “✓ Saved · ≡ 34 words” is plain, noninteractive text at the left of the writing toolbar, each value with a small symbol; the symbol follows the message and only a confirmed save gets the check. The count and its dot are separate low-priority items and go away when the preference is off, no note is open or the window is narrower than 900 pt, while the save word stays. Writing controls stay grouped at the right.
+- **New Note.** It moved from the toolbar to the note list's top right, above Search Notes. When the list column is hidden it returns to the toolbar beside the sidebar button. ⌘N, File › New Note and Focus mode are unchanged.
+- **⌘K palette.** The rectangular edge was the glass's rounded shadow clipped by the panel's rectangular bounds: the window was exactly the size of the glass. The panel now keeps a 12 pt transparent margin around the glass so the shadow draws in its true shape. The palette also takes the app window's effective appearance and refreshes its tint on open, so a manual Light choice no longer leaves a dark palette (the owner's screenshot showed exactly that). The native glass, adaptive sizing, keyboard navigation and focus restoration are untouched; the audit found no reason to rewrite it.
+- **Checks:** editor lint and 84 tests, 145 Mac logic tests, the app build, and one pass in an isolated synthetic library at 1280 and 811 pt, in dark and light app appearance; the palette corner was sampled at native resolution.
+- **Overlap:** `mac/binder-appearance` also touches `CommandSearch.swift`, `Sidebar.swift` and `Tokens.swift`; nothing was shared or modified there and merges need coordination with that session.
+
+Remaining: a fresh profile follows the System appearance in this build, so the light app in the screenshot held a stored Light choice; the toolbar status was checked at both appearances and at a narrow width, but “1 word”, “999 words” and “1,000 words” were not captured. No full walkthrough, CI or PR was run, as asked.
+
 ## Mac F7 visual polish · 2026-12-20 · Model: SubQ Savant 1.4 Free
 
 Branch `mac/f7-visual-polish`, stacked on `mac/f7-functional-fixes` (`a15f87c`), local only (no PR). Mac app and its embedded editor. No screenshots were supplied in this session, so the changes follow the written list and F7/D-109.

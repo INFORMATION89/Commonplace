@@ -86,6 +86,8 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   private var top: CGFloat = 0
   /// The window the palette sits over, so a later result can refit within its current size.
   private weak var host: NSWindow?
+  /// The glass surface, so its appearance and tint can follow the app's own Light/Dark choice.
+  private var shell: NSView?
 
   init(model: EditorModel, notes: NotesModel?, recents: @escaping () -> [NoteHit]) {
     self.notes = notes
@@ -102,7 +104,20 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     NotificationCenter.default.addObserver(self, selector: #selector(hostResized(_:)), name: NSWindow.didResizeNotification, object: nil)
     let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     host.sizingOptions = []
-    contentView = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
+    // The glass sits inside a transparent margin: its rounded shadow needs room to draw, or the window's
+    // rectangular bounds cut it into a square edge around the corners.
+    let shell = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
+    self.shell = shell
+    let container = NSView()
+    shell.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(shell)
+    NSLayoutConstraint.activate([
+      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.panelMargin),
+      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.panelMargin),
+      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.panelMargin),
+      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.panelMargin),
+    ])
+    contentView = container
     palette.resized = { [weak self] in self?.fit() }
   }
   override var canBecomeKey: Bool { true }
@@ -115,6 +130,12 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   func open(over window: NSWindow) {
     openings += 1
     previous = window.firstResponder
+    // The palette follows the app's own Light/Dark/System choice, not the system's alone.
+    appearance = window.effectiveAppearance
+    if #available(macOS 26, *), let glass = shell as? NSGlassEffectView {
+      glass.appearance = window.effectiveAppearance
+      glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
+    }
     // Read the menus first: once the palette is the key window they would be checked against it.
     let entries = MenuBuilder.paletteCommands(NSApp.mainMenu)
     menuItems = Dictionary(entries.map { ($0.command.id, $0.item) }, uniquingKeysWith: { first, _ in first })
@@ -175,7 +196,9 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     let below = list + palette.emptyHeight
     let height = Metric.palette.field + (below > 0 ? below + Metric.gap : 0)
     let x = host.map { $0.frame.midX - width / 2 } ?? frame.minX
-    setFrame(NSRect(x: x, y: top - height, width: width, height: height), display: true)
+    // The glass keeps the place it had; the window grows around it for the shadow.
+    let margin = Metric.panelMargin
+    setFrame(NSRect(x: x - margin, y: top - height - margin, width: width + 2 * margin, height: height + 2 * margin), display: true)
   }
 
   private func choose(_ item: PaletteItem?) {

@@ -5,7 +5,8 @@ private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let leaveFocus = Self("leaveFocus")
-  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState"), wordCount = Self("wordCount")
+  static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
+  static let wordCount = Self("wordCount"), statusSeparator = Self("statusSeparator")
 }
 
 /// One window: the writing area, a docked inspector and the toolbar.
@@ -109,8 +110,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
         item.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
           if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenSidebarKey) }
         },
-        listItem.observe(\.isCollapsed, options: .new) { [adaptation] _, change in
-          if !adaptation.on, let hidden = change.newValue { UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenNoteListKey) }
+        listItem.observe(\.isCollapsed, options: .new) { [weak self, adaptation] _, change in
+          guard !adaptation.on, let hidden = change.newValue else { return }
+          UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenNoteListKey)
+          MainActor.assumeIsolated { self?.refreshCompose() }
         },
       ]
       split.splitViewItems = [item, listItem, main, inspector]
@@ -173,8 +176,24 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func connected() {
     NSApp.mainMenu = MenuBuilder.bar(model, self)
     rebuildToolbarItems()
+    refreshCompose()
     refresh()
     editor.focus()
+  }
+
+  /// New Note lives at the top of the note list. While that column is hidden, the toolbar carries it beside the
+  /// window controls so making a note never needs a shortcut or a menu.
+  private func refreshCompose() {
+    guard let toolbar = window?.toolbar else { return }
+    let needed = library != nil && (noteList?.isCollapsed ?? false) && chromeBefore == nil
+    let present = toolbar.items.contains { $0.itemIdentifier == .newNote }
+    guard needed != present else { return }
+    if needed {
+      let after = toolbar.items.firstIndex { $0.itemIdentifier == .toggleSidebar }.map { $0 + 1 } ?? 0
+      toolbar.insertItem(withItemIdentifier: .newNote, at: after)
+    } else if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .newNote }) {
+      toolbar.removeItem(at: index)
+    }
   }
 
   // MARK: Title, colour and focus
@@ -232,15 +251,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if library != nil {
       window.titleVisibility = .hidden
       window.subtitle = ""
-      let word = model.flags.source ? AppConfig.sourceWord : saved
-      if stateLabel.stringValue != word { stateLabel.stringValue = word }
-      stateLabel.isHidden = word.isEmpty
+      refreshStatus(saved: saved)
     } else {
       let details = [model.showDetails ? wordText : nil, saved.isEmpty ? nil : saved]
       let subtitle = model.flags.source ? "Markdown Source" : details.compactMap { $0 }.joined(separator: " · ")
       if window.subtitle != subtitle { window.subtitle = subtitle }
     }
-    refreshWordCount()
   }
 
   private var wordText: String {
@@ -248,23 +264,47 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     return words == 1 ? "1 word" : "\(words.formatted()) words"
   }
 
-  /// The toolbar's word count follows "Show word count". It sits beside the save state and is updated while typing and
-  /// when another note opens; without it the toolbar is exactly as before.
-  private func refreshWordCount() {
-    guard let toolbar = window?.toolbar else { return }
-    let shown = library != nil && model.showDetails
-    let present = toolbar.items.contains { $0.itemIdentifier == .wordCount }
-    if shown != present {
-      if shown {
-        let index = toolbar.items.firstIndex { $0.itemIdentifier == .saveState } ?? toolbar.items.count
-        toolbar.insertItem(withItemIdentifier: .wordCount, at: index)
-      } else if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .wordCount }) {
-        toolbar.removeItem(at: index)
-      }
-    }
+  /// The status group: "✓ Saved · ≡ 34 words". The count follows "Show word count" and gives way on a narrow
+  /// window before the save warning does. Every value is read once by VoiceOver, through the group's label.
+  private func refreshStatus(saved: String) {
+    let state = model.flags.source ? AppConfig.sourceWord : saved
+    stateWordValue = state
+    stateLabel.attributedStringValue = Self.status(state, symbol: Self.statusSymbol(state))
+    stateLabel.setAccessibilityLabel(state)
+    stateLabel.isHidden = state.isEmpty
+    // No note open means no count to give; the status keeps its own place.
+    let count = library != nil && model.showDetails && !state.isEmpty && (window?.frame.width ?? 0) >= Metric.statusCountMinimum
     let text = wordText
-    if wordLabel.stringValue != text { wordLabel.stringValue = text }
-    wordLabel.setAccessibilityValue(text)
+    wordLabel.attributedStringValue = Self.status(text, symbol: "text.alignleft")
+    wordLabel.setAccessibilityLabel(text)
+    refreshCount(count)
+  }
+
+  /// The count and its dot come and go together, so the status never ends in a bare separator.
+  private func refreshCount(_ shown: Bool) {
+    guard let toolbar = window?.toolbar else { return }
+    let present = toolbar.items.contains { $0.itemIdentifier == .wordCount }
+    guard shown != present else { return }
+    if shown {
+      let after = toolbar.items.firstIndex { $0.itemIdentifier == .saveState }.map { $0 + 1 } ?? toolbar.items.count
+      toolbar.insertItem(withItemIdentifier: .statusSeparator, at: after)
+      toolbar.insertItem(withItemIdentifier: .wordCount, at: after + 1)
+    } else {
+      if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .wordCount }) { toolbar.removeItem(at: index) }
+      if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .statusSeparator }) { toolbar.removeItem(at: index) }
+    }
+  }
+
+  /// The check is only for a confirmed save; the other states keep their own mark.
+  private static func statusSymbol(_ state: String) -> String? {
+    if state == AppConfig.sourceWord { return "chevron.left.slash.chevron.right" }
+    return switch state {
+    case "Saved": "checkmark.circle"
+    case "Edited": "pencil.circle"
+    case "Not saved": "exclamationmark.circle"
+    case "Conflict: saved as a copy": "exclamationmark.triangle"
+    default: nil
+    }
   }
 
   // MARK: Focus mode
@@ -484,6 +524,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   func windowDidResize(_ notification: Notification) {
     adaptColumns()
+    refreshTitle()
     if isCompact, !inspector.isCollapsed {
       inspector.isCollapsed = true
       waitingForRoom = true
@@ -549,56 +590,75 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   // MARK: Toolbar
 
-  /// Saved or Edited, as a small secondary label in the toolbar, in a slot as wide as the widest word so nothing moves
-  /// when it changes (as in Apple Notes: no animation). The note's name is not here; it is the window's title, which
-  /// is hidden visually and still read by the Window menu, Mission Control and VoiceOver.
+  /// Saved or Edited, as a small secondary label in the toolbar. The note's name is not here; it is the window's
+  /// title, which is hidden visually and still read by the Window menu, Mission Control and VoiceOver.
   private let stateLabel = StateLabel(labelWithString: "")
-  /// The save state as drawn (for the self-test).
-  var stateWord: String { stateLabel.stringValue }
+  /// The save state as plain words (for the self-test); the label draws a symbol before them.
+  private var stateWordValue = ""
+  var stateWord: String { stateWordValue }
   /// The slot's frame in the window (for the self-test).
   var stateSlot: CGRect { stateLabel.frame }
-  /// The word count, shown only while "Show word count" is on and a library is open. It is short and low priority, so a
-  /// narrow window drops it with the save state instead of squeezing the writing tools.
+  /// The word count, shown while "Show word count" is on, a note is open and the window has room.
   private let wordLabel = NSTextField(labelWithString: "")
+  /// The quiet dot between the save state and the word count.
+  private let stateDot = NSTextField(labelWithString: "·")
+  private lazy var stateItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .saveState)
+    configure(stateLabel)
+    item.view = stateLabel
+    item.label = "Save State"
+    item.paletteLabel = "Save State"
+    item.visibilityPriority = .standard
+    return item
+  }()
+  private lazy var dotItem: NSToolbarItem = {
+    let item = NSToolbarItem(itemIdentifier: .statusSeparator)
+    configure(stateDot)
+    stateDot.textColor = .tertiaryLabelColor
+    stateDot.setAccessibilityHidden(true)
+    item.view = stateDot
+    item.label = "Separator"
+    item.paletteLabel = "Separator"
+    item.visibilityPriority = .low
+    return item
+  }()
   private lazy var wordItem: NSToolbarItem = {
     let item = NSToolbarItem(itemIdentifier: .wordCount)
-    wordLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-    wordLabel.textColor = .secondaryLabelColor
-    wordLabel.alignment = .center
-    wordLabel.lineBreakMode = .byClipping
-    wordLabel.maximumNumberOfLines = 1
-    wordLabel.cell?.wraps = false
-    wordLabel.setAccessibilityLabel("Word count")
+    configure(wordLabel)
     item.view = wordLabel
     item.label = "Word Count"
     item.paletteLabel = "Word Count"
     item.visibilityPriority = .low
     return item
   }()
-  private lazy var stateItem: NSToolbarItem = {
-    let item = NSToolbarItem(itemIdentifier: .saveState)
-    stateLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-    stateLabel.textColor = .secondaryLabelColor
-    stateLabel.alignment = .center
-    stateLabel.lineBreakMode = .byClipping
-    stateLabel.maximumNumberOfLines = 1
-    stateLabel.cell?.wraps = false
-    stateLabel.translatesAutoresizingMaskIntoConstraints = false
-    let widest = AppConfig.stateWords.map { ($0 as NSString).size(withAttributes: [.font: stateLabel.font as Any]).width }.max() ?? 0
-    stateLabel.widthAnchor.constraint(equalToConstant: ceil(widest) + 2 * Metric.gap).isActive = true
-    stateLabel.setAccessibilityLabel("Save state")
-    item.view = stateLabel
-    item.label = "Save State"
-    item.paletteLabel = "Save State"
-    item.visibilityPriority = .low
-    return item
-  }()
+  private func configure(_ label: NSTextField) {
+    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    label.textColor = .secondaryLabelColor
+    label.maximumNumberOfLines = 1
+    label.cell?.wraps = false
+    label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+  }
+  /// A symbol and its words in one plain label: the toolbar draws no glass around a text field.
+  private static func status(_ words: String, symbol: String?) -> NSAttributedString {
+    let value = NSMutableAttributedString()
+    if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(pointSize: NSFont.smallSystemFontSize, weight: .regular)) {
+      let attachment = NSTextAttachment()
+      attachment.image = image
+      value.append(NSAttributedString(attachment: attachment))
+      value.append(NSAttributedString(string: "  "))
+    }
+    value.append(NSAttributedString(string: words, attributes: [
+      .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+    ]))
+    return value
+  }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + (library == nil ? [] : [.newNote]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .listTrackingSeparator, .wordCount, .saveState, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
   func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState] }
@@ -612,6 +672,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .inspectorTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
     case .saveState: return stateItem
+    case .statusSeparator: return dotItem
     case .wordCount: return wordItem
     case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }

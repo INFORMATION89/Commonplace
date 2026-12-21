@@ -40,6 +40,8 @@ enum Metric {
   static let popover = CGSize(width: 320, height: 460)
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
+  /// Below this window width the toolbar status keeps the save word but drops the optional word count.
+  static let statusCountMinimum: CGFloat = 900
   static let swatch: CGFloat = 18
   static let corner: CGFloat = 6
   /// Floating panels: clear room around the glass so its edge is not cut off,

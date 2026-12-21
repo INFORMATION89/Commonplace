@@ -166,15 +166,25 @@ struct ListHeader: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: Metric.rowGap) {
-        Text(notes.placeTitle).font(.title3.bold())
-        Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+      HStack(alignment: .top, spacing: Metric.gap) {
+        VStack(alignment: .leading, spacing: Metric.rowGap) {
+          Text(notes.placeTitle).font(.title3.bold())
+          Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("listHeader")
+        // Compose sits above the search field, at the list's trailing edge, as in Apple Notes.
+        if !notes.showingDeleted {
+          Button { Task { await notes.newNote() } } label: { Image(systemName: "square.and.pencil") }
+            .buttonStyle(.borderless)
+            .help("New Note")
+            .accessibilityLabel("New Note")
+            .accessibilityIdentifier("listNewNote")
+        }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Metric.gap + Metric.rowGap * 2)
       .padding(.top, Metric.gap)
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("listHeader")
       if !notes.showingDeleted {
         SearchField(prompt: "Search Notes", text: Binding(get: { notes.query }, set: { notes.search($0) }), focus: state.searchFocus,
           onCancel: { notes.search("") })
