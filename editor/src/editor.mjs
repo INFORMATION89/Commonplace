@@ -855,12 +855,12 @@ export class Writing {
   styledInput(view, from, to, text) {
     if (!view.state.field(visual, false) || view.composing || from !== to || !text) return false;
     const { state } = view, { spans } = state.field(visual);
-    // "[] " at the start of a line is a checklist item, as the Checklist command makes it.
-    if (text === " ") {
+    // "[] " at the start of a line is a checklist item, as the Checklist command makes it. In code it stays as typed.
+    if (text === " " && !protectedAt(state, from)) {
       const line = state.doc.lineAt(from), lead = line.text.slice(0, from - line.from), made = checklistPrefix(lead);
       if (made) {
         view.dispatch({ changes: { from: line.from, to: from, insert: made }, selection: { anchor: line.from + made.length },
-          userEvent: "input.type", scrollIntoView: true });
+          userEvent: "input.type", annotations: isolateHistory.of("full"), scrollIntoView: true });
         return true;
       }
     }

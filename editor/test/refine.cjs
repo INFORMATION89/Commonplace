@@ -977,11 +977,15 @@ suite({
       await load(text);
       for (const value of ["narrow", "regular", "wide"]) {
         await call("style", { scope: "document", property: "column", value });
+        // Checked part of the way through the glide, and again once it has arrived.
+        for (const arrived of [false, true]) {
+        if (arrived) await page.waitForFunction(() => !document.documentElement.classList.contains("column-moving"));
         const [column, table] = await page.evaluate(() => {
           const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
           return [line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), document.querySelector(".tablewrap table").getBoundingClientRect().width];
         });
         assert.ok(Math.abs(column - table) <= 2, width + "px at " + value + ": text " + column + ", table " + table);
+        }
       }
     }
   },

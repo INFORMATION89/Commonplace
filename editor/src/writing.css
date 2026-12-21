@@ -50,6 +50,9 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
    so opening a note does not animate, and Reduce Motion never matches. */
 @media (prefers-reduced-motion: no-preference) {
   :root.column-moving { transition: --column var(--column-time, 0ms) var(--column-ease, linear); }
+  /* A table is sized from the measure, not the column: it glides alongside. */
+  :root.column-moving .tablewrap { transition: padding-inline var(--column-time, 0ms) var(--column-ease, linear); }
+  :root.column-moving .tablewrap table { min-width: 100%; }
 }
 #heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
 #heading { display: grid; padding-top: var(--top-space); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }

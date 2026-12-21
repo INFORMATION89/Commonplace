@@ -89,6 +89,22 @@ const cases = {
     assert.equal(apart.length, 1, apart.join(" "));
     assert.ok(Math.abs(apart[0] - icon) <= 10, apart[0] + " / " + icon);
   },
+  async "[] then a space makes a checklist in text and stays as typed in code"({ load, page, source, run, settle }) {
+    for (const text of ["```\nalpha\n\n```\nend", "    alpha\n    \n\nend"]) {
+      await load(text);
+      await page.locator(".cm-line", { hasText: "alpha" }).click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("End");
+      await page.keyboard.type("[] x"); await settle();
+      assert.ok((await source()).includes("[] x") && !(await source()).includes("- [ ]"), "code is left alone: " + JSON.stringify(await source()));
+    }
+    await load("");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.type("[] "); await settle();
+    assert.equal(await source(), "- [ ] ");
+    await run("undo"); await settle();
+    assert.equal(await source(), "[]", "Undo gives back the typed text");
+  },
   async "checklists toggle by pointer and command"({ load, page, source, run, caret }) {
     await load("- [ ] one\n- [x] two");
     await page.locator(".checkbox").first().click();
