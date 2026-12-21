@@ -39,6 +39,7 @@ Every `.md` file under the library, at any depth. Skipped: names starting with
 | `create_note(title?)` | New note in the library root containing only its id. A taken title gets a number. |
 | `save_note(id, text, base_hash)` | See below. |
 | `rename_note(id, new_title)` | Renames the file; its bytes are not touched. Refuses a taken name, ignoring letter case, and never replaces a file. |
+| `move_note(id, destination)` | Moves the file into `destination`, a visible folder inside the library (`""` is the root), making the folder if missing. Keeps its name, bytes and id, and returns its `meta`. `AlreadyExists` if a note with that name is there (letter case ignored); `UnsafePath` for an absolute path, a hidden folder or the attachments folder. The source folder is left in place. |
 | `trash_note(id)` | Not on Android. Keeps a copy in `State\deleted`, then moves the file to the Recycle Bin. |
 | `delete_note(id)` | Moves the note to Recently Deleted and returns its `DeletedNote` (`deletion_id`, `path`, `title`, `deleted_ms`). |
 | `list_deleted()` | Recently Deleted, newest first. Only complete entries. |

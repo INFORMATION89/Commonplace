@@ -144,7 +144,13 @@ import AppKit
     let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, rename, pin, delete, binder, info, finder, .separator(), search, deleted, toList]
+    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote() }
+    move.keyEquivalentModifierMask = [.command, .shift]
+    move.available = { window.commandNoteIDs.count == 1 }
+    let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
+    book.keyEquivalentModifierMask = [.command, .shift]
+    book.available = { window.library != nil }
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
@@ -299,7 +305,7 @@ import AppKit
         shared($0, ["notelist"])
         if let state = window.library?.sidebar {
           nested($0, "Group By") { menu in
-            for choice in ListGrouping.allCases {
+            for choice in ListGrouping.allCases where !(choice == .book && window.library?.notes.scopeIsBook == true) {
               let item = ActionItem(choice.rawValue) { state.grouping = choice }
               item.checked = { state.grouping == choice }
               menu.addItem(item)

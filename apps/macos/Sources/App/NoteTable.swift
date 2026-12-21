@@ -13,6 +13,7 @@ struct NoteListActions {
   var deleteMany: ([String]) -> Void
   var showInFinder: (NoteHit) -> Void
   var showInBinder: (NoteHit) -> Void
+  var move: (NoteHit) -> Void
   var noteInfo: (NoteHit) -> Void
   var focusNote: () -> Void
 }
@@ -65,6 +66,9 @@ struct NoteListView: NSViewRepresentable {
     table.intercellSpacing = .zero
     table.backgroundColor = .clear
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+    // A note can be dragged into the sidebar, and only there: the id travels as text, never out of the app.
+    table.setDraggingSourceOperationMask(.move, forLocal: true)
+    table.setDraggingSourceOperationMask([], forLocal: false)
     table.setAccessibilityIdentifier("noteList")
     table.setAccessibilityLabel("Notes")
     let coordinator = context.coordinator
@@ -235,6 +239,16 @@ struct NoteListView: NSViewRepresentable {
     view?.actions.open(id)
   }
 
+  // MARK: Dragging
+
+  /// Rows drag as the note's id, which only the sidebar's drop targets accept.
+  func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+    guard rows.indices.contains(row), let id = rows[row].hit?.meta.id else { return nil }
+    let item = NSPasteboardItem()
+    item.setString(NoteDrag.text(id), forType: .string)
+    return item
+  }
+
   // MARK: Row actions (the system's swipe)
 
   /// The actions chosen in Settings for this side, the first being the one a full swipe runs.
@@ -310,6 +324,7 @@ struct NoteListView: NSViewRepresentable {
       if !NoteFolders(path: hit.meta.path).isEmpty {
         menu.addItem(ActionItem("Show in Binder") { actions.showInBinder(hit) })
       }
+      menu.addItem(ActionItem("Move To…") { actions.move(hit) })
       menu.addItem(ActionItem("Note Info") { actions.noteInfo(hit) })
     }
     let allPinned = ids.allSatisfy { view.pinned.contains($0) }

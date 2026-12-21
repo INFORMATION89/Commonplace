@@ -88,7 +88,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     inspector.canCollapse = true
     inspector.isCollapsed = true
     if let library {
-      let places = NSHostingController(rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }))
+      let places = NSHostingController(
+        rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }, state: library.sidebar))
       places.sizingOptions = []
       let item = NSSplitViewItem(sidebarWithViewController: places)
       item.minimumThickness = Metric.sidebar.minimum
@@ -140,7 +141,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       }
     }
     if let notes = library?.notes {
-      editor.undo = { await notes.undoDelete() }
+      editor.undo = { await notes.undoLast() }
       editor.messages = notes.messages
     }
     Self.applyAppearanceMode(Self.appearanceMode)
@@ -804,6 +805,20 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
   }
   func renameNote() { model.send("focusTitle") }
+
+  /// Asks where to file the one note the command acts on, then moves it.
+  func moveNote() {
+    guard let notes = library?.notes, commandNoteIDs.count == 1, let id = commandNoteIDs.first else { return }
+    let title = notes.notes.first { $0.meta.id == id }?.meta.title ?? notes.openTitle
+    library?.sidebar.moving = SidebarState.MoveRequest(id: id, title: title)
+  }
+
+  /// A book is created under the binder in view; its role is stored, so it shows while empty.
+  func newBook() {
+    guard let library else { return }
+    library.sidebar.newBookName = ""
+    library.sidebar.newBookParent = library.notes.newBookParent
+  }
   /// Whether every note the Pin command would act on is pinned.
   var isPinTargetPinned: Bool {
     guard let pinned = library?.notes.pinned else { return false }

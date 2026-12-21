@@ -252,6 +252,35 @@ impl Vault {
         self.meta(id, &new_relative, &bytes)
     }
 
+    /// Moves the note into `destination`, a folder inside the library ("" is the
+    /// root), making the folder if it is missing. The file keeps its name, bytes
+    /// and id, and nothing already at the destination is replaced.
+    pub fn move_note(&self, id: &str, destination: &str) -> Result<NoteMeta> {
+        let mut ids = self.lock();
+        let relative = self.locate(&mut ids, id)?;
+        let destination = destination.trim_end_matches('/');
+        check_destination(destination)?;
+        let (folder, name) = split(&relative);
+        let bytes = self.read(&relative)?.ok_or(Error::NotFound)?;
+        if folder == destination {
+            return self.meta(id, &relative, &bytes);
+        }
+        let target = self.resolve(destination)?;
+        fs::create_dir_all(&target).map_err(occupied)?;
+        // Again after making it: a link in the new path is still refused.
+        self.resolve(destination)?;
+        let new_relative = join(destination, name);
+        if self.name_taken(destination, name, None)? {
+            return Err(Error::AlreadyExists);
+        }
+        let from = self.resolve(&relative)?;
+        let to = self.resolve(&new_relative)?;
+        fsio::rename_new(&from, &to)?;
+        ids.remove(&relative);
+        ids.insert(new_relative.clone(), id.to_owned());
+        self.meta(id, &new_relative, &bytes)
+    }
+
     /// Moves the note to Recently Deleted. Its exact bytes are safely stored
     /// there before the file leaves the library.
     pub fn delete_note(&self, id: &str) -> Result<DeletedNote> {
@@ -772,6 +801,22 @@ fn join(folder: &str, name: &str) -> String {
     } else {
         format!("{folder}/{name}")
     }
+}
+
+/// A move destination is a visible folder path: the attachments folder and
+/// hidden folders would make the note disappear from the list.
+fn check_destination(destination: &str) -> Result<()> {
+    if destination.is_empty() {
+        return Ok(());
+    }
+    let parts: Vec<&str> = destination.split('/').collect();
+    let hidden = parts
+        .iter()
+        .any(|part| part.is_empty() || part.starts_with('.'));
+    if hidden || parts[0].eq_ignore_ascii_case(ATTACHMENTS_FOLDER) {
+        return Err(Error::UnsafePath);
+    }
+    Ok(())
 }
 
 fn is_note_name(name: &str) -> bool {

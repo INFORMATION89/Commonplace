@@ -96,11 +96,14 @@ final class NotesModel {
     enum Scope: Equatable {
         case all
         case binder(String)
+        case book(String)
         case loose
     }
     private(set) var scope = Scope.all
     /// Every folder in the library, as "A/B", for the sidebar's binders. Kept from the last full listing.
     private(set) var binders: [String] = []
+    /// Explicit binder/book roles, kept in the library beside the looks (D-010 addendum).
+    private(set) var roles = LibraryRoles()
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     /// Every transient message of the app goes through this one place (see `MessageCenter`).
     @ObservationIgnored let messages: MessageCenter
@@ -126,6 +129,16 @@ final class NotesModel {
 
     var openID: String? { open?.meta.id }
     var openTitle: String { open?.meta.title ?? "" }
+    /// Whether the list shows one book: grouping by book would repeat its title.
+    var scopeIsBook: Bool { if case .book = scope { true } else { false } }
+    /// The binder a new book would go under from where the person is now.
+    var newBookParent: String {
+        switch scope {
+        case .binder(let path): return path
+        case .book(let path): return path.split(separator: "/").dropLast().joined(separator: "/")
+        case .all, .loose: return ""
+        }
+    }
     /// The folders the open note is in.
     /// The list's heading: where it is.
     var placeTitle: String {
@@ -133,7 +146,7 @@ final class NotesModel {
         switch scope {
         case .all: return "All Notes"
         case .loose: return "Loose Notes"
-        case .binder(let path): return path.split(separator: "/").last.map(String.init) ?? path
+        case .binder(let path), .book(let path): return path.split(separator: "/").last.map(String.init) ?? path
         }
     }
     /// How many notes it holds, or how many a search found.
@@ -213,6 +226,9 @@ final class NotesModel {
     /// Lists the notes and reopens the one that was open last time, where the person was.
     func start() async {
         await enqueue {
+            self.attempt("Your binders could not be read") {
+                self.roles = try LibraryRoles(text: self.store.readRoles())
+            }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
                 return
@@ -858,6 +874,97 @@ final class NotesModel {
         }
     }
 
+    // MARK: Books and filing
+
+    /// Makes a book folder under `binder` ("" for the root) and remembers its role, so it shows even while
+    /// empty. Existing folders and notes are not touched.
+    func createBook(named name: String, under binder: String = "") async {
+        await enqueue {
+            guard let folder = LibraryRoles.folderName(name) else {
+                self.notice = Notice(
+                    kind: .error, title: "That name can't be used",
+                    message: "Use a name with no slash, and not one starting with a dot.")
+                return
+            }
+            let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let path = parent.isEmpty ? folder : parent + "/" + folder
+            if self.roles[path] == .book {
+                self.notice = Notice(kind: .info, title: "“\(folder)” is already a book here", message: "")
+                return
+            }
+            var next = self.roles
+            // A book needs a binder above it; only an explicit role makes one.
+            if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
+            next.set(path, .book)
+            do {
+                try self.store.saveRoles(next.text())
+                self.roles = next
+                self.attempt("Your notes could not be listed") { try self.reloadList() }
+            } catch {
+                self.notice = Notice(
+                    kind: .error, title: "The book was not created", message: self.describe(error))
+            }
+        }
+    }
+
+    /// One place a note can be filed: Loose Notes (the root) or a folder.
+    struct MoveDestination: Identifiable, Equatable {
+        let path: String
+        let role: LibraryRoles.Role?
+        /// The note is filed here already, so the menu cannot choose it.
+        let isCurrent: Bool
+        var id: String { path }
+        /// The full path, so two books with one name can be told apart.
+        var title: String { path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ") }
+    }
+
+    /// Where this note can go, its current place included (the menu disables that one).
+    func moveDestinations(for id: String) -> [MoveDestination] {
+        let current = meta(id).map { NoteFolders(path: $0.path).names.joined(separator: "/") }
+        var paths = Set(binders)
+        paths.insert("")
+        if let current { paths.insert(current) }
+        return paths.sorted().map { MoveDestination(path: $0, role: roles[$0], isCurrent: $0 == current) }
+    }
+
+    private func meta(_ id: String) -> NoteMeta? {
+        if openID == id { return open?.meta }
+        return notes.first { $0.meta.id == id }?.meta
+    }
+
+    /// Files one note elsewhere. The open note stays open with the same session and reading place;
+    /// a name already taken at the destination is never replaced, and a failed move changes nothing.
+    func moveNote(_ id: String, to destination: String) async {
+        await enqueue {
+            let wasOpen = self.openID == id
+            if wasOpen, !(await self.performSave()).isSafe { return }
+            let from = self.meta(id).map { NoteFolders(path: $0.path).names.joined(separator: "/") } ?? ""
+            guard from != destination else { return }
+            do {
+                let moved = try self.store.move(id, to: destination)
+                if wasOpen, self.open?.meta.id == id { self.open?.meta = moved }
+                self.attempt("Your notes could not be listed") { try self.reloadList() }
+                let place = destination.isEmpty ? "Loose Notes" : destination.split(separator: "/").joined(separator: " › ")
+                self.notice = Notice(
+                    kind: .info, title: "Moved “\(moved.title)” to \(place)", message: "",
+                    undo: .move(id: id, to: from))
+            } catch {
+                self.notice = Notice(kind: .error, title: "The note was not moved", message: self.describe(error))
+            }
+        }
+    }
+
+    /// Undoes the move or delete the current message offers.
+    func undoLast() async {
+        switch notice?.undo {
+        case .delete: await undoDelete()
+        case .move(let id, let to):
+            notice = nil
+            await moveNote(id, to: to)
+        case nil: return
+        }
+    }
+
     // MARK: Search and refresh
 
     /// Shows the notes holding every word of `text`; an empty text shows all of them.
@@ -952,7 +1059,10 @@ final class NotesModel {
     private func reloadList() throws {
         let listed = try store.search(query)
         // The sidebar's binders come from the whole library, so a search does not empty them.
-        if query.isEmpty { binders = Self.folders(of: listed) }
+        // A book with no notes is shown too, from its stored role.
+        if query.isEmpty {
+            binders = Array(Set(Self.folders(of: listed)).union(roles.paths)).sorted()
+        }
         notes = listed.filter(inScope)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
@@ -975,8 +1085,8 @@ final class NotesModel {
         switch scope {
         case .all: return true
         case .loose: return folders.isEmpty
-        case .binder(let path):
-            // A binder holds its own notes and everything under it.
+        case .binder(let path), .book(let path):
+            // A binder or book holds its own notes and everything under it.
             let parts = path.split(separator: "/").map(String.init)
             return folders.count >= parts.count && Array(folders.prefix(parts.count)) == parts
         }

@@ -4,6 +4,7 @@ import Foundation
 enum ListGrouping: String, CaseIterable {
     case date = "Date"
     case binder = "Binder"
+    case book = "Book"
     case none = "None"
 }
 enum ListSorting: String, CaseIterable {
@@ -32,7 +33,8 @@ enum ListRow: Equatable {
     /// The lines for the groups the core made, or for a search: one heading and the notes found.
     static func rows(
         groups: [NoteGroup], notes: [NoteHit], query: String, now: Date, calendar: Calendar,
-        grouping: ListGrouping = .date, sorting: ListSorting = .edited
+        grouping: ListGrouping = .date, sorting: ListSorting = .edited,
+        roles: LibraryRoles = LibraryRoles()
     )
         -> [ListRow]
     {
@@ -60,6 +62,23 @@ enum ListRow: Equatable {
                 folder in
                 [ListRow.heading(id: "binder-" + folder, title: folder.isEmpty ? "Loose Notes" : folder)]
                     + ordered(byFolder[folder] ?? []).map(ListRow.note)
+            }
+        case .book:
+            // The nearest folder known as a book; a note outside one keeps its folder line.
+            func book(of hit: NoteHit) -> String {
+                let folders = NoteFolders(path: hit.meta.path).names
+                for end in stride(from: folders.count, through: 1, by: -1)
+                where roles.isBook(folders.prefix(end).joined(separator: "/")) {
+                    return folders.prefix(end).joined(separator: "/")
+                }
+                return folders.joined(separator: "/")
+            }
+            let byBook = Dictionary(grouping: notes, by: book)
+            return byBook.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap {
+                path in
+                let title = path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ")
+                return [ListRow.heading(id: "book-" + path, title: title)]
+                    + ordered(byBook[path] ?? []).map(ListRow.note)
             }
         case .date:
             return groups.flatMap { group in

@@ -305,6 +305,13 @@ impl Vault {
         Ok(self.0.rename_note(&id, &new_title)?.into())
     }
 
+    /// Moves the note into a folder inside the library ("" is the root). The
+    /// folder is made if missing; an existing file with the same name is never
+    /// replaced. The note's bytes and id stay the same.
+    pub fn move_note(&self, id: String, destination: String) -> Result<NoteMeta, VaultError> {
+        Ok(self.0.move_note(&id, &destination)?.into())
+    }
+
     pub fn delete_note(&self, id: String) -> Result<DeletedNote, VaultError> {
         Ok(self.0.delete_note(&id)?.into())
     }

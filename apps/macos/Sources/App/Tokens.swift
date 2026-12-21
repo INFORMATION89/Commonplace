@@ -38,6 +38,8 @@ enum Metric {
   /// (The note list takes room on the left too.)
   static var compactBelow: CGFloat { minimumEditor + inspector.minimum + sidebar.minimum + noteList.minimum }
   static let popover = CGSize(width: 320, height: 460)
+  /// The destination list in the Move sheet.
+  static let moveSheet = (width: CGFloat(360), height: CGFloat(260))
   static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
   static let gap: CGFloat = 8
   /// Below this window width the toolbar status keeps the save word but drops the optional word count.

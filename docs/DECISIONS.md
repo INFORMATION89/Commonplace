@@ -612,3 +612,15 @@ Group save status and optional word count on the left of the writing toolbar, in
 The owner chose plain, noninteractive status text with a small icon beside each label. Leave the background clear. Hide the word-count icon and separator with the count. Move **New Note** to the top right of the note list, above Search Notes. Keep the editor’s + for inserting content into the open note. Defer the [F7 follow-up](F7.md#word-count-and-style-picker) until visual refinement and experience research are finished.
 
 Model: GPT-6
+
+## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
+
+Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the contract it left open. The owner chose option A for both questions.
+
+- **Roles.** Existing notes and folders stay at their paths. The Mac app keeps explicit binder and book roles in `.commonplace/roles.json`, beside `looks.json`, written only when a role changes. A missing file means no roles, so existing libraries behave as before. A folder is a book only because the file says so, never because of its depth. Empty books and binders stay visible and openable. The root is Loose Notes and is never a container role. The file is app metadata, not a note; whole-library sync must treat it like the looks file, not as Markdown content.
+- **Move.** One core operation, `move_note(id, destination)`, is shared by **Move To…** and dragging a note onto the sidebar. It creates the destination folder, keeps the note's name, bytes and id, and never replaces a same-named note. The open note stays open with the same session and reading place; a failed save or move leaves it where it was and says why. Undo moves it back.
+- **Why.** One durable file is easy to back up, inspect and exclude from sync, and it survives an empty book. One move operation keeps the two entry points from drifting and keeps identity and links intact.
+- **Alternatives.** A marker file inside each folder (roles travel with a folder, but hidden files scatter through the library); inferring roles from depth (rejected, it makes moving a folder change its meaning); moving files from the app without the core (rejected, it loses the core's identity and conflict guarantees).
+- **Limits.** Mac only for now. Drag and drop needs a real-window check. Relative plain-Markdown links in a note are not rewritten by a move; the app's own attachment links are library-absolute and survive. PSC behavior for roles and moves still needs validation.
+
+Model: SubQ Savant 1.4 Free

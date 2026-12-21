@@ -25,6 +25,8 @@ struct Notice: Equatable {
     enum Undo: Equatable {
         /// One entry, or a batch deleted together: the ids still in Recently Deleted.
         case delete(deletionIds: [String])
+        /// A note moved from `to`'s folder: undo files it there again.
+        case move(id: String, to: String)
     }
 }
 
