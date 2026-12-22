@@ -405,3 +405,60 @@ struct FolderMoveReviewTests {
         #expect(FolderDragSession.type != NoteDragSession.type)
     }
 }
+
+@MainActor
+struct FinishAnywayTests {
+    private func rigWithRecord(to: String, exists: Bool) throws -> Rig {
+        let rig = Rig()
+        rig.store.add("trip", title: "Packing list", in: exists ? to : "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book]).text()
+        rig.store.pendingMove = PendingMove(from: "Travel/Japan", to: to).text()
+        return rig
+    }
+
+    @Test func finishesOnlyWhenTheDestinationIsThere() async throws {
+        let moved = try rigWithRecord(to: "Travel/Nippon", exists: true)
+        await moved.model.finishUnfinishedMove()
+        #expect(moved.store.pendingMove == nil)
+        #expect(moved.model.roles.isBook("Travel/Nippon"))
+    }
+
+    @Test func aFolderThatNeverMovedKeepsTheRecordAndChangesNothing() async throws {
+        let rig = try rigWithRecord(to: "Travel/Nippon", exists: false)
+        let before = rig.store.roles
+        await rig.model.finishUnfinishedMove()
+        #expect(rig.store.pendingMove != nil)
+        #expect(rig.store.roles == before)
+    }
+
+    @Test func aListingThatFailsKeepsTheRecordAndChangesNothing() async throws {
+        let rig = try rigWithRecord(to: "Travel/Nippon", exists: true)
+        let before = rig.store.roles
+        rig.store.parentsFailing = ["Travel"]
+        await rig.model.finishUnfinishedMove()
+        #expect(rig.store.pendingMove != nil)
+        #expect(rig.store.roles == before)
+    }
+
+    @Test func bothFoldersThereCanBeFinishedOnPurpose() async throws {
+        let rig = try rigWithRecord(to: "Travel/Nippon", exists: true)
+        rig.store.add("other", title: "Old", in: "Travel/Japan", text: "---\nid: other\n---\n")
+        await rig.model.finishUnfinishedMove()
+        #expect(rig.store.pendingMove == nil)
+        #expect(rig.model.roles.isBook("Travel/Nippon"))
+    }
+}
+
+@MainActor
+struct DiskSpellingTests {
+    @Test func theCoreIsGivenTheNamesAsTheDiskSpellsThem() async throws {
+        let rig = Rig()
+        let decomposed = "Cafe\u{301}"   // e + combining accent: equal to "Café" in Swift, different bytes
+        rig.store.add("n", title: "N", in: decomposed, text: "---\nid: n\n---\n")
+        rig.store.spellings = ["Café": decomposed]
+        rig.store.roles = try LibraryRoles(roles: [decomposed: .binder]).text()
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Café", toParent: "", as: "Cafes"))
+        #expect(Array(rig.store.lastMovedFrom?.utf8 ?? "".utf8) == Array(decomposed.utf8))
+    }
+}

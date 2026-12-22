@@ -202,6 +202,7 @@ final class FakeStore: NoteStoring {
 
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
         try check("moveFolder")
+        lastMovedFrom = from
         let to = toParent.isEmpty ? name : toParent + "/" + name
         let existing = allFolders
         func inside(_ path: String) -> Bool { path == from || path.hasPrefix(from + "/") }
@@ -229,6 +230,11 @@ final class FakeStore: NoteStoring {
         try check("savePendingMove")
         pendingMove = text
     }
+
+    /// What a folder is spelled on the "disk", when that differs from how it was asked for.
+    var spellings: [String: String] = [:]
+    var lastMovedFrom: String?
+    func diskSpelling(_ folder: String) -> String { spellings[folder] ?? folder }
 
     func folderState(_ folder: String) -> FolderPresence {
         if broken.contains("folderState") { return .unknown }

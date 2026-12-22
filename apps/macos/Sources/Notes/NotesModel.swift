@@ -1713,6 +1713,9 @@ final class NotesModel {
 
     private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
         defer { refreshMoveRecord() }
+        // The core compares names by bytes, so the folders are named as the disk spells them ("Café" can be written two
+        // ways; Swift treats them as equal, the core does not).
+        let path = store.diskSpelling(path), parent = store.diskSpelling(parent)
         let failed = "The folder was not moved"
         guard let folder = LibraryRoles.folderName(name) else {
             notice = Notice(
@@ -1938,7 +1941,8 @@ final class NotesModel {
         }
     }
 
-    /// The other way out: writes the labels of a move whose folder did move, whatever the listing says now.
+    /// The other way out: writes the labels of a move whose folder is at its new place. Both folders being there is
+    /// allowed, on the person's explicit choice.
     func finishUnfinishedMove() async {
         await enqueue {
             defer { self.refreshMoveRecord() }
@@ -1946,6 +1950,21 @@ final class NotesModel {
                 LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to)
             else {
                 self.notice = Notice(kind: .error, title: "The record could not be read", message: "Nothing was changed.")
+                return
+            }
+            // Labels go only to a place that is there: for a folder that never moved, or one that cannot be listed,
+            // the record is kept and nothing is changed.
+            switch self.store.folderState(move.to) {
+            case .yes: break
+            case .no:
+                self.notice = Notice(
+                    kind: .error, title: "The folder move was not finished",
+                    message: "“\(move.to)” is not there, so no labels were moved. The record was kept.")
+                return
+            case .unknown:
+                self.notice = Notice(
+                    kind: .error, title: "The folder move was not finished",
+                    message: "“\(move.to)” could not be checked, so nothing was changed. The record was kept.")
                 return
             }
             if self.writeFolderLabels(move) {

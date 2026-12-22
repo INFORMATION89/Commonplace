@@ -32,6 +32,8 @@ protocol NoteStoring: AnyObject {
     /// Keeps the record, or removes it for nil.
     func savePendingMove(_ text: String?) throws
     func folderState(_ folder: String) -> FolderPresence
+    /// The path with each part spelled as the disk lists it; a part that cannot be listed stays as it is.
+    func diskSpelling(_ folder: String) -> String
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -184,6 +186,16 @@ final class NoteStore: NoteStoring {
         }
     }
 
+    func diskSpelling(_ folder: String) -> String {
+        var done: [String] = []
+        for part in folder.split(separator: "/").map(String.init) {
+            let dir = paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false)
+            let listed = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            done.append(listed.first { $0 == part } ?? part)
+        }
+        return done.joined(separator: "/")
+    }
+
     /// By the exact name in the parent's listing: on a disk that ignores capitals, "work" and "Work" are one folder, and
     /// only the listing says which of the two names it has now. A listing that fails is "unknown", never "no".
     func folderState(_ folder: String) -> FolderPresence {
@@ -200,7 +212,9 @@ final class NoteStore: NoteStoring {
         var isFolder: ObjCBool = false
         let there = FileManager.default.fileExists(
             atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder)
-        return there && isFolder.boolValue ? .yes : .no
+        // Named in the listing yet not readable (a permission or link problem) is not known, whereas a real file is "no".
+        guard there else { return .unknown }
+        return isFolder.boolValue ? .yes : .no
     }
 
     func ensureFolder(_ folder: String) throws {
