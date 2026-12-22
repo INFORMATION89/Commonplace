@@ -186,13 +186,28 @@ import AppKit
     let newTask = ActionItem("New Task…", key: "n", symbol: "checklist") { if let notes = window.library?.notes { NewTaskSheet.present(notes) } }
     newTask.keyEquivalentModifierMask = [.command, .option]
     newTask.available = hasLibrary
-    // The one way out of a folder move that could not be finished or decided: it only forgets the record.
+    // Two ways out of a folder move that could not be finished or decided: forgetting its record changes nothing else,
+    // finishing it writes the labels of the new place.
     let forget = ActionItem("Forget Unfinished Folder Move", symbol: "arrow.uturn.backward.circle") {
       Task { await window.library?.notes.forgetUnfinishedMove() }
     }
     forget.available = { window.library?.notes.hasUnfinishedMove == true }
     let finishMove = ActionItem("Finish Unfinished Folder Move", symbol: "checkmark.circle") {
-      Task { await window.library?.notes.finishUnfinishedMove() }
+      guard let notes = window.library?.notes else { return }
+      Task { @MainActor in
+        // The old folder is still there: its labels would replace those of the new one, so the person is asked first.
+        if let move = notes.unfinishedMoveWithBothFolders() {
+          let alert = NSAlert()
+          alert.messageText = "Move the labels of “\(move.from)” to “\(move.to)”?"
+          alert.informativeText = "Both folders exist. The color, order and book details of “\(move.from)” move to “\(move.to)” and replace the ones it has now. No note is changed."
+          alert.addButton(withTitle: "Move Labels")
+          alert.addButton(withTitle: "Cancel")
+          guard alert.runModal() == .alertFirstButtonReturn else { return }
+          await notes.finishUnfinishedMove(replacingLabelsAtOldPlace: true)
+        } else {
+          await notes.finishUnfinishedMove()
+        }
+      }
     }
     finishMove.available = { window.library?.notes.hasUnfinishedMove == true }
     let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }

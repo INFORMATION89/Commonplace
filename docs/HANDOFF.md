@@ -8,6 +8,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 - Window and tasks: system toolbar (D-117), no extra window motion on content changes, inspector popover when narrow, undated `#task` and New Task (D-119), reminder safety fixes.
 - Review fixes: snoozes and choices follow a renamed note; New Task asks which note when two could be meant; Complete says what really happened; clearing a last date in an open note keeps the task with `#task` (owner approved).
 - Library: folder move and rename, saved order, binder color (D-118), one Add menu.
+- Folder move fixes: a kept move record is finished before something is made at its folders; finishing with both folders there asks first; a taken name ignores capitals; a capitals-only rename never takes another folder’s labels.
 - Editor: link form and hover fixes.
 - Combined: one Add (+) menu (New Note, New Sticky, New Task) in the list header, Tasks view included, and in the toolbar while the list is hidden; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
 

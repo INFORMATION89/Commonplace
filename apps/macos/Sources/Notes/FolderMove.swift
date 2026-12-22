@@ -23,6 +23,26 @@ enum FolderPaths {
     }
 }
 
+/// How a folder name is spelled on the disk. The core compares names by bytes, while Swift (and a person) treat
+/// "Café" written two ways as one name, so the name handed to the core is the listing's own.
+enum DiskSpelling {
+    enum Resolved: Equatable {
+        case name(String)
+        /// Two or more listed names are the same once accents and capitals are ignored: which is meant is not known.
+        case ambiguous
+    }
+
+    static func resolve(_ part: String, listed: [String]) -> Resolved {
+        if listed.contains(where: { Array($0.utf8) == Array(part.utf8) }) { return .name(part) }
+        let like = listed.filter { $0 == part || $0.caseInsensitiveCompare(part) == .orderedSame }
+        switch like.count {
+        case 0: return .name(part)
+        case 1: return .name(like[0])
+        default: return .ambiguous
+        }
+    }
+}
+
 /// Whether a folder is there, found by listing its parent: a listing that fails says nothing either way.
 enum FolderPresence: Equatable {
     case yes, no, unknown
@@ -30,12 +50,10 @@ enum FolderPresence: Equatable {
 
 extension LibraryRoles {
     /// The roles after the folder `from` became `to`: its own role and those of everything inside follow it.
-    /// `clearingDestination` drops roles already at the new place (the place was free, so they belong to nothing).
-    func following(from: String, to: String, clearingDestination: Bool = false) -> LibraryRoles {
+    func following(from: String, to: String) -> LibraryRoles {
         var next = LibraryRoles()
         // What stays is set first, so a stale role already at the new place never beats the folder that arrived.
-        for folder in folders where FolderPaths.following(folder, from: from, to: to) == nil
-            && !(clearingDestination && FolderPaths.isInside(folder, to)) {
+        for folder in folders where FolderPaths.following(folder, from: from, to: to) == nil {
             if let role = self[folder] { next.set(folder, role) }
         }
         for folder in folders {
@@ -48,19 +66,18 @@ extension LibraryRoles {
 extension LibraryDetails {
     /// `text` after the folder `from` became `to`: book entries, binder colors and saved order follow it. Applying it
     /// again to a result changes nothing, so a move that was interrupted can be finished. Anything not known stays.
-    static func text(_ text: String, folderFrom from: String, to: String, clearingDestination: Bool = false) throws -> String {
+    static func text(_ text: String, folderFrom from: String, to: String) throws -> String {
         var file = try object(text)
         for key in ["books", "binders", "order"] where file[key] != nil && !(file[key] is [String: Any]) {
             throw Unwritable()
         }
         if var books = file["books"] as? [String: Any] {
-            // A leftover entry for a place a moved book arrives at belongs to a folder that is gone. When the place was
-            // known to be free, every leftover at or below it goes, even if the arriving folder has no entry.
+            // A leftover entry for a place a moved book arrives at belongs to a folder that is gone.
             let arriving = Set(books.values.compactMap { ($0 as? [String: Any])?["path"] as? String }
                 .compactMap { FolderPaths.following($0, from: from, to: to) })
             for (key, value) in books {
                 guard let path = (value as? [String: Any])?["path"] as? String, FolderPaths.following(path, from: from, to: to) == nil,
-                    arriving.contains(path) || (clearingDestination && FolderPaths.isInside(path, to))
+                    arriving.contains(path)
                 else { continue }
                 books[key] = nil
             }
@@ -74,11 +91,11 @@ extension LibraryDetails {
             file["books"] = books
         }
         if let binders = file["binders"] as? [String: Any] {
-            file["binders"] = Self.following(binders, from: from, to: to, clearing: clearingDestination)
+            file["binders"] = Self.following(binders, from: from, to: to)
         }
         if var order = file["order"] as? [String: Any] {
             // The lists of what is inside the moved folder travel with it.
-            order = Self.following(order, from: from, to: to, clearing: clearingDestination)
+            order = Self.following(order, from: from, to: to)
             let (oldParent, newParent) = (FolderPaths.parent(from), FolderPaths.parent(to))
             let (oldName, newName) = (FolderPaths.name(from), FolderPaths.name(to))
             if oldParent == newParent, oldName != newName, var names = order[oldParent] as? [String], names.contains(oldName) {
@@ -105,15 +122,36 @@ extension LibraryDetails {
 }
 
 extension LibraryDetails {
+    /// `text` without any book entry, binder color or saved order at or below `folder`. Used before a folder moves
+    /// there, while the place is known to be free: whatever is labelled there belongs to nothing, and removing it
+    /// first means a crash between the move and its labels cannot bring it back onto the arriving folder.
+    static func text(_ text: String, clearingBelow folder: String) throws -> String {
+        var file = try object(text)
+        for key in ["books", "binders", "order"] where file[key] != nil && !(file[key] is [String: Any]) {
+            throw Unwritable()
+        }
+        if let books = file["books"] as? [String: Any] {
+            file["books"] = books.filter { entry in
+                guard let path = (entry.value as? [String: Any])?["path"] as? String else { return true }
+                return !FolderPaths.isInside(path, folder)
+            }
+        }
+        for key in ["binders", "order"] {
+            if let entries = file[key] as? [String: Any] { file[key] = entries.filter { !FolderPaths.isInside($0.key, folder) } }
+        }
+        let next = try write(file)
+        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+    }
+
     /// A dictionary keyed by folder path after `from` became `to`: what moved always wins over a leftover entry already
     /// at the new place, whatever the order the dictionary is read in.
-    fileprivate static func following(_ entries: [String: Any], from: String, to: String, clearing: Bool) -> [String: Any] {
+    fileprivate static func following(_ entries: [String: Any], from: String, to: String) -> [String: Any] {
         var result = entries.filter { FolderPaths.following($0.key, from: from, to: to) == nil && !FolderPaths.isInside($0.key, to) }
         for (key, value) in entries {
             if let moved = FolderPaths.following(key, from: from, to: to) { result[moved] = value }
         }
         // Entries already inside the new place that did not come from the moved folder are kept only if nothing moved there.
-        for (key, value) in entries where !clearing && FolderPaths.following(key, from: from, to: to) == nil && FolderPaths.isInside(key, to) {
+        for (key, value) in entries where FolderPaths.following(key, from: from, to: to) == nil && FolderPaths.isInside(key, to) {
             if result[key] == nil && !entries.keys.contains(where: { FolderPaths.following($0, from: from, to: to) == key }) {
                 result[key] = value
             }
