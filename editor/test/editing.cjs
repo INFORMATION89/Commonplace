@@ -450,6 +450,19 @@ const cases = {
     await type("e");
     assert.equal((await message("slash")).index, 0, "a new search starts again at the top");
   },
+  async "composed Japanese and Chinese after a slash close the list once committed"({ page, load, type, key, source, message, settle }) {
+    const cdp = await page.context().newCDPSession(page);
+    for (const [typed, committed] of [["にほ", "日本"], ["zhong", "中"]]) {
+      await load("");
+      await type("/");
+      await cdp.send("Input.imeSetComposition", { text: typed, selectionStart: typed.length, selectionEnd: typed.length });
+      await cdp.send("Input.insertText", { text: committed });
+      await settle();
+      assert.equal((await message("slash")).items.length, 0);
+      await key("Enter");
+      assert.equal(await source(), "/" + committed + "\n", "Enter writes a line and chooses nothing");
+    }
+  },
   async "slash search finds and inserts, and leaves ordinary slashes alone"({ load, type, key, source, message }) {
     await load("");
     await type("/chek");

@@ -66,7 +66,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) lazy var slashPanel: ListPopover = {
     let list = ListPopover(SlashList(model: model, slash: slash))
     // A click on a row may have made the popover the key window: the keyboard goes back to the note.
-    list.closed = { [weak self] in self?.view.window?.makeKey(); self?.focus() }
+    list.closed = { [weak self] in self?.takeBackKeyboard() }
     return list
   }()
   private(set) var linkPopover: NSPopover?
@@ -259,7 +259,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .ready:
       isReady()
       onPageEvent(request)
-    case .tools(let rect): place(tools, rect, above: true, leading: false)
+    // The link form stands alone: the bar waits until it has closed.
+    case .tools(let rect): place(tools, linkPopover == nil ? rect : nil, above: true, leading: false)
     case .slash(let items, let index, let rect):
       // Only a new list or row is announced; the list following a scroll is not.
       let changed = !slashPanel.isShown || slash.items.map(\.id) != items.map(\.id) || slash.index != index
@@ -293,7 +294,16 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     messages.show(Notice(kind: .info, title: text, message: ""))
   }
 
+  /// Returns the keyboard to the note after a list or form closes, unless the person has already moved it elsewhere in the window.
+  private func takeBackKeyboard() {
+    guard let window = view.window, hasFocus || window.firstResponder === window else { return }
+    window.makeKey()
+    focus()
+  }
+
   private func edit(_ draft: LinkDraft) {
+    tools.hide()
+    slashPanel.hide()
     let popover = NSPopover()
     popover.behavior = .transient
     popover.delegate = self
@@ -318,7 +328,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   func popoverDidClose(_ notification: Notification) {
     linkPopover = nil
-    focus()
+    takeBackKeyboard()
   }
 
   private func chooseLanguage(_ position: Int, _ current: String, _ rect: NSRect) {
