@@ -85,7 +85,7 @@ import Testing
         #expect(rig.store.notes["a"]?.text == note.text && rig.store.writes == 0)
     }
 
-    @Test func theFilterShowsOneKindAndANewItemIsNeverHidden() async {
+    @Test func aNewItemKeepsTheTypeFilterAndSaysWhereItWent() async {
         let rig = Rig()
         rig.note("a")
         await rig.model.start()
@@ -93,11 +93,18 @@ import Testing
         #expect(rig.model.notes.isEmpty)
         await rig.model.newSticky()
         #expect(rig.model.notes.count == 1 && rig.model.typeFilter == .stickies && rig.model.countText == "1 sticky")
+        #expect(rig.model.notice == nil)
+        let focused = rig.model.titleFocus
         await rig.model.newNote()
-        #expect(rig.model.typeFilter == .all && rig.model.notes.count == 3)
+        let id = rig.model.openID
+        #expect(rig.model.typeFilter == .stickies && rig.model.notes.count == 1)
+        #expect(id != nil && !rig.model.notes.contains { $0.meta.id == id } && rig.page.id == id)
+        #expect(rig.model.titleFocus == focused + 1 && rig.model.notice?.title == "Created in Loose Notes")
+        await rig.model.setTypeFilter(.all)
+        #expect(rig.model.notes.count == 3 && rig.model.openID == id)
     }
 
-    @Test func theColorFilterSaysWhyARowLeftAndNeverHidesANewSticky() async {
+    @Test func theColorFilterStaysAndSaysWhyARowLeftOrANewStickyIsHidden() async {
         let rig = Rig()
         await rig.model.start()
         await rig.model.setTypeFilter(.stickies)
@@ -110,8 +117,9 @@ import Testing
         await rig.model.setColorFilter(Sticky.papers[1])
         #expect(rig.model.notes.count == 1)
         await rig.model.newSticky()
-        #expect(rig.model.colorFilter == nil && rig.model.notes.count == 2)
-        await rig.model.setColorFilter(Sticky.papers[1])
+        let hidden = rig.model.openID
+        #expect(rig.model.colorFilter == Sticky.papers[1] && rig.model.notes.map(\.meta.id) == [id])
+        #expect(hidden != id && rig.page.id == hidden && rig.model.notice?.title == "Created in Loose Notes")
         await rig.model.setTypeFilter(.all)
         #expect(rig.model.colorFilter == nil && rig.model.notes.count == 2)
     }

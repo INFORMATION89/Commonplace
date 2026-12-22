@@ -573,11 +573,8 @@ final class NotesModel {
             made = try self.store.create(title: nil, folder: folder)
         }
         guard let made else { return }
-        // It must be in sight: a filter that would hide it is cleared.
-        if !typeFilter.includes(sticky: sticky) { (typeFilter, colorFilter) = (.all, nil) }
-        // A new sticky inherits its paper.
-        if let colorFilter, inheritedPaper(made.meta.id) ?? Sticky.papers[0].hex != colorFilter.hex { self.colorFilter = nil }
-        if sticky { performSetSticky(made.meta.id, true) }
+        // A sticky that could not be marked keeps that message.
+        let marked = !sticky || performSetSticky(made.meta.id, true)
         if jump {
             let from = visit()
             query = ""
@@ -590,8 +587,8 @@ final class NotesModel {
             attempt("Your notes could not be listed") { try reloadList() }
         }
         guard await show(made, place: nil) else { return }
-        // A search that does not match keeps its words: the list says where the note went instead.
-        if !query.isEmpty { notice = Notice(kind: .info, title: "Created in \(name)", message: "") }
+        // The search and filters stay as they are: when they hide it, the app says where it went instead.
+        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "") }
         // A sticky needs no name: the keyboard goes to its text.
         guard !sticky else { return }
         titleFocus += 1
