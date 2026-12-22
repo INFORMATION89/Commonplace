@@ -312,6 +312,8 @@ final class NotesModel {
         var place: Place?
         var deleted = false
         var tasks = false
+        var typeFilter = TypeFilter.all
+        var colorFilter: Sticky.Paper?
     }
     private(set) var backVisits: [Visit] = []
     private(set) var forwardVisits: [Visit] = []
@@ -326,6 +328,36 @@ final class NotesModel {
     /// Goes into a binder or book from a row or from a note's own location.
     func jumpToContainer(_ path: String) async {
         await jump { self.performShow(path.isEmpty ? .all : self.roles.isBook(path) ? .book(path) : .binder(path)) }
+    }
+
+    /// Shows a note in its binder or book, with no search or filter left to hide it. Back brings them back.
+    func revealNote(_ id: String) async {
+        await enqueue {
+            guard await self.leave() else { return }
+            let from = self.visit()
+            var listed: [NoteHit]?
+            self.attempt("Your notes could not be listed") { listed = try self.store.search("") }
+            guard let listed else { return }
+            guard let hit = listed.first(where: { $0.meta.id == id }) else {
+                self.notice = Notice(kind: .info, title: "That note is no longer in your library", message: "")
+                return
+            }
+            self.searching?.cancel()
+            await self.performOpen(id, place: nil)
+            // Quick Sticky or a failed read keeps it shut, and has said why.
+            guard self.openID == id else { return }
+            // Where it is now, which may not be where it was made.
+            let folder = self.roles.place(of: NoteFolders(path: hit.meta.path).names)
+            self.query = ""
+            self.typeFilter = .all
+            self.colorFilter = nil
+            self.performShow(folder.isEmpty ? .loose : self.roles.isBook(folder) ? .book(folder) : .binder(folder))
+            var now = self.visit()
+            now.place = from.place
+            guard now != from else { return }
+            self.backVisits.append(from)
+            self.forwardVisits = []
+        }
     }
 
     func goBack() async { await step(back: true) }
@@ -360,6 +392,8 @@ final class NotesModel {
             // A note that has since gone leaves the reader where they are.
             if let id = next.note { await self.performOpen(id, place: next.place) }
             self.query = next.query
+            self.typeFilter = next.typeFilter
+            self.colorFilter = next.colorFilter
             self.performShow(next.scope, everywhere: next.everywhere)
             if next.deleted { self.performShowDeleted() }
             if next.tasks { self.performShowTasks() }
@@ -371,7 +405,8 @@ final class NotesModel {
         let last = places.load()
         return Visit(
             scope: scope, query: query, everywhere: searchesEverywhere, note: open?.meta.id,
-            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted, tasks: showingTasks)
+            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted, tasks: showingTasks,
+            typeFilter: typeFilter, colorFilter: colorFilter)
     }
 
     func showTasks() async {
@@ -603,7 +638,7 @@ final class NotesModel {
         }
         guard await show(made, place: nil) else { return }
         // The search and filters stay as they are: when they hide it, the app says where it went instead.
-        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "", showPlace: folder.isEmpty ? nil : folder) }
+        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "", reveal: folder.isEmpty ? nil : .init(note: made.meta.id, folder: folder)) }
         // A sticky needs no name: the keyboard goes to its text.
         guard !sticky else { return }
         titleFocus += 1

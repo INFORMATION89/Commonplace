@@ -61,7 +61,67 @@ import Testing
         _ = await rig.model.createBook(named: "Japan", under: "Travel", appearance: BookAppearance())
         await rig.model.setTypeFilter(.stickies)
         await rig.model.newNote()
-        #expect(rig.model.notice?.title == "Created in Japan" && rig.model.notice?.showPlace == "Travel/Japan")
+        #expect(rig.model.notice?.title == "Created in Japan" && rig.model.notice?.reveal?.folder == "Travel/Japan")
+        #expect(rig.model.notice?.reveal?.note == rig.model.openID)
+    }
+
+    /// A rig with a new note in Travel/Japan that Stickies Only hides, and the message's note id.
+    private func hiddenNewNote() async throws -> (Rig, String) {
+        let rig = Rig()
+        await rig.model.start()
+        _ = await rig.model.createBook(named: "Japan", under: "Travel", appearance: BookAppearance())
+        await rig.model.setTypeFilter(.stickies)
+        await rig.model.newNote()
+        return (rig, try #require(rig.model.notice?.reveal?.note))
+    }
+
+    @Test func showingAHiddenNoteInTheSameBookClearsTheFilterAndBackRestoresIt() async throws {
+        let (rig, id) = try await hiddenNewNote()
+        let visits = rig.model.backVisits.count
+        await rig.model.revealNote(id)
+        #expect(rig.model.scope == .book("Travel/Japan") && rig.model.typeFilter == .all)
+        #expect(rig.model.notes.map(\.meta.id) == [id] && rig.model.openID == id)
+        #expect(rig.model.backVisits.count == visits + 1)
+        // Nothing changes the second time, so nothing is recorded.
+        await rig.model.revealNote(id)
+        #expect(rig.model.backVisits.count == visits + 1)
+        await rig.model.goBack()
+        #expect(rig.model.typeFilter == .stickies && rig.model.notes.isEmpty)
+        await rig.model.goForward()
+        #expect(rig.model.typeFilter == .all && rig.model.notes.map(\.meta.id) == [id])
+    }
+
+    @Test func showingANoteFromASearchElsewhereComesBackToTheSearch() async throws {
+        let (rig, id) = try await hiddenNewNote()
+        rig.note("other", body: "findme\n")
+        await rig.model.jumpToContainer("")
+        rig.model.search("findme")
+        await rig.clock.advance(AppConfig.searchPause)
+        await rig.model.idle()
+        await rig.model.revealNote(id)
+        #expect(rig.model.query.isEmpty && rig.model.scope == .book("Travel/Japan"))
+        #expect(rig.model.notes.map(\.meta.id) == [id] && rig.model.openID == id)
+        await rig.model.goBack()
+        #expect(rig.model.query == "findme" && rig.model.scope == .all && rig.model.typeFilter == .stickies)
+    }
+
+    @Test func showingADeletedNoteSaysSoAndStaysPut() async throws {
+        let (rig, id) = try await hiddenNewNote()
+        rig.note("other")
+        await rig.model.openNote("other")
+        await rig.model.jumpToContainer("")
+        rig.store.removeOutside(id)
+        let visits = rig.model.backVisits
+        await rig.model.revealNote(id)
+        #expect(rig.model.scope == .all && rig.model.typeFilter == .stickies && rig.model.openID == "other")
+        #expect(rig.model.backVisits == visits && rig.model.notice?.title == "That note is no longer in your library")
+    }
+
+    @Test func showingAMovedNoteGoesToWhereItIsNow() async throws {
+        let (rig, id) = try await hiddenNewNote()
+        rig.store.moveOutside(id, to: "Work/Moved.md")
+        await rig.model.revealNote(id)
+        #expect(rig.model.scope == .binder("Work") && rig.model.notes.map(\.meta.id) == [id])
     }
 
     @Test func aPlaceThatIsGoneTakesNoNoteAndNothingGoesElsewhere() async {

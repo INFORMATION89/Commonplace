@@ -14,15 +14,21 @@ struct Notice: Equatable {
     let message: String
     /// Set when the notice offers to undo what just happened.
     var undo: Undo?
-    /// Set when what the message names is not on screen: the binder or book it can take the person to.
-    var showPlace: String?
+    /// Set when the note the message is about is not on screen, so it can be shown where it is.
+    var reveal: Reveal?
 
-    init(kind: Kind, title: String, message: String, undo: Undo? = nil, showPlace: String? = nil) {
+    init(kind: Kind, title: String, message: String, undo: Undo? = nil, reveal: Reveal? = nil) {
         self.kind = kind
         self.title = title
         self.message = message
         self.undo = undo
-        self.showPlace = showPlace
+        self.reveal = reveal
+    }
+
+    struct Reveal: Equatable {
+        let note: String
+        /// Where it was made; names the button.
+        let folder: String
     }
 
     enum Undo: Equatable {
