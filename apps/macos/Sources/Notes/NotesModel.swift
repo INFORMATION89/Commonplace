@@ -1435,27 +1435,33 @@ final class NotesModel {
         let path = parent.isEmpty ? folder : parent + "/" + folder
         // The file may have changed since launch: this change is applied to what it holds now,
         // and a file that cannot be read whole is left alone.
-        var next: LibraryRoles
-        do {
-            next = try LibraryRoles.whole(text: store.readRoles())
-        } catch {
-            notice = Notice(
-                kind: .error, title: failed,
-                message:
-                    "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
-                    + "so it was left unchanged.")
-            return nil
+        func current() -> LibraryRoles? {
+            do {
+                return try LibraryRoles.whole(text: store.readRoles())
+            } catch {
+                notice = Notice(
+                    kind: .error, title: failed,
+                    message:
+                        "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
+                        + "so it was left unchanged.")
+                return nil
+            }
         }
         // A folder that is already there is never given a new role by making something with its name.
-        if let taken = (binders + next.paths).first(where: { $0.caseInsensitiveCompare(path) == .orderedSame }) {
+        func isTaken(_ next: LibraryRoles) -> Bool {
+            guard let taken = (binders + next.paths).first(where: { $0.caseInsensitiveCompare(path) == .orderedSame })
+            else { return false }
             roles = next
             attempt("Your notes could not be listed") { try reloadList() }
             let what = next.isBook(taken) ? "book" : "binder"
             notice = Notice(kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
-            return nil
+            return true
         }
+        guard let first = current(), !isTaken(first) else { return nil }
         // Before anything is written: the place being left records how far into its note the reader was.
         guard await leave() else { return nil }
+        // Leaving took time and the file belongs to the person too: the change is applied to what it holds now.
+        guard var next = current(), !isTaken(next) else { return nil }
         // A book needs a binder above it; only an explicit role makes one.
         if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
         next.set(path, role)
