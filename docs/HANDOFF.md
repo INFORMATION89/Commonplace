@@ -10,6 +10,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 - Library: folder move and rename, saved order, binder color (D-118), one Add menu.
 - Folder move fixes: a kept move record is finished before something is made at its folders; finishing with both folders there asks first; a taken name ignores capitals; a capitals-only rename never takes another folder’s labels.
 - Editor: link form and hover fixes.
+- Folder labels stored under another capitalization follow the folder when it moves or is renamed (limits in D-118).
 - Font list: a previewed font that autosave had already taken is now saved when chosen; a font is never put back into another note; choosing ends the preview at once.
 - Combined: one Add (+) menu (New Note, New Sticky, New Task) in the list header, Tasks view included, and in the toolbar while the list is hidden; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
 

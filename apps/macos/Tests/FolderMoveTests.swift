@@ -683,7 +683,7 @@ struct FolderSpellingTests {
         #expect(((file["books"] as? [String: [String: Any]])?["b1"]?["path"] as? String) == "Trips/Japan")
         let order = file["order"] as? [String: [String]]
         #expect(order?["Trips"] == ["Japan"])
-        #expect(order?[""] == ["Trips"] || order?[""] == ["travel"])
+        #expect(order?[""] == ["Trips"])
         #expect(rig.model.scope == .book("Trips/Japan"))
         // Undo goes back on one spelling.
         await rig.model.undoLast()
