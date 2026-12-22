@@ -15,7 +15,13 @@ export function safeUrl(text) {
     return url.protocol === "mailto:" || url.hostname.includes(".") || url.hostname === "localhost" ? candidate : null;
   } catch { return null; }
 }
-export const pastedUrl = text => /^(https?:\/\/|mailto:)\S+$/i.test(text.trim()) ? safeUrl(text) : null;
+// A domain on its own counts too, when it is plainly one: "www." or a known ending.
+const bareDomain = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+([a-z]{2,})(?::\d+)?(?:[/?#]\S*)?$/i;
+export const pastedUrl = text => {
+  const value = text.trim(), domain = bareDomain.exec(value);
+  const address = /^(https?:\/\/|mailto:)\S+$/i.test(value) || (!!domain && (/^www\./i.test(value) || rules.pastedEndings.includes(domain[1].toLowerCase())));
+  return address ? safeUrl(value) : null;
+};
 
 // One way to write an address, a label and a title into Markdown, for links,
 // pictures and files alike.
@@ -87,8 +93,16 @@ export function pastedTitle(data, url) {
 }
 // The caret sits where a link's address is being written.
 export const openDestination = (state, pos) => /(\]\(|<)$/.test(state.sliceDoc(state.doc.lineAt(pos).from, pos));
-// What hovering shows: the site first, then the whole address.
-export const linkTitle = url => siteName(url) === url ? url : siteName(url) + "\n" + url;
+// What hovering shows: the site first, then what follows it in the address.
+export function addressParts(url) {
+  const host = siteName(url);
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "mailto:") return [host, ""];
+    const rest = decoded(parsed.pathname + parsed.search + parsed.hash);
+    return [host, rest === "/" ? "" : rest];
+  } catch { return [host, ""]; }
+}
 
 export function linkAt(state, pos) {
   return state.field(visual, false)?.links.find(link => link.from <= pos && pos <= link.to) ?? null;

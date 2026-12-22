@@ -12,6 +12,7 @@ export const motion = Object.freeze({
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
   easing: "cubic-bezier(.2,0,.2,1)",
+  hoverMs: 250, // the pointer rests this long on a link before its address shows
   checkMs: 200, // a checkbox's mark popping in or drawing back; instant with Reduce Motion
   checkEasing: "cubic-bezier(.3,1.7,.5,1)", // checking overshoots a little and settles
 });
@@ -80,7 +81,12 @@ export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 
 export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
 // How long the page waits for the app to answer a request to complete a repeating task, in milliseconds.
 export const tasks = Object.freeze({ answerWait: 10000 });
-export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });
+export const links = Object.freeze({
+  schemes: ["https:", "http:", "mailto:"],
+  // Endings that make a pasted word without "https://" or "www." an address. Deliberately short: many real
+  // endings are also file names (readme.md, main.rs, run.sh, Notes.app), which stay ordinary text.
+  pastedEndings: ["com", "org", "net", "edu", "gov", "io", "co", "dev", "ai", "info", "uk", "us", "ca", "au", "nz", "ie", "de", "fr", "es", "it", "nl", "se", "no", "dk", "fi", "ch", "at", "be", "pt", "br", "mx", "ar", "jp", "kr", "cn", "in"],
+});
 // The editor's side of the notes contract (docs/specs/EDITOR_HOST.md).
 export const library = Object.freeze({
   rememberedNotes: 8, // notes whose undo history and place are kept while others are open

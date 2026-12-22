@@ -19,6 +19,7 @@ import { Cells } from "./cells.mjs";
 import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
 import { dragField, slide, still } from "./dropslot.mjs";
+import { LinkHover } from "./hover.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
 import { symbolOf } from "./site-icons.mjs";
@@ -111,6 +112,11 @@ export class Writing {
     }); });
     this.listen();
     this.drag = new BlockDrag(this);
+    this.hover = new LinkHover({
+      // Nothing else open for the text: no paste choice, selection bar or command list.
+      busy: () => !!this.chooser || !this.target.state.selection.main.empty || this.slashStart !== null,
+      column: () => this.view.contentDOM.getBoundingClientRect(),
+    });
     this.show(this.note.id);
     this.empty(!notes.length);
   }
@@ -201,19 +207,6 @@ export class Writing {
     this.view.contentDOM.addEventListener("keydown", event => {
       if (event.key === "Escape") this.escaped = true;
       else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) this.escaped = false;
-    });
-    // The address tooltip stays away while something else is already open for a
-    // link: the paste choice, the bar over a selection or the app's own link form.
-    this.view.contentDOM.addEventListener("mouseover", event => {
-      const link = event.target.closest?.(".link[title], .link[data-title]");
-      if (!link) return;
-      const busy = !!this.chooser || !this.view.state.selection.main.empty || !document.hasFocus();
-      if (busy === !link.title) return;
-      // Kept from CodeMirror's observer, which would redraw the words and put the title back.
-      this.view.observer.ignore(() => {
-        if (busy) { link.dataset.title = link.title; link.removeAttribute("title"); }
-        else if (link.dataset.title) link.title = link.dataset.title;
-      });
     });
     // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
@@ -700,6 +693,16 @@ export class Writing {
 
   // --- Links ---
 
+  // After the page has drawn the move, so the link's place is the new one.
+  showAddressAtCaret() {
+    requestAnimationFrame(() => {
+      const view = this.target, { main } = view.state.selection, link = main.empty && linkAt(view.state, main.head);
+      if (!link || main.head <= link.labelFrom || main.head >= link.labelTo) return;
+      const { node } = view.domAtPos(main.head), element = (node.nodeType === 3 ? node.parentElement : node)?.closest?.(".link[data-url]");
+      if (element) this.hover.show(element);
+    });
+  }
+
   applyLink({ text, url, from, to }) {
     const { view } = this, draft = linkAt(view.state, from) ? linkDraftAt(view.state, from) : { from, to, text: view.state.sliceDoc(from, to), existing: false };
     const change = linkChange(view.state, draft, text, url);
@@ -1149,7 +1152,12 @@ export class Writing {
       this.animation?.cancel();
       this.painted = this.flight = null;
     }
-    if (update.docChanged || update.selectionSet) this.chooser?.close();
+    if (update.docChanged || update.selectionSet) {
+      this.chooser?.close();
+      this.hover?.hide();
+    }
+    // The keyboard moving the caret into a link shows where it goes, as resting the pointer there does.
+    if (update.selectionSet && !update.docChanged && update.transactions.some(tr => tr.isUserEvent("select") && !tr.isUserEvent("select.pointer"))) this.showAddressAtCaret();
     const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
     if (raw && changed) this.pending = null;
     // Followed through every edit, those made while composing too.

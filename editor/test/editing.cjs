@@ -9,7 +9,7 @@ const cases = {
     await page.waitForFunction(() => document.querySelector('.link-icon-start[style]'));
     assert.equal(await page.locator('.link-icon-start').count(), 2);
     assert.equal(await page.locator('.link-icon-start[style]').count(), 1);
-    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://github.com/path');
+    assert.equal(await page.locator('.link-icon-start').first().getAttribute('data-url'), 'https://github.com/path');
     assert.equal(await page.locator('.link-icon-start').first().textContent(), 'word');
     assert.equal(await page.locator('.link-icon-start [tabindex], .link-icon-start [role]').count(), 0);
     await key('Home'); await key('ArrowRight'); await key('ArrowRight');
@@ -154,10 +154,12 @@ const cases = {
     await call("linkAction", { action: "remove" });
     assert.equal(await source(), "see tides now");
   },
-  async "command-click opens a link and a plain click does not"({ load, page, message, settle }) {
+  async "a click and a command-click both open a link"({ load, page, message, settle }) {
     await load("go [there](https://example.com/x) ok");
     await page.locator(".link").click();
-    assert.equal(await message("open"), undefined);
+    await settle();
+    assert.equal((await message("open"))?.url, "https://example.com/x");
+    await page.evaluate(() => { delete window.native.open; });
     await page.locator(".link").click({ modifiers: ["ControlOrMeta"] });
     await settle();
     assert.equal((await message("open"))?.url, "https://example.com/x");
@@ -449,6 +451,37 @@ const cases = {
     await call("slashHover", { index: 2 });
     await type("e");
     assert.equal((await message("slash")).index, 0, "a new search starts again at the top");
+  },
+  async "a pasted domain becomes an https link, and file names and prose do not"({ load, page, source, settle }) {
+    const paste = async text => {
+      await load("");
+      await page.evaluate(value => { const data = new DataTransfer(); data.setData("text/plain", value);
+        document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+      await settle();
+      return (await source()).trim();
+    };
+    assert.equal(await paste("google.com"), "[google.com](https://google.com)");
+    assert.match(await paste("news.bbc.co.uk/a?b=1&c=2#d"), /\]\(https:\/\/news\.bbc\.co\.uk\/a\?b=1&c=2#d\)$/);
+    assert.match(await paste("www.example.museum"), /\]\(https:\/\/www\.example\.museum\)$/);
+    for (const text of ["readme.md", "main.rs", "Notes.app", "index.html", "e.g. this.com and that", "1.5", "src/app.io.js"])
+      assert.equal(await paste(text), text, text);
+  },
+  async "a link's address shows under it on hover or keyboard arrival, and goes away"({ load, page, key, caret }) {
+    await load("go [there](https://www.example.com/a/b?c=1) ok\n\nmore");
+    const pill = page.locator(".linkhover");
+    await page.locator(".link").hover();
+    await pill.waitFor({ state: "visible" });
+    assert.equal(await pill.textContent(), "example.com/a/b?c=1");
+    const [link, box] = [await page.locator(".link").boundingBox(), await pill.boundingBox()];
+    assert.ok(box.y >= link.y + link.height, "below the link, not over it");
+    await key("Escape");
+    assert.equal(await pill.isVisible(), false);
+    await page.mouse.move(0, 0);
+    await caret("go", 2);
+    for (let i = 0; i < 3; i++) await key("ArrowRight");
+    await pill.waitFor({ state: "visible" });
+    await key("ArrowDown");
+    assert.equal(await pill.isVisible(), false);
   },
   async "composed Japanese and Chinese after a slash close the list once committed"({ page, load, type, key, source, message, settle }) {
     const cdp = await page.context().newCDPSession(page);

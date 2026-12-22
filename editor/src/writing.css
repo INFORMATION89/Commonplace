@@ -377,3 +377,10 @@ html.empty #heading, html.empty #editor { visibility: hidden; }
 .pastechooser button:hover, .pastechooser button:focus { background: var(--wash); outline: 2px solid var(--accent); outline-offset: -2px; }
 .pastechooser :is(span, small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
 .pastechooser small { padding: 0 var(--unit); }
+
+/* Where a link goes: a compact glass pane under it that nothing can click. */
+.linkhover { position: fixed; z-index: var(--layer); display: flex; gap: calc(var(--unit) / 2); box-sizing: border-box; padding: calc(var(--unit) / 2) var(--unit); background: color-mix(in srgb, var(--paper) 72%, transparent); -webkit-backdrop-filter: blur(calc(2 * var(--unit))) saturate(1.6); backdrop-filter: blur(calc(2 * var(--unit))) saturate(1.6); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--round); box-shadow: 0 calc(var(--unit) / 4) var(--unit) #0002; font: menu; white-space: nowrap; pointer-events: none; }
+.linkhover[hidden] { display: none; }
+.linkhover strong { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.linkhover span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
+@media (prefers-reduced-transparency: reduce) { .linkhover { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
