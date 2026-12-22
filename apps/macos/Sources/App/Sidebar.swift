@@ -20,6 +20,8 @@ import UniformTypeIdentifiers
   var expanded: Set<String> { didSet { defaults.set(expanded.sorted(), forKey: expandedKey) } }
   /// How many notes are selected in the list, when more than one.
   var selectedCount = 0
+  /// Hands the keyboard to the note's text, for a command chosen in the list's header.
+  @ObservationIgnored var focusNote: () -> Void = {}
   /// Where the list was scrolled to in each place it has shown, so coming back returns there.
   @ObservationIgnored let memory = ListMemory()
   @ObservationIgnored private let defaults: UserDefaults
@@ -455,7 +457,7 @@ struct Sidebar: View {
     let preferences = state.preferences
     let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles, containers: notes.containers)
     let pinned = Set(notes.pinned)
-    let details = ListRow.details(rows, scope: scopePath, searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting)
+    let details = ListRow.details(rows, scope: scopePath, searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -486,7 +488,8 @@ struct Sidebar: View {
       openContainer: { path in Task { await notes.jumpToContainer(path) } },
       newBook: { binder in state.askName(under: binder) },
       newNoteHere: { path in Task { await notes.newNote(in: path); library?.focusNote() } },
-      bookInfo: { path in state.info = SidebarState.InfoRequest(id: path) })
+      bookInfo: { path in state.info = SidebarState.InfoRequest(id: path) },
+      stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
@@ -510,7 +513,8 @@ struct Sidebar: View {
   private var empty: some View {
     let state = state, notes = notes
     let content = EmptyList.list(scope: notes.scope, placeTitle: notes.searchPlaceTitle, query: notes.query, failed: notes.listFailed,
-      nestedHidden: !notes.includesNested && notes.binders.contains { $0.hasPrefix(scopePath + "/") })
+      nestedHidden: !notes.includesNested && notes.binders.contains { $0.hasPrefix(scopePath + "/") },
+      filter: notes.typeFilter)
     return ContentUnavailableView {
       Text(content.title).font(.headline)
     } description: {
@@ -525,6 +529,7 @@ struct Sidebar: View {
         state.preferences.includeNested = true
         Task { await notes.setIncludesNested(true) }
       }
+      case .clearFilter: Button("Clear Filter") { Task { await notes.setTypeFilter(.all) } }.accessibilityIdentifier("emptyClearFilter")
       case nil: EmptyView()
       }
       if content.offersNewBinder {
@@ -613,6 +618,18 @@ struct ListHeader: View {
       } else {
         Spacer().frame(height: Metric.gap)
       }
+      // A filtered list says so, with the way out.
+      if notes.typeFilter != .all && !notes.showingDeleted {
+        Button { Task { await notes.setTypeFilter(.all) } } label: {
+          Label(notes.typeFilter.rawValue, systemImage: "xmark.circle.fill").font(.caption)
+        }
+        .buttonStyle(.borderless)
+        .help("Clear Filter")
+        .accessibilityLabel("Clear filter: \(notes.typeFilter.rawValue)")
+        .accessibilityIdentifier("clearTypeFilter")
+        .padding(.horizontal, inset)
+        .padding(.bottom, Metric.gap)
+      }
     }
   }
 
@@ -679,6 +696,9 @@ struct ListHeader: View {
       ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
         Task { await notes.newNote() }
       }
+      ListActionButton(symbol: "chevron.down", label: "New Item Options", identifier: "listCreate", opensMenu: true) { button in
+        createMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+      }
     }
     .fixedSize()
   }
@@ -686,6 +706,17 @@ struct ListHeader: View {
   /// Inside a binder or book the button says where the note goes.
   private var newNoteHelp: String? {
     notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
+  }
+
+  /// The list's creation menu.
+  private func createMenu() -> NSMenu {
+    let menu = NSMenu()
+    let notes = notes, state = state
+    let place = notes.newNoteFolder
+    menu.addItem(ActionItem(place.isEmpty ? "New Sticky" : "New Sticky Here") {
+      Task { await notes.newSticky(); state.focusNote() }
+    })
+    return menu
   }
 
   private func viewOptions() -> NSMenu {

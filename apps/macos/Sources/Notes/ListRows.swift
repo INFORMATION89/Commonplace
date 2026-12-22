@@ -31,6 +31,10 @@ struct RowDetail: Equatable {
     var dateIsCreated = false
     /// Marks a pinned note among search results, where no Pinned heading says it.
     var pinMark = false
+    /// Set for a sticky, with its paper.
+    var sticky: Sticky?
+    /// The line naming an untitled sticky, in place of the file's name.
+    var title: String?
 }
 
 /// When a note was last edited, short: the time today, the day and month this year, the year too before that.
@@ -192,7 +196,8 @@ enum ListRow: Equatable {
     /// a location the place or the heading above already says is left out.
     static func details(
         _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool, compact: Bool,
-        now: Date, calendar: Calendar, sorting: ListSorting = .edited
+        now: Date, calendar: Calendar, sorting: ListSorting = .edited,
+        stickies: [String: Sticky] = [:], stickyLines: [String: StickyLines] = [:]
     ) -> [String: RowDetail] {
         var result: [String: RowDetail] = [:]
         var heading = ""
@@ -202,9 +207,20 @@ enum ListRow: Equatable {
                 continue
             }
             var detail = RowDetail()
-            let excerpt = hit.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+            var excerpt = hit.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+            var title = hit.meta.title
+            detail.sticky = stickies[hit.meta.id]
+            if detail.sticky != nil, let lines = stickyLines[hit.meta.id] {
+                if StickyLines.isUntitled(title) {
+                    title = lines.first
+                    detail.title = title
+                    excerpt = lines.second ?? ""
+                } else {
+                    excerpt = lines.first == StickyLines.empty ? "" : lines.first
+                }
+            }
             if !compact, !excerpt.isEmpty,
-                excerpt.localizedCaseInsensitiveCompare(hit.meta.title) != .orderedSame
+                excerpt.localizedCaseInsensitiveCompare(title) != .orderedSame
             {
                 detail.excerpt = excerpt
             }

@@ -169,6 +169,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
+    library?.sidebar.focusNote = { [weak self] in self?.editor.focus() }
     library?.showInfo = { [weak self] in self?.show(.info) }
     library?.notes.changed = { [weak self] in self?.refresh() }
     library?.notes.stateChanged = { [weak self] in if self?.library?.notes.stateText != self?.shownState { self?.refreshTitle() } }
@@ -796,7 +797,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
       // Focus Mode is one switch here; its parts are in View › Focus.
-      MenuBuilder.add(["find", "outline", "info", ""], to: menu, model)
+      MenuBuilder.add(["find", "outline"], to: menu, model)
+      if let notes = library?.notes, let id = notes.openID {
+        for item in StickyMenu.items(id, stable: notes.openHasStableID, notes) { menu.addItem(item) }
+      }
+      MenuBuilder.add(["info", ""], to: menu, model)
       menu.addItem(MenuBuilder.focusItems(self)[0])
       menu.addItem(.separator())
       MenuBuilder.add(["codeLines", "source", "", "copyMarkdown", "pasteMarkdown"], to: menu, model)
@@ -808,6 +813,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   // MARK: Notes
 
   func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
+  func newSticky() { if let notes = library?.notes { Task { await notes.newSticky(); editor.focus() } } }
   /// Where the keyboard is, as far as the note commands care.
   var commandFocus: CommandFocus {
     guard let field = window?.firstResponder as? NSView else { return .note }

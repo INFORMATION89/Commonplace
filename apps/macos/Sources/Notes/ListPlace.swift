@@ -3,7 +3,7 @@ import Foundation
 /// What the empty list says, and the one thing it offers.
 struct EmptyList: Equatable {
     enum Action: Equatable {
-        case newNote, newBook(under: String), clearSearch, retry, includeNested
+        case newNote, newBook(under: String), clearSearch, retry, includeNested, clearFilter
     }
     /// A second, quieter choice.
     var offersNewBinder = false
@@ -12,9 +12,14 @@ struct EmptyList: Equatable {
     var action: Action?
 
     static func list(
-        scope: NotesModel.Scope, placeTitle: String, query: String, failed: Bool, nestedHidden: Bool = false
+        scope: NotesModel.Scope, placeTitle: String, query: String, failed: Bool, nestedHidden: Bool = false,
+        filter: TypeFilter = .all
     ) -> EmptyList {
         if failed { return EmptyList(title: "Your notes could not be listed", action: .retry) }
+        if filter != .all {
+            let kind = filter == .stickies ? "stickies" : "notes"
+            return EmptyList(title: "No \(kind) \(query.isEmpty ? "" : "found ")in \(placeTitle)", action: .clearFilter)
+        }
         if !query.isEmpty {
             return EmptyList(title: "No results in \(placeTitle)", message: "Try other words.", action: .clearSearch)
         }

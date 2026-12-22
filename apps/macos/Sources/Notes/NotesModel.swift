@@ -114,6 +114,11 @@ final class NotesModel {
     private(set) var roles = LibraryRoles()
     /// Book symbols and colors, from the library file.
     private(set) var details = LibraryDetails()
+    /// The lines that name each sticky in the list, with the file time they were read at.
+    private(set) var stickyLines: [String: StickyLines] = [:]
+    @ObservationIgnored private var stickyRead: [String: Int64] = [:]
+    /// Which kind of item the list shows. Not remembered: a list is never found filtered after a restart.
+    private(set) var typeFilter = TypeFilter.all
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     /// Every transient message of the app goes through this one place (see `MessageCenter`).
     @ObservationIgnored let messages: MessageCenter
@@ -139,6 +144,7 @@ final class NotesModel {
 
     var openID: String? { open?.meta.id }
     var openTitle: String { open?.meta.title ?? "" }
+    var openHasStableID: Bool { open?.meta.hasStableId ?? false }
     /// Whether the list shows one book: grouping by book would repeat its title.
     var scopeIsBook: Bool { if case .book = scope { !searchesEverywhere } else { false } }
     /// Whether to offer the choice between this place and every note: only while searching inside one.
@@ -167,7 +173,8 @@ final class NotesModel {
     /// How many notes it holds, or how many a search found.
     var countText: String {
         let count = showingDeleted ? deleted.count : notes.count
-        let word = count == 1 ? "note" : "notes"
+        var word = count == 1 ? "note" : "notes"
+        if typeFilter == .stickies && !showingDeleted { word = count == 1 ? "sticky" : "stickies" }
         return !showingDeleted && !query.isEmpty ? "\(count) found" : "\(count) \(word)"
     }
     var openFolders: NoteFolders? { open.map { NoteFolders(path: $0.meta.path) } }
@@ -352,7 +359,12 @@ final class NotesModel {
         await enqueue { await self.performNewNote(in: place) }
     }
 
-    private func performNewNote(in place: String?) async {
+    /// A new sticky, in the same place a new note would go.
+    func newSticky(in place: String? = nil) async {
+        await enqueue { await self.performNewNote(in: place, sticky: true) }
+    }
+
+    private func performNewNote(in place: String?, sticky: Bool = false) async {
         let folder = place ?? newNoteFolder
         // New Note Here on another binder or book goes there first, so Back returns.
         let jump = place != nil && (showingDeleted || newNoteFolder != folder)
@@ -367,6 +379,9 @@ final class NotesModel {
             made = try self.store.create(title: nil, folder: folder)
         }
         guard let made else { return }
+        // It must be in sight: a filter that would hide it is cleared.
+        if !typeFilter.includes(sticky: sticky) { typeFilter = .all }
+        if sticky { performSetSticky(made.meta.id, true) }
         if jump {
             let from = visit()
             query = ""
@@ -381,6 +396,8 @@ final class NotesModel {
         guard await show(made, place: nil) else { return }
         // A search that does not match keeps its words: the list says where the note went instead.
         if !query.isEmpty { notice = Notice(kind: .info, title: "Created in \(name)", message: "") }
+        // A sticky needs no name: the keyboard goes to its text.
+        guard !sticky else { return }
         titleFocus += 1
         await page.focusTitle()
     }
@@ -1030,18 +1047,58 @@ final class NotesModel {
     }
 
     private func performSetAppearance(_ look: BookAppearance, book path: String) -> Bool {
-        let failed = "The book’s symbol and color were not saved"
+        writeDetails("The book’s symbol and color were not saved") {
+            try LibraryDetails.text($0, setting: look, book: path)
+        }
+    }
+
+    /// Makes a note a sticky, or a sticky a note again. Only the library file changes.
+    func setSticky(_ id: String, _ sticky: Bool) async {
+        await enqueue {
+            guard self.performSetSticky(id, sticky) else { return }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            let title = sticky ? "Made a sticky" : "Converted to a note"
+            let hidden = !self.typeFilter.includes(sticky: sticky)
+            self.notice = Notice(
+                kind: .info, title: title, message: hidden ? "It is hidden by \(self.typeFilter.rawValue)." : "",
+                undo: .sticky(id: id, was: !sticky))
+        }
+    }
+
+    @discardableResult private func performSetSticky(_ id: String, _ sticky: Bool) -> Bool {
+        writeDetails(sticky ? "The note was not made a sticky" : "The sticky was not converted") {
+            try LibraryDetails.text($0, sticky: sticky, note: id)
+        }
+    }
+
+    func setTint(_ tint: String, of id: String) async {
+        await enqueue {
+            self.writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
+        }
+    }
+
+    func setTypeFilter(_ filter: TypeFilter) async {
+        await enqueue {
+            self.typeFilter = filter
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
+    /// One change to the library file. False when the file could not take it.
+    @discardableResult private func writeDetails(_ failed: String, _ change: (String) throws -> String) -> Bool {
         do {
             // Changed meanwhile: the one change is applied again to what the file holds now.
             for _ in 0..<2 {
                 let file = try store.readLibrary()
-                let next = try LibraryDetails.text(file.text, setting: look, book: path)
+                let next = try change(file.text)
                 if next == file.text {
                     details = LibraryDetails(text: file.text)
+                    refreshStickyLines()
                     return true
                 }
                 if case .saved(let current) = try store.saveLibrary(next, baseHash: file.hash) {
                     details = LibraryDetails(text: current.text)
+                    refreshStickyLines()
                     return true
                 }
             }
@@ -1252,6 +1309,13 @@ final class NotesModel {
     func undoLast() async {
         switch notice?.undo {
         case .delete: await undoDelete()
+        case .sticky(let id, let was):
+            notice = nil
+            await enqueue {
+                if self.performSetSticky(id, was) {
+                    self.attempt("Your notes could not be listed") { try self.reloadList() }
+                }
+            }
         case .move(let id, let to):
             let offer = notice?.undo
             // Cleared first, so a second click does nothing more while this runs.
@@ -1287,6 +1351,7 @@ final class NotesModel {
     func refresh() async {
         await enqueue {
             self.attempt("Your notes could not be refreshed") {
+                self.details = LibraryDetails(text: try self.store.readLibrary().text)
                 try self.reloadList()
                 if self.showingDeleted { try self.reloadDeleted() }
             }
@@ -1371,10 +1436,22 @@ final class NotesModel {
             binders = Array(Set(Self.folders(of: listed)).union(roles.paths)).sorted()
         }
         notes = searchesEverywhere && !query.isEmpty ? listed : listed.filter(inScope)
+        notes = notes.filter { typeFilter.includes(sticky: details.stickies[$0.meta.id] != nil) }
         containers = childContainers(of: listed)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         pinned = (try? store.pinned()) ?? []
+        refreshStickyLines()
+    }
+
+    /// Reads the text of each listed sticky that is new or has changed, for the lines that name it.
+    private func refreshStickyLines() {
+        for hit in notes where details.stickies[hit.meta.id] != nil && stickyRead[hit.meta.id] != hit.meta.modifiedMs {
+            // A note that cannot be read keeps its file name.
+            guard let note = try? store.read(hit.meta.id) else { continue }
+            stickyLines[hit.meta.id] = StickyLines.of(note.text)
+            stickyRead[hit.meta.id] = hit.meta.modifiedMs
+        }
     }
 
     /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
@@ -1385,6 +1462,7 @@ final class NotesModel {
         notes = notes.enumerated().sorted {
             ($0.element.meta.modifiedMs, $1.offset) > ($1.element.meta.modifiedMs, $0.offset)
         }.map(\.element)
+        refreshStickyLines()
     }
 
     private func childContainers(of listed: [NoteHit]) -> [ContainerRow] {

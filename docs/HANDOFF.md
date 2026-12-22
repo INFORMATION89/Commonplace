@@ -16,6 +16,10 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 
 **Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
 
+**Sticky notes (built, unverified in the app).** New Sticky (the arrow beside New Note, File menu, command search), Make Sticky and Convert to Note with Undo, six Wada papers in the row menu, Note Options and Note Info, tinted rows with a paper symbol, an untitled sticky named by its text, and View Options › Show (all, notes, stickies) with a Clear Filter way out. Only `.commonplace/library.json` changes; notes are never rewritten.
+Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; no color filter (S7); type and color stay on one device.
+Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
+
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.

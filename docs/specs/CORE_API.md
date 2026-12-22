@@ -167,10 +167,11 @@ One file, `.commonplace/library.json`, beside `roles.json`, which is unchanged.
 ```json
 {"format": 1,
  "books": {"<book uuid>": {"path": "Travel/Japan", "symbol": "airplane", "color": "wada-carmine"}},
- "stickies": {"<note id>": {"type": "sticky", "tint": "wada-3"}}}
+ "stickies": {"<note id>": {"type": "sticky", "tint": "wada-hermosa-pink"}}}
 ```
 
 - `read_library() -> {text, hash}` and `save_library(text, base_hash) -> Saved | Changed`, with the same rules as `save_looks`: nothing is written on `Changed`, and unknown keys and entries are preserved.
+- A sticky is an entry whose `type` is `sticky`. Converting back to a note removes only `type`, so its `tint` returns with it. `tint` is `wada-pale-lemon-yellow` (the default when absent), `wada-hermosa-pink`, `wada-glaucous-green`, `wada-pale-kings-blue`, `wada-grayish-lavender-a` or `wada-apricot-orange`.
 - A book's `symbol` is a concept name (`book`, `airplane`, `camera`, `briefcase`, `pencil`, `music`, `leaf`, `star`), never a system symbol. `color` is `wada-` and the ink's name in the bundled Wada palette, lowercase with hyphens (`wada-cerulian-blue`); absent means Automatic. A name a client does not know is kept and drawn as the default.
 - A newer `format` or a damaged file means plain defaults, read-only. It is never rewritten.
 - A `path` with no folder is shown as unresolved. It is never matched by name alone. An in-app move or rename updates `path` after the files move; a crash in between leaves it unresolved.

@@ -44,6 +44,11 @@ If the page has anything newer, it changes nothing and answers `behind`. The app
 saves again and repeats the call. The page checks and switches in one step, so nothing typed is lost
 between the last save and the switch.
 
+**Proposed, not implemented (needs the owner's approval): open sticky paper.** `open` carries an optional `paper`
+(`#rrggbb`), and a new app-to-page call `paper {session, paper?}` changes it while the note is open (absent removes
+it). The page tints the writing surface with it, adjusted for dark appearance and dropped when contrast requires, and
+shows the folded-paper mark by the title. Neither changes the note's text or revision.
+
 Page to app:
 
 | Message | Meaning |

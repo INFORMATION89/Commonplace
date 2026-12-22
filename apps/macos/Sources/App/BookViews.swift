@@ -1,5 +1,13 @@
 import SwiftUI
 
+extension Sticky.Paper {
+  var nsColor: NSColor {
+    NSColor(
+      srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,
+      blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+  }
+}
+
 extension BookAppearance {
   /// The ink, lightened or darkened until it reads on the current background. Nil for Automatic.
   var nsColor: NSColor? { ink.map(Self.color(of:)) }

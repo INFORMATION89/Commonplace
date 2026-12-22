@@ -72,6 +72,8 @@ enum Metric {
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.
   static let currentRow = 0.2
+  /// How strongly a sticky's paper colors its row.
+  static let stickyWash = (light: CGFloat(0.45), dark: CGFloat(0.16))
   /// Style previews stop growing here so the list stays scannable.
   static let largestPreview: CGFloat = 26
   /// The style choices: a compact inspector row (its preview column, the type

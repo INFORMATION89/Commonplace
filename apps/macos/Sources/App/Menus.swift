@@ -161,7 +161,8 @@ import AppKit
     book.available = { window.library != nil }
     let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, newBinder, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
+    let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, newBinder, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).

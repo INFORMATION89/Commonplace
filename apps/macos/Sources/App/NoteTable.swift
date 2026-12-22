@@ -20,6 +20,7 @@ struct NoteListActions {
   var newBook: (String) -> Void = { _ in }
   var newNoteHere: (String) -> Void = { _ in }
   var bookInfo: (String) -> Void = { _ in }
+  var stickyItems: (NoteHit) -> [NSMenuItem] = { _ in [] }
 }
 
 /// The table, with what the self-test needs to see: how often it was reloaded whole, and the keys a list takes.
@@ -191,6 +192,7 @@ struct NoteListView: NSViewRepresentable {
     let all = old.books != new.books || old.density != new.density
     let changed = IndexSet(rows.indices.filter { all || old.details[rows[$0].id] != new.details[rows[$0].id] })
     guard !changed.isEmpty else { return }
+    for index in changed { (table.rowView(atRow: index, makeIfNecessary: false) as? NoteRowView)?.tint = tint(at: index) }
     table.reloadData(forRowIndexes: changed, columnIndexes: [0])
     NSAnimationContext.runAnimationGroup { context in
       context.duration = 0
@@ -370,8 +372,15 @@ struct NoteListView: NSViewRepresentable {
     let isHeading = rows.indices.contains(row) && rows[row].isHeading
     view.isHeading = isHeading
     view.headingPaper = isHeading ? paper : nil
+    view.tint = tint(at: row)
     view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].isHeading
     return view
+  }
+
+  /// A sticky's row carries its paper.
+  private func tint(at row: Int) -> NSColor? {
+    guard rows.indices.contains(row), let sticky = view?.details[rows[row].id]?.sticky else { return nil }
+    return sticky.paper.nsColor
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -518,6 +527,7 @@ struct NoteListView: NSViewRepresentable {
         menu.addItem(ActionItem(title) { actions.showInBinder(hit) })
       }
       menu.addItem(ActionItem("Move To…") { actions.move(hit) })
+      for item in actions.stickyItems(hit) { menu.addItem(item) }
       menu.addItem(ActionItem("Note Info") { actions.noteInfo(hit) })
     }
     let allPinned = ids.allSatisfy { view.pinned.contains($0) }
@@ -538,12 +548,19 @@ private final class NoteRowView: NSTableRowView {
   /// The line above a heading draws no separator (as in Apple Notes), so none shows there while rows slide past it.
   var beforeHeading = false { didSet { if beforeHeading != oldValue { needsDisplay = true } } }
   var headingPaper: NSColor? { didSet { needsDisplay = true } }
+  var tint: NSColor? { didSet { needsDisplay = true } }
+  override var isSelected: Bool { didSet { needsDisplay = true } }
   override func drawBackground(in dirtyRect: NSRect) {
     if isHeading, let headingPaper {
       headingPaper.setFill()
       bounds.fill()
     } else {
       super.drawBackground(in: dirtyRect)
+      // The paper gives way to the system's selection, and to a person who asked for more contrast.
+      guard let tint, !isSelected, !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
+      let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      tint.withAlphaComponent(dark ? Metric.stickyWash.dark : Metric.stickyWash.light).setFill()
+      NSBezierPath(roundedRect: bounds.insetBy(dx: Metric.gap, dy: 1), xRadius: Metric.corner, yRadius: Metric.corner).fill()
     }
   }
   override func drawSeparator(in dirtyRect: NSRect) {
@@ -639,6 +656,7 @@ private final class NoteCell: NSTableCellView {
   private let name = NSTextField(labelWithString: "")
   private let date = NSTextField(labelWithString: "")
   private let pinMark = NSImageView()
+  private let stickyMark = NSImageView()
   private let preview = NSTextField(labelWithString: "")
   private let folders = NSTextField(labelWithString: "")
   private let placeIcon = NSImageView()
@@ -668,7 +686,8 @@ private final class NoteCell: NSTableCellView {
     date.font = Self.detailFont
     preview.font = Self.detailFont
     folders.font = Self.detailFont
-    for icon in [placeIcon, pinMark] {
+    stickyMark.image = NSImage(systemSymbolName: "note", accessibilityDescription: nil)
+    for icon in [placeIcon, pinMark, stickyMark] {
       icon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
       icon.setAccessibilityElement(false)
       icon.setContentHuggingPriority(.required, for: .horizontal)
@@ -676,7 +695,7 @@ private final class NoteCell: NSTableCellView {
     pinMark.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: nil)
     placeLine.setViews([placeIcon, folders], in: .leading)
     placeLine.spacing = Metric.rowGap * 2
-    titleLine.setViews([name], in: .leading)
+    titleLine.setViews([stickyMark, name], in: .leading)
     titleLine.setViews([pinMark, date], in: .trailing)
     titleLine.spacing = Metric.rowGap * 2
     titleLine.distribution = .gravityAreas
@@ -727,7 +746,7 @@ private final class NoteCell: NSTableCellView {
   private var placeInk: NSColor?
 
   func show(_ hit: NoteHit, detail: RowDetail, books: [String: BookAppearance]) {
-    let title = hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title
+    let title = detail.title ?? (hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title)
     let place = detail.location.joined(separator: " › ")
     let path = NoteFolders(path: hit.meta.path)
     let look = books[path.names.joined(separator: "/")]
@@ -736,6 +755,7 @@ private final class NoteCell: NSTableCellView {
     date.stringValue = detail.date ?? ""
     hasDate = detail.date != nil
     pinMark.isHidden = !detail.pinMark
+    stickyMark.isHidden = detail.sticky == nil
     preview.stringValue = detail.excerpt ?? ""
     preview.isHidden = detail.excerpt == nil
     folders.stringValue = place
@@ -748,7 +768,7 @@ private final class NoteCell: NSTableCellView {
     setAccessibilityElement(true)
     setAccessibilityRole(.row)
     setAccessibilityLabel([
-      title, detail.pinMark ? "pinned" : nil, detail.excerpt, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
+      title, detail.sticky == nil ? nil : "sticky", detail.pinMark ? "pinned" : nil, detail.excerpt, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
       path.isEmpty ? nil : (isBook ? "in book " : "in binder ") + path.line,
     ].compactMap { $0 }.joined(separator: ", "))
     setAccessibilityIdentifier("noteRow." + hit.meta.id)

@@ -211,6 +211,7 @@ struct InfoPane: View {
           LabeledContent("Status", value: saved(notes))
           LabeledContent("Sync", value: "Off")
             .help("Saved on this Mac in the evaluation library; nothing is synced.")
+          if let id = notes.openID, notes.openHasStableID { sticky(id, notes) }
         }
         if let modified = notes.openModified {
           Section("Dates") {
@@ -231,6 +232,17 @@ struct InfoPane: View {
     .formStyle(.grouped)
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
+  }
+  @ViewBuilder private func sticky(_ id: String, _ notes: NotesModel) -> some View {
+    Toggle("Sticky", isOn: Binding(get: { notes.details.stickies[id] != nil },
+      set: { on in Task { await notes.setSticky(id, on) } }))
+    if let paper = notes.details.stickies[id]?.paper {
+      Picker("Sticky Color", selection: Binding(get: { paper.id }, set: { tint in Task { await notes.setTint(tint, of: id) } })) {
+        ForEach(Sticky.papers) { paper in
+          Label { Text(paper.name) } icon: { Image(nsImage: StickyMenu.swatch(paper)) }.tag(paper.id)
+        }
+      }
+    }
   }
   /// The library and, inside it, the note's folders.
   private func location(_ notes: NotesModel) -> String {

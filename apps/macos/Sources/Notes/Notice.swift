@@ -27,6 +27,8 @@ struct Notice: Equatable {
         case delete(deletionIds: [String])
         /// A note moved from `to`'s folder: undo files it there again.
         case move(id: String, to: String)
+        /// A note turned into a sticky or back: undo turns it again.
+        case sticky(id: String, was: Bool)
     }
 }
 

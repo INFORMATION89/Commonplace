@@ -12,7 +12,9 @@ import AppKit
     func section(_ title: String, _ items: [NSMenuItem]) -> [NSMenuItem] { [.sectionHeader(title: title)] + items }
     let inBook = notes.scopeIsBook
 
-    var menu: [NSMenuItem] = []
+    var menu: [NSMenuItem] = section("Show", TypeFilter.allCases.map { filter in
+      choice(filter.rawValue, checked: { notes.typeFilter == filter }) { Task { await notes.setTypeFilter(filter) } }
+    })
     let nested = choice("Include Nested Notes", checked: { state.preferences.includeNested }) {
       state.preferences.includeNested.toggle()
       let include = state.preferences.includeNested

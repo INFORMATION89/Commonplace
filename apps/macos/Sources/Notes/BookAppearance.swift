@@ -47,17 +47,24 @@ struct BookAppearance: Equatable {
     var ink: Ink? { Self.inks.first { $0.id == color } }
 }
 
-/// What `.commonplace/library.json` says about books. Everything this app does not know in the file is kept.
+/// What `.commonplace/library.json` says about books and stickies. Everything this app does not know in the file is kept.
 struct LibraryDetails: Equatable {
     static let format = 1
 
     private(set) var books: [String: BookAppearance] = [:]
+    /// By note id.
+    private(set) var stickies: [String: Sticky] = [:]
 
     init() {}
 
     /// A damaged or newer file gives plain books.
     init(text: String) {
-        guard let file = try? Self.object(text), let stored = file["books"] as? [String: Any] else { return }
+        guard let file = try? Self.object(text) else { return }
+        for (id, value) in file["stickies"] as? [String: Any] ?? [:] {
+            guard let entry = value as? [String: Any], entry["type"] as? String == "sticky" else { continue }
+            stickies[id] = Sticky(tint: entry["tint"] as? String)
+        }
+        let stored = file["books"] as? [String: Any] ?? [:]
         // Two entries for one folder: the same one wins every time.
         for key in stored.keys.sorted() {
             guard let entry = stored[key] as? [String: Any], let path = entry["path"] as? String,
@@ -93,6 +100,34 @@ struct LibraryDetails: Equatable {
         entry["color"] = look.color
         books[key ?? UUID().uuidString.lowercased()] = entry
         file["books"] = books
+        return try write(file)
+    }
+
+    /// `text` with a note marked as a sticky or not. The paper stays with the note either way, so converting back
+    /// finds it again.
+    static func text(_ text: String, sticky: Bool, note id: String) throws -> String {
+        try change(text, note: id) { entry in entry["type"] = sticky ? "sticky" : nil }
+    }
+
+    static func text(_ text: String, tint: String, note id: String) throws -> String {
+        try change(text, note: id) { entry in entry["tint"] = tint }
+    }
+
+    private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Void) throws -> String {
+        var file = try object(text)
+        if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
+        var stickies = file["stickies"] as? [String: Any] ?? [:]
+        if stickies[id] != nil, !(stickies[id] is [String: Any]) { throw Unwritable() }
+        let old = stickies[id] as? [String: Any] ?? [:]
+        var entry = old
+        edit(&entry)
+        if NSDictionary(dictionary: old).isEqual(to: entry) { return text }
+        stickies[id] = entry
+        file["stickies"] = stickies
+        return try write(file)
+    }
+
+    private static func write(_ file: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(
             withJSONObject: file, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: data, as: UTF8.self) + "\n"
