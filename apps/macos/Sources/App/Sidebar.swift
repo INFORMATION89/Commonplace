@@ -6,8 +6,32 @@ import UniformTypeIdentifiers
 @Observable @MainActor final class SidebarState {
   /// Raised to move focus into the search field.
   var searchFocus = 0
-  var grouping: ListGrouping = .date
-  var sorting: ListSorting = .edited
+  /// View Options, remembered: density and dates on this Mac, the order with the library.
+  var preferences: ListPreferences { didSet { if preferences != oldValue { preferences.save(to: defaults, library: libraryKey) } } }
+  var grouping: ListGrouping {
+    get { preferences.grouping }
+    set { preferences.choose(grouping: newValue) }
+  }
+  var sorting: ListSorting {
+    get { preferences.sorting }
+    set { preferences.choose(sorting: newValue) }
+  }
+  /// The binders shown open in the sidebar, remembered with the library.
+  var expanded: Set<String> { didSet { defaults.set(expanded.sorted(), forKey: expandedKey) } }
+  /// How many notes are selected in the list, when more than one.
+  var selectedCount = 0
+  /// Where the list was scrolled to in each place it has shown, so coming back returns there.
+  @ObservationIgnored let memory = ListMemory()
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let libraryKey: String
+  private var expandedKey: String { "sidebar.expanded." + libraryKey }
+
+  init(defaults: UserDefaults = .standard, library: String = "") {
+    self.defaults = defaults
+    libraryKey = library
+    preferences = ListPreferences(defaults: defaults, library: library)
+    expanded = Set(defaults.stringArray(forKey: "sidebar.expanded." + library) ?? [])
+  }
   var purging: DeletedNote?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
@@ -86,14 +110,8 @@ struct LibrarySidebar: View {
         if !notes.binders.isEmpty {
           Section("Binders") {
             let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
-            OutlineGroup(BinderNode.tree(notes.binders, books: books), children: \.children) { node in
-              DropTarget(destination: node.path, notes: notes) {
-                Label(node.name, systemImage: node.isBook ? "book.pages" : "folder")
-              }
-              .tag(node.isBook ? SidebarPlace.book(node.path) : SidebarPlace.binder(node.path))
-              .contextMenu {
-                Button("New Book…") { state.newBookName = ""; state.newBookParent = node.path }
-              }
+            ForEach(BinderNode.tree(notes.binders, books: books)) { node in
+              BinderRows(node: node, notes: notes, state: state)
             }
           }
         }
@@ -171,28 +189,92 @@ private struct MoveSheet: View {
   }
 }
 
-/// A sidebar row a note can be dropped on. It highlights only while a drag is over
-/// it, and does nothing with anything but a note from this app's list.
+/// A binder or book and, when it is open, what is inside it.
+private struct BinderRows: View {
+  let node: BinderNode
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+
+  var body: some View {
+    if let children = node.children {
+      DisclosureGroup(isExpanded: Binding(get: { state.expanded.contains(node.path) }, set: { open in
+        if open { state.expanded.insert(node.path) } else { state.expanded.remove(node.path) }
+      })) {
+        ForEach(children) { child in BinderRows(node: child, notes: notes, state: state) }
+      } label: { row }
+      .tag(tag)
+    } else {
+      row.tag(tag)
+    }
+  }
+
+  private var tag: SidebarPlace { node.isBook ? .book(node.path) : .binder(node.path) }
+
+  private var row: some View {
+    // A closed binder opens when a note rests over it, so it can be filed further in.
+    DropTarget(destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) }) {
+      Label(node.name, systemImage: node.isBook ? "book.pages" : "folder")
+    }
+    .contextMenu {
+      Button("New Book…") { state.newBookName = ""; state.newBookParent = node.path }
+    }
+  }
+}
+
+/// A sidebar row a note can be dropped on. The whole row lights only for a drop it would take: one note from this app's
+/// list that is not already there. Anything else is refused before it looks accepted.
 private struct DropTarget<Content: View>: View {
   let destination: String
   let notes: NotesModel
+  /// Shows what is inside, when the row has something closed.
+  var open: (() -> Void)?
   @ViewBuilder let content: Content
   @State private var targeted = false
 
   var body: some View {
     content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(.rect)
       .background(targeted ? Color.accentColor.opacity(Metric.currentRow) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], isTargeted: $targeted) { providers in
-        // Taken now: the drag is over by the time the items are read.
-        let drag = NoteDragSession.shared.current
-        guard drag != nil, !providers.isEmpty else { return false }
-        Task { @MainActor in
-          var tokens: [String] = []
-          for provider in providers { tokens.append(await Self.token(provider)) }
-          await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
-        }
-        return true
+      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, targeted: $targeted))
+      // Cancelled when the drag leaves before the wait is over.
+      .task(id: targeted) {
+        guard targeted, let open, (try? await Task.sleep(for: .seconds(Timing.dragOpen))) != nil else { return }
+        open()
       }
+  }
+}
+
+private struct NoteDropDelegate: DropDelegate {
+  let destination: String
+  let notes: NotesModel
+  @Binding var targeted: Bool
+
+  private var welcome: Bool {
+    MainActor.assumeIsolated {
+      NoteDrop.welcomes(NoteDragSession.shared.current, on: destination) { id in
+        notes.notes.first { $0.meta.id == id }.map { NoteFolders(path: $0.meta.path).names.joined(separator: "/") }
+      }
+    }
+  }
+
+  func dropEntered(info: DropInfo) { targeted = welcome }
+  func dropExited(info: DropInfo) { targeted = false }
+  func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: welcome ? .move : .forbidden) }
+
+  func performDrop(info: DropInfo) -> Bool {
+    targeted = false
+    let providers = info.itemProviders(for: [UTType(exportedAs: NoteDragSession.type)])
+    // Taken now: the drag is over by the time the items are read.
+    let drag = MainActor.assumeIsolated { NoteDragSession.shared.current }
+    guard welcome, !providers.isEmpty else { return false }
+    let notes = notes, destination = destination
+    Task { @MainActor in
+      var tokens: [String] = []
+      for provider in providers { tokens.append(await Self.token(provider)) }
+      await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
+    }
+    return true
   }
 
   private static func token(_ provider: NSItemProvider) async -> String {
@@ -231,7 +313,10 @@ struct Sidebar: View {
 
   private var list: some View {
     let now = Date()
-    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: state.grouping.effective(inBook: notes.scopeIsBook), sorting: state.sorting, roles: notes.roles)
+    let preferences = state.preferences
+    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles)
+    let pinned = Set(notes.pinned)
+    let details = ListRow.details(rows, scope: scopePath, searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -260,15 +345,41 @@ struct Sidebar: View {
       },
       focusNote: { library?.focusNote() })
     let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
-    return NoteListView(rows: rows, openID: notes.openID, pinned: Set(notes.pinned), books: books, paper: state.paper, actions: actions)
+    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
+      place: "\(notes.scope)\u{0}\(notes.query)", memory: state.memory, selected: { count in
+        let shown = count > 1 ? count : 0
+        if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
+      })
       // Under the place and count in the column's top accessory: rows scroll beneath it.
       .ignoresSafeArea(.container, edges: state.headerInAccessory ? .top : [])
       .overlay {
-        if notes.notes.isEmpty {
-          ContentUnavailableView(notes.query.isEmpty ? "No Notes" : "No Results", systemImage: notes.query.isEmpty ? "note.text" : "magnifyingglass",
-            description: Text(notes.query.isEmpty ? "Press ⌘N to write one." : "Try other words."))
-        }
+        if notes.notes.isEmpty { empty }
       }
+  }
+
+  private var scopePath: String {
+    switch notes.scope {
+    case .all, .loose: ""
+    case .binder(let path), .book(let path): path
+    }
+  }
+
+  private var empty: some View {
+    let state = state, notes = notes
+    let content = EmptyList.list(scope: notes.scope, placeTitle: notes.placeTitle, query: notes.query, failed: notes.listFailed)
+    return ContentUnavailableView {
+      Text(content.title).font(.headline)
+    } description: {
+      if let message = content.message { Text(message) }
+    } actions: {
+      switch content.action {
+      case .newNote: Button("New Note") { Task { await notes.newNote() } }.accessibilityIdentifier("emptyNewNote")
+      case .newBook(let parent): Button("New Book…") { state.newBookName = ""; state.newBookParent = parent }
+      case .clearSearch: Button("Clear Search") { notes.search("") }.accessibilityIdentifier("emptyClearSearch")
+      case .retry: Button("Retry") { Task { await notes.retryList() } }
+      case nil: EmptyView()
+      }
+    }
   }
 
   private var deleted: some View {
@@ -290,7 +401,11 @@ struct Sidebar: View {
     }
     .listStyle(.sidebar)
     .scrollContentBackground(.hidden)
-    .overlay { if notes.deleted.isEmpty { ContentUnavailableView("Nothing Deleted", systemImage: "trash") } }
+    .overlay {
+      if notes.deleted.isEmpty {
+        ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
+      }
+    }
   }
 }
 
@@ -303,15 +418,20 @@ struct ListHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        // The actions share the title's line.
-        HStack(spacing: Metric.gap) {
-          Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
-          Spacer(minLength: 0)
-          if !notes.showingDeleted { actions }
+        // The actions share the title's line. A long title truncates; only when large text leaves it no room do they
+        // take a line of their own.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: Metric.gap) {
+            title
+            if !notes.showingDeleted { actions }
+          }
+          .frame(minHeight: Metric.barControl)
+          VStack(alignment: .trailing, spacing: Metric.rowGap) {
+            title
+            if !notes.showingDeleted { actions }
+          }
         }
-        .frame(minHeight: Metric.barControl)
-        Text(notes.countText).font(.subheadline).foregroundStyle(.secondary)
+        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
       }
       .padding(.horizontal, inset)
       .accessibilityElement(children: .contain)
@@ -327,6 +447,18 @@ struct ListHeader: View {
     }
   }
 
+  private var title: some View {
+    Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
+      .help(notes.placeTitle)
+      .accessibilityAddTraits(.isHeader)
+      .frame(minWidth: Metric.headerTitle, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// A selection of several says how many; otherwise the search's matches or the place's notes.
+  private var subtitle: String {
+    state.selectedCount > 1 && !notes.showingDeleted ? "\(state.selectedCount) selected" : notes.countText
+  }
+
   /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
   private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
 
@@ -337,28 +469,24 @@ struct ListHeader: View {
       ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
         viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
       }
-      ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote") { _ in
+      ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
         Task { await notes.newNote() }
       }
     }
     .fixedSize()
   }
 
+  /// A new note is loose: from inside a binder or book the button says so.
+  private var newNoteHelp: String? {
+    switch notes.scope {
+    case .all, .loose: nil
+    case .binder, .book: "New Note in Loose Notes"
+    }
+  }
+
   private func viewOptions() -> NSMenu {
     let menu = NSMenu()
-    let state = state, inBook = notes.scopeIsBook
-    menu.addItem(.sectionHeader(title: "Group By"))
-    for choice in ListGrouping.allCases where !(choice == .book && inBook) {
-      let item = ActionItem(choice.rawValue) { state.grouping = choice }
-      item.checked = { state.grouping.effective(inBook: inBook) == choice }
-      menu.addItem(item)
-    }
-    menu.addItem(.sectionHeader(title: "Sort By"))
-    for choice in ListSorting.allCases {
-      let item = ActionItem(choice.rawValue) { state.sorting = choice }
-      item.checked = { state.sorting == choice }
-      menu.addItem(item)
-    }
+    for item in ListViewMenu.items(state, notes) { menu.addItem(item) }
     return menu
   }
 }
@@ -368,6 +496,7 @@ private struct ListActionButton: NSViewRepresentable {
   let symbol: String
   let label: String
   let identifier: String
+  var help: String?
   var opensMenu = false
   let action: (NSButton) -> Void
 
@@ -393,7 +522,10 @@ private struct ListActionButton: NSViewRepresentable {
     return button
   }
 
-  func updateNSView(_ button: NSButton, context: Context) { context.coordinator.action = action }
+  func updateNSView(_ button: NSButton, context: Context) {
+    context.coordinator.action = action
+    button.toolTip = help ?? label
+  }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
     CGSize(width: Metric.barControl, height: Metric.barControl)

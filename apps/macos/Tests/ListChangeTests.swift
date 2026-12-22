@@ -103,7 +103,7 @@ struct ListChangeTests {
         let rows = ListRow.rows(groups: groups, notes: notes, query: "", now: now, calendar: calendar)
         #expect(rows.map(\.id) == ["h-" + groups[0].listID, "n-b", "h-" + groups[1].listID, "n-a"])
         let found = ListRow.rows(groups: groups, notes: notes, query: "x", now: now, calendar: calendar)
-        #expect(found.map(\.id) == ["h-results", "n-a", "n-b"])
+        #expect(found.map(\.id) == ["n-a", "n-b"])
         #expect(ListRow.rows(groups: [], notes: [], query: "x", now: now, calendar: calendar).isEmpty)
     }
 
@@ -123,7 +123,7 @@ struct ListChangeTests {
             notes: notes, pinned: [], nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
         func rows(_ group: ListGrouping, _ sort: ListSorting) -> [ListRow] {
             ListRow.rows(
-                groups: groups, notes: notes, query: "Trip", now: now, calendar: .current, grouping: group,
+                groups: groups, notes: notes, query: "", now: now, calendar: .current, grouping: group,
                 sorting: sort)
         }
         #expect(rows(.none, .title).compactMap(\.hit).map(\.meta.id) == ["loose", "travel", "work"])

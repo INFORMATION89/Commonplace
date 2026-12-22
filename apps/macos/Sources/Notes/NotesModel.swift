@@ -92,6 +92,10 @@ final class NotesModel {
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
+    /// The last listing failed, so an empty list does not mean there are no notes.
+    private(set) var listFailed = false
+    /// Whether a binder's list includes the notes in the folders inside it.
+    private(set) var includesNested = true
     /// Which part of the library the list shows, besides Recently Deleted.
     enum Scope: Equatable {
         case all
@@ -868,6 +872,19 @@ final class NotesModel {
         }
     }
 
+    func retryList() async {
+        await enqueue {
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
+    func setIncludesNested(_ include: Bool) async {
+        await enqueue {
+            self.includesNested = include
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
     func hideDeleted() async {
         await enqueue {
             self.showingDeleted = false
@@ -1150,7 +1167,9 @@ final class NotesModel {
     }
 
     private func reloadList() throws {
+        listFailed = true
         let listed = try store.search(query)
+        listFailed = false
         // The sidebar's binders come from the whole library, so a search does not empty them.
         // A book with no notes is shown too, from its stored role.
         if query.isEmpty {
@@ -1179,8 +1198,9 @@ final class NotesModel {
         case .all: return true
         case .loose: return folders.isEmpty
         case .binder(let path), .book(let path):
-            // A binder or book holds its own notes and everything under it.
+            // A binder or book holds its own notes and everything under it; a binder can be asked for its own only.
             let parts = path.split(separator: "/").map(String.init)
+            if case .binder = scope, !includesNested { return folders == parts }
             return folders.count >= parts.count && Array(folders.prefix(parts.count)) == parts
         }
     }

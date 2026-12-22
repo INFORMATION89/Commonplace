@@ -102,7 +102,7 @@ struct SearchPane: View {
       }
       Text(status(search)).font(.callout).foregroundStyle(.secondary)
     }
-    .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
+    .padding(.horizontal, PaneLayout.margin).padding(.top, Metric.paneInset).padding(.bottom, Metric.gap)
     ScrollViewReader { scroll in
       List {
         ForEach(search.groups) { group in
@@ -186,7 +186,7 @@ struct OutlinePane: View {
             .background(index == model.section ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
           }
         }
-        .padding(.horizontal, PaneLayout.margin - Metric.gap / 2).padding(.vertical, Metric.gap)
+        .padding(.horizontal, PaneLayout.margin - Metric.gap / 2).padding(.top, Metric.paneInset).padding(.bottom, Metric.gap)
       }
     }
   }

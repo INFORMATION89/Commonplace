@@ -166,7 +166,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     // The system's glass capsule (the standard material before macOS 26) around the line.
     let shell = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
     let host = NoticeHost(around: shell, messages: messages)
-    messages.pointerIsOver = { [weak host] in host?.hasPointer == true }
+    // Keyboard focus inside the capsule holds it the same way.
+    messages.pointerIsOver = { [weak host] in host?.hasPointer == true || host?.hasFocus == true }
     let bottom = host.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Metric.noticeRest)
     noticeBottom = bottom
     host.isHidden = messages.current == nil
@@ -516,6 +517,7 @@ private final class NoticeHost: NSView {
   }
   required init?(coder: NSCoder) { nil }
   override func hitTest(_ point: NSPoint) -> NSView? { messages.current == nil ? nil : super.hitTest(point) }
+  var hasFocus: Bool { (window?.firstResponder as? NSView)?.isDescendant(of: self) == true }
   /// The pointer is on the capsule, in the active app, with no other window over it.
   var hasPointer: Bool {
     guard NSApp.isActive, !isHiddenOrHasHiddenAncestor, let window, window.isVisible else { return false }

@@ -14,6 +14,35 @@ enum ListGrouping: String, CaseIterable {
 enum ListSorting: String, CaseIterable {
     case edited = "Last Edited"
     case title = "Title"
+
+    /// The two directions of this order, the usual one first.
+    var directions: [String] { self == .edited ? ["Newest First", "Oldest First"] : ["A to Z", "Z to A"] }
+}
+
+/// What one row shows besides its title.
+struct RowDetail: Equatable {
+    /// A line of the note's text; nil when there is none that says more than the title.
+    var excerpt: String?
+    /// The folders, when they tell the reader something the place and heading do not.
+    var location: [String] = []
+    var date: String?
+    /// Marks a pinned note among search results, where no Pinned heading says it.
+    var pinMark = false
+}
+
+/// When a note was last edited, short: the time today, the day and month this year, the year too before that.
+enum NoteDate {
+    static func short(_ ms: Int64, now: Date, calendar: Calendar) -> String {
+        let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+        var style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+        if calendar.isDate(date, inSameDayAs: now) {
+            style = style.hour().minute()
+        } else {
+            style = style.month(.abbreviated).day()
+            if !calendar.isDate(date, equalTo: now, toGranularity: .year) { style = style.year() }
+        }
+        return date.formatted(style)
+    }
 }
 
 /// One line of the note list: a heading or a note. The list's state is the model's (`NotesModel.groups`); a table only
@@ -34,38 +63,48 @@ enum ListRow: Equatable {
         if case .note(let hit) = self { hit } else { nil }
     }
 
-    /// The lines for the groups the core made, or for a search: one heading and the notes found.
+    /// The lines of the list. A search is one flat set, newest first; browsing shows the pinned notes once at the top,
+    /// in the order they were pinned, then the rest grouped and sorted as chosen.
     static func rows(
         groups: [NoteGroup], notes: [NoteHit], query: String, now: Date, calendar: Calendar,
-        grouping: ListGrouping = .date, sorting: ListSorting = .edited,
+        grouping: ListGrouping = .date, sorting: ListSorting = .edited, reversed: Bool = false,
         roles: LibraryRoles = LibraryRoles()
     )
         -> [ListRow]
     {
-        func ordered(_ hits: [NoteHit]) -> [NoteHit] {
+        func ordered(_ hits: [NoteHit], by sorting: ListSorting, reversed: Bool) -> [NoteHit] {
             hits.sorted { a, b in
                 if sorting == .title {
                     let order = a.meta.title.localizedStandardCompare(b.meta.title)
-                    if order != .orderedSame { return order == .orderedAscending }
+                    if order != .orderedSame { return order == (reversed ? .orderedDescending : .orderedAscending) }
                 } else if a.meta.modifiedMs != b.meta.modifiedMs {
-                    return a.meta.modifiedMs > b.meta.modifiedMs
+                    return reversed ? a.meta.modifiedMs < b.meta.modifiedMs : a.meta.modifiedMs > b.meta.modifiedMs
                 }
                 return a.meta.path.localizedStandardCompare(b.meta.path) == .orderedAscending
             }
         }
-        if !query.isEmpty && grouping == .date {
-            guard !notes.isEmpty else { return [] }
-            return [.heading(id: "results", title: "\(notes.count) found")] + ordered(notes).map(ListRow.note)
+        if !query.isEmpty { return ordered(notes, by: .edited, reversed: false).map(ListRow.note) }
+        func sorted(_ hits: [NoteHit]) -> [NoteHit] { ordered(hits, by: sorting, reversed: reversed) }
+
+        var lines: [ListRow] = []
+        let pinnedGroup = groups.first { $0.kind == .pinned }
+        if let group = pinnedGroup {
+            lines.append(.heading(id: group.listID, title: group.title(now: now, calendar: calendar)))
+            lines += group.notes.map(ListRow.note)
         }
-        switch grouping {
+        let pinnedIDs = Set(pinnedGroup?.notes.map(\.meta.id) ?? [])
+        let rest = notes.filter { !pinnedIDs.contains($0.meta.id) }
+
+        // Date headings say nothing about an alphabetical list.
+        switch grouping == .date && sorting == .title ? .none : grouping {
         case .none:
-            return ordered(notes).map(ListRow.note)
+            if pinnedGroup != nil, !rest.isEmpty { lines.append(.heading(id: "others", title: "Notes")) }
+            lines += sorted(rest).map(ListRow.note)
         case .binder:
-            let byFolder = Dictionary(grouping: notes) { NoteFolders(path: $0.meta.path).line }
-            return byFolder.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap {
-                folder in
-                [ListRow.heading(id: "binder-" + folder, title: folder.isEmpty ? "Loose Notes" : folder)]
-                    + ordered(byFolder[folder] ?? []).map(ListRow.note)
+            let byFolder = Dictionary(grouping: rest) { NoteFolders(path: $0.meta.path).line }
+            for folder in byFolder.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+                lines.append(.heading(id: "binder-" + folder, title: folder.isEmpty ? "Loose Notes" : folder))
+                lines += sorted(byFolder[folder] ?? []).map(ListRow.note)
             }
         case .book:
             // The nearest folder known as a book; a note outside one keeps its folder line.
@@ -77,20 +116,52 @@ enum ListRow: Equatable {
                 }
                 return folders.joined(separator: "/")
             }
-            let byBook = Dictionary(grouping: notes, by: book)
-            return byBook.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.flatMap {
-                path in
+            let byBook = Dictionary(grouping: rest, by: book)
+            for path in byBook.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
                 let title = path.isEmpty ? "Loose Notes" : path.split(separator: "/").joined(separator: " › ")
-                return [ListRow.heading(id: "book-" + path, title: title)]
-                    + ordered(byBook[path] ?? []).map(ListRow.note)
+                lines.append(.heading(id: "book-" + path, title: title))
+                lines += sorted(byBook[path] ?? []).map(ListRow.note)
             }
         case .date:
-            return groups.flatMap { group in
-                [ListRow.heading(id: group.listID, title: group.title(now: now, calendar: calendar))]
-                    + ordered(group.notes).map(ListRow.note)
+            let dated = groups.filter { $0.kind != .pinned }
+            for group in reversed ? dated.reversed() : dated {
+                lines.append(.heading(id: group.listID, title: group.title(now: now, calendar: calendar)))
+                lines += sorted(group.notes).map(ListRow.note)
             }
         }
+        return lines
+    }
 
+    /// What each note row shows, by line id. `scope` is the folder the list is showing ("" for the whole library):
+    /// a location the place or the heading above already says is left out.
+    static func details(
+        _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool, compact: Bool,
+        now: Date, calendar: Calendar
+    ) -> [String: RowDetail] {
+        var result: [String: RowDetail] = [:]
+        var heading = ""
+        for row in rows {
+            guard case .note(let hit) = row else {
+                heading = row.id
+                continue
+            }
+            var detail = RowDetail()
+            let excerpt = hit.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !compact, !excerpt.isEmpty,
+                excerpt.localizedCaseInsensitiveCompare(hit.meta.title) != .orderedSame
+            {
+                detail.excerpt = excerpt
+            }
+            let folders = NoteFolders(path: hit.meta.path)
+            let path = folders.names.joined(separator: "/")
+            if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line, heading != "h-book-" + path {
+                detail.location = folders.names
+            }
+            if showDates { detail.date = NoteDate.short(hit.meta.modifiedMs, now: now, calendar: calendar) }
+            detail.pinMark = searching && pinned.contains(hit.meta.id)
+            result[row.id] = detail
+        }
+        return result
     }
 }
 

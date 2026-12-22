@@ -308,22 +308,13 @@ import AppKit
       if window.library != nil {
         system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
         shared($0, ["notelist"])
-        if let state = window.library?.sidebar {
-          nested($0, "Group By") { menu in
-            for choice in ListGrouping.allCases where !(choice == .book && window.library?.notes.scopeIsBook == true) {
-              let item = ActionItem(choice.rawValue) { state.grouping = choice }
-              item.checked = { state.grouping.effective(inBook: window.library?.notes.scopeIsBook == true) == choice }
-              menu.addItem(item)
-            }
-          }
-          nested($0, "Sort By") { menu in
-            for choice in ListSorting.allCases {
-              let item = ActionItem(choice.rawValue) { state.sorting = choice }
-              item.checked = { state.sorting == choice }
-              menu.addItem(item)
-            }
-          }
-        }
+        if let library = window.library { nested($0, "List Options") { menu in
+          // Built again each time it opens: what it offers follows where the list is.
+          let options = ListOptionsMenu(library)
+          menu.delegate = options
+          objc_setAssociatedObject(menu, &ListOptionsMenu.owner, options, .OBJC_ASSOCIATION_RETAIN)
+          options.menuNeedsUpdate(menu)
+        } }
       }
       system($0, "Show Toolbar", "toggleToolbarShown:", symbol: "menubar.rectangle")
       system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:", symbol: "slider.horizontal.3")

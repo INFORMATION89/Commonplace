@@ -43,6 +43,8 @@ enum SaveState: Equatable {
 /// `AppConfig`, and not while the pointer is over it.
 @MainActor @Observable final class MessageCenter {
     private(set) var current: Notice?
+    /// Which showing `current` is: two messages with the same words are still two, each with its own time.
+    @ObservationIgnored private var showing = 0
     @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var dismissing: Task<Void, Never>?
     /// Whether the pointer really is over the message now. The view's "pointer left" is not always sent (the message
@@ -54,6 +56,7 @@ enum SaveState: Equatable {
     }
 
     func show(_ next: Notice) {
+        showing += 1
         current = next
         schedule()
     }
@@ -83,10 +86,11 @@ enum SaveState: Equatable {
     private func schedule() {
         dismissing?.cancel()
         guard let shown = current else { return }
+        let number = showing
         let wait = AppConfig.messageTime(shown)
         dismissing = Task { [sleep] in
             try? await sleep(wait)
-            guard !Task.isCancelled, self.current == shown else { return }
+            guard !Task.isCancelled, self.showing == number else { return }
             // A newer message can arrive under a resting pointer without any "pointer entered".
             if self.pointerIsOver?() == true { self.watch() } else { self.current = nil }
         }

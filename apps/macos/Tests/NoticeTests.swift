@@ -18,6 +18,16 @@ import Testing
         return messages
     }
 
+    @Test func theSameMessageShownAgainGetsItsOwnTime() async {
+        let messages = center(Pointer())
+        messages.show(brief)
+        await clock.advance(AppConfig.briefMessage * 0.8)
+        messages.show(brief)
+        // The first showing's timer comes due here and must leave the second one up.
+        await clock.advance(AppConfig.briefMessage * 0.5)
+        #expect(messages.current == brief)
+    }
+
     @Test func aMissedPointerExitStillLetsTheMessageGo() async {
         let pointer = Pointer()
         let messages = center(pointer)

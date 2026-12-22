@@ -25,7 +25,14 @@ enum Metric {
   static let toolbarGlass = (spill: CGFloat(24), below: CGFloat(6), fade: CGFloat(16), lightTint: CGFloat(0.4), darkTint: CGFloat(0.85), inactiveWash: CGFloat(0.92))
   /// The note list's lines: a note (without and with its folders under it) and a date heading. The system's inset
   /// table adds its own space above each later heading, so the heading itself stays short.
-  static let listRow = (note: CGFloat(52), noteWithFolders: CGFloat(68), heading: CGFloat(20))
+  /// A note row is its lines of text plus this padding above and below.
+  static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
+  /// A row's title keeps at least this width: the date goes first.
+  static let rowTitle: CGFloat = 90
+  /// The list header's title keeps at least this width beside its buttons.
+  static let headerTitle: CGFloat = 110
+  /// The top inset every inspector tab starts at, matching the grouped form's.
+  static let paneInset: CGFloat = 10
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
@@ -144,6 +151,8 @@ enum Timing {
   static let columns = 0.25
   /// The reset arrow fades in and out of its reserved slot.
   static let reset = 0.15
+  /// A dragged note rests this long over a closed binder before it opens.
+  static let dragOpen = 0.6
 }
 
 /// System symbols for shared commands. Commands without one use their name.
