@@ -75,6 +75,14 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         }
       }
       controller.editor.onProcessEnded = { Task { await notes.pageStopped() } }
+      if let paths = try? AppPaths.evaluation() {
+        let quick = QuickSticky(notes: notes, store: store, drafts: QuickDraftStore(folder: paths.drafts), pictures: pictures)
+        quick.showMain = { [weak controller] in controller?.showWindow(nil) }
+        controller.quickSticky = quick
+        GlobalShortcut.shared.pressed = { [weak quick] in quick?.invoke() }
+        // A shortcut another app has taken since is shown as it was set; the File command still works.
+        _ = GlobalShortcut.shared.restore()
+      }
       return controller
     }
 
@@ -92,13 +100,17 @@ final class Evaluation: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidResignActive(_ notification: Notification) {
-    if let notes = library?.notes { Task { await notes.save() } }
+    Task {
+      await window?.quickSticky?.save()
+      await library?.notes.save()
+    }
   }
 
   /// Quitting waits for the save. A failed save keeps a recovery copy, and if even that fails the app stays open.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let notes = library?.notes else { return .terminateNow }
     Task {
+      await window?.quickSticky?.save()
       let allowed = await notes.prepareToQuit()
       NSApp.reply(toApplicationShouldTerminate: allowed)
     }

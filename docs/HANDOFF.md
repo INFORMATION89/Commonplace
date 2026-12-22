@@ -20,7 +20,7 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; no color filter (S7); type and color stay on one device.
 Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
 
-**Quick Sticky (draft safety only; nothing to see yet).** `Notes/QuickDraft.swift` keeps typed text in a private file until it is in a note, makes one note per capture, never overwrites a change and never deletes. It is not wired to anything. Still to build: the capture window, global shortcut, File command, Float on Top, Open in Commonplace (Q1–Q5, Q2a, Q7). The window needs a second live editor page, which should be built where it can be launched and checked; Q6 and concurrent editing stay off until independent review.
+**Quick Sticky (built, never run).** [Design and limits](specs/LIBRARY_UI.md#mac-quick-sticky-built-never-run). Window (`App/QuickSticky.swift`), shortcut recorder, File › Quick Sticky and Unfinished Quick Stickies, Float on Top, Done, Open in Commonplace; rules in `Notes/QuickSession.swift` with tests. All of Q1–Q7 and Q2a is unverified on screen; Q6 concurrent editing stays off until independent review.
 
 **Tasks (read-only list, built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with Completed and Past reminders toggles, search, and the source note; choosing one opens its note. Due dates, "(due 17:00)", reminders and repeats are read; calendar rules for repeats are written and tested. Nothing is written to a note.
 The list now opens a task at its line, marks it briefly, and checks or unchecks it (the note opens, only the box changes, then it saves). Repeating tasks and ones with a completion date are checked only in the note. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **their commit needs independent review**. Not built: Set Due Date and Set Reminder, alerts, device defaults, snooze, recurrence advance. Marker writing stays off until the Obsidian trial passes.
@@ -28,7 +28,7 @@ Limits: every note is read when the list is first opened; a change outside the a
 
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
-**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Quick Sticky has no window; Tasks is read-only. Item 9 from Batch 1: no new lead.
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Tasks is read-only. Item 9 from Batch 1: no new lead.
 
 **Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
 **Not done.** Final List review: the "addendum section 4" it refers to was not found in the repository or the brief.
@@ -51,6 +51,7 @@ Limits: every note is read when the list is first opened; a change outside the a
 - [ ] Book title menu and binder row menu: keyboard, VoiceOver, long names.
 - [ ] Independent storage and recovery review (filing, roles writes, library file, Quick Sticky drafts) and the safety tests.
 - [ ] Android build against the new core.
+- [ ] Quick Sticky: record a shortcut (also one that is taken); press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
 - [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
 - [ ] Tasks: groups, toggles, search, opening a task, Back, keyboard and VoiceOver on rows.

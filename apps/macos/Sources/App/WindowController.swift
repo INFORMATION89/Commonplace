@@ -63,6 +63,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private let optional = ["task", "bold", "italic", "strikethrough", "link", "bullet", "number", "quote", "table", "attachment", "undo", "redo",
     "outline", "info", "appearance", "find", "focus.chrome", "focus.paragraph", "focus.typewriter", "source", "commands"]
 
+  var quickSticky: QuickSticky?
+  /// The File submenu keeps only a weak hold on its delegate.
+  private(set) lazy var unfinishedQuickStickies = UnfinishedQuickStickies { [weak self] in self?.quickSticky }
+
   init(model: EditorModel, library: Library?) {
     self.model = model
     self.library = library

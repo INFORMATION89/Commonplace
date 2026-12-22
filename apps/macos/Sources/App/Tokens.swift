@@ -4,6 +4,10 @@ import AppKit
 // come from the shared editor; everything else is a system default.
 enum Metric {
   static let window = CGSize(width: 1280, height: 760)
+  static let quickSticky = CGSize(width: 420, height: 320)
+  static let quickStickyMinimum = CGSize(width: 400, height: 220)
+  /// How much of the paper shows in the Quick Sticky window's frame and footer.
+  static let quickStickyWash = CGFloat(0.55)
   static let minimumWindow = CGSize(width: 480, height: 400)
   static let minimumEditor: CGFloat = 400
   /// How far inside the page's edge a click beside it lands.

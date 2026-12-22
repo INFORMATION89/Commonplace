@@ -1,7 +1,7 @@
 import CommonplaceCore
 import Foundation
 
-/// Draft safety for Quick Sticky (D-032 addendum; LIBRARY_UI "Mac Quick Sticky: draft safety"). No window uses it yet.
+/// Draft safety for Quick Sticky (D-032 addendum; LIBRARY_UI "Mac Quick Sticky: draft safety"). The window is `App/QuickSticky.swift`.
 /// What is typed is written to a private file before the library is touched, and that file is removed only once the
 /// same text is in a note.
 struct QuickDraft: Codable, Equatable {
@@ -11,6 +11,9 @@ struct QuickDraft: Codable, Equatable {
     var noteID: String?
     var header = ""
     var baseHash = ""
+    /// A title typed in the page, and the paper chosen; nil while neither was.
+    var title: String?
+    var tint: String?
 }
 
 /// Private draft files, one per capture, kept in the State folder. Never in the library, never logged.
@@ -71,10 +74,22 @@ struct QuickDraftStore {
         try drafts.keep(draft)
     }
 
+    /// Keeps a typed title or a chosen paper with the draft, under the same rule: privately, before the library.
+    func set(title: String? = nil, tint: String? = nil) throws {
+        let next = (title ?? draft.title, tint ?? draft.tint)
+        guard next != (draft.title, draft.tint) else { return }
+        // A paper alone is not a note: it rides along with the first real input.
+        if next.0 != draft.title { unsaved = true }
+        (draft.title, draft.tint) = next
+        if unsaved { try drafts.keep(draft) }
+    }
+
+    var hasUnsavedText: Bool { unsaved && (draft.noteID != nil || !draft.body.isEmpty || draft.title != nil) }
+
     /// Puts the text in its note, making the note on the first real input. A capture never typed in makes nothing,
     /// and a cleared one is saved empty, never deleted. On a failure the draft file stays for another try.
     func save() throws {
-        guard unsaved, draft.noteID != nil || !draft.body.isEmpty else { return }
+        guard hasUnsavedText else { return }
         if draft.noteID == nil {
             let made = try store.create(title: nil, folder: "")
             draft.noteID = made.meta.id
@@ -99,6 +114,8 @@ struct QuickDraftStore {
             try drafts.keep(draft)
             throw VaultError.NotFound
         }
+        // A title that is taken keeps the draft, so it can be changed and saved again.
+        if let title = draft.title, let id = draft.noteID { _ = try store.rename(id, to: title) }
         unsaved = false
         try drafts.remove(draft.key)
     }

@@ -47,6 +47,8 @@ final class NotesModel {
     }
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
+    /// Asked before a note is read into the main editor.
+    @ObservationIgnored var claim: (String) async -> Void = { _ in }
     /// Called when only the saved state changes, for the window's subtitle.
     @ObservationIgnored var stateChanged: () -> Void = {}
     /// The page's latest revision we were told of, and the one known to be on disk.
@@ -474,6 +476,8 @@ final class NotesModel {
 
     private func performOpen(_ id: String, place: Place?) async {
         if open?.meta.id == id { return }
+        // Quick Sticky lets go of this note first, so two editors never hold it.
+        await claim(id)
         guard await leave() else { return }
         showingDeleted = false
         var note: NoteContent?
@@ -1140,6 +1144,14 @@ final class NotesModel {
         writeDetails(sticky ? "The note was not made a sticky" : "The sticky was not converted") {
             try LibraryDetails.text($0, sticky: sticky, note: id)
         }
+    }
+
+    /// For Quick Sticky's own note. Not queued, because a hand-over runs inside the queue; it shows no message and
+    /// offers no Undo in the main window.
+    func markQuickSticky(_ id: String, tint: String?) -> Bool {
+        guard performSetSticky(id, true) else { return false }
+        guard let tint else { return true }
+        return writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
     }
 
     func setTint(_ tint: String, of id: String) async {

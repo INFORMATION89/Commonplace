@@ -149,7 +149,7 @@ Android or Windows would also need does not go in Swift.
 - Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Binder and Show in Finder need the open note to be that one target.
 - The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
 
-## Mac Quick Sticky: draft safety (partly built, no window)
+## Mac Quick Sticky (built, never run)
 
 Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-additions-approved-d-114) for tint and destinations; Loose Notes capture alone needs neither.
 
@@ -160,6 +160,11 @@ Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-add
 5. Unsaved text is also written to a private file in the State folder (never the library, never logged) until the save succeeds, and offered again after a restart. Two drafts are listed separately; retry reuses the note already created.
 6. Clearing a saved body never deletes the note.
 
-Built in `Notes/QuickDraft.swift`, with tests: rules 1, 2, 5 (the draft files) and 6. Not built: the window, the shortcut, the File command, rules 3 and 4. Drafts are one file per capture in the private drafts folder the caller gives (the State folder). A crash between making the note and recording it in the draft leaves that first note empty and the retry makes a second holding the text: text is never lost. The core's create cannot take a chosen id, so the gap stays. A capture whose note was removed or moved to Recently Deleted makes a new note; the deleted one is left as it is, to be restored or not.
+Built: `Notes/QuickDraft.swift` and `Notes/QuickSession.swift` (the rules, with tests), `App/QuickSticky.swift` (window) and `App/GlobalShortcut.swift`. Drafts are one file per capture in `State/drafts`; File › Unfinished Quick Stickies lists them, and Quick Sticky resumes the capture on screen, else the first unsaved one, else starts a new one. A crash between making the note and recording it in the draft leaves that first note empty and the retry makes a second holding the text: text is never lost. The core's create cannot take a chosen id, so the gap stays. A capture whose note was removed or moved to Recently Deleted makes a new note; the deleted one is left as it is, to be restored or not.
+
+- The shortcut is unset until recorded in Settings › General, works only while Commonplace runs, and needs Command or Control. One already used by the menus or refused by the system is rejected.
+- While the Quick Sticky window has the keyboard, editor commands act on it, and the main window's note commands are greyed.
+- When the main window opens the capture's note, the capture saves and closes first.
+- Limits: the page's own colour is not tinted (only the frame and footer; tinting the page needs a bridge message that is not approved). The page's title field shows; a title typed there renames the note. Files cannot be added here; use Open in Commonplace. Looks chosen in this window are not saved.
 
 This changes where recovery data lives, so it needs the independent safety review before building is called done.

@@ -7,6 +7,8 @@ import AppKit
   var available: (@MainActor () -> Bool)?
   var checked: (@MainActor () -> Bool)?
   var retitle: (@MainActor () -> String)?
+  /// Also works while the Quick Sticky window has the keyboard. The rest act on the main window, so they wait.
+  var everywhere = false
   init(_ title: String, key: String = "", symbol: String? = nil, run: @escaping @MainActor () -> Void) {
     self.run = run
     super.init(title: title, action: #selector(choose), keyEquivalent: key)
@@ -18,6 +20,7 @@ import AppKit
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     if let retitle { let next = retitle(); if title != next { title = next } }
     if let checked { state = checked() ? .on : .off }
+    if NSApp.keyWindow is QuickPanel, !everywhere { return false }
     return available?() ?? true
   }
 }
@@ -26,19 +29,21 @@ import AppKit
 /// check mark always come from the command catalogue.
 @MainActor final class CommandItem: NSMenuItem, NSMenuItemValidation {
   let id: String
-  private let model: EditorModel
+  private let main: EditorModel
+  /// The editor with the keyboard: Quick Sticky's own while its window has it, so no command reaches the hidden note.
+  private var model: EditorModel { (NSApp.keyWindow as? QuickPanel)?.model ?? main }
   private let live: Bool
   /// live: part of the menu bar, so its shortcut must work.
   init(_ id: String, _ model: EditorModel, live: Bool = false, title: String? = nil) {
-    (self.id, self.model, self.live) = (id, model, live)
-    super.init(title: title ?? model.command(id)?.label ?? id, action: #selector(choose), keyEquivalent: "")
+    (self.id, main, self.live) = (id, model, live)
+    super.init(title: title ?? main.command(id)?.label ?? id, action: #selector(choose), keyEquivalent: "")
     target = self
     image = Symbol.image(id, self.title)
     rebind()
   }
   nonisolated required init(coder: NSCoder) { fatalError("Menus are built in code") }
   func rebind() {
-    guard let key = model.bindings[id]?.key.flatMap(KeyCombination.init) else {
+    guard let key = main.bindings[id]?.key.flatMap(KeyCombination.init) else {
       (keyEquivalent, keyEquivalentModifierMask) = ("", [])
       return
     }
@@ -162,7 +167,13 @@ import AppKit
     let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
     let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, newBinder, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
+    let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }
+    quick.available = { window.quickSticky != nil }
+    quick.everywhere = true
+    let unfinished = NSMenuItem(title: "Unfinished Quick Stickies", action: nil, keyEquivalent: "")
+    unfinished.submenu = NSMenu(title: unfinished.title)
+    unfinished.submenu?.delegate = window.unfinishedQuickStickies
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, quick, unfinished, newBinder, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
@@ -252,7 +263,9 @@ import AppKit
     menu(AppConfig.appName) {
       system($0, "About \(AppConfig.appName)", "orderFrontStandardAboutPanel:")
       $0.addItem(.separator())
-      $0.addItem(ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() })
+      let settings = ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() }
+      settings.everywhere = true
+      $0.addItem(settings)
       $0.addItem(.separator())
       let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
       services.submenu = NSMenu(title: "Services")

@@ -68,3 +68,69 @@ import Testing
         #expect(store.notes.values.contains { $0.text.hasSuffix("mine still") })
     }
 }
+
+@MainActor struct QuickSessionTests {
+    private func setup() -> (FakeStore, FakePage, QuickDraftStore) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "drafts-\(UUID().uuidString)")
+        return (FakeStore(), FakePage(), QuickDraftStore(folder: folder))
+    }
+
+    private func session(
+        _ store: FakeStore, _ page: FakePage, _ drafts: QuickDraftStore, restoring: QuickDraft? = nil,
+        marks: @escaping (String, String?) -> Void = { _, _ in }
+    ) -> QuickSession {
+        QuickSession(capture: QuickCapture(store: store, drafts: drafts, restoring: restoring), page: page) {
+            marks($0, $1)
+            return true
+        }
+    }
+
+    @Test func nothingTypedMakesNothingAndTextIsMarkedOnce() async {
+        let (store, page, drafts) = setup()
+        var marks: [String?] = []
+        let quick = session(store, page, drafts) { marks.append($1) }
+        #expect(await quick.open())
+        #expect(await quick.save() == .saved)
+        await quick.setTint("wada-hermosa-pink")
+        #expect(await quick.save() == .saved)
+        #expect(store.notes.isEmpty && marks.isEmpty)
+        page.text = "Ask Emi"
+        #expect(await quick.save() == .saved)
+        page.text = "Ask Emi today"
+        #expect(await quick.save() == .saved)
+        #expect(store.notes.count == 1 && marks == ["wada-hermosa-pink"])
+        // The note's own front matter stays, and the page is given only the body.
+        #expect(store.notes.values.first?.text.hasSuffix("---\nAsk Emi today") == true)
+        #expect(await quick.open())
+        #expect(page.text == "Ask Emi today")
+    }
+
+    @Test func aSilentPageOrAFailedSaveKeepsTheDraft() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.text = "one"
+        store.failing = ["save"]
+        #expect(await quick.save() == .failed(titleTaken: false))
+        #expect(drafts.all().map(\.body) == ["one"])
+        page.answers = false
+        store.failing = []
+        #expect(await quick.save() == .silent)
+        #expect(store.notes.count == 1)
+    }
+
+    @Test func aTypedTitleNamesTheNoteAndATakenOneIsReported() async throws {
+        let (store, page, drafts) = setup()
+        _ = try store.create(title: "Taken", folder: "")
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.text = "body"
+        page.typedTitle = "Taken"
+        #expect(await quick.save() == .failed(titleTaken: true))
+        #expect(drafts.all().count == 1)
+        page.typedTitle = "Mine"
+        #expect(await quick.save() == .saved)
+        #expect(store.notes.values.contains { $0.meta.title == "Mine" && $0.text.hasSuffix("body") })
+        #expect(store.notes.count == 2 && drafts.all().isEmpty)
+    }
+}

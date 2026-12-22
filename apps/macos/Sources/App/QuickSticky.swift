@@ -1,0 +1,351 @@
+import AppKit
+import CommonplaceCore
+
+/// The window Quick Sticky writes in. Command-Return is Done here, ahead of the page and the menu bar.
+final class QuickPanel: NSPanel {
+  var done: () -> Void = {}
+  var model: EditorModel?
+  override var canBecomeMain: Bool { false }
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if event.charactersIgnoringModifiers == "\r", event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+      done()
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+  override func cancelOperation(_ sender: Any?) { performClose(sender) }
+}
+
+/// Quick Sticky (LIBRARY_UI "Mac Quick Sticky"): one small window over its own editor page, for a capture that goes
+/// to Loose Notes. `QuickSession` holds the rules for the text; this is the window around it.
+@MainActor final class QuickSticky: NSObject, NSWindowDelegate {
+  private let notes: NotesModel
+  private let store: any NoteStoring
+  private let drafts: QuickDraftStore
+  /// Brings the main window forward.
+  var showMain: () -> Void = {}
+  private let model = EditorModel()
+  private let editor: EditorController
+  private let transport: WebTransport
+  private let panel: QuickPanel
+  private var session: QuickSession?
+  private var saving: Task<Void, Never>?
+  /// The app to go back to.
+  private var previous: NSRunningApplication?
+  private let message = NSTextField(wrappingLabelWithString: "")
+  private let colors = NSPopUpButton(frame: .zero, pullsDown: false)
+  private let float = NSButton()
+
+  init(notes: NotesModel, store: any NoteStoring, drafts: QuickDraftStore, pictures: AttachmentScheme) {
+    self.notes = notes
+    self.store = store
+    self.drafts = drafts
+    editor = EditorController(model: model, pictures: pictures)
+    transport = WebTransport(model: model, reload: {})
+    panel = QuickPanel(
+      contentRect: NSRect(origin: .zero, size: Metric.quickSticky),
+      styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+    super.init()
+    build()
+    transport.reload = { [weak self] in self?.editor.reloadPage() }
+    editor.onPageEvent = { [weak self] in self?.received($0) }
+    editor.onProcessEnded = { [weak self] in self?.pageStopped() }
+    notes.claim = { [weak self] in await self?.handOver($0) }
+  }
+
+  private func build() {
+    panel.model = model
+    panel.done = { [weak self] in self?.done() }
+    panel.delegate = self
+    panel.title = "Quick Sticky"
+    panel.titleVisibility = .hidden
+    panel.titlebarAppearsTransparent = true
+    panel.isReleasedWhenClosed = false
+    panel.hidesOnDeactivate = false
+    panel.isFloatingPanel = false
+    panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    panel.contentMinSize = Metric.quickStickyMinimum
+
+    float.setButtonType(.pushOnPushOff)
+    float.bezelStyle = .accessoryBarAction
+    float.image = NSImage(systemSymbolName: "pin", accessibilityDescription: "Float on Top")
+    float.toolTip = "Float on Top"
+    float.target = self
+    float.action = #selector(toggleFloat)
+    let accessory = NSTitlebarAccessoryViewController()
+    accessory.view = float
+    accessory.layoutAttribute = .trailing
+    panel.addTitlebarAccessoryViewController(accessory)
+
+    for paper in Sticky.papers {
+      let item = NSMenuItem(title: paper.name, action: nil, keyEquivalent: "")
+      item.image = StickyMenu.swatch(paper)
+      item.representedObject = paper.id
+      colors.menu?.addItem(item)
+    }
+    colors.target = self
+    colors.action = #selector(chooseColor)
+    colors.setAccessibilityLabel("Sticky Color")
+    colors.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+    let place = NSTextField(labelWithString: "Loose Notes")
+    place.textColor = .secondaryLabelColor
+    place.lineBreakMode = .byTruncatingTail
+    place.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    let open = NSButton(title: "Open in Commonplace", target: self, action: #selector(openInApp))
+    let finish = NSButton(title: "Done", target: self, action: #selector(done))
+    finish.toolTip = "Done (⌘Return)"
+    let footer = NSStackView()
+    footer.setViews([colors, place], in: .leading)
+    footer.setViews([open, finish], in: .trailing)
+    footer.spacing = Metric.gap
+    message.textColor = .secondaryLabelColor
+    message.font = .preferredFont(forTextStyle: .callout)
+    message.isHidden = true
+
+    let root = NSViewController()
+    root.view = NSView(frame: NSRect(origin: .zero, size: Metric.quickSticky))
+    root.addChild(editor)
+    let stack = NSStackView(views: [editor.view, message, footer])
+    stack.orientation = .vertical
+    stack.spacing = Metric.gap
+    stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: Metric.gap, right: 0)
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    root.view.addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: root.view.safeAreaLayoutGuide.topAnchor),
+      stack.bottomAnchor.constraint(equalTo: root.view.bottomAnchor),
+      stack.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
+      stack.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
+      editor.view.widthAnchor.constraint(equalTo: stack.widthAnchor),
+      message.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Metric.gap),
+      footer.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Metric.gap),
+    ])
+    panel.contentViewController = root
+    panel.setContentSize(Metric.quickSticky)
+    panel.center()
+  }
+
+  // MARK: Showing
+
+  /// The shortcut and File › Quick Sticky: the capture in progress, or the oldest unsaved one, or a new one.
+  func invoke() {
+    remember()
+    if session != nil { return front() }
+    present(drafts.all().first)
+  }
+
+  var unfinished: [QuickDraft] { drafts.all().filter { $0.key != session?.capture.draft.key } }
+
+  func resume(_ draft: QuickDraft) {
+    remember()
+    Task {
+      // The one on screen keeps its own draft if it cannot be saved now.
+      if let session { _ = await session.save() }
+      retire()
+      present(draft)
+    }
+  }
+
+  private func remember() {
+    let front = NSWorkspace.shared.frontmostApplication
+    if front != .current { previous = front }
+  }
+
+  private func present(_ draft: QuickDraft?) {
+    let capture = QuickCapture(store: store, drafts: drafts, restoring: draft)
+    // The main editor already holds this note: it takes the text, and there is no second editor.
+    if let id = draft?.noteID, id == notes.openID {
+      try? capture.save()
+      NSApp.activate()
+      showMain()
+      Task { await notes.refresh() }
+      return
+    }
+    let next = QuickSession(capture: capture, page: transport) { [weak self] id, tint in
+      self?.notes.markQuickSticky(id, tint: tint) ?? false
+    }
+    session = next
+    paint(capture.draft.tint)
+    show(nil)
+    front()
+    Task { await open(next) }
+  }
+
+  private func open(_ next: QuickSession) async {
+    let opened = await next.open()
+    guard session === next else { return }
+    guard opened else { return show("The editor did not start. Close this window and try again.") }
+    editor.focus()
+    model.send("focus")
+  }
+
+  private func front() {
+    NSApp.activate()
+    panel.makeKeyAndOrderFront(nil)
+    editor.focus()
+  }
+
+  private func hide() {
+    panel.orderOut(nil)
+    if NSApp.keyWindow == nil || NSApp.isActive { previous?.activate() }
+  }
+
+  private func retire() {
+    saving?.cancel()
+    session = nil
+  }
+
+  private func show(_ text: String?) {
+    message.stringValue = text ?? ""
+    message.isHidden = text == nil
+    if let text {
+      NSAccessibility.post(
+        element: panel, notification: .announcementRequested,
+        userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+  }
+
+  private func paint(_ tint: String?) {
+    let paper = Sticky(tint: tint).paper
+    colors.selectItem(at: Sticky.papers.firstIndex(of: paper) ?? 0)
+    // The window around the page wears the paper. The page itself keeps its own colour (LIBRARY_UI).
+    panel.backgroundColor = NSColor.windowBackgroundColor.blended(withFraction: Metric.quickStickyWash, of: paper.nsColor)
+  }
+
+  // MARK: Text
+
+  private func received(_ request: EditorModel.Request) {
+    switch request {
+    case .changed(let id, _): if id == session?.session { textChanged() }
+    case .titled(let id): if id == session?.session { textChanged() }
+    case .attach(let file):
+      Task { await transport.attached(request: file.request, link: nil, message: "Open in Commonplace to add a file.") }
+    // Escape, once the page has closed its own menus.
+    case .leave: close()
+    default: break
+    }
+  }
+
+  /// Kept privately at once; put in the note when typing pauses.
+  private func textChanged() {
+    guard let session else { return }
+    saving?.cancel()
+    saving = Task {
+      await session.take()
+      try? await Task.sleep(for: AppConfig.autosavePause)
+      guard !Task.isCancelled, self.session === session else { return }
+      report(await session.save())
+    }
+  }
+
+  /// Says what went wrong, naming the capture and never its text in a log. True when nothing did.
+  @discardableResult private func report(_ outcome: QuickSession.Outcome) -> Bool {
+    switch outcome {
+    case .saved: show(nil)
+    case .silent: show("The editor is not answering. What you typed last may not be saved.")
+    case .failed(let titleTaken):
+      show(
+        titleTaken
+          ? "Another note has that title. Change the title to finish saving."
+          : "This Quick Sticky is not saved to Loose Notes yet. Its text is kept on this Mac; Done tries again.")
+    }
+    return outcome == .saved
+  }
+
+  private func pageStopped() {
+    session?.pageStopped()
+    editor.reloadPage()
+    if let session { Task { await open(session) } }
+  }
+
+  // MARK: Commands
+
+  @objc private func done() {
+    finish { [weak self] _ in self?.hide() }
+  }
+
+  @objc private func openInApp() {
+    finish { [weak self] id in
+      guard let self else { return }
+      panel.orderOut(nil)
+      NSApp.activate()
+      showMain()
+      if let id { Task { await self.notes.openNote(id) } }
+    }
+  }
+
+  /// Saves and ends the capture; on any trouble the window stays with its text.
+  private func finish(_ then: @escaping (String?) -> Void) {
+    guard let session else { return then(nil) }
+    saving?.cancel()
+    Task {
+      guard report(await session.save()), self.session === session else { return }
+      let id = session.capture.draft.noteID
+      retire()
+      then(id)
+      await notes.refresh()
+    }
+  }
+
+  private func close() {
+    saving?.cancel()
+    Task {
+      if let session { report(await session.save()) }
+      hide()
+    }
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    close()
+    return false
+  }
+
+  /// The main editor is about to open this note.
+  private func handOver(_ id: String) async {
+    guard let session, session.capture.draft.noteID == id else { return }
+    saving?.cancel()
+    _ = await session.save()
+    // Anything not saved stays in its draft, and is offered again.
+    retire()
+    panel.orderOut(nil)
+  }
+
+  /// Leaving the app or quitting. A failed save leaves the private draft for the next run.
+  func save() async {
+    guard let session else { return }
+    report(await session.save())
+  }
+
+  @objc private func toggleFloat() {
+    panel.level = float.state == .on ? .floating : .normal
+  }
+
+  @objc private func chooseColor() {
+    guard let tint = colors.selectedItem?.representedObject as? String else { return }
+    paint(tint)
+    if let session { Task { await session.setTint(tint) } }
+  }
+}
+
+/// File › Unfinished Quick Stickies: captures whose text is not in a note yet, each listed on its own.
+@MainActor final class UnfinishedQuickStickies: NSObject, NSMenuDelegate {
+  private let quick: () -> QuickSticky?
+  init(_ quick: @escaping () -> QuickSticky?) { self.quick = quick }
+
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.removeAllItems()
+    let drafts = quick()?.unfinished ?? []
+    for draft in drafts {
+      let name = draft.title ?? StickyLines.of(draft.body).first
+      let item = ActionItem(name) { [quick] in quick()?.resume(draft) }
+      item.everywhere = true
+      menu.addItem(item)
+    }
+    if drafts.isEmpty {
+      let none = NSMenuItem(title: "None", action: nil, keyEquivalent: "")
+      none.isEnabled = false
+      menu.addItem(none)
+    }
+  }
+}

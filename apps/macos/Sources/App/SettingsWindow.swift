@@ -86,6 +86,9 @@ private struct GeneralSettings: View {
       Section("Toolbar") {
         Toggle("Show word count", isOn: $model.showDetails)
       }
+      if usesLibrary {
+        Section("Quick Sticky") { QuickShortcutSetting() }
+      }
       Section {
         Text("Appearance, focus, swipe, word count and shortcut choices are remembered on this Mac. "
           + (usesLibrary

@@ -14,6 +14,10 @@ enum AppConfig {
     static let libraryFolderName = "Library"
     static let stateFolderName = "State"
     static let recoveredFolderName = "recovered"
+    /// Quick Sticky text not yet in a note, under the State folder.
+    static let draftFolderName = "drafts"
+    /// The Quick Sticky system-wide shortcut.
+    static let quickShortcutKey = "quickSticky.shortcut"
     static let logFolderName = "logs"
 
     /// Typing must pause this long before the note is saved...
