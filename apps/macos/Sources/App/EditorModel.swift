@@ -141,41 +141,48 @@ final class EditorModel {
   /// A style change for one property goes to the page one at a time and only its newest value is kept while one is running:
   /// hovering over many fonts must not queue work the page then does one by one before the font goes back.
   func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
-    let key = "\(scope.rawValue)/\(role ?? "")/\(property)"
+    // Per preview, so a call still running never goes on to send a later preview's value before its hold.
+    let preview = looksHold
+    let key = "\(preview?.id ?? 0)/\(scope.rawValue)/\(role ?? "")/\(property)"
     stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
     guard !styleBusy.contains(key) else { return }
     styleBusy.insert(key)
     styleTasks[key] = Task {
       // A preview must not reach the page before what is already there has been saved.
-      await looksHold?.value
+      await preview?.held.value
       while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
       styleBusy.remove(key)
+      styleTasks[key] = nil
     }
   }
   /// Saves and then holds the looks file while looks are previewed, and lets it be written again.
-  var holdLooks: () async -> Void = {}
-  var releaseLooks: (_ sent: @escaping () async -> Void) -> Void = { _ in }
+  var holdLooks: () -> NotesModel.LooksPreview? = { nil }
+  var releaseLooks: (_ preview: Int, _ sent: @escaping () async -> Void) -> Void = { _, _ in }
   var openSession: () -> String? = { nil }
-  func beginPreview() {
-    let hold = holdLooks
-    looksHold = Task { await hold() }
+  /// Starts a font list's preview. When the list before it has not ended its own yet, this one carries that on,
+  /// with the font that was there before either of them.
+  func beginPreview(font: String, own: Bool) -> (id: Int?, font: String, own: Bool, inherited: Bool) {
+    let inherited = looksHold == nil ? nil : previewOriginal
+    let original = inherited ?? (font, own)
+    looksHold = holdLooks()
+    previewOriginal = original
+    return (looksHold?.id, original.font, original.own, inherited != nil)
   }
+  func isPreviewing(_ id: Int?) -> Bool { id != nil && looksHold?.id == id }
   /// Called after the chosen or restored look was sent: it is written once the page has it.
-  func endPreview() {
-    // Ending twice is harmless: choosing a font ends it, and so does the list closing.
-    guard let held = looksHold else { return }
+  func endPreview(_ id: Int?) {
+    // A list ends only its own preview, and ending twice is harmless.
+    guard let id, isPreviewing(id) else { return }
     let sent = Array(styleTasks.values)
     looksHold = nil
-    releaseLooks {
-      await held.value
-      for task in sent { await task.value }
-    }
+    releaseLooks(id) { for task in sent { await task.value } }
   }
   /// Returns once the page has every style asked of it, and so reports the current values.
   func stylesSent() async {
     for task in Array(styleTasks.values) { await task.value }
   }
-  @ObservationIgnored private var looksHold: Task<Void, Never>?
+  @ObservationIgnored private var looksHold: NotesModel.LooksPreview?
+  @ObservationIgnored private var previewOriginal: (font: String, own: Bool)?
   @ObservationIgnored private var styleTasks: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
   @ObservationIgnored private var styleBusy: Set<String> = []

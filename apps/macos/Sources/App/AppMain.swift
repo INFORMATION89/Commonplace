@@ -73,8 +73,8 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       notes.rememberTasksNote = { UserDefaults.standard.set($0, forKey: tasksNoteKey) }
       let folder = library.folder
       notes.isNameTaken = { name in folder.map { NewTask.isTaken(name, in: $0) } ?? false }
-      model.holdLooks = { await notes.holdLooks() }
-      model.releaseLooks = { notes.releaseLooks(after: $0) }
+      model.holdLooks = { notes.beginLooksPreview() }
+      model.releaseLooks = { notes.endLooksPreview($0, after: $1) }
       model.openSession = { notes.openSession }
       controller.editor.onPageEvent = { request in
         switch request {

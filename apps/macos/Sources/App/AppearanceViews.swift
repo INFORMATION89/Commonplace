@@ -311,6 +311,8 @@ private struct FontList: View {
   @State private var opened: (font: String, own: Bool)?
   /// The note the list opened on: a font is never put back into another one.
   @State private var session: String?
+  /// This list's preview: it ends and restores only that one.
+  @State private var preview: Int?
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
@@ -336,7 +338,7 @@ private struct FontList: View {
               Button("Use Inherited Value") {
                 chosen = true
                 change(.none)
-                model.endPreview()
+                model.endPreview(preview)
                 close()
               }
               .buttonStyle(.plain)
@@ -364,9 +366,13 @@ private struct FontList: View {
         .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
-          if opened == nil { opened = (original, own); session = model.openSession(); model.beginPreview() }
-          current = original
-          DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) }
+          if opened == nil {
+            let started = model.beginPreview(font: original, own: own)
+            (preview, opened, touched, session) = (started.id, (started.font, started.own), started.inherited, model.openSession())
+          }
+          let font = opened?.font ?? original
+          current = font
+          DispatchQueue.main.async { scroll.scrollTo(font, anchor: .center) }
         }
         .onChange(of: current) { _, id in if let id { scroll.scrollTo(id) } }
       }
@@ -384,7 +390,7 @@ private struct FontList: View {
     .onExitCommand { restore(); close() }
     .onDisappear {
       if !chosen { restore() }
-      model.endPreview()
+      model.endPreview(preview)
     }
   }
   /// By family or by the name this Mac shows for it.
@@ -427,11 +433,11 @@ private struct FontList: View {
     chosen = true
     change(.text(id))
     // Now, not when the list has finished closing: quitting in between would lose the choice.
-    model.endPreview()
+    model.endPreview(preview)
     close()
   }
   private func restore() {
-    guard !chosen, touched, let opened, session == model.openSession() else { return }
+    guard !chosen, touched, let opened, session == model.openSession(), model.isPreviewing(preview) else { return }
     change(opened.own ? .text(opened.font) : .none)
   }
 }

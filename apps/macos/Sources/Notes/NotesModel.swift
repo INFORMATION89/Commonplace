@@ -98,9 +98,12 @@ final class NotesModel {
     /// The latest looks handed over during a preview. They are never written from here: they become owed only
     /// once the preview is over and the page has been told what the person chose or what it showed before.
     private var looksSeen: String?
-    /// The preview that is ending, until the page has its final look.
-    private var looksEnding: Task<Void, Never>?
-    private var looksEndings = 0
+    /// The preview whose end has not been asked for, how many there have been, and the queued hold it uses.
+    private(set) var looksPreview: Int?
+    private var looksPreviews = 0
+    private var looksHolding: Task<Void, Never>?
+    /// The page did not confirm the end of a preview in time: held until it does or is given a note afresh.
+    private var looksStuck = false
     /// The person's latest choice that has not been given to the file. The page sends each change once, so what
     /// arrives with text that could not be saved is kept here.
     private var looksTaken: String?
@@ -310,6 +313,20 @@ final class NotesModel {
         }
     }
 
+    /// Queues `work` before returning, so that it keeps its place. The task returns once it has run.
+    @discardableResult private func submit(_ work: @escaping () async -> Void) -> Task<Void, Never> {
+        let (stream, done) = AsyncStream<Void>.makeStream()
+        queue.append(
+            Job(
+                isOpen: false,
+                run: {
+                    await work()
+                    done.finish()
+                }, waiters: []))
+        drain()
+        return Task { for await _ in stream {} }
+    }
+
     /// Waits until everything queued so far has finished.
     func idle() async { await enqueue {} }
 
@@ -353,7 +370,6 @@ final class NotesModel {
 
     /// Opens a note chosen from somewhere other than the list, such as a search result in the palette.
     func jumpToNote(_ id: String) async {
-        await looksSettled()
         await jump { await self.performOpen(id, place: nil) }
     }
 
@@ -409,7 +425,6 @@ final class NotesModel {
     }
 
     private func step(back: Bool) async {
-        await looksSettled()
         await enqueue {
             guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else { return }
             let here = self.visit()
@@ -494,7 +509,6 @@ final class NotesModel {
     // MARK: Open, new
 
     func openNote(_ id: String, place: Place? = nil) async {
-        await looksSettled()
         await enqueue(isOpen: true) { await self.performOpen(id, place: place) }
     }
 
@@ -791,13 +805,11 @@ final class NotesModel {
 
     /// A new note where the person is, or in `place` for New Note Here.
     func newNote(in place: String? = nil) async {
-        await looksSettled()
         await enqueue { await self.performNewNote(in: place) }
     }
 
     /// A new sticky, in the same place a new note would go.
     func newSticky(in place: String? = nil) async {
-        await looksSettled()
         await enqueue { await self.performNewNote(in: place, sticky: true) }
     }
 
@@ -873,6 +885,7 @@ final class NotesModel {
         let looksBase: String?
         let looksPending: String?
         let looksTaken: String?
+        let looksSeen: String?
         let looksReadable: Bool
         let looksStale: Bool
     }
@@ -886,7 +899,7 @@ final class NotesModel {
             let before = Snapshot(
                 open: open, reported: reported, clean: clean, looksChanged: looksChanged, state: state,
                 looksBase: looksBase, looksPending: looksPending, looksTaken: looksTaken,
-                looksReadable: looksReadable,
+                looksSeen: looksSeen, looksReadable: looksReadable,
                 looksStale: looksStale)
             let leaving = open.map { Leaving(session: $0.session, revision: clean, title: $0.meta.title) }
             let session = makeSession()
@@ -901,6 +914,14 @@ final class NotesModel {
             open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper)
             switch await page.open(request) {
             case .ready:
+                // The page now shows the file's looks, so what it hands over is no preview any more.
+                if looksStuck && looksPreview == nil {
+                    looksStuck = false
+                    looksHeld = false
+                    if before.looksSeen != nil {
+                        notice = Notice(kind: .warning, title: "Your looks were not saved", message: "")
+                    }
+                }
                 state = .saved
                 places.save(LastPlace(id: note.meta.id, place: place))
                 return true
@@ -912,6 +933,7 @@ final class NotesModel {
                 looksBase = before.looksBase
                 looksPending = before.looksPending
                 looksTaken = before.looksTaken
+                looksSeen = before.looksSeen
                 looksReadable = before.looksReadable
                 looksStale = before.looksStale
                 state = before.state
@@ -958,58 +980,86 @@ final class NotesModel {
         unsaved()
     }
 
-    /// Saves what is owed, then treats what the page hands over as a preview until `releaseLooks`.
-    func holdLooks() async {
-        // Only an ending already under way: a later one is this preview's own, which waits for this call.
-        let earlier = looksEnding
-        await earlier?.value
-        await enqueue {
-            _ = await self.performSave()
-            self.looksHeld = true
+    /// A preview of looks: `held` returns once what was owed is saved and the page's looks are no longer written.
+    struct LooksPreview {
+        let id: Int
+        let held: Task<Void, Never>
+    }
+
+    /// Starts a preview, or takes over one whose end has not been asked for. The hold is queued at once, so it
+    /// is carried out before this preview's end and before anything asked for later.
+    func beginLooksPreview() -> LooksPreview {
+        looksPreviews += 1
+        let held: Task<Void, Never>
+        if looksPreview != nil, let looksHolding {
+            held = looksHolding
+        } else {
+            held = submit {
+                _ = await self.performSave()
+                self.looksHeld = true
+            }
+            looksHolding = held
+        }
+        looksPreview = looksPreviews
+        return LooksPreview(id: looksPreviews, held: held)
+    }
+
+    /// The preview is ending: `sent` returns once the page has the chosen or restored look. The end is queued at
+    /// once, so whatever is asked for afterwards finds the look in place. Only the current preview can be ended.
+    func endLooksPreview(_ id: Int, after sent: @escaping () async -> Void) {
+        guard id == looksPreview else { return }
+        looksPreview = nil
+        submit {
+            let sending = Task { await sent() }
+            if await self.answered(sending) { return await self.finishPreview() }
+            // The page may still show the preview, so its looks stay held: none of them is written as a choice.
+            self.looksStuck = true
+            self.notice = Notice(
+                kind: .warning, title: "Your last look may not be saved",
+                message: "The editor has not confirmed it, so it was not saved. Check it after reopening the note.")
+            Task {
+                await sending.value
+                self.submit {
+                    if self.looksStuck && self.looksPreview == nil { await self.finishPreview() }
+                }
+            }
         }
     }
 
-    /// The preview is ending: `sent` returns once the page has the chosen or restored look. Leaving the note and
-    /// quitting wait for it, though not for longer than the page has to answer.
-    func releaseLooks(after sent: @escaping () async -> Void) {
-        let earlier = looksEnding
-        looksEndings += 1
-        let ending = looksEndings
-        looksEnding = Task {
-            await earlier?.value
-            var waiting: CheckedContinuation<Bool, Never>?
-            let answered = await withCheckedContinuation { done in
-                waiting = done
-                Task {
-                    await sent()
-                    waiting?.resume(returning: true)
-                    waiting = nil
-                }
-                Task {
-                    try? await Task.sleep(for: AppConfig.pageAnswer)
-                    waiting?.resume(returning: false)
-                    waiting = nil
-                }
+    /// The page has confirmed the end. What it shows is collected before anything is taken for a choice, since what
+    /// was seen may still be the preview, and written at once: a page restart queued next would drop it.
+    private func finishPreview() async {
+        _ = await performSave()
+        adoptLooks()
+        _ = await performSave()
+    }
+
+    /// Whether `sending` finished within the time the page has to answer. Nothing queued is waited for here.
+    private func answered(_ sending: Task<Void, Never>) async -> Bool {
+        await withCheckedContinuation { done in
+            var waiting: CheckedContinuation<Bool, Never>? = done
+            let limit = Task { [sleep] in
+                try? await sleep(AppConfig.pageAnswer)
+                waiting?.resume(returning: false)
+                waiting = nil
             }
-            // With no answer the page may still show the preview.
-            if !answered { looksSeen = nil }
-            releaseLooks()
-            if ending == looksEndings { looksEnding = nil }
+            Task {
+                await sending.value
+                waiting?.resume(returning: true)
+                waiting = nil
+                limit.cancel()
+            }
         }
     }
 
     /// The preview is over and the page shows the person's choice again.
-    func releaseLooks() {
+    private func adoptLooks() {
         looksHeld = false
+        looksStuck = false
         // The page does not send these again, so unless a newer one follows they are what it shows.
         if let looksSeen { looksTaken = looksSeen }
         looksSeen = nil
         if looksChanged { unsaved() }
-    }
-
-    /// Returns when no preview is ending. Never called from queued work: the ending waits on the queue.
-    private func looksSettled() async {
-        while let ending = looksEnding { await ending.value }
     }
 
     /// The person finished editing the title. The title travels with the next `take`, so this only asks for a save.
@@ -1155,7 +1205,9 @@ final class NotesModel {
             saveLooks(looks)
         }
         if !looksHeld { looksChanged = false }
-        if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
+        if outcome.isSafe, !titleUnwritten, looksPending == nil, !(looksStuck && looksSeen != nil) {
+            quitWarned = false
+        }
         if outcome.isSafe, reported <= clean { savedSince(main: true, quick: false) }
         if outcome != .failed {
             state = reported > clean ? .saving : (outcome == .conflict ? .conflict : .saved)
@@ -1348,8 +1400,7 @@ final class NotesModel {
         quitting = true
         defer { quitting = false }
         for _ in 0..<AppConfig.quitPasses {
-            await looksSettled()
-            let quickBefore = typed()
+                let quickBefore = typed()
             let mainBefore = (open?.session, reported)
             held = await saveQuickSticky()
             guard await prepareToQuit(quickSticky: held) else { return (false, held) }
@@ -1391,12 +1442,14 @@ final class NotesModel {
                     Notice(
                         kind: .error, title: "The new title was not saved",
                         message: "The note keeps its old name. Quit again to leave anyway.")
-                } else if self.looksPending != nil || self.looksTaken != nil {
+                } else if self.looksPending != nil || self.looksTaken != nil
+                    || (self.looksStuck && self.looksSeen != nil)
+                {
                     Notice(
                         kind: .error, title: "Your looks were not saved",
                         message: (outcome.isSafe
                             ? "The text is saved, but the looks you changed are not."
-                            : "The looks you changed are not saved.") + " Quit again to leave anyway."
+                            : "The looks you changed are not saved, and neither is the text.") + " Quit again to leave anyway."
                     )
                 } else {
                     nil
@@ -1422,7 +1475,6 @@ final class NotesModel {
     /// Moves the open note to Recently Deleted at once, with a message that offers Undo. It acts on the note that
     /// was open when it was asked for, never on whichever is open when its turn comes.
     func deleteOpenNote() async {
-        await looksSettled()
         let session = open?.session
         await enqueue {
             guard let session, let gone = await self.deleteOpen(session) else { return }
@@ -1559,7 +1611,6 @@ final class NotesModel {
     }
 
     func undoDelete() async {
-        await looksSettled()
         guard case .delete(let ids)? = notice?.undo, !ids.isEmpty else { return }
         // Cleared first, so a second click restores nothing more while these run.
         notice = nil

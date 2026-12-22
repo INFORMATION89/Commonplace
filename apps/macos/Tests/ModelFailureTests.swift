@@ -551,3 +551,12 @@ struct ModelFailureTests {
         #expect(rig.model.notes.map(\.meta.id) == ["b"])
     }
 }
+
+/// The hold and the release as the tests above write them.
+extension NotesModel {
+    fileprivate func holdLooks() async { await beginLooksPreview().held.value }
+    fileprivate func releaseLooks() { endLooksPreview(looksPreview ?? 0) {} }
+    fileprivate func releaseLooks(after sent: @escaping () async -> Void) {
+        endLooksPreview(looksPreview ?? 0, after: sent)
+    }
+}
