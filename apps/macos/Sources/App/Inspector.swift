@@ -19,12 +19,16 @@ struct Inspector: View {
       .labelsHidden()
       .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
       Divider()
-      switch model.pane {
-      case .find: SearchPane(model: model) { window?.closeSearch() }
-      case .outline: OutlinePane(model: model)
-      case .info: InfoPane(model: model, notes: notes)
-      case .appearance: AppearancePane(model: model)
+      Group {
+        switch model.pane {
+        case .find: SearchPane(model: model) { window?.closeSearch() }
+        case .outline: OutlinePane(model: model)
+        case .info: InfoPane(model: model, notes: notes)
+        case .appearance: AppearancePane(model: model)
+        }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .arriving(model.pane)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
   }
