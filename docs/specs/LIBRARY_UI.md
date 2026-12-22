@@ -168,3 +168,7 @@ Built: `Notes/QuickDraft.swift` and `Notes/QuickSession.swift` (the rules, with 
 - Limits: the page's own colour is not tinted (only the frame and footer; tinting the page needs a bridge message that is not approved). The page's title field shows; a title typed there renames the note. Files cannot be added here; use Open in Commonplace. Looks chosen in this window are not saved.
 
 This changes where recovery data lives, so it needs the independent safety review before building is called done.
+
+## Mac Tasks and reminders (built, never run)
+
+Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Controls that write dates into a task line are hidden until the Obsidian trial passes. Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).

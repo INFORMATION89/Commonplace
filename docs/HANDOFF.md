@@ -17,23 +17,32 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 **Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
 
 **Sticky notes (built, unverified in the app).** New Sticky (the arrow beside New Note, File menu, command search), Make Sticky and Convert to Note with Undo, six Wada papers in the row menu, Note Options and Note Info, tinted rows with a paper symbol, an untitled sticky named by its text, and View Options › Show (all, notes, stickies) with a Clear Filter way out. Only `.commonplace/library.json` changes; notes are never rewritten.
-Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; no color filter (S7); type and color stay on one device.
+Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; type and color stay on one device.
+Without the open-note message the user loses: a tinted writing surface for the open sticky, the folded-paper mark by its title, and a tinted Quick Sticky page.
 Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
 
 **Quick Sticky (built, never run).** [Design and limits](specs/LIBRARY_UI.md#mac-quick-sticky-built-never-run). Window (`App/QuickSticky.swift`), shortcut recorder, File › Quick Sticky and Unfinished Quick Stickies, Float on Top, Done, Open in Commonplace; rules in `Notes/QuickSession.swift` with tests. All of Q1–Q7 and Q2a is unverified on screen; Q6 concurrent editing stays off until independent review.
 
-**Tasks (read-only list, built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with Completed and Past reminders toggles, search, and the source note; choosing one opens its note. Due dates, "(due 17:00)", reminders and repeats are read; calendar rules for repeats are written and tested. Nothing is written to a note.
-The list now opens a task at its line, marks it briefly, and checks or unchecks it (the note opens, only the box changes, then it saves). Repeating tasks and ones with a completion date are checked only in the note. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **their commit needs independent review**. Not built: Set Due Date and Set Reminder, alerts, device defaults, snooze, recurrence advance. Marker writing stays off until the Obsidian trial passes.
-Limits: every note is read when the list is first opened; a change outside the app shows when the app is next active.
+**Tasks (built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with source note and search; Show Completed and Past Reminders are in View Options. A row opens its note at the line; its box checks or unchecks it (the note opens, only the box changes, then it saves). Due dates, "(due 17:00)", reminders and repeats are read. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **commits `b79128f` and `a961e5c` need independent review**.
+
+**Reminders on this Mac (built, never run).** Settings › Notifications: Allow (off by default), Show task content (off), sound. Waiting notifications are rebuilt from the lines; Complete and Snooze recheck the line first and otherwise open the note.
+
+**Writing dates (built, switched off).** `AppConfig.writesTaskDates = false` hides Set Due Date and Set Reminder (row menu, File menu), the sheet, the default reminder time and checking a repeating box from the list. Turn it on only after the Obsidian trial passes. A monthly repeat from the 29th to 31st keeps its day ("every month on the last" and "on the Nth").
+
+**Task limits.** Repeat has no Ends (Never or On Date): contract E has no text for it. A proposal would be `until YYYY-MM-DD` on the rule, to be checked against both plugins. A yearly repeat from 29 February is not offered and not advanced. Checking a repeating box in the note itself does not advance it. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
+
+**Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
+
+**Sticky color filter (S7, built, unverified).** View Options › Color inside Stickies Only, with an Any Color way out. Not remembered after a restart.
 
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
-**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Tasks is read-only. Item 9 from Batch 1: no new lead.
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
 **Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
-**Not done.** Final List review: the "addendum section 4" it refers to was not found in the repository or the brief.
+**Not done.** S5a paper inheritance (needs the message above). The "addendum section 4" named for the List review was not found; the review used the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; type check of app and tests against freshly generated bindings; 80 focused logic tests in 11 suites. Not run: the app, its self-test, Android build, the editor suites, the full test suite, lint.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 99 editor tests; type check of app and tests; 109 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
@@ -54,9 +63,12 @@ Limits: every note is read when the list is first opened; a change outside the a
 - [ ] Quick Sticky: record a shortcut (also one that is taken); press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
 - [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
-- [ ] Tasks: groups, toggles, search, opening a task, Back, keyboard and VoiceOver on rows.
+- [ ] Tasks: groups, View Options switches, search, empty states, opening a task, Back, New Note from Tasks, keyboard and VoiceOver on rows.
+- [ ] Reminders (with the switch on for dates): permission allowed and refused; content hidden by default; an alert while the app is closed; Open, Complete, each Snooze; a line changed or duplicated after scheduling; a repeating task completed twice from one alert; quit and relaunch; the same task on two devices.
+- [ ] Set Due Date and Set Reminder: Save, Escape, Today/Tomorrow/Next Week, repeat preview, a time skipped or repeated by daylight saving.
+- [ ] Sticky color filter, with search; New Sticky Here from a binder.
 - [ ] From Tasks: open a task, see its line marked, check and uncheck it, Undo once; try two identical lines and a note edited since the list was read.
-- [ ] Obsidian trial with both plugins and "Distinguish between reminder date and due date" on: the example line in CORE_API E, completing it, and `every month on the last`.
+- [ ] Obsidian trial with both plugins and "Distinguish between reminder date and due date" on: the example line in CORE_API E, completing it, and `every month on the last`. Known from the plugins' documentation: Reminder ignores `⏰` and alerts on `📅` unless that setting is on; Tasks leaves the `⏰` date unmoved when it completes a repeat; "every month on the 30th" skips short months in Tasks; "on the last" is unconfirmed.
 
 ## Batch 1 · Mac List and writing · started 2026-12-21
 
