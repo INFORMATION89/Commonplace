@@ -311,7 +311,13 @@ Model: GPT-6.2
 
 Owner-approved direction · Model: GPT-6.3 Astra
 
+**Superseded in part (2026-12-21):** website icons are bundled, not retrieved or cached; see below.
+
 Use a compact page title for web links and offer a choice to include the parent website, for example **Apple / iPhone 18**. Respect the words the person supplied. Share locally stored monochrome site icons across notes so they work offline. Use a globe when unavailable. Retrieval must respect privacy. The retrieval trigger, network policy, cache limits and any changes to stored destinations remain open. See [link tasks](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons).
+
+**Bundled site icons (2026-12-21, owner decision relayed by the coordinator).** Ship a curated set of monochrome symbols for frequently linked sites, chosen by destination host from one shared table. Include a symbol only after its file licence and the brand's use rules are both checked. Unknown sites keep the globe. No retrieval, remote icon service, persistent image cache or tracking. This supersedes the retrieval and cache direction above and in E15–E17.
+
+Model: Claude Sonnet 5.6
 
 ## D-040 — Typography customization and synchronized appearance (2026-12-13, Owner-approved design; implementation not authorized)
 - **Presets:** Curated, fully editable and reusable typography presets; semantic-role defaults and local overrides, not arbitrary per-word fonts.

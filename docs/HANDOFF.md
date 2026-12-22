@@ -23,6 +23,8 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 - E10: the bridge sends on/enabled/mixed per command; nothing finer is shown for mixed or code selections.
 - Held or deferred: E15–E17, E19.
 
+**Site icons (in progress).** The host table and its matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them yet. No symbol is bundled: getting the files (Simple Icons 16.41.0, CC0 for the files) waits for the owner's approval, and each brand's rules are still to be checked. LinkedIn is not in that release, so it keeps the globe. Still to do: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
+
 **Contract gaps.** A preference message (E19). Creation date in note metadata. A New Binder command.
 
 **Tests written.** Ran: `npm test` (89 pass, includes the new link-label and slash tests) and `npm run lint`. Not run: `apps/macos/Tests` (`ListViewTests`, `ListChangeTests`, `NoticeTests`), type-checked only; no test was written for the paste chooser, click-to-open, tools placement or `LinkForm`, which need a browser or the app.
