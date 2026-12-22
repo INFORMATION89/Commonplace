@@ -103,11 +103,11 @@ private final class FirstClickHost: NSHostingView<AnyView> {
   var frame: NSRect { host.view.window?.frame ?? .zero }
 
   /// Opens under `rect` (in the view's coordinates), or moves there when open.
-  func show(at rect: NSRect, of view: NSView) {
+  func show(at rect: NSRect, of view: NSView, edge: NSRectEdge = .maxY) {
     if popover.isShown {
       popover.positioningRect = rect
     } else {
-      popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+      popover.show(relativeTo: rect, of: view, preferredEdge: edge)
       // A click on a row must not make the popover key: the page would lose focus
       // and close the list before the row's choice reached it.
       (host.view.window as? NSPanel)?.becomesKeyOnlyIfNeeded = true
@@ -239,6 +239,8 @@ private struct BarSize: ViewModifier {
 @Observable @MainActor final class SlashModel {
   var items: [CommandInfo] = []
   var index = 0
+  /// Fewer than usual when neither side of the caret has room for them all.
+  var rows = Metric.slash.rows
 }
 struct SlashList: View {
   let model: EditorModel
@@ -248,7 +250,7 @@ struct SlashList: View {
   var body: some View {
     // Room for the scroll bar only when the list scrolls: inside the rows when
     // it floats over them, beside them when it takes its own column.
-    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > Metric.slash.rows
+    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > slash.rows
     let bar = scrolls ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
     ScrollViewReader { scroll in
       ScrollView {
@@ -281,7 +283,7 @@ struct SlashList: View {
           }
         }
       }
-      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
+      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, slash.rows)) * Metric.slash.row)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
     }
     .accessibilityElement(children: .contain)

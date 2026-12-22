@@ -237,6 +237,19 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
+  /// Below the caret, or above it, and never over the toolbar: a list that
+  /// fits neither side shows fewer rows and scrolls.
+  private func placeSlash(at caret: NSRect) {
+    var edge = NSRectEdge.maxY
+    if !slashPanel.isShown, let bottom = view.window?.screen?.visibleFrame.minY {
+      let line = screen(caret), below = line.minY - bottom, above = visibleText.maxY - line.maxY
+      let wanted = CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row + Metric.popoverChrome
+      if below < wanted, above > below { edge = .minY }
+      let room = max(below, above) - Metric.popoverChrome
+      slash.rows = below >= wanted ? Metric.slash.rows : min(Metric.slash.rows, max(1, Int(room / Metric.slash.row)))
+    }
+    slashPanel.show(at: caret, of: web, edge: edge)
+  }
   private var visibleText: NSRect {
     var area = web.bounds
     area.origin.y += inset
@@ -266,7 +279,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       let changed = !slashPanel.isShown || slash.items.map(\.id) != items.map(\.id) || slash.index != index
       slash.items = items
       slash.index = index
-      if let rect, !items.isEmpty { slashPanel.show(at: local(rect), of: web) } else { slashPanel.hide() }
+      if let rect, !items.isEmpty { placeSlash(at: local(rect)) } else { slashPanel.hide() }
       if changed, let command = items.indices.contains(index) ? items[index] : nil {
         NSAccessibility.post(element: web as Any, notification: .announcementRequested,
           userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
