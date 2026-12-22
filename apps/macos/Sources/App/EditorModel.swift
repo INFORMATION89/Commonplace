@@ -155,15 +155,18 @@ final class EditorModel {
   /// Saves and then holds the looks file while looks are previewed, and lets it be written again.
   var holdLooks: () async -> Void = {}
   var releaseLooks: () -> Void = {}
+  var openSession: () -> String? = { nil }
   func beginPreview() {
     let hold = holdLooks
     looksHold = Task { await hold() }
   }
   /// Called after the chosen or restored look was sent: it is written once the page has it.
   func endPreview() {
-    let held = looksHold, sent = Array(styleTasks.values)
+    // Ending twice is harmless: choosing a font ends it, and so does the list closing.
+    guard let held = looksHold else { return }
+    let sent = Array(styleTasks.values)
     Task {
-      await held?.value
+      await held.value
       for task in sent { await task.value }
       // A list opened again meanwhile keeps its own hold.
       if looksHold == held { looksHold = nil; releaseLooks() }

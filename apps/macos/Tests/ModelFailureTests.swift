@@ -222,6 +222,56 @@ struct ModelFailureTests {
         #expect(rig.store.looks.text == "restored")
     }
 
+    /// Holds the looks, previews one, and lets an autosave take it from the page.
+    private func previewing(_ rig: Rig) async {
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.looks = "chosen"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.holdLooks()
+        rig.page.looks = "preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+    }
+
+    private func looksWrites(_ rig: Rig) -> Int { rig.store.log.filter { $0 == "saveLooks" }.count }
+
+    @Test(arguments: ["preview", "restored-after", "other"])
+    func theChoiceAfterAPreviewIsWrittenOnce(_ choice: String) async {
+        let rig = Rig()
+        await previewing(rig)
+        // What the page shows when the list closes: the previewed font chosen, the old one put back, or another.
+        let final = choice == "restored-after" ? "chosen" : choice
+        rig.page.looks = final
+        rig.model.releaseLooks()
+        await rig.model.save()
+        await rig.model.save()
+        #expect(rig.store.looks.text == final)
+        // Once before the preview and once for what was chosen.
+        #expect(looksWrites(rig) == 2)
+    }
+
+    @Test func quittingWhilePreviewingWritesNoPreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        #expect(await rig.model.prepareToQuit())
+        #expect(rig.store.looks.text == "chosen")
+        #expect(looksWrites(rig) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aPreviewIsDroppedWithItsNoteOrPage(_ pageLost: Bool) async {
+        let rig = Rig()
+        rig.note("b")
+        await previewing(rig)
+        if pageLost { await rig.model.pageStopped() } else { await rig.model.openNote("b") }
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        #expect(looksWrites(rig) == 1)
+    }
+
     @Test func looksThatCannotBeSavedNeverDelayTheText() async {
         let rig = Rig()
         rig.note("a")

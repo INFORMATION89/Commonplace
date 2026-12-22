@@ -308,6 +308,8 @@ private struct FontList: View {
   @State private var chosen = false
   /// The font when the list opened. The values passed in follow the previews.
   @State private var opened: (font: String, own: Bool)?
+  /// The note the list opened on: a font is never put back into another one.
+  @State private var session: String?
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
@@ -333,6 +335,7 @@ private struct FontList: View {
               Button("Use Inherited Value") {
                 chosen = true
                 change(.none)
+                model.endPreview()
                 close()
               }
               .buttonStyle(.plain)
@@ -360,7 +363,7 @@ private struct FontList: View {
         .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
-          if opened == nil { opened = (original, own); model.beginPreview() }
+          if opened == nil { opened = (original, own); session = model.openSession(); model.beginPreview() }
           current = original
           DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) }
         }
@@ -370,12 +373,12 @@ private struct FontList: View {
     .frame(width: Metric.fontList.width, height: Metric.fontList.height)
     // The pointer leaving the list ends the preview at once: the font is back, not after a delay.
     .onContinuousHover { phase in
-      guard case .ended = phase, !chosen, touched, let opened else { return }
+      guard case .ended = phase, !chosen, touched, let opened, session == model.openSession() else { return }
       restore()
       touched = false
       current = opened.font
     }
-    .onChange(of: current) { _, id in if let id, !chosen, id != opened?.font || touched { touched = true; change(.text(id)) } }
+    .onChange(of: current) { _, id in if let id, !chosen, session == model.openSession(), id != opened?.font || touched { touched = true; change(.text(id)) } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
     .onDisappear {
@@ -422,10 +425,12 @@ private struct FontList: View {
     guard let id else { return }
     chosen = true
     change(.text(id))
+    // Now, not when the list has finished closing: quitting in between would lose the choice.
+    model.endPreview()
     close()
   }
   private func restore() {
-    guard touched, let opened else { return }
+    guard !chosen, touched, let opened, session == model.openSession() else { return }
     change(opened.own ? .text(opened.font) : .none)
   }
 }

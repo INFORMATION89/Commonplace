@@ -95,6 +95,9 @@ final class NotesModel {
     private var looksChanged = false
     /// A look is being previewed in the page: what it holds is not the person's choice, so no looks are written.
     private var looksHeld = false
+    /// The latest looks the page handed over that have not been given to the file. The page sends each change
+    /// once, so what arrives while looks are held, or with text that could not be saved, is kept here.
+    private var looksTaken: String?
     @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var longest: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
@@ -858,6 +861,7 @@ final class NotesModel {
         let state: SaveState
         let looksBase: String?
         let looksPending: String?
+        let looksTaken: String?
         let looksReadable: Bool
         let looksStale: Bool
     }
@@ -870,7 +874,8 @@ final class NotesModel {
             cancelTimers()
             let before = Snapshot(
                 open: open, reported: reported, clean: clean, looksChanged: looksChanged, state: state,
-                looksBase: looksBase, looksPending: looksPending, looksReadable: looksReadable,
+                looksBase: looksBase, looksPending: looksPending, looksTaken: looksTaken,
+                looksReadable: looksReadable,
                 looksStale: looksStale)
             let leaving = open.map { Leaving(session: $0.session, revision: clean, title: $0.meta.title) }
             let session = makeSession()
@@ -895,6 +900,7 @@ final class NotesModel {
                 looksChanged = before.looksChanged
                 looksBase = before.looksBase
                 looksPending = before.looksPending
+                looksTaken = before.looksTaken
                 looksReadable = before.looksReadable
                 looksStale = before.looksStale
                 state = before.state
@@ -921,6 +927,7 @@ final class NotesModel {
         reported = 0
         clean = 0
         looksChanged = false
+        looksTaken = nil
     }
 
     // MARK: Messages from the page
@@ -943,6 +950,7 @@ final class NotesModel {
     func holdLooks() async {
         await enqueue {
             _ = await self.performSave()
+            self.looksTaken = nil
             self.looksHeld = true
         }
     }
@@ -1052,6 +1060,8 @@ final class NotesModel {
                 await pageNotAnswering()
                 return .unanswered
             }
+            // Even from a reply that is asked again: the page will not send these looks twice.
+            if let looks = answer.looks { looksTaken = looks }
             if answer.revision >= reported,
                 !(answer.text.isEmpty && answer.revision == 0 && !current.text.isEmpty)
             {
@@ -1087,7 +1097,10 @@ final class NotesModel {
             }
         }
         if !looksHeld {
-            if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
+            if outcome.isSafe, let looks = looksTaken ?? looksPending {
+                looksTaken = nil
+                saveLooks(looks)
+            }
             looksChanged = false
         }
         if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }

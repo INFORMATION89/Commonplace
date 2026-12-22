@@ -10,6 +10,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 - Library: folder move and rename, saved order, binder color (D-118), one Add menu.
 - Folder move fixes: a kept move record is finished before something is made at its folders; finishing with both folders there asks first; a taken name ignores capitals; a capitals-only rename never takes another folder’s labels.
 - Editor: link form and hover fixes.
+- Font list: a previewed font that autosave had already taken is now saved when chosen; a font is never put back into another note; choosing ends the preview at once.
 - Combined: one Add (+) menu (New Note, New Sticky, New Task) in the list header, Tasks view included, and in the toolbar while the list is hidden; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
 
 **Next.** Independent data-safety review of the combined branch, then the visual and device checks below.
@@ -17,6 +18,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 **Risks and not verified.**
 - Nothing in this combined branch was run on screen: Add menu (header and toolbar), New Task sheet, narrow inspector, fullscreen, Reduce Transparency, dark appearance, folder drag and menus, link form.
 - The self-test was type-checked, not run.
+- The font list changes (switching notes or quitting with it open or closing) have no automated test: they are in the window code.
 - Not tested: how reminder alerts are wired to their notices, the New Task “which note” sheet, and macOS notification delivery.
 - Clearing a last date in an open note: the editor change (`mac/stab-editor`) is merged.
 - After New Task asks which note and the person picks the earlier one, it asks again each time while both exist.

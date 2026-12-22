@@ -75,6 +75,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       notes.isNameTaken = { name in folder.map { NewTask.isTaken(name, in: $0) } ?? false }
       model.holdLooks = { await notes.holdLooks() }
       model.releaseLooks = { notes.releaseLooks() }
+      model.openSession = { notes.openSession }
       controller.editor.onPageEvent = { request in
         switch request {
         case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)

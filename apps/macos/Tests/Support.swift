@@ -401,6 +401,10 @@ final class FakePage: EditorPage {
     var text = ""
     var revision = 0
     var looks: String?
+    /// As the page does, a looks text is handed over once: not again while it matches the last one sent, or the
+    /// file's own text before anything was sent.
+    private var sentLooks: String?
+    private var fileLooks = ""
     var place: Place? = Place(head: 3, top: nil)
     /// False: it does not answer.
     var answers = true
@@ -456,6 +460,8 @@ final class FakePage: EditorPage {
         text = request.text
         paper = request.paper
         revision = 0
+        sentLooks = nil
+        fileLooks = request.looks
         if openLate {
             openLate = false
             return .silent
@@ -473,8 +479,10 @@ final class FakePage: EditorPage {
             await withCheckedContinuation { held = $0 }
         }
         guard answers, session == self.session else { return nil }
+        let pending = looks == (sentLooks ?? fileLooks) ? nil : looks
+        if let pending { sentLooks = pending }
         let reply = Taken(
-            revision: forgedRevision ?? revision, text: forgedText ?? text, looks: looks, place: place,
+            revision: forgedRevision ?? revision, text: forgedText ?? text, looks: pending, place: place,
             title: typedTitle)
         looks = nil
         afterTake?()

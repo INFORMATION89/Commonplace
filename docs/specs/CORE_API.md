@@ -247,4 +247,3 @@ Both are additive keys in the same file, with the same hash-checked save, preser
 
 - `order`: for a parent path ("" is the library), the names of its child binders and books, first to last. A name not listed goes after the listed ones, alphabetically. A listed name that does not exist is ignored. A move or rename rewrites the affected keys and names in the same step as the book `path` entries.
 - `binders`: by path, as books are told apart. `color` is a bundled Wada ink name as for books; absent is Automatic. A binder has no symbol.
-
