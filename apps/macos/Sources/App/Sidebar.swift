@@ -98,7 +98,6 @@ private struct BinderNode: Identifiable {
 /// The left column: All Notes and Recently Deleted, with the library's own commands.
 struct LibrarySidebar: View {
   let notes: NotesModel
-  let search: () -> Void
   @Bindable var state: SidebarState
 
   private func place(_ place: SidebarPlace) -> Task<Void, Never> {
@@ -155,16 +154,6 @@ struct LibrarySidebar: View {
             .accessibilityLabel("New Binder or Book")
             .accessibilityIdentifier("newContainer")
           }
-        }
-        Section("Commands") {
-          Button { Task { await notes.newNote() } } label: { Label("New Note", systemImage: "square.and.pencil") }
-            .buttonStyle(.plain).accessibilityIdentifier("sidebarNewNote")
-          Button { state.askName(under: notes.newBookParent) } label: {
-            Label("New Book", systemImage: "book.pages")
-          }
-          .buttonStyle(.plain).accessibilityIdentifier("sidebarNewBook")
-          Button(action: search) { Label("Search Notes", systemImage: "magnifyingglass") }
-            .buttonStyle(.plain).accessibilityIdentifier("sidebarSearch")
         }
       }
       .listStyle(.sidebar)

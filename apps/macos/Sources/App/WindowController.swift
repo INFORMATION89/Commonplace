@@ -96,7 +96,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     inspector.isCollapsed = true
     if let library {
       let places = NSHostingController(
-        rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }, state: library.sidebar))
+        rootView: LibrarySidebar(notes: library.notes, state: library.sidebar))
       places.sizingOptions = []
       let item = NSSplitViewItem(sidebarWithViewController: places)
       item.minimumThickness = Metric.sidebar.minimum
