@@ -67,6 +67,8 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       self.library = library
       let controller = WindowController(model: model, library: library)
       transport.reload = { [weak controller] in controller?.editor.reloadPage() }
+      model.holdLooks = { await notes.holdLooks() }
+      model.releaseLooks = { notes.releaseLooks() }
       controller.editor.onPageEvent = { request in
         switch request {
         case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)

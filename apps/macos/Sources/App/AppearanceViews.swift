@@ -56,18 +56,19 @@ struct AppearanceControls<Header: View>: View {
     Form {
       Section { header }
       Section("Style") {
-        if scope != .application { inheritedRow }
+        if scope != .application { inheritedRow.arrives() }
         StyleCards(model: model, presets: look.presets, chosen: scope != .application && !owns("preset") ? "" : look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
       }
       Section("Typography") {
         FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
         if whole, let size = look.settings["bodySize"]?.value.double {
-          NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize")) { model.style(scope, "bodySize", $0) }
+          NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize") && size != look.settings["bodySize"]?.preset?.double) { model.style(scope, "bodySize", $0) }
+            .arrives()
         }
       }
       if whole {
         Section("Layout") {
-          LookSliders(model: model, scope: scope)
+          LookSliders(model: model, scope: scope).arrives()
         }
         Section("Color") {
           ThreeStops(label: "Color Use", options: model.catalogue.treatments, selection: look.settings["treatment"]?.value.string ?? "", own: owns("treatment"),
@@ -76,9 +77,9 @@ struct AppearanceControls<Header: View>: View {
             .help("Text colors are adjusted where needed so they stay readable in light and dark.")
         }
         // A saved style is applied to the open note, so it is offered only where that is the scope.
-        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true } }
+        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true }.arrives() }
       } else {
-        Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary)
+        Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary).arrives()
       }
       Section {
         let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Notebook" : "Reset This Note"
@@ -87,6 +88,7 @@ struct AppearanceControls<Header: View>: View {
       }
     }
     .formStyle(.grouped)
+    .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: scope)
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
     .alert("Save as Style", isPresented: $saving) {
@@ -358,7 +360,7 @@ private struct FontList: View {
         .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
-          if opened == nil { opened = (original, own) }
+          if opened == nil { opened = (original, own); model.beginPreview() }
           current = original
           DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) }
         }
@@ -376,7 +378,10 @@ private struct FontList: View {
     .onChange(of: current) { _, id in if let id, !chosen, id != opened?.font || touched { touched = true; change(.text(id)) } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
-    .onDisappear { if !chosen { restore() } }
+    .onDisappear {
+      if !chosen { restore() }
+      model.endPreview()
+    }
   }
   /// By family or by the name this Mac shows for it.
   private func matches(_ id: String) -> Bool {
@@ -532,9 +537,10 @@ private struct PaletteRow: View {
         .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
         if scope == .document, look.automatic {
           Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
+            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette").arrives()
         }
       }
+      .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: look.automatic)
     }
   }
 }

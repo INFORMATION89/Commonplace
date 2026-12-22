@@ -145,11 +145,32 @@ final class EditorModel {
     stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
     guard !styleBusy.contains(key) else { return }
     styleBusy.insert(key)
-    Task {
+    styleTasks[key] = Task {
+      // A preview must not reach the page before what is already there has been saved.
+      await looksHold?.value
       while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
       styleBusy.remove(key)
     }
   }
+  /// Saves and then holds the looks file while looks are previewed, and lets it be written again.
+  var holdLooks: () async -> Void = {}
+  var releaseLooks: () -> Void = {}
+  func beginPreview() {
+    let hold = holdLooks
+    looksHold = Task { await hold() }
+  }
+  /// Called after the chosen or restored look was sent: it is written once the page has it.
+  func endPreview() {
+    let held = looksHold, sent = Array(styleTasks.values)
+    Task {
+      await held?.value
+      for task in sent { await task.value }
+      // A list opened again meanwhile keeps its own hold.
+      if looksHold == held { looksHold = nil; releaseLooks() }
+    }
+  }
+  @ObservationIgnored private var looksHold: Task<Void, Never>?
+  @ObservationIgnored private var styleTasks: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
   @ObservationIgnored private var styleBusy: Set<String> = []
 

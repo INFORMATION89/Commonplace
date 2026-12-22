@@ -93,6 +93,8 @@ final class NotesModel {
     /// The title the person typed could not be written.
     private var titleUnwritten = false
     private var looksChanged = false
+    /// A look is being previewed in the page: what it holds is not the person's choice, so no looks are written.
+    private var looksHeld = false
     @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var longest: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
@@ -775,6 +777,20 @@ final class NotesModel {
         unsaved()
     }
 
+    /// Saves what is owed, then writes no looks until `releaseLooks`: a preview is never written.
+    func holdLooks() async {
+        await enqueue {
+            _ = await self.performSave()
+            self.looksHeld = true
+        }
+    }
+
+    /// The preview is over and the page shows the person's choice again.
+    func releaseLooks() {
+        looksHeld = false
+        if looksChanged { unsaved() }
+    }
+
     /// The person finished editing the title. The title travels with the next `take`, so this only asks for a save.
     func pageTitled(session: String) {
         guard session == open?.session else { return }
@@ -908,8 +924,10 @@ final class NotesModel {
                 titleUnwritten = true
             }
         }
-        if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
-        looksChanged = false
+        if !looksHeld {
+            if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
+            looksChanged = false
+        }
         if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
         if outcome.isSafe, reported <= clean { savedSince(main: true, quick: false) }
         if outcome != .failed {

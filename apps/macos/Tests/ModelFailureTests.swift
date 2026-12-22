@@ -204,6 +204,24 @@ struct ModelFailureTests {
         #expect(rig.store.notes["a"]?.text.hasSuffix("text") == true)
     }
 
+    @Test func previewedLooksAreNeverWritten() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.looks = "chosen"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.holdLooks()
+        #expect(rig.store.looks.text == "chosen")
+        rig.page.looks = "preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        rig.page.looks = "restored"
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "restored")
+    }
+
     @Test func looksThatCannotBeSavedNeverDelayTheText() async {
         let rig = Rig()
         rig.note("a")

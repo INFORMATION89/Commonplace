@@ -155,6 +155,9 @@ enum Surface {
 }
 
 extension View {
+  /// A control that is only sometimes there fades in the same way and leaves at once. The container animates.
+  func arrives() -> some View { transition(.asymmetric(insertion: .opacity, removal: .identity)) }
+
   /// The same incoming fade for content that is replaced when `key` changes; what was there goes at once. It builds the
   /// content anew, so a view that must keep its place uses `Motion.arrive` instead.
   @MainActor func arriving(_ key: some Hashable) -> some View {
