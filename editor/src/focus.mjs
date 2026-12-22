@@ -102,8 +102,10 @@ export function glideToCaret(view) {
   glide = requestAnimationFrame(step);
 }
 const centered = ViewPlugin.fromClass(class {
-  constructor() { this.line = -1; }
+  constructor(view) { this.line = view.state.doc.lineAt(view.state.selection.main.head).from; }
   update(update) {
+    // An edit elsewhere (a box checked above) moves the caret's line without the caret leaving it.
+    this.line = update.changes.mapPos(this.line, -1);
     if (!(update.docChanged || update.selectionSet) || update.transactions.some(tr => tr.isUserEvent("select.pointer")) || !update.state.selection.main.empty) return;
     // Centre the caret's line when it changes. Typing on the line, or letting it
     // wrap, keeps the line still: only moving to another line glides.

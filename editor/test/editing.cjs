@@ -527,6 +527,15 @@ const cases = {
     });
     assert.deepEqual(wrong, [], "the page jumped while scrolling: " + JSON.stringify(wrong.slice(0, 3)));
   },
+  async "typewriter scrolling stays put when a box elsewhere is checked"({ page, load, run, settle }) {
+    await load("- [ ] one\n\n" + Array.from({ length: 60 }, (_, i) => "line " + i).join("\n\n"));
+    await run("focus.typewriter"); await settle(); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo(0, 0)); await settle();
+    await page.locator(".checkbox").first().click(); await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await run("focus.typewriter");
+  },
+
   async "the line through selected words takes their colour"({ page, load, key, settle }) {
     // WebKit ignores ::selection for a parent's line, so the selected words draw their own, innermost.
     await load("# Head ~~struck~~ words\n\nbody ~~gone~~ words");
