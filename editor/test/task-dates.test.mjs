@@ -47,3 +47,17 @@ test("dates are words off the line and the exact Markdown on it, and the text ne
   assert.equal(on.doc.toString(), doc);
   assert.equal(drawn(off.update({ selection: { anchor: 0 } }).state)[0].words, null);
 });
+
+test("a year or a time that would be worded as another stays as written", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(dateFields("- [ ] Call 📅 0026-01-02"), null);
+    assert.equal(dateFields("- [ ] Call ⏰ 2027-03-14 02:30"), null);
+    assert.equal(dateFields("- [ ] Call (due 02:30) 📅 2027-03-14"), null);
+    assert.equal(dateFields("- [ ] Call ⏰ 2027-03-14 03:30").reminder.date.getHours(), 3);
+    assert.equal(dateFields("- [ ] Call 📅 2027-03-14").due.date.getDate(), 14);
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});
