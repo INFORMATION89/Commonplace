@@ -123,15 +123,18 @@ export function dateRange(text) {
   const from = text.indexOf(found.markers, found.body.length);
   return { from, to: from + found.markers.length };
 }
-// The two edits the app may ask for: the character in the box, or the deadline, reminder and repeat text. On a
-// repeating line the box only goes between open and "x": the last occurrence being completed, and that undone.
+// The two edits the app may ask for: the character in the box, or the deadline, reminder and repeat text. Removing
+// the last of that text may also add " #task" (the app decides when), so the line stays a task. On a repeating line
+// the box only goes between open and "x": the last occurrence being completed, and that undone.
 function allowed(text, next) {
   const box = text.indexOf("[") + 1;
   if (next.length === text.length && next.slice(0, box) === text.slice(0, box) && next.slice(box + 1) === text.slice(box + 1))
     return next !== text && !text.includes("✅")
       && (text.includes("🔁") ? [text[box], next[box]].sort().join("") === " x" : /^[ xX]$/.test(next[box]));
   const old = parts(text), now = parts(next);
-  return !!old && !!now && old.body === now.body && old.done === now.done && old.trail === now.trail
+  if (!old || !now) return false;
+  const tagged = old.markers !== "" && now.markers === "" && now.body === old.body + " #task" && !/(^|\s)#task$/.test(old.body);
+  return (old.body === now.body || tagged) && old.done === now.done && old.trail === now.trail
     && checkbox.test(now.body + " ") && (now.markers === "" || written.test(now.markers));
 }
 

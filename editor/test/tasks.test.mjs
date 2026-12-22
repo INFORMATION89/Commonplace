@@ -76,6 +76,40 @@ test("undo puts a line back exactly, even one the app would not write, and only 
   for (const other of ["- [ ] b 📅 2026-12-25 🔁 every week", "- [x] a 📅 2027-01-01 🔁 every week ✅ 2027-01-01"])
     assert.equal(lineChange(documentState(after), { ...request, replacement: other, undo: true }), null, other);
 });
+const ask = (text, replacement, undo) => {
+  const state = documentState(text), spec = lineChange(state, { line: 0, text, replacement, undo });
+  return spec && change(state, spec);
+};
+test("removing the last date may add #task, and Undo takes it off again", () => {
+  for (const [before, after] of [
+    ["- [ ] a 📅 2026-12-25", "- [ ] a #task"],
+    ["- [ ] a ⏰ 2026-12-24 09:00", "- [ ] a #task"],
+    ["- [ ] a (due 17:00) 📅 2026-12-25 🔁 every week", "- [ ] a #task"],
+    ["- [ ] a 📅 2026-12-25  ", "- [ ] a #task  "],
+    ["> - [ ] a 📅 2026-12-25", "> - [ ] a #task"],
+    ["1. [ ] a 📅 2026-12-25", "1. [ ] a #task"],
+    ["- [ ] 🎉 📅 2026-12-25", "- [ ] 🎉 #task"],
+    ["- [ ] a  📅2026-12-25", "- [ ] a #task"],
+  ]) {
+    assert.equal(ask(before, after), after, before);
+    assert.equal(ask(after, before, true), before, before);
+  }
+});
+test("adding or removing #task any other way is refused", () => {
+  const dated = "- [ ] a 📅 2026-12-25";
+  for (const [text, next] of [
+    ["- [ ] a ⏰ 2026-12-24 09:00 📅 2026-12-25", "- [ ] a #task 📅 2026-12-25"],
+    ["- [ ] a", "- [ ] a #task"],
+    [dated, "- [ ] b #task"],
+    [dated, "- [ ] a #tasks"],
+    [dated, "- [ ] a #Task"],
+    [dated, "- [ ] a  #task"],
+    ["- [ ] a #task 📅 2026-12-25", "- [ ] a #task #task"],
+    ["- [ ] a #task", "- [ ] a"],
+    [dated, "- [x] a #task"],
+    ["- [ ] a 📅 2026-12-25 ^id", "- [ ] a #task ^id"],
+  ]) assert.equal(ask(text, next), null, next);
+});
 test("completing a repeat is asked of the app once, and released by its answer", () => {
   const line = "- [ ] a 📅 2026-12-25 🔁 every day";
   let state = documentState(line);
