@@ -767,8 +767,8 @@ struct ListHeader: View {
   /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
   private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
 
-  /// View Options and New Note: two of the same system button, so weight, tint, hover and target match. At the
-  /// trailing edge, above the search field, as compose sits in Apple Notes.
+  /// View Options and Add: two of the same system button, so weight, tint, hover and target match. At the
+  /// trailing edge, above the search field.
   private var actions: some View {
     HStack(spacing: Metric.rowGap * 2) {
       ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
@@ -776,31 +776,28 @@ struct ListHeader: View {
       }
       // Tasks are made inside notes, so their list offers no compose.
       if !notes.showingTasks {
-        ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
-          Task { await notes.newNote() }
-        }
-        ListActionButton(symbol: "chevron.down", label: "New Item Options", identifier: "listCreate", opensMenu: true) { button in
-          createMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+        ListActionButton(symbol: "plus", label: "Add Note or Sticky", identifier: "listAdd", help: addHelp, opensMenu: true) { button in
+          addMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
         }
       }
     }
     .fixedSize()
   }
 
-  /// Inside a binder or book the button says where the note goes; an empty book's says only "here".
-  private var newNoteHelp: String? {
-    if notes.scopeIsBook && notes.notes.isEmpty && notes.containers.isEmpty && notes.query.isEmpty { return "New Note Here" }
-    return notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
+  /// The place a new item goes, named for the tooltip and the menu: the open binder or book, otherwise Loose Notes.
+  private var destinationName: String? { notes.newNoteFolder.split(separator: "/").last.map(String.init) }
+
+  private var addHelp: String {
+    destinationName.map { "Add Note or Sticky in \($0)" } ?? "Add Note or Sticky"
   }
 
-  /// The list's creation menu.
-  private func createMenu() -> NSMenu {
+  /// One native menu with the two creations at the same level. There is no default click action.
+  private func addMenu() -> NSMenu {
     let menu = NSMenu()
     let notes = notes, state = state
-    let place = notes.newNoteFolder
-    menu.addItem(ActionItem(place.isEmpty ? "New Sticky" : "New Sticky Here") {
-      Task { await notes.newSticky(); state.focusNote() }
-    })
+    let here = destinationName.map { " in \($0)" } ?? ""
+    menu.addItem(ActionItem("New Note" + here, symbol: "square.and.pencil") { Task { await notes.newNote() } })
+    menu.addItem(ActionItem("New Sticky" + here, symbol: "note") { Task { await notes.newSticky(); state.focusNote() } })
     return menu
   }
 
