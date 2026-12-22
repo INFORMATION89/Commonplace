@@ -88,6 +88,8 @@ This settles where the information belongs. The exact format, stable identifiers
 
 **Unified Tasks destination · Owner approved · Model: GPT-6.3 Astra.** Place Tasks between Loose Notes and Recently Deleted in the library sidebar. Show tasks and reminders together in the secondary list, grouped by Overdue, Today, Upcoming and No Deadline. A reminder can be set independently of a deadline. Each item links back to its original checkbox. Opening reveals that line and completing it updates the original note. See [T5](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
+**Only scheduled tasks · Owner approved (2026-12-22).** Tasks lists only checkbox lines carrying a due date, reminder or repeat, completed ones included. A plain checkbox stays in its note, unchanged. A reminder is an alert on its task, never a row of its own.
+
 Owner approved including due dates with optional times in the initial tasks and reminders design. A due date is a deadline for completing a task. A timed reminder is when to alert someone. A Markdown checkbox may have either, both or neither. See the [experience review](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). Portable representation, calendar rules and PSC interoperability need validation before implementation.
 
 Model: GPT-6.2 Sol

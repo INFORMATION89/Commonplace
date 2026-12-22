@@ -125,6 +125,12 @@ struct TaskLine: Equatable {
     /// The line up to the end of its task text, or nil when its markers cannot be told apart.
     private(set) var head: String?
 
+    /// Whether Tasks lists this line: it carries a due date, a reminder or a repeat, readable or not. A plain
+    /// checkbox stays in its note.
+    var listed: Bool {
+        due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
+    }
+
     static func minutes(_ text: some StringProtocol) -> Int? {
         let parts = text.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
@@ -260,6 +266,7 @@ enum TaskGroup: String, CaseIterable {
         _ tasks: [NoteTask], query: String = "", completed: Bool, pastReminders: Bool, now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let shown = tasks.filter { item in
+            if !item.task.listed { return false }
             if !query.isEmpty, !item.task.text.localizedStandardContains(query),
                !item.title.localizedStandardContains(query) { return false }
             if !pastReminders { return completed || !item.task.done }

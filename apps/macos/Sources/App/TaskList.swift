@@ -27,10 +27,14 @@ struct TaskList: View {
         ContentUnavailableView {
           Text(!notes.query.isEmpty ? "No tasks found" : pastReminders ? "No past reminders" : completed ? "No tasks" : "No open tasks")
             .font(.headline)
+        } description: {
+          if notes.query.isEmpty, !pastReminders {
+            Text("Checkboxes with a due date, reminder or repeat appear here.")
+          }
         } actions: {
           if !notes.query.isEmpty {
             Button("Clear Search") { notes.search("") }
-          } else if !completed, !pastReminders, notes.tasks.contains(where: \.task.done) {
+          } else if !completed, !pastReminders, notes.tasks.contains(where: { $0.task.done && $0.task.listed }) {
             Button("Show Completed", action: showCompleted)
           }
         }
