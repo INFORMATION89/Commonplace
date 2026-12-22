@@ -148,7 +148,13 @@ struct QuickDraftStore {
             throw VaultError.NotFound
         }
         // After the rename too, and even when that is refused: the text is in the note.
-        defer { if let id = draft.noteID { wrote?(id) } }
+        defer {
+            if let current = draft.noteID {
+                // After a conflict the note it came from holds someone else's text, which is news too.
+                if current != id { wrote?(id) }
+                wrote?(current)
+            }
+        }
         // Recorded before the rename: a restart after a refused title carries on in the same note.
         try? keep()
         // A title that is taken keeps the draft, so it can be changed and saved again.

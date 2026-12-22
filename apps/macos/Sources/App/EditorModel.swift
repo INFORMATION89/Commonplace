@@ -144,13 +144,13 @@ final class EditorModel {
     // Per preview, so a call still running never goes on to send a later preview's value before its hold.
     let preview = looksHold
     let key = "\(previews.current?.id ?? 0)/\(scope.rawValue)/\(role ?? "")/\(property)"
-    stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
+    previews.pending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
     guard !styleBusy.contains(key) else { return }
     styleBusy.insert(key)
     styleTasks[key] = Task {
       // A preview must not reach the page before what is already there has been saved.
       await preview?.held.value
-      while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
+      while let next = previews.pending.removeValue(forKey: key) { _ = await call("style", next) }
       styleBusy.remove(key)
       styleTasks[key] = nil
     }
@@ -194,7 +194,6 @@ final class EditorModel {
   @ObservationIgnored private var looksHold: NotesModel.LooksPreview?
   @ObservationIgnored private var previews = FontPreviews()
   @ObservationIgnored private var styleTasks: [String: Task<Void, Never>] = [:]
-  @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
   @ObservationIgnored private var styleBusy: Set<String> = []
 
   private(set) var taskLine: (session: String, line: Int, text: String)?

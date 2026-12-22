@@ -20,12 +20,16 @@ struct FontPreviews {
 
     private(set) var current: Preview?
     private var count = 0
+    /// Values waiting for the page, by "preview/scope/role/property". Only the newest of each is kept.
+    var pending: [String: [String: Any]] = [:]
 
     /// Starts a list's preview. `replaced` is the preview it could not carry on, to be put back and ended.
     mutating func begin(_ target: Target, font: String, own: Bool) -> (preview: Preview, replaced: Preview?) {
         count += 1
         var preview = Preview(id: count, target: target, font: font, own: own, changed: false)
         var replaced = current
+        // What the preview taken over still has waiting would reach the page after its font was put back.
+        if let old = current { pending = pending.filter { !$0.key.hasPrefix("\(old.id)/") } }
         if let old = current, old.target == target {
             preview = Preview(id: count, target: target, font: old.font, own: old.own, changed: old.changed)
             replaced = nil

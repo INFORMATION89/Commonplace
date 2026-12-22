@@ -359,6 +359,59 @@ struct LatePreviewTests {
         _ = silent(newer)
     }
 
+    @Test func theTimeToAnswerStartsWhenTheQueueReachesTheEnding() async {
+        let rig = Rig()
+        rig.note("a")
+        rig.note("b")
+        await rig.model.openNote("a")
+        rig.page.type("typing")
+        rig.page.holdNextTake = true
+        let save = Task { await rig.model.save() }
+        await settle()
+        let preview = Preview(rig)
+        preview.end {
+            await preview.held.value
+            rig.page.looks = "chosen"
+            rig.model.pageLooksChanged(session: rig.page.session!)
+        }
+        await settle()
+        await Preview.expire(rig)
+        await settle()
+        rig.page.release()
+        _ = await save.value
+        await rig.model.openNote("b")
+        #expect(rig.store.looks.text == "chosen")
+    }
+
+    @Test func aLateAnswerQueuedBeforeTheNewerEndWritesNothing() async {
+        let (rig, confirm) = await timedOut()
+        let newer = await second(rig)
+        rig.page.type("typing")
+        rig.page.holdNextTake = true
+        let save = Task { await rig.model.save() }
+        await settle()
+        await confirm()
+        let confirmNewer = silent(newer)
+        await settle()
+        rig.page.release()
+        _ = await save.value
+        await settle()
+        #expect(rig.store.savedLooks.isEmpty)
+        await Preview.expire(rig)
+        await rig.model.idle()
+        #expect(rig.store.savedLooks.isEmpty)
+        _ = confirmNewer
+    }
+
+    @Test func aLateAnswerThatSavesTheLookTakesTheWarningDown() async {
+        let (rig, confirm) = await timedOut()
+        #expect(rig.model.notice?.title == "Your last look may not be saved")
+        await confirm()
+        await rig.model.idle()
+        #expect(rig.store.savedLooks == ["first preview"])
+        #expect(rig.model.notice == nil)
+    }
+
     @Test func endingsWaitingInLineShareTheTimeThePageHas() async {
         let rig = Rig()
         rig.note("a")
@@ -443,6 +496,15 @@ struct FontPreviewsTests {
         #expect(second.replaced?.id == first.id)
         #expect(second.replaced?.font == "original" && second.replaced?.changed == true)
         #expect(second.preview.font == "theirs" && !second.preview.own && !second.preview.changed)
+    }
+
+    @Test(arguments: ["body", "heading"])
+    func aListTakingOverDropsWhatTheOlderOneStillHadWaiting(_ role: String) {
+        var previews = FontPreviews()
+        let first = previews.begin(body, font: "original", own: true).preview
+        previews.pending["\(first.id)/document/body/family"] = ["value": "hovered"]
+        _ = previews.begin(.init(scope: "document", role: role, session: "one"), font: "theirs", own: false)
+        #expect(previews.pending.isEmpty)
     }
 
     @Test func aPreviewNeedsNoLibrary() {

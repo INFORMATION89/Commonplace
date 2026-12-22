@@ -450,7 +450,11 @@ private struct FontList: View {
   private func choose(_ id: String?) {
     guard let id else { return }
     chosen = true
-    change(.text(id))
+    // Another list has taken over: the choice still counts, so this one takes the preview back to send it.
+    if !model.isPreviewing(preview) {
+      preview = model.beginPreview(scope: scope, role: "body", font: opened?.font ?? original, own: opened?.own ?? own).id
+    }
+    model.previewFont(preview) { change(.text(id)) }
     // Now, not when the list has finished closing: quitting in between would lose the choice.
     model.endPreview(preview)
     close()

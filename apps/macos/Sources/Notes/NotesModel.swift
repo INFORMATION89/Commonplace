@@ -104,6 +104,9 @@ final class NotesModel {
     private var looksHolding: Task<Void, Never>?
     /// The page did not confirm the end of a preview in time: held until it does or is given a note afresh.
     private var looksStuck: (preview: Int, session: String?)?
+    /// The newest preview whose end has been asked for, and the time the page has for the endings up to one.
+    private var looksEnded = 0
+    private var looksClock: (through: Int, limit: Task<Void, Never>)?
     /// A stuck preview was dropped, and the person has not been told yet.
     private var looksDropped = false
     /// The person's latest choice that has not been given to the file. The page sends each change once, so what
@@ -491,8 +494,28 @@ final class NotesModel {
         tasksMayHaveChanged?()
     }
 
+    /// After a plain save only that note's rows can differ, and listing the library would stall the typing. The
+    /// sections sort their rows themselves; the rows keep their place for those that sort alike.
+    private func tasksSaved(_ note: NoteContent) {
+        let meta = note.meta
+        let lines = TaskLine.all(in: note.text)
+        tasksRead[meta.id] = (
+            meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text))
+        if showingTasks {
+            var next = tasks.filter { $0.noteID != meta.id }
+            next.insert(
+                contentsOf: lines.map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) },
+                at: tasks.firstIndex { $0.noteID == meta.id } ?? next.endIndex)
+            if next != tasks { tasks = next }
+        }
+        tasksMayHaveChanged?()
+    }
+
     /// Quick Sticky wrote a note with its own editor.
-    func noteWrittenElsewhere(_ id: String) { tasksChanged(id) }
+    func noteWrittenElsewhere(_ id: String) {
+        guard showingTasks, let note = try? store.read(id) else { return tasksChanged(id) }
+        tasksSaved(note)
+    }
 
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
@@ -774,6 +797,12 @@ final class NotesModel {
             guard (try? self.store.read(item.noteID))?.hash == current.hash else {
                 changedOutside = true
                 self.notice = Self.taskNoteChangedNotice
+                // A box checked in the page waits for an answer: the line as it is.
+                if let request {
+                    _ = await self.page.setTaskLine(
+                        session: current.session, revision: self.reported, line: item.task.number,
+                        text: item.task.line, replacement: item.task.line, undo: undo, request: request)
+                }
                 return self.tasksChanged(item.noteID)
             }
             guard let replacement else {
@@ -793,6 +822,7 @@ final class NotesModel {
             }
             let outcome = await self.performSave()
             saved = outcome == .saved || outcome == .clean
+            if saved, self.notice == Self.taskNoteChangedNotice { self.notice = nil }
             if saved, !undo {
                 self.taskRewritten?(
                     TaskAlert.id(note: item.noteID, line: item.task.line),
@@ -802,8 +832,21 @@ final class NotesModel {
             if outcome != .saved { self.tasksChanged(item.noteID) }
         }
         // The page takes the file's text, so the box can be checked again.
-        if changedOutside { await refresh() }
+        if changedOutside {
+            await refresh()
+            tellTaskNotChanged()
+        }
         return saved
+    }
+
+    /// Typing saved as a copy meanwhile has its own message, which must not hide that the box was not ticked.
+    private func tellTaskNotChanged() {
+        let dropped = Self.taskNoteChangedNotice
+        guard let shown = notice else { return notice = dropped }
+        guard shown != dropped else { return }
+        notice = Notice(
+            kind: shown.kind == .error ? .error : .warning, title: shown.title,
+            message: shown.message + " " + dropped.title + ".", undo: shown.undo, reveal: shown.reveal)
     }
 
     /// The task on a line of the open note, as the page named it.
@@ -1043,11 +1086,21 @@ final class NotesModel {
     func endLooksPreview(_ id: Int, after sent: @escaping () async -> Void) {
         guard id == looksPreview else { return }
         looksPreview = nil
-        // The page's time runs from now, not from the job's turn, so endings waiting in line share it.
-        let sending = Task { await sent() }
-        let inTime = Task { await self.answered(sending) }
+        looksEnded = id
+        var arrived = false
+        let sending = Task {
+            await sent()
+            arrived = true
+        }
         submit {
-            if await inTime.value { return await self.finishPreview() }
+            // The page's time runs from the queue reaching an ending, since `sent` may wait for the queued hold.
+            // Endings already in line behind it share that time, so they are not waited for one after another.
+            if self.looksClock.map({ id > $0.through }) ?? true {
+                self.looksClock = (self.looksEnded, Task { [sleep = self.sleep] in try? await sleep(AppConfig.pageAnswer) })
+            }
+            var inTime = arrived
+            if !inTime, let limit = self.looksClock?.limit { inTime = await self.answered(sending, before: limit) }
+            if inTime { return await self.finishPreview() }
             // The page may still show the preview, so its looks stay held: none of them is written as a choice.
             let session = self.open?.session
             self.looksStuck = (id, session)
@@ -1101,15 +1154,16 @@ final class NotesModel {
     private func finishPreview() async {
         _ = await performSave()
         adoptLooks()
-        _ = await performSave()
+        // What was said about an unconfirmed end no longer holds once its look is written.
+        if await performSave().isSafe, looksPending == nil, notice?.title == Self.unconfirmedLooks { notice = nil }
     }
 
-    /// Whether `sending` finished within the time the page has to answer. Nothing queued is waited for here.
-    private func answered(_ sending: Task<Void, Never>) async -> Bool {
+    /// Whether `sending` finished before the time the page has to answer ran out. Nothing queued is waited for here.
+    private func answered(_ sending: Task<Void, Never>, before limit: Task<Void, Never>) async -> Bool {
         await withCheckedContinuation { done in
             var waiting: CheckedContinuation<Bool, Never>? = done
-            let limit = Task { [sleep] in
-                try? await sleep(AppConfig.pageAnswer)
+            Task {
+                await limit.value
                 waiting?.resume(returning: false)
                 waiting = nil
             }
@@ -1117,7 +1171,6 @@ final class NotesModel {
                 await sending.value
                 waiting?.resume(returning: true)
                 waiting = nil
-                limit.cancel()
             }
         }
     }
@@ -1317,7 +1370,7 @@ final class NotesModel {
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
                     text: same(note.text, taken.text) ? nil : note.text)
                 updateRow(note.meta)
-                tasksChanged(note.meta.id)
+                tasksSaved(note)
                 return .saved
             case .conflict(let copy):
                 open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)

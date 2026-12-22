@@ -51,9 +51,49 @@ import Testing
         let reads = rig.store.reads
         await edit(rig) { $0 + "- [ ] Water #task\n" }
         #expect(open(rig) == ["Lime", "Other", "Sand", "Water"])
-        #expect(rig.store.reads == reads + 1)
+        // The saved text is in hand, so nothing is read again.
+        #expect(rig.store.reads == reads)
         await edit(rig) { _ in before }
         #expect(open(rig) == ["Lime", "Other", "Sand"])
+    }
+
+    @Test func aPlainSaveDoesNotListTheLibrary() async {
+        let rig = await shown()
+        let listings = rig.store.listings
+        await edit(rig) { $0 + "- [ ] Water #task\n" }
+        #expect(rig.store.listings == listings)
+        #expect(open(rig) == ["Lime", "Other", "Sand", "Water"])
+        #expect(rig.model.tasks.filter { $0.noteID == "a" }.map(\.task.title) == ["Lime", "Sand", "Water"])
+    }
+
+    /// Note "a" changed outside while the page holds typing that is not saved yet.
+    private func changedUnderTyping(_ rig: Rig) {
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] Theirs #task\n")
+        rig.page.text += "typing\n"
+        rig.page.type("")
+    }
+
+    @Test(arguments: ["- [ ] Lime #task", "- [ ] Lime #task 📅 2099-01-01 🔁 every week"])
+    func aBoxTickedOverAnOutsideChangeIsAnsweredAndExplained(_ line: String) async {
+        let rig = await shown(line + "\n")
+        let number = rig.page.text.components(separatedBy: "\n").firstIndex(of: line)!
+        changedUnderTyping(rig)
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(
+            session: rig.page.session!, revision: rig.page.revision, line: number, text: line, request: "1")
+        #expect(rig.page.waitingRequest == nil)
+        #expect(rig.model.notice?.title != NotesModel.taskNoteChangedNotice.title)
+        #expect(rig.model.notice?.message.contains(NotesModel.taskNoteChangedNotice.title) == true)
+    }
+
+    @Test func aRetryThatWorksTakesTheRefusalDown() async {
+        let rig = await shown()
+        let lime = row(rig, "Lime")
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] Theirs #task\n")
+        await rig.model.setTask(lime, done: true)
+        #expect(rig.model.notice == NotesModel.taskNoteChangedNotice)
+        await rig.model.setTask(row(rig, "Theirs"), done: true)
+        #expect(rig.model.notice == nil)
     }
 
     @Test func aRenameShowsUnderItsTasks() async {
@@ -74,10 +114,14 @@ import Testing
     @Test func aListThatCannotBeReadLeavesTheSaveSuccessful() async {
         let rig = await shown()
         rig.store.broken.insert("search")
+        // A rename is what still lists the library after a save.
+        rig.page.typedTitle = "Mortar"
         await edit(rig) { $0 + "- [ ] Water #task\n" }
         #expect(rig.store.notes["a"]?.text.contains("Water") == true)
         #expect(rig.model.state != .failed)
-        #expect(open(rig) == ["Lime", "Other", "Sand"])
+        // The saved note's own rows are current; its new name needed the listing.
+        #expect(open(rig) == ["Lime", "Other", "Sand", "Water"])
+        #expect(rig.model.tasks.allSatisfy { $0.title != "Mortar" })
         #expect(rig.model.notice?.title == "Your tasks could not be listed")
     }
 
