@@ -118,7 +118,7 @@ Owner approved the five CodeMirror 6 modules in editor/package.json and the buil
 | --- | --- | --- |
 | Source Sans 3, Source Serif 4 | SIL OFL 1.1, Reserved Font Name “Source” | Unmodified official files. Do not subset or convert under the same name |
 | IBM Plex Sans, Serif, Mono | SIL OFL 1.1, Reserved Font Name “Plex” | Same |
-| Simple Icons 16.41.0, GitHub and Figma symbols | CC0 1.0 for the files; the marks stay their owners' trademarks | Link destinations only, unmodified, black or white. Rules and sources in `editor/THIRD_PARTY_NOTICES.txt`, read 2026-12-21 |
+| Simple Icons 16.41.0, GitHub and Figma symbols | CC0 1.0 for the files; the marks stay their owners' trademarks | Link destinations only, unmodified, black or white. Rules and sources in `editor/assets/licenses/Simple-Icons-CC0.txt`, read 2026-12-21 |
 | Wada colour combinations | MIT, [mattdesl/dictionary-of-colour-combinations](https://github.com/mattdesl/dictionary-of-colour-combinations) at c142bd0 | A transcription of Sanzo Wada's book. Not compared with the printed book |
 
 Model: Claude Opus 5.5 (claude-opus-5-5)

@@ -29,7 +29,7 @@ export function siteOf(address) {
 }
 
 // The bundled symbols: path data on a 24 by 24 grid, unmodified from Simple Icons 16.41.0 (see
-// THIRD_PARTY_NOTICES.txt). Only brands whose published rules allow linking with their logo are here;
+// assets/licenses/Simple-Icons-CC0.txt). Only brands whose published rules allow linking with their logo are here;
 // a site listed above without a symbol keeps the globe. Drawn in plain black or white only.
 //
 // Left out, checked 2026-12-21 against each owner's published rules (uncertain means left out):
