@@ -414,7 +414,7 @@ private struct BinderRows: View {
       Button("New Book…") {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
       }
-      if node.isBook { Button("Book Info…") { state.info = SidebarState.InfoRequest(id: node.path) } }
+      Button(node.isBook ? "Book Info…" : "Binder Info…") { state.info = SidebarState.InfoRequest(id: node.path) }
     }
   }
 }
@@ -508,7 +508,11 @@ struct Sidebar: View {
       MoveHereSheet(notes: notes, book: request.id) { state.movingHere = nil }
     }
     .sheet(item: $state.info) { request in
-      BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      if notes.roles.isBook(request.id) {
+        BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      } else {
+        BinderInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      }
     }
     .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),

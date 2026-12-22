@@ -167,3 +167,32 @@ struct BookInfoSheet: View {
     }
   }
 }
+
+/// A binder's name, place and contents. Read only: the library contract (D-114 C) keeps a color and symbol for books
+/// alone, so there is nothing to choose here until it gives binders a field.
+struct BinderInfoSheet: View {
+  let notes: NotesModel
+  let path: String
+  let close: () -> Void
+
+  var body: some View {
+    let parts = path.split(separator: "/").map(String.init)
+    let below = notes.roles.folders.filter { $0.hasPrefix(path + "/") }
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Binder Info").font(.headline)
+      Form {
+        LabeledContent("Name") { Label(parts.last ?? path, systemImage: "folder") }
+        LabeledContent("In") { Text(parts.count > 1 ? parts.dropLast().joined(separator: " › ") : "Library") }
+        LabeledContent("Books") { Text("\(below.filter { notes.roles.isBook($0) }.count)") }
+        LabeledContent("Notes") { Text("\(notes.noteCount(in: path))") }
+      }
+      HStack {
+        Spacer()
+        Button("Done", action: close).keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onExitCommand(perform: close)
+  }
+}

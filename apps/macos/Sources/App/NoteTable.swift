@@ -506,11 +506,8 @@ struct NoteListView: NSViewRepresentable {
         view.actions.openContainer(row.path)
       })
       menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { view.actions.newNoteHere(row.path) })
-      if row.isBook {
-        menu.addItem(ActionItem("Book Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
-      } else {
-        menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) })
-      }
+      if !row.isBook { menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) }) }
+      menu.addItem(ActionItem(row.isBook ? "Book Info…" : "Binder Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
       return
     }
     guard let hit = rows[table.clickedRow].hit else { return }
