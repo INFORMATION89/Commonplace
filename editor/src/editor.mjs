@@ -26,6 +26,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
+import { holdPlace } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
@@ -90,7 +91,8 @@ export class Writing {
       openCell: (...args) => this.cells.open(...args),
       addToTable: (...args) => this.cells.append(...args),
       tableLine: (...args) => this.cells.line(...args),
-      toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
+      // The person clicked what they are looking at: the page stays, wherever the caret is.
+      toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)], false),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
       preview: source => this.host.preview(this.app?.attachment(source) ?? source),
@@ -130,7 +132,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -452,7 +454,7 @@ export class Writing {
     this.dispatch(view, { changes: all, selection: range.empty ? { anchor: map(set.mapPos(range.head, 1)) } : undefined });
     return true;
   }
-  toggleTasks(view, lines) {
+  toggleTasks(view, lines, follow = true) {
     const { blocks } = view.state.field(visual);
     const tasks = lines.map(line => ({ line, block: blocks.get(line.from) })).filter(({ block }) => block?.task != null);
     if (!tasks.length) return false;
@@ -463,7 +465,7 @@ export class Writing {
     if (own.length) this.dispatch(view, { changes: own.map(({ line, block }) => {
       const at = line.from + block.raw.lastIndexOf("[") + 1;
       return { from: at, to: at + 1, insert: check ? "x" : " " };
-    }) });
+    }) }, "input", follow);
     if (repeats.length === 1) this.app.completeTask(view.state.doc.line(repeats[0].line.number));
     else if (repeats.length) this.host.notice("Check repeating tasks one at a time.");
     return true;

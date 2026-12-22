@@ -1,6 +1,8 @@
 // The checkbox messages of docs/specs/EDITOR_HOST.md, as pure work on the editor state. A line is named by its
 // number (from 0, over the whole text) and its exact text; anything that does not match both is left alone.
 import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
+import { StateField } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 
 const checkbox = /^(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+/;
 const parseMs = 500;
@@ -33,6 +35,32 @@ export function findTask(state, number, text) {
   for (let n = 1; n <= doc.lines; n++) if (n !== line.number && doc.line(n).text === text) return null;
   return line;
 }
+
+// Where an Undo or Redo changes checkbox lines away from the caret (a box that was clicked, a date the app moved),
+// or null. Its own scroll would go to the caret, which the change never touched.
+const away = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    if (!tr.docChanged && !tr.selection && !tr.effects.length) return value;
+    if (!tr.isUserEvent("undo") && !tr.isUserEvent("redo")) return null;
+    const caret = tr.state.doc.lineAt(tr.state.selection.main.head).number;
+    let at = null, only = true;
+    tr.changes.iterChanges((fromA, toA, from, to) => {
+      const line = tr.state.doc.lineAt(from);
+      if (to > line.to || tr.startState.doc.lineAt(fromA).to < toA || line.number === caret || !checkbox.test(line.text)) only = false;
+      at ??= from;
+    });
+    return only ? at : null;
+  },
+});
+// The page holds still when that change is in view, and otherwise shows the change, never the caret.
+export const holdPlace = [away, EditorView.scrollHandler.of((view, range) => {
+  const at = view.state.field(away);
+  if (at === null || range.head !== view.state.selection.main.head) return false;
+  const block = view.lineBlockAt(at), top = view.documentTop + block.top;
+  if (top < 0 || top + block.height > innerHeight) scrollBy(0, top - innerHeight / 2);
+  return true;
+})];
 
 const date = String.raw`\d{4}-\d{2}-\d{2}`, time = String.raw`(?:[01]\d|2[0-3]):[0-5]\d`;
 // The only spelling the app may write, in this order.

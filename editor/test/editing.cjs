@@ -527,6 +527,42 @@ const cases = {
     });
     assert.deepEqual(wrong, [], "the page jumped while scrolling: " + JSON.stringify(wrong.slice(0, 3)));
   },
+  async "checking a box never moves the page"({ load, page, caret, settle, key, run, source }) {
+    const filler = from => Array.from({ length: 60 }, (_, i) => "paragraph " + (from + i)).join("\n\n");
+    const markdown = filler(0) + "\n\n- [ ] first task\n  - [ ] nested task ⏰ 2030-12-30 09:00\n    - [ ] deeper task\n\n" + filler(60) + "\n\nend";
+    await load(markdown);
+    await caret("end");
+    const boxes = page.locator(".checkbox");
+    // Where the page is, after putting the first box this far down the window.
+    const place = async fraction => {
+      await page.evaluate(() => scrollTo(0, 0));
+      for (let i = 0; i < 40 && !await boxes.count(); i++) { await page.evaluate(() => scrollBy(0, 300)); await settle(); }
+      await page.evaluate(f => scrollBy(0, document.querySelector(".checkbox").getBoundingClientRect().top - innerHeight * f), fraction);
+      await settle();
+      return page.evaluate(() => scrollY);
+    };
+    const held = async (at, action, message) => {
+      await action();
+      await settle();
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - at) <= 1, message);
+    };
+    for (const fraction of [.15, .5, .85]) {
+      const at = await place(fraction);
+      for (let i = 0; i < 3; i++) await held(at, () => boxes.nth(i).click(), "check " + i + " at " + fraction);
+      for (let i = 0; i < 6; i++) await held(at, () => boxes.nth(0).click(), "repeated check");
+      for (let i = 0; i < 3; i++) await held(at, () => key("ControlOrMeta+z"), "undo");
+      for (let i = 0; i < 3; i++) await held(at, () => run("redo"), "redo");
+    }
+    // Scrolled away, Undo shows the box it changes, not the caret at the end.
+    await place(.5);
+    await boxes.first().click();
+    await page.evaluate(() => scrollTo(0, 0));
+    await run("undo");
+    await settle();
+    const top = await boxes.first().evaluate(node => node.getBoundingClientRect().top);
+    assert.ok(top > 0 && top < await page.evaluate(() => innerHeight), "undo shows the box");
+    assert.match(await source(), /nested task ⏰ 2030-12-30 09:00/);
+  },
 };
 
 suite(cases);
