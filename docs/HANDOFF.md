@@ -33,23 +33,31 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Task limits.** Completing a repeat in Quick Sticky has no notice with Undo (the editor's own Undo applies) and does not carry over this Mac's alert choice. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active. A task change the editor answers after the app has stopped waiting is applied with no app Undo (the editor's Undo works). Completing a repeat while its note changed outside advances the line in the conflict copy only; the original task stays open, so both notes hold the series.
 
-**Quick Sticky known limits.** Handing a note to the main editor can leave it open in both; a later save makes a conflict copy. An unwritable drafts folder with a taken title says "not saved anywhere yet" although the text is in the note. A draft that cannot be removed is offered again after relaunch. A page process that ends loses typing since the last take, with no message. Completing a repeat during a save conflict can leave both notes alerting until one is resolved. A quit checks Quick Sticky at most twice, so words typed in its last moments can be missed: in Quick Sticky during the second save, or in the main note during that same save, since the main editor is not checked again after it.
+**Quick Sticky known limits.** An unwritable drafts folder with a taken title says "not saved anywhere yet" although the text is in the note. A draft that cannot be removed is offered again after relaunch. A page process that ends loses typing not yet taken, and says so. Completing a repeat during a save conflict can leave both notes alerting until one is resolved. If typing never settles, a quit waits once; a second quit goes ahead and can miss the last words.
+
+**Correction pass (built from source, never run). Model: Claude Sonnet 5.6.**
+- Saving and commands: quit saves Quick Sticky then the main editor in up to three passes (`AppConfig.quitPasses`), waits once if typing never settles, and a second quit goes ahead. A Quick Sticky page that ends with untaken typing says so. The main editor will not open a note Quick Sticky still holds typing for. The command palette keeps its target and checks it again before running; a new menu command that acts on notes needs `usesTarget = true`. `roles.json` is re-read after leaving and never written through a linked `.commonplace`. Unknown sticky kinds are kept.
+- Tasks and reminders: completion requests carry an id and a late, unnamed or id-less one changes nothing; a failed read keeps waiting reminders; more than 64 alerts refill while the app is open; identical lines keep separate alerts that only open the note; task dates read in words off the caret line; Set Due Date and Set Reminder start in their own section; the formatting bar stays away from the right-click menu.
+- Books and List: book symbols that still read as books, identity in group headings, Move a Note Here, Open Existing Book, Show in Book on the created notice (clears search and filters; Back restores them), Back and Forward on Control-Command-Left and Right.
+- Site symbols: GitHub and Figma only; the others keep the globe, with reasons in `editor/src/site-icons.mjs`.
+- Limits still open: `roles.json` has no compare-before-write; a folder renamed outside the app leaves a stale book entry; later alerts refill only while the app is open; one unreadable note locks the per-device alert choice for every task; identical lines are review-only; an edited line is a new alert identity.
+- Checks: 78 focused Swift tests on the saving fixes and 191 on the books work (each on its own branch, as reported); on the combined code at `68d3f4e`, editor lint and 115 editor tests passing; app and tests type checked as one module before that last merge. Not run: app build or launch, self-test, full Swift suite, editor browser suites, Android build, CI, real notifications, anything on screen.
 
 **New Binder/Book limit.** Cancel while Create is running does not stop it.
 
 **Safety review fixes (1a6a524).** Quick Sticky tracks whether its draft is on disk and keeps the window when the text is nowhere else; a quit waits once for each new problem, the main editor's and Quick Sticky's told separately; untaken typing keeps the window or schedules another save; a refused title and a restart no longer make a second note; typing during the closing save is taken; a damaged `library.json` is never started over and never stops the lists; a marker with a variation selector reads the same in app and editor; old daily and weekly repeats advance at once. Looks file: bytes that are not text still read as empty, and the replaced file is kept under `State/recovered/looks`. The App/QuickSticky window behavior itself is untested.
 
-**Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
+**Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Since then, a new note the list hides offers Show in Book or Show in Binder, and an empty book offers "Move a Note Here…".
 
 **Sticky color filter (S7, built, unverified).** View Options › Color inside Stickies Only, with an Any Color way out. Not remembered after a restart.
 
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
-**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
 **Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 264 logic tests in 25 suites, all passing. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Before the correction pass: core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 264 logic tests in 25 suites, all passing. Correction pass checks are listed above. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.
@@ -85,6 +93,12 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 - [ ] Set Due Date and Set Reminder: Save, Escape, Today/Tomorrow/Next Week, repeat preview, a time skipped or repeated by daylight saving.
 - [ ] Sticky color filter, with search; New Sticky Here from a binder.
 - [ ] From Tasks: open a task, see its line marked, check and uncheck it, Undo once; try two identical lines and a note edited since the list was read.
+- [ ] Quit while typing in either editor and in both; a second quit; a Quick Sticky page that dies with untaken typing; opening a note Quick Sticky still holds.
+- [ ] Command palette: change selection, rename or delete the target while it is open. A linked `.commonplace`; `roles.json` changed outside; an unknown sticky kind.
+- [ ] Worded task dates: inline and wrapped, completed, caret and selection on the line, copy, Undo, VoiceOver, large text, dark, Find, Android and Windows pages.
+- [ ] Schedule popover focus; right-click menu without the formatting bar; long press on Android still shows it.
+- [ ] More than 64 alerts; identical lines; an unreadable note (reminders kept, device choice locked).
+- [ ] Book symbols and heading identity; Move a Note Here; Open Existing Book; Show in Book then Back; Control-Command-arrows.
 
 ## Batch 1 · Mac List and writing · started 2026-12-21
 
