@@ -2,6 +2,7 @@ import { assets as assetLimits } from "./config.mjs";
 import { refusal } from "./files.mjs";
 import { commands, matchingCommands } from "./commands.mjs";
 import { codeLanguages } from "./editor.mjs";
+import { linkAt } from "./links.mjs";
 import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
@@ -113,9 +114,13 @@ export class NativeHost {
     const grip = event.target.closest?.(".tablegrip");
     if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
-    this.post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
+    const link = pos !== null && !!event.target.closest(".link") ? pos : null;
+    const found = link !== null && linkAt(view.state, link), target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
+    if (found) this.writing.hold("contextLink", found.from, found.to, link);
+    if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
+    this.post({ type: "context", editor: !!inText, link,
       table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
-      ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
+      ...target });
   }
   pictureTarget(node) {
     const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));
@@ -177,7 +182,10 @@ export class NativeHost {
     switch (name) {
       case "run":
         if (this.android && this.titleOwnsEditing && value.id !== "source") return false;
-        return writing.run(value.id, value.args ?? {});
+        {
+        const args = value.args ?? {};
+        return writing.run(value.id, args.position === undefined ? args : { ...args, position: writing.placed(["picture"], args.position) });
+      }
       case "slashChoose": return this.slashList.choose(value.index);
       case "slashHover": return this.slashList.hover(value.index);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);

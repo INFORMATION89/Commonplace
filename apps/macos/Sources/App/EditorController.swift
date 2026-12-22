@@ -573,7 +573,8 @@ struct LinkForm: View {
     if let words = choice.words(for: url) { text = words }
   }
   private func perform(_ name: String) { Task { _ = await act(.perform(name)) } }
-  private func save() { Task { invalid = !(await act(.save(text, url))) } }
+  // A refusal for a good address means its place in the note is gone: the editor says so itself.
+  private func save() { Task { invalid = !(await act(.save(text, url))) && destination == nil } }
 }
 
 // MARK: Messages from the app

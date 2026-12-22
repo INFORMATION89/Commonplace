@@ -165,6 +165,20 @@ const cases = {
     await call("linkAction", { action: "remove", position: link });
     assert.equal(await source(), "go there ok");
   },
+  async "an open link form and menu follow their words through later changes"({ load, page, call, message, caret, run, source }) {
+    await load("see the tables, [there](https://example.com/x)");
+    await caret("see", 4);
+    for (let i = 0; i < 10; i++) await page.keyboard.press("Shift+ArrowRight");
+    await run("link");
+    const { draft } = await message("link");
+    await page.locator(".link").click({ button: "right" });
+    const { link } = await message("context");
+    await caret("see", 0);
+    await page.keyboard.type("Now ");
+    assert.equal(await call("link", { ...draft, url: "https://example.com/t" }), true);
+    assert.equal(await call("linkAction", { action: "remove", position: link }), true);
+    assert.equal(await source(), "Now see [the tables](https://example.com/t), there");
+  },
   async "a click and a command-click both open a link"({ load, page, message, settle }) {
     await load("go [there](https://example.com/x) ok");
     await page.locator(".link").click();
