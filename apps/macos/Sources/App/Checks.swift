@@ -228,7 +228,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     /// The first words fully visible below the toolbar.
     private static func topLine() async -> String {
-      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, 30); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
+      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, \(web.safeAreaInsets.top + 30)); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
     }
     private static func drag(_ from: CGPoint, _ to: CGPoint) async {
       mouse(.leftMouseDown, from)
@@ -558,6 +558,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(200)
         let width = web.bounds.width
         let line = await topLine()
+        expect(!line.isEmpty, "no line of text was read below the toolbar")
         model.run("outline")
         await pause(600)
         expect(web.bounds.width <= width - Metric.inspector.minimum, "the inspector covers the text")
