@@ -35,6 +35,31 @@ import Testing
         #expect(store.notes.count == 1)
     }
 
+    @Test func aTitleIsGivenOnceAndALaterRenameElsewhereStays() throws {
+        let (store, drafts) = setup()
+        let capture = QuickCapture(store: store, drafts: drafts)
+        try capture.type("one")
+        try capture.set(title: "Mine")
+        try capture.save()
+        let id = try #require(capture.draft.noteID)
+        _ = try store.rename(id, to: "Theirs")
+        try capture.type("two")
+        try capture.save()
+        #expect(store.notes[id]?.meta.title == "Theirs")
+        try capture.set(title: "Mine again")
+        try capture.save()
+        #expect(store.notes[id]?.meta.title == "Mine again")
+    }
+
+    @Test func aDraftSetAsideDoesNotBlockANewCapture() {
+        var queue = QuickQueue()
+        let stuck = QuickDraft(body: "one", noteID: "a")
+        #expect(queue.next([stuck], openID: "a")?.key == stuck.key)
+        queue.hold(stuck.key)
+        #expect(queue.next([stuck], openID: "a") == nil)
+        #expect(queue.next([stuck], openID: "b")?.key == stuck.key)
+    }
+
     /// The one gap: a crash after the note was made and before the draft recorded it. Nothing typed is lost; the
     /// first, empty note stays.
     @Test func aCrashWhileMakingTheNoteLeavesAtMostAnEmptyOne() throws {

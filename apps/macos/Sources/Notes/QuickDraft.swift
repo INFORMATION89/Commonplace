@@ -14,6 +14,8 @@ struct QuickDraft: Codable, Equatable {
     /// A title typed in the page, and the paper chosen; nil while neither was.
     var title: String?
     var tint: String?
+    /// The title the note was last given, so a later rename elsewhere is not undone.
+    var renamed: String?
 }
 
 /// Private draft files, one per capture, kept in the State folder. Never in the library, never logged.
@@ -110,12 +112,15 @@ struct QuickDraftStore {
             }
         } catch VaultError.NotFound {
             // The note was removed, or is in Recently Deleted: that one stays where it is, and the next try makes a new one for the same text.
-            draft.noteID = nil
+            (draft.noteID, draft.renamed) = (nil, nil)
             try drafts.keep(draft)
             throw VaultError.NotFound
         }
         // A title that is taken keeps the draft, so it can be changed and saved again.
-        if let title = draft.title, let id = draft.noteID { _ = try store.rename(id, to: title) }
+        if let title = draft.title, title != draft.renamed, let id = draft.noteID {
+            _ = try store.rename(id, to: title)
+            draft.renamed = title
+        }
         unsaved = false
         try drafts.remove(draft.key)
     }
@@ -124,5 +129,17 @@ struct QuickDraftStore {
     static func header(of text: String) -> String {
         guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n") else { return "" }
         return String(text[..<end.upperBound])
+    }
+}
+
+/// Which draft Quick Sticky opens. One that could not be saved into the note the main window holds is set aside while
+/// that note stays open, so a new capture is always within reach.
+struct QuickQueue {
+    private var held: Set<UUID> = []
+
+    mutating func hold(_ key: UUID) { held.insert(key) }
+
+    func next(_ drafts: [QuickDraft], openID: String?) -> QuickDraft? {
+        drafts.first { !(held.contains($0.key) && $0.noteID == openID) }
     }
 }

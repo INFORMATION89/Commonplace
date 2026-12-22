@@ -32,6 +32,9 @@ final class QuickPanel: NSPanel {
   private var saving: Task<Void, Never>?
   /// The app to go back to.
   private var previous: NSRunningApplication?
+  private var queue = QuickQueue()
+  /// The person has been told the editor is silent, so asking again goes ahead.
+  private var warned = false
   private let message = NSTextField(wrappingLabelWithString: "")
   private let colors = NSPopUpButton(frame: .zero, pullsDown: false)
   private let float = NSButton()
@@ -51,6 +54,9 @@ final class QuickPanel: NSPanel {
     editor.onPageEvent = { [weak self] in self?.received($0) }
     editor.onProcessEnded = { [weak self] in self?.pageStopped() }
     notes.claim = { [weak self] in await self?.handOver($0) }
+    // Once another window of the app is used, closing this one has no other app to go back to.
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
   }
 
   private func build() {
@@ -132,7 +138,7 @@ final class QuickPanel: NSPanel {
   func invoke() {
     remember()
     if session != nil { return front() }
-    present(drafts.all().first)
+    present(queue.next(drafts.all(), openID: notes.openID))
   }
 
   var unfinished: [QuickDraft] { drafts.all().filter { $0.key != session?.capture.draft.key } }
@@ -141,7 +147,11 @@ final class QuickPanel: NSPanel {
     remember()
     Task {
       // The one on screen keeps its own draft if it cannot be saved now.
-      if let session { _ = await session.save() }
+      if let session, await session.save() == .silent, !warned {
+        warned = true
+        report(.silent)
+        return front()
+      }
       retire()
       present(draft)
     }
@@ -149,14 +159,27 @@ final class QuickPanel: NSPanel {
 
   private func remember() {
     let front = NSWorkspace.shared.frontmostApplication
-    if front != .current { previous = front }
+    if front != .current {
+      previous = front
+    } else if !panel.isKeyWindow {
+      previous = nil
+    }
+  }
+
+  @objc private func windowBecameKey(_ notification: Notification) {
+    if notification.object as? NSWindow !== panel { previous = nil }
   }
 
   private func present(_ draft: QuickDraft?) {
     let capture = QuickCapture(store: store, drafts: drafts, restoring: draft)
     // The main editor already holds this note: it takes the text, and there is no second editor.
     if let id = draft?.noteID, id == notes.openID {
-      try? capture.save()
+      do { try capture.save() } catch {
+        queue.hold(capture.draft.key)
+        notes.notice = Notice(
+          kind: .warning, title: "A Quick Sticky was not saved",
+          message: "Its text is kept on this Mac, under File › Unfinished Quick Stickies.")
+      }
       NSApp.activate()
       showMain()
       Task { await notes.refresh() }
@@ -181,19 +204,23 @@ final class QuickPanel: NSPanel {
   }
 
   private func front() {
-    NSApp.activate()
+    // Key first, so activating the app does not hand the keyboard to another window on the way.
     panel.makeKeyAndOrderFront(nil)
+    NSApp.activate()
     editor.focus()
   }
 
   private func hide() {
+    // Read first: ordering out makes another window key, which forgets it.
+    let back = previous
     panel.orderOut(nil)
-    if NSApp.keyWindow == nil || NSApp.isActive { previous?.activate() }
+    if NSApp.keyWindow == nil || NSApp.isActive { back?.activate() }
   }
 
   private func retire() {
     saving?.cancel()
     session = nil
+    warned = false
   }
 
   private func show(_ text: String?) {
@@ -288,11 +315,23 @@ final class QuickPanel: NSPanel {
     }
   }
 
+  /// A saved capture ends here, so the next one is new. Otherwise it stays, with its draft.
   private func close() {
     saving?.cancel()
     Task {
-      if let session { report(await session.save()) }
-      hide()
+      guard let session else { return hide() }
+      let outcome = await session.save()
+      guard self.session === session else { return }
+      if report(outcome) {
+        retire()
+        hide()
+        await notes.refresh()
+      } else if outcome == .silent, !warned {
+        // The window stays once, so the message is seen.
+        warned = true
+      } else {
+        hide()
+      }
     }
   }
 
@@ -305,7 +344,14 @@ final class QuickPanel: NSPanel {
   private func handOver(_ id: String) async {
     guard let session, session.capture.draft.noteID == id else { return }
     saving?.cancel()
-    _ = await session.save()
+    let outcome = await session.save()
+    if outcome != .saved {
+      notes.notice = Notice(
+        kind: .warning, title: "Check what you typed in Quick Sticky",
+        message: outcome == .silent
+          ? "The editor did not answer, so your last words may be missing from the note."
+          : "Some of it is not in the note yet. It is kept on this Mac, under File › Unfinished Quick Stickies.")
+    }
     // Anything not saved stays in its draft, and is offered again.
     retire()
     panel.orderOut(nil)

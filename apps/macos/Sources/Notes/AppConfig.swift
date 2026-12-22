@@ -29,6 +29,8 @@ enum AppConfig {
     static let snoozeHours = (evening: 18, morning: 9)
     /// macOS keeps no more than this many waiting notifications for an app.
     static let pendingAlerts = 64
+    /// Saves arriving within this share one rebuild of the waiting reminders.
+    static let reminderSyncPause: Duration = .seconds(2)
     /// The Quick Sticky system-wide shortcut.
     static let quickShortcutKey = "quickSticky.shortcut"
     static let logFolderName = "logs"

@@ -13,12 +13,18 @@ import UserNotifications
   @ObservationIgnored private var notes: NotesModel?
   @ObservationIgnored private var starting: Task<Void, Never>?
   @ObservationIgnored private var syncing: Task<Void, Never>?
+  /// A rebuild is waiting to start, and will see whatever has changed until then.
+  @ObservationIgnored private var queued = false
 
   private var center: UNUserNotificationCenter { .current() }
   private var defaults: UserDefaults { .standard }
 
   func attach(_ notes: NotesModel, starting: Task<Void, Never>) {
     (self.notes, self.starting) = (notes, starting)
+    notes.taskRewritten = { [weak self] old, new in
+      guard let self else { return }
+      overrides = TaskAlert.moved(overrides, from: old, to: new)
+    }
     center.delegate = self
     center.setNotificationCategories(Self.categories())
     sync()
@@ -40,10 +46,14 @@ import UserNotifications
   }
 
   func sync() {
+    guard !queued else { return }
+    queued = true
     let before = syncing
     syncing = Task {
       await before?.value
       await starting?.value
+      try? await Task.sleep(for: AppConfig.reminderSyncPause)
+      queued = false
       await rebuild()
     }
   }
@@ -67,15 +77,29 @@ import UserNotifications
       : []
     let planned = Set(plan.map(\.id))
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
-    snoozed = snoozed.filter { open.contains($0.key) && $0.value > now }
-    let waiting = await center.pendingNotificationRequests().map(\.identifier)
-    center.removePendingNotificationRequests(withIdentifiers: waiting.filter { !planned.contains($0) })
-    let shown = await center.deliveredNotifications().map(\.request.identifier)
-    center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains($0) })
+    // A note that could not be read is not a task that is gone: nothing is forgotten or cancelled on its account.
+    let complete = notes.tasksReadWasComplete
+    if complete {
+      snoozed = snoozed.filter { open.contains($0.key) && $0.value > now }
+      overrides = TaskAlert.pruned(overrides, tasks: tasks)
+    }
+    let waiting = Dictionary(
+      await center.pendingNotificationRequests().map { ($0.identifier, $0.content.userInfo["stamp"] as? String) },
+      uniquingKeysWith: { first, _ in first })
+    if complete {
+      center.removePendingNotificationRequests(withIdentifiers: waiting.keys.filter { !planned.contains($0) })
+      let shown = await center.deliveredNotifications().map(\.request.identifier)
+      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains($0) })
+    }
     var accepted = 0
     for alert in plan {
-      // The same identifier replaces the earlier request, so nothing is scheduled twice.
-      if (try? await center.add(request(alert, calendar: calendar))) != nil { accepted += 1 }
+      let next = request(alert, calendar: calendar)
+      // Already waiting as it would be made: left alone. Otherwise the same identifier replaces the earlier request.
+      if let stamp = waiting[alert.id] ?? nil, stamp == next.content.userInfo["stamp"] as? String {
+        accepted += 1
+      } else if (try? await center.add(next)) != nil {
+        accepted += 1
+      }
     }
     scheduled = accepted
   }
@@ -86,9 +110,17 @@ import UserNotifications
     content.title = shows ? alert.item.task.text : "Task reminder"
     content.body = shows ? alert.item.title : "Open Commonplace to see it."
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
-    content.userInfo = ["note": alert.item.noteID, "line": alert.item.task.line]
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
     content.categoryIdentifier = Self.category(complete: alert.item.canCheck(), evening: evening)
+    // Everything the request shows or does, so an unchanged one is recognised. The id already stands for the line.
+    var info = TaskAlert.userInfo(note: alert.item.noteID)
+    info["stamp"] = TaskAlert.id(
+      note: alert.item.noteID,
+      line: [
+        content.title, content.body, content.categoryIdentifier, String(content.sound != nil),
+        String(alert.fire.timeIntervalSince1970), calendar.timeZone.identifier,
+      ].joined(separator: "\n"))
+    content.userInfo = info
     var when = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: alert.fire)
     when.calendar = calendar
     return UNNotificationRequest(
@@ -118,16 +150,17 @@ import UserNotifications
     let request = response.notification.request
     let id = request.identifier, action = response.actionIdentifier
     guard action != UNNotificationDismissActionIdentifier,
-      let note = request.content.userInfo["note"] as? String, let line = request.content.userInfo["line"] as? String
+      let note = request.content.userInfo["note"] as? String
     else { return }
-    await act(action, id: id, note: note, line: line)
+    await act(action, id: id, note: note)
   }
 
   /// Checked again at the moment of acting. Anything stale, ambiguous or unknown opens the note and changes nothing.
-  private func act(_ action: String, id: String, note: String, line: String) async {
+  private func act(_ action: String, id: String, note: String) async {
     await starting?.value
     guard let notes, let tasks = try? notes.allTasks() else { return }
-    let current = TaskAlert.current(tasks, note: note, line: line)
+    let found = TaskAlert.match(tasks, note: note, id: id)
+    let current = found.flatMap { $0.task.done ? nil : $0 }
     if let current, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
       snoozed[id] = date
       return sync()
@@ -137,7 +170,6 @@ import UserNotifications
       return sync()
     }
     NSApp.activate()
-    let found = current ?? tasks.first { $0.noteID == note && $0.task.line == line }
     if let found { await notes.openTask(found) } else { await notes.openNote(note) }
   }
 }

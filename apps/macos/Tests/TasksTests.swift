@@ -46,6 +46,44 @@ import Testing
         #expect(rig.model.notice?.message.contains("may or may not") == true)
     }
 
+    @Test func aRewrittenLineCarriesThisDevicesChoice() async {
+        let rig = Rig()
+        rig.note("a", body: "- [ ] Call\n")
+        await rig.model.start()
+        var moves: [[String]] = []
+        rig.model.taskRewritten = { moves.append([$0, $1]) }
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        await rig.model.setTask(call, done: true)
+        #expect(
+            moves == [[TaskAlert.id(note: "a", line: "- [ ] Call"), TaskAlert.id(note: "a", line: "- [x] Call")]])
+    }
+
+    @Test func aNotificationKeepsNoNoteTextAndFindsItsTaskByTheNote() {
+        func item(_ line: String, _ number: Int) -> NoteTask {
+            NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: number)!)
+        }
+        let id = TaskAlert.id(note: "a", line: "- [ ] Call")
+        #expect(TaskAlert.userInfo(note: "a") == ["note": "a"] && !id.contains("Call"))
+        let one = item("- [ ] Call", 1)
+        #expect(TaskAlert.match([one, item("- [ ] Ring", 2)], note: "a", id: id)?.task.number == 1)
+        #expect(TaskAlert.match([one, item("- [ ] Call", 2)], note: "a", id: id) == nil)
+        #expect(TaskAlert.match([item("- [ ] Ring", 2)], note: "a", id: id) == nil)
+        #expect(TaskAlert.match([one], note: "b", id: id) == nil)
+    }
+
+    @Test func theDeviceChoiceMovesPrunesAndClearsAndMonthlyIsRespelled() {
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 1)!)
+        let id = TaskAlert.id(note: "a", line: "- [ ] Call")
+        #expect(TaskAlert.moved([id: true], from: id, to: "new") == ["new": true])
+        #expect(TaskAlert.moved([:], from: id, to: "new") == [:])
+        #expect(TaskAlert.pruned([id: false, "gone": true], tasks: [call]) == [id: false])
+        for choice in [Alerting.device, .on, .off] { #expect(Alerting(choice.stored) == choice) }
+        #expect(Alerting.device.stored == nil)
+        #expect(Repeat.respelled("every month on the last", for: Day(year: 2027, month: 1, day: 15)) == "every month")
+        #expect(Repeat.respelled("every month", for: Day(year: 2027, month: 1, day: 31)) == "every month on the last")
+        #expect(Repeat.respelled("every week", for: Day(year: 2027, month: 1, day: 31)) == "every week")
+    }
+
     @Test func theAgreedLineIsRead() {
         let read = task("- [ ] Send booking details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week")
         #expect(read.text == "Send booking details" && !read.done)

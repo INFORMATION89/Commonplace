@@ -99,6 +99,10 @@ final class NotesModel {
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
     private(set) var tasks: [NoteTask] = []
     /// Each note's tasks, with the file time they were read at.
+    /// Told the alert ids of a task line the app rewrote and saved.
+    @ObservationIgnored var taskRewritten: ((_ old: String, _ new: String) -> Void)?
+    /// False when the last read of every task could not read some note.
+    @ObservationIgnored private(set) var tasksReadWasComplete = true
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -367,12 +371,18 @@ final class NotesModel {
 
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
-        try store.search("").flatMap { hit -> [NoteTask] in
+        var complete = true
+        defer { tasksReadWasComplete = complete }
+        return try store.search("").flatMap { hit -> [NoteTask] in
             let meta = hit.meta
             var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
-            if lines == nil, let note = try? store.read(meta.id) {
-                lines = TaskLine.all(in: note.text)
-                tasksRead[meta.id] = (meta.modifiedMs, lines ?? [])
+            if lines == nil {
+                if let note = try? store.read(meta.id) {
+                    lines = TaskLine.all(in: note.text)
+                    tasksRead[meta.id] = (meta.modifiedMs, lines ?? [])
+                } else {
+                    complete = false
+                }
             }
             return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
@@ -409,19 +419,23 @@ final class NotesModel {
         guard item.canCheck() else { return }
         let repeating = done && item.task.line.contains("🔁")
         let replacement = repeating ? item.task.advanced(now: Date(), calendar: Day.calendar()) : item.task.checked(done)
-        await replaceLine(item, with: replacement)
+        await replaceLine(
+            item, with: replacement,
+            otherwise: repeating
+                ? "This repeat can’t be moved on automatically. Change its dates in the note."
+                : "This line can’t be checked from here.")
     }
 
     /// Writes a task's dates. Reachable only while `AppConfig.writesTaskDates` is on.
     @discardableResult
     func schedule(_ item: NoteTask, _ next: Schedule) async -> Bool {
         guard AppConfig.writesTaskDates else { return false }
-        return await replaceLine(item, with: item.task.line(with: next))
+        return await replaceLine(item, with: item.task.line(with: next), otherwise: "These dates can’t be written to this line.")
     }
 
     /// Replaces one task line through the editor, so it can be undone there, then saves.
     @discardableResult
-    private func replaceLine(_ item: NoteTask, with replacement: String?) async -> Bool {
+    private func replaceLine(_ item: NoteTask, with replacement: String?, otherwise problem: String) async -> Bool {
         // A second click while the first is still running carries the old line, so it is dropped.
         let key = "\(item.noteID):\(item.task.number)"
         guard changingTasks.insert(key).inserted else { return false }
@@ -430,7 +444,10 @@ final class NotesModel {
         var saved = false
         await enqueue {
             guard let current = self.open, current.meta.id == item.noteID else { return }
-            guard let replacement else { return self.taskNotFound() }
+            guard let replacement else {
+                self.notice = Notice(kind: .error, title: "Change this task in its note", message: problem)
+                return
+            }
             switch await self.page.setTaskLine(
                 session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
                 replacement: replacement)
@@ -441,6 +458,11 @@ final class NotesModel {
             }
             let outcome = await self.performSave()
             saved = outcome == .saved || outcome == .clean
+            if saved {
+                self.taskRewritten?(
+                    TaskAlert.id(note: item.noteID, line: item.task.line),
+                    TaskAlert.id(note: item.noteID, line: replacement))
+            }
             self.tasksRead[item.noteID] = nil
             if self.showingTasks { self.attempt("Your tasks could not be listed") { try self.reloadTasks() } }
         }

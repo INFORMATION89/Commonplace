@@ -81,9 +81,10 @@ struct TaskScheduleTests {
             tasks, allowed: true, snoozed: [id: later.addingTimeInterval(600)], now: later, calendar: calendar)
         #expect(snoozed.map(\.id) == [id])
         // Two lines that read alike, and a task already done, are never acted on.
-        #expect(TaskAlert.current(tasks, note: "n", line: line) == nil)
-        #expect(TaskAlert.current(tasks, note: "copy", line: line) != nil)
-        #expect(TaskAlert.current(tasks, note: "n", line: "- [x] done ⏰ 2027-01-02 09:00") == nil)
+        #expect(TaskAlert.match(tasks, note: "n", id: TaskAlert.id(note: "n", line: line)) == nil)
+        #expect(TaskAlert.match(tasks, note: "copy", id: TaskAlert.id(note: "copy", line: line)) != nil)
+        let done = TaskAlert.id(note: "n", line: "- [x] done ⏰ 2027-01-02 09:00")
+        #expect(TaskAlert.match(tasks, note: "n", id: done)?.task.done == true)
         #expect(Snooze.evening.date(after: at("2027-01-01", 20 * 60), calendar: calendar) == nil)
     }
 }

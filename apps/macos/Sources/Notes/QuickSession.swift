@@ -72,9 +72,11 @@ import Foundation
             let taken = await self.performTake()
             do { try self.capture.save() } catch {
                 self.markNote()
-                var taken = false
-                if case VaultError.AlreadyExists = error { taken = true }
-                return .failed(titleTaken: taken)
+                // A page that gave nothing matters more: the draft may be behind what was typed.
+                guard taken else { return .silent }
+                var titleTaken = false
+                if case VaultError.AlreadyExists = error { titleTaken = true }
+                return .failed(titleTaken: titleTaken)
             }
             self.markNote()
             return taken ? .saved : .silent

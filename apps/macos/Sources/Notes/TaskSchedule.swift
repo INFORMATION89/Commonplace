@@ -27,6 +27,11 @@ extension Day {
 }
 
 extension Repeat {
+    /// A monthly rule respelled for a new due day; any other rule as it is.
+    static func respelled(_ rule: String, for due: Day) -> String {
+        if case .monthly = Repeat(rule) { monthlyRule(for: due) } else { rule }
+    }
+
     /// How a monthly repeat from this day is spelled, so that short months do not move it for good.
     static func monthlyRule(for due: Day) -> String {
         switch due.day {
@@ -140,9 +145,35 @@ struct TaskAlert: Equatable, Identifiable {
         return Array(found.values.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }.prefix(limit))
     }
 
-    /// The task an alert was for, if it is still open and reads like no other in its note.
-    static func current(_ tasks: [NoteTask], note: String, line: String) -> NoteTask? {
-        let same = tasks.filter { $0.noteID == note && $0.task.line == line }
-        return same.count == 1 && !same[0].task.done ? same[0] : nil
+    /// What the system is given to find the task again. No note text goes into its store.
+    static func userInfo(note: String) -> [String: String] { ["note": note] }
+
+    /// The one task in the note that reads as it did when the alert was made, done or not. Nil when none does or more
+    /// than one does.
+    static func match(_ tasks: [NoteTask], note: String, id: String) -> NoteTask? {
+        let same = tasks.filter { $0.noteID == note && TaskAlert.id(note: note, line: $0.task.line) == id }
+        return same.count == 1 ? same[0] : nil
     }
+
+    /// The device's choice follows a line the app itself rewrote.
+    static func moved(_ overrides: [String: Bool], from old: String, to new: String) -> [String: Bool] {
+        var next = overrides
+        if let choice = next.removeValue(forKey: old) { next[new] = choice }
+        return next
+    }
+
+    /// Choices whose task is gone. Only for a complete read of the library.
+    static func pruned(_ overrides: [String: Bool], tasks: [NoteTask]) -> [String: Bool] {
+        let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) })
+        return overrides.filter { present.contains($0.key) }
+    }
+}
+
+/// "Alert on this device" for one reminder.
+enum Alerting: Hashable {
+    case device, on, off
+
+    init(_ stored: Bool?) { self = stored.map { $0 ? .on : .off } ?? .device }
+    /// Nil removes the choice.
+    var stored: Bool? { self == .device ? nil : self == .on }
 }

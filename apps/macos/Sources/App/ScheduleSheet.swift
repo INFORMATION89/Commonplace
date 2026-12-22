@@ -6,8 +6,6 @@ import SwiftUI
 /// written until Save, and Escape discards.
 struct ScheduleSheet: View {
   enum Focus { case due, reminder }
-  private enum Alerting: Hashable { case device, on, off }
-
   let item: NoteTask
   let notes: NotesModel
   let close: () -> Void
@@ -18,7 +16,7 @@ struct ScheduleSheet: View {
   @State private var hasReminder: Bool
   @State private var reminder: Date
   @State private var repeats: String
-  @State private var alerting = Alerting.device
+  @State private var alerting: Alerting
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
     guard AppConfig.writesTaskDates, let host = NSApp.mainWindow?.contentViewController else { return }
@@ -34,6 +32,7 @@ struct ScheduleSheet: View {
 
   private init(item: NoteTask, notes: NotesModel, focus: Focus, close: @escaping () -> Void) {
     (self.item, self.notes, self.close) = (item, notes, close)
+    _alerting = State(initialValue: Alerting(ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: item.task.line)]))
     let calendar = Day.calendar(), task = item.task, today = Day(Date(), calendar)
     let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
     let dueDay = task.due ?? today
@@ -81,6 +80,7 @@ struct ScheduleSheet: View {
     }
     .formStyle(.grouped)
     .frame(width: Metric.scheduleWidth)
+    .onChange(of: dueDay) { _, day in repeats = Repeat.respelled(repeats, for: day) }
   }
 
   private func quickDates(_ date: Binding<Date>) -> some View {
@@ -127,14 +127,17 @@ struct ScheduleSheet: View {
 
   private func save() {
     let next = result, item = item, notes = notes
-    let line = item.task.line(with: next) ?? item.task.line
-    if hasReminder, alerting != .device {
-      ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = alerting == .on
-    }
+    let choice = hasReminder ? alerting.stored : nil
     let asks = hasReminder && alerting != .off && (alerting == .on || UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed))
     close()
     Task {
-      if next != item.task.schedule { await notes.schedule(item, next) }
+      var line = item.task.line
+      if next != item.task.schedule {
+        // The choice is kept only for a line that was saved.
+        guard await notes.schedule(item, next) else { return }
+        line = item.task.line(with: next) ?? line
+      }
+      ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = choice
       if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
     }
   }

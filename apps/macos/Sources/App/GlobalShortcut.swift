@@ -37,7 +37,8 @@ import SwiftUI
     return Combination(code: code, modifiers: NSEvent.ModifierFlags(rawValue: UInt(modifiers)), key: key)
   }
 
-  /// Takes the shortcut, remembering it only if the system gave it. nil clears it.
+  /// Takes the shortcut, remembering it only if the system gave it. nil clears it. The system does not say when
+  /// another app already listens for the same keys: both are then told.
   @discardableResult func set(_ combination: Combination?) -> Bool {
     unregister()
     guard let combination else {
@@ -55,8 +56,14 @@ import SwiftUI
     return true
   }
 
-  /// At launch. False when another app holds it now.
-  func restore() -> Bool { saved.map(register) ?? true }
+  /// At launch. False when the system would not give it.
+  func restore() -> Bool {
+    unregister()
+    return saved.map(register) ?? true
+  }
+
+  /// While a new one is recorded, the current one must reach the recorder instead of opening the window.
+  func suspend() { unregister() }
 
   private func unregister() {
     if let hotKey { UnregisterEventHotKey(hotKey) }
@@ -106,6 +113,7 @@ struct QuickShortcutSetting: View {
 
   private func record() {
     problem = nil
+    GlobalShortcut.shared.suspend()
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
       MainActor.assumeIsolated { take(event) }
       return nil
@@ -127,12 +135,14 @@ struct QuickShortcutSetting: View {
       return
     }
     let next = GlobalShortcut.Combination(code: Int(event.keyCode), modifiers: modifiers, key: key)
-    if GlobalShortcut.shared.set(next) { combination = next } else { problem = "Another app is using that shortcut." }
+    if GlobalShortcut.shared.set(next) { combination = next } else { problem = "macOS would not take that shortcut." }
   }
 
   private func stop() {
-    if let monitor { NSEvent.removeMonitor(monitor) }
-    monitor = nil
+    guard let monitor else { return }
+    NSEvent.removeMonitor(monitor)
+    self.monitor = nil
+    _ = GlobalShortcut.shared.restore()
   }
 
   private static func usedByMenu(_ key: String, _ modifiers: NSEvent.ModifierFlags) -> Bool {
