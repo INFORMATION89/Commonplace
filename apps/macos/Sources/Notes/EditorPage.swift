@@ -77,9 +77,17 @@ protocol EditorPage: AnyObject {
     func focusTitle() async
     /// False when that line changed or reads like another, or the page did not answer. Nothing is edited.
     func revealTask(session: String, line: Int, text: String) async -> Bool
-    /// Replaces one checkbox line with `replacement`, which differs only in its box or its date text. False when
-    /// nothing was changed. The change is reported and saved like typing.
-    func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> Bool
+    /// Replaces one checkbox line with `replacement`, which differs only in its box or its date text. The change is
+    /// reported and saved like typing.
+    func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> TaskEdit
     /// Starts the page afresh after it stopped or stopped answering.
     func restart()
+}
+
+enum TaskEdit: Sendable {
+    case changed
+    /// The page declined: nothing was edited.
+    case refused
+    /// No answer came, so the edit may or may not have been made.
+    case unanswered
 }

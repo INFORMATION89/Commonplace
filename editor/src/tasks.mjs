@@ -1,6 +1,6 @@
 // The checkbox messages of docs/specs/EDITOR_HOST.md, as pure work on the editor state. A line is named by its
 // number (from 0, over the whole text) and its exact text; anything that does not match both is left alone.
-import { ensureSyntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 
 const checkbox = /^(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+/;
 const parseMs = 500;
@@ -10,18 +10,19 @@ const frontMatterLines = doc => {
   for (let n = 2; n <= doc.lines; n++) if (/^(---|\.\.\.)$/.test(doc.line(n).text)) return n;
   return 0;
 };
-function isTask(state, line) {
+// `parsed` gives the syntax tree up to the line's end, or null when it cannot.
+function isTask(state, line, parsed = () => ensureSyntaxTree(state, line.to, parseMs)) {
   const found = checkbox.exec(line.text);
   if (!found || line.number <= frontMatterLines(state.doc)) return false;
-  const tree = ensureSyntaxTree(state, line.to, parseMs);
+  const tree = parsed();
   if (!tree) return false;
   for (let node = tree.resolveInner(line.from + line.text.indexOf("["), 1); node; node = node.parent) if (/^(FencedCode|CodeBlock)$/.test(node.name)) return false;
   return true;
 }
-// The checkbox line at a position, or null.
+// The checkbox line at a position, or null. Asked while typing, so it never parses: not yet parsed is no task.
 export function taskAt(state, pos) {
   const line = state.doc.lineAt(pos);
-  return isTask(state, line) ? { line: line.number - 1, text: line.text } : null;
+  return isTask(state, line, () => syntaxTreeAvailable(state, line.to) ? syntaxTree(state) : null) ? { line: line.number - 1, text: line.text } : null;
 }
 // That very checkbox line, or null if it changed or another line reads the same.
 export function findTask(state, number, text) {
@@ -46,15 +47,20 @@ function parts(text) {
   const found = completed.exec(body);
   if (found) { done = found[0]; body = body.slice(0, found.index); }
   const whole = body;
-  let dated = false;
+  const seen = new Set();
   for (let again = true; again;) {
     again = false;
     for (const [index, field] of fields.entries()) {
       const match = field.exec(body);
-      if (match) { body = body.slice(0, match.index); dated ||= index === 0; again = true; }
+      if (!match) continue;
+      // Two of one kind: which one is meant cannot be told, and neither may be dropped.
+      if (seen.has(index)) return null;
+      seen.add(index);
+      body = body.slice(0, match.index);
+      again = true;
     }
   }
-  if (dated) body = body.replace(new RegExp(`\\s*\\(due ${time}\\)$`, "u"), "");
+  if (seen.has(0)) body = body.replace(new RegExp(`\\s*\\(due ${time}\\)$`, "u"), "");
   // A marker left over, or a block id that must stay last.
   if (/[📅⏰🔁✅]/u.test(body) || /\s\^[\w-]+$/.test(body)) return null;
   return { body, markers: whole.slice(body.length).replace(/^\s+/u, ""), done, trail };
@@ -63,7 +69,7 @@ function parts(text) {
 function allowed(text, next) {
   const box = text.indexOf("[") + 1;
   if (next.length === text.length && next.slice(0, box) === text.slice(0, box) && next.slice(box + 1) === text.slice(box + 1))
-    return next !== text && /^[ xX]$/.test(next[box]) && !text.includes("🔁");
+    return next !== text && /^[ xX]$/.test(next[box]) && !/[🔁✅]/u.test(text);
   const old = parts(text), now = parts(next);
   return !!old && !!now && old.body === now.body && old.done === now.done && old.trail === now.trail
     && checkbox.test(now.body + " ") && (now.markers === "" || written.test(now.markers));

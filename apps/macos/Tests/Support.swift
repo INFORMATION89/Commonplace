@@ -405,23 +405,25 @@ final class FakePage: EditorPage {
         return reply
     }
 
+    var silentTaskEdit = false
     func revealTask(session: String, line: Int, text wanted: String) async -> Bool {
         calls.append("reveal \(line)")
         return session == self.session && taskLines.indices.contains(line) && taskLines[line] == wanted
     }
 
     func setTaskLine(session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String)
-        async -> Bool
+        async -> TaskEdit
     {
         calls.append("line \(line)")
+        if silentTaskEdit { return .unanswered }
         var lines = taskLines
         guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
-        else { return false }
+        else { return .refused }
         lines[line] = replacement
         text = lines.joined(separator: "\n")
         revision += 1
         model?.pageChanged(session: session, revision: revision)
-        return true
+        return .changed
     }
     private var taskLines: [String] { text.components(separatedBy: "\n") }
 

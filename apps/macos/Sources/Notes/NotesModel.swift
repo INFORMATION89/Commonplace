@@ -99,6 +99,8 @@ final class NotesModel {
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
     private(set) var tasks: [NoteTask] = []
     /// Each note's tasks, with the file time they were read at.
+    /// Tasks whose change is still running.
+    @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
     private(set) var query = ""
     /// A search looks in the place on screen until the person asks for every note.
@@ -420,15 +422,23 @@ final class NotesModel {
     /// Replaces one task line through the editor, so it can be undone there, then saves.
     @discardableResult
     private func replaceLine(_ item: NoteTask, with replacement: String?) async -> Bool {
+        // A second click while the first is still running carries the old line, so it is dropped.
+        let key = "\(item.noteID):\(item.task.number)"
+        guard changingTasks.insert(key).inserted else { return false }
+        defer { changingTasks.remove(key) }
         await openNote(item.noteID)
         var saved = false
         await enqueue {
             guard let current = self.open, current.meta.id == item.noteID else { return }
-            guard let replacement,
-                await self.page.setTaskLine(
-                    session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
-                    replacement: replacement)
-            else { return self.taskNotFound() }
+            guard let replacement else { return self.taskNotFound() }
+            switch await self.page.setTaskLine(
+                session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
+                replacement: replacement)
+            {
+            case .changed: break
+            case .refused: return self.taskNotFound()
+            case .unanswered: return self.taskUnanswered()
+            }
             let outcome = await self.performSave()
             saved = outcome == .saved || outcome == .clean
             self.tasksRead[item.noteID] = nil
@@ -441,6 +451,12 @@ final class NotesModel {
     func openTaskLine(session: String, line: Int, text: String) -> NoteTask? {
         guard let current = open, current.session == session, let task = TaskLine(text, number: line) else { return nil }
         return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
+    }
+
+    private func taskUnanswered() {
+        notice = Notice(
+            kind: .error, title: "Check this task in its note",
+            message: "The editor did not answer, so the change may or may not have been made.")
     }
 
     private func taskNotFound() {

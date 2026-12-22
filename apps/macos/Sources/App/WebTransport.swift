@@ -113,11 +113,15 @@ import Foundation
     await call("revealTask", ["session": session, "line": line, "text": text]) as? String == "shown"
   }
 
-  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> Bool {
+  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> TaskEdit {
     let request: [String: Any] = [
       "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement,
     ]
-    return await call("setTaskLine", request) is [String: Any]
+    switch await call("setTaskLine", request) {
+    case is [String: Any]: return .changed
+    case is String: return .refused
+    default: return .unanswered
+    }
   }
 
   func restart() { reload() }

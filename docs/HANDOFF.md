@@ -23,7 +23,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Quick Sticky (built, never run).** [Design and limits](specs/LIBRARY_UI.md#mac-quick-sticky-built-never-run). Window (`App/QuickSticky.swift`), shortcut recorder, File › Quick Sticky and Unfinished Quick Stickies, Float on Top, Done, Open in Commonplace; rules in `Notes/QuickSession.swift` with tests. All of Q1–Q7 and Q2a is unverified on screen; Q6 concurrent editing stays off until independent review.
 
-**Tasks (built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with source note and search; Show Completed and Past Reminders are in View Options. A row opens its note at the line; its box checks or unchecks it (the note opens, only the box changes, then it saves). Due dates, "(due 17:00)", reminders and repeats are read. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **commits `b79128f` and `a961e5c` need independent review**.
+**Tasks (built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with source note and search; Show Completed and Past Reminders are in View Options. A row opens its note at the line; its box checks or unchecks it (the note opens, only the box changes, then it saves). Due dates, "(due 17:00)", reminders and repeats are read. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **commits `b79128f` and `a961e5c` need independent review**. The coordinator reviewed `b79128f` and `36b729d` (source and tests only, ran nothing), accepted the design and asked for six fixes, now made. That is not the independent review of storage and drafts, still required before merge. Known behavior: checking a task from the list opens its note, so the open note changes (one save path).
 
 **Reminders on this Mac (built, never run).** Settings › Notifications: Allow (off by default), Show task content (off), sound. Waiting notifications are rebuilt from the lines; Complete and Snooze recheck the line first and otherwise open the note.
 
@@ -40,9 +40,9 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
 **Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
-**Not done.** S5a paper inheritance (needs the message above). The "addendum section 4" named for the List review was not found; the review used the control placement map.
+**Not done.** S5a paper inheritance (needs the message above). The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 99 editor tests; type check of app and tests; 109 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 100 editor tests; type check of app and tests; 111 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
@@ -63,7 +63,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 - [ ] Quick Sticky: record a shortcut (also one that is taken); press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
 - [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
-- [ ] Tasks: groups, View Options switches, search, empty states, opening a task, Back, New Note from Tasks, keyboard and VoiceOver on rows.
+- [ ] Tasks: groups, View Options switches, search, empty states, opening a task, Back, New Note from Tasks, keyboard and VoiceOver on rows. Checking a box opens that note; a quick double click changes it once.
 - [ ] Reminders (with the switch on for dates): permission allowed and refused; content hidden by default; an alert while the app is closed; Open, Complete, each Snooze; a line changed or duplicated after scheduling; a repeating task completed twice from one alert; quit and relaunch; the same task on two devices.
 - [ ] Set Due Date and Set Reminder: Save, Escape, Today/Tomorrow/Next Week, repeat preview, a time skipped or repeated by daylight saving.
 - [ ] Sticky color filter, with search; New Sticky Here from a binder.

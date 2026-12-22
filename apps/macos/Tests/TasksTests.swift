@@ -24,6 +24,28 @@ import Testing
         #expect(!repeating.canCheck())
     }
 
+    @Test func aSecondClickWhileTheFirstRunsIsIgnored() async {
+        let rig = Rig()
+        rig.note("a", body: "- [ ] Call\n")
+        await rig.model.start()
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        async let first: Void = rig.model.setTask(call, done: true)
+        async let second: Void = rig.model.setTask(call, done: true)
+        _ = await (first, second)
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [x] Call\n")
+        #expect(rig.model.notice == nil)
+    }
+
+    @Test func anUnansweredChangeDoesNotClaimNothingChanged() async {
+        let rig = Rig()
+        rig.note("a", body: "- [ ] Call\n")
+        await rig.model.start()
+        rig.page.silentTaskEdit = true
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        await rig.model.setTask(call, done: true)
+        #expect(rig.model.notice?.message.contains("may or may not") == true)
+    }
+
     @Test func theAgreedLineIsRead() {
         let read = task("- [ ] Send booking details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week")
         #expect(read.text == "Send booking details" && !read.done)

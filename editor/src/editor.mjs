@@ -236,6 +236,7 @@ export class Writing {
     const next = this.notes.get(id);
     if (!next) return;
     this.cells.active?.close();
+    this.unflash();
     if (this.note !== next) {
       this.note.state = this.view.state;
       this.note.top = this.anchor();
@@ -1055,7 +1056,13 @@ export class Writing {
     foldedRanges(view.state).between(from, from, (a, b) => { if (a < from) open.push(unfoldEffect.of({ from: a, to: b })); });
     view.dispatch({ effects: [...open, EditorView.scrollIntoView(from, { y: "center" }), flashLine.of(from)] });
     clearTimeout(this.flashing);
-    this.flashing = setTimeout(() => view.dispatch({ effects: flashLine.of(null) }), reading.flashMs);
+    this.flashing = setTimeout(() => this.unflash(), reading.flashMs);
+  }
+  unflash() {
+    if (this.flashing === undefined) return;
+    clearTimeout(this.flashing);
+    this.flashing = undefined;
+    this.view.dispatch({ effects: flashLine.of(null) });
   }
   reveal(hit) {
     const { view } = this, { from } = hit.ranges[0], open = [];

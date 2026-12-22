@@ -47,6 +47,14 @@ test("any other difference, or a line that cannot be told apart, is refused", ()
   for (const text of ["- [ ] a 📅 soon", "- [ ] b ^id"])
     assert.equal(lineChange(documentState(text), { line: 0, text, replacement: text + " 📅 2027-01-01" }), null, text);
 });
+test("two of any one marker, or a completed line, are left alone", () => {
+  for (const marker of ["📅 2027-01-01", "⏰ 2027-01-01 09:00", "🔁 every week"]) {
+    const text = `- [ ] a ${marker} ${marker}`;
+    assert.equal(lineChange(documentState(text), { line: 0, text, replacement: "- [ ] a" }), null, marker);
+  }
+  const done = "- [x] a ✅ 2026-01-02";
+  assert.equal(lineChange(documentState(done), { line: 0, text: done, replacement: done.replace("[x]", "[ ]") }), null);
+});
 test("a change is one Undo step and leaves the caret where it was", () => {
   const text = "- [ ] Call\nafter";
   let state = documentState(text, text.length);
