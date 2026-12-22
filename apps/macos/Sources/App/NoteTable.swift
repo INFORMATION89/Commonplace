@@ -433,6 +433,8 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+    // A folder drag that was never closed must not outlive the start of a note drag.
+    FolderDragSession.shared.end()
     NoteDragSession.shared.begin(rowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].hit?.meta.id : nil })
   }
 

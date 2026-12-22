@@ -31,7 +31,7 @@ protocol NoteStoring: AnyObject {
     func readPendingMove() throws -> String?
     /// Keeps the record, or removes it for nil.
     func savePendingMove(_ text: String?) throws
-    func folderExists(_ folder: String) -> Bool
+    func folderState(_ folder: String) -> FolderPresence
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -177,19 +177,30 @@ final class NoteStore: NoteStoring {
             }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
+            // On disk before the folder moves: a record that vanishes in a crash would leave a move nobody knows of.
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.synchronize()
         }
     }
 
     /// By the exact name in the parent's listing: on a disk that ignores capitals, "work" and "Work" are one folder, and
-    /// only the listing says which of the two names it has now.
-    func folderExists(_ folder: String) -> Bool {
+    /// only the listing says which of the two names it has now. A listing that fails is "unknown", never "no".
+    func folderState(_ folder: String) -> FolderPresence {
         let parent = paths.library.appending(path: FolderPaths.parent(folder))
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path(percentEncoded: false)),
-            names.contains(FolderPaths.name(folder))
-        else { return false }
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: parent.path(percentEncoded: false))
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            return .no
+        } catch {
+            return .unknown
+        }
+        guard names.contains(FolderPaths.name(folder)) else { return .no }
         var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(
-            atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue
+        let there = FileManager.default.fileExists(
+            atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder)
+        return there && isFolder.boolValue ? .yes : .no
     }
 
     func ensureFolder(_ folder: String) throws {

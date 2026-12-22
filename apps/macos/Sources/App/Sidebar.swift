@@ -555,7 +555,13 @@ private struct BinderRows: View {
         try? await Task.sleep(for: .milliseconds(300))
         FolderDragSession.shared.end()
       }
-      return NSItemProvider(object: node.path as NSString)
+      let provider = NSItemProvider()
+      let path = node.path
+      provider.registerDataRepresentation(forTypeIdentifier: FolderDragSession.type, visibility: .ownProcess) { done in
+        done(Data(path.utf8), nil)
+        return nil
+      }
+      return provider
     }
     .contextMenu {
       Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
@@ -590,7 +596,7 @@ private struct DropTarget<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(.rect)
       .background(targeted ? Color.accentColor.opacity(Metric.currentRow) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, folders: folders, targeted: $targeted))
+      .onDrop(of: [UTType(exportedAs: NoteDragSession.type), UTType(exportedAs: FolderDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, folders: folders, targeted: $targeted))
       // Cancelled when the drag leaves before the wait is over.
       .task(id: targeted) {
         guard targeted, let open, (try? await Task.sleep(for: .seconds(Timing.dragOpen))) != nil else { return }
@@ -625,11 +631,15 @@ private struct NoteDropDelegate: DropDelegate {
   func performDrop(info: DropInfo) -> Bool {
     targeted = false
     let providers = info.itemProviders(for: [UTType(exportedAs: NoteDragSession.type)])
-    // A binder or book dropped here: moved into this place, and the move says where it went.
+    // A binder or book dropped here: moved into this place, and the move says where it went. What was dropped must
+    // carry the path of the drag this app started, so nothing else (and no stale drag) moves a folder.
     if let dragged = MainActor.assumeIsolated({ FolderDragSession.shared.current }) {
-      guard welcome, let folders else { return false }
+      let carried = info.itemProviders(for: [UTType(exportedAs: FolderDragSession.type)])
+      guard welcome, let folders, let provider = carried.first else { return false }
       let notes = notes, destination = destination
       Task { @MainActor in
+        let data = await Self.payload(provider, FolderDragSession.type)
+        guard data == dragged else { return }
         let name = FolderPaths.name(dragged)
         if await notes.moveContainer(dragged, toParent: destination, as: name) {
           folders(dragged, FolderPaths.join(destination, name))
@@ -647,6 +657,14 @@ private struct NoteDropDelegate: DropDelegate {
       await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
     }
     return true
+  }
+
+  private static func payload(_ provider: NSItemProvider, _ type: String) async -> String {
+    await withCheckedContinuation { done in
+      _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+        done.resume(returning: data.map { String(decoding: $0, as: UTF8.self) } ?? "")
+      }
+    }
   }
 
   private static func token(_ provider: NSItemProvider) async -> String {

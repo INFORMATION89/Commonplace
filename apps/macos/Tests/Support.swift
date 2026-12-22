@@ -186,18 +186,36 @@ final class FakeStore: NoteStoring {
     /// What a move stops on, for the failure tests: the folder move itself, or the record before it.
     var pendingMove: String?
 
+    /// Every folder that exists: those holding notes (and the ones above them) and those made on their own.
+    private var allFolders: Set<String> {
+        var all = folders
+        for entry in notes.values {
+            let names = NoteFolders(path: entry.meta.path).names
+            for end in stride(from: names.count, to: 0, by: -1) { all.insert(names.prefix(end).joined(separator: "/")) }
+        }
+        for folder in folders {
+            let parts = folder.split(separator: "/").map(String.init)
+            for end in 1..<max(parts.count, 1) { all.insert(parts.prefix(end).joined(separator: "/")) }
+        }
+        return all
+    }
+
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
         try check("moveFolder")
         let to = toParent.isEmpty ? name : toParent + "/" + name
-        let existing = Set(notes.values.map { NoteFolders(path: $0.meta.path).names.joined(separator: "/") }).union(folders)
+        let existing = allFolders
         func inside(_ path: String) -> Bool { path == from || path.hasPrefix(from + "/") }
-        guard existing.contains(where: inside) else { throw VaultError.NotFound }
+        // As the core: the folder and its parent must be there; a role alone is not a folder.
+        guard existing.contains(from) else { throw VaultError.NotFound }
+        if !toParent.isEmpty, !existing.contains(toParent) { throw VaultError.NotFound }
         if to == from { return to }
         if toParent == from || toParent.hasPrefix(from + "/") { throw VaultError.InvalidName(reason: "inside itself") }
         let sameFolder = to.caseInsensitiveCompare(from) == .orderedSame
         if !sameFolder, existing.contains(where: { $0.caseInsensitiveCompare(to) == .orderedSame }) { throw VaultError.AlreadyExists }
         func moved(_ path: String) -> String { to + path.dropFirst(from.count) }
-        for (id, entry) in notes where inside(entry.meta.path) { notes[id]?.meta.path = moved(entry.meta.path) }
+        for (id, entry) in notes where inside(NoteFolders(path: entry.meta.path).names.joined(separator: "/")) {
+            notes[id]?.meta.path = moved(entry.meta.path)
+        }
         folders = Set(folders.map { inside($0) ? moved($0) : $0 })
         return to
     }
@@ -212,9 +230,14 @@ final class FakeStore: NoteStoring {
         pendingMove = text
     }
 
-    func folderExists(_ folder: String) -> Bool {
-        notes.values.contains { NoteFolders(path: $0.meta.path).names.joined(separator: "/").hasPrefix(folder) } || folders.contains(folder)
+    func folderState(_ folder: String) -> FolderPresence {
+        if broken.contains("folderState") { return .unknown }
+        if let parent = parentsFailing.first(where: { FolderPaths.parent(folder) == $0 }) { _ = parent; return .unknown }
+        return allFolders.contains(folder) ? .yes : .no
     }
+
+    /// Parents whose listing fails.
+    var parentsFailing: Set<String> = []
 
     func ensureFolder(_ folder: String) throws {
         try check("ensureFolder")

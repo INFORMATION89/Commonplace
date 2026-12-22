@@ -183,6 +183,10 @@ import AppKit
       Task { await window.library?.notes.forgetUnfinishedMove() }
     }
     forget.available = { window.library?.notes.hasUnfinishedMove == true }
+    let finishMove = ActionItem("Finish Unfinished Folder Move", symbol: "checkmark.circle") {
+      Task { await window.library?.notes.finishUnfinishedMove() }
+    }
+    finishMove.available = { window.library?.notes.hasUnfinishedMove == true }
     let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }
     quick.available = { window.quickSticky != nil }
     quick.everywhere = true
@@ -206,7 +210,7 @@ import AppKit
       item.available = { caret() != nil }
       dates.append(item)
     }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, quick, unfinished, forget, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, quick, unfinished, finishMove, forget, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).

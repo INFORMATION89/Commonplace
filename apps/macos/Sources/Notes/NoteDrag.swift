@@ -47,6 +47,8 @@ enum NoteDrop: Equatable {
 @MainActor
 final class FolderDragSession {
     static let shared = FolderDragSession()
+    /// Declared in Info.plist. Carries the folder's path, which a drop must match.
+    static let type = "org.commonplace.mac.folder-row"
     private(set) var current: String?
     func begin(_ path: String) { current = path }
     func end() { current = nil }

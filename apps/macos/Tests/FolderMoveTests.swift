@@ -32,7 +32,8 @@ struct FolderMoveTests {
         let books = try #require(library["books"] as? [String: [String: Any]])
         #expect(books["b1"]?["path"] as? String == "Work/Japan")
         #expect(books["b1"]?["symbol"] as? String == "airplane")
-        #expect((library["order"] as? [String: [String]])?["Travel"] == [])
+        // The old list is left as it is: a name with no folder is ignored, and Undo finds its place again.
+        #expect((library["order"] as? [String: [String]])?["Travel"] == ["Japan"])
         #expect(library["extra"] as? Bool == true)
         #expect(rig.store.pendingMove == nil)
         #expect(rig.model.notice?.undo == .folder(path: "Work/Japan", toParent: "Travel", name: "Japan"))
@@ -297,5 +298,110 @@ struct FolderMoveSafetyTests {
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
         #expect(rig.model.roles["Extra"] == .binder)
         #expect(rig.model.roles["Trips"] == .binder)
+    }
+}
+
+@MainActor
+struct FolderMoveReviewTests {
+    private func rig() throws -> Rig {
+        let rig = Rig()
+        rig.store.add("trip", title: "Packing list", in: "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book]).text()
+        return rig
+    }
+
+    @Test func aListingThatFailsIsNeitherYesNorNo() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        rig.store.parentsFailing = [""]
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
+        #expect(rig.store.notes["trip"]?.meta.path == "Travel/Japan/Packing list.md")
+        #expect(rig.store.pendingMove == nil)
+    }
+
+    @Test func aRecordIsKeptWhenTheListingFailsAtLaunch() async throws {
+        let rig = try rig()
+        rig.store.pendingMove = PendingMove(from: "Travel/Japan", to: "Work/Japan").text()
+        rig.store.parentsFailing = ["Travel"]
+        await rig.model.start()
+        #expect(rig.store.pendingMove != nil)
+        #expect(rig.model.hasUnfinishedMove)
+        #expect(rig.model.roles.isBook("Travel/Japan"))
+    }
+
+    @Test func anEmptyBinderThatIsOnlyARoleCanBeRenamedMovedIntoAndNotReplaced() async throws {
+        let rig = try rig()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Empty": .binder, "Other": .binder]).text()
+        await rig.model.start()
+        // As the source: renamed though no folder exists yet.
+        #expect(await rig.model.moveContainer("Empty", toParent: "", as: "Void"))
+        #expect(rig.model.roles["Void"] == .binder)
+        // As the parent: a folder moves into it.
+        #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Other", as: "Japan"))
+        #expect(rig.store.notes["trip"]?.meta.path == "Other/Japan/Packing list.md")
+        // As the destination: a name held only by a role is taken, and nothing is replaced.
+        rig.store.roles = try LibraryRoles(roles: ["Other": .binder, "Other/Japan": .book, "Ghost": .binder, "Travel": .binder]).text()
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Ghost") == false)
+        #expect(rig.model.roles["Ghost"] == .binder)
+    }
+
+    @Test func labelsLeftAtTheDestinationAreClearedWhenTheArrivingFolderHasNone() throws {
+        let text = #"{"books":{"old":{"path":"Work/Japan","symbol":"star"}},"binders":{"Work/Japan":{"color":"wada-olive-green"}},"order":{"Work/Japan":["Stale"]},"format":1}"#
+        let cleared = try LibraryDetails.text(text, folderFrom: "Travel/Japan", to: "Work/Japan", clearingDestination: true)
+        let details = LibraryDetails(text: cleared)
+        #expect(details.binderColors["Work/Japan"] == nil)
+        #expect(details.order["Work/Japan"] == nil)
+        #expect(details["Work/Japan"] == BookAppearance())
+        // A repeat run does not clear, so what a first run wrote stays.
+        let kept = try LibraryDetails.text(text, folderFrom: "Travel/Japan", to: "Work/Japan")
+        #expect(LibraryDetails(text: kept).binderColors["Work/Japan"] == "wada-olive-green")
+        let roles = LibraryRoles(roles: ["Work/Japan": .book, "Work": .binder])
+        #expect(roles.following(from: "Travel/Japan", to: "Work/Japan", clearingDestination: true)["Work/Japan"] == nil)
+    }
+
+    @Test func aRenameKeepsItsPlaceAndNeverListsANameTwice() throws {
+        let text = #"{"order":{"":["New","Old","B"]},"format":1}"#
+        let moved = try LibraryDetails.text(text, folderFrom: "Old", to: "New")
+        #expect(LibraryDetails(text: moved).order[""] == ["New", "B"])
+    }
+
+    @Test func undoPutsAFolderBackInItsPlaceInLine() async throws {
+        let rig = try rig()
+        rig.store.add("w", title: "W", in: "Work", text: "---\nid: w\n---\n")
+        rig.store.library = LooksFile(text: #"{"order":{"Travel":["A","Japan","Z"]},"format":1}"# + "\n", hash: "h")
+        rig.store.add("a", title: "A", in: "Travel/A", text: "---\nid: a\n---\n")
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Work", as: "Japan"))
+        await rig.model.undoLast()
+        #expect(rig.model.details.order["Travel"] == ["A", "Japan", "Z"])
+        #expect(rig.model.siblings(in: "Travel").prefix(2) == ["A", "Japan"])
+    }
+
+    @Test func finishingAnywayWritesTheLabelsOfAMoveWhoseFolderMoved() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        rig.store.failing.insert("saveRoles")
+        #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Travel", as: "Nippon"))
+        #expect(rig.model.hasUnfinishedMove)
+        await rig.model.finishUnfinishedMove()
+        #expect(rig.model.roles.isBook("Travel/Nippon"))
+        #expect(rig.store.pendingMove == nil)
+        #expect(!rig.model.hasUnfinishedMove)
+    }
+
+    @Test func forgettingNeedsARecordAndClearsTheFlag() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        #expect(!rig.model.hasUnfinishedMove)
+        rig.store.pendingMove = "not json"
+        await rig.model.start()
+        #expect(rig.model.hasUnfinishedMove)
+        await rig.model.forgetUnfinishedMove()
+        #expect(!rig.model.hasUnfinishedMove)
+    }
+
+    @Test func aFolderDragHasItsOwnTypeSoANoteTargetNeverReadsItAsANote() {
+        #expect(FolderDragSession.type != NoteDragSession.type)
     }
 }
