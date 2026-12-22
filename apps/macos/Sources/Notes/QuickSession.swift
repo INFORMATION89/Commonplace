@@ -216,10 +216,17 @@ import Foundation
     }
 
     /// The page's process ended: the next `open` starts from the draft, and there is nothing left to take.
-    func pageStopped() {
+    /// True when the page had reported typing that was never taken: those words are gone, and the person is told.
+    @discardableResult func pageStopped() -> Bool {
+        let lost = isBehind
         // A late change from the dead page no longer matches, so it is not waited for.
         session = UUID().uuidString
         isOpen = false
         covered = edits
+        return lost
     }
+
+    /// What is told when the page ended with typing not yet taken.
+    static let lostMessage =
+        "The editor restarted, so the last words you typed may be missing. Check the text before you go on."
 }

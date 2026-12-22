@@ -272,9 +272,12 @@ import Testing
         #expect(await quick.open())
         quick.edited()
         let old = quick.session
-        quick.pageStopped()
+        // The typing the page never gave is reported, so the person is told it may be missing.
+        #expect(quick.pageStopped())
         #expect(!quick.isBehind && quick.session != old)
         #expect(await quick.settle() == .saved)
+        // Nothing was waiting: nothing to tell.
+        #expect(!quick.pageStopped())
     }
 
     @Test func typingWhileTheMainNoteSavesIsCheckedOnceMore() async {
@@ -290,13 +293,19 @@ import Testing
             return saves == 1 ? nil : notice
         }
         #expect(!held.allowed && held.held == notice && saves == 2)
-        // Typing that never stops cannot hold the next one.
+        // Typing that never stops waits once more with its own message, then cannot hold a quit.
         let next = await rig.model.quit(typed: { typed }) {
             saves += 1
             typed += 1
             return notice
         }
-        #expect(next.allowed && saves == 4)
+        #expect(!next.allowed && saves == 2 + AppConfig.quitPasses)
+        let last = await rig.model.quit(typed: { typed }) {
+            saves += 1
+            typed += 1
+            return notice
+        }
+        #expect(last.allowed)
     }
 
     @Test func aResolvedQuickStickyProblemLetsTheNextOneHoldAQuit() async {

@@ -90,12 +90,19 @@ final class NoteStore: NoteStoring {
         paths.library.appending(path: AppConfig.appFolder).appending(path: AppConfig.rolesFile)
     }
 
-    func readRoles() throws -> String {
+    /// A link could point anywhere: the roles are never read or replaced through one, even a broken one, and
+    /// neither is the folder that holds them.
+    private func checkedRolesFile() throws -> URL {
         let file = rolesFile
-        // A link could point anywhere: the roles are never read or replaced through one, even a broken one.
-        guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+        for url in [file, file.deletingLastPathComponent()]
+        where (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
             throw VaultError.UnsafePath
         }
+        return file
+    }
+
+    func readRoles() throws -> String {
+        let file = try checkedRolesFile()
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
         // Never decoded loosely: replaced characters would be written back over the person's bytes.
         guard let text = String(bytes: try Data(contentsOf: file), encoding: .utf8) else {
@@ -105,7 +112,7 @@ final class NoteStore: NoteStoring {
     }
 
     func saveRoles(_ text: String) throws {
-        let file = rolesFile
+        let file = try checkedRolesFile()
         try Self.write {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

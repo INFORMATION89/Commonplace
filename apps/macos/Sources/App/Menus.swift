@@ -9,6 +9,9 @@ import AppKit
   var retitle: (@MainActor () -> String)?
   /// Also works while the Quick Sticky window has the keyboard. The rest act on the main window, so they wait.
   var everywhere = false
+  /// Acts on the notes the command target names (the list's selection or the open note), so the palette fixes them
+  /// when it opens and checks them again before running.
+  var usesTarget = false
   init(_ title: String, key: String = "", symbol: String? = nil, run: @escaping @MainActor () -> Void) {
     self.run = run
     super.init(title: title, action: #selector(choose), keyEquivalent: key)
@@ -16,7 +19,8 @@ import AppKit
     if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) }
   }
   nonisolated required init(coder: NSCoder) { fatalError("Menus are built in code") }
-  @objc private func choose() { run() }
+  /// A command that cannot be used does nothing, whoever sends it.
+  @objc private func choose() { if validateMenuItem(self) { run() } }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     if let retitle { let next = retitle(); if title != next { title = next } }
     if let checked { state = checked() ? .on : .off }
@@ -119,21 +123,25 @@ import AppKit
       return target() == [id]
     }
     let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote(target()) }
+    delete.usesTarget = true
     delete.identifier = Self.deleteNoteID
     delete.keyEquivalentModifierMask = [.command, .option]
     delete.available = { !target().isEmpty }
-    let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote() }
+    let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote(target()) }
+    rename.usesTarget = true
     rename.keyEquivalentModifierMask = [.command, .shift]
     rename.identifier = Self.renameNoteID
     rename.available = open
     // As in Apple Notes: Shift-Command-P. A note that has never been edited has no id to pin by yet.
     let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin(target()) }
+    pin.usesTarget = true
     pin.keyEquivalentModifierMask = [.command, .shift]
     pin.identifier = Self.pinNoteID
     pin.retitle = { window.pinTitle(target()) }
     pin.available = { window.canPin(target()) }
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
+    finder.usesTarget = true
     finder.available = { open() && window.library?.notes.openPath != nil && window.library?.folder != nil }
     let binder = ActionItem("Show in Binder", symbol: "folder") {
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
@@ -146,8 +154,10 @@ import AppKit
       return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
     }
     binder.available = { open() && window.library?.notes.openFolders?.isEmpty == false }
+    binder.usesTarget = true
     let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
     info.available = open
+    info.usesTarget = true
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
     let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
@@ -161,6 +171,7 @@ import AppKit
     // Not Shift-Command-M: that is Inline Code in the editor.
     move.keyEquivalentModifierMask = [.command, .option]
     move.available = { target().count == 1 }
+    move.usesTarget = true
     let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
     book.keyEquivalentModifierMask = [.command, .shift]
     book.available = { window.library != nil }
