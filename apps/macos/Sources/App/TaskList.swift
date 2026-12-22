@@ -83,7 +83,7 @@ struct TaskList: View {
     }
     .contextMenu {
       Button("Open in Note") { Task { await notes.openTask(item); focusNote() } }
-      if AppConfig.writesTaskDates, !item.task.done, item.task.canSchedule {
+      if !item.task.done, item.task.canSchedule {
         Button("Set Due Date…") { ScheduleSheet.present(item, notes: notes, focus: .due) }
         Button("Set Reminder…") { ScheduleSheet.present(item, notes: notes, focus: .reminder) }
       }

@@ -173,22 +173,20 @@ import AppKit
     let unfinished = NSMenuItem(title: "Unfinished Quick Stickies", action: nil, keyEquivalent: "")
     unfinished.submenu = NSMenu(title: unfinished.title)
     unfinished.submenu?.delegate = window.unfinishedQuickStickies
-    // Set Due Date and Set Reminder exist only once the app may write dates into task lines: no greyed-out promise.
+    // Set Due Date and Set Reminder act on the task line holding the caret.
     var dates: [NSMenuItem] = []
-    if AppConfig.writesTaskDates {
-      let caret = { () -> NoteTask? in
-        guard let notes = window.library?.notes, let at = window.editor.model.taskLine,
-          let task = notes.openTaskLine(session: at.session, line: at.line, text: at.text), task.task.canSchedule, !task.task.done
-        else { return nil }
-        return task
+    let caret = { () -> NoteTask? in
+      guard let notes = window.library?.notes, let at = window.editor.model.taskLine,
+        let task = notes.openTaskLine(session: at.session, line: at.line, text: at.text), task.task.canSchedule, !task.task.done
+      else { return nil }
+      return task
+    }
+    for (title, symbol, focus) in [("Set Due Date…", "calendar", ScheduleSheet.Focus.due), ("Set Reminder…", "bell", .reminder)] {
+      let item = ActionItem(title, symbol: symbol) {
+        if let task = caret(), let notes = window.library?.notes { ScheduleSheet.present(task, notes: notes, focus: focus) }
       }
-      for (title, symbol, focus) in [("Set Due Date…", "calendar", ScheduleSheet.Focus.due), ("Set Reminder…", "bell", .reminder)] {
-        let item = ActionItem(title, symbol: symbol) {
-          if let task = caret(), let notes = window.library?.notes { ScheduleSheet.present(task, notes: notes, focus: focus) }
-        }
-        item.available = { caret() != nil }
-        dates.append(item)
-      }
+      item.available = { caret() != nil }
+      dates.append(item)
     }
     return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, quick, unfinished, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }

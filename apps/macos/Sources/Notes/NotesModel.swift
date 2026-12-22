@@ -426,10 +426,9 @@ final class NotesModel {
                 : "This line can’t be checked from here.")
     }
 
-    /// Writes a task's dates. Reachable only while `AppConfig.writesTaskDates` is on.
+    /// Writes a task's dates.
     @discardableResult
     func schedule(_ item: NoteTask, _ next: Schedule) async -> Bool {
-        guard AppConfig.writesTaskDates else { return false }
         return await replaceLine(item, with: item.task.line(with: next), otherwise: "These dates can’t be written to this line.")
     }
 

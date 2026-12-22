@@ -50,19 +50,25 @@ extension TaskLine {
     /// Whether the dates of this line can be written without touching anything else.
     var canSchedule: Bool {
         guard let head, !text.isEmpty, !line.contains("✅") else { return false }
+        // A repeat the app cannot follow was written for something else to read: the line is left as it is.
+        if let repeats, Repeat(repeats) == nil { return false }
         return head.firstMatch(of: /\s\^[\w-]+$/) == nil
     }
 
     /// The line saying this instead, or nil when it cannot or already does. Only the markers at the end differ.
     func line(with next: Schedule) -> String? {
-        guard canSchedule, let head, next != schedule, next.repeats == nil || next.due != nil else { return nil }
+        guard canSchedule, let head, next != schedule, next.repeats == nil || next.due != nil,
+              next.repeats.map({ Repeat($0) != nil }) ?? true else { return nil }
         var fields: [String] = []
         if next.due != nil, let minutes = next.dueMinutes { fields.append("(due \(TaskLine.clock(minutes)))") }
         if let reminder = next.reminder { fields.append("⏰ \(reminder.day.written) \(TaskLine.clock(reminder.minutes))") }
         if let due = next.due { fields.append("📅 \(due.written)") }
         if let repeats = next.repeats { fields.append("🔁 \(repeats)") }
         let trail = String(line.reversed().prefix(while: \.isWhitespace).reversed())
-        return head + fields.map { " " + $0 }.joined() + trail
+        let written = head + fields.map { " " + $0 }.joined() + trail
+        // Read back before it is offered: "(due 17:00)" typed as text would otherwise become the time of a new date.
+        guard let read = TaskLine(written, number: number), read.schedule == next, read.text == text else { return nil }
+        return written
     }
 
     /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that

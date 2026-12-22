@@ -2,7 +2,7 @@ import AppKit
 import CommonplaceNotes
 import SwiftUI
 
-/// Set Due Date and Set Reminder for one task. Reachable only while `AppConfig.writesTaskDates` is on. Nothing is
+/// Set Due Date and Set Reminder for one task. Nothing is
 /// written until Save, and Escape discards.
 struct ScheduleSheet: View {
   enum Focus { case due, reminder }
@@ -19,7 +19,7 @@ struct ScheduleSheet: View {
   @State private var alerting: Alerting
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
-    guard AppConfig.writesTaskDates, let host = NSApp.mainWindow?.contentViewController else { return }
+    guard let host = NSApp.mainWindow?.contentViewController else { return }
     var sheet: NSViewController?
     let view = ScheduleSheet(item: item, notes: notes, focus: focus) { [weak host] in
       if let sheet { host?.dismiss(sheet) }
@@ -65,6 +65,7 @@ struct ScheduleSheet: View {
         if hasReminder {
           DatePicker("Alert", selection: $reminder)
           quickDates($reminder)
+          if reminder <= Date() { Text(pastNewReminder ? "Choose a time in the future." : "This time has passed, so no alert will be sent.").font(.caption) }
           Picker("Alert on this device", selection: $alerting) {
             Text("Use Device Default (\(UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed) ? "On" : "Off"))").tag(Alerting.device)
             Text("On").tag(Alerting.on)
@@ -75,7 +76,7 @@ struct ScheduleSheet: View {
       HStack {
         Spacer()
         Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
-        Button("Save", action: save).keyboardShortcut(.defaultAction)
+        Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(pastNewReminder)
       }
     }
     .formStyle(.grouped)
@@ -98,6 +99,9 @@ struct ScheduleSheet: View {
   }
 
   private var dueDay: Day { Day(due, Day.calendar()) }
+
+  /// A new or moved reminder needs a time still to come. One already written in the past can stay.
+  private var pastNewReminder: Bool { hasReminder && reminder <= Date() && result.reminder != item.task.schedule.reminder }
 
   private var choices: [(rule: String, name: String)] {
     var list: [(rule: String, name: String)] = [("", "Never"), ("every day", "Daily"), ("every week", "Weekly"), (Repeat.monthlyRule(for: dueDay), "Monthly")]

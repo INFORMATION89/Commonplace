@@ -17,10 +17,6 @@ enum AppConfig {
     /// Quick Sticky text not yet in a note, under the State folder.
     static let draftFolderName = "drafts"
 
-    /// The one switch for everything that writes a date, time, reminder or repeat into a note's task line: the
-    /// Schedule sheet, its commands, and completing a repeating task. It stays off until the line format has passed
-    /// the owner's trial in Obsidian (CORE_API contract E). Ticking a plain box is not covered.
-    static let writesTaskDates = false
 
     static let remindersKey = (
         allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reading of task lines (CORE_API contract E). Read only: nothing here writes a note.
+/// Reading of task lines (CORE_API contract E). Nothing here writes a note.
 
 struct Day: Comparable, Equatable, Hashable {
     var year: Int, month: Int, day: Int
@@ -204,12 +204,11 @@ struct NoteTask: Identifiable, Equatable {
     var path: String
     var task: TaskLine
     var id: String { "\(noteID):\(task.number)" }
-    /// A task with a completion date is changed only in its note. So is a repeating one, unless the app may move its
-    /// dates on and can follow its rule.
-    func canCheck(writingDates: Bool = AppConfig.writesTaskDates, now: Date = Date(), calendar: Calendar = Day.calendar()) -> Bool {
+    /// A task with a completion date is changed only in its note. So is a repeating one the app cannot move on.
+    func canCheck(now: Date = Date(), calendar: Calendar = Day.calendar()) -> Bool {
         if task.line.contains("✅") { return false }
         if !task.line.contains("🔁") { return true }
-        return writingDates && task.advanced(now: now, calendar: calendar) != nil
+        return task.advanced(now: now, calendar: calendar) != nil
     }
     var location: String {
         let folders = NoteFolders(path: path)

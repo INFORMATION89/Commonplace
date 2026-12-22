@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { markdownText } from "../src/markdown.mjs";
 import { history, undo } from "@codemirror/commands";
 import { taskAt, findTask, lineChange } from "../src/tasks.mjs";
 import { documentState, change } from "./support.mjs";
@@ -80,4 +82,22 @@ test("the page answers each message, edits nothing on a mismatch, and reports th
   assert.equal(page.setTaskLine(check), "changed");
   assert.equal(page.revealTask(named), "ambiguous");
   assert.equal(edits, 1);
+});
+test("every line the app writes is accepted, and only that line changes, whatever the line endings", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("../../fixtures/tasks/lines.json", import.meta.url), "utf8"));
+  let checked = 0;
+  for (const { name, line, writes, completes } of cases) {
+    for (const replacement of [...writes, ...completes].map(entry => entry.result).filter(Boolean)) {
+      for (const [before, after] of [["- parent\n", "\nlast"], ["- parent\r\n", "\r\nlast\r\n"], ["- parent\r\n\n", ""]]) {
+        let state = documentState(before + line + after);
+        const at = before.split("\n").length - 1;
+        const spec = lineChange(state, { line: at, text: line, replacement });
+        assert.ok(spec, `${name}: ${replacement}`);
+        state = state.update({ changes: spec }).state;
+        assert.equal(markdownText(state), before + replacement + after, name);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 60);
 });

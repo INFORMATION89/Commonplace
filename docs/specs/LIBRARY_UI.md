@@ -171,7 +171,7 @@ This changes where recovery data lives, so it needs the independent safety revie
 
 ## Mac Tasks and reminders (built, never run)
 
-Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Controls that write dates into a task line are hidden until the Obsidian trial passes. Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
+Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
 
 - A scheduled notification stores only the note's id. An action finds the task by matching the alert's identifier against the note's current lines; none or several opens the note and changes nothing.
 - Rebuilds after saves are combined, unchanged waiting reminders are left alone, and nothing is cancelled or forgotten when a note could not be read.

@@ -187,9 +187,7 @@ struct NotificationSettings: View {
       Section {
         Toggle("Allow reminders on this device", isOn: $allowed)
         Toggle("Show task content", isOn: $showsContent)
-        if AppConfig.writesTaskDates {
-          DatePicker("Default reminder time", selection: time, displayedComponents: .hourAndMinute)
-        }
+        DatePicker("Default reminder time", selection: time, displayedComponents: .hourAndMinute)
         Toggle("Notification sound", isOn: $sound)
       } footer: {
         if allowed, reminders.refused {

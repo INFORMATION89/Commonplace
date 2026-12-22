@@ -55,14 +55,6 @@ struct TaskScheduleTests {
         #expect(task("- [x] a 📅 2027-01-01 🔁 every day").advanced(now: at("2027-01-01"), calendar: calendar) == nil)
     }
 
-    @Test func repeatingTasksStayInTheirNoteWhileDatesAreNotWritten() {
-        let repeating = item("- [ ] a 📅 2027-01-01 🔁 every day")
-        #expect(!repeating.canCheck(writingDates: false, now: at("2027-01-01"), calendar: calendar))
-        #expect(repeating.canCheck(writingDates: true, now: at("2027-01-01"), calendar: calendar))
-        #expect(item("- [ ] a").canCheck(writingDates: false))
-        #expect(!AppConfig.writesTaskDates)
-    }
-
     @Test func alertsFollowTheOpenLinesAndNeverTheCopies() {
         let line = "- [ ] a ⏰ 2027-01-02 09:00"
         let id = TaskAlert.id(note: "n", line: line)
@@ -86,5 +78,106 @@ struct TaskScheduleTests {
         let done = TaskAlert.id(note: "n", line: "- [x] done ⏰ 2027-01-02 09:00")
         #expect(TaskAlert.match(tasks, note: "n", id: done)?.task.done == true)
         #expect(Snooze.evening.date(after: at("2027-01-01", 20 * 60), calendar: calendar) == nil)
+    }
+
+    @Test func theSharedTaskLinesReadAndWriteAsListed() throws {
+        func bytes(_ text: String?) -> [UInt8]? { text.map { Array($0.utf8) } }
+        for example in try TaskFixtures.load() {
+            let read = try #require(TaskLine(example.line, number: 0), "\(example.name)")
+            #expect(read.text == example.read.text && read.done == example.read.done, "\(example.name)")
+            #expect(read.schedule == example.read.schedule && read.canSchedule == example.read.writable, "\(example.name)")
+            for write in example.writes {
+                let written = read.line(with: write.schedule.value)
+                #expect(bytes(written) == bytes(write.result), "\(example.name): \(write.result ?? "nothing")")
+                guard let written else { continue }
+                let again = task(written)
+                #expect(again.schedule == write.schedule.value && again.text == read.text, "\(example.name)")
+                #expect(again.line(with: write.schedule.value) == nil, "\(example.name)")
+                if read.schedule == Schedule() {
+                    #expect(bytes(again.line(with: Schedule())) == bytes(example.line), "\(example.name)")
+                }
+            }
+            for complete in example.completes {
+                let parts = complete.now.split(separator: " ")
+                let now = at(String(parts[0]), TaskLine.minutes(parts[1])!)
+                #expect(bytes(read.advanced(now: now, calendar: calendar)) == bytes(complete.result), "\(example.name)")
+                #expect(item(example.line).canCheck(now: now, calendar: calendar) || complete.result == nil)
+            }
+        }
+    }
+
+    @Test func clearingOneFieldKeepsTheOthers() {
+        let plain = "- [ ] a  "
+        let full = Schedule(
+            due: Day("2026-12-25"), dueMinutes: 17 * 60, reminder: Moment(day: Day("2026-12-24")!, minutes: 9 * 60),
+            repeats: "every week")
+        let written = task(task(plain).line(with: full)!)
+        var noTime = full, noReminder = full, noRepeat = full, noDue = full
+        noTime.dueMinutes = nil
+        noReminder.reminder = nil
+        noRepeat.repeats = nil
+        (noDue.due, noDue.dueMinutes, noDue.repeats) = (nil, nil, nil)
+        for next in [noTime, noReminder, noRepeat, noDue] {
+            #expect(task(written.line(with: next)!).schedule == next)
+        }
+        #expect(written.line(with: Schedule()) == plain)
+    }
+
+    @Test func repeatsKeepTheirClockTimeThroughDaylightSaving() {
+        let toronto = Day.calendar(TimeZone(identifier: "America/Toronto")!)
+        // 02:30 does not happen on 14 March 2027, and 01:30 happens twice on 7 November.
+        for (from, to) in [("2027-03-13 02:30", "2027-03-14 02:30"), ("2027-11-06 01:30", "2027-11-07 01:30")] {
+            let day = String(from.prefix(10))
+            let line = "- [ ] a ⏰ \(from) 📅 \(day) 🔁 every day"
+            let now = Day(day)!.date(minutes: 12 * 60, toronto)!
+            let moved = task(line).advanced(now: now, calendar: toronto)!
+            #expect(moved == "- [ ] a ⏰ \(to) 📅 \(to.prefix(10)) 🔁 every day")
+            let alerts = TaskAlert.plan([item(moved)], allowed: true, now: now, calendar: toronto)
+            #expect(alerts.count == 1)
+            #expect(alerts.first.map { Day($0.fire, toronto) } == Day(String(to.prefix(10))))
+        }
+    }
+}
+
+/// fixtures/tasks/lines.json, shared with the editor tests and, later, the other apps.
+private struct TaskFixtures: Decodable {
+    struct Fields: Decodable {
+        var due: String?, dueTime: String?, reminder: String?, repeats: String?
+        var value: Schedule {
+            let moment = reminder.map { $0.split(separator: " ") }.flatMap { parts in
+                Day(parts[0]).map { Moment(day: $0, minutes: TaskLine.minutes(parts[1])!) }
+            }
+            return Schedule(
+                due: due.flatMap { Day($0) }, dueMinutes: dueTime.flatMap { TaskLine.minutes($0) }, reminder: moment,
+                repeats: repeats)
+        }
+    }
+    struct Reading: Decodable {
+        var text: String, done: Bool, writable: Bool
+        var due: String?, dueTime: String?, reminder: String?, repeats: String?
+        var schedule: Schedule { Fields(due: due, dueTime: dueTime, reminder: reminder, repeats: repeats).value }
+    }
+    struct Write: Decodable {
+        var schedule: Fields
+        var result: String?
+    }
+    struct Complete: Decodable {
+        var now: String
+        var result: String?
+    }
+    struct Case: Decodable {
+        var name: String, line: String
+        var read: Reading
+        var writes: [Write]
+        var completes: [Complete]
+    }
+    var cases: [Case]
+
+    static func load(file: String = #filePath) throws -> [Case] {
+        var root = URL(fileURLWithPath: file)
+        // apps/macos/Tests/<this file>
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let data = try Data(contentsOf: root.appendingPathComponent("fixtures/tasks/lines.json"))
+        return try JSONDecoder().decode(TaskFixtures.self, from: data).cases
     }
 }

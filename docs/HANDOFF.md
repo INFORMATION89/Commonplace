@@ -27,9 +27,9 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Reminders on this Mac (built, never run).** Settings › Notifications: Allow (off by default), Show task content (off), sound. Waiting notifications are rebuilt from the lines and store only the note id; Complete and Snooze match the line first and otherwise open the note. Last review corrections (from reading the code, nothing run): combined rebuilds, the device choice kept in step, Quick Sticky return app, stuck drafts, one-time rename and silent editor, shortcut wording. Limit: a line the app rewrote but could not save yet loses its device choice.
 
-**Writing dates (built, switched off).** `AppConfig.writesTaskDates = false` hides Set Due Date and Set Reminder (row menu, File menu), the sheet, the default reminder time and checking a repeating box from the list. Turn it on only after the Obsidian trial passes. A monthly repeat from the 29th to 31st keeps its day ("every month on the last" and "on the Nth").
+**Writing dates (on, never run; [D-115](DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)).** Set Due Date and Set Reminder (row menu, File menu), their sheet, the default reminder time and checking a repeating box from the list. A monthly repeat from the 29th to 31st keeps its day ("every month on the last" and "on the Nth"). A line with a repeat the app cannot follow keeps its dates and has no scheduling commands. Save is off for a new or moved reminder whose time has passed; an old one can stay. Cases: `fixtures/tasks/lines.json`.
 
-**Task limits.** Repeat has no Ends (Never or On Date): contract E has no text for it. A proposal would be `until YYYY-MM-DD` on the rule, to be checked against both plugins. A yearly repeat from 29 February is not offered and not advanced. Checking a repeating box in the note itself does not advance it. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
+**Task limits.** Repeat has no Ends (Never or On Date): contract E has no text for it. A proposal would be `until YYYY-MM-DD` on the rule. A yearly repeat from 29 February is not offered and not advanced. Checking a repeating box in the note itself does not advance it. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
 
 **Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
 
@@ -39,10 +39,10 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
-**Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
+**Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). Site icon files (Batch 1).
 **Not done.** S5a paper inheritance (needs the message above). The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 100 editor tests; type check of app and tests; 111 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 101 editor tests; type check of app and tests; 120 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
@@ -58,17 +58,16 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 - [ ] Back from a book with the sidebar hidden: row, search text, scroll. Back to Recently Deleted.
 - [ ] New sheet: with the sidebar hidden, New Binder from the picker, taken name keeps what was typed, Escape, large text, VoiceOver.
 - [ ] Book title menu and binder row menu: keyboard, VoiceOver, long names.
-- [ ] Independent storage and recovery review (filing, roles writes, library file, Quick Sticky drafts) and the safety tests.
+- [ ] Independent review and the safety tests: filing, roles writes, library file, Quick Sticky drafts, task line writing, repeats and reminders (including turning scheduling on).
 - [ ] Android build against the new core.
 - [ ] Quick Sticky: record a shortcut (also one another app uses: both may react); press the current one while recording; invoke from another app, then from inside Commonplace, then close; rename the note elsewhere and keep typing; a silent or reloaded editor on close; press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
 - [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
 - [ ] Tasks: groups, View Options switches, search, empty states, opening a task, Back, New Note from Tasks, keyboard and VoiceOver on rows. Checking a box opens that note; a quick double click changes it once.
-- [ ] Reminders (with the switch on for dates): permission allowed and refused; content hidden by default; "Alert on this device" On, Off, back to Device Default and after completing a repeat; an alert while the app is closed; Open, Complete, each Snooze; a line changed or duplicated after scheduling; a repeating task completed twice from one alert; quit and relaunch; the same task on two devices.
+- [ ] Reminders: permission allowed and refused; content hidden by default; "Alert on this device" On, Off, back to Device Default and after completing a repeat; an alert while the app is closed; Open, Complete, each Snooze; a line changed or duplicated after scheduling; a repeating task completed twice from one alert; quit and relaunch; the same task on two devices.
 - [ ] Set Due Date and Set Reminder: Save, Escape, Today/Tomorrow/Next Week, repeat preview, a time skipped or repeated by daylight saving.
 - [ ] Sticky color filter, with search; New Sticky Here from a binder.
 - [ ] From Tasks: open a task, see its line marked, check and uncheck it, Undo once; try two identical lines and a note edited since the list was read.
-- [ ] Obsidian trial with both plugins and "Distinguish between reminder date and due date" on: the example line in CORE_API E, completing it, and `every month on the last`. Known from the plugins' documentation: Reminder ignores `⏰` and alerts on `📅` unless that setting is on; Tasks leaves the `⏰` date unmoved when it completes a repeat; "every month on the 30th" skips short months in Tasks; "on the last" is unconfirmed.
 
 ## Batch 1 · Mac List and writing · started 2026-12-21
 

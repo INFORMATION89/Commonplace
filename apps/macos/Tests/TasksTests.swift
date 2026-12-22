@@ -21,7 +21,7 @@ import Testing
         let repeating = NoteTask(
             noteID: "a", title: "Note a", path: "a.md",
             task: TaskLine("- [ ] Water 🔁 every week 📅 2026-12-25", number: 4)!)
-        #expect(!repeating.canCheck())
+        #expect(repeating.canCheck(now: day("2026-12-25").date(minutes: 0, calendar)!, calendar: calendar))
     }
 
     @Test func aSecondClickWhileTheFirstRunsIsIgnored() async {
@@ -34,6 +34,35 @@ import Testing
         _ = await (first, second)
         #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [x] Call\n")
         #expect(rig.model.notice == nil)
+    }
+
+    @Test func aRepeatAdvancesOnceAndOnlyFromTheLineThatWasRead() async {
+        let line = "- [ ] Water 📅 2099-01-01 🔁 every week"
+        let next = "- [ ] Water 📅 2099-01-08 🔁 every week"
+        let rig = Rig()
+        rig.note("a", body: line + "\n- [ ] Call")
+        await rig.model.start()
+        let water = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: 3)!)
+        async let first: Void = rig.model.setTask(water, done: true)
+        async let second: Void = rig.model.setTask(water, done: true)
+        _ = await (first, second)
+        let once = "---\nid: a\n---\n\(next)\n- [ ] Call"
+        #expect(rig.store.notes["a"]?.text == once)
+        // A click on the row as it was, after the first has finished, changes nothing.
+        await rig.model.setTask(water, done: true)
+        #expect(rig.store.notes["a"]?.text == once)
+        #expect(await rig.model.schedule(water, Schedule(due: day("2099-02-01"))) == false)
+        #expect(rig.store.notes["a"]?.text == once)
+        #expect(rig.model.notice?.title == "Check this task in its note")
+    }
+
+    @Test func savingASchedulePutsItOnItsLineAlone() async {
+        let rig = Rig()
+        rig.note("a", body: "- [ ] Call\n- [ ] Ring  ")
+        await rig.model.start()
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        #expect(await rig.model.schedule(call, Schedule(due: day("2026-12-25"), repeats: "every week")))
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [ ] Call 📅 2026-12-25 🔁 every week\n- [ ] Ring  ")
     }
 
     @Test func anUnansweredChangeDoesNotClaimNothingChanged() async {
