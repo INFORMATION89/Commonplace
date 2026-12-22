@@ -50,14 +50,15 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Gives a folder a new place or name. Refuses to replace a folder that already
-/// exists where the platform can say so (Linux and Android); elsewhere the caller has
-/// checked the name under the vault lock, and the system itself refuses a folder with
-/// anything in it. `case_only` is a change of capitals on one folder: the platform
-/// would call the destination taken, but it is the same folder.
+/// Gives a folder a new place or name in one rename that refuses to replace anything,
+/// even an empty folder made by another program a moment ago (Linux, Android and
+/// macOS). Only where the file system reports the flag as unsupported, or on other
+/// platforms, is a plain rename used, after the caller's check under the vault lock.
+/// `case_only` is a change of capitals on one folder: the platform would call the
+/// destination taken, but it is the same folder.
 pub fn rename_folder_new(from: &Path, to: &Path, case_only: bool) -> io::Result<()> {
     if !case_only {
-        #[cfg(any(target_os = "linux", target_os = "android"))]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
         {
             use rustix::fs::{renameat_with, RenameFlags, CWD};
             use rustix::io::Errno;
@@ -313,6 +314,39 @@ mod tests {
         assert!(!replace(&target, b"new", || false).unwrap());
         assert_eq!(fs::read_to_string(&target).unwrap(), "original");
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn rename_folder_new_refuses_an_existing_empty_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let from = folder.path().join("mine");
+        let to = folder.path().join("theirs");
+        fs::create_dir(&from).unwrap();
+        fs::write(from.join("note.md"), "mine").unwrap();
+        fs::create_dir(&to).unwrap();
+
+        let error = rename_folder_new(&from, &to, false).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(from.join("note.md")).unwrap(), "mine");
+        assert_eq!(fs::read_dir(&to).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn rename_folder_new_moves_a_folder_and_allows_a_change_of_capitals() {
+        let folder = tempfile::tempdir().unwrap();
+        let from = folder.path().join("work");
+        fs::create_dir(&from).unwrap();
+        fs::write(from.join("note.md"), "x").unwrap();
+        let to = folder.path().join("Work");
+        rename_folder_new(&from, &to, true).unwrap();
+        let names: Vec<String> = fs::read_dir(folder.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["Work"]);
+        let elsewhere = folder.path().join("Archive");
+        rename_folder_new(&to, &elsewhere, false).unwrap();
+        assert_eq!(fs::read_to_string(elsewhere.join("note.md")).unwrap(), "x");
     }
 
     #[test]
