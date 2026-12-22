@@ -318,7 +318,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     tools.hide()
     slashPanel.hide()
     let popover = NSPopover()
-    popover.behavior = .transient
+    // Stays while another app is in front, so an address opened from here does not cost what was typed.
+    popover.behavior = .semitransient
     popover.delegate = self
     let form = LinkForm(draft: draft) { [weak self, weak popover] action in
       guard let self else { return false }
@@ -326,8 +327,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       case .save(let text, let url):
         let saved = await model.call("link", ["text": text, "url": url, "from": draft.from, "to": draft.to]) as? Bool == true
         if !saved { return false }
-      // The same route as a click on a link in the note.
-      case .open(let url): model.received(.open(url))
+      // The same route as a click on a link in the note. The form stays, with nothing saved.
+      case .open(let url):
+        model.received(.open(url))
+        return true
       case .perform(let name): await model.call("linkAction", ["action": name, "position": draft.from])
       case .cancel: break
       }
