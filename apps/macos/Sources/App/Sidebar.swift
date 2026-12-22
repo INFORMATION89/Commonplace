@@ -86,7 +86,7 @@ struct FolderCommand {
   let title: String
   let symbol: String
   let enabled: Bool
-  let run: () -> Void
+  let run: @MainActor () -> Void
 
   @MainActor static func all(_ path: String, isBook: Bool, notes: NotesModel, state: SidebarState) -> [FolderCommand] {
     let kind = isBook ? "Book" : "Binder"
