@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel, readableLabel, linkTitle, openDestination } from "../src/links.mjs";
+import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel, readableLabel, addressParts, openDestination } from "../src/links.mjs";
 import { Slash } from "../src/slash.mjs";
 import { visual } from "../src/markdown.mjs";
 import { documentState, change } from "./support.mjs";
@@ -61,7 +61,7 @@ test("generated labels are readable and never change the address", () => {
   assert.equal(readableLabel(long, "Start here", "address"), "example.com/guides/getting-started");
   assert.equal(readableLabel("https://example.com/", "", "siteTitle"), "example.com");
   assert.equal(readableLabel("mailto:a@example.com", "", "siteTitle"), "a@example.com");
-  assert.equal(linkTitle("https://example.com/a?b=1"), "example.com\nhttps://example.com/a?b=1");
+  assert.deepEqual(addressParts("https://example.com/a?b=1"), ["example.com", "/a?b=1"]);
 });
 test("an address typed inside a link is not wrapped again", () => {
   assert.equal(openDestination(documentState("see [a]("), 8), true);

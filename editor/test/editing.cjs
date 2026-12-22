@@ -9,7 +9,7 @@ const cases = {
     await page.waitForFunction(() => document.querySelector('.link-icon-start[style]'));
     assert.equal(await page.locator('.link-icon-start').count(), 2);
     assert.equal(await page.locator('.link-icon-start[style]').count(), 1);
-    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://github.com/path');
+    assert.equal(await page.locator('.link-icon-start').first().getAttribute('data-url'), 'https://github.com/path');
     assert.equal(await page.locator('.link-icon-start').first().textContent(), 'word');
     assert.equal(await page.locator('.link-icon-start [tabindex], .link-icon-start [role]').count(), 0);
     await key('Home'); await key('ArrowRight'); await key('ArrowRight');
@@ -154,10 +154,23 @@ const cases = {
     await call("linkAction", { action: "remove" });
     assert.equal(await source(), "see tides now");
   },
-  async "command-click opens a link and a plain click does not"({ load, page, message, settle }) {
+  async "the right-click menu's Edit and Remove act on the link under the pointer"({ load, page, call, message, source }) {
+    await load("go [there](https://example.com/x) ok");
+    await page.locator(".link").click({ button: "right" });
+    const { link } = await message("context");
+    assert.ok(link !== null);
+    await call("linkAction", { action: "edit", position: link });
+    const { draft } = await message("link");
+    assert.deepEqual([draft.existing, draft.text, draft.url], [true, "there", "https://example.com/x"]);
+    await call("linkAction", { action: "remove", position: link });
+    assert.equal(await source(), "go there ok");
+  },
+  async "a click and a command-click both open a link"({ load, page, message, settle }) {
     await load("go [there](https://example.com/x) ok");
     await page.locator(".link").click();
-    assert.equal(await message("open"), undefined);
+    await settle();
+    assert.equal((await message("open"))?.url, "https://example.com/x");
+    await page.evaluate(() => { delete window.native.open; });
     await page.locator(".link").click({ modifiers: ["ControlOrMeta"] });
     await settle();
     assert.equal((await message("open"))?.url, "https://example.com/x");
@@ -450,6 +463,50 @@ const cases = {
     await type("e");
     assert.equal((await message("slash")).index, 0, "a new search starts again at the top");
   },
+  async "a pasted domain becomes an https link, and file names and prose do not"({ load, page, source, settle }) {
+    const paste = async text => {
+      await load("");
+      await page.evaluate(value => { const data = new DataTransfer(); data.setData("text/plain", value);
+        document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); }, text);
+      await settle();
+      return (await source()).trim();
+    };
+    assert.equal(await paste("google.com"), "[google.com](https://google.com)");
+    assert.match(await paste("news.bbc.co.uk/a?b=1&c=2#d"), /\]\(https:\/\/news\.bbc\.co\.uk\/a\?b=1&c=2#d\)$/);
+    assert.match(await paste("www.example.museum"), /\]\(https:\/\/www\.example\.museum\)$/);
+    for (const text of ["readme.md", "main.rs", "Notes.app", "index.html", "e.g. this.com and that", "1.5", "src/app.io.js"])
+      assert.equal(await paste(text), text, text);
+  },
+  async "a link's address shows under it on hover or keyboard arrival, and goes away"({ load, page, key, caret }) {
+    await load("go [there](https://www.example.com/a/b?c=1) ok\n\nmore");
+    const pill = page.locator(".linkhover");
+    await page.locator(".link").hover();
+    await pill.waitFor({ state: "visible" });
+    assert.equal(await pill.textContent(), "example.com/a/b?c=1");
+    const [link, box] = [await page.locator(".link").boundingBox(), await pill.boundingBox()];
+    assert.ok(box.y >= link.y + link.height, "below the link, not over it");
+    await key("Escape");
+    assert.equal(await pill.isVisible(), false);
+    await page.mouse.move(0, 0);
+    await caret("go", 2);
+    for (let i = 0; i < 3; i++) await key("ArrowRight");
+    await pill.waitFor({ state: "visible" });
+    await key("ArrowDown");
+    assert.equal(await pill.isVisible(), false);
+  },
+  async "composed Japanese and Chinese after a slash close the list once committed"({ page, load, type, key, source, message, settle }) {
+    const cdp = await page.context().newCDPSession(page);
+    for (const [typed, committed] of [["にほ", "日本"], ["zhong", "中"]]) {
+      await load("");
+      await type("/");
+      await cdp.send("Input.imeSetComposition", { text: typed, selectionStart: typed.length, selectionEnd: typed.length });
+      await cdp.send("Input.insertText", { text: committed });
+      await settle();
+      assert.equal((await message("slash")).items.length, 0);
+      await key("Enter");
+      assert.equal(await source(), "/" + committed + "\n", "Enter writes a line and chooses nothing");
+    }
+  },
   async "slash search finds and inserts, and leaves ordinary slashes alone"({ load, type, key, source, message }) {
     await load("");
     await type("/chek");
@@ -526,6 +583,62 @@ const cases = {
       return found;
     });
     assert.deepEqual(wrong, [], "the page jumped while scrolling: " + JSON.stringify(wrong.slice(0, 3)));
+  },
+  async "typewriter scrolling stays put when a box elsewhere is checked"({ page, load, run, settle }) {
+    await load("- [ ] one\n\n" + Array.from({ length: 60 }, (_, i) => "line " + i).join("\n\n"));
+    await run("focus.typewriter"); await settle(); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo(0, 0)); await settle();
+    await page.locator(".checkbox").first().click(); await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await run("focus.typewriter");
+  },
+
+  async "the line through selected words takes their colour"({ page, load, key, settle }) {
+    // WebKit ignores ::selection for a parent's line, so the selected words draw their own, innermost.
+    await load("# Head ~~struck~~ words\n\nbody ~~gone~~ words");
+    await key("ControlOrMeta+a"); await settle();
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll(".struck-selected")].map(mark =>
+      mark.textContent + " " + (mark.children.length === 0) + " " + (getComputedStyle(mark).color === getComputedStyle(document.querySelector(".cm-content")).getPropertyValue("color"))));
+    assert.deepEqual(await drawn(), ["struck true true", "gone true true"]);
+    await key("ArrowRight"); await settle();
+    assert.deepEqual(await drawn(), []);
+  },
+
+  async "checking a box never moves the page"({ load, page, caret, settle, key, run, source }) {
+    const filler = from => Array.from({ length: 60 }, (_, i) => "paragraph " + (from + i)).join("\n\n");
+    const markdown = filler(0) + "\n\n- [ ] first task\n  - [ ] nested task ⏰ 2030-12-30 09:00\n    - [ ] deeper task\n\n" + filler(60) + "\n\nend";
+    await load(markdown);
+    await caret("end");
+    const boxes = page.locator(".checkbox");
+    // Where the page is, after putting the first box this far down the window.
+    const place = async fraction => {
+      await page.evaluate(() => scrollTo(0, 0));
+      for (let i = 0; i < 40 && !await boxes.count(); i++) { await page.evaluate(() => scrollBy(0, 300)); await settle(); }
+      await page.evaluate(f => scrollBy(0, document.querySelector(".checkbox").getBoundingClientRect().top - innerHeight * f), fraction);
+      await settle();
+      return page.evaluate(() => scrollY);
+    };
+    const held = async (at, action, message) => {
+      await action();
+      await settle();
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - at) <= 1, message);
+    };
+    for (const fraction of [.15, .5, .85]) {
+      const at = await place(fraction);
+      for (let i = 0; i < 3; i++) await held(at, () => boxes.nth(i).click(), "check " + i + " at " + fraction);
+      for (let i = 0; i < 6; i++) await held(at, () => boxes.nth(0).click(), "repeated check");
+      for (let i = 0; i < 3; i++) await held(at, () => key("ControlOrMeta+z"), "undo");
+      for (let i = 0; i < 3; i++) await held(at, () => run("redo"), "redo");
+    }
+    // Scrolled away, Undo shows the box it changes, not the caret at the end.
+    await place(.5);
+    await boxes.first().click();
+    await page.evaluate(() => scrollTo(0, 0));
+    await run("undo");
+    await settle();
+    const top = await boxes.first().evaluate(node => node.getBoundingClientRect().top);
+    assert.ok(top > 0 && top < await page.evaluate(() => innerHeight), "undo shows the box");
+    assert.match(await source(), /nested task ⏰ 2030-12-30 09:00/);
   },
 };
 

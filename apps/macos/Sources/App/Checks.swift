@@ -344,10 +344,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("each web link has one icon: \(wanted)") { await js(icons) as? String == wanted }
         await same(await text, "A word other Z")
         await shoot("web-links-" + (window.library == nil ? "practice" : "library") + "-" + (ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"))
-        // A click on the icon or the label puts the caret there. Only Command opens the link.
+        // A plain click on the icon or the label puts the caret there and opens the link once (EDITOR_HOST.md).
         let word = await edge("word")
         await click(CGPoint(x: word.x - 8, y: word.y))
-        expect(opened.isEmpty, "a plain click opened \(opened)")
+        await until("a plain click opens the address once (opened \(opened))") { opened == ["https://github.com/path"] }
+        opened = []
         await type("X")
         let typed = await body()
         expect(["A X[word]", "A [Xword]"].contains { typed.hasPrefix($0) }, "typing after a click on the icon gave \(typed)")

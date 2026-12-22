@@ -11,7 +11,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, checklistPrefix, leaveBlock, prefix } from "./structure.mjs";
-import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
+import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -19,6 +19,7 @@ import { Cells } from "./cells.mjs";
 import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
 import { dragField, slide, still } from "./dropslot.mjs";
+import { LinkHover } from "./hover.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
 import { symbolOf } from "./site-icons.mjs";
@@ -26,6 +27,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
+import { holdPlace } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
@@ -90,7 +92,8 @@ export class Writing {
       openCell: (...args) => this.cells.open(...args),
       addToTable: (...args) => this.cells.append(...args),
       tableLine: (...args) => this.cells.line(...args),
-      toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)]),
+      // The person clicked what they are looking at: the page stays, wherever the caret is.
+      toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)], false),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
       preview: source => this.host.preview(this.app?.attachment(source) ?? source),
@@ -109,6 +112,11 @@ export class Writing {
     }); });
     this.listen();
     this.drag = new BlockDrag(this);
+    this.hover = new LinkHover({
+      // Nothing else open for the text: no paste choice, selection bar or command list.
+      busy: () => !!this.chooser || !this.target.state.selection.main.empty || this.slashStart !== null,
+      column: () => this.view.contentDOM.getBoundingClientRect(),
+    });
     this.show(this.note.id);
     this.empty(!notes.length);
   }
@@ -130,7 +138,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, struckSelection,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -199,19 +207,6 @@ export class Writing {
     this.view.contentDOM.addEventListener("keydown", event => {
       if (event.key === "Escape") this.escaped = true;
       else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) this.escaped = false;
-    });
-    // The address tooltip stays away while something else is already open for a
-    // link: the paste choice, the bar over a selection or the app's own link form.
-    this.view.contentDOM.addEventListener("mouseover", event => {
-      const link = event.target.closest?.(".link[title], .link[data-title]");
-      if (!link) return;
-      const busy = !!this.chooser || !this.view.state.selection.main.empty || !document.hasFocus();
-      if (busy === !link.title) return;
-      // Kept from CodeMirror's observer, which would redraw the words and put the title back.
-      this.view.observer.ignore(() => {
-        if (busy) { link.dataset.title = link.title; link.removeAttribute("title"); }
-        else if (link.dataset.title) link.title = link.dataset.title;
-      });
     });
     // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
@@ -452,7 +447,7 @@ export class Writing {
     this.dispatch(view, { changes: all, selection: range.empty ? { anchor: map(set.mapPos(range.head, 1)) } : undefined });
     return true;
   }
-  toggleTasks(view, lines) {
+  toggleTasks(view, lines, follow = true) {
     const { blocks } = view.state.field(visual);
     const tasks = lines.map(line => ({ line, block: blocks.get(line.from) })).filter(({ block }) => block?.task != null);
     if (!tasks.length) return false;
@@ -463,7 +458,7 @@ export class Writing {
     if (own.length) this.dispatch(view, { changes: own.map(({ line, block }) => {
       const at = line.from + block.raw.lastIndexOf("[") + 1;
       return { from: at, to: at + 1, insert: check ? "x" : " " };
-    }) });
+    }) }, "input", follow);
     if (repeats.length === 1) this.app.completeTask(view.state.doc.line(repeats[0].line.number));
     else if (repeats.length) this.host.notice("Check repeating tasks one at a time.");
     return true;
@@ -697,6 +692,16 @@ export class Writing {
   }
 
   // --- Links ---
+
+  // After the page has drawn the move, so the link's place is the new one.
+  showAddressAtCaret() {
+    requestAnimationFrame(() => {
+      const view = this.target, { main } = view.state.selection, link = main.empty && linkAt(view.state, main.head);
+      if (!link || main.head <= link.labelFrom || main.head >= link.labelTo) return;
+      const { node } = view.domAtPos(main.head), element = (node.nodeType === 3 ? node.parentElement : node)?.closest?.(".link[data-url]");
+      if (element) this.hover.show(element);
+    });
+  }
 
   applyLink({ text, url, from, to }) {
     const { view } = this, draft = linkAt(view.state, from) ? linkDraftAt(view.state, from) : { from, to, text: view.state.sliceDoc(from, to), existing: false };
@@ -1147,7 +1152,12 @@ export class Writing {
       this.animation?.cancel();
       this.painted = this.flight = null;
     }
-    if (update.docChanged || update.selectionSet) this.chooser?.close();
+    if (update.docChanged || update.selectionSet) {
+      this.chooser?.close();
+      this.hover?.hide();
+    }
+    // The keyboard moving the caret into a link shows where it goes, as resting the pointer there does.
+    if (update.selectionSet && !update.docChanged && update.transactions.some(tr => tr.isUserEvent("select") && !tr.isUserEvent("select.pointer"))) this.showAddressAtCaret();
     const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
     if (raw && changed) this.pending = null;
     // Followed through every edit, those made while composing too.

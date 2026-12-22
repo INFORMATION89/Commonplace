@@ -66,7 +66,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private(set) lazy var slashPanel: ListPopover = {
     let list = ListPopover(SlashList(model: model, slash: slash))
     // A click on a row may have made the popover the key window: the keyboard goes back to the note.
-    list.closed = { [weak self] in self?.view.window?.makeKey(); self?.focus() }
+    list.closed = { [weak self] in self?.takeBackKeyboard() }
     return list
   }()
   private(set) var linkPopover: NSPopover?
@@ -237,6 +237,19 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
+  /// Below the caret, or above it, and never over the toolbar: a list that
+  /// fits neither side shows fewer rows and scrolls.
+  private func placeSlash(at caret: NSRect) {
+    var edge = NSRectEdge.maxY
+    if !slashPanel.isShown, let bottom = view.window?.screen?.visibleFrame.minY {
+      let line = screen(caret), below = line.minY - bottom, above = visibleText.maxY - line.maxY
+      let wanted = CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row + Metric.popoverChrome
+      if below < wanted, above > below { edge = .minY }
+      let room = max(below, above) - Metric.popoverChrome
+      slash.rows = below >= wanted ? Metric.slash.rows : min(Metric.slash.rows, max(1, Int(room / Metric.slash.row)))
+    }
+    slashPanel.show(at: caret, of: web, edge: edge)
+  }
   private var visibleText: NSRect {
     var area = web.bounds
     area.origin.y += inset
@@ -259,13 +272,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .ready:
       isReady()
       onPageEvent(request)
-    case .tools(let rect): place(tools, rect, above: true, leading: false)
+    // The link form stands alone: the bar waits until it has closed.
+    case .tools(let rect): place(tools, linkPopover == nil ? rect : nil, above: true, leading: false)
     case .slash(let items, let index, let rect):
       // Only a new list or row is announced; the list following a scroll is not.
       let changed = !slashPanel.isShown || slash.items.map(\.id) != items.map(\.id) || slash.index != index
       slash.items = items
       slash.index = index
-      if let rect, !items.isEmpty { slashPanel.show(at: local(rect), of: web) } else { slashPanel.hide() }
+      if let rect, !items.isEmpty { placeSlash(at: local(rect)) } else { slashPanel.hide() }
       if changed, let command = items.indices.contains(index) ? items[index] : nil {
         NSAccessibility.post(element: web as Any, notification: .announcementRequested,
           userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -293,9 +307,19 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     messages.show(Notice(kind: .info, title: text, message: ""))
   }
 
+  /// Returns the keyboard to the note after a list or form closes, unless the person has already moved it elsewhere in the window.
+  private func takeBackKeyboard() {
+    guard let window = view.window, hasFocus || window.firstResponder === window else { return }
+    window.makeKey()
+    focus()
+  }
+
   private func edit(_ draft: LinkDraft) {
+    tools.hide()
+    slashPanel.hide()
     let popover = NSPopover()
-    popover.behavior = .transient
+    // Stays while another app is in front, so an address opened from here does not cost what was typed.
+    popover.behavior = .semitransient
     popover.delegate = self
     let form = LinkForm(draft: draft) { [weak self, weak popover] action in
       guard let self else { return false }
@@ -303,6 +327,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       case .save(let text, let url):
         let saved = await model.call("link", ["text": text, "url": url, "from": draft.from, "to": draft.to]) as? Bool == true
         if !saved { return false }
+      // The same route as a click on a link in the note. The form stays, with nothing saved.
+      case .open(let url):
+        model.received(.open(url))
+        return true
       case .perform(let name): await model.call("linkAction", ["action": name, "position": draft.from])
       case .cancel: break
       }
@@ -318,7 +346,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   func popoverDidClose(_ notification: Notification) {
     linkPopover = nil
-    focus()
+    takeBackKeyboard()
   }
 
   private func chooseLanguage(_ position: Int, _ current: String, _ rect: NSRect) {
@@ -473,7 +501,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 // MARK: Link form
 
 struct LinkForm: View {
-  enum Action { case save(String, String), perform(String), cancel }
+  enum Action { case save(String, String), open(URL), perform(String), cancel }
   let draft: LinkDraft
   let act: (Action) async -> Bool
   @State private var text = ""
@@ -484,8 +512,9 @@ struct LinkForm: View {
 
   var body: some View {
     Form {
-      HStack {
-        TextField("Text", text: Binding(get: { text }, set: { words in text = words; shown = .custom }))
+      TextField("Text", text: Binding(get: { text }, set: { words in text = words; shown = .custom }))
+      // Its own row, so the words and the address each have the whole width.
+      LabeledContent("Show") {
         Menu(shown.label) {
           ForEach(LinkText.allCases) { choice in
             let preview = choice.words(for: url)
@@ -501,6 +530,11 @@ struct LinkForm: View {
       HStack {
         TextField("Address", text: $url, prompt: Text("example.com")).focused($editing)
           .onChange(of: url) { invalid = false; if let words = shown.words(for: url) { text = words } }
+        Button { if let destination { Task { _ = await act(.open(destination)) } } } label: { Image(systemName: "arrow.up.forward.square") }
+          .buttonStyle(.borderless)
+          .disabled(destination == nil)
+          .help("Open Link")
+          .accessibilityLabel("Open Link")
         Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string) } label: { Image(systemName: "doc.on.doc") }
           .buttonStyle(.borderless)
           .disabled(url.isEmpty)
@@ -523,6 +557,7 @@ struct LinkForm: View {
       editing = true
     }
   }
+  private var destination: URL? { LinkText.destination(url) }
   @ViewBuilder private var remove: some View {
     if draft.existing { Button("Remove Link", role: .destructive) { perform("remove") }.fixedSize() }
   }

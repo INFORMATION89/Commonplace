@@ -1,9 +1,8 @@
-import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
-import { linkTitle } from "./links.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
 import { dateFields, dateRange } from "./tasks.mjs";
@@ -113,7 +112,8 @@ function render(state) {
     if (!/^https?:\/\//i.test(url)) return {};
     const icon = env.favicon?.(url);
     const style = typeof icon === "string" && /^blob:[a-z0-9:/.-]+$/i.test(icon) ? `--site-icon:url("${icon}")` : "";
-    return { class: "link link-icon-start", attributes: style ? { style, title: linkTitle(url) } : { title: linkTitle(url) } };
+    const described = { "data-url": url, "aria-description": url };
+    return { class: "link link-icon-start", attributes: style ? { style, ...described } : described };
   };
   // The block at the top that holds the note's id is the note's own bookkeeping: it is not drawn and
   // nothing in the visual editor can reach it. Markdown Source shows it as the text it is.
@@ -165,7 +165,7 @@ function render(state) {
     spans.push({ name: "Link", open: { from, to: open.to }, close: { from: close.from, to } });
     hide(from, open.to);
     hide(close.from, to);
-    decorations.push(Decoration.mark(/^https?:\/\//i.test(source) ? siteIcon(source) : { class: "link", attributes: { title: linkTitle(source) } }).range(open.to, close.from));
+    decorations.push(Decoration.mark(/^https?:\/\//i.test(source) ? siteIcon(source) : { class: "link", attributes: { "data-url": source, "aria-description": source } }).range(open.to, close.from));
   }
 
   function image(node) {
@@ -304,6 +304,19 @@ export function taskDateDecorations(state) {
     return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields) })).range(from, to);
   }), true);
 }
+
+// WebKit draws the line through selected words in their unselected colour and
+// ignores ::selection for it, so the selected part draws its own line.
+const struckMark = Decoration.mark({ class: "struck-selected" });
+export const struckSelection = Prec.highest(EditorView.decorations.compute(["selection", "doc"], state => {
+  const marks = [];
+  for (const range of state.selection.ranges) if (!range.empty) syntaxTree(state).iterate({ from: range.from, to: range.to, enter(node) {
+    if (node.name !== "Strikethrough") return;
+    const from = Math.max(node.from, range.from), to = Math.min(node.to, range.to);
+    if (from < to) marks.push(struckMark.range(from, to));
+  } });
+  return Decoration.set(marks, true);
+}));
 
 // Rebuild after an environment change such as a newly added asset.
 export const rerender = StateEffect.define();

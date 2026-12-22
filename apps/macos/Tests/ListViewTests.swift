@@ -157,6 +157,15 @@ import Testing
             #expect(LinkText.starting(text: words, address: address) == .title, "\(address)")
         }
     }
+
+    @Test func onlyWebAndEmailAddressesOpen() {
+        let cases: [(String, String?)] = [
+            ("example.com/a", "https://example.com/a"), ("http://localhost:3000", "http://localhost:3000"),
+            ("a@example.com", "mailto:a@example.com"), (" https://example.com ", "https://example.com"),
+            ("javascript:alert(1)", nil), ("file:///etc/hosts", nil), ("two words.com", nil), ("nodot", nil), ("", nil),
+        ]
+        for (typed, opened) in cases { #expect(LinkText.destination(typed)?.absoluteString == opened, "\(typed)") }
+    }
 }
 
 extension ListViewTests {
