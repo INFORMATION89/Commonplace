@@ -1516,6 +1516,17 @@ final class NotesModel {
         }
         let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let path = parent.isEmpty ? folder : parent + "/" + folder
+        // A kept record is finished first. If it cannot be, nothing is made at the folder it is about to relabel (or
+        // inside it), and nothing at all while the record cannot be read: a new place there would be taken over.
+        if !(await finishPendingMove()) {
+            let kept = (try? store.readPendingMove()).flatMap { $0 }.flatMap(PendingMove.init(text:))
+            if kept == nil || FolderPaths.isInside(path, kept!.from) || FolderPaths.isInside(path, kept!.to) {
+                notice = Notice(
+                    kind: .error, title: failed,
+                    message: "An earlier folder move is not finished, so nothing could be made there. Finish or forget it first.")
+                return nil
+            }
+        }
         // The file may have changed since launch: this change is applied to what it holds now,
         // and a file that cannot be read whole is left alone.
         func current() -> LibraryRoles? {
@@ -1711,12 +1722,22 @@ final class NotesModel {
         }
     }
 
+    /// A name is taken whatever its capitals, as when something is created.
+    private static func isInsideIgnoringCase(_ path: String, _ folder: String) -> Bool {
+        path.caseInsensitiveCompare(folder) == .orderedSame || path.lowercased().hasPrefix(folder.lowercased() + "/")
+    }
+
     private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
         defer { refreshMoveRecord() }
         // The core compares names by bytes, so the folders are named as the disk spells them ("Café" can be written two
         // ways; Swift treats them as equal, the core does not).
-        let path = store.diskSpelling(path), parent = store.diskSpelling(parent)
         let failed = "The folder was not moved"
+        guard let path = store.diskSpelling(path), let parent = store.diskSpelling(parent) else {
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "Two folders have names that differ only in accents or capitals, so it is not clear which is meant. Nothing was moved.")
+            return false
+        }
         guard let folder = LibraryRoles.folderName(name) else {
             notice = Notice(
                 kind: .error, title: "That name can't be used",
@@ -1745,7 +1766,7 @@ final class NotesModel {
         case .unknown:
             notice = Notice(kind: .error, title: failed, message: "The destination could not be checked, so nothing was moved.")
             return false
-        case .yes where !caseOnly, .no where !caseOnly && stored.paths.contains { FolderPaths.isInside($0, to) }:
+        case .yes where !caseOnly, .no where !caseOnly && stored.paths.contains(where: { Self.isInsideIgnoringCase($0, to) }):
             // The record says "the folder is at `to`, not `from`" only if `to` was free when it was written.
             notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
             return false
@@ -1793,6 +1814,9 @@ final class NotesModel {
                 return false
             }
         }
+        // The destination is known to be free: labels left there belong to nothing and go before the folder arrives, so
+        // a crash after the move cannot bring them back onto it. Nothing is written if the file cannot be read whole.
+        guard writeDetails(failed, { try LibraryDetails.text($0, clearingBelow: to) }) else { return false }
         let record = PendingMove(from: path, to: to)
         do {
             try store.savePendingMove(record.text())
@@ -1813,7 +1837,7 @@ final class NotesModel {
             return false
         }
         followFolder(from: path, to: to)
-        let labels = writeFolderLabels(record, firstTime: true)
+        let labels = writeFolderLabels(record)
         if let id = openID, let meta = notesInside(to)?.first(where: { $0.id == id }) { open?.meta = meta }
         tasksMayHaveChanged?()
         let place = to.split(separator: "/").joined(separator: " › ")
@@ -1830,16 +1854,14 @@ final class NotesModel {
     }
 
     /// Writes what follows a moved folder into the roles and the library file, then drops the record. Safe to repeat.
-    /// `firstTime` is the move just made, whose destination was known free, so labels left there are cleared; finishing
-    /// an earlier run cannot tell those from labels it wrote itself, and leaves them.
-    private func writeFolderLabels(_ move: PendingMove, firstTime: Bool = false) -> Bool {
+    private func writeFolderLabels(_ move: PendingMove) -> Bool {
         do {
             // The file belongs to the person too: it is read again just before writing, and the change is made
             // again on what it holds now if it moved on meanwhile.
             var written: LibraryRoles?
             for _ in 0..<3 {
                 let before = try store.readRoles()
-                let next = try LibraryRoles.whole(text: before).following(from: move.from, to: move.to, clearingDestination: firstTime)
+                let next = try LibraryRoles.whole(text: before).following(from: move.from, to: move.to)
                 if next == (try LibraryRoles.whole(text: before)) { written = next; break }
                 guard try store.readRoles() == before else { continue }
                 try store.saveRoles(next.text())
@@ -1852,7 +1874,7 @@ final class NotesModel {
             unfinishedMove = move
             return false
         }
-        guard writeDetails("The library’s labels were not updated", { try LibraryDetails.text($0, folderFrom: move.from, to: move.to, clearingDestination: firstTime) })
+        guard writeDetails("The library’s labels were not updated", { try LibraryDetails.text($0, folderFrom: move.from, to: move.to) })
         else {
             unfinishedMove = move
             return false
@@ -1943,7 +1965,7 @@ final class NotesModel {
 
     /// The other way out: writes the labels of a move whose folder is at its new place. Both folders being there is
     /// allowed, on the person's explicit choice.
-    func finishUnfinishedMove() async {
+    func finishUnfinishedMove(replacingLabelsAtOldPlace: Bool = false) async {
         await enqueue {
             defer { self.refreshMoveRecord() }
             guard let text = (try? self.store.readPendingMove()) ?? nil, let move = PendingMove(text: text),
@@ -1967,11 +1989,29 @@ final class NotesModel {
                     message: "“\(move.to)” could not be checked, so nothing was changed. The record was kept.")
                 return
             }
+            // With the old folder still there, finishing takes its labels away and puts them on the new one: only on the
+            // person's say-so, asked with both names (see `unfinishedMoveWithBothFolders`).
+            if !replacingLabelsAtOldPlace, self.store.folderState(move.from) != .no {
+                self.notice = Notice(
+                    kind: .error, title: "The folder move was not finished",
+                    message: "“\(move.from)” is still there too, so nothing was changed. The record was kept.")
+                return
+            }
             if self.writeFolderLabels(move) {
                 self.attempt("Your notes could not be listed") { try self.reloadList() }
                 self.notice = Notice(kind: .info, title: "The folder move was finished", message: "")
             }
         }
+    }
+
+    /// The kept record when both of its folders are there, for the question put before finishing: the labels of the
+    /// old folder would move to the new one and replace the labels already there.
+    func unfinishedMoveWithBothFolders() -> PendingMove? {
+        guard let text = (try? store.readPendingMove()) ?? nil, let move = PendingMove(text: text),
+            LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to),
+            store.folderState(move.from) == .yes, store.folderState(move.to) == .yes
+        else { return nil }
+        return move
     }
 
     /// The place being browsed, and the places Back and Forward return to, follow a moved folder.

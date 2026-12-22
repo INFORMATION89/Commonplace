@@ -32,8 +32,9 @@ protocol NoteStoring: AnyObject {
     /// Keeps the record, or removes it for nil.
     func savePendingMove(_ text: String?) throws
     func folderState(_ folder: String) -> FolderPresence
-    /// The path with each part spelled as the disk lists it; a part that cannot be listed stays as it is.
-    func diskSpelling(_ folder: String) -> String
+    /// The path with each part spelled as the disk lists it; a part that cannot be listed stays as it is. Nil when a
+    /// part matches more than one listed name, so the move must be refused.
+    func diskSpelling(_ folder: String) -> String?
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -186,12 +187,13 @@ final class NoteStore: NoteStoring {
         }
     }
 
-    func diskSpelling(_ folder: String) -> String {
+    func diskSpelling(_ folder: String) -> String? {
         var done: [String] = []
         for part in folder.split(separator: "/").map(String.init) {
             let dir = paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false)
             let listed = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-            done.append(listed.first { $0 == part } ?? part)
+            guard case .name(let spelled) = DiskSpelling.resolve(part, listed: listed) else { return nil }
+            done.append(spelled)
         }
         return done.joined(separator: "/")
     }

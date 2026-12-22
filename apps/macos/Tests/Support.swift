@@ -234,7 +234,8 @@ final class FakeStore: NoteStoring {
     /// What a folder is spelled on the "disk", when that differs from how it was asked for.
     var spellings: [String: String] = [:]
     var lastMovedFrom: String?
-    func diskSpelling(_ folder: String) -> String { spellings[folder] ?? folder }
+    func diskSpelling(_ folder: String) -> String? { ambiguous.contains(folder) ? nil : spellings[folder] ?? folder }
+    var ambiguous: Set<String> = []
 
     func folderState(_ folder: String) -> FolderPresence {
         if broken.contains("folderState") { return .unknown }
