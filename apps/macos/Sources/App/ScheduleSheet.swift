@@ -1,5 +1,4 @@
 import AppKit
-import CommonplaceNotes
 import SwiftUI
 
 /// Set Due Date and Set Reminder for one task. Nothing is

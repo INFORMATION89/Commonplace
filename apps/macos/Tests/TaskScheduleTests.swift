@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 private let calendar = Day.calendar(TimeZone(identifier: "UTC")!)
 private func at(_ day: String, _ minutes: Int = 8 * 60) -> Date { Day(day)!.date(minutes: minutes, calendar)! }

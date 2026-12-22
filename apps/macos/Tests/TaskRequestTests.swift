@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 @Suite @MainActor struct TaskRequestTests {
     /// The page gave up on the first request; its late answer changes nothing and says so.

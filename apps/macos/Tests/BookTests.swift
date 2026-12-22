@@ -2,7 +2,9 @@ import CommonplaceCore
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 @MainActor struct BookTests {
     @Test func theInksAreTheBundledWadaValues() throws {

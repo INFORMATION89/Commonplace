@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 @MainActor struct TasksTests {
     private let calendar = Day.calendar(TimeZone(identifier: "America/Toronto")!)

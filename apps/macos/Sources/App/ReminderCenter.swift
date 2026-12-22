@@ -1,5 +1,4 @@
 import AppKit
-import CommonplaceNotes
 import SwiftUI
 import UserNotifications
 
