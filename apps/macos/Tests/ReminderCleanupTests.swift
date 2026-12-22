@@ -187,6 +187,92 @@ struct ReminderCleanupTests {
         #expect(off.cancel == [other] && off.kept == [chosen])
     }
 
+    @Test func aCopyIsNotActedOnForItsUnreadableOriginal() throws {
+        let mac = try Mac()
+        let note = "---\nid: 01920000-0000-7000-8000-000000000002\n---\n"
+        try mac.write("A.md", note + line("Call"))
+        try mac.write("B.md", note + line("Call"))
+        let original = try #require(try mac.model.allTasks().first { $0.path == "A.md" })
+        let id = TaskAlert.id(note: original.noteID, line: original.task.line)
+        let path = TaskAlert.digest(path: "A.md")
+        func answer(_ path: String?) throws -> AlertCleanup.Answer {
+            let tasks = try mac.model.allTasks()
+            return AlertCleanup(unread: mac.model.tasksUnread).answer(tasks, note: original.noteID, id: id, path: path)
+        }
+        // The alert's own file.
+        #expect(try answer(path) == .act(original))
+        // An earlier build's alert, after a complete read.
+        #expect(try answer(nil) != .unreadable)
+
+        try mac.permit("A.md", 0)
+        defer { try? mac.permit("A.md", 0o600) }
+        try mac.relaunch()
+        let copy = try #require(try mac.model.allTasks().first { $0.path == "B.md" })
+        #expect(copy.noteID == original.noteID)
+        #expect(try answer(path) == .unreadable)
+        #expect(try answer(nil) == .unreadable)
+        // The copy's own alert still works.
+        #expect(try answer(TaskAlert.digest(path: "B.md")) == .act(copy))
+        // No task found either: the copy is not opened in its place.
+        try mac.write("B.md", note + line("Other"))
+        #expect(try answer(path) == .unreadable)
+    }
+
+    @Test func aRenamedNoteIsStillActedOnAndAFailedListingIsNot() throws {
+        let rig = Rig()
+        rig.note("a", body: line("Call"))
+        let tasks = try rig.model.allTasks()
+        let id = TaskAlert.id(note: "a", line: tasks[0].task.line)
+        let read = AlertCleanup(unread: [])
+        #expect(read.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: "Old.md")) == .act(tasks[0]))
+        #expect(read.answer(tasks, note: "a", id: "task:a:gone", path: TaskAlert.digest(path: "Old.md")) == .act(nil))
+        let failed = AlertCleanup(unread: nil)
+        #expect(failed.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: "Old.md")) == .unreadable)
+        #expect(failed.answer([], note: "a", id: id, path: TaskAlert.digest(path: tasks[0].path)) == .unreadable)
+        #expect(failed.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: tasks[0].path)) == .act(tasks[0]))
+        #expect(failed.answer(tasks, note: "a", id: id, path: nil) == .unreadable)
+    }
+
+    @Test func choicesAndSnoozesArePrunedOnlyAfterACompleteRead() throws {
+        let mac = try Mac()
+        try mac.write("Locked.md", line("Locked"))
+        try mac.write("Done.md", line("Done"))
+        let (locked, done) = (try mac.alert("Locked"), try mac.alert("Done"))
+        let later = Date().addingTimeInterval(3600)
+        let snoozed = [locked: later, done: later]
+        let choices = [TaskAlert.lineID(locked): true, TaskAlert.lineID(done): false]
+        try mac.permit("Locked.md", 0)
+        defer { try? mac.permit("Locked.md", 0o600) }
+        try mac.write("Done.md", ticked("Done"))
+        func remembered() throws -> (snoozed: [String: Date], overrides: [String: Bool]) {
+            let tasks = try mac.model.allTasks()
+            let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
+            return AlertCleanup(unread: mac.model.tasksUnread).remembered(
+                snoozed: snoozed, overrides: choices, tasks: tasks, open: open, rewritten: [], now: Date())
+        }
+        let partial = try remembered()
+        #expect(partial.snoozed == snoozed && partial.overrides == choices)
+        try mac.permit("Locked.md", 0o600)
+        try FileManager.default.removeItem(at: mac.url("Done.md"))
+        let whole = try remembered()
+        #expect(whole.snoozed == [locked: later])
+        #expect(whole.overrides == [TaskAlert.lineID(locked): true])
+    }
+
+    @Test func keptAlertsTakePlacesOutOfTheLimit() throws {
+        let rig = Rig()
+        rig.note("a", body: (1...70).map { line("Call \($0)") }.joined())
+        let upcoming = TaskAlert.plan(
+            try rig.model.allTasks(), allowed: true, now: Date(), calendar: Day.calendar(), limit: .max)
+        let waiting: [String: AlertCleanup.Request] = [
+            "task:x:1": .init(path: TaskAlert.digest(path: "Locked.md")),
+            "task:x:2": .init(path: TaskAlert.digest(path: "Locked.md")),
+        ]
+        let pass = AlertCleanup(unread: ["Locked.md"]).pass(
+            waiting, upcoming: upcoming, allowed: true, overrides: [:], showsContent: true, limit: 64)
+        #expect(upcoming.count == 70 && pass.kept.count == 2 && pass.plan.count == 62)
+    }
+
     @Test func aListingThatFailsKeepsWhatIsWaitingAndStillUpdatesWhatIsRead() throws {
         let rig = Rig()
         rig.note("a", body: line("Call"))

@@ -93,13 +93,9 @@ import UserNotifications
     let upcoming = TaskAlert.plan(
       tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar, limit: .max)
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
-    // A device choice or a snooze is forgotten only after every note was read.
-    let complete = notes.tasksReadWasComplete
-    if complete {
-      snoozed = snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now }
-      overrides = TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten)
-    }
     let cleanup = AlertCleanup(unread: notes.tasksUnread)
+    (snoozed, overrides) = cleanup.remembered(
+      snoozed: snoozed, overrides: overrides, tasks: tasks, open: open, rewritten: rewritten, now: now)
     let requests = await center.pendingNotificationRequests()
     let waiting = Dictionary(
       requests.map { ($0.identifier, $0.content.userInfo["stamp"] as? String) }, uniquingKeysWith: { first, _ in first })
@@ -123,7 +119,7 @@ import UserNotifications
         accepted += 1
       }
     }
-    (scheduled, total, unread) = (accepted, upcoming.count, !complete)
+    (scheduled, total, unread) = (accepted, upcoming.count, !cleanup.complete)
     refill?.cancel()
     if let first = plan.first, upcoming.count > plan.count {
       let wait = max(first.fire.timeIntervalSinceNow, 0) + 60
@@ -211,14 +207,19 @@ import UserNotifications
     guard action != UNNotificationDismissActionIdentifier,
       let note = request.content.userInfo["note"] as? String
     else { return }
-    await act(action, id: id, note: note)
+    await act(action, id: id, note: note, path: request.content.userInfo["path"] as? String)
   }
 
   /// Checked again at the moment of acting. Anything stale, ambiguous or unknown opens the note and changes nothing.
-  private func act(_ action: String, id: String, note: String) async {
+  private func act(_ action: String, id: String, note: String, path: String?) async {
     await starting?.value
     guard let notes, let tasks = try? notes.allTasks() else { return }
-    let found = TaskAlert.match(tasks, note: note, id: id)
+    let answer = AlertCleanup(unread: notes.tasksUnread).answer(tasks, note: note, id: id, path: path)
+    guard case .act(let found) = answer else {
+      NSApp.activate()
+      notes.notice = AlertCleanup.unreadableNotice
+      return
+    }
     let current = found.flatMap { $0.task.done ? nil : $0 }
     if let current, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
       snoozed[id] = date

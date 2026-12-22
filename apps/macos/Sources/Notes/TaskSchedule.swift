@@ -254,6 +254,40 @@ struct AlertCleanup {
 
     init(unread paths: Set<String>?) { unread = paths.map { Set($0.map(TaskAlert.digest(path:))) } }
 
+    /// Every note was listed and read.
+    var complete: Bool { unread?.isEmpty == true }
+
+    /// What a click or button on an alert may work on.
+    enum Answer: Equatable {
+        /// The task the alert was made for, or nil when its note no longer has it.
+        case act(NoteTask?)
+        /// The alert's note was not read, so nothing is changed and no other note is opened for it.
+        case unreadable
+    }
+
+    static let unreadableNotice = Notice(
+        kind: .error, title: "That note can't be read right now", message: "Nothing was changed.")
+
+    /// `path` is the alert's digest; alerts from an earlier build have none.
+    func answer(_ tasks: [NoteTask], note: String, id: String, path: String?) -> Answer {
+        let found = TaskAlert.match(tasks, note: note, id: id)
+        guard let path else { return complete ? .act(found) : .unreadable }
+        // The same id and line in another file can be a copy standing in for the unread one.
+        if found.map({ TaskAlert.digest(path: $0.path) }) != path && isUnread(path) { return .unreadable }
+        return .act(found)
+    }
+
+    /// The snoozes and device choices to keep. None is forgotten until every note was read.
+    func remembered(
+        snoozed: [String: Date], overrides: [String: Bool], tasks: [NoteTask], open: Set<String>,
+        rewritten: Set<String>, now: Date
+    ) -> (snoozed: [String: Date], overrides: [String: Bool]) {
+        guard complete else { return (snoozed, overrides) }
+        return (
+            snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now },
+            TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten))
+    }
+
     private func isUnread(_ path: String?) -> Bool {
         guard let unread else { return true }
         return path.map(unread.contains) == true
