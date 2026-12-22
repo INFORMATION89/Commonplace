@@ -166,9 +166,27 @@ Branch `mac/toolbar-status-inset`, from `main` (`e33d771`), local only (no PR). 
 
 ## Mac List trial research · Model: GPT-6.3 Astra
 
-Model: GPT-6 · [Assignment briefs](DEVELOPMENT_PLAN.md#assignment-briefs-for-the-coordinator) prepared, no dispatch. A and B can run in parallel after release and baseline reconciliation. C and D depend on storage and safety decisions. New recommendations cover creation, colors across devices, empty states, feedback, reminder delivery and private link handling. Review these before adopting them. No app changes or live tests.
+Model: GPT-6 · [Hybrid storage C](DECISIONS.md#d-010-addendum--hybrid-storage-for-list) approved for Batch 2. [Sequencing](DEVELOPMENT_PLAN.md#batch-2-storage-and-sequencing) records the remaining format and safety review. Batch 1 was at local a1b681b when checked. Recheck before branching. No build or dispatch in this pass.
 
-Model: GPT-6 · [L21–L36 design approved](DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). [Control placement approved](DECISIONS.md#d-032-addendum--mac-list-controls). The [first Mac trial batch](DEVELOPMENT_PLAN.md#first-mac-trial-batch) awaits release. Reconcile the local research with integrated app changes before splitting work. No live layout checks or implementation in this pass. Recovery remains paused.
+Model: GPT-6 · [T11](DESIGN_DIRECTION.md#task-and-reminder-trial) covers approved daily, weekly, monthly and yearly recurrence. Late completion, month-end and end-date behavior remain proposals.
+
+Model: GPT-6 · [Notification actions B](DESIGN_DIRECTION.md#task-and-reminder-trial) approved. Open Note, Complete and Snooze are covered by T9b. Device scope and snooze presets remain proposals. Direct completion needs independent safety review.
+
+Model: GPT-6 · [Per-device reminder preferences](DESIGN_DIRECTION.md#task-and-reminder-trial) approved with local exceptions. T9a covers phone-only delivery and offline sync. Initial defaults, portable storage and PSC reconciliation remain open.
+
+Model: GPT-6 · [Schedule option C](DESIGN_DIRECTION.md#task-and-reminder-trial) approved. One popover with quick dates and independent sections. T2b checks that changing one date preserves the other.
+
+Model: GPT-6 · [Task layout C](DESIGN_DIRECTION.md#task-and-reminder-trial) approved for notes. T2a covers adaptive placement. Reminder delivery, storage and PSC remain separate decisions.
+
+Model: GPT-6 · [Quick Sticky option A](LIST_AND_CANVAS.md#quick-sticky-on-mac) approved. The control map supersedes the earlier More menu suggestion. Q2a covers compact layout and tint continuity. Independent draft safety review still required.
+
+Model: GPT-6 · Batch 2 [sticky editor](LIST_AND_CANVAS.md#sticky-notes-in-list) approved for subtle Wada paper tint. S5a covers the proposed inheritance and Automatic behavior. No build or implementation.
+
+Model: GPT-6 · Batch 2 [book personalization](LIST_AND_CANVAS.md#book-symbol-and-color) approved for curated symbols and independent Wada colors. Picker details and small-size treatment are proposals. Storage remains open. No coding or builds.
+
+Model: GPT-6 · [Batch 1](DEVELOPMENT_PLAN.md#assignment-briefs-for-the-coordinator) approved for local work. Opus coordinates, Sonnet codes. [E15–E18](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) now cover bundled monochrome icons, with GitHub first. No favicon downloads or persistent cache. Carry this change into the separate Batch 1 worktree. Build and live checks deferred until explicit owner request after both batches.
+
+Model: GPT-6 · [L21–L36 design approved](DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). [Control placement approved](DECISIONS.md#d-032-addendum--mac-list-controls). The [first Mac trial batch](DEVELOPMENT_PLAN.md#first-mac-trial-batch) is approved for local work. Reconcile the local research with integrated app changes before splitting work. No live layout checks or implementation in this pass. Recovery remains paused.
 
 [L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) review Mac command targets at local origin/main `08ed61b`. Include Move To alongside Pin and Delete when checking an empty list. The editor ellipsis also shares File actions. Verify focus and stale targets live before implementation. MR1–MR3 remain paused. Model: GPT-6.3 Astra.
 

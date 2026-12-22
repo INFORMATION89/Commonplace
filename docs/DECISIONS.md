@@ -60,6 +60,14 @@ Owner approved the list organization direction. Model: GPT-6.2 Sol
 - Start with filing and unfiling one note through **Move To…** before tackling populated container moves. Keep canvas placement separate from filing.
 - This updates the depth-based labels for the future organization experience. Role storage, compatibility for existing libraries, move safeguards and PSC behavior still need a contract. See the [hierarchy review](LIST_AND_CANVAS.md#how-binders-and-books-fit-existing-libraries).
 
+### D-010 addendum — Hybrid storage for List
+
+Owner approved option C · Model: GPT-6
+
+Portable library JSON carries book identity, symbol and Wada color, plus sticky type and tint associated with the same note across moves. The source note’s Markdown carries the checkbox, deadline, repeat rule and reminder. PSC should carry both kinds of shared data. Device permissions, notification defaults, local delivery overrides and scheduled system alerts stay on the device. Syncing a reminder does not confirm delivery elsewhere.
+
+This settles where the information belongs. The exact format, stable identifiers, older-client behavior and conflict handling still require review before new writes. Preserve unknown data and unrelated Markdown. Do not assume an existing path identifies an item after a move. No migration or PSC protocol change is authorized here.
+
 ## D-011 — Tasks with timed reminders and links in v1; location reminders in v2 (2026-11-28, Accepted)
 - **Decision:**
   - Tasks are Markdown checkboxes in any page or loose note. Timed reminders are stored in the text (`⏰ date time`) or in frontmatter (`remind:`). The native app schedules them as system notifications.
@@ -67,6 +75,16 @@ Owner approved the list organization direction. Model: GPT-6.2 Sol
 - **Why:** Tasks keep their context and quick capture still works. Everything stays plain Markdown, compatible with Obsidian conventions.
 
 ### D-011 addendum — Optional task due dates
+
+**Recurring tasks · Option B approved · Model: GPT-6.** Offer Daily, Weekly, Monthly and Yearly in Schedule. Completing an occurrence advances the due date on the same checkbox in its original note. Leave custom intervals, weekday combinations and schedules relative to completion for later. See [T11](DESIGN_DIRECTION.md#task-and-reminder-trial) for proposed calendar behavior and verification.
+
+**Notification actions · Option B approved · Model: GPT-6.** Offer Open Note, Complete and Snooze. Open Note reveals the original checkbox. Complete updates that checkbox only when its identity is certain. Snooze postpones the alert and preserves the deadline. Keep Reschedule in Commonplace. See [T9b](DESIGN_DIRECTION.md#task-and-reminder-trial).
+
+**Reminder notifications · Option C approved · Model: GPT-6.** Each device has its own default for reminders, including those received through PSC. Allow individual reminders to override that default locally. Settings → Notifications holds Allow Reminders on This Device, Show Task Content, Default Reminder Time and Notification Sound. Schedule holds Alert on This Device. Changing local delivery preserves the shared reminder and other devices’ choices. See [T9a](DESIGN_DIRECTION.md#task-and-reminder-trial).
+
+**Schedule · Option C approved · Model: GPT-6.** Use one Schedule popover with Today, Tomorrow and Next Week above independent Due Date and Reminder sections. Opening either value focuses its section. Offer one Cancel and Save pair for the whole schedule. See [T2b](DESIGN_DIRECTION.md#task-and-reminder-trial). Device delivery defaults remain separate.
+
+**Inside notes · Option C approved · Model: GPT-6.** Show the deadline followed by the reminder inline when they fit. Move the pair below the task text when space is tight. A plain checkbox needs no extra controls. Keep completed dates visible with less emphasis. See [T2a](DESIGN_DIRECTION.md#task-and-reminder-trial). The separate Tasks list keeps its own row layout.
 
 **Unified Tasks destination · Owner approved · Model: GPT-6.3 Astra.** Place Tasks between Loose Notes and Recently Deleted in the library sidebar. Show tasks and reminders together in the secondary list, grouped by Overdue, Today, Upcoming and No Deadline. A reminder can be set independently of a deadline. Each item links back to its original checkbox. Opening reveals that line and completing it updates the original note. See [T5](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
@@ -224,6 +242,8 @@ Right-click inside a selection targets the set, outside targets the clicked item
 
 ### D-032 addendum — Browsing books on Mac
 
+**Book personalization · Owner approved option B · Model: GPT-6.** Each book can have a curated monochrome symbol and an independently chosen Wada color. Default to the book symbol. Keep books recognizable as books, including without color. See [book symbol and color](LIST_AND_CANVAS.md#book-symbol-and-color) for proposed controls and acceptance checks. This decision does not authorize storage changes.
+
 Owner-approved design · Model: GPT-6.3 Astra
 
 Create a book with a name, visible destination and Wada color. A binder shows its child books followed by directly filed notes. View Options offers Include Nested Notes. Opening a book replaces the secondary list and Back restores the prior visit. Keep empty books visible with creation actions. Offer Book Info and contextual management. See [B1–B10](LIST_AND_CANVAS.md#books-from-creation-to-return).
@@ -232,6 +252,8 @@ Search started inside a book defaults to that book. Show the scope and allow swi
 
 ### D-032 addendum — Standalone stickies in List
 
+**Sticky editor · Option B approved · Model: GPT-6.** Give the writing background a subtle Wada paper tint and the folded-paper symbol a stronger tint. Preserve normal editing and the existing appearance inheritance rules. See [sticky color behavior](LIST_AND_CANVAS.md#sticky-notes-in-list) for the proposed transition to Automatic.
+
 Owner-approved design · Model: GPT-6.3 Astra
 
 Show standalone stickies alongside notes with a type filter. Omit a separate Stickies sidebar destination initially. Use a folded-paper symbol and a subtle Wada row tint, defaulting to Pale Lemon Yellow. Open the normal editor with a sticky indicator and immediate body focus. A title is optional. Derive the list label from the first meaningful line until the person supplies a title. Pinning is independent. Allow conversion both ways while retaining the same note, content and links.
@@ -239,6 +261,8 @@ Show standalone stickies alongside notes with a type filter. Omit a separate Sti
 See [List behavior](LIST_AND_CANVAS.md#sticky-notes-in-list). Storage, PSC transfer and page annotations remain separate decisions.
 
 ### D-032 addendum — Quick Sticky on Mac
+
+**Window appearance · Option A approved · Model: GPT-6.** Use a minimal paper window with native rounded corners, a slightly stronger version of the sticky’s Wada tint and compact visible controls. Keep formatting available through slash commands and the selection toolbar. Follow the [Mac control placement](LIST_AND_CANVAS.md#mac-control-placement) for Float on Top and the footer.
 
 Owner-approved design · Model: GPT-6.3 Astra
 
@@ -311,9 +335,9 @@ Model: GPT-6.2
 
 Owner-approved direction · Model: GPT-6.3 Astra
 
-**Superseded in part (2026-12-21):** website icons are bundled, not retrieved or cached; see below.
+Use a compact page title for web links and offer a choice to include the parent website, for example **Apple / iPhone 18**. Respect the words the person supplied.
 
-Use a compact page title for web links and offer a choice to include the parent website, for example **Apple / iPhone 18**. Respect the words the person supplied. Share locally stored monochrome site icons across notes so they work offline. Use a globe when unavailable. Retrieval must respect privacy. The retrieval trigger, network policy, cache limits and any changes to stored destinations remain open. See [link tasks](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons).
+**Curated icons · Owner approved · Model: GPT-6.** Bundle a curated set of monochrome website symbols with the shared editor. Use the destination host to choose a symbol for both labeled links and plain web addresses. Use a globe for unknown or unsuitable sites. This supersedes downloadable favicons, cache management and permission prompts. Preserve the full URL. See [E15–E18](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons).
 
 **Bundled site icons (2026-12-21, owner decision relayed by the coordinator).** Ship a curated set of monochrome symbols for frequently linked sites, chosen by destination host from one shared table. Include a symbol only after its file licence and the brand's use rules are both checked. Unknown sites keep the globe. No retrieval, remote icon service, persistent image cache or tracking. This supersedes the retrieval and cache direction above and in E15–E17.
 
@@ -704,6 +728,12 @@ The owner chose plain, noninteractive status text with a small icon beside each 
 
 Model: GPT-6
 
+### D-109 addendum — Built-in typography updates
+
+Owner approved the behavior for existing notes. Model: GPT-6.2 Sol
+
+When an approved typography update changes a built-in preset, existing notes that follow that preset pick up its revised defaults for values they inherit from it. Keep explicit overrides, including choices equal to a previous default. This applies to updates of built-in typography. The proposed typefaces and the update behavior for user-created styles remain open. See the [typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography).
+
 ### D-109 addendum — Inspector tabs, style rows and spacing (2026-12-21, owner decision)
 
 - The inspector's Info, Outline, Appearance and Search tabs stay visible in one system segmented control, in every pane. Search's field and Done sit beneath them.
@@ -711,12 +741,6 @@ Model: GPT-6
 - Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
 
 Model: Claude Sonnet 5.5
-
-### D-109 addendum — Built-in typography updates
-
-Owner approved the behavior for existing notes. Model: GPT-6.2 Sol
-
-When an approved typography update changes a built-in preset, existing notes that follow that preset pick up its revised defaults for values they inherit from it. Keep explicit overrides, including choices equal to a previous default. This applies to updates of built-in typography. The proposed typefaces and the update behavior for user-created styles remain open. See the [typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography).
 
 ## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
 
