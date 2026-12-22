@@ -167,3 +167,75 @@ struct BookInfoSheet: View {
     }
   }
 }
+
+extension BookAppearance {
+  /// A binder's stored color name as a color; nil is Automatic or a name this version does not know.
+  static func binderColor(_ name: String?) -> NSColor? { inks.first { $0.id == name }.map(color(of:)) }
+}
+
+/// A folder symbol in the binder's color. On a selected row it takes the row's text color.
+struct BinderIcon: View {
+  let color: String?
+  @Environment(\.backgroundProminence) private var prominence
+
+  var body: some View {
+    let image = Image(systemName: "folder")
+    if prominence != .increased, let color = BookAppearance.binderColor(color) {
+      image.foregroundStyle(Color(nsColor: color))
+    } else {
+      image
+    }
+  }
+}
+
+/// A binder's name, place, color and contents. Nothing is kept until Done; Escape discards. The color is the binder's
+/// own: it never changes the writing palette or any note.
+struct BinderInfoSheet: View {
+  let notes: NotesModel
+  let path: String
+  let close: () -> Void
+  @State private var color: String?
+  @State private var saving = false
+
+  var body: some View {
+    let parts = path.split(separator: "/").map(String.init)
+    let below = notes.roles.folders.filter { $0.hasPrefix(path + "/") }
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Binder Info").font(.headline)
+      Form {
+        LabeledContent("Name") { Label { Text(parts.last ?? path) } icon: { BinderIcon(color: color) } }
+        LabeledContent("In") { Text(parts.count > 1 ? parts.dropLast().joined(separator: " › ") : "Library") }
+        Picker("Color", selection: $color) {
+          Text("Automatic").tag(String?.none)
+          ForEach(BookAppearance.inks) { ink in
+            Label {
+              Text(ink.name)
+            } icon: {
+              Image(nsImage: BookAppearance.swatch("circle.fill", BookAppearance.color(of: ink)))
+            }
+            .tag(String?.some(ink.id))
+          }
+        }
+        LabeledContent("Books") { Text("\(below.filter { notes.roles.isBook($0) }.count)") }
+        LabeledContent("Notes") { Text("\(notes.noteCount(in: path))") }
+      }
+      if saving, let notice = notes.notice {
+        Text(notice.title).font(.callout).foregroundStyle(.secondary)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Done") {
+          guard color != notes.details.binderColors[path] else { return close() }
+          saving = true
+          Task { if await notes.setBinderColor(color, binder: path) { close() } }
+        }
+        .keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onExitCommand(perform: close)
+    .onAppear { color = notes.details.binderColors[path] }
+  }
+}

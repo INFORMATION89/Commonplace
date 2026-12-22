@@ -16,6 +16,6 @@ mod vault;
 
 pub use error::{Error, Result};
 pub use vault::{
-    group_hits, Attachment, DeletedNote, GroupKind, LooksFile, LooksSave, NoteContent, NoteGroup,
-    NoteHit, NoteMeta, SaveResult, Vault,
+    group_hits, Attachment, DeletedNote, FolderMoved, GroupKind, LooksFile, LooksSave, NoteContent,
+    NoteGroup, NoteHit, NoteMeta, SaveResult, Vault,
 };

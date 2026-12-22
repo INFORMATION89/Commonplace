@@ -20,6 +20,8 @@ struct NoteListActions {
   var newBook: (String) -> Void = { _ in }
   var newNoteHere: (String) -> Void = { _ in }
   var bookInfo: (String) -> Void = { _ in }
+  /// Rename, Move To and Move Up or Down for a binder or book (the same commands the sidebar offers).
+  var folderCommands: (String, Bool) -> [FolderCommand] = { _, _ in [] }
   var stickyItems: (NoteHit) -> [NSMenuItem] = { _ in [] }
 }
 
@@ -60,6 +62,8 @@ struct NoteListView: NSViewRepresentable {
   let pinned: Set<String>
   /// The folders that are books, with how each looks.
   let books: [String: BookAppearance]
+  /// The binders' icon colors, by path.
+  var binderColors: [String: String] = [:]
   /// The window's colour for the sticky section headings, so rows never show through them.
   let paper: NSColor?
   let actions: NoteListActions
@@ -143,6 +147,8 @@ struct NoteListView: NSViewRepresentable {
     if moved {
       remember()
       pending = nil
+      // A chosen place fades in; typing a query, filtering and refreshing never do.
+      if old?.place != new.place, let scroll = table?.enclosingScrollView { Motion.arrive(scroll) }
     }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
     let held = moved ? nil : anchor(staying: new.rows)
@@ -393,7 +399,7 @@ struct NoteListView: NSViewRepresentable {
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
-      cell.show(child, look: view?.books[child.path])
+      cell.show(child, look: view?.books[child.path], binderColor: view?.binderColors[child.path])
       return cell
     case .note(let hit):
       let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
@@ -427,6 +433,8 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+    // A folder drag that was never closed must not outlive the start of a note drag.
+    FolderDragSession.shared.end()
     NoteDragSession.shared.begin(rowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].hit?.meta.id : nil })
   }
 
@@ -506,10 +514,13 @@ struct NoteListView: NSViewRepresentable {
         view.actions.openContainer(row.path)
       })
       menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { view.actions.newNoteHere(row.path) })
-      if row.isBook {
-        menu.addItem(ActionItem("Book Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
-      } else {
-        menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) })
+      if !row.isBook { menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) }) }
+      menu.addItem(ActionItem(row.isBook ? "Book Info…" : "Binder Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
+      menu.addItem(.separator())
+      for command in view.actions.folderCommands(row.path, row.isBook) {
+        let item = ActionItem(command.title, symbol: command.symbol, run: command.run)
+        item.available = { command.enabled }
+        menu.addItem(item)
       }
       return
     }
@@ -649,9 +660,9 @@ private final class ContainerCell: NSTableCellView {
     symbol.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : ink ?? .secondaryLabelColor
   }
 
-  func show(_ row: ContainerRow, look: BookAppearance?) {
+  func show(_ row: ContainerRow, look: BookAppearance?, binderColor: String?) {
     symbol.image = look?.image() ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-    ink = look?.nsColor
+    ink = look?.nsColor ?? BookAppearance.binderColor(binderColor)
     tint()
     name.stringValue = row.name
     count.stringValue = "\(row.count)"

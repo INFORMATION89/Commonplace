@@ -187,6 +187,12 @@ enum ListRow: Equatable {
         }
     }
 
+    /// The folder whose notes need no location line: the place being browsed, but none when a search goes through every
+    /// note, so the notes of that same place name theirs like all the others.
+    static func locationScope(place: String, searchesEverywhere: Bool, query: String) -> String {
+        searchesEverywhere && !query.isEmpty ? "" : place
+    }
+
     /// What each note row shows, by line id. `scope` is the folder the list is showing ("" for the whole library):
     /// a location the place or the heading above already says is left out.
     static func details(

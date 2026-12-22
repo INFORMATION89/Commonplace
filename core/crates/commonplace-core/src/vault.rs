@@ -61,6 +61,13 @@ pub enum SaveResult {
     Conflict { copy: NoteContent },
 }
 
+/// Where a folder was and where it is now, library-relative with `/` separators.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderMoved {
+    pub old_path: String,
+    pub new_path: String,
+}
+
 /// A note in Recently Deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeletedNote {
@@ -294,6 +301,76 @@ impl Vault {
         ids.remove(&relative);
         ids.insert(new_relative.clone(), id.to_owned());
         self.meta(id, &new_relative, &bytes)
+    }
+
+    /// Moves a folder, with everything in it, into `to_parent` ("" is the root) under
+    /// `new_name`. Renaming is a move within the same parent; moving keeps the name.
+    /// One rename of the folder itself: it happens whole or not at all, nothing is
+    /// replaced, and the notes inside keep their bytes and ids. Refused when the
+    /// folder is the destination or holds it, when the name is taken (a change of
+    /// capitals on the folder itself is not taken), or when a link is in the way.
+    /// The caller moves what refers to folder paths (roles, looks) afterwards.
+    pub fn move_folder(&self, from: &str, to_parent: &str, new_name: &str) -> Result<FolderMoved> {
+        let mut ids = self.lock();
+        let from = from.trim_end_matches('/');
+        let to_parent = to_parent.trim_end_matches('/');
+        if from.is_empty() {
+            return Err(Error::InvalidName {
+                reason: "the library itself cannot be moved".to_owned(),
+            });
+        }
+        check_destination(from)?;
+        check_destination(to_parent)?;
+        check_folder_name(new_name)?;
+        let (old_parent, old_name) = split(from);
+        let new_path = join(to_parent, new_name);
+        if new_path == from {
+            return Ok(FolderMoved {
+                old_path: from.to_owned(),
+                new_path,
+            });
+        }
+        let inside = |path: &str| {
+            let (path, base) = (collision_key(path), collision_key(from));
+            path == base || path.starts_with(&format!("{base}/"))
+        };
+        if inside(to_parent) {
+            return Err(Error::InvalidName {
+                reason: "a folder cannot go inside itself".to_owned(),
+            });
+        }
+        let source = self.resolve(from)?;
+        if !fs::symlink_metadata(&source).map_err(Error::from)?.is_dir() {
+            return Err(Error::NotFound);
+        }
+        let parent = self.resolve(to_parent)?;
+        if !fs::metadata(&parent).map_err(Error::from)?.is_dir() {
+            return Err(Error::NotFound);
+        }
+        let target = self.resolve(&new_path)?;
+        let same_parent = old_parent == to_parent;
+        let case_only = same_parent && collision_key(old_name) == collision_key(new_name);
+        if self.name_taken(to_parent, new_name, same_parent.then_some(old_name))? {
+            return Err(Error::AlreadyExists);
+        }
+        fsio::rename_folder_new(&source, &target, case_only)?;
+        // The remembered paths follow the folder, so a note stays one note.
+        let prefix = format!("{from}/");
+        let moved: Vec<(String, String, String)> = ids
+            .iter()
+            .filter_map(|(path, id)| {
+                let rest = path.strip_prefix(&prefix)?;
+                Some((path.clone(), format!("{new_path}/{rest}"), id.clone()))
+            })
+            .collect();
+        for (old, new, id) in moved {
+            ids.remove(&old);
+            ids.insert(new, id);
+        }
+        Ok(FolderMoved {
+            old_path: from.to_owned(),
+            new_path,
+        })
     }
 
     /// Moves the note to Recently Deleted. Its exact bytes are safely stored
@@ -833,6 +910,23 @@ fn check_destination(destination: &str) -> Result<()> {
         .any(|part| part.is_empty() || part.starts_with('.'));
     if hidden || parts[0].eq_ignore_ascii_case(ATTACHMENTS_FOLDER) {
         return Err(Error::UnsafePath);
+    }
+    Ok(())
+}
+
+/// A folder's own name: one visible part, nothing that reads as a path.
+fn check_folder_name(name: &str) -> Result<()> {
+    let bad = name.trim() != name
+        || name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.starts_with('.')
+        || name.contains(['/', '\\', '\0'])
+        || name.eq_ignore_ascii_case(ATTACHMENTS_FOLDER);
+    if bad {
+        return Err(Error::InvalidName {
+            reason: "a folder name cannot be empty, hidden or contain a slash".to_owned(),
+        });
     }
     Ok(())
 }

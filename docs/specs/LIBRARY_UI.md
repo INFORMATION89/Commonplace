@@ -182,3 +182,11 @@ Model: Claude Sonnet 5.6. Inside a note, a task's dates read in words, deadline 
 - macOS holds 64 waiting notifications. More are added while Commonplace is open (on a change, activation, wake, a new day or a clock change, and after the next one fires). Settings says how many of the upcoming ones are scheduled.
 - Set Due Date and Set Reminder open one popover beside the pointer. Unsaved choices are dropped when it closes.
 - "Alert on this device" shows the stored choice; Device Default removes it. It is stored once the line is saved, follows a line the app rewrites, and is dropped when its task is gone. A monthly rule is respelled when the due date changes.
+
+## 8. Moving, renaming and ordering binders and books (Mac, D-118)
+
+- **Commands.** Right-click a binder or book in the sidebar or the list: Rename…, Move To…, Move Up, Move Down, then Info. Move To… lists the library and every binder except the folder itself and what is inside it. Move Up and Down change only the saved order (`library.json` `order`), never a folder.
+- **Drag.** Drag a binder or book onto a binder to file it there, or onto the Binders heading for the top level. Books never accept a drop of a folder. Dropping onto itself, something inside it or where it already is, is refused before it looks accepted. Dragging notes is unchanged. Placing a folder between siblings by drag is not built: use Move Up and Down.
+- **Safety.** Every editor holding a note inside is saved (Quick Sticky lets go of it) or the move is refused. The folder moves in one step, then the roles, book entries, order and binder colors follow; an interrupted move is finished or dropped at the next launch from the folders alone. Undo moves it back. Nothing with the same name is replaced.
+- **Binder color.** Binder Info sets the binder's icon color from the Wada inks (Automatic by default), kept by path in `library.json`. It never changes a note or the writing palette.
+

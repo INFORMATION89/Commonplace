@@ -60,6 +60,8 @@ enum AppConfig {
     /// The app's own folder in the library, and the explicit binder/book roles inside it.
     static let appFolder = ".commonplace"
     static let rolesFile = "roles.json"
+    /// Kept only while a folder move is unfinished.
+    static let pendingMoveFile = "pending-move.json"
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"

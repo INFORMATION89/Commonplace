@@ -8,6 +8,8 @@ struct EmptyList: Equatable {
     }
     /// A second, quieter choice.
     var offersNewBinder = false
+    /// A second, quieter choice in an empty binder or book, where writing here makes sense next to the first action.
+    var offersNewNote = false
     let title: String
     var message: String?
     var action: Action?
@@ -39,10 +41,14 @@ struct EmptyList: Equatable {
                     title: "No notes directly in \(placeTitle)", message: "Include Nested Notes is off.",
                     action: .includeNested)
             }
-            return EmptyList(title: "No books or notes yet", action: .newBook(under: path))
+            var empty = EmptyList(title: "No books or notes yet", action: .newBook(under: path))
+            empty.offersNewNote = true
+            return empty
         // The header's pencil stays the way to write here; the message offers to file a note that exists.
         case .book(let path):
-            return EmptyList(title: "No notes in \(placeTitle)", action: .moveHere(path))
+            var empty = EmptyList(title: "No notes in \(placeTitle)", action: .moveHere(path))
+            empty.offersNewNote = true
+            return empty
         }
     }
 }

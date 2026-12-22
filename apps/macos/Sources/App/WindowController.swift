@@ -92,7 +92,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     inspector.isCollapsed = true
     if let library {
       let places = NSHostingController(
-        rootView: LibrarySidebar(notes: library.notes, search: { [weak self] in self?.focusSearch() }, state: library.sidebar))
+        rootView: LibrarySidebar(notes: library.notes, state: library.sidebar))
       places.sizingOptions = []
       let item = NSSplitViewItem(sidebarWithViewController: places)
       item.minimumThickness = Metric.sidebar.minimum
@@ -191,8 +191,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     editor.focus()
   }
 
-  /// New Note lives at the top of the note list. While that column is hidden, the toolbar carries it beside the
-  /// window controls so making a note never needs a shortcut or a menu.
+  /// Add lives at the top of the note list. While that column is hidden, the toolbar carries it beside the
+  /// window controls so making a note never needs a shortcut.
   private func refreshCompose() {
     guard let toolbar = window?.toolbar else { return }
     let needed = library != nil && (noteList?.isCollapsed ?? false) && chromeBefore == nil
@@ -686,7 +686,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .saveState: return stateItem
     case .statusSeparator: return dotItem
     case .wordCount: return wordItem
-    case .newNote: return button(id, "New Note", "square.and.pencil") { [weak self] in self?.newNote() }
+    case .newNote: return menu(id, AddMenu.title, "plus")
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }
@@ -770,6 +770,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func menuNeedsUpdate(_ menu: NSMenu) {
     switch menu.title {
     case "File": break
+    case AddMenu.title:
+      menu.removeAllItems()
+      guard let notes = library?.notes else { return }
+      for item in AddMenu.items(notes, focusNote: { [weak self] in self?.editor.focus() }) { menu.addItem(item) }
     case "Insert":
       menu.removeAllItems()
       MenuBuilder.add(MenuBuilder.ids(model, "Insert") + ["", "link"], to: menu, model)

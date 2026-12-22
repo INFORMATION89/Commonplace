@@ -40,6 +40,8 @@ struct Notice: Equatable {
         case sticky(id: String, was: Bool)
         /// A repeating task was completed: undo puts its line back, if it still reads as it was left.
         case task(note: String, before: String, after: String)
+        /// A binder or book moved: undo moves it back under `toParent` as `name`.
+        case folder(path: String, toParent: String, name: String)
     }
 }
 

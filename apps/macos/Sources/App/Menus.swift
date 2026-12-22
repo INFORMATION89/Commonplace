@@ -177,10 +177,24 @@ import AppKit
     book.available = { window.library != nil }
     let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
+    // One rule for the three things the Add menu makes: there has to be a library to put them in.
+    let hasLibrary: @MainActor () -> Bool = { window.library != nil }
+    let note = ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }
+    note.available = hasLibrary
     let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
+    sticky.available = hasLibrary
     let newTask = ActionItem("New Task…", key: "n", symbol: "checklist") { if let notes = window.library?.notes { NewTaskSheet.present(notes) } }
     newTask.keyEquivalentModifierMask = [.command, .option]
-    newTask.available = { window.library != nil }
+    newTask.available = hasLibrary
+    // The one way out of a folder move that could not be finished or decided: it only forgets the record.
+    let forget = ActionItem("Forget Unfinished Folder Move", symbol: "arrow.uturn.backward.circle") {
+      Task { await window.library?.notes.forgetUnfinishedMove() }
+    }
+    forget.available = { window.library?.notes.hasUnfinishedMove == true }
+    let finishMove = ActionItem("Finish Unfinished Folder Move", symbol: "checkmark.circle") {
+      Task { await window.library?.notes.finishUnfinishedMove() }
+    }
+    finishMove.available = { window.library?.notes.hasUnfinishedMove == true }
     let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }
     quick.available = { window.quickSticky != nil }
     quick.everywhere = true
@@ -204,7 +218,7 @@ import AppKit
       item.available = { caret() != nil }
       dates.append(item)
     }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, newTask, sticky, quick, unfinished, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
+    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).

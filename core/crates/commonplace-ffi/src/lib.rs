@@ -58,6 +58,12 @@ pub enum SaveResult {
 }
 
 #[derive(uniffi::Record)]
+pub struct FolderMoved {
+    pub old_path: String,
+    pub new_path: String,
+}
+
+#[derive(uniffi::Record)]
 pub struct DeletedNote {
     pub deletion_id: String,
     pub path: String,
@@ -249,6 +255,15 @@ impl From<core::Attachment> for Attachment {
     }
 }
 
+impl From<core::FolderMoved> for FolderMoved {
+    fn from(moved: core::FolderMoved) -> Self {
+        Self {
+            old_path: moved.old_path,
+            new_path: moved.new_path,
+        }
+    }
+}
+
 impl From<core::DeletedNote> for DeletedNote {
     fn from(note: core::DeletedNote) -> Self {
         Self {
@@ -320,6 +335,18 @@ impl Vault {
     /// replaced. The note's bytes and id stay the same.
     pub fn move_note(&self, id: String, destination: String) -> Result<NoteMeta, VaultError> {
         Ok(self.0.move_note(&id, &destination)?.into())
+    }
+
+    /// Moves or renames a folder with everything in it: `to_parent` ("" is the library) and `new_name`.
+    /// One rename of the folder; nothing is replaced and the notes keep their bytes and ids. The caller
+    /// then updates what refers to the old path.
+    pub fn move_folder(
+        &self,
+        from: String,
+        to_parent: String,
+        new_name: String,
+    ) -> Result<FolderMoved, VaultError> {
+        Ok(self.0.move_folder(&from, &to_parent, &new_name)?.into())
     }
 
     pub fn delete_note(&self, id: String) -> Result<DeletedNote, VaultError> {

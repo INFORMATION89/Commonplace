@@ -40,6 +40,8 @@ import UniformTypeIdentifiers
   /// The empty book a note is being chosen for.
   var movingHere: InfoRequest?
   var purging: DeletedNote?
+  /// The Recently Deleted entry chosen, by its deletion id.
+  var deletedSelection: String?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
   /// True when the place, count and search field are in the column's top accessory (macOS 26), not in this view.
@@ -69,6 +71,40 @@ import UniformTypeIdentifiers
     let id: String
   }
   var info: InfoRequest?
+  /// The binder or book being renamed, or moved elsewhere.
+  var renaming: InfoRequest?
+  var movingFolder: InfoRequest?
+
+  /// The open binders follow a folder that moved.
+  func follow(from: String, to: String) {
+    expanded = Set(expanded.map { FolderPaths.following($0, from: from, to: to) ?? $0 })
+  }
+}
+
+/// What a binder or book offers in its menus, built once for the sidebar and the list.
+struct FolderCommand {
+  let title: String
+  let symbol: String
+  let enabled: Bool
+  let run: @MainActor () -> Void
+
+  @MainActor static func all(_ path: String, isBook: Bool, notes: NotesModel, state: SidebarState) -> [FolderCommand] {
+    let kind = isBook ? "Book" : "Binder"
+    let moves = [
+      FolderCommand(title: "Rename \(kind)…", symbol: "pencil", enabled: true) { state.renaming = SidebarState.InfoRequest(id: path) },
+      FolderCommand(title: "Move \(kind) To…", symbol: "tray.and.arrow.up", enabled: true) {
+        state.movingFolder = SidebarState.InfoRequest(id: path)
+      },
+    ]
+    return moves + [
+      FolderCommand(title: "Move Up", symbol: "arrow.up", enabled: notes.canMoveSibling(path, by: -1)) {
+        Task { await notes.moveSibling(path, by: -1) }
+      },
+      FolderCommand(title: "Move Down", symbol: "arrow.down", enabled: notes.canMoveSibling(path, by: 1)) {
+        Task { await notes.moveSibling(path, by: 1) }
+      },
+    ]
+  }
 }
 
 /// What the sidebar offers: the whole library, the loose notes, a binder, a book, and the ones deleted.
@@ -84,12 +120,18 @@ private struct BinderNode: Identifiable {
   var id: String { path }
 
   /// The folders "A", "A/B"... as a tree, each with the folders directly inside it.
-  static func tree(_ paths: [String], books: Set<String>, under parent: String? = nil) -> [BinderNode] {
+  static func tree(_ paths: [String], books: Set<String>, under parent: String? = nil, ordered: ([String], String) -> [String]) -> [BinderNode] {
     let depth = parent.map { $0.split(separator: "/").count } ?? 0
-    return paths.compactMap { path in
+    let here = paths.filter { path in
+      let parts = path.split(separator: "/")
+      return parts.count == depth + 1 && (parent.map { path.hasPrefix($0 + "/") } ?? true)
+    }
+    // The saved order of what is inside this folder; what it does not mention follows A to Z.
+    let names = ordered(here.map(FolderPaths.name), parent ?? "")
+    return names.compactMap { name -> BinderNode? in
+      guard let path = here.first(where: { FolderPaths.name($0) == name }) else { return nil }
       let parts = path.split(separator: "/").map(String.init)
-      guard parts.count == depth + 1, parent.map({ path.hasPrefix($0 + "/") }) ?? true else { return nil }
-      let children = tree(paths, books: books, under: path)
+      let children = tree(paths, books: books, under: path, ordered: ordered)
       return BinderNode(path: path, name: parts.last ?? path, isBook: books.contains(path), children: children.isEmpty ? nil : children)
     }
   }
@@ -98,7 +140,6 @@ private struct BinderNode: Identifiable {
 /// The left column: All Notes and Recently Deleted, with the library's own commands.
 struct LibrarySidebar: View {
   let notes: NotesModel
-  let search: () -> Void
   @Bindable var state: SidebarState
 
   private func place(_ place: SidebarPlace) -> Task<Void, Never> {
@@ -136,35 +177,28 @@ struct LibrarySidebar: View {
         // The heading stays when there is nothing under it: it is where the first binder is made.
         Section {
           let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
-          ForEach(BinderNode.tree(notes.binders, books: books)) { node in
+          ForEach(BinderNode.tree(notes.binders, books: books, ordered: { notes.details.ordered($0, in: $1) })) { node in
             BinderRows(node: node, notes: notes, state: state)
           }
         } header: {
-          HStack {
-            Text("Binders")
-            Spacer()
-            Menu {
-              Button("New Binder…") { state.askName(under: "", binder: true) }
-              Button("New Book…") { state.askName(under: notes.newBookParent) }
-            } label: {
-              Image(systemName: "plus")
+          DropTarget(destination: "", notes: notes, folders: { from, to in state.follow(from: from, to: to) }) {
+            HStack {
+              Text("Binders")
+              Spacer()
+              Menu {
+                Button("New Binder…") { state.askName(under: "", binder: true) }
+                Button("New Book…") { state.askName(under: notes.newBookParent) }
+              } label: {
+                Image(systemName: "plus")
+              }
+              .menuStyle(.borderlessButton)
+              .menuIndicator(.hidden)
+              .fixedSize()
+              .accessibilityLabel("New Binder or Book")
+              .accessibilityIdentifier("newContainer")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("New Binder or Book")
-            .accessibilityIdentifier("newContainer")
           }
-        }
-        Section("Commands") {
-          Button { Task { await notes.newNote() } } label: { Label("New Note", systemImage: "square.and.pencil") }
-            .buttonStyle(.plain).accessibilityIdentifier("sidebarNewNote")
-          Button { state.askName(under: notes.newBookParent) } label: {
-            Label("New Book", systemImage: "book.pages")
-          }
-          .buttonStyle(.plain).accessibilityIdentifier("sidebarNewBook")
-          Button(action: search) { Label("Search Notes", systemImage: "magnifyingglass") }
-            .buttonStyle(.plain).accessibilityIdentifier("sidebarSearch")
+          .help("Drop a binder or book here to move it to the top level")
         }
       }
       .listStyle(.sidebar)
@@ -291,6 +325,100 @@ private struct NewContainerSheet: View {
   }
 }
 
+/// Renames a binder or book: its folder and everything in it keep their notes, ids and places.
+private struct RenameFolderSheet: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  let path: String
+  let close: () -> Void
+  @State private var name = ""
+  @State private var running = false
+  @State private var failed = false
+
+  var body: some View {
+    let kind = notes.roles.isBook(path) ? "Book" : "Binder"
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Rename \(kind)").font(.headline)
+      TextField("Name", text: $name).onSubmit(rename)
+      if failed, let notice = notes.notice { Text(notice.title).font(.callout).foregroundStyle(.secondary) }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Rename", action: rename).keyboardShortcut(.defaultAction)
+          .disabled(running || name.isEmpty || name == FolderPaths.name(path))
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onAppear { name = FolderPaths.name(path) }
+  }
+
+  private func rename() {
+    guard !running, !name.isEmpty, name != FolderPaths.name(path) else { return }
+    running = true
+    Task {
+      defer { running = false }
+      let target = FolderPaths.join(FolderPaths.parent(path), name)
+      if await notes.moveContainer(path, toParent: FolderPaths.parent(path), as: name) {
+        state.follow(from: path, to: target)
+        close()
+      } else {
+        failed = true
+      }
+    }
+  }
+}
+
+/// Chooses where a binder or book goes: another binder or the library, never inside itself.
+private struct MoveFolderSheet: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  let path: String
+  let close: () -> Void
+  @State private var destination: String?
+  @State private var running = false
+  @State private var failed = false
+
+  var body: some View {
+    let current = FolderPaths.parent(path)
+    let choices = notes.containerDestinations.filter { !FolderPaths.isInside($0, path) }
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Move “\(FolderPaths.name(path))”").font(.headline)
+      Text("Choose where to put it. Nothing with the same name there is ever replaced.")
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      List(choices, id: \.self, selection: $destination) { choice in
+        Label(choice.isEmpty ? "Library" : choice.split(separator: "/").joined(separator: " › "), systemImage: choice.isEmpty ? "tray" : "folder")
+          .tag(Optional(choice))
+          .disabled(choice == current)
+      }
+      .frame(height: Metric.moveSheet.height)
+      if failed, let notice = notes.notice { Text(notice.title).font(.callout).foregroundStyle(.secondary) }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Move") {
+          guard let destination, !running else { return }
+          running = true
+          Task {
+            defer { running = false }
+            let target = FolderPaths.join(destination, FolderPaths.name(path))
+            if await notes.moveContainer(path, toParent: destination, as: FolderPaths.name(path)) {
+              state.follow(from: path, to: target)
+              close()
+            } else {
+              failed = true
+            }
+          }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(destination == nil || destination == current || running)
+      }
+    }
+    .padding(Metric.gap + Metric.rowGap * 2)
+    .frame(width: Metric.moveSheet.width)
+  }
+}
+
 /// Chooses a note's destination. One list of every binder, book and Loose Notes,
 /// the current place disabled, the full path shown so two books with one name differ.
 private struct MoveSheet: View {
@@ -409,12 +537,31 @@ private struct BinderRows: View {
 
   private var row: some View {
     // A closed binder opens when a note rests over it, so it can be filed further in.
-    DropTarget(destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) }) {
+    DropTarget(
+      destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) },
+      folders: node.isBook ? nil : { from, to in state.follow(from: from, to: to) }
+    ) {
       if node.isBook {
         Label { Text(node.name) } icon: { BookIcon(look: notes.details[node.path]) }
       } else {
-        Label(node.name, systemImage: "folder")
+        Label { Text(node.name) } icon: { BinderIcon(color: notes.details.binderColors[node.path]) }
       }
+    }
+    .onDrag {
+      FolderDragSession.shared.begin(node.path)
+      // The drag has no end signal here: it is over when the mouse button is up, and a stale one never reaches a drop.
+      Task { @MainActor in
+        while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .milliseconds(300))
+        FolderDragSession.shared.end()
+      }
+      let provider = NSItemProvider()
+      let path = node.path
+      provider.registerDataRepresentation(forTypeIdentifier: FolderDragSession.type, visibility: .ownProcess) { done in
+        done(Data(path.utf8), nil)
+        return nil
+      }
+      return provider
     }
     .contextMenu {
       Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
@@ -423,7 +570,11 @@ private struct BinderRows: View {
       Button("New Book…") {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
       }
-      if node.isBook { Button("Book Info…") { state.info = SidebarState.InfoRequest(id: node.path) } }
+      Button(node.isBook ? "Book Info…" : "Binder Info…") { state.info = SidebarState.InfoRequest(id: node.path) }
+      Divider()
+      ForEach(FolderCommand.all(node.path, isBook: node.isBook, notes: notes, state: state), id: \.title) { command in
+        Button(command.title, action: command.run).disabled(!command.enabled)
+      }
     }
   }
 }
@@ -435,6 +586,8 @@ private struct DropTarget<Content: View>: View {
   let notes: NotesModel
   /// Shows what is inside, when the row has something closed.
   var open: (() -> Void)?
+  /// Set for a binder or the top level: a dragged binder or book may be dropped here, and this says where it went.
+  var folders: ((String, String) -> Void)?
   @ViewBuilder let content: Content
   @State private var targeted = false
 
@@ -443,7 +596,7 @@ private struct DropTarget<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(.rect)
       .background(targeted ? Color.accentColor.opacity(Metric.currentRow) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, targeted: $targeted))
+      .onDrop(of: [UTType(exportedAs: NoteDragSession.type), UTType(exportedAs: FolderDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, folders: folders, targeted: $targeted))
       // Cancelled when the drag leaves before the wait is over.
       .task(id: targeted) {
         guard targeted, let open, (try? await Task.sleep(for: .seconds(Timing.dragOpen))) != nil else { return }
@@ -455,11 +608,17 @@ private struct DropTarget<Content: View>: View {
 private struct NoteDropDelegate: DropDelegate {
   let destination: String
   let notes: NotesModel
+  let folders: ((String, String) -> Void)?
   @Binding var targeted: Bool
 
   private var welcome: Bool {
     MainActor.assumeIsolated {
-      NoteDrop.welcomes(NoteDragSession.shared.current, on: destination) { id in
+      if let dragged = FolderDragSession.shared.current {
+        return folders != nil && FolderDrop.welcomes(dragged, on: destination, destinationIsBook: notes.roles.isBook(destination))
+      }
+      // The top-level target takes binders and books only; a note goes to Loose Notes or a binder or book.
+      if folders != nil && destination.isEmpty { return false }
+      return NoteDrop.welcomes(NoteDragSession.shared.current, on: destination) { id in
         notes.notes.first { $0.meta.id == id }.map { NoteFolders(path: $0.meta.path).names.joined(separator: "/") }
       }
     }
@@ -472,6 +631,22 @@ private struct NoteDropDelegate: DropDelegate {
   func performDrop(info: DropInfo) -> Bool {
     targeted = false
     let providers = info.itemProviders(for: [UTType(exportedAs: NoteDragSession.type)])
+    // A binder or book dropped here: moved into this place, and the move says where it went. What was dropped must
+    // carry the path of the drag this app started, so nothing else (and no stale drag) moves a folder.
+    if let dragged = MainActor.assumeIsolated({ FolderDragSession.shared.current }) {
+      let carried = info.itemProviders(for: [UTType(exportedAs: FolderDragSession.type)])
+      guard welcome, let folders, let provider = carried.first else { return false }
+      let notes = notes, destination = destination
+      Task { @MainActor in
+        let data = await Self.payload(provider, FolderDragSession.type)
+        guard data == dragged else { return }
+        let name = FolderPaths.name(dragged)
+        if await notes.moveContainer(dragged, toParent: destination, as: name) {
+          folders(dragged, FolderPaths.join(destination, name))
+        }
+      }
+      return true
+    }
     // Taken now: the drag is over by the time the items are read.
     let drag = MainActor.assumeIsolated { NoteDragSession.shared.current }
     guard welcome, !providers.isEmpty else { return false }
@@ -482,6 +657,14 @@ private struct NoteDropDelegate: DropDelegate {
       await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
     }
     return true
+  }
+
+  private static func payload(_ provider: NSItemProvider, _ type: String) async -> String {
+    await withCheckedContinuation { done in
+      _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+        done.resume(returning: data.map { String(decoding: $0, as: UTF8.self) } ?? "")
+      }
+    }
   }
 
   private static func token(_ provider: NSItemProvider) async -> String {
@@ -516,14 +699,28 @@ struct Sidebar: View {
     .sheet(item: $state.movingHere) { request in
       MoveHereSheet(notes: notes, book: request.id) { state.movingHere = nil }
     }
+    .sheet(item: $state.renaming) { request in
+      RenameFolderSheet(notes: notes, state: state, path: request.id) { state.renaming = nil }
+    }
+    .sheet(item: $state.movingFolder) { request in
+      MoveFolderSheet(notes: notes, state: state, path: request.id) { state.movingFolder = nil }
+    }
     .sheet(item: $state.info) { request in
-      BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      if notes.roles.isBook(request.id) {
+        BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      } else {
+        BinderInfoSheet(notes: notes, path: request.id) { state.info = nil }
+      }
     }
     .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
       presenting: state.purging
     ) { note in
-      Button("Delete Permanently", role: .destructive) { Task { await notes.purge(note.deletionId) } }
+      // The entry was captured when the action began; if it has since gone, nothing else is deleted in its place.
+      Button("Delete Permanently", role: .destructive) {
+        guard notes.deleted.contains(where: { $0.deletionId == note.deletionId }) else { return }
+        Task { await notes.purge(note.deletionId) }
+      }
     } message: { _ in
       Text("This cannot be undone.")
     }
@@ -534,7 +731,7 @@ struct Sidebar: View {
     let preferences = state.preferences
     let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles, containers: notes.containers)
     let pinned = Set(notes.pinned)
-    let details = ListRow.details(rows, scope: scopePath, searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
+    let details = ListRow.details(rows, scope: ListRow.locationScope(place: scopePath, searchesEverywhere: notes.searchesEverywhere, query: notes.query), searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -566,9 +763,10 @@ struct Sidebar: View {
       newBook: { binder in state.askName(under: binder) },
       newNoteHere: { path in Task { await notes.newNote(in: path); library?.focusNote() } },
       bookInfo: { path in state.info = SidebarState.InfoRequest(id: path) },
+      folderCommands: { path, isBook in FolderCommand.all(path, isBook: isBook, notes: notes, state: state) },
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
-    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
+    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: state.paper, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
@@ -613,34 +811,91 @@ struct Sidebar: View {
       case .clearFilter: Button("Clear Filter") { Task { await notes.setTypeFilter(.all) } }.accessibilityIdentifier("emptyClearFilter")
       case nil: EmptyView()
       }
+      if content.offersNewNote {
+        Button("New Note Here") { Task { await notes.newNote() } }.buttonStyle(.borderless).accessibilityIdentifier("emptyNewNoteHere")
+      }
       if content.offersNewBinder {
         Button("New Binder…") { state.askName(under: "", binder: true) }.buttonStyle(.borderless)
       }
     }
   }
 
+  /// The deleted entry the shared actions and keys apply to, found again by its identity.
+  private var deletedSelection: DeletedNote? { notes.deleted.first { $0.deletionId == state.deletedSelection } }
+
+  private func restoreDeleted(_ id: String) {
+    // The identity is taken now: a selection that changes later never redirects the restore.
+    guard notes.deleted.contains(where: { $0.deletionId == id }) else { return }
+    Task { await notes.restore(id, thenOpen: false) }
+  }
+
+  private func askPurge(_ id: String) {
+    guard let note = notes.deleted.first(where: { $0.deletionId == id }) else { return }
+    state.purging = note
+  }
+
   private var deleted: some View {
     // The place and count above already say "Recently Deleted": no second heading.
-    List {
-      ForEach(notes.deleted, id: \.deletionId) { note in
-        HStack(spacing: Metric.gap) {
-          Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
-          Spacer(minLength: Metric.gap)
-          Button("Restore") { Task { await notes.restore(note.deletionId, thenOpen: false) } }
-            .buttonStyle(.borderless)
-          Button(role: .destructive) { state.purging = note } label: { Text("Delete…") }
-            .buttonStyle(.borderless).foregroundStyle(.red)
+    VStack(spacing: 0) {
+      // Always there, so selecting a row moves nothing: it only enables the actions.
+      HStack(spacing: Metric.gap) {
+        Button("Restore") { if let id = state.deletedSelection { restoreDeleted(id) } }
+          .accessibilityIdentifier("deletedRestore")
+        Menu {
+          Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { askPurge(id) } }
+        } label: {
+          Image(systemName: "ellipsis.circle")
         }
-        .padding(.vertical, Metric.rowGap)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("deletedRow.\(note.deletionId)")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("deletedMore")
+        Spacer(minLength: 0)
       }
-    }
-    .listStyle(.sidebar)
-    .scrollContentBackground(.hidden)
-    .overlay {
-      if notes.deleted.isEmpty {
-        ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
+      .disabled(deletedSelection == nil)
+      .frame(minHeight: Metric.barControl)
+      .padding(.horizontal, state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain)
+      List(selection: $state.deletedSelection) {
+        ForEach(notes.deleted, id: \.deletionId) { note in
+          VStack(alignment: .leading, spacing: Metric.rowGap) {
+            Text(note.title.isEmpty ? AppConfig.untitledName : note.title).lineLimit(1)
+            // Two entries with one title differ by where they were and when they were deleted.
+            let from = NoteFolders(path: note.path).names.joined(separator: " › ")
+            let when = Date(timeIntervalSince1970: Double(note.deletedMs) / 1000).formatted(date: .abbreviated, time: .shortened)
+            Text((from.isEmpty ? "" : from + " · ") + when).font(.caption).foregroundStyle(.secondary)
+              .lineLimit(1).truncationMode(.middle)
+          }
+          .padding(.vertical, Metric.rowGap)
+          .tag(note.deletionId)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("deletedRow.\(note.deletionId)")
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+      .contextMenu(forSelectionType: String.self) { ids in
+        if let id = ids.first, ids.count == 1 {
+          Button("Restore") { restoreDeleted(id) }
+          Divider()
+          Button("Delete Permanently…", role: .destructive) { askPurge(id) }
+        }
+      }
+      .onKeyPress(.return) {
+        guard let id = state.deletedSelection else { return .ignored }
+        restoreDeleted(id)
+        return .handled
+      }
+      .onDeleteCommand { if let id = state.deletedSelection { askPurge(id) } }
+      // An entry that is gone (restored, purged, removed elsewhere) leaves no selection pointing at nothing.
+      .onChange(of: notes.deleted.map(\.deletionId)) { _, ids in
+        if let id = state.deletedSelection, !ids.contains(id) { state.deletedSelection = nil }
+      }
+      .overlay {
+        if notes.deleted.isEmpty {
+          ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
+        }
       }
     }
   }
@@ -778,43 +1033,18 @@ struct ListHeader: View {
   /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
   private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
 
-  /// View Options and New Note: two of the same system button, so weight, tint, hover and target match. At the
-  /// trailing edge, above the search field, as compose sits in Apple Notes.
+  /// View Options and Add: two of the same system button, so weight, tint, hover and target match. At the
+  /// trailing edge, above the search field.
   private var actions: some View {
     HStack(spacing: Metric.rowGap * 2) {
       ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
         viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
       }
-      // Tasks have their own compose: a line in the Tasks note, not a new note.
-      if notes.showingTasks {
-        ListActionButton(symbol: "plus", label: "New Task", identifier: "listNewTask", help: "New Task") { _ in NewTaskSheet.present(notes) }
-      } else {
-        ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
-          Task { await notes.newNote() }
-        }
-        ListActionButton(symbol: "chevron.down", label: "New Item Options", identifier: "listCreate", opensMenu: true) { button in
-          createMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
-        }
+      ListActionButton(symbol: "plus", label: AddMenu.title, identifier: "listAdd", help: AddMenu.help(notes), opensMenu: true) { button in
+        AddMenu.menu(notes, focusNote: state.focusNote).popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
       }
     }
     .fixedSize()
-  }
-
-  /// Inside a binder or book the button says where the note goes; an empty book's says only "here".
-  private var newNoteHelp: String? {
-    if notes.scopeIsBook && notes.notes.isEmpty && notes.containers.isEmpty && notes.query.isEmpty { return "New Note Here" }
-    return notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
-  }
-
-  /// The list's creation menu.
-  private func createMenu() -> NSMenu {
-    let menu = NSMenu()
-    let notes = notes, state = state
-    let place = notes.newNoteFolder
-    menu.addItem(ActionItem(place.isEmpty ? "New Sticky" : "New Sticky Here") {
-      Task { await notes.newSticky(); state.focusNote() }
-    })
-    return menu
   }
 
   private func viewOptions() -> NSMenu {

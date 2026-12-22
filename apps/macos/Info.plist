@@ -14,10 +14,13 @@
     <key>LSMultipleInstancesProhibited</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <!-- A note row dragged to the sidebar. It never leaves the app. -->
+    <!-- A note row or a binder or book dragged to the sidebar. They never leave the app. -->
     <key>UTExportedTypeDeclarations</key>
     <array><dict>
         <key>UTTypeIdentifier</key><string>org.commonplace.mac.note-row</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict><dict>
+        <key>UTTypeIdentifier</key><string>org.commonplace.mac.folder-row</string>
         <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict></array>
 </dict>

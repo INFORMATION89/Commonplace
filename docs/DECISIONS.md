@@ -586,7 +586,6 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
-
 ## D-084 — One message component for the whole app (2026-12-18, Mac batch 5, owner feedback G5)
 Every transient message (undo-delete, failures, save problems, and the page's brief words such as copy) goes through one `MessageCenter` and is drawn by the one D-080 capsule, in one place (bottom centre of the writing area). One at a time; the newest replaces the old. How long each kind stays is in `AppConfig` (brief 3 s, Undo 10 s, problems 15 s); the pointer over a message pauses it; VoiceOver announces it. An action button only for Undo (nothing exists to retry). Alerts stay only where a decision is needed or the app cannot go on. Problems used to stay until closed; they now go after 15 s because the save state in the toolbar keeps saying "Not saved" if the problem remains.
 
@@ -818,6 +817,19 @@ Model: Claude Sonnet 5.6
 The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.
 
 Model: Claude Sonnet 5.6
+
+## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
+
+Model: Claude Sonnet 5.5
+
+- **The owner's words**, relayed by the coordinator session: "yes, I approve all three" (moving and renaming books and binders that contain notes, saving the sidebar order, saving binder icon colors).
+- **Core.** `move_folder(from, to_parent, new_name)`: one rename of the folder, no replacement, cycle and link checks, case-only rename allowed. [Contract](specs/CORE_API.md#folder-move-and-rename-saved-order-binder-color-owner-approved-2026-12-22).
+- **Library file.** Additive keys `order` (names of child binders and books per parent) and `binders` (color per path) in `library.json`. No format change.
+- **Mac.** The app saves every open editor under the folder (or refuses the move), moves the folder, then rewrites `roles.json` and `library.json`. The rewrite is repeatable. Both files are checked as writable before anything moves.
+- **Interrupted move.** The owner approved a temporary record with two fields, `from` and `to` ("yes, I approve both", relayed 2026-12-22), kept only while a move is unfinished. It is written before the move and removed after the labels are written. It is kept in the app's own state folder, not in the library, so a synced library never carries it to another Mac (a second Mac has no record and sees only folders and labels as the first one left them). At launch the app decides from the exact folder names in the parent's listing: moved (finish the labels, which is repeatable), not moved (drop it), or unclear or unreadable (keep it, say so, refuse new moves). Menu: Forget Unfinished Folder Move is the one way to clear a kept record; it changes nothing else. Before a move, `to` must be free and `from` must exist.
+- **Known limits.** Relative links in a note (pictures, attachments) are not rewritten when a folder changes depth. Commonplace still shows them, because the editor drops leading "../" before resolving (`files.mjs`), but the written link would be wrong in other apps. Finish Unfinished Folder Move writes labels only when the new folder is there. A folder is named to the core as the disk spells it, so accented names in another Unicode form still move.
+- **Fixes after review.** A library that cannot be listed refuses the move. `roles.json` is read again just before it is written (it has no hash). A leftover label at the new place never beats the folder that arrived. The folder rename refuses to replace on macOS as on Linux.
+- **Not done.** Links inside notes are not rewritten, as with moving one note. Recently Deleted keeps the old path.
 
 ## D-119 — Undated tasks use `#task`; New Task writes to a "Tasks" note (2026-12-22, owner approval relayed by the coordinator)
 
