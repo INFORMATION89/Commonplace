@@ -748,7 +748,7 @@ private final class NoteCell: NSTableCellView {
     setAccessibilityElement(true)
     setAccessibilityRole(.row)
     setAccessibilityLabel([
-      title, detail.pinMark ? "pinned" : nil, detail.excerpt, detail.date.map { "edited " + $0 },
+      title, detail.pinMark ? "pinned" : nil, detail.excerpt, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
       path.isEmpty ? nil : (isBook ? "in book " : "in binder ") + path.line,
     ].compactMap { $0 }.joined(separator: ", "))
     setAccessibilityIdentifier("noteRow." + hit.meta.id)

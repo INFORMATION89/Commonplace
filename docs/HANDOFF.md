@@ -16,11 +16,13 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 
 **Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
 
-**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
+**Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
+
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
 
 **Waiting on the owner.** New editor messages for Tasks. Site icon files (Batch 1).
 
-**Checks run.** Core `fmt`, `clippy` and tests; type check of app and tests against freshly generated bindings; 79 focused logic tests in 11 suites. Not run: the app, its self-test, Android build, the editor suites, the full test suite, lint.
+**Checks run.** Core `fmt`, `clippy` and tests; type check of app and tests against freshly generated bindings; 80 focused logic tests in 11 suites. Not run: the app, its self-test, Android build, the editor suites, the full test suite, lint.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.

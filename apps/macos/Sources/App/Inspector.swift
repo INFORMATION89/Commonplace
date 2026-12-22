@@ -213,7 +213,10 @@ struct InfoPane: View {
             .help("Saved on this Mac in the evaluation library; nothing is synced.")
         }
         if let modified = notes.openModified {
-          Section("Dates") { LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened)) }
+          Section("Dates") {
+            LabeledContent("Created", value: notes.openCreated?.formatted(date: .long, time: .shortened) ?? "Unknown")
+            LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened))
+          }
         }
       } else {
         Section("Practice Note") {

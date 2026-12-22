@@ -24,7 +24,9 @@ import AppKit
     menu += section("Group By", ListGrouping.allCases.filter { !($0 == .book && inBook) }.map { group in
       choice(group.rawValue, checked: { state.grouping.effective(inBook: notes.scopeIsBook) == group }) { state.preferences.choose(grouping: group) }
     })
-    menu += section("Sort By", ListSorting.allCases.map { sort in
+    // Created is offered once some note has a creation date to sort by.
+    let hasCreated = state.sorting == .created || notes.notes.contains { $0.meta.createdMs != nil }
+    menu += section("Sort By", ListSorting.allCases.filter { $0 != .created || hasCreated }.map { sort in
       choice(sort.rawValue, checked: { state.sorting == sort }) { state.preferences.choose(sorting: sort, inBook: notes.scopeIsBook) }
     })
     menu.append(.separator())

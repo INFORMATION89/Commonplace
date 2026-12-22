@@ -158,3 +158,36 @@ import Testing
         }
     }
 }
+
+extension ListViewTests {
+    @Test func createdSortsAndGroupsByCreationWithUnknownLast() {
+        func made(_ id: String, _ created: Int64?) -> NoteHit {
+            NoteHit(
+                meta: NoteMeta(
+                    id: id, path: "\(id).md", title: id, modifiedMs: 0, createdMs: created, hasStableId: true),
+                preview: "")
+        }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = Int64(now.timeIntervalSince1970 * 1000)
+        let notes = [made("none", nil), made("old", today - 90 * 86_400_000), made("new", today)]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        for reversed in [false, true] {
+            let rows = ListRow.rows(
+                groups: [], notes: notes, query: "", now: now, calendar: calendar, grouping: .date,
+                sorting: .created, reversed: reversed)
+            #expect(rows.compactMap(\.hit).map(\.meta.id) == (reversed ? ["old", "new", "none"] : ["new", "old", "none"]))
+            // The note keeps its own file date: only the headings are worked out from the creation date.
+            #expect(rows.compactMap(\.hit).allSatisfy { $0.meta.modifiedMs == 0 })
+            let flat = ListRow.rows(
+                groups: [], notes: notes, query: "", now: now, calendar: calendar, grouping: .none,
+                sorting: .created, reversed: reversed)
+            #expect(flat.compactMap(\.hit).last?.meta.id == "none")
+        }
+        let rows = notes.map(ListRow.note)
+        let details = ListRow.details(
+            rows, scope: "", searching: false, pinned: [], showDates: true, compact: false, now: now,
+            calendar: calendar, sorting: .created)
+        #expect(details["n-none"]?.date == nil && details["n-new"]?.date != nil)
+    }
+}

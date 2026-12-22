@@ -20,7 +20,7 @@ struct ListPreferences: Equatable {
     /// Choosing Date grouping goes back to the order dates are about.
     mutating func choose(grouping next: ListGrouping) {
         grouping = next
-        if next == .date && sorting != .edited { choose(sorting: .edited) }
+        if next == .date && sorting == .title { choose(sorting: .edited) }
     }
 
     /// An alphabetical list has no date headings, so choosing Title in a list by date stops grouping it.

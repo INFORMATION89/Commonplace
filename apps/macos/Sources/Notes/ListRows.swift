@@ -13,10 +13,11 @@ enum ListGrouping: String, CaseIterable {
 }
 enum ListSorting: String, CaseIterable {
     case edited = "Last Edited"
+    case created = "Created"
     case title = "Title"
 
     /// The two directions of this order, the usual one first.
-    var directions: [String] { self == .edited ? ["Newest First", "Oldest First"] : ["A to Z", "Z to A"] }
+    var directions: [String] { self == .title ? ["A to Z", "Z to A"] : ["Newest First", "Oldest First"] }
 }
 
 /// What one row shows besides its title.
@@ -26,6 +27,8 @@ struct RowDetail: Equatable {
     /// The folders, when they tell the reader something the place and heading do not.
     var location: [String] = []
     var date: String?
+    /// The date is when the note was created, not when it was last edited.
+    var dateIsCreated = false
     /// Marks a pinned note among search results, where no Pinned heading says it.
     var pinMark = false
 }
@@ -96,8 +99,15 @@ enum ListRow: Equatable {
                 if sorting == .title {
                     let order = a.meta.title.localizedStandardCompare(b.meta.title)
                     if order != .orderedSame { return order == (reversed ? .orderedDescending : .orderedAscending) }
-                } else if a.meta.modifiedMs != b.meta.modifiedMs {
-                    return reversed ? a.meta.modifiedMs < b.meta.modifiedMs : a.meta.modifiedMs > b.meta.modifiedMs
+                } else {
+                    let first = sorting == .created ? a.meta.createdMs : a.meta.modifiedMs
+                    let second = sorting == .created ? b.meta.createdMs : b.meta.modifiedMs
+                    // A note with no date comes last, whichever way the list runs.
+                    if first != second {
+                        guard let first else { return false }
+                        guard let second else { return true }
+                        return reversed ? first < second : first > second
+                    }
                 }
                 return a.meta.path.localizedStandardCompare(b.meta.path) == .orderedAscending
             }
@@ -142,20 +152,47 @@ enum ListRow: Equatable {
                 lines += sorted(byBook[path] ?? []).map(ListRow.note)
             }
         case .date:
-            let dated = groups.filter { $0.kind != .pinned }
+            let dated = sorting == .created
+                ? createdGroups(rest, now: now, calendar: calendar) : groups.filter { $0.kind != .pinned }
             for group in reversed ? dated.reversed() : dated {
                 lines.append(.heading(id: group.listID, title: group.title(now: now, calendar: calendar)))
                 lines += sorted(group.notes).map(ListRow.note)
             }
+            let unknown = sorting == .created ? rest.filter { $0.meta.createdMs == nil } : []
+            if !unknown.isEmpty {
+                lines.append(.heading(id: "unknown", title: "Date Unknown"))
+                lines += sorted(unknown).map(ListRow.note)
+            }
         }
         return lines
+    }
+
+    /// The core's date headings, worked out on when each note was created. Notes with no date are left out.
+    private static func createdGroups(_ hits: [NoteHit], now: Date, calendar: Calendar) -> [NoteGroup] {
+        var originals: [String: NoteHit] = [:]
+        let standIns: [NoteHit] = hits.compactMap { hit in
+            guard let created = hit.meta.createdMs else { return nil }
+            originals[hit.meta.id] = hit
+            var copy = hit
+            copy.meta.modifiedMs = created
+            return copy
+        }
+        return groupNotes(
+            // The core heads the groups in the order it is given the notes: newest first.
+            notes: standIns.sorted { $0.meta.modifiedMs > $1.meta.modifiedMs }, pinned: [], nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            utcOffsetSeconds: Int64(calendar.timeZone.secondsFromGMT(for: now))
+        ).map { group in
+            var group = group
+            group.notes = group.notes.compactMap { originals[$0.meta.id] }
+            return group
+        }
     }
 
     /// What each note row shows, by line id. `scope` is the folder the list is showing ("" for the whole library):
     /// a location the place or the heading above already says is left out.
     static func details(
         _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool, compact: Bool,
-        now: Date, calendar: Calendar
+        now: Date, calendar: Calendar, sorting: ListSorting = .edited
     ) -> [String: RowDetail] {
         var result: [String: RowDetail] = [:]
         var heading = ""
@@ -176,7 +213,12 @@ enum ListRow: Equatable {
             if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line, heading != "h-book-" + path {
                 detail.location = folders.names
             }
-            if showDates { detail.date = NoteDate.short(hit.meta.modifiedMs, now: now, calendar: calendar) }
+            // A search is by Last Edited whatever the list is sorted by.
+            detail.dateIsCreated = sorting == .created && !searching
+            if showDates {
+                let shown = detail.dateIsCreated ? hit.meta.createdMs : hit.meta.modifiedMs
+                detail.date = shown.map { NoteDate.short($0, now: now, calendar: calendar) }
+            }
             detail.pinMark = searching && pinned.contains(hit.meta.id)
             result[row.id] = detail
         }
