@@ -158,3 +158,44 @@ struct FolderMoveTests {
         #expect(try LibraryDetails.text(#"{"format":1}"#, folderFrom: "A", to: "B") == #"{"format":1}"#)
     }
 }
+
+@MainActor
+struct SiblingOrderTests {
+    private func rig() throws -> Rig {
+        let rig = Rig()
+        for name in ["Alpha", "Beta", "Gamma"] { rig.store.add(name, title: name, in: name, text: "---\nid: \(name)\n---\n") }
+        rig.store.roles = try LibraryRoles(roles: ["Alpha": .binder, "Beta": .binder, "Gamma": .binder]).text()
+        return rig
+    }
+
+    @Test func untilSavedTheOrderIsAlphabeticalAndMovingUpOrDownSavesIt() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        #expect(rig.model.siblings(in: "") == ["Alpha", "Beta", "Gamma"])
+        #expect(!rig.model.canMoveSibling("Alpha", by: -1))
+        await rig.model.moveSibling("Gamma", by: -1)
+        #expect(rig.model.siblings(in: "") == ["Alpha", "Gamma", "Beta"])
+        // A new binder not in the saved list goes after it, not in between.
+        rig.store.add("D", title: "D", in: "Aardvark", text: "---\nid: D\n---\n")
+        await rig.model.showScope(.all)
+        #expect(rig.model.siblings(in: "").prefix(3) == ["Alpha", "Gamma", "Beta"])
+    }
+
+    @Test func aFailedSaveLeavesTheOrderAlone() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        rig.store.failing.insert("saveLibrary")
+        await rig.model.moveSibling("Beta", by: 1)
+        #expect(rig.model.siblings(in: "") == ["Alpha", "Beta", "Gamma"])
+        #expect(rig.model.notice?.kind == .error)
+    }
+
+    @Test func aBinderColorIsKeptByPathAndAutomaticRemovesIt() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        #expect(await rig.model.setBinderColor("wada-carmine", binder: "Alpha"))
+        #expect(rig.model.details.binderColors["Alpha"] == "wada-carmine")
+        #expect(await rig.model.setBinderColor(nil, binder: "Alpha"))
+        #expect(rig.model.details.binderColors["Alpha"] == nil)
+    }
+}

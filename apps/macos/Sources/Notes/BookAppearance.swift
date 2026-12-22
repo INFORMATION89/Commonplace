@@ -54,6 +54,10 @@ struct LibraryDetails: Equatable {
     private(set) var books: [String: BookAppearance] = [:]
     /// By note id.
     private(set) var stickies: [String: Sticky] = [:]
+    /// A binder's icon color, by path. Binders have no symbol of their own.
+    private(set) var binderColors: [String: String] = [:]
+    /// The saved order of the binders and books inside each folder ("" is the library), first to last.
+    private(set) var order: [String: [String]] = [:]
 
     init() {}
 
@@ -69,6 +73,12 @@ struct LibraryDetails: Equatable {
             guard let entry = value as? [String: Any], entry["type"] as? String == "sticky" else { continue }
             stickies[id] = Sticky(tint: entry["tint"] as? String)
         }
+        for (path, value) in file["binders"] as? [String: Any] ?? [:] {
+            if let color = (value as? [String: Any])?["color"] as? String { binderColors[path] = color }
+        }
+        for (parent, value) in file["order"] as? [String: Any] ?? [:] {
+            if let names = value as? [String] { order[parent] = names }
+        }
         let stored = file["books"] as? [String: Any] ?? [:]
         // Two entries for one folder: the same one wins every time.
         for key in stored.keys.sorted() {
@@ -81,6 +91,40 @@ struct LibraryDetails: Equatable {
     }
 
     subscript(path: String) -> BookAppearance { books[path] ?? BookAppearance() }
+
+    /// `names` (the folders directly inside `parent`) in the saved order; the ones not saved come after, A to Z.
+    func ordered(_ names: [String], in parent: String) -> [String] {
+        let saved = order[parent] ?? []
+        let known = saved.filter(names.contains)
+        let rest = names.filter { !saved.contains($0) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return known + rest
+    }
+
+    /// `text` with a binder's color set (nil is Automatic).
+    static func text(_ text: String, binderColor color: String?, binder path: String) throws -> String {
+        var file = try object(text)
+        if file["binders"] != nil, !(file["binders"] is [String: Any]) { throw Unwritable() }
+        var binders = file["binders"] as? [String: Any] ?? [:]
+        if binders[path] != nil, !(binders[path] is [String: Any]) { throw Unwritable() }
+        var entry = binders[path] as? [String: Any] ?? [:]
+        let old = entry
+        entry["color"] = color
+        if NSDictionary(dictionary: old).isEqual(to: entry) { return text }
+        binders[path] = entry.isEmpty ? nil : entry
+        file["binders"] = binders
+        return try write(file)
+    }
+
+    /// `text` with the order of the folders inside `parent` set.
+    static func text(_ text: String, order names: [String], in parent: String) throws -> String {
+        var file = try object(text)
+        if file["order"] != nil, !(file["order"] is [String: Any]) { throw Unwritable() }
+        var order = file["order"] as? [String: Any] ?? [:]
+        if order[parent] as? [String] == names { return text }
+        order[parent] = names
+        file["order"] = order
+        return try write(file)
+    }
 
     /// The file is damaged or from a newer version, so it is left as it is.
     struct Unwritable: Error {}

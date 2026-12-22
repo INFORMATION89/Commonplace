@@ -2060,8 +2060,45 @@ final class NotesModel {
                 count: folders.filter { $0.starts(with: parts) }.count)
         }
         .sorted { a, b in
-            a.isBook != b.isBook ? !a.isBook : a.name.localizedStandardCompare(b.name) == .orderedAscending
+            if a.isBook != b.isBook { return !a.isBook }
+            let names = details.ordered([a.name, b.name], in: path)
+            return names.first == a.name
         }
+    }
+
+    // MARK: Order of binders and books
+
+    /// The folders directly inside `parent` ("" is the library), in the order the sidebar shows them.
+    func siblings(in parent: String) -> [String] {
+        let names = binders.filter { FolderPaths.parent($0) == parent }.map(FolderPaths.name)
+        return details.ordered(names, in: parent)
+    }
+
+    func canMoveSibling(_ path: String, by step: Int) -> Bool {
+        let names = siblings(in: FolderPaths.parent(path))
+        guard let index = names.firstIndex(of: FolderPaths.name(path)) else { return false }
+        return names.indices.contains(index + step)
+    }
+
+    /// Moves a binder or book one place up (-1) or down (1) among its neighbours. Only the order changes.
+    func moveSibling(_ path: String, by step: Int) async {
+        await enqueue {
+            let parent = FolderPaths.parent(path)
+            var names = self.siblings(in: parent)
+            guard let index = names.firstIndex(of: FolderPaths.name(path)), names.indices.contains(index + step) else { return }
+            names.swapAt(index, index + step)
+            guard self.writeDetails("The order was not saved", { try LibraryDetails.text($0, order: names, in: parent) }) else { return }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
+    /// A binder's icon color, by its Wada name; nil is Automatic.
+    @discardableResult func setBinderColor(_ color: String?, binder path: String) async -> Bool {
+        var saved = false
+        await enqueue {
+            saved = self.writeDetails("The binder’s color was not saved") { try LibraryDetails.text($0, binderColor: color, binder: path) }
+        }
+        return saved
     }
 
     /// Whether a note belongs to the place the list shows.
