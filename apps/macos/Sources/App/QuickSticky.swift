@@ -54,7 +54,7 @@ final class QuickPanel: NSPanel {
     editor.onPageEvent = { [weak self] in self?.received($0) }
     editor.onProcessEnded = { [weak self] in self?.pageStopped() }
     notes.papersChanged = { [weak self] in self?.repaint() }
-    notes.claim = { [weak self] in await self?.handOver($0) }
+    notes.claim = { [weak self] in await self?.handOver($0) ?? true }
     // Once another window of the app is used, closing this one has no other app to go back to.
     NotificationCenter.default.addObserver(
       self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -314,7 +314,10 @@ final class QuickPanel: NSPanel {
   }
 
   private func pageStopped() {
-    session?.pageStopped()
+    if session?.pageStopped() == true {
+      show(QuickSession.lostMessage)
+      notes.notice = Notice(kind: .warning, title: "Check your Quick Sticky", message: QuickSession.lostMessage)
+    }
     editor.reloadPage()
     if let session { Task { await open(session) } }
   }
@@ -385,8 +388,9 @@ final class QuickPanel: NSPanel {
   }
 
   /// The main editor is about to open this note.
-  private func handOver(_ id: String) async {
-    guard let session, session.capture.draft.noteID == id else { return }
+  /// False when the window keeps the note: its text is not in the note yet, so the main editor must not open it.
+  private func handOver(_ id: String) async -> Bool {
+    guard let session, session.capture.draft.noteID == id else { return true }
     saving?.cancel()
     let outcome = await session.settle()
     if let message = outcome.handOverMessage {
@@ -397,11 +401,12 @@ final class QuickPanel: NSPanel {
       report(outcome)
       // A silent page says so above; words it can still give are saved after a pause.
       if !outcome.isSilent { saveSoon() }
-      return
+      return false
     }
     // Anything not in the note stays in its draft, and is offered again.
     retire()
     panel.orderOut(nil)
+    return true
   }
 
   /// Changes reported by the page, over every capture: a quit looks at it to see typing that came after its save.
