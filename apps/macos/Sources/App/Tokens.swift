@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 // Sizes and timings for the Mac window. Type, colour and writing geometry
 // come from the shared editor; everything else is a system default.
@@ -142,10 +143,36 @@ enum Surface {
     #endif
     return still
   }
+
+  /// New content fades in: a deliberately chosen destination or panel, never typing, scrolling, filtering, selection or a
+  /// refresh. The view itself stays, so it keeps its place; a new call replaces a fade still running.
+  static func arrive(_ view: NSView) {
+    guard !still else { return }
+    view.wantsLayer = true
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 0
+    fade.toValue = 1
+    fade.duration = Timing.arrive
+    fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+    view.layer?.add(fade, forKey: "arrive")
+  }
+}
+
+extension View {
+  /// The same incoming fade for content that is replaced when `key` changes; what was there goes at once. It builds the
+  /// content anew, so a view that must keep its place uses `Motion.arrive` instead.
+  @MainActor func arriving(_ key: some Hashable) -> some View {
+    VStack(spacing: 0) {
+      self.id(key).transition(.asymmetric(insertion: .opacity, removal: .identity))
+    }
+    .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: key)
+  }
 }
 
 enum Timing {
   static let fade = 0.12
+  /// Content that replaces other content fades in this long (`Motion.arrive`).
+  static let arrive = 0.18
   /// The floating toolbar fades out this slowly (none with Reduce Motion).
   static let toolbarFade = 0.25
   /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
