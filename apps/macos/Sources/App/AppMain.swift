@@ -120,8 +120,9 @@ final class Evaluation: NSObject, NSApplicationDelegate {
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let notes = library?.notes else { return .terminateNow }
     Task {
-      let held = await window?.quickSticky?.save()
-      let allowed = await notes.prepareToQuit(quickSticky: held)
+      let (allowed, held) = await notes.quit(typed: { window?.quickSticky?.typed ?? 0 }) {
+        await window?.quickSticky?.save()
+      }
       if !allowed, held != nil { window?.quickSticky?.reveal() }
       NSApp.reply(toApplicationShouldTerminate: allowed)
     }

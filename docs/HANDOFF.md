@@ -33,6 +33,10 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Task limits.** Completing a repeat in Quick Sticky has no notice with Undo (the editor's own Undo applies) and does not carry over this Mac's alert choice. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active. A task change the editor answers after the app has stopped waiting is applied with no app Undo (the editor's Undo works). Completing a repeat while its note changed outside advances the line in the conflict copy only; the original task stays open, so both notes hold the series.
 
+**Quick Sticky known limits.** Handing a note to the main editor can leave it open in both; a later save makes a conflict copy. An unwritable drafts folder with a taken title says "not saved anywhere yet" although the text is in the note. A draft that cannot be removed is offered again after relaunch. A page process that ends loses typing since the last take, with no message. Completing a repeat during a save conflict can leave both notes alerting until one is resolved.
+
+**New Binder/Book limit.** Cancel while Create is running does not stop it.
+
 **Safety review fixes (1a6a524).** Quick Sticky tracks whether its draft is on disk and keeps the window when the text is nowhere else; a quit waits once for each new problem, the main editor's and Quick Sticky's told separately; untaken typing keeps the window or schedules another save; a refused title and a restart no longer make a second note; typing during the closing save is taken; a damaged `library.json` is never started over and never stops the lists; a marker with a variation selector reads the same in app and editor; old daily and weekly repeats advance at once. Looks file: bytes that are not text still read as empty, and the replaced file is kept under `State/recovered/looks`. The App/QuickSticky window behavior itself is untested.
 
 **Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
@@ -45,7 +49,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 259 logic tests in 25 suites, all passing. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 264 logic tests in 25 suites, all passing. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.

@@ -229,6 +229,76 @@ import Testing
         #expect(!quick.isBehind && quick.closing(after: next, warned: false) == .end)
     }
 
+    @Test func typingInAPageThatOpenedLateIsSavedAndTheWindowCanClose() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        page.openLate = true
+        #expect(await !quick.open())
+        page.text = "late"
+        quick.edited()
+        let outcome = await quick.settle()
+        #expect(outcome == .saved && !quick.isBehind && quick.closing(after: outcome, warned: false) == .end)
+        #expect(store.notes.values.first?.text.hasSuffix("late") == true)
+    }
+
+    @Test func typingWhileOpenIsStillWaitingIsSaved() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        page.openLate = true
+        page.holdNextOpen = true
+        let opening = Task { await quick.open() }
+        await waitUntil { page.isHolding }
+        quick.edited()
+        page.release()
+        #expect(await !opening.value)
+        page.text = "while waiting"
+        #expect(await quick.settle() == .saved && !quick.isBehind)
+        #expect(store.notes.values.first?.text.hasSuffix("while waiting") == true)
+    }
+
+    @Test func aLatePageWithNoTypingStillCloses() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        page.openLate = true
+        #expect(await !quick.open())
+        let outcome = await quick.settle()
+        #expect(quick.closing(after: outcome, warned: false) == .end && !page.calls.contains("take"))
+        #expect(store.notes.isEmpty)
+    }
+
+    @Test func aDeadPageLeavesNothingToTake() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        quick.edited()
+        let old = quick.session
+        quick.pageStopped()
+        #expect(!quick.isBehind && quick.session != old)
+        #expect(await quick.settle() == .saved)
+    }
+
+    @Test func typingWhileTheMainNoteSavesIsCheckedOnceMore() async {
+        let rig = Rig()
+        await rig.model.start()
+        let notice = QuickSession.Outcome.silent(kept: true).quitNotice
+        var typed = 0
+        var saves = 0
+        // Typed during the quit: the second look finds a problem and holds the quit.
+        let held = await rig.model.quit(typed: { typed }) {
+            saves += 1
+            typed += 1
+            return saves == 1 ? nil : notice
+        }
+        #expect(!held.allowed && held.held == notice && saves == 2)
+        // Typing that never stops cannot hold the next one.
+        let next = await rig.model.quit(typed: { typed }) {
+            saves += 1
+            typed += 1
+            return notice
+        }
+        #expect(next.allowed && saves == 4)
+    }
+
     @Test func aResolvedQuickStickyProblemLetsTheNextOneHoldAQuit() async {
         let rig = Rig()
         await rig.model.start()

@@ -360,6 +360,9 @@ final class FakePage: EditorPage {
         held = nil
     }
 
+    /// The next `open` shows the text and reports no answer: it ran after the app stopped waiting.
+    var openLate = false
+
     /// A title the person typed that has not been reported: the page's field holds it.
     var typedTitle: String?
 
@@ -385,6 +388,10 @@ final class FakePage: EditorPage {
         text = request.text
         paper = request.paper
         revision = 0
+        if openLate {
+            openLate = false
+            return .silent
+        }
         return .ready
     }
 

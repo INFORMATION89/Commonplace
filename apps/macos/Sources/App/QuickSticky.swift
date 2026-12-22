@@ -287,6 +287,7 @@ final class QuickPanel: NSPanel {
   /// Kept privately at once; put in the note when typing pauses.
   private func textChanged() {
     guard let session else { return }
+    typed += 1
     session.edited()
     saveSoon()
   }
@@ -305,7 +306,10 @@ final class QuickPanel: NSPanel {
   /// Says what went wrong, never naming the text in a log. True when nothing did.
   @discardableResult private func report(_ outcome: QuickSession.Outcome) -> Bool {
     show(outcome.message)
-    if outcome.quitNotice == nil, session?.isBehind == false { notes.quickStickyResolved() }
+    if outcome.quitNotice == nil, session?.isBehind == false {
+      warned = false
+      notes.quickStickyResolved()
+    }
     return outcome == .saved
   }
 
@@ -368,7 +372,9 @@ final class QuickPanel: NSPanel {
       case .stay: warned = true
       case .hide: hide()
       // The pending save was cancelled above.
-      case .typing: saveSoon()
+      case .typing:
+        show(outcome.message ?? QuickSession.stillSaving)
+        saveSoon()
       }
     }
   }
@@ -397,6 +403,9 @@ final class QuickPanel: NSPanel {
     retire()
     panel.orderOut(nil)
   }
+
+  /// Changes reported by the page, over every capture: a quit looks at it to see typing that came after its save.
+  private(set) var typed = 0
 
   /// Leaving the app or quitting. The notice is why a quit should wait, when words would be lost.
   @discardableResult func save() async -> Notice? {

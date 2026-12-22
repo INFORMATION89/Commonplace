@@ -131,8 +131,8 @@ import Foundation
         isBehind && !outcome.isSilent ? .typing : outcome.closing(warned: warned)
     }
 
-    /// What Done says when it has to keep the window for words not yet taken.
-    static let stillSaving = "Still saving what you typed. Choose Done again in a moment."
+    /// What the window says when it is kept for words not yet taken.
+    static let stillSaving = "Still saving what you typed. Try again in a moment."
 
     /// The outcome a quit is judged by: words still in the page count as not answered.
     func forQuit(_ outcome: Outcome) -> Outcome { isBehind ? .silent(kept: capture.isKept) : outcome }
@@ -143,11 +143,13 @@ import Foundation
     }
 
     private func performTake() async -> Bool {
-        // Nothing was ever shown: there is nothing the draft does not have.
-        guard isOpen else { return true }
+        // Nothing was ever shown: there is nothing the draft does not have. Reported typing shows that a page
+        // whose `open` timed out did open later.
+        guard isOpen || isBehind else { return true }
         let seen = edits
         guard let taken = await page.take(session: session) else { return false }
         covered = seen
+        isOpen = true
         // A draft that cannot be written is remembered by the capture and tried again.
         try? capture.type(taken.text)
         try? capture.set(title: taken.title)
@@ -215,6 +217,8 @@ import Foundation
 
     /// The page's process ended: the next `open` starts from the draft, and there is nothing left to take.
     func pageStopped() {
+        // A late change from the dead page no longer matches, so it is not waited for.
+        session = UUID().uuidString
         isOpen = false
         covered = edits
     }

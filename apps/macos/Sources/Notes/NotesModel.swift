@@ -1009,6 +1009,19 @@ final class NotesModel {
     /// The Quick Sticky problem is gone or its capture ended: the next one holds a quit again.
     func quickStickyResolved() { quickStickyWarned = false }
 
+    /// The whole quit: Quick Sticky saves, then the main editor. Typing in Quick Sticky while the main note was
+    /// saving is saved and judged once more, never again, so typing cannot hold a quit for ever.
+    func quit(typed: () -> Int, saveQuickSticky: () async -> Notice?) async -> (allowed: Bool, held: Notice?) {
+        let before = typed()
+        var held = await saveQuickSticky()
+        var allowed = await prepareToQuit(quickSticky: held)
+        if allowed, typed() != before {
+            held = await saveQuickSticky()
+            if held != nil { allowed = await prepareToQuit(quickSticky: held) }
+        }
+        return (allowed, held)
+    }
+
     /// Saves what is open. True when quitting loses nothing, or the text was kept in a recovery copy. A page that
     /// does not answer cancels quitting once, with an explanation; asking again goes ahead. So does Quick Sticky's
     /// own reason, when it has one.
