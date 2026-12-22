@@ -91,6 +91,11 @@ final class NotesModel {
     }
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
+    /// The list shows the tasks of the whole library. Opening a note from it leaves it on screen.
+    private(set) var showingTasks = false
+    private(set) var tasks: [NoteTask] = []
+    /// Each note's tasks, with the file time they were read at.
+    @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
     private(set) var query = ""
     /// A search looks in the place on screen until the person asks for every note.
     private(set) var searchesEverywhere = false
@@ -148,7 +153,7 @@ final class NotesModel {
     /// Whether the list shows one book: grouping by book would repeat its title.
     var scopeIsBook: Bool { if case .book = scope { !searchesEverywhere } else { false } }
     /// Whether to offer the choice between this place and every note: only while searching inside one.
-    var offersSearchScope: Bool { !showingDeleted && !query.isEmpty && scope != .all }
+    var offersSearchScope: Bool { !showingDeleted && !showingTasks && !query.isEmpty && scope != .all }
     /// Where the list's results come from.
     var searchPlaceTitle: String { searchesEverywhere && !query.isEmpty ? "All Notes" : placeTitle }
     /// The binder a new book would go under from where the person is now.
@@ -163,6 +168,7 @@ final class NotesModel {
     /// The list's heading: where it is.
     var placeTitle: String {
         if showingDeleted { return "Recently Deleted" }
+        if showingTasks { return "Tasks" }
         switch scope {
         case .all: return "All Notes"
         case .loose: return "Loose Notes"
@@ -172,6 +178,10 @@ final class NotesModel {
     }
     /// How many notes it holds, or how many a search found.
     var countText: String {
+        if showingTasks {
+            let open = tasks.count { !$0.task.done }
+            return "\(open) open"
+        }
         let count = showingDeleted ? deleted.count : notes.count
         var word = count == 1 ? "note" : "notes"
         if typeFilter == .stickies && !showingDeleted { word = count == 1 ? "sticky" : "stickies" }
@@ -272,6 +282,7 @@ final class NotesModel {
         var note: String?
         var place: Place?
         var deleted = false
+        var tasks = false
     }
     private(set) var backVisits: [Visit] = []
     private(set) var forwardVisits: [Visit] = []
@@ -297,7 +308,8 @@ final class NotesModel {
             let from = self.visit()
             await go()
             let now = self.visit()
-            guard (now.scope, now.note) != (from.scope, from.note) || now.deleted != from.deleted else { return }
+            guard (now.scope, now.note) != (from.scope, from.note) || (now.deleted, now.tasks) != (from.deleted, from.tasks)
+            else { return }
             self.backVisits.append(from)
             self.forwardVisits = []
         }
@@ -321,6 +333,7 @@ final class NotesModel {
             self.query = next.query
             self.performShow(next.scope, everywhere: next.everywhere)
             if next.deleted { self.performShowDeleted() }
+            if next.tasks { self.performShowTasks() }
         }
     }
 
@@ -329,11 +342,34 @@ final class NotesModel {
         let last = places.load()
         return Visit(
             scope: scope, query: query, everywhere: searchesEverywhere, note: open?.meta.id,
-            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted)
+            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted, tasks: showingTasks)
+    }
+
+    func showTasks() async {
+        await enqueue { self.performShowTasks() }
+    }
+
+    private func performShowTasks() {
+        showingDeleted = false
+        showingTasks = true
+        attempt("Your tasks could not be listed") { try reloadTasks() }
+    }
+
+    private func reloadTasks() throws {
+        tasks = try store.search("").flatMap { hit -> [NoteTask] in
+            let meta = hit.meta
+            var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
+            if lines == nil, let note = try? store.read(meta.id) {
+                lines = TaskLine.all(in: note.text)
+                tasksRead[meta.id] = (meta.modifiedMs, lines ?? [])
+            }
+            return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
+        }
     }
 
     private func performShow(_ next: Scope, everywhere: Bool = false) {
         showingDeleted = false
+        showingTasks = false
         scope = next
         searchesEverywhere = everywhere
         attempt("Your notes could not be listed") { try reloadList() }
@@ -347,7 +383,7 @@ final class NotesModel {
 
     /// The folder a new note goes to: the binder or book on screen, else Loose Notes.
     var newNoteFolder: String {
-        if showingDeleted || searchesEverywhere { return "" }
+        if showingDeleted || showingTasks || searchesEverywhere { return "" }
         switch scope {
         case .all, .loose: return ""
         case .binder(let path), .book(let path): return path
@@ -999,6 +1035,7 @@ final class NotesModel {
     }
 
     private func performShowDeleted() {
+        showingTasks = false
         showingDeleted = true
         attempt("Recently Deleted could not be listed") { try reloadDeleted() }
     }
@@ -1354,6 +1391,7 @@ final class NotesModel {
                 self.details = LibraryDetails(text: try self.store.readLibrary().text)
                 try self.reloadList()
                 if self.showingDeleted { try self.reloadDeleted() }
+                if self.showingTasks { try self.reloadTasks() }
             }
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.

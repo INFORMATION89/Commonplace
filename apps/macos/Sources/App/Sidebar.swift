@@ -67,7 +67,7 @@ import UniformTypeIdentifiers
 }
 
 /// What the sidebar offers: the whole library, the loose notes, a binder, a book, and the ones deleted.
-private enum SidebarPlace: Hashable { case all, loose, deleted, binder(String), book(String) }
+private enum SidebarPlace: Hashable { case all, loose, tasks, deleted, binder(String), book(String) }
 
 /// A binder or book in the sidebar: one folder, with the folders inside it.
 private struct BinderNode: Identifiable {
@@ -100,6 +100,7 @@ struct LibrarySidebar: View {
     Task {
       switch place {
       case .deleted: await notes.showDeleted()
+      case .tasks: await notes.showTasks()
       case .all: await notes.showScope(.all)
       case .loose: await notes.showScope(.loose)
       case .binder(let path): await notes.showScope(.binder(path))
@@ -112,6 +113,7 @@ struct LibrarySidebar: View {
     VStack(spacing: 0) {
       List(selection: Binding<SidebarPlace?>(get: {
         if notes.showingDeleted { return .deleted }
+        if notes.showingTasks { return .tasks }
         switch notes.scope {
         case .all: return .all
         case .loose: return .loose
@@ -123,6 +125,7 @@ struct LibrarySidebar: View {
           Label("All Notes", systemImage: "note.text").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
           DropTarget(destination: "", notes: notes) { Label("Loose Notes", systemImage: "doc") }
             .tag(SidebarPlace.loose).accessibilityIdentifier("looseNotes")
+          Label("Tasks", systemImage: "checklist").tag(SidebarPlace.tasks).accessibilityIdentifier("tasks")
           Label("Recently Deleted", systemImage: "trash").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
         }
         // The heading stays when there is nothing under it: it is where the first binder is made.
@@ -433,7 +436,9 @@ struct Sidebar: View {
   var body: some View {
     VStack(spacing: 0) {
       if !state.headerInAccessory { ListHeader(notes: notes, state: state) }
-      if notes.showingDeleted { deleted } else { list }
+      if notes.showingDeleted { deleted }
+      else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }) }
+      else { list }
     }
     .background(Color(nsColor: state.paper ?? .windowBackgroundColor))
     .sheet(item: $state.moving) { request in
@@ -619,7 +624,7 @@ struct ListHeader: View {
         Spacer().frame(height: Metric.gap)
       }
       // A filtered list says so, with the way out.
-      if notes.typeFilter != .all && !notes.showingDeleted {
+      if notes.typeFilter != .all && !notes.showingDeleted && !notes.showingTasks {
         Button { Task { await notes.setTypeFilter(.all) } } label: {
           Label(notes.typeFilter.rawValue, systemImage: "xmark.circle.fill").font(.caption)
         }
@@ -645,13 +650,13 @@ struct ListHeader: View {
   }
 
   @ViewBuilder private var bookMark: some View {
-    if case .book(let path) = notes.scope, !notes.showingDeleted {
+    if case .book(let path) = notes.scope, !notes.showingDeleted, !notes.showingTasks {
       BookIcon(look: notes.details[path]).accessibilityHidden(true)
     }
   }
 
   @ViewBuilder private var title: some View {
-    if case .book(let path) = notes.scope, !notes.showingDeleted {
+    if case .book(let path) = notes.scope, !notes.showingDeleted, !notes.showingTasks {
       let binder = path.split(separator: "/").dropLast().joined(separator: "/")
       Menu {
         Section(path.split(separator: "/").joined(separator: " › ")) {

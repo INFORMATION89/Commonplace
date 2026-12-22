@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+@testable import CommonplaceNotes
+
+@MainActor struct TasksTests {
+    private let calendar = Day.calendar(TimeZone(identifier: "America/Toronto")!)
+    private func task(_ line: String) -> TaskLine { TaskLine(line, number: 0)! }
+    private func day(_ text: String) -> Day { Day(text)! }
+
+    @Test func theAgreedLineIsRead() {
+        let read = task("- [ ] Send booking details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week")
+        #expect(read.text == "Send booking details" && !read.done)
+        #expect(read.due == day("2026-12-25") && read.dueMinutes == 17 * 60)
+        #expect(read.reminder == Moment(day: day("2026-12-24"), minutes: 9 * 60))
+        #expect(read.repeats == "every week")
+        #expect(task("* [x] Done 📅 2026-12-25 ✅ 2026-12-26").done)
+    }
+
+    @Test func anythingElseIsOrdinaryText() {
+        #expect(task("- [ ] Call (due 17:00)").text == "Call (due 17:00)")
+        #expect(task("- [ ] Call (by 17:00) 📅 2026-12-25").text == "Call (by 17:00)")
+        for line in ["A 📅 2026-02-30", "A 📅 2026-12-25 📅 2026-12-26", "A 📅 2026-12-25 then more", "A ⏰ soon"] {
+            let read = task("- [ ] " + line)
+            #expect(read.text == line && read.due == nil && read.reminder == nil)
+        }
+        #expect(TaskLine("Buy [ ] milk", number: 0) == nil)
+    }
+
+    @Test func codeAndFrontMatterHoldNoTasks() {
+        let note = "---\n- [ ] no\n---\n- [ ] yes\r\n```\n- [ ] no\n```\n  1. [ ] also"
+        #expect(TaskLine.all(in: note).map(\.text) == ["yes", "also"])
+        #expect(TaskLine.all(in: note).map(\.number) == [3, 7])
+    }
+
+    @Test func repeatsKeepTheirDayThroughShortMonths() {
+        let last = Repeat("every month on the last")!
+        #expect(last.next(after: day("2026-01-31")) == day("2026-02-28"))
+        #expect(last.next(after: day("2026-02-28")) == day("2026-03-31"))
+        let thirtieth = Repeat("every month on the 30th")!
+        #expect(thirtieth.next(after: day("2028-01-30")) == day("2028-02-29"))
+        #expect(thirtieth.next(after: day("2028-02-29")) == day("2028-03-30"))
+        #expect(Repeat.yearly.next(after: day("2028-02-29")) == day("2029-02-28"))
+        #expect(Repeat.weekly.next(after: day("2026-12-28")) == day("2027-01-04"))
+        #expect(Repeat.daily.next(after: day("2026-03-07")) == day("2026-03-08"))
+        #expect(Repeat("every fortnight") == nil)
+    }
+
+    @Test func tasksAreGroupedByDeadlineOnce() {
+        let now = day("2026-12-21").date(minutes: 12 * 60, calendar)!
+        let lines = [
+            "late 📅 2026-12-20", "this morning (due 09:00) 📅 2026-12-21", "all day 📅 2026-12-21",
+            "soon ⏰ 2026-12-20 09:00 📅 2026-12-25", "someday ⏰ 2026-12-30 09:00",
+        ]
+        let tasks = lines.enumerated().map {
+            NoteTask(noteID: "n", title: "Trip", path: "Trip.md", task: TaskLine("- [ ] " + $0.element, number: $0.offset)!)
+        }
+        let all = TaskGroup.sections(tasks, completed: false, pastReminders: false, now: now, calendar: calendar)
+        #expect(all.map(\.group) == [.overdue, .today, .upcoming, .noDeadline])
+        #expect(all.map { $0.tasks.map(\.task.text) } == [["late", "this morning"], ["all day"], ["soon"], ["someday"]])
+        let past = TaskGroup.sections(tasks, completed: true, pastReminders: true, now: now, calendar: calendar)
+        #expect(past.flatMap { $0.tasks.map(\.task.text) } == ["soon"])
+    }
+}

@@ -202,7 +202,16 @@ Checked against their documentation on 2026-12-21:
 - Tasks reads its fields from the end of the line and stops at the first text it does not recognise ([auto-suggest, order of items](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Editing/Auto-Suggest.md)). `⏰` is not one of its fields, so every Tasks field (`📅`, `🔁`) must come after it. A repeat written before `⏰` would be ignored.
 - Tasks dates cannot include a time ([dates](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Dates.md)). So `📅` holds a date only; a time goes on `⏰`.
 - Reminder allows nothing but date and time between `⏰` and `📅`, and puts `⏰` before the Tasks fields ([Tasks interoperability](https://uphy.github.io/obsidian-reminder/guide/interop-tasks.html)). It needs its "Distinguish between reminder date and due date" setting, and reads `⏰` in the user's configured date format.
-- Not stated by either: that the whole example line above works in both. It needs a trial with both plugins before building.
+- Not stated by either: that the whole example line above works in both. It needs a trial with both plugins before any marker is written.
+
+Checked against both plugins' published parser source on 2026-12-21 (their default branches, not a pinned release; nothing was installed or run):
+
+- Tasks reads due `2026-12-25` and repeat `every week`; `(due 17:00) ⏰ 2026-12-24 09:00` stays in its description untouched. Completing a repeating task moves `📅` but leaves `⏰` at its old date.
+- Reminder, with default settings, takes `📅` as the alert date and ignores `⏰`. It reads `⏰` only with "Distinguish between reminder date and due date" on.
+- Neither rewrites `(due 17:00)`.
+- Tasks does not move `every month on the 30th` to the end of a short month; it skips the month. Whether its repeat library accepts `every month on the last` was not confirmed: add it to the trial.
+
+The Mac app reads these lines (`Notes/Tasks.swift`) for a read-only Tasks list. It writes none.
 - `📅` due date. `⏰` reminder date and time. `🔁` repeat rule. Times are local wall-clock time.
 - Only the edited line is spliced; every other byte stays. Unreadable or repeated markers are shown as plain text and not rewritten.
 - A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.

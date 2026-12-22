@@ -826,7 +826,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   var commandNoteIDs: [String] {
     let focus = commandFocus
     // Recently Deleted has its own actions, on its entries only.
-    if focus != .note, library?.notes.showingDeleted == true { return [] }
+    if focus != .note, library?.notes.showingDeleted == true || library?.notes.showingTasks == true { return [] }
     return focus.targets(selected: selectedNoteIDs, open: library?.notes.openID)
   }
   /// The commands that only work on the open note (rename, info, location) need it to be their one target.

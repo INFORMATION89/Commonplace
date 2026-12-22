@@ -1,0 +1,64 @@
+import SwiftUI
+
+/// The tasks of the whole library, by deadline. Read only until the line format has passed its trial: a row opens
+/// its note and nothing here changes one.
+struct TaskList: View {
+  let notes: NotesModel
+  let focusNote: () -> Void
+  @State private var completed = false
+  @State private var pastReminders = false
+
+  var body: some View {
+    let calendar = Day.calendar()
+    let sections = TaskGroup.sections(notes.tasks, query: notes.query, completed: completed, pastReminders: pastReminders, now: Date(), calendar: calendar)
+    List {
+      HStack {
+        Toggle("Completed", isOn: $completed).disabled(pastReminders)
+        Toggle("Past reminders", isOn: $pastReminders)
+      }
+      .toggleStyle(.button)
+      .controlSize(.small)
+      ForEach(sections, id: \.group) { section in
+        Section(section.group.rawValue) {
+          ForEach(section.tasks) { item in row(item, calendar: calendar) }
+        }
+      }
+    }
+    .listStyle(.inset)
+    .scrollContentBackground(.hidden)
+    .overlay {
+      if sections.isEmpty {
+        ContentUnavailableView(notes.tasks.isEmpty ? "No tasks" : "No tasks to show", systemImage: "checklist")
+      }
+    }
+  }
+
+  private func row(_ item: NoteTask, calendar: Calendar) -> some View {
+    let dates = [
+      item.task.due.flatMap { day in
+        day.date(minutes: item.task.dueMinutes ?? 0, calendar).map {
+          "Due " + $0.formatted(date: .abbreviated, time: item.task.dueMinutes == nil ? .omitted : .shortened)
+        }
+      },
+      item.task.reminder.flatMap { moment in
+        moment.day.date(minutes: moment.minutes, calendar).map { "Reminder " + $0.formatted(date: .abbreviated, time: .shortened) }
+      },
+      item.task.repeats.map { "Repeats " + $0 },
+    ].compactMap { $0 }
+    return Button {
+      Task { await notes.openNote(item.noteID); focusNote() }
+    } label: {
+      VStack(alignment: .leading, spacing: Metric.rowGap) {
+        HStack(alignment: .firstTextBaseline) {
+          if item.task.done { Image(systemName: "checkmark").accessibilityLabel("Completed") }
+          Text(item.task.text).lineLimit(2)
+        }
+        if !dates.isEmpty { Text(dates.joined(separator: " · ")).font(.caption) }
+        Text(item.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+}

@@ -169,4 +169,12 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 
 ## Proposed: Batch 2 (NOT approved, NOT built)
 
-Model: Claude Sonnet 5.6. Schedule on a checkbox (T-list) needs the page to say which checkbox line is selected or activated, and a host request to splice that line's markers ([Core API proposal E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line)). Both are bridge changes and need the owner's approval with exact message shapes. Quick Sticky needs no new message: it is a second window over the same page and messages, with one editor per note.
+Model: Claude Sonnet 5.6. Tasks need three new messages ([contract E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line)). `line` counts from 0 over the note's full text, front matter included; `text` is that line exactly, without its ending.
+
+| Message | Direction | Meaning |
+| --- | --- | --- |
+| `task {session, revision, line, text}` | Page to app | The caret is on a checkbox line, so Set Due Date and Set Reminder can be offered. `task {session}` with no line withdraws them |
+| `revealTask {session, line, text}` | App to page | Scroll to the line and highlight it briefly. Answers `shown`, or `ambiguous` when that line no longer holds exactly that text or an identical line exists elsewhere. Never edits |
+| `setTaskLine {session, revision, line, text, replacement}` | App to page | Replace that one line as a single undoable edit. Answers `done {revision}`, or `changed` with nothing edited when the revision or text no longer match |
+
+Saving stays the ordinary save. Nothing else in the note is rewritten. Quick Sticky needs no new message: it is a second window over the same page and messages, with one editor per note.
