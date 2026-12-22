@@ -39,7 +39,7 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 - The search field sits below the list title and actions. Search matches every word in titles or text in any order. All Notes searches the library. On Mac, starting inside a book defaults to that book. Show the scope and offer All Notes without retyping. [Owner-approved book navigation](../DECISIONS.md#d-032-addendum--browsing-books-on-mac) · Model: GPT-6.3 Astra.
 - **⌘F / Ctrl+F follows keyboard focus, never the pointer.** With focus in the list or sidebar it searches notes. With focus in the
   note it finds in the note. Clicking a column, or Escape from the note (below), moves focus there first.
-- Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note clears the search.
+- Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note where you are keeps the search and says “Created in …”; a new note that does not match is not added to the results.
 - The search words live once, in the model, not in the view.
 
 ## 3. Escape and moving between columns

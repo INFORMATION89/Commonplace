@@ -75,7 +75,7 @@ Cross-platform proposals · 20 December 2026 · Model: GPT-6. The [library contr
 
 **Recommendation for the first release.** Keep one prominent **New note** action. It creates a fresh loose note, even when another note is open. Loose Notes means the note has no folder. An unplaced note has no position on a canvas. A filed note can be unplaced, and a loose note can be on the desk.
 
-The [shared creation contract](specs/CORE_API.md) creates only at the library root. [Mac New Note](../apps/macos/Sources/Notes/NotesModel.swift) returns to All Notes, clears the search and requests title focus. While viewing Work, explain the destination in the action’s accessible description and make Loose Notes visible as the destination after creation. Do not offer **New note in Work** until the app can honor it. Creating at the root and then attempting a move would leave a misplaced note if the second step failed.
+The [shared creation contract](specs/CORE_API.md) creates only at the library root. [Mac New Note](../apps/macos/Sources/Notes/NotesModel.swift) keeps the current place and search, says “Created in …” while searching, and requests title focus. While viewing Work, explain the destination in the action’s accessible description and make Loose Notes visible as the destination after creation. Do not offer **New note in Work** until the app can honor it. Creating at the root and then attempting a move would leave a misplaced note if the second step failed.
 
 | Alternative | Benefit | Why choose differently here? |
 |---|---|---|

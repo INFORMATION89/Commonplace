@@ -45,7 +45,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 259 logic tests in 25 suites, one failing: `theSearchWordsAreOneCopyAndNewNoteClearsThem` expects New Note to clear the search, but `eeb87b9` keeps it. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 259 logic tests in 25 suites, all passing. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.
