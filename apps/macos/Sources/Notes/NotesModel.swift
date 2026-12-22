@@ -67,6 +67,8 @@ final class NotesModel {
     private var looksReadable = true
     /// Quitting was cancelled once because the page gave no answer; a second quit goes ahead.
     private var quitWarned = false
+    /// Quick Sticky's reason to wait, while a quit is being asked for.
+    private var quickStickyHeld: Notice?
     /// The looks file as last read or written, and looks that could not be written yet.
     private var looksBase: String?
     private var looksPending: String?
@@ -137,6 +139,7 @@ final class NotesModel {
     private(set) var roles = LibraryRoles()
     /// Book symbols and colors, from the library file.
     private(set) var details = LibraryDetails()
+    private var detailsUnreadable = false
     /// The lines that name each sticky in the list, with the file time they were read at.
     private(set) var stickyLines: [String: StickyLines] = [:]
     @ObservationIgnored private var stickyRead: [String: Int64] = [:]
@@ -282,9 +285,8 @@ final class NotesModel {
         await enqueue {
             self.attempt("Your binders could not be read") {
                 self.roles = try LibraryRoles(text: self.store.readRoles())
-                self.details = LibraryDetails(text: try self.store.readLibrary().text)
-                self.refreshPapers()
             }
+            self.readDetails()
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
                 return
@@ -426,7 +428,7 @@ final class NotesModel {
     /// and leaves the box open until its last occurrence. A completed repeat is offered back.
     func setTask(_ item: NoteTask, done: Bool) async {
         guard item.canCheck() else { return }
-        let repeating = done && item.task.line.contains("🔁")
+        let repeating = done && item.task.line.marked("🔁")
         let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
         let saved = await replaceLine(
             item, with: replacement,
@@ -839,7 +841,7 @@ final class NotesModel {
         }
         if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
         looksChanged = false
-        if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
+        if outcome.isSafe, !titleUnwritten, looksPending == nil, quickStickyHeld == nil { quitWarned = false }
         if outcome != .failed {
             state = reported > clean ? .saving : (outcome == .conflict ? .conflict : .saved)
             if failedBefore, notice?.kind == .error { notice = nil }
@@ -1005,10 +1007,12 @@ final class NotesModel {
     }
 
     /// Saves what is open. True when quitting loses nothing, or the text was kept in a recovery copy. A page that
-    /// does not answer cancels quitting once, with an explanation; asking again goes ahead.
-    func prepareToQuit() async -> Bool {
+    /// does not answer cancels quitting once, with an explanation; asking again goes ahead. So does Quick Sticky's
+    /// own reason, when it has one.
+    func prepareToQuit(quickSticky: Notice? = nil) async -> Bool {
         var allowed = true
         await enqueue {
+            self.quickStickyHeld = quickSticky
             let outcome = await self.performSave(forQuit: true)
             // Edits held only in memory: the person is told once and a second quit goes ahead.
             let held: Notice? =
@@ -1029,7 +1033,7 @@ final class NotesModel {
                             "The text is saved, but the looks you changed are not. Quit again to leave anyway."
                     )
                 } else {
-                    nil
+                    self.quickStickyHeld
                 }
             if let held, !self.quitWarned {
                 self.quitWarned = true
@@ -1313,6 +1317,23 @@ final class NotesModel {
         }
     }
 
+    /// Reads book and sticky details apart from the lists, which do not depend on them. A file that cannot be read
+    /// keeps the last good details and is said once; `writeDetails` refuses to change it.
+    private func readDetails() {
+        do {
+            details = try LibraryDetails(reading: store.readLibrary().text)
+            detailsUnreadable = false
+            refreshPapers()
+        } catch {
+            if !detailsUnreadable {
+                notice = Notice(
+                    kind: .warning, title: "Book and sticky details can’t be read",
+                    message: "The library file is damaged, unreadable or from a newer version. It is left unchanged.")
+            }
+            detailsUnreadable = true
+        }
+    }
+
     /// One change to the library file. False when the file could not take it.
     @discardableResult private func writeDetails(_ failed: String, _ change: (String) throws -> String) -> Bool {
         do {
@@ -1584,9 +1605,8 @@ final class NotesModel {
     /// Picks up changes made outside the app.
     func refresh() async {
         await enqueue {
+            self.readDetails()
             self.attempt("Your notes could not be refreshed") {
-                self.details = LibraryDetails(text: try self.store.readLibrary().text)
-                self.refreshPapers()
                 try self.reloadList()
                 if self.showingDeleted { try self.reloadDeleted() }
                 if self.showingTasks { try self.reloadTasks() }

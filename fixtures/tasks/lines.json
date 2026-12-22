@@ -954,6 +954,29 @@
      "result": null
     }
    ]
+  },
+  {
+   "name": "a repeat marker with a variation selector",
+   "line": "- [ ] a 📅 2026-12-25 🔁\ufe0f every day",
+   "read": {
+    "text": "a 📅 2026-12-25 🔁\ufe0f every day",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-01"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": null
+    }
+   ]
   }
  ]
 }

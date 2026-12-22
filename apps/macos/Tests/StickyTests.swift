@@ -124,4 +124,27 @@ import Testing
         #expect(rig.store.createdIn.count == 1 && rig.model.details.stickies.isEmpty)
         #expect(rig.store.library.text == "{" && rig.model.notice != nil)
     }
+
+    @Test func anUnreadableFileNeverStopsTheListsAndIsSaidOnce() async throws {
+        let rig = Rig()
+        let good = try LibraryDetails.text("", sticky: true, note: "n")
+        rig.store.library = LooksFile(text: good, hash: FakeStore.hash(good))
+        await rig.model.start()
+        rig.store.broken = ["readLibrary"]
+        rig.note("later")
+        await rig.model.refresh()
+        #expect(rig.model.notes.map(\.meta.id).contains("later"))
+        #expect(rig.model.details.stickies["n"] != nil && rig.model.notice != nil)
+        rig.model.notice = nil
+        await rig.model.refresh()
+        #expect(rig.model.notice == nil)
+    }
+
+    @Test func onlyAnEmptyFileIsNew() {
+        #expect(throws: Never.self) { try LibraryDetails(reading: "") }
+        for text in [" ", "\n\n", "{"] {
+            #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails(reading: text) }
+            #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails.text(text, sticky: true, note: "n") }
+        }
+    }
 }

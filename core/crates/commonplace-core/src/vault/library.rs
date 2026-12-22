@@ -53,7 +53,8 @@ impl Vault {
         self.save_app_file(LOOKS_FILE, LOOKS_RECOVERED_FOLDER, text, base_hash)
     }
 
-    /// Book and sticky details, under the same rules as `read_looks`.
+    /// Book and sticky details. Unlike looks, bytes that are not text are an
+    /// error, so no new file is started over them.
     pub fn read_library(&self) -> Result<LooksFile> {
         self.read_app_file(LIBRARY_FILE)
     }
@@ -65,11 +66,13 @@ impl Vault {
 
     fn read_app_file(&self, name: &str) -> Result<LooksFile> {
         let bytes = self.read(&join(APP_FOLDER, name))?.unwrap_or_default();
-        let text = String::from_utf8(bytes.clone()).unwrap_or_default();
-        Ok(LooksFile {
-            text,
-            hash: hash(&bytes),
-        })
+        let hash = hash(&bytes);
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) if name == LOOKS_FILE => String::new(),
+            Err(_) => return Err(Error::NotText),
+        };
+        Ok(LooksFile { text, hash })
     }
 
     fn save_app_file(

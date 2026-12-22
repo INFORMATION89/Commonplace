@@ -107,6 +107,13 @@ test("the page answers each message, edits nothing on a mismatch, and reports th
   assert.equal(page.revealTask(named), "ambiguous");
   assert.equal(edits, 1);
 });
+test("a repeat marker with a variation selector is a repeat to the editor too", () => {
+  const line = "- [ ] a 📅 2026-12-25 🔁\ufe0f every day";
+  const state = documentState(line);
+  // Its box may only be ticked or cleared by the app's completion, never rewritten as an ordinary task.
+  assert.equal(lineChange(state, { line: 0, text: line, replacement: line.replace("[ ]", "[X]") }), null);
+  assert.equal(lineChange(state, { line: 0, text: line, replacement: line.replace("12-25", "12-26") }), null);
+});
 test("every line the app writes is accepted, and only that line changes, whatever the line endings", () => {
   const { cases } = JSON.parse(readFileSync(new URL("../../fixtures/tasks/lines.json", import.meta.url), "utf8"));
   let checked = 0;

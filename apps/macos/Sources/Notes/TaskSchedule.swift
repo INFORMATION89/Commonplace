@@ -65,7 +65,7 @@ extension TaskLine {
 
     /// Whether the dates of this line can be written without touching anything else.
     var canSchedule: Bool {
-        guard let head, !text.isEmpty, !line.contains("✅") else { return false }
+        guard let head, !text.isEmpty, !line.marked("✅") else { return false }
         // A repeat the app cannot follow was written for something else to read: the line is left as it is.
         if let repeats, Repeat(repeats) == nil { return false }
         return head.firstMatch(of: /\s\^[\w-]+$/) == nil
@@ -90,7 +90,7 @@ extension TaskLine {
     /// What completing an open task makes of its line, wherever it was asked from: a repeat moves on, any other box
     /// is checked. Nil when it cannot be done.
     func completion(now: Date, calendar: Calendar) -> String? {
-        line.contains("🔁") ? advanced(now: now, calendar: calendar) : checked(true)
+        line.marked("🔁") ? advanced(now: now, calendar: calendar) : checked(true)
     }
 
     /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that
@@ -106,6 +106,12 @@ extension TaskLine {
         rule = anchored
         let today = Day(now, calendar)
         var next = rule.next(after: due)
+        // A daily or weekly rule left for years starts at its last date up to today, not one step at a time.
+        if rule == .daily || rule == .weekly {
+            let step = rule == .daily ? 1 : 7
+            let skip = due.days(to: today) / step * step
+            if skip > step { next = due.adding(days: skip) }
+        }
         while next < today || (next == today && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false)) {
             let later = rule.next(after: next)
             guard later > next else { return nil }

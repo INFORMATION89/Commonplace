@@ -6,10 +6,69 @@ import Foundation
 @MainActor final class QuickSession {
     enum Outcome: Equatable {
         case saved
-        /// The page did not give its text: what it showed last may be newer than the draft.
-        case silent
-        /// The text is in the private draft and not yet in the note.
-        case failed(titleTaken: Bool)
+        /// The page did not give its text: what it showed last may be newer than what was kept.
+        case silent(kept: Bool)
+        /// The text is not in the note. `kept`: it is in the private draft.
+        case failed(titleTaken: Bool, kept: Bool)
+
+        /// What was taken is in the note or in the draft file.
+        var isKept: Bool {
+            switch self {
+            case .saved: true
+            case .silent(let kept), .failed(_, let kept): kept
+            }
+        }
+
+        /// What the window says, or nil.
+        var message: String? {
+            let nowhere = "This Quick Sticky is not saved anywhere yet. Keep this window open; Done tries again."
+            return switch self {
+            case .saved: nil
+            case .silent(kept: true): "The editor is not answering. What you typed last may not be saved."
+            case .silent(kept: false): "The editor is not answering, and this Quick Sticky is not saved anywhere yet."
+            case .failed(titleTaken: true, kept: true): "Another note has that title. Change the title to finish saving."
+            case .failed(titleTaken: true, kept: false):
+                "Another note has that title, and this Quick Sticky is not saved anywhere yet. Change the title."
+            case .failed(titleTaken: false, kept: true):
+                "This Quick Sticky is not saved to Loose Notes yet. Its text is kept on this Mac; Done tries again."
+            case .failed(titleTaken: false, kept: false): nowhere
+            }
+        }
+
+        /// Told when the main window takes the note over.
+        var handOverMessage: String? {
+            switch self {
+            case .saved: nil
+            case .silent(kept: true): "The editor did not answer, so your last words may be missing from the note."
+            case .failed(_, kept: true):
+                "Some of it is not in the note yet. It is kept on this Mac, under File › Unfinished Quick Stickies."
+            case .silent(kept: false), .failed(_, kept: false):
+                "Some of it is not saved anywhere yet. It is still in the Quick Sticky window."
+            }
+        }
+
+        /// Why quitting waits once: words that would be lost. A draft that is kept does not hold it.
+        var quitNotice: Notice? {
+            let message: String? =
+                switch self {
+                case .silent: "What you typed last in Quick Sticky may not be saved. Quit again to leave anyway."
+                case .failed(_, kept: false): "Its text is not saved anywhere yet. Quit again to leave anyway."
+                case .saved, .failed: nil
+                }
+            return message.map { Notice(kind: .error, title: "Check your Quick Sticky", message: $0) }
+        }
+
+        enum Closing { case end, stay, hide }
+
+        /// What closing the window does. It stays while the text is in neither place, and once for a silent page.
+        func closing(warned: Bool) -> Closing {
+            switch self {
+            case .saved: .end
+            case _ where !isKept: .stay
+            case .silent where !warned: .stay
+            default: .hide
+            }
+        }
     }
 
     let capture: QuickCapture
@@ -23,6 +82,11 @@ import Foundation
     /// The capture's note has been marked as a sticky.
     var isMarked: Bool { marked != nil }
     private var isOpen = false
+    /// Changes the page has reported, and how many of them the last take covered.
+    private var edits = 0
+    private var covered = 0
+    /// The page reported a change that has not been taken.
+    var isBehind: Bool { edits != covered }
     private var last: Task<Void, Never>?
 
     init(capture: QuickCapture, page: any EditorPage, mark: @escaping (String, String?) -> Bool) {
@@ -54,20 +118,32 @@ import Foundation
         }
     }
 
+    /// The page reported a change.
+    func edited() { edits += 1 }
+
     /// Takes what the page holds into the private draft. False when it could not be had or kept.
     @discardableResult func take() async -> Bool {
-        await inOrder { await self.performTake() }
+        await inOrder { await self.performTake() && self.capture.isKept }
     }
 
     private func performTake() async -> Bool {
         // Nothing was ever shown: there is nothing the draft does not have.
         guard isOpen else { return true }
+        let seen = edits
         guard let taken = await page.take(session: session) else { return false }
-        do {
-            try capture.type(taken.text)
-            try capture.set(title: taken.title)
-        } catch { return false }
+        covered = seen
+        // A draft that cannot be written is remembered by the capture and tried again.
+        try? capture.type(taken.text)
+        try? capture.set(title: taken.title)
         return true
+    }
+
+    /// `save` before the capture ends: again while the page reports typing newer than what was taken. The caller
+    /// ends it only if `isBehind` is still false, with nothing awaited in between.
+    func settle() async -> Outcome {
+        var outcome = await save()
+        for _ in 0..<AppConfig.leaveAttempts where isBehind && outcome == .saved { outcome = await save() }
+        return outcome
     }
 
     /// Takes the page's text and puts it in the note.
@@ -77,13 +153,13 @@ import Foundation
             do { try self.capture.save() } catch {
                 self.markNote()
                 // A page that gave nothing matters more: the draft may be behind what was typed.
-                guard taken else { return .silent }
+                guard taken else { return .silent(kept: self.capture.isKept) }
                 var titleTaken = false
                 if case VaultError.AlreadyExists = error { titleTaken = true }
-                return .failed(titleTaken: titleTaken)
+                return .failed(titleTaken: titleTaken, kept: self.capture.isKept)
             }
             self.markNote()
-            return taken ? .saved : .silent
+            return taken ? .saved : .silent(kept: self.capture.isKept)
         }
     }
 

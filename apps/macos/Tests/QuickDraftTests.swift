@@ -136,11 +136,11 @@ import Testing
         #expect(await quick.open())
         page.text = "one"
         store.failing = ["save"]
-        #expect(await quick.save() == .failed(titleTaken: false))
+        #expect(await quick.save() == .failed(titleTaken: false, kept: true))
         #expect(drafts.all().map(\.body) == ["one"])
         page.answers = false
         store.failing = []
-        #expect(await quick.save() == .silent)
+        #expect(await quick.save() == .silent(kept: true))
         #expect(store.notes.count == 1)
     }
 
@@ -151,12 +151,91 @@ import Testing
         #expect(await quick.open())
         page.text = "body"
         page.typedTitle = "Taken"
-        #expect(await quick.save() == .failed(titleTaken: true))
+        #expect(await quick.save() == .failed(titleTaken: true, kept: true))
         #expect(drafts.all().count == 1)
         page.typedTitle = "Mine"
         #expect(await quick.save() == .saved)
         #expect(store.notes.values.contains { $0.meta.title == "Mine" && $0.text.hasSuffix("body") })
         #expect(store.notes.count == 2 && drafts.all().isEmpty)
+    }
+
+    /// A folder that cannot be made: a plain file is in its place.
+    private func blocked() throws -> (QuickDraftStore, URL) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "drafts-\(UUID().uuidString)")
+        try Data().write(to: folder)
+        return (QuickDraftStore(folder: folder), folder)
+    }
+
+    @Test func aDraftThatCannotBeWrittenStillReachesTheLibraryAndIsTriedAgain() async throws {
+        let (drafts, folder) = try blocked()
+        let (store, page) = (FakeStore(), FakePage())
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.text = "one"
+        #expect(await !quick.take())
+        #expect(!quick.capture.isKept)
+        // The same text again is tried again rather than taken as kept.
+        #expect(await !quick.take())
+        #expect(await quick.save() == .saved)
+        #expect(quick.capture.isKept && store.notes.values.first?.text.hasSuffix("one") == true)
+
+        // With the library failing too, the text is in neither place: the window stays and quitting waits.
+        page.text = "two"
+        store.broken = ["save"]
+        let lost = await quick.save()
+        #expect(lost == .failed(titleTaken: false, kept: false))
+        #expect(lost.closing(warned: false) == .stay && lost.closing(warned: true) == .stay)
+        #expect(lost.quitNotice != nil && lost.message?.contains("not saved anywhere yet") == true)
+        #expect(lost.handOverMessage?.contains("not saved anywhere yet") == true)
+        try FileManager.default.removeItem(at: folder)
+        let kept = await quick.save()
+        #expect(kept == .failed(titleTaken: false, kept: true))
+        #expect(drafts.all().map(\.body) == ["two"])
+        #expect(kept.closing(warned: false) == .hide && kept.quitNotice == nil)
+    }
+
+    @Test func aSilentPageStaysOnceAndHoldsAQuitOnce() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.answers = false
+        let outcome = await quick.save()
+        #expect(outcome.closing(warned: false) == .stay && outcome.closing(warned: true) == .hide)
+        let rig = Rig()
+        await rig.model.start()
+        #expect(await !rig.model.prepareToQuit(quickSticky: outcome.quitNotice))
+        #expect(rig.model.notice == outcome.quitNotice)
+        #expect(await rig.model.prepareToQuit(quickSticky: outcome.quitNotice))
+    }
+
+    @Test func aTakenTitleThenARestartStillMakesOneNote() async throws {
+        let (store, page, drafts) = setup()
+        _ = try store.create(title: "Taken", folder: "")
+        let first = session(store, page, drafts)
+        #expect(await first.open())
+        page.text = "one"
+        page.typedTitle = "Taken"
+        #expect(await first.save() == .failed(titleTaken: true, kept: true))
+        let again = session(store, FakePage(), drafts, restoring: drafts.all().first)
+        try again.capture.type("one two")
+        try again.capture.set(title: "Mine")
+        try again.capture.save()
+        #expect(store.notes.count == 2 && drafts.all().isEmpty)
+        #expect(store.notes.values.contains { $0.meta.title == "Mine" && $0.text.hasSuffix("---\none two") })
+    }
+
+    @Test func typingDuringTheClosingSaveIsTakenBeforeTheCaptureEnds() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.text = "one"
+        page.afterTake = {
+            page.afterTake = nil
+            page.text = "one two"
+            quick.edited()
+        }
+        #expect(await quick.settle() == .saved)
+        #expect(!quick.isBehind && store.notes.values.first?.text.hasSuffix("one two") == true)
     }
 
     @Test func aRepeatingBoxAdvancesOnceAndARefusedOrStaleAskChangesNothing() async {

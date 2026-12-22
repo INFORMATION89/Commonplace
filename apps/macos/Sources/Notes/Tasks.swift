@@ -105,6 +105,11 @@ enum Repeat: Equatable {
     }
 }
 
+extension StringProtocol {
+    /// Whether a task marker is there, also when a variation selector follows it. The editor reads it the same way.
+    func marked(_ marker: Unicode.Scalar) -> Bool { unicodeScalars.contains(marker) }
+}
+
 struct TaskLine: Equatable {
     /// The line as it is in the note, and which line of the note it is.
     var line: String
@@ -167,7 +172,7 @@ struct TaskLine: Equatable {
             }
         }
         // A marker left over or written twice is not understood: the line is shown as it is.
-        if repeated || rest.contains("📅") || rest.contains("⏰") || rest.contains("🔁") {
+        if repeated || rest.marked("📅") || rest.marked("⏰") || rest.marked("🔁") {
             (due, reminder, repeats, rest, repeated) = (nil, nil, nil, plain, true)
         } else if due != nil, let found = rest.firstMatch(of: /\s*\(due (\d{2}:\d{2})\)$/),
                   let time = TaskLine.minutes(found.1) {
@@ -227,8 +232,8 @@ struct NoteTask: Identifiable, Equatable {
     var id: String { "\(noteID):\(task.number)" }
     /// A task with a completion date is changed only in its note. So is a repeating one the app cannot move on.
     func canCheck(now: Date = Date(), calendar: Calendar = Day.calendar()) -> Bool {
-        if task.line.contains("✅") { return false }
-        if !task.line.contains("🔁") { return true }
+        if task.line.marked("✅") { return false }
+        if !task.line.marked("🔁") { return true }
         return task.advanced(now: now, calendar: calendar) != nil
     }
     var location: String {

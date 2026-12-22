@@ -32,6 +32,24 @@ struct TaskScheduleTests {
         #expect(task("- [ ] a").line(with: Schedule(repeats: "every day")) == nil)
     }
 
+    @Test func aMarkerWithAVariationSelectorIsNeverTickedAsAnOrdinaryTask() {
+        for marker in ["🔁\u{FE0F} every day", "✅\u{FE0F} 2026-12-01"] {
+            let line = "- [ ] a \(marker)"
+            #expect(!item(line).canCheck())
+        }
+        let repeating = "- [ ] a 🔁\u{FE0F} every day"
+        #expect(task(repeating).completion(now: at("2026-12-25"), calendar: calendar) == nil)
+    }
+
+    @Test func aDailyRepeatLeftForCenturiesAdvancesAtOnce() {
+        let line = "- [ ] a 📅 1700-01-01 🔁 every day"
+        let began = Date()
+        for _ in 0..<200 {
+            #expect(task(line).advanced(now: at("2026-12-25"), calendar: calendar) == "- [ ] a 📅 2026-12-26 🔁 every day")
+        }
+        #expect(Date().timeIntervalSince(began) < 2)
+    }
+
     @Test func monthlyFromThe31stComesBackToTheEndOfTheMonth() {
         var line = "- [ ] Rent 📅 2027-01-31 🔁 every month"
         var days: [String] = []

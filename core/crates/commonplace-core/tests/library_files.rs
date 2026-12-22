@@ -288,6 +288,30 @@ fn library_details_follow_the_looks_rules_in_their_own_file() {
 }
 
 #[test]
+fn a_damaged_library_file_is_an_error_and_is_left_alone() {
+    let (folder, vault) = vault();
+    let path = folder
+        .path()
+        .join("Library")
+        .join(APP_FOLDER)
+        .join(LIBRARY_FILE);
+    let empty = vault.read_library().unwrap();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, [0xff, 0xfe, 0x00, 0x41]).unwrap();
+    assert!(matches!(vault.read_library(), Err(Error::NotText)));
+    assert!(matches!(
+        vault.save_library("{\"format\":1}", &empty.hash),
+        Err(Error::NotText)
+    ));
+    assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe, 0x00, 0x41]);
+    // A zero-byte file is new; whitespace comes back as it is, for the app to refuse.
+    fs::write(&path, "").unwrap();
+    assert_eq!(vault.read_library().unwrap(), empty);
+    fs::write(&path, " \n").unwrap();
+    assert_eq!(vault.read_library().unwrap().text, " \n");
+}
+
+#[test]
 fn a_note_is_made_in_an_existing_folder_and_nowhere_else() {
     let (folder, vault) = vault();
     let library = folder.path().join("Library");

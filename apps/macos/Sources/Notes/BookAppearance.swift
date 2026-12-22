@@ -59,7 +59,12 @@ struct LibraryDetails: Equatable {
 
     /// A damaged or newer file gives plain books.
     init(text: String) {
-        guard let file = try? Self.object(text) else { return }
+        self = (try? LibraryDetails(reading: text)) ?? LibraryDetails()
+    }
+
+    /// As `init(text:)`, but a damaged or newer file is an error.
+    init(reading text: String) throws {
+        let file = try Self.object(text)
         for (id, value) in file["stickies"] as? [String: Any] ?? [:] {
             guard let entry = value as? [String: Any], entry["type"] as? String == "sticky" else { continue }
             stickies[id] = Sticky(tint: entry["tint"] as? String)
@@ -81,8 +86,9 @@ struct LibraryDetails: Equatable {
     struct Unwritable: Error {}
 
     private static func object(_ text: String) throws -> [String: Any] {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ["format": format] }
-        guard let file = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+        // Only a missing or empty file is new. Anything else that is not the file we know is left alone.
+        if text.isEmpty { return ["format": format] }
+        guard let file = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
             let version = file["format"] as? Int, version <= format
         else { throw Unwritable() }
         return file

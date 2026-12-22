@@ -59,6 +59,8 @@ struct QuickDraftStore {
     private let store: any NoteStoring
     private let drafts: QuickDraftStore
     private var unsaved: Bool
+    /// The draft, as it is now, is in its private file.
+    private var onDisk: Bool
 
     /// A new capture, or one restored from its draft file.
     init(store: any NoteStoring, drafts: QuickDraftStore, restoring: QuickDraft? = nil) {
@@ -66,31 +68,49 @@ struct QuickDraftStore {
         self.drafts = drafts
         draft = restoring ?? QuickDraft()
         unsaved = restoring != nil
+        onDisk = restoring != nil
+    }
+
+    /// False only while there is something to lose and it is in neither the note nor the draft file.
+    var isKept: Bool { !hasUnsavedText || onDisk }
+
+    private func keep() throws {
+        onDisk = false
+        try drafts.keep(draft)
+        onDisk = true
+    }
+
+    /// A draft that could not be written is written again, even when nothing has changed since.
+    private func keepIfNeeded() throws {
+        if unsaved, !onDisk { try keep() }
     }
 
     /// Keeps the text privately. The library is not touched.
     func type(_ body: String) throws {
-        guard body != draft.body else { return }
-        draft.body = body
-        unsaved = true
-        try drafts.keep(draft)
+        if body != draft.body {
+            draft.body = body
+            (unsaved, onDisk) = (true, false)
+        }
+        try keepIfNeeded()
     }
 
     /// Keeps a typed title or a chosen paper with the draft, under the same rule: privately, before the library.
     func set(title: String? = nil, tint: String? = nil) throws {
         let next = (title ?? draft.title, tint ?? draft.tint)
-        guard next != (draft.title, draft.tint) else { return }
-        // A paper alone is not a note: it rides along with the first real input.
-        if next.0 != draft.title { unsaved = true }
-        (draft.title, draft.tint) = next
-        if unsaved { try drafts.keep(draft) }
+        if next != (draft.title, draft.tint) {
+            // A paper alone is not a note: it rides along with the first real input.
+            if next.0 != draft.title { unsaved = true }
+            (draft.title, draft.tint) = next
+            onDisk = false
+        }
+        try keepIfNeeded()
     }
 
     /// Use Inherited: no paper of its own.
     func inheritTint() throws {
         guard draft.tint != nil else { return }
-        draft.tint = nil
-        if unsaved { try drafts.keep(draft) }
+        (draft.tint, onDisk) = (nil, false)
+        try keepIfNeeded()
     }
 
     var hasUnsavedText: Bool { unsaved && (draft.noteID != nil || !draft.body.isEmpty || draft.title != nil) }
@@ -99,12 +119,14 @@ struct QuickDraftStore {
     /// and a cleared one is saved empty, never deleted. On a failure the draft file stays for another try.
     func save() throws {
         guard hasUnsavedText else { return }
+        // A draft that cannot be written never stops the text going to the library.
+        try? keepIfNeeded()
         if draft.noteID == nil {
             let made = try store.create(title: nil, folder: "")
             draft.noteID = made.meta.id
             draft.header = made.text
             draft.baseHash = made.hash
-            try drafts.keep(draft)
+            try? keep()
         }
         guard let id = draft.noteID else { return }
         do {
@@ -120,16 +142,19 @@ struct QuickDraftStore {
         } catch VaultError.NotFound {
             // The note was removed, or is in Recently Deleted: that one stays where it is, and the next try makes a new one for the same text.
             (draft.noteID, draft.renamed) = (nil, nil)
-            try drafts.keep(draft)
+            try? keep()
             throw VaultError.NotFound
         }
+        // Recorded before the rename: a restart after a refused title carries on in the same note.
+        try? keep()
         // A title that is taken keeps the draft, so it can be changed and saved again.
         if let title = draft.title, title != draft.renamed, let id = draft.noteID {
             _ = try store.rename(id, to: title)
             draft.renamed = title
         }
         unsaved = false
-        try drafts.remove(draft.key)
+        // The text is in the note. A draft left behind is only offered again.
+        try? drafts.remove(draft.key)
     }
 
     /// The front matter of a note, which holds its id: the copy's own, never the original's.

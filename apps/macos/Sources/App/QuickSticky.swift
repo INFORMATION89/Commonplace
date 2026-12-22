@@ -150,10 +150,14 @@ final class QuickPanel: NSPanel {
     remember()
     Task {
       // The one on screen keeps its own draft if it cannot be saved now.
-      if let session, await session.save() == .silent, !warned {
-        warned = true
-        report(.silent)
-        return front()
+      if let session {
+        let outcome = await session.settle()
+        guard self.session === session else { return }
+        if session.isBehind || outcome.closing(warned: warned) == .stay {
+          warned = true
+          report(outcome)
+          return front()
+        }
       }
       retire()
       present(draft)
@@ -276,6 +280,7 @@ final class QuickPanel: NSPanel {
   /// Kept privately at once; put in the note when typing pauses.
   private func textChanged() {
     guard let session else { return }
+    session.edited()
     saving?.cancel()
     saving = Task {
       await session.take()
@@ -285,17 +290,9 @@ final class QuickPanel: NSPanel {
     }
   }
 
-  /// Says what went wrong, naming the capture and never its text in a log. True when nothing did.
+  /// Says what went wrong, never naming the text in a log. True when nothing did.
   @discardableResult private func report(_ outcome: QuickSession.Outcome) -> Bool {
-    switch outcome {
-    case .saved: show(nil)
-    case .silent: show("The editor is not answering. What you typed last may not be saved.")
-    case .failed(let titleTaken):
-      show(
-        titleTaken
-          ? "Another note has that title. Change the title to finish saving."
-          : "This Quick Sticky is not saved to Loose Notes yet. Its text is kept on this Mac; Done tries again.")
-    }
+    show(outcome.message)
     return outcome == .saved
   }
 
@@ -326,7 +323,7 @@ final class QuickPanel: NSPanel {
     guard let session else { return then(nil) }
     saving?.cancel()
     Task {
-      guard report(await session.save()), self.session === session else { return }
+      guard report(await session.settle()), self.session === session, !session.isBehind else { return }
       let id = session.capture.draft.noteID
       retire()
       then(id)
@@ -334,22 +331,23 @@ final class QuickPanel: NSPanel {
     }
   }
 
-  /// A saved capture ends here, so the next one is new. Otherwise it stays, with its draft.
+  /// A saved capture ends here, so the next one is new. Otherwise it stays, with its text.
   private func close() {
     saving?.cancel()
     Task {
       guard let session else { return hide() }
-      let outcome = await session.save()
-      guard self.session === session else { return }
-      if report(outcome) {
+      let outcome = await session.settle()
+      // Typed during the save: the window stays, and the pause after that typing saves it.
+      guard self.session === session, !session.isBehind else { return }
+      report(outcome)
+      switch outcome.closing(warned: warned) {
+      case .end:
         retire()
         hide()
         await notes.refresh()
-      } else if outcome == .silent, !warned {
-        // The window stays once, so the message is seen.
-        warned = true
-      } else {
-        hide()
+      // The window stays, so the message is seen.
+      case .stay: warned = true
+      case .hide: hide()
       }
     }
   }
@@ -363,23 +361,32 @@ final class QuickPanel: NSPanel {
   private func handOver(_ id: String) async {
     guard let session, session.capture.draft.noteID == id else { return }
     saving?.cancel()
-    let outcome = await session.save()
-    if outcome != .saved {
-      notes.notice = Notice(
-        kind: .warning, title: "Check what you typed in Quick Sticky",
-        message: outcome == .silent
-          ? "The editor did not answer, so your last words may be missing from the note."
-          : "Some of it is not in the note yet. It is kept on this Mac, under File › Unfinished Quick Stickies.")
+    let outcome = await session.settle()
+    if let message = outcome.handOverMessage {
+      notes.notice = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: message)
     }
-    // Anything not saved stays in its draft, and is offered again.
+    // With the text in neither place, or typing not yet taken, the window keeps it.
+    guard outcome.isKept, !session.isBehind else {
+      report(outcome)
+      return
+    }
+    // Anything not in the note stays in its draft, and is offered again.
     retire()
     panel.orderOut(nil)
   }
 
-  /// Leaving the app or quitting. A failed save leaves the private draft for the next run.
-  func save() async {
-    guard let session else { return }
-    report(await session.save())
+  /// Leaving the app or quitting. The notice is why a quit should wait, when words would be lost.
+  @discardableResult func save() async -> Notice? {
+    guard let session else { return nil }
+    let outcome = await session.settle()
+    report(outcome)
+    return session.isBehind ? QuickSession.Outcome.silent(kept: session.capture.isKept).quitNotice : outcome.quitNotice
+  }
+
+  /// Puts the window in front, with its message.
+  func reveal() {
+    guard session != nil else { return }
+    front()
   }
 
   @objc private func toggleFloat() {
