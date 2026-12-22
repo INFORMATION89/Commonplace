@@ -785,8 +785,10 @@ struct ListHeader: View {
       ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
         viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
       }
-      // Tasks are made inside notes, so their list offers no compose.
-      if !notes.showingTasks {
+      // Tasks have their own compose: a line in the Tasks note, not a new note.
+      if notes.showingTasks {
+        ListActionButton(symbol: "plus", label: "New Task", identifier: "listNewTask", help: "New Task") { _ in NewTaskSheet.present(notes) }
+      } else {
         ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
           Task { await notes.newNote() }
         }

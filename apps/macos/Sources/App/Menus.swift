@@ -178,6 +178,9 @@ import AppKit
     let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
     let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
+    let newTask = ActionItem("New Task…", key: "n", symbol: "checklist") { if let notes = window.library?.notes { NewTaskSheet.present(notes) } }
+    newTask.keyEquivalentModifierMask = [.command, .option]
+    newTask.available = { window.library != nil }
     let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }
     quick.available = { window.quickSticky != nil }
     quick.everywhere = true
@@ -201,7 +204,7 @@ import AppKit
       item.available = { caret() != nil }
       dates.append(item)
     }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, sticky, quick, unfinished, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, newTask, sticky, quick, unfinished, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
