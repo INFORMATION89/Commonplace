@@ -398,8 +398,10 @@ final class NotesModel {
         await openNote(item.noteID)
         await enqueue {
             guard let current = self.open, current.meta.id == item.noteID else { return }
-            guard await self.page.setTaskDone(
-                session: current.session, line: item.task.number, text: item.task.line, done: done)
+            guard let replacement = item.task.checked(done),
+                await self.page.setTaskLine(
+                    session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
+                    replacement: replacement)
             else { return self.taskNotFound() }
             _ = await self.performSave()
             self.tasksRead[item.noteID] = nil

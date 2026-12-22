@@ -103,8 +103,17 @@ struct TaskLine: Equatable {
         return parts[0] * 60 + parts[1]
     }
 
+    /// The line with its box set, or nil when it already is.
+    func checked(_ done: Bool) -> String? {
+        guard done != self.done, let open = line.firstIndex(of: "[") else { return nil }
+        var next = line
+        let box = next.index(after: open)
+        next.replaceSubrange(box...box, with: done ? "x" : " ")
+        return next
+    }
+
     init?(_ line: String, number: Int) {
-        guard let box = line.wholeMatch(of: /\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)/) else { return nil }
+        guard let box = line.wholeMatch(of: /(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)/) else { return nil }
         (self.line, self.number, done) = (line, number, box.1 != " ")
         var rest = String(box.2).trimmingCharacters(in: .whitespaces)
         let plain = rest
@@ -150,18 +159,32 @@ struct TaskLine: Equatable {
         let lines = note.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var start = 0
         if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { start = end + 1 }
-        var fence: String?
+        var fence: (mark: Character, length: Int)?
         var found: [TaskLine] = []
+        var inList = false
         for number in start..<lines.count {
             let line = lines[number]
-            let trimmed = line.drop { $0 == " " }
+            // Quote markers are set aside, so a quoted fence or checkbox reads like any other.
+            var inner = Substring(line)
+            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) { inner = inner[quote.range.upperBound...] }
+            let trimmed = inner.drop { $0 == " " || $0 == "\t" }
+            let run = trimmed.prefix { $0 == trimmed.first }.count
             if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil }
-            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
-            } else if let task = TaskLine(line, number: number) {
-                found.append(task)
+                if trimmed.first == open.mark, run >= open.length, trimmed.dropFirst(run).allSatisfy(\.isWhitespace) {
+                    fence = nil
+                }
+                continue
             }
+            if let mark = trimmed.first, mark == "`" || mark == "~", run >= 3,
+               mark == "~" || !trimmed.dropFirst(run).contains("`") {
+                fence = (mark, run)
+                continue
+            }
+            // Four spaces make code, unless the line belongs to a list above it.
+            let indented = inner.hasPrefix("    ") || inner.hasPrefix("\t")
+            if !indented, !trimmed.isEmpty { inList = trimmed.prefixMatch(of: /(?:[-*+]|\d+[.)])\s/) != nil }
+            if indented, !inList { continue }
+            if let task = TaskLine(line, number: number) { found.append(task) }
         }
         return found
     }

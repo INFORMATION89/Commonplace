@@ -113,12 +113,11 @@ import Foundation
     await call("revealTask", ["session": session, "line": line, "text": text]) as? String == "shown"
   }
 
-  func setTaskMarkers(session: String, line: Int, text: String, markers: String) async -> Bool {
-    await call("setTaskMarkers", ["session": session, "line": line, "text": text, "markers": markers]) as? String == "done"
-  }
-
-  func setTaskDone(session: String, line: Int, text: String, done: Bool) async -> Bool {
-    await call("setTaskDone", ["session": session, "line": line, "text": text, "done": done]) as? String == "done"
+  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> Bool {
+    let request: [String: Any] = [
+      "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement,
+    ]
+    return await call("setTaskLine", request) is [String: Any]
   }
 
   func restart() { reload() }

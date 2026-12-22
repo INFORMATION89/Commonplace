@@ -8,7 +8,7 @@ import { outline } from "./search.mjs";
 import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./looks.mjs";
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
-import { taskAt, findTask, doneChange, markerChange } from "./tasks.mjs";
+import { taskAt, findTask, lineChange } from "./tasks.mjs";
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 
@@ -140,24 +140,22 @@ export class Library {
     this.writing.revealLine(found.from);
     return "shown";
   }
-  setTaskDone(request) { return this.changeTask(request, doneChange); }
-  setTaskMarkers(request) { return this.changeTask(request, markerChange); }
   // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
-  changeTask(request, make) {
+  setTaskLine(request) {
     if (!this.current(request.session)) return null;
-    const { view } = this.writing, change = make(view.state, request);
+    const { view } = this.writing, change = request.revision === this.revision ? lineChange(view.state, request) : null;
     if (!change) return "changed";
     view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
-    return "done";
+    return { revision: this.revision };
   }
   // Which checkbox line the caret is on, told once each time it changes.
   reportTask() {
     if (!this.session) return;
     const { state } = this.writing.view, found = taskAt(state, state.selection.main.head);
-    const next = JSON.stringify([this.session, found]);
+    const next = JSON.stringify([this.session, this.revision, found]);
     if (next === this.task || (!found && this.task === undefined)) return;
     this.task = next;
-    this.post({ type: "task", session: this.session, ...found });
+    this.post({ type: "task", session: this.session, revision: this.revision, ...found });
   }
 
   // --- Page to app ---

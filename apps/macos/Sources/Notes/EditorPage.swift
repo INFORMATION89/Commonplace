@@ -77,10 +77,9 @@ protocol EditorPage: AnyObject {
     func focusTitle() async
     /// False when that line changed or reads like another, or the page did not answer. Nothing is edited.
     func revealTask(session: String, line: Int, text: String) async -> Bool
-    /// Replaces the deadline, reminder and repeat text of one line. No control calls it until the Obsidian trial passes.
-    func setTaskMarkers(session: String, line: Int, text: String, markers: String) async -> Bool
-    /// False when nothing was changed. The change is reported and saved like typing.
-    func setTaskDone(session: String, line: Int, text: String, done: Bool) async -> Bool
+    /// Replaces one checkbox line with `replacement`, which differs only in its box or its date text. False when
+    /// nothing was changed. The change is reported and saved like typing.
+    func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> Bool
     /// Starts the page afresh after it stopped or stopped answering.
     func restart()
 }

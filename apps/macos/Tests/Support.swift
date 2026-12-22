@@ -201,7 +201,9 @@ final class FakeStore: NoteStoring {
         guard var entry = notes[id] else { throw VaultError.NotFound }
         if Self.hash(entry.text) != baseHash {
             counter += 1
-            let copy = add("copy-\(counter)", title: "\(entry.meta.title) (conflict \(counter))", text: text)
+            // The core gives a conflict copy its own id.
+            let own = text.replacingOccurrences(of: "\nid: \(id)\n", with: "\nid: copy-\(counter)\n")
+            let copy = add("copy-\(counter)", title: "\(entry.meta.title) (conflict \(counter))", text: own)
             return .conflict(copy: copy)
         }
         var written = text
@@ -408,21 +410,19 @@ final class FakePage: EditorPage {
         return session == self.session && taskLines.indices.contains(line) && taskLines[line] == wanted
     }
 
-    func setTaskDone(session: String, line: Int, text wanted: String, done: Bool) async -> Bool {
-        calls.append("done \(line)")
+    func setTaskLine(session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String)
+        async -> Bool
+    {
+        calls.append("line \(line)")
         var lines = taskLines
-        guard session == self.session, lines.indices.contains(line), lines[line] == wanted else { return false }
-        lines[line] = wanted.replacingOccurrences(of: done ? "[ ]" : "[x]", with: done ? "[x]" : "[ ]")
+        guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
+        else { return false }
+        lines[line] = replacement
         text = lines.joined(separator: "\n")
         revision += 1
         model?.pageChanged(session: session, revision: revision)
         return true
     }
-    func setTaskMarkers(session: String, line: Int, text wanted: String, markers: String) async -> Bool {
-        calls.append("markers \(line)")
-        return false
-    }
-
     private var taskLines: [String] { text.components(separatedBy: "\n") }
 
     func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
