@@ -154,13 +154,9 @@ final class NoteStore: NoteStoring {
         try Self.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
     }
 
+    /// Kept with the app's own state, outside the library, so a synced library never carries it to another Mac.
     private func pendingFile() throws -> URL {
-        let file = rolesFile.deletingLastPathComponent().appending(path: AppConfig.pendingMoveFile)
-        for url in [file, file.deletingLastPathComponent()]
-        where (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
-            throw VaultError.UnsafePath
-        }
-        return file
+        paths.state.appending(path: AppConfig.pendingMoveFile)
     }
 
     func readPendingMove() throws -> String? {
@@ -173,7 +169,10 @@ final class NoteStore: NoteStoring {
         let file = try pendingFile()
         try Self.write {
             guard let text else {
-                try? FileManager.default.removeItem(at: file)
+                // A record that cannot be removed is an error, so a move is never reported finished while it stays.
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    try FileManager.default.removeItem(at: file)
+                }
                 return
             }
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -181,7 +180,13 @@ final class NoteStore: NoteStoring {
         }
     }
 
+    /// By the exact name in the parent's listing: on a disk that ignores capitals, "work" and "Work" are one folder, and
+    /// only the listing says which of the two names it has now.
     func folderExists(_ folder: String) -> Bool {
+        let parent = paths.library.appending(path: FolderPaths.parent(folder))
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path(percentEncoded: false)),
+            names.contains(FolderPaths.name(folder))
+        else { return false }
         var isFolder: ObjCBool = false
         return FileManager.default.fileExists(
             atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue

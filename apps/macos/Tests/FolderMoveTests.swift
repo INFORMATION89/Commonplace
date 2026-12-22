@@ -213,3 +213,89 @@ struct FolderDropTests {
         #expect(!FolderDrop.welcomes(nil, on: "C", destinationIsBook: false))
     }
 }
+
+@MainActor
+struct FolderMoveSafetyTests {
+    private func rig() throws -> Rig {
+        let rig = Rig()
+        rig.store.add("trip", title: "Packing list", in: "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book]).text()
+        return rig
+    }
+
+    @Test func aLibraryThatCannotBeListedRefusesTheMove() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        rig.store.failing.insert("search")
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
+        #expect(rig.store.notes["trip"]?.meta.path == "Travel/Japan/Packing list.md")
+        #expect(rig.store.pendingMove == nil)
+    }
+
+    @Test func aStaleLabelAtTheDestinationNeverBeatsTheFolderThatArrived() throws {
+        let text = #"{"books":{"old":{"path":"Work/Japan","symbol":"star"},"new":{"path":"Travel/Japan","symbol":"airplane"}},"binders":{"Work/Japan":{"color":"wada-olive-green"},"Travel/Japan":{"color":"wada-carmine"}},"order":{"Work/Japan":["Stale"],"Travel/Japan":["Fresh"]},"format":1}"#
+        for _ in 0..<20 {
+            let moved = try LibraryDetails.text(text, folderFrom: "Travel/Japan", to: "Work/Japan")
+            let details = LibraryDetails(text: moved)
+            #expect(details["Work/Japan"].symbol == "airplane")
+            #expect(details.binderColors["Work/Japan"] == "wada-carmine")
+            #expect(details.order["Work/Japan"] == ["Fresh"])
+            // Repeating it changes nothing.
+            #expect(try LibraryDetails.text(moved, folderFrom: "Travel/Japan", to: "Work/Japan") == moved)
+        }
+    }
+
+    @Test func aStaleRoleAtTheDestinationNeverBeatsTheFolderThatArrived() throws {
+        let roles = LibraryRoles(roles: ["Travel/Japan": .book, "Work/Japan": .binder, "Work": .binder])
+        for _ in 0..<20 {
+            #expect(roles.following(from: "Travel/Japan", to: "Work/Japan").isBook("Work/Japan"))
+        }
+    }
+
+    @Test func anUnreadableOrUnsafeRecordIsKeptBlocksMovesAndCanBeForgotten() async throws {
+        for record in ["not json", PendingMove(from: "../x", to: "Y").text()] {
+            let rig = try rig()
+            rig.store.pendingMove = record
+            await rig.model.start()
+            #expect(rig.store.pendingMove == record)
+            #expect(rig.model.hasUnfinishedMove)
+            #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
+            await rig.model.forgetUnfinishedMove()
+            #expect(rig.store.pendingMove == nil)
+            #expect(!rig.model.hasUnfinishedMove)
+            #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        }
+    }
+
+    @Test func aRecordThatCannotBeRemovedIsNotReportedFinished() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        rig.store.failing.insert("savePendingMove")
+        // The record is written first (that call fails), so nothing moves.
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
+        #expect(rig.store.notes["trip"]?.meta.path == "Travel/Japan/Packing list.md")
+    }
+
+    @Test func aChangeOfCapitalsIsFinishedNextLaunchNotLeftUnclear() async throws {
+        let rig = Rig()
+        rig.store.add("a", title: "A", in: "work", text: "---\nid: a\n---\n")
+        rig.store.roles = try LibraryRoles(roles: ["work": .binder]).text()
+        await rig.model.start()
+        rig.store.failing.insert("saveRoles")
+        #expect(await rig.model.moveContainer("work", toParent: "", as: "Work"))
+        let next = Rig(store: rig.store)
+        await next.model.start()
+        #expect(rig.store.pendingMove == nil)
+        #expect(next.model.roles["Work"] == .binder)
+    }
+
+    @Test func aRolesFileChangedMeanwhileIsAppliedAgainNotOverwritten() async throws {
+        let rig = try rig()
+        await rig.model.start()
+        // Another program adds a binder after the app last read the file.
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Extra": .binder]).text()
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        #expect(rig.model.roles["Extra"] == .binder)
+        #expect(rig.model.roles["Trips"] == .binder)
+    }
+}

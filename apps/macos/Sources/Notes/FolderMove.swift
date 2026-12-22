@@ -27,9 +27,12 @@ extension LibraryRoles {
     /// The roles after the folder `from` became `to`: its own role and those of everything inside follow it.
     func following(from: String, to: String) -> LibraryRoles {
         var next = LibraryRoles()
+        // What stays is set first, so a stale role already at the new place never beats the folder that arrived.
+        for folder in folders where FolderPaths.following(folder, from: from, to: to) == nil {
+            if let role = self[folder] { next.set(folder, role) }
+        }
         for folder in folders {
-            guard let role = self[folder] else { continue }
-            next.set(FolderPaths.following(folder, from: from, to: to) ?? folder, role)
+            if let moved = FolderPaths.following(folder, from: from, to: to), let role = self[folder] { next.set(moved, role) }
         }
         return next
     }
@@ -44,6 +47,15 @@ extension LibraryDetails {
             throw Unwritable()
         }
         if var books = file["books"] as? [String: Any] {
+            // A leftover entry for a place a moved book arrives at belongs to a folder that is gone.
+            let arriving = Set(books.values.compactMap { ($0 as? [String: Any])?["path"] as? String }
+                .compactMap { FolderPaths.following($0, from: from, to: to) })
+            for (key, value) in books {
+                guard let path = (value as? [String: Any])?["path"] as? String, FolderPaths.following(path, from: from, to: to) == nil,
+                    arriving.contains(path)
+                else { continue }
+                books[key] = nil
+            }
             for (key, value) in books {
                 guard var entry = value as? [String: Any], let path = entry["path"] as? String,
                     let moved = FolderPaths.following(path, from: from, to: to)
@@ -54,15 +66,11 @@ extension LibraryDetails {
             file["books"] = books
         }
         if let binders = file["binders"] as? [String: Any] {
-            file["binders"] = Dictionary(
-                binders.map { (FolderPaths.following($0.key, from: from, to: to) ?? $0.key, $0.value) },
-                uniquingKeysWith: { first, _ in first })
+            file["binders"] = Self.following(binders, from: from, to: to)
         }
         if var order = file["order"] as? [String: Any] {
             // The lists of what is inside the moved folder travel with it.
-            order = Dictionary(
-                order.map { (FolderPaths.following($0.key, from: from, to: to) ?? $0.key, $0.value) },
-                uniquingKeysWith: { first, _ in first })
+            order = Self.following(order, from: from, to: to)
             let (oldParent, newParent) = (FolderPaths.parent(from), FolderPaths.parent(to))
             let (oldName, newName) = (FolderPaths.name(from), FolderPaths.name(to))
             if var names = order[oldParent] as? [String], names.contains(oldName), oldName != newName || oldParent != newParent {
@@ -78,6 +86,24 @@ extension LibraryDetails {
         let next = try write(file)
         // A file that already said it keeps its own bytes.
         return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+    }
+}
+
+extension LibraryDetails {
+    /// A dictionary keyed by folder path after `from` became `to`: what moved always wins over a leftover entry already
+    /// at the new place, whatever the order the dictionary is read in.
+    fileprivate static func following(_ entries: [String: Any], from: String, to: String) -> [String: Any] {
+        var result = entries.filter { FolderPaths.following($0.key, from: from, to: to) == nil && !FolderPaths.isInside($0.key, to) }
+        for (key, value) in entries {
+            if let moved = FolderPaths.following(key, from: from, to: to) { result[moved] = value }
+        }
+        // Entries already inside the new place that did not come from the moved folder are kept only if nothing moved there.
+        for (key, value) in entries where FolderPaths.following(key, from: from, to: to) == nil && FolderPaths.isInside(key, to) {
+            if result[key] == nil && !entries.keys.contains(where: { FolderPaths.following($0, from: from, to: to) == key }) {
+                result[key] = value
+            }
+        }
+        return result
     }
 }
 

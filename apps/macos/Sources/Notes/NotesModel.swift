@@ -1692,6 +1692,8 @@ final class NotesModel {
 
     /// A folder move whose labels (roles, book entries, order) are still to be written.
     private(set) var unfinishedMove: PendingMove?
+    /// A record is there that could not be read or decided, which blocks new moves the same way.
+    private(set) var moveRecordUnreadable = false
 
     /// Moves a binder or book, with everything in it, under `parent` as `name` ("" is the library); a rename keeps the
     /// parent. True when the folder moved. Every editor holding a note inside is saved first, or nothing moves.
@@ -1701,8 +1703,10 @@ final class NotesModel {
         return moved
     }
 
-    private func notesInside(_ folder: String) -> [NoteMeta] {
-        ((try? store.search("")) ?? []).map(\.meta).filter {
+    /// Nil when the library could not be listed: a folder is never moved on a guess about what is inside it.
+    private func notesInside(_ folder: String) -> [NoteMeta]? {
+        guard let listed = try? store.search("") else { return nil }
+        return listed.map(\.meta).filter {
             FolderPaths.isInside(NoteFolders(path: $0.path).names.joined(separator: "/"), folder)
         }
     }
@@ -1722,6 +1726,15 @@ final class NotesModel {
             return false
         }
         guard await finishPendingMove() else { return false }
+        // The record says "the folder is at `to`, not `from`" only if `to` was free when it was written.
+        if to.caseInsensitiveCompare(path) != .orderedSame, store.folderExists(to) {
+            notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
+            return false
+        }
+        guard store.folderExists(path) else {
+            notice = Notice(kind: .error, title: failed, message: "The folder is no longer there.")
+            return false
+        }
         // Both label files must be writable before anything moves: a half-finished move is the thing to avoid.
         do {
             _ = try LibraryRoles.whole(text: store.readRoles())
@@ -1732,14 +1745,19 @@ final class NotesModel {
                 message: "The library’s own files could not be read completely, so nothing was moved.")
             return false
         }
-        // Quick Sticky lets go of every note inside, and the open note is saved: or the move is refused.
-        for note in notesInside(path) {
+        // The open note is saved first, then Quick Sticky lets go of every note inside, or the move is refused. After
+        // the last wait below nothing suspends until the folder has moved, so no editor can take a note in between.
+        guard await leave() else { return false }
+        guard let inside = notesInside(path) else {
+            notice = Notice(kind: .error, title: failed, message: "The library could not be listed, so nothing was moved.")
+            return false
+        }
+        for note in inside {
             if let refusal = await claim(note.id) {
                 notice = Notice(kind: .error, title: failed, message: refusal.title + ". " + refusal.message)
                 return false
             }
         }
-        guard await leave() else { return false }
         let record = PendingMove(from: path, to: to)
         do {
             try store.savePendingMove(record.text())
@@ -1750,13 +1768,18 @@ final class NotesModel {
         do {
             _ = try store.moveFolder(path, toParent: parent, name: folder)
         } catch {
-            try? store.savePendingMove(nil)
-            notice = Notice(kind: .error, title: failed, message: describe(error))
+            var message = describe(error)
+            do { try store.savePendingMove(nil) } catch {
+                // Left as it is: the next launch sees the folder still at its old place and drops it.
+                unfinishedMove = record
+                message += " Its record could not be removed and will be dropped next time."
+            }
+            notice = Notice(kind: .error, title: failed, message: message)
             return false
         }
         followFolder(from: path, to: to)
         let labels = writeFolderLabels(record)
-        if let id = openID, let meta = notesInside(to).first(where: { $0.id == id }) { open?.meta = meta }
+        if let id = openID, let meta = notesInside(to)?.first(where: { $0.id == id }) { open?.meta = meta }
         tasksMayHaveChanged?()
         let place = to.split(separator: "/").joined(separator: " › ")
         let undo = Notice.Undo.folder(path: to, toParent: FolderPaths.parent(path), name: FolderPaths.name(path))
@@ -1774,10 +1797,20 @@ final class NotesModel {
     /// Writes what follows a moved folder into the roles and the library file, then drops the record. Safe to repeat.
     private func writeFolderLabels(_ move: PendingMove) -> Bool {
         do {
-            let current = try LibraryRoles.whole(text: store.readRoles())
-            let next = current.following(from: move.from, to: move.to)
-            if next != current { try store.saveRoles(next.text()) }
-            roles = next
+            // The file belongs to the person too: it is read again just before writing, and the change is made
+            // again on what it holds now if it moved on meanwhile.
+            var written: LibraryRoles?
+            for _ in 0..<3 {
+                let before = try store.readRoles()
+                let next = try LibraryRoles.whole(text: before).following(from: move.from, to: move.to)
+                if next == (try LibraryRoles.whole(text: before)) { written = next; break }
+                guard try store.readRoles() == before else { continue }
+                try store.saveRoles(next.text())
+                written = next
+                break
+            }
+            guard let written else { throw LibraryRoles.Incomplete() }
+            roles = written
         } catch {
             unfinishedMove = move
             return false
@@ -1789,6 +1822,7 @@ final class NotesModel {
         }
         do { try store.savePendingMove(nil) } catch {
             unfinishedMove = move
+            notice = Notice(kind: .warning, title: "A folder move is not marked finished", message: describe(error))
             return false
         }
         unfinishedMove = nil
@@ -1805,15 +1839,19 @@ final class NotesModel {
             return false
         }
         guard let text else { return true }
-        guard let move = PendingMove(text: text) else {
+        guard let move = PendingMove(text: text), LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to) else {
             notice = Notice(
                 kind: .error, title: "An earlier folder move could not be checked",
                 message: "Its record could not be read, so nothing was changed.")
+            moveRecordUnreadable = true
             return false
         }
         switch move.verdict(fromExists: store.folderExists(move.from), toExists: store.folderExists(move.to)) {
         case .drop:
-            try? store.savePendingMove(nil)
+            do { try store.savePendingMove(nil) } catch {
+                notice = Notice(kind: .error, title: "An earlier folder move could not be cleared", message: describe(error))
+                return false
+            }
             return true
         case .unclear:
             unfinishedMove = move
@@ -1827,6 +1865,24 @@ final class NotesModel {
             return done
         }
     }
+
+    /// The one way out of an unfinished or unreadable record: forgetting it, on the person's explicit choice. Nothing
+    /// else is changed, so the folders and labels stay as they are.
+    func forgetUnfinishedMove() async {
+        await enqueue {
+            do {
+                try self.store.savePendingMove(nil)
+                self.unfinishedMove = nil
+                self.moveRecordUnreadable = false
+                self.notice = Notice(kind: .info, title: "The unfinished folder move was forgotten", message: "")
+            } catch {
+                self.notice = Notice(kind: .error, title: "The record could not be removed", message: self.describe(error))
+            }
+        }
+    }
+
+    /// True while a record is kept that blocks new moves.
+    var hasUnfinishedMove: Bool { unfinishedMove != nil || moveRecordUnreadable }
 
     /// The place being browsed, and the places Back and Forward return to, follow a moved folder.
     private func followFolder(from: String, to: String) {

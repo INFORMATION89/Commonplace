@@ -90,11 +90,13 @@ struct FolderCommand {
 
   @MainActor static func all(_ path: String, isBook: Bool, notes: NotesModel, state: SidebarState) -> [FolderCommand] {
     let kind = isBook ? "Book" : "Binder"
-    return [
+    let moves = [
       FolderCommand(title: "Rename \(kind)…", symbol: "pencil", enabled: true) { state.renaming = SidebarState.InfoRequest(id: path) },
       FolderCommand(title: "Move \(kind) To…", symbol: "tray.and.arrow.up", enabled: true) {
         state.movingFolder = SidebarState.InfoRequest(id: path)
       },
+    ]
+    return moves + [
       FolderCommand(title: "Move Up", symbol: "arrow.up", enabled: notes.canMoveSibling(path, by: -1)) {
         Task { await notes.moveSibling(path, by: -1) }
       },
