@@ -426,12 +426,12 @@ final class NotesModel {
 
     /// Checks or unchecks a task. Only the box changes, except that completing a repeating task moves its dates on
     /// and leaves the box open until its last occurrence. A completed repeat is offered back.
-    func setTask(_ item: NoteTask, done: Bool) async {
+    func setTask(_ item: NoteTask, done: Bool, request: String? = nil) async {
         guard item.canCheck() else { return }
         let repeating = done && item.task.line.marked("🔁")
         let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
         let saved = await replaceLine(
-            item, with: replacement,
+            item, with: replacement, request: request,
             otherwise: repeating
                 ? "This repeat can’t be moved on automatically. Change its dates in the note."
                 : "This line can’t be checked from here.")
@@ -444,12 +444,13 @@ final class NotesModel {
 
     /// The page asks to complete the repeating task whose box was checked there. A request it can no longer trust,
     /// or a repeat that cannot be followed, changes nothing and says so.
-    func completeFromPage(session: String, revision: Int, line: Int, text: String) async {
+    func completeFromPage(session: String, revision: Int, line: Int, text: String, request: String? = nil) async {
         guard let item = openTaskLine(session: session, line: line, text: text) else { return }
         let current = revision == reported
         guard current, item.canCheck() else {
             _ = await page.setTaskLine(
-                session: session, revision: reported, line: line, text: text, replacement: text, undo: false)
+                session: session, revision: reported, line: line, text: text, replacement: text, undo: false,
+                request: request)
             if current {
                 notice = Notice(
                     kind: .error, title: "Change this task in its note",
@@ -459,7 +460,7 @@ final class NotesModel {
             }
             return
         }
-        await setTask(item, done: true)
+        await setTask(item, done: true, request: request)
     }
 
     /// Puts a completed repeat back. The line is found by exactly what was left there, never by position.
@@ -485,7 +486,8 @@ final class NotesModel {
     /// Replaces one task line through the editor, so it can be undone there, then saves.
     @discardableResult
     private func replaceLine(
-        _ item: NoteTask, with replacement: String?, undo: Bool = false, otherwise problem: String
+        _ item: NoteTask, with replacement: String?, undo: Bool = false, request: String? = nil,
+        otherwise problem: String
     ) async -> Bool {
         // A second click while the first is still running carries the old line, so it is dropped.
         let key = "\(item.noteID):\(item.task.number)"
@@ -501,9 +503,10 @@ final class NotesModel {
             }
             switch await self.page.setTaskLine(
                 session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
-                replacement: replacement, undo: undo)
+                replacement: replacement, undo: undo, request: request)
             {
             case .changed: break
+            case .expired: return self.taskExpired()
             case .refused: return self.taskNotFound()
             case .unanswered: return self.taskUnanswered()
             }
@@ -524,6 +527,12 @@ final class NotesModel {
     func openTaskLine(session: String, line: Int, text: String) -> NoteTask? {
         guard let current = open, current.session == session, let task = TaskLine(text, number: line) else { return nil }
         return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
+    }
+
+    private func taskExpired() {
+        notice = Notice(
+            kind: .error, title: "That task was not completed",
+            message: "The request waited too long, so nothing was changed. Check its box again.")
     }
 
     private func taskUnanswered() {

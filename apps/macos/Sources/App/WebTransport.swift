@@ -119,15 +119,16 @@ import Foundation
     _ = await call("paper", ["session": session, "paper": paper ?? NSNull(), "strong": strong])
   }
 
-  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool)
-    async -> TaskEdit
-  {
-    let request: [String: Any] = [
+  func setTaskLine(
+    session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool, request: String?
+  ) async -> TaskEdit {
+    var value: [String: Any] = [
       "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement, "undo": undo,
     ]
-    switch await call("setTaskLine", request) {
+    if let request { value["request"] = request }
+    switch await call("setTaskLine", value) {
     case is [String: Any]: return .changed
-    case is String: return .refused
+    case let answer as String: return answer == "expired" ? .expired : .refused
     default: return .unanswered
     }
   }
