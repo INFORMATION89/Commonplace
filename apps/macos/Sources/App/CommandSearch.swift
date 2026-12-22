@@ -83,6 +83,10 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   private var previous: NSResponder?
   /// Gives the keyboard back to where it was (the window knows how to wake the page's own focus).
   var restore: (NSResponder?) -> Void = { _ in }
+  /// The notes the note commands were offered for when the palette opened, and how a chosen command is run on them.
+  var captureTarget: () -> CommandTarget = { .none }
+  var run: (NSMenuItem, String, CommandTarget) -> Void = { _, _, _ in }
+  private var target = CommandTarget.none
   private var top: CGFloat = 0
   /// The window the palette sits over, so a later result can refit within its current size.
   private weak var host: NSWindow?
@@ -130,6 +134,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   func open(over window: NSWindow) {
     openings += 1
     previous = window.firstResponder
+    target = captureTarget()
     // The palette follows the app's own Light/Dark/System choice, not the system's alone.
     let look = window.effectiveAppearance
     appearance = look
@@ -222,8 +227,8 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     case .command(let command):
       let menuItem = menuItems[command.id]
       finish()
-      // The window has the keyboard again: the item is run as if it had been chosen from the menu.
-      if let menuItem, let action = menuItem.action { NSApp.sendAction(action, to: menuItem.target, from: menuItem) }
+      // The window has the keyboard again: the item is run as if it had been chosen from the menu, on what it was offered for.
+      if let menuItem { run(menuItem, command.title, target) }
     }
   }
 

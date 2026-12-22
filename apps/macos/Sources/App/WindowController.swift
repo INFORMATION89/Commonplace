@@ -35,6 +35,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       guard let self, let notes = self.library?.notes else { return [] }
       return self.recents.hits(in: notes.notes)
     }
+    panel.captureTarget = { [weak self] in self?.captureCommandTarget() ?? .none }
+    panel.run = { [weak self] item, offered, target in self?.runPaletteCommand(item, offeredAs: offered, target: target) }
     // Closing the palette gives the keyboard back to where it was; the page also needs telling, or it has forgotten it was typing.
     panel.restore = { [weak self] previous in
       guard let self, let window else { return }
@@ -827,8 +829,36 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let places = sidebar?.viewController.view, field.isDescendant(of: places) { return .aside }
     return .note
   }
+  /// The notes a palette command was offered for, while it runs: the commands then read this, not the keyboard.
+  private var paletteTarget: CommandTarget?
+  /// What the note commands would act on right now, for the palette to keep.
+  func captureCommandTarget() -> CommandTarget {
+    let focus = commandFocus
+    let hidden = focus != .note && (library?.notes.showingDeleted == true || library?.notes.showingTasks == true)
+    return CommandTarget(focus: focus, selected: hidden ? [] : selectedNoteIDs, open: library?.notes.openID)
+  }
+  /// Runs a command chosen in the palette. A note command still acts on the notes it was offered for, under the name
+  /// it was offered by; if those are gone, another note is open, or it would now do something else, nothing runs.
+  func runPaletteCommand(_ item: NSMenuItem, offeredAs offered: String, target: CommandTarget) {
+    guard let action = item.action else { return }
+    if let item = item as? ActionItem, item.usesTarget {
+      paletteTarget = target
+      defer { paletteTarget = nil }
+      guard let notes = library?.notes else { return }
+      guard target.verdict(open: notes.openID, exists: notes.hasNote) == .run,
+        item.validateMenuItem(item), CommandTarget.agrees(offered: offered, now: item.title)
+      else {
+        notes.notice = CommandTarget.staleMessage
+        return
+      }
+      NSApp.sendAction(action, to: item.target, from: item)
+      return
+    }
+    NSApp.sendAction(action, to: item.target, from: item)
+  }
   /// The notes the note commands act on. Empty means no note command is offered.
   var commandNoteIDs: [String] {
+    if let paletteTarget { return paletteTarget.ids }
     let focus = commandFocus
     // Recently Deleted has its own actions, on its entries only.
     if focus != .note, library?.notes.showingDeleted == true || library?.notes.showingTasks == true { return [] }
@@ -855,13 +885,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       }
     }
   }
-  func renameNote() { model.send("focusTitle") }
+  /// The title belongs to the open note: only when that is the one target.
+  func renameNote(_ target: [String]? = nil) {
+    guard let open = library?.notes.openID, (target ?? commandNoteIDs) == [open] else { return }
+    model.send("focusTitle")
+  }
 
   /// Asks where to file the one note the command acts on, then moves it.
   func moveNote(_ target: [String]? = nil) {
     let ids = target ?? commandNoteIDs
     guard let notes = library?.notes, ids.count == 1, let id = ids.first else { return }
-    let title = notes.notes.first { $0.meta.id == id }?.meta.title ?? notes.openTitle
+    // The open note's title only when it is the one being moved.
+    let title = notes.notes.first { $0.meta.id == id }?.meta.title ?? (id == notes.openID ? notes.openTitle : "")
     library?.sidebar.moving = SidebarState.MoveRequest(id: id, title: title)
   }
 

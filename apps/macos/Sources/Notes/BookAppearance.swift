@@ -112,7 +112,10 @@ struct LibraryDetails: Equatable {
     /// `text` with a note marked as a sticky or not. The paper stays with the note either way, so converting back
     /// finds it again.
     static func text(_ text: String, sticky: Bool, note id: String) throws -> String {
-        try change(text, note: id) { entry in entry["type"] = sticky ? "sticky" : nil }
+        try change(text, note: id) { entry in
+            // A kind of entry this app does not know is not its to remove.
+            if sticky { entry["type"] = "sticky" } else if entry["type"] as? String == "sticky" { entry["type"] = nil }
+        }
     }
 
     /// Fills in what each sticky inherits, for drawing.
