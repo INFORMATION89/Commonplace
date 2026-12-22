@@ -233,13 +233,14 @@ export class Styles {
     const names = new Map([...local.map(entry => [entry.scope, entry.kind]), [note.style.document, "document"], [this.notebook, "notebook"], [this.application, "application"]]);
     const cascade = new Cascade(scopes, this.presets);
     // A value the style supplies is shown but not owned by the scope: no reset arrow.
-    // The style's own default travels too, so a control whose action returns to it
-    // can clear the override instead of storing a choice equal to the default.
-    const style = cascade.setting("preset").value, allPresets = [...presets, ...this.presets];
-    const styleDefault = name => allPresets.find(entry => entry.id === style)?.layout?.[name];
+    // What the scope would get with no choice of its own travels too, so a control
+    // whose action returns to it can clear the override instead of storing it again.
+    const allPresets = [...presets, ...this.presets];
     const setting = name => {
       const { value, from, preset } = cascade.setting(name);
-      return { value, from: preset ? null : names.get(from), preset: styleDefault(name) ?? null };
+      const owner = scope === null && from ? from : scopes[0];
+      const inherited = new Cascade(scopes.map(entry => entry === owner ? { ...entry, [name]: undefined } : entry), this.presets).setting(name).value;
+      return { value, from: preset ? null : names.get(from), preset: inherited ?? null };
     };
     return {
       settings: Object.fromEntries(settingNames.map(name => [name, setting(name)])),
