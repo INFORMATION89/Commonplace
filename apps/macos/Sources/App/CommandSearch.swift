@@ -218,7 +218,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     switch item {
     case .note(let hit):
       finish()
-      if let notes { Task { await notes.openNote(hit.meta.id) } }
+      if let notes { Task { await notes.jumpToNote(hit.meta.id) } }
     case .command(let command):
       let menuItem = menuItems[command.id]
       finish()

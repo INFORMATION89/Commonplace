@@ -98,3 +98,27 @@ extension ModelScopeTests {
         #expect(!rig.model.searchesEverywhere && rig.model.notes.isEmpty)
     }
 }
+
+extension ModelScopeTests {
+    @Test func backReturnsToTheSearchAndNoteAJumpLeft() async {
+        let rig = Rig()
+        rig.store.add("trip", title: "Trip", in: "Work", text: "---\nid: trip\n---\ncharger\n")
+        rig.store.add("packing", title: "Packing list", in: "Personal", text: "---\nid: packing\n---\nsocks\n")
+        await rig.model.start()
+        #expect(!rig.model.canGoBack)
+        rig.model.search("charger")
+        await rig.model.refresh()
+        await rig.model.openNote("trip")
+        // Choosing a row is not a step.
+        #expect(!rig.model.canGoBack)
+        await rig.model.jumpToNote("packing")
+        await rig.model.jumpToContainer("Personal")
+        #expect(rig.model.backVisits.count == 2)
+        await rig.model.goBack()
+        await rig.model.goBack()
+        #expect(rig.model.openID == "trip" && rig.model.query == "charger" && rig.model.scope == .all)
+        #expect(!rig.model.canGoBack && rig.model.canGoForward)
+        await rig.model.goForward()
+        #expect(rig.model.openID == "packing" && rig.model.query == "charger")
+    }
+}

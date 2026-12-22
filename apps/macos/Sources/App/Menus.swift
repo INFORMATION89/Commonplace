@@ -130,7 +130,7 @@ import AppKit
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
       let folders = NoteFolders(path: path)
       guard !folders.isEmpty else { return }
-      Task { await notes.showContainer(folders.names.joined(separator: "/")) }
+      Task { await notes.jumpToContainer(folders.names.joined(separator: "/")) }
     }
     binder.retitle = {
       guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
@@ -306,6 +306,14 @@ import AppKit
     menu("View") {
       shared($0, ["commands", ""])
       if window.library != nil {
+        // No shortcuts: Command-[ and Command-] already set the list level in the editor.
+        let back = ActionItem("Back", symbol: "chevron.backward") { Task { await window.library?.notes.goBack() } }
+        back.available = { window.library?.notes.canGoBack == true }
+        let forward = ActionItem("Forward", symbol: "chevron.forward") { Task { await window.library?.notes.goForward() } }
+        forward.available = { window.library?.notes.canGoForward == true }
+        $0.addItem(back)
+        $0.addItem(forward)
+        $0.addItem(.separator())
         system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
         shared($0, ["notelist"])
         if let library = window.library { nested($0, "List Options") { menu in

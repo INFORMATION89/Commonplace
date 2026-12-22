@@ -248,6 +248,80 @@ final class NotesModel {
         }
     }
 
+    // MARK: Back and Forward
+
+    /// Where the person was before a deliberate jump. Kept in memory only.
+    struct Visit: Equatable {
+        var scope: Scope
+        var query: String
+        var everywhere: Bool
+        var note: String?
+        var place: Place?
+    }
+    private(set) var backVisits: [Visit] = []
+    private(set) var forwardVisits: [Visit] = []
+    var canGoBack: Bool { !backVisits.isEmpty }
+    var canGoForward: Bool { !forwardVisits.isEmpty }
+
+    /// Opens a note chosen from somewhere other than the list, such as a search result in the palette.
+    func jumpToNote(_ id: String) async {
+        await jump { await self.performOpen(id, place: nil) }
+    }
+
+    /// Goes into a binder or book from a row or from a note's own location.
+    func jumpToContainer(_ path: String) async {
+        await jump { self.performShow(self.roles.isBook(path) ? .book(path) : .binder(path)) }
+    }
+
+    func goBack() async { await step(back: true) }
+    func goForward() async { await step(back: false) }
+
+    private func jump(_ go: @escaping () async -> Void) async {
+        await enqueue {
+            guard await self.leave() else { return }
+            let from = self.visit()
+            await go()
+            let now = self.visit()
+            guard (now.scope, now.note) != (from.scope, from.note) else { return }
+            self.backVisits.append(from)
+            self.forwardVisits = []
+        }
+    }
+
+    private func step(back: Bool) async {
+        await enqueue {
+            guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else { return }
+            let here = self.visit()
+            if back {
+                self.backVisits.removeLast()
+                self.forwardVisits.append(here)
+            } else {
+                self.forwardVisits.removeLast()
+                self.backVisits.append(here)
+            }
+            self.searching?.cancel()
+            self.query = next.query
+            self.performShow(next.scope, everywhere: next.everywhere)
+            // A note that has since gone leaves the reader where they are.
+            if let id = next.note { await self.performOpen(id, place: next.place) }
+        }
+    }
+
+    /// The place on screen. Call after `leave()`, which records how far into the note the reader was.
+    private func visit() -> Visit {
+        let last = places.load()
+        return Visit(
+            scope: scope, query: query, everywhere: searchesEverywhere, note: open?.meta.id,
+            place: last?.id == open?.meta.id ? last?.place : nil)
+    }
+
+    private func performShow(_ next: Scope, everywhere: Bool = false) {
+        showingDeleted = false
+        scope = next
+        searchesEverywhere = everywhere
+        attempt("Your notes could not be listed") { try reloadList() }
+    }
+
     // MARK: Open, new
 
     func openNote(_ id: String, place: Place? = nil) async {
@@ -872,12 +946,7 @@ final class NotesModel {
 
     /// Shows one binder, the loose notes, or the whole library.
     func showScope(_ next: Scope) async {
-        await enqueue {
-            self.showingDeleted = false
-            self.scope = next
-            self.searchesEverywhere = false
-            self.attempt("Your notes could not be listed") { try self.reloadList() }
-        }
+        await enqueue { self.performShow(next) }
     }
 
     func retryList() async {

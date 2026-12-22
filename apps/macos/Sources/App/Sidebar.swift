@@ -333,7 +333,7 @@ struct Sidebar: View {
         Task {
           await notes.openNote(hit.meta.id)
           guard notes.openID == hit.meta.id else { return }
-          await notes.showContainer(folders.names.joined(separator: "/"))
+          await notes.jumpToContainer(folders.names.joined(separator: "/"))
         }
       },
       move: { hit in state.moving = SidebarState.MoveRequest(id: hit.meta.id, title: hit.meta.title) },
@@ -427,12 +427,16 @@ struct ListHeader: View {
         // take a line of their own.
         ViewThatFits(in: .horizontal) {
           HStack(spacing: Metric.gap) {
+            backButton
             title
             if !notes.showingDeleted { actions }
           }
           .frame(minHeight: Metric.barControl)
           VStack(alignment: .trailing, spacing: Metric.rowGap) {
-            title
+            HStack(spacing: Metric.gap) {
+              backButton
+              title
+            }
             if !notes.showingDeleted { actions }
           }
         }
@@ -461,6 +465,17 @@ struct ListHeader: View {
       } else {
         Spacer().frame(height: Metric.gap)
       }
+    }
+  }
+
+  /// Only there after a jump; the arrow alone says where it leads.
+  @ViewBuilder private var backButton: some View {
+    if notes.canGoBack && !notes.showingDeleted {
+      Button { Task { await notes.goBack() } } label: { Image(systemName: "chevron.backward") }
+        .buttonStyle(.borderless)
+        .help("Back")
+        .accessibilityLabel("Back")
+        .accessibilityIdentifier("back")
     }
   }
 
