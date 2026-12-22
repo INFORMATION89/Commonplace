@@ -69,6 +69,10 @@ enum AppConfig {
     static let appearanceModeKey = "appearance.mode"
     /// Whether the toolbar shows the word count.
     static let wordCountKey = "toolbar.wordCount"
+    /// Settings › Writing › Links: the shape of new link names (a `LinkText` raw value).
+    static let linkDisplayKey = "writing.linkDisplay"
+    /// The address the examples under that setting are made from.
+    static let linkExample = "https://example.com/guides/getting-started"
     /// The shortcuts the person changed, kept by command id ("", or a missing id, means the default).
     static let shortcutsKey = "shortcuts.custom"
     /// Focus Mode: what entering it turns on, and the choices the person made are kept under these keys.

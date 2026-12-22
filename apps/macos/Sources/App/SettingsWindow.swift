@@ -118,11 +118,35 @@ private struct WritingSettings: View {
         // They are alternatives, not layers: one emphasis is active at a time.
         Text("Paragraph dims everything outside the paragraph at the caret; Sentence narrows that to the current sentence.")
       }
+      LinkSettings(model: model)
       SwipeSettings()
     }
     .formStyle(.grouped)
     // A consistent breath below the last section in every pane.
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
+  }
+}
+
+/// How a new link is named, each choice with what it would write.
+private struct LinkSettings: View {
+  @Bindable var model: EditorModel
+  var body: some View {
+    Section {
+      Picker("Default Display", selection: $model.linkDisplay) {
+        ForEach(LinkText.allCases.filter { $0 != .custom }) { choice in
+          VStack(alignment: .leading) {
+            Text(choice.label)
+            Text(choice.words(for: AppConfig.linkExample) ?? "").font(.caption).foregroundStyle(.secondary)
+          }
+          .tag(choice)
+        }
+      }
+      .pickerStyle(.radioGroup)
+    } header: {
+      Text("Links")
+    } footer: {
+      Text("For links pasted from now on. Names already in your notes stay as they are.")
+    }
   }
 }
 

@@ -45,6 +45,14 @@ final class EditorModel {
   private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
+  /// The default shape of new link names; the labels already in notes are never rewritten.
+  var linkDisplay = UserDefaults.standard.string(forKey: AppConfig.linkDisplayKey).flatMap(LinkText.init) ?? .title {
+    didSet {
+      UserDefaults.standard.set(linkDisplay.rawValue, forKey: AppConfig.linkDisplayKey)
+      sendLinkDisplay()
+    }
+  }
+  private func sendLinkDisplay() { send("linkDisplay", ["display": linkDisplay.rawValue]) }
   /// Whether the toolbar shows the word count; remembered on this Mac.
   var showDetails = UserDefaults.standard.bool(forKey: AppConfig.wordCountKey) {
     didSet {
@@ -152,6 +160,7 @@ final class EditorModel {
       languages = read([Language].self, body["languages"]) ?? []
       catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
       ready = true
+      sendLinkDisplay()
       received(.ready)
       for waiter in waitingForReady { waiter.resume() }
       waitingForReady = []

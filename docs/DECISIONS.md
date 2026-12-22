@@ -747,3 +747,10 @@ Model: Claude Opus 5.6
 On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
 
 Model: Claude Sonnet 5.5
+
+## D-113 — One editor bridge message for the link display preference (2026-12-21, owner approval relayed by the coordinator)
+
+- **Decision.** Settings → Writing → Links → Default Display offers Title (initial), Site / Title and Simplified Address. The Mac sends it to the page with `linkDisplay` ([Editor host](specs/EDITOR_HOST.md)). Only this preference is added.
+- **Limits.** It applies to newly written link names. Saved and typed labels are never rewritten. Hosts that do not send it behave as before.
+
+Model: Claude Sonnet 5.6
