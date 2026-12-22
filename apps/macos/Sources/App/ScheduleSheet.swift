@@ -18,8 +18,10 @@ struct ScheduleSheet: View {
   @State private var ends: Bool
   @State private var end: Date
   @State private var alerting: Alerting
-  /// Another line of the note reads the same, so a choice for this device cannot be kept for one of them alone.
-  private let shared: Bool
+  @FocusState private var focused: Focus?
+  private let focus: Focus
+  /// Why a choice for this device cannot be kept for this line alone, or nil when it can.
+  private let shared: String?
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
     guard let host = NSApp.mainWindow?.contentViewController else { return }
@@ -43,8 +45,16 @@ struct ScheduleSheet: View {
   }
 
   private init(item: NoteTask, notes: NotesModel, focus: Focus, close: @escaping () -> Void) {
-    (self.item, self.notes, self.close) = (item, notes, close)
-    shared = TaskAlert.lines(like: item, in: (try? notes.allTasks()) ?? []) > 1
+    (self.item, self.notes, self.close, self.focus) = (item, notes, close, focus)
+    let tasks = try? notes.allTasks()
+    if let tasks, TaskAlert.lines(like: item, in: tasks) > 1 {
+      shared = "Another line in this note reads the same, so both follow one choice. Change one line to choose for it alone."
+    } else if tasks == nil || !notes.tasksReadWasComplete {
+      // Unknown is treated as shared: a twin may be in what could not be read.
+      shared = "Not every note could be read, so another line may read the same. The choice for this device can’t be changed now."
+    } else {
+      shared = nil
+    }
     _alerting = State(initialValue: Alerting(ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: item.task.line)]))
     let calendar = Day.calendar(), task = item.task, today = Day(Date(), calendar)
     let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
@@ -67,6 +77,7 @@ struct ScheduleSheet: View {
         Toggle("Due date", isOn: $hasDue)
         if hasDue {
           DatePicker("Date", selection: $due, displayedComponents: .date)
+            .focused($focused, equals: .due)
           quickDates($due)
           Toggle("Add time", isOn: $hasTime)
           if hasTime { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
@@ -91,6 +102,7 @@ struct ScheduleSheet: View {
         Toggle("Reminder", isOn: $hasReminder)
         if hasReminder {
           DatePicker("Alert", selection: $reminder)
+            .focused($focused, equals: .reminder)
           quickDates($reminder)
           if reminder <= Date() { Text(pastNewReminder ? "Choose a time in the future." : "This time has passed, so no alert will be sent.").font(.caption) }
           Picker("Alert on this device", selection: $alerting) {
@@ -98,11 +110,8 @@ struct ScheduleSheet: View {
             Text("On").tag(Alerting.on)
             Text("Off").tag(Alerting.off)
           }
-          .disabled(shared)
-          if shared {
-            Text("Another line in this note reads the same, so both follow one choice. Change one line to choose for it alone.")
-              .font(.caption)
-          }
+          .disabled(shared != nil)
+          if let shared { Text(shared).font(.caption) }
         }
       }
       HStack {
@@ -114,6 +123,8 @@ struct ScheduleSheet: View {
     .formStyle(.grouped)
     .frame(width: Metric.scheduleWidth)
     .fixedSize(horizontal: false, vertical: true)
+    // Set Due Date and Set Reminder each start in their own section.
+    .onAppear { focused = focus }
     .onChange(of: dueDay) { _, day in
       repeats = Repeat.respelled(repeats, for: day)
       if Day(end, Day.calendar()) < day { end = due }
@@ -170,7 +181,7 @@ struct ScheduleSheet: View {
   private func save() {
     let next = result, item = item, notes = notes
     let choice = hasReminder ? alerting.stored : nil
-    let shared = shared
+    let shared = shared != nil
     let asks = hasReminder && alerting != .off && (alerting == .on || UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed))
     close()
     Task {
