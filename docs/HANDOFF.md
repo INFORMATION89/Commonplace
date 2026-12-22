@@ -41,13 +41,12 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
-**Waiting on the owner.** Site icon files (Batch 1).
 **Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
 **Checks run.** Core `fmt`, `clippy` and tests; editor lint and 105 editor tests; type check of app and tests; 126 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
-- [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
+- [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.
 - [ ] List trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
 - [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
 - [ ] Selection bar and slash list at first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion; click a slash row.
@@ -64,6 +63,13 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 - [ ] Independent review of D-116: the `complete` request, the relaxed box rule, Undo, end dates, and paper storage.
 - [ ] Repeats: check a repeating box in the note, the list and an alert; Undo each; last occurrence before an end date; an unfollowable repeat; several at once.
 - [ ] Sticky paper: six papers, light, dark, Increase Contrast; Use Inherited; change the scheme while open (caret, scroll, Undo stay); Convert to Note; Quick Sticky; window chrome stays plain; title mark position.
+- [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
+- [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
+- [ ] Site symbols: GitHub and Figma black in light, white in dark, untinted on a sticky; other links keep the globe.
+- [ ] Sidebar selection with `.tag` on `DisclosureGroup`: a binder with children is selectable and its children keep their own tags.
+- [ ] Scroll position across places, searches, a cleared search and a new note made while scrolled down.
+- [ ] Slash list after typing with an input method (no automated test covers composing).
+- [ ] Checkbox fade and struck selection, light and dark; keyboard and VoiceOver throughout.
 - [ ] Android build against the new core.
 - [ ] Quick Sticky: record a shortcut (also one another app uses: both may react); press the current one while recording; invoke from another app, then from inside Commonplace, then close; rename the note elsewhere and keep typing; a silent or reloaded editor on close; press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
@@ -98,8 +104,6 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 
 **Review corrections.** Scroll position (new places start at the top, searches are not remembered, a newly opened note stays in view), only changed rows redraw, slash list position through composing, pasted links use the Title form (rules now in `Sources/Notes/LinkText.swift`), Include Nested Notes always in the menu and offered in an empty binder, spec wording and small cleanups.
 
-**Site icons (in progress).** The host table and its matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them yet. No symbol is bundled: getting the files (Simple Icons 16.41.0, CC0 for the files) waits for the owner's approval, and each brand's rules are still to be checked. LinkedIn is not in that release, so it keeps the globe. Still to do: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
-
 **Regression addendum** (checked against the source; nothing was run on screen).
 
 | # | Report | Result |
@@ -119,25 +123,13 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 | 13 | Inline and slash menus anchored | Already handled (`Floating.swift`, `slash.mjs` `move`); visual check |
 | 14 | Right-click and formatting menus together | Selection bar was handled; **fixed** for the slash list |
 
-**Site icons: waiting on the owner.** The host table and matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them, and every web link keeps the globe or the earlier evaluation icon. The download of the files (Simple Icons 16.41.0, CC0 for the files) still needs the owner's yes in the implementing session, and each brand's rules are unchecked. LinkedIn is not in that release. Then: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
+**Site icons.** The owner approved the download. Bundled from Simple Icons 16.41.0: GitHub and Figma, the two whose published rules allow linking with the logo. Drawn in black (white in dark); every other link keeps the globe; the invented evaluation icon is gone. Left out: Apple and Discord (need permission); Google (colour only); Spotify (at least 21 px); Wikipedia (rules cover websites, not apps); Instagram (unclear); GitLab, YouTube, Reddit, X, Medium, Stack Overflow and Notion (rules could not be read); LinkedIn (not in the release). GitHub also limits the mark on its own to places where the brand is clear; a link to GitHub was read as such. Unverified: the look on screen, light and dark; the browser and app checks for it were edited but not run.
 
 **Left for Batch 2 or later.** New Binder and book creation, Back, sort by creation date, Clean Link.
 
-**Tests.** Ran: `npm test` (92 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
+**Tests.** Ran: `npm test` (94 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
 
-**Deferred verification.**
-- [ ] App build, Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites.
-- [ ] L27 trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
-- [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
-- [ ] Selection bar and slash list at the first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion.
-- [ ] Links setting: each default on paste and Replace with Link; click elsewhere closes the slash list; no address tooltip over the paste chooser.
-- [ ] Pinned header gap (L2) and inspector field edge (L1) need measuring on screen.
-- [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
-- [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
-- [ ] Sidebar selection with `.tag` on `DisclosureGroup`: a binder with children is selectable and its children keep their own tags.
-- [ ] Scroll position across places, searches, a cleared search and a new note made while scrolled down.
-- [ ] Slash list after typing with an input method (no automated test covers composing).
-- [ ] Checkbox fade and struck selection, light and dark; keyboard and VoiceOver throughout.
+**Deferred verification.** In the combined checklist under Batch 2 above.
 
 ## Mac translucent editor toolbar · 2026-12-21 · Model: Claude Sonnet 5.5
 

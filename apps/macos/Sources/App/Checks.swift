@@ -323,7 +323,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(ContinuousClock.now - closing < AppConfig.pageAnswer + .seconds(2), "closing a note on a page that is not ready waited too long")
       }),
       ("web links show a site icon or a globe and stay plain Markdown", {
-        let markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z"
+        let markdown = "A [word](https://github.com/path) [other](https://elsewhere.invalid/) Z"
         // Requests are kept here: nothing opens in a browser or reaches the clipboard.
         var copied: [String] = [], opened: [String] = []
         let handle = model.received
@@ -339,8 +339,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         func body() async -> String { let all = await source(); return all.hasPrefix("---\nid: ") ? all.components(separatedBy: "\n---\n").dropFirst().joined(separator: "\n---\n") : all }
         await load(markdown)
         let icons = "[...document.querySelectorAll('.link-icon-start')].map(e => { const s = getComputedStyle(e, '::before'); return [e.textContent, String(parseFloat(s.width) > 5), String((s.maskImage || s.webkitMaskImage || '').includes('blob:'))].join('|'); }).join(' ')"
-        // Only the practice notes carry an invented local icon, for example.com. A library has none: every site is a globe.
-        let wanted = window.library == nil ? "word|true|true other|true|false" : "word|true|false other|true|false"
+        // github.com has a bundled symbol; an unknown site is a globe.
+        let wanted = "word|true|true other|true|false"
         await until("each web link has one icon: \(wanted)") { await js(icons) as? String == wanted }
         await same(await text, "A word other Z")
         await shoot("web-links-" + (window.library == nil ? "practice" : "library") + "-" + (ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"))
@@ -359,7 +359,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: pressure)!
           if kind == .leftMouseDown { web.mouseDown(with: event) } else { web.mouseUp(with: event) }
         }
-        await until("Command-click opens the address (opened \(opened))") { opened == ["https://example.com/path"] }
+        await until("Command-click opens the address (opened \(opened))") { opened == ["https://github.com/path"] }
         // Arrow keys: typing before a link stays before it, and its whole label can be selected and copied.
         let right = { (extra: NSEvent.ModifierFlags) async in await key("\u{f703}", 124, extra.union([.function, .numericPad])) }
         let home = { () async in await key("\u{f702}", 123, [.command, .function, .numericPad]) }
@@ -375,7 +375,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await click(await edge("ord"))
         await model.call("linkAction", ["action": "copy"])
         await until("the label, the line and the address were copied") { copied.count == 3 }
-        expect(copied == ["word", markdown, "https://example.com/path"], "copied \(copied)")
+        expect(copied == ["word", markdown, "https://github.com/path"], "copied \(copied)")
         await same(await body(), markdown)
         if let library = window.library, let path = library.notes.openPath, let folder = library.folder {
           _ = await library.notes.save()

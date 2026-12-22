@@ -56,15 +56,18 @@ export function stickyRoles(palette, treatment, scheme, manual, { paper: hex, st
   for (const share of plain ? [] : [1, 0.5]) {
     const sheet = toHex({ l: base === neutral.light ? 1 - (1 - tone.l) * share : tone.l, c: Math.min(tone.c, hue.c * tone.share) * share, h: hue.h });
     const next = colorRoles(palette, treatment, scheme, manual, sheet);
-    if (readable(next)) { roles = next; break; }
+    if (readable(next, scheme)) { roles = next; break; }
   }
   roles ??= colorRoles(palette, treatment, scheme, manual);
   const mark = legible(toHex({ l: 0.62, c: hue.c, h: hue.h }), roles.paper, 3);
   return { ...roles, "sticky-mark": mark };
 }
-export function readable(roles) {
+// Brand link symbols are never tinted (writing.css): black, or white in dark.
+export const symbolInk = Object.freeze({ light: "#000000", dark: "#ffffff" });
+export function readable(roles, scheme) {
   const under = mix(roles.accent, roles.paper, wash);
   return Object.entries(ratios).every(([role, ratio]) => contrast(roles[role], roles.paper) >= ratio)
+    && contrast(symbolInk[scheme], roles.paper) >= ratios.ink
     && contrast(roles.ink, under) >= ratios.ink && contrast(roles.accent, under) >= 3;
 }
 

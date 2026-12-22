@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalog, colorRoles, stickyRoles, readable } from "../src/palettes.mjs";
+import { catalog, colorRoles, stickyRoles, readable, symbolInk } from "../src/palettes.mjs";
 import { contrast, toOklch } from "../src/color.mjs";
 
 // The six papers the app offers (Stickies.swift).
@@ -13,7 +13,8 @@ test("every paper stays readable and tinted, light and dark, under every palette
     for (const paper of papers) for (const strong of [false, true]) {
       const roles = stickyRoles(palette, treatment, scheme, {}, { paper, strong });
       const about = [palette.id, treatment, scheme, paper, strong].join(" ");
-      assert.ok(readable(roles), about);
+      assert.ok(readable(roles, scheme), about);
+      assert.ok(contrast(symbolInk[scheme], roles.paper) >= 7, about);
       assert.ok(contrast(roles["sticky-mark"], roles.paper) >= 3, about);
       assert.notEqual(roles.paper, plain, about);
       assert.ok(hueGap(toOklch(roles.paper).h, toOklch(paper).h) < 0.2, about);
