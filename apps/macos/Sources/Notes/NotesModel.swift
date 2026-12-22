@@ -471,7 +471,8 @@ final class NotesModel {
     private func performNewNote(in place: String?, sticky: Bool = false) async {
         let folder = place ?? newNoteFolder
         // New Note Here on another binder or book goes there first, so Back returns.
-        let jump = place != nil && (showingDeleted || newNoteFolder != folder)
+        // From Tasks the note is a loose one, and Back returns to them.
+        let jump = showingTasks || (place != nil && (showingDeleted || newNoteFolder != folder))
         let name = folder.split(separator: "/").last.map(String.init) ?? "Loose Notes"
         guard await leave() else { return }
         var made: NoteContent?
@@ -491,7 +492,7 @@ final class NotesModel {
         if jump {
             let from = visit()
             query = ""
-            performShow(roles.isBook(folder) ? .book(folder) : .binder(folder))
+            performShow(folder.isEmpty ? .all : roles.isBook(folder) ? .book(folder) : .binder(folder))
             backVisits.append(from)
             forwardVisits = []
         } else {

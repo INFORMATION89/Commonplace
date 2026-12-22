@@ -31,6 +31,18 @@ struct ModelScopeTests {
         #expect(rig.model.placeTitle == "Trips")
     }
 
+    @Test func aNewNoteFromTasksIsLooseAndBackReturns() async {
+        let rig = rigWithFolders()
+        await rig.model.start()
+        await rig.model.showTasks()
+        await rig.model.newNote()
+        #expect(!rig.model.showingTasks)
+        #expect(rig.model.scope == .all)
+        #expect(rig.model.openFolders?.isEmpty == true)
+        await rig.model.goBack()
+        #expect(rig.model.showingTasks)
+    }
+
     @Test func looseNotesAreTheOnesOutsideEveryBinder() async {
         let rig = rigWithFolders()
         await rig.model.start()

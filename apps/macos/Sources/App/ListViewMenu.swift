@@ -10,6 +10,11 @@ import AppKit
       return item
     }
     func section(_ title: String, _ items: [NSMenuItem]) -> [NSMenuItem] { [.sectionHeader(title: title)] + items }
+    if notes.showingTasks {
+      let completed = choice("Show Completed", checked: { state.showsCompletedTasks }) { state.showsCompletedTasks.toggle() }
+      completed.available = { !state.showsPastReminders }
+      return [completed, choice("Past Reminders", checked: { state.showsPastReminders }) { state.showsPastReminders.toggle() }]
+    }
     let inBook = notes.scopeIsBook
 
     var menu: [NSMenuItem] = section("Show", TypeFilter.allCases.map { filter in

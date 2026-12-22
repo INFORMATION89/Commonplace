@@ -5,19 +5,15 @@ import SwiftUI
 struct TaskList: View {
   let notes: NotesModel
   let focusNote: () -> Void
-  @State private var completed = false
-  @State private var pastReminders = false
+  /// Chosen in View Options.
+  let completed: Bool
+  let pastReminders: Bool
+  let showCompleted: () -> Void
 
   var body: some View {
     let calendar = Day.calendar()
     let sections = TaskGroup.sections(notes.tasks, query: notes.query, completed: completed, pastReminders: pastReminders, now: Date(), calendar: calendar)
     List {
-      HStack {
-        Toggle("Completed", isOn: $completed).disabled(pastReminders)
-        Toggle("Past reminders", isOn: $pastReminders)
-      }
-      .toggleStyle(.button)
-      .controlSize(.small)
       ForEach(sections, id: \.group) { section in
         Section(section.group.rawValue) {
           ForEach(section.tasks) { item in row(item, calendar: calendar) }
@@ -28,18 +24,27 @@ struct TaskList: View {
     .scrollContentBackground(.hidden)
     .overlay {
       if sections.isEmpty {
-        ContentUnavailableView(notes.tasks.isEmpty ? "No tasks" : "No tasks to show", systemImage: "checklist")
+        ContentUnavailableView {
+          Text(!notes.query.isEmpty ? "No tasks found" : pastReminders ? "No past reminders" : completed ? "No tasks" : "No open tasks")
+            .font(.headline)
+        } actions: {
+          if !notes.query.isEmpty {
+            Button("Clear Search") { notes.search("") }
+          } else if !completed, !pastReminders, notes.tasks.contains(where: \.task.done) {
+            Button("Show Completed", action: showCompleted)
+          }
+        }
       }
     }
   }
 
   private func row(_ item: NoteTask, calendar: Calendar) -> some View {
-    let dates = [
-      item.task.due.flatMap { day in
-        day.date(minutes: item.task.dueMinutes ?? 0, calendar).map {
-          "Due " + $0.formatted(date: .abbreviated, time: item.task.dueMinutes == nil ? .omitted : .shortened)
-        }
-      },
+    let due = item.task.due.flatMap { day in
+      day.date(minutes: item.task.dueMinutes ?? 0, calendar).map {
+        "Due " + $0.formatted(date: .abbreviated, time: item.task.dueMinutes == nil ? .omitted : .shortened)
+      }
+    }
+    let later = [
       item.task.reminder.flatMap { moment in
         moment.day.date(minutes: moment.minutes, calendar).map { "Reminder " + $0.formatted(date: .abbreviated, time: .shortened) }
       },
@@ -52,9 +57,13 @@ struct TaskList: View {
         HStack(alignment: .firstTextBaseline) {
           if item.task.done, !item.canCheck() { Image(systemName: "checkmark").accessibilityLabel("Completed") }
           Text(item.task.text).lineLimit(2)
+          if let due {
+            Spacer(minLength: Metric.gap)
+            Text(due).font(.caption).lineLimit(1).layoutPriority(1)
+          }
         }
-        if !dates.isEmpty { Text(dates.joined(separator: " · ")).font(.caption) }
         Text(item.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        if !later.isEmpty { Text(later.joined(separator: " · ")).font(.caption) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
@@ -73,7 +82,7 @@ struct TaskList: View {
       open
     }
     .contextMenu {
-      Button("Open Note") { Task { await notes.openTask(item); focusNote() } }
+      Button("Open in Note") { Task { await notes.openTask(item); focusNote() } }
       if AppConfig.writesTaskDates, !item.task.done, item.task.canSchedule {
         Button("Set Due Date…") { ScheduleSheet.present(item, notes: notes, focus: .due) }
         Button("Set Reminder…") { ScheduleSheet.present(item, notes: notes, focus: .reminder) }

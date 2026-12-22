@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 
 /// What the note list remembers between redraws.
 @Observable @MainActor final class SidebarState {
+  /// What the Tasks list shows beyond open tasks.
+  var showsCompletedTasks = false
+  var showsPastReminders = false
   /// Raised to move focus into the search field.
   var searchFocus = 0
   /// View Options, remembered: density and dates on this Mac, the order with the library.
@@ -353,6 +356,7 @@ private struct BinderRows: View {
     }
     .contextMenu {
       Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
+      Button("New Sticky Here") { Task { await notes.newSticky(in: node.path); state.focusNote() } }
       // A book holds no books: from a book, the new one goes beside it.
       Button("New Book…") {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
@@ -437,7 +441,10 @@ struct Sidebar: View {
     VStack(spacing: 0) {
       if !state.headerInAccessory { ListHeader(notes: notes, state: state) }
       if notes.showingDeleted { deleted }
-      else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }) }
+      else if notes.showingTasks {
+        TaskList(notes: notes, focusNote: { library?.focusNote() }, completed: state.showsCompletedTasks,
+          pastReminders: state.showsPastReminders, showCompleted: { state.showsCompletedTasks = true })
+      }
       else { list }
     }
     .background(Color(nsColor: state.paper ?? .windowBackgroundColor))
@@ -711,11 +718,14 @@ struct ListHeader: View {
       ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
         viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
       }
-      ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
-        Task { await notes.newNote() }
-      }
-      ListActionButton(symbol: "chevron.down", label: "New Item Options", identifier: "listCreate", opensMenu: true) { button in
-        createMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+      // Tasks are made inside notes, so their list offers no compose.
+      if !notes.showingTasks {
+        ListActionButton(symbol: "square.and.pencil", label: "New Note", identifier: "listNewNote", help: newNoteHelp) { _ in
+          Task { await notes.newNote() }
+        }
+        ListActionButton(symbol: "chevron.down", label: "New Item Options", identifier: "listCreate", opensMenu: true) { button in
+          createMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+        }
       }
     }
     .fixedSize()
