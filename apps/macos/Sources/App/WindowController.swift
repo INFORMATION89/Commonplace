@@ -149,7 +149,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
     if let notes = library?.notes {
       editor.undo = { await notes.undoLast() }
-      editor.showPlace = { await notes.jumpToContainer($0) }
+      editor.reveal = { await notes.revealNote($0) }
       editor.showPlaceTitle = { notes.roles.isBook($0) ? "Show in Book" : "Show in Binder" }
       editor.messages = notes.messages
     }

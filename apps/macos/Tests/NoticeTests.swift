@@ -29,7 +29,7 @@ import Testing
     }
 
     @Test func aMessageWithAPlaceToShowStaysAsLongAsUndo() {
-        let show = Notice(kind: .info, title: "Created in Japan", message: "", showPlace: "Travel/Japan")
+        let show = Notice(kind: .info, title: "Created in Japan", message: "", reveal: .init(note: "a", folder: "Travel/Japan"))
         #expect(AppConfig.messageTime(show) == AppConfig.undoMessage)
         #expect(AppConfig.messageTime(brief) == AppConfig.briefMessage)
     }

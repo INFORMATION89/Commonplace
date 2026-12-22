@@ -142,12 +142,7 @@ enum ListRow: Equatable {
         case .book:
             // The nearest folder known as a book; a note outside one keeps its folder line.
             func book(of hit: NoteHit) -> String {
-                let folders = NoteFolders(path: hit.meta.path).names
-                for end in stride(from: folders.count, through: 1, by: -1)
-                where roles.isBook(folders.prefix(end).joined(separator: "/")) {
-                    return folders.prefix(end).joined(separator: "/")
-                }
-                return folders.joined(separator: "/")
+                roles.place(of: NoteFolders(path: hit.meta.path).names)
             }
             let byBook = Dictionary(grouping: rest, by: book)
             for path in byBook.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {

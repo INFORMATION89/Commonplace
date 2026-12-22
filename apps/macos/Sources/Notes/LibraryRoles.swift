@@ -18,6 +18,15 @@ struct LibraryRoles: Equatable {
     subscript(folder: String) -> Role? { roles[folder] }
     func isBook(_ folder: String) -> Bool { roles[folder] == .book }
 
+    /// Where a note in these folders belongs: the nearest book around it, else its own folder. "" is Loose Notes.
+    func place(of folders: [String]) -> String {
+        for end in stride(from: folders.count, through: 1, by: -1) {
+            let path = folders.prefix(end).joined(separator: "/")
+            if isBook(path) { return path }
+        }
+        return folders.joined(separator: "/")
+    }
+
     /// The folders a person made containers, whether or not they hold notes.
     var folders: [String] { roles.keys.sorted() }
 

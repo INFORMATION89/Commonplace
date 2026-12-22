@@ -117,7 +117,7 @@ enum AppConfig {
     /// How long a message of this kind stays.
     static func messageTime(_ notice: Notice) -> Duration {
         // A message with something to press stays long enough to reach it.
-        if notice.undo != nil || notice.showPlace != nil { return undoMessage }
+        if notice.undo != nil || notice.reveal != nil { return undoMessage }
         return notice.kind == .info ? briefMessage : problemMessage
     }
 
