@@ -47,12 +47,35 @@ export function pageName(url) {
     return words.charAt(0).toLocaleUpperCase() + words.slice(1);
   } catch { return ""; }
 }
+// A page title often repeats the site at one end ("Page - GitHub"). The repeat
+// goes only when it is plainly the address's own name.
+function withoutSite(title, url) {
+  let host;
+  try { host = new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); }
+  catch { return title; }
+  if (!host) return title;
+  const names = [host, host.split(".").at(-2)].filter(Boolean);
+  const isSite = part => names.includes(part.toLowerCase().replace(/\s+/g, ""));
+  const parts = title.split(/( [-–—|·] )/);
+  if (parts.length > 2 && isSite(parts.at(-1))) parts.splice(-2);
+  if (parts.length > 2 && isSite(parts[0])) parts.splice(0, 2);
+  return parts.join("");
+}
 // A short name made from the address alone, or from a title already on the
-// clipboard. Queries never appear in it; the address itself is not changed.
-export function readableLabel(url, title = "") {
-  const given = title.replace(/\s+/g, " ").trim();
-  if (given && !/^[a-z]+:\S*$/i.test(given)) return given;
-  return pageName(url) || siteName(url);
+// clipboard, in the shape chosen as the default display. Queries never appear in
+// it; the address itself is not changed.
+export function readableLabel(url, title = "", display = "title") {
+  let given = title.replace(/\s+/g, " ").trim();
+  given = given && !/^[a-z]+:\S*$/i.test(given) ? withoutSite(given, url) : "";
+  const site = siteName(url), name = given || pageName(url);
+  if (display !== "title") {
+    let parsed;
+    try { parsed = new URL(url); } catch { return name || site; }
+    if (parsed.protocol === "mailto:") return site;
+    if (display === "address") return site + (parsed.pathname === "/" ? "" : decoded(parsed.pathname));
+    return name ? site + " / " + name : site;
+  }
+  return name || site;
 }
 // The words of the one link on the clipboard that points at this address. The
 // markup is only parsed, never shown, so nothing in it is fetched.

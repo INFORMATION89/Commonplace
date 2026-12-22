@@ -199,6 +199,19 @@ export class Writing {
       if (event.key === "Escape") this.escaped = true;
       else if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) this.escaped = false;
     });
+    // The address tooltip stays away while something else is already open for a
+    // link: the paste choice, the bar over a selection or the app's own link form.
+    this.view.contentDOM.addEventListener("mouseover", event => {
+      const link = event.target.closest?.(".link[title], .link[data-title]");
+      if (!link) return;
+      const busy = !!this.chooser || !this.view.state.selection.main.empty || !document.hasFocus();
+      if (busy === !link.title) return;
+      // Kept from CodeMirror's observer, which would redraw the words and put the title back.
+      this.view.observer.ignore(() => {
+        if (busy) { link.dataset.title = link.title; link.removeAttribute("title"); }
+        else if (link.dataset.title) link.title = link.dataset.title;
+      });
+    });
     // A click in the note is something between the two keys as well, for CodeMirror's own two-second window too.
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
     const scrolled = () => {
@@ -618,7 +631,7 @@ export class Writing {
       if (draft && !draft.existing) { event.preventDefault(); this.offerLink(data, url, draft); return true; }
       if (range.empty && own === null && !linkAt(state, range.head) && !openDestination(state, range.head)) {
         event.preventDefault();
-        const insert = "[" + label(readableLabel(url, pastedTitle(data, url))) + "](" + destination(url) + ")";
+        const insert = "[" + label(readableLabel(url, pastedTitle(data, url), this.linkDisplay)) + "](" + destination(url) + ")";
         this.dispatch(this.view, { changes: { from: range.head, insert }, selection: { anchor: range.head + insert.length } }, "input.paste");
         return true;
       }
@@ -638,7 +651,7 @@ export class Writing {
   // A link pasted over words: ask before anything changes, and act only if the
   // same note still has the same text and selection.
   offerLink(data, url, draft) {
-    const { view } = this, note = this.note, { doc, selection } = view.state, short = readableLabel(url, pastedTitle(data, url));
+    const { view } = this, note = this.note, { doc, selection } = view.state, short = readableLabel(url, pastedTitle(data, url), this.linkDisplay);
     this.chooser?.close();
     this.host.hideTools?.();
     this.chooser = pasteChooser({

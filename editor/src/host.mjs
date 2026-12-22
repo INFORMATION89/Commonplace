@@ -39,6 +39,8 @@ export class NativeHost {
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
+    // A click elsewhere in the app takes the keyboard from the page: the command list goes with it.
+    window.addEventListener("blur", () => this.slashList?.update(null));
     this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
@@ -95,6 +97,8 @@ export class NativeHost {
     else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
   }
   context(event) {
+    // The right-click menu and the command list never stand together.
+    this.slashList?.update(null);
     this.dismissed = true;
     this.hideTools();
     const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
@@ -195,6 +199,8 @@ export class NativeHost {
       case "foldAt": writing.fold(value.index === undefined ? value.position : writing.headingStart(value.index)); return writing.publish();
       case "link": return writing.applyLink(value);
       case "linkAction": return writing.linkAction(value);
+      // The default shape of new link names (EDITOR_HOST.md). Apps that never send it keep "title".
+      case "linkDisplay": return writing.linkDisplay = ["siteTitle", "address"].includes(value.display) ? value.display : "title";
       case "language": writing.setLanguage(value); return writing.view.focus();
       case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
       case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");

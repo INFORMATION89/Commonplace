@@ -49,6 +49,18 @@ test("generated labels are readable and never change the address", () => {
   for (const [url, expected] of cases) assert.equal(readableLabel(url), expected, url);
   assert.equal(readableLabel("https://example.com/a", "  A page\n title "), "A page title");
   assert.equal(readableLabel("https://example.com/", "https://example.com/"), "example.com");
+  // A site name repeated at an end of a title goes; anything else stays.
+  assert.equal(readableLabel("https://www.github.com/a", "A page - GitHub"), "A page");
+  assert.equal(readableLabel("https://github.com/a", "GitHub - owner/repo"), "owner/repo");
+  assert.equal(readableLabel("https://example.com/a", "A page | Another Site"), "A page | Another Site");
+  assert.equal(readableLabel("https://github.com/", "GitHub"), "GitHub");
+  // The default display shapes only new names; queries never appear.
+  const long = "https://www.example.com/guides/getting-started?ref=1#top";
+  assert.equal(readableLabel(long, "", "siteTitle"), "example.com / Getting started");
+  assert.equal(readableLabel(long, "Start here", "siteTitle"), "example.com / Start here");
+  assert.equal(readableLabel(long, "Start here", "address"), "example.com/guides/getting-started");
+  assert.equal(readableLabel("https://example.com/", "", "siteTitle"), "example.com");
+  assert.equal(readableLabel("mailto:a@example.com", "", "siteTitle"), "a@example.com");
   assert.equal(linkTitle("https://example.com/a?b=1"), "example.com\nhttps://example.com/a?b=1");
 });
 test("an address typed inside a link is not wrapped again", () => {
