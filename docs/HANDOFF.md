@@ -6,36 +6,58 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 
 - **A, Mac List.** L1–L3, L5, L6, L21–L27, and L10–L20 only where they concern existing workflows.
 - **B, Writing.** E1–E14 and E18, within the current editor contract.
-- **Deferred: E19 (default link display).** The editor contract has no message that can carry a preference, and changing it needs owner approval. The whole preference waits.
+- **E19 (default link display).** Added after the owner approved one editor message for it ([D-113](DECISIONS.md)).
 - **Out.** Books, stickies, tasks, Canvas, PSC, website icon retrieval, and recovery MR1–MR3 (paused).
 - **Not built.** No app build, app run, walkthrough, push or PR in this batch. Those checks are deferred to the integration pass and stay required before merge.
 
 ### Result · Model: Claude Sonnet 5.6
 
-**Done.** A: L1–L3, L5, L6, L10, L12–L18, L21, L23–L26. B: E1, E2, E4–E6, E11, E12, E14, E18 (code paths). Partly: L22, E3, E7–E10, E13.
+**Done.** A: L1–L3, L5, L6, L10, L12–L18, L21, L23–L26. B: E1–E6, E11, E12, E14, E18, E19 (code paths). Partly: L22, E7–E10, E13.
 
 **Limitations.**
 - L: no "New Binder" command, so an empty library offers New Note only; an empty book says "Move a note here with Move To."; no Created sort (notes carry no creation date); no Back button (no return history); the excerpt is only the core's preview (L22); no attachment label; error notices still time out; the Pinned header gap (L2) and the inspector field edge are unchanged and unchecked. L4, L7–L9, L11, L19, L20 are out of scope.
-- E3: a click outside the note (sidebar, list) does not dismiss the slash list.
 - E7: not checked whether WebKit selects the clicked word on a right-click.
-- E8: touch and Android keep the modifier click; the address tooltip is not suppressed while another surface is open.
-- E9, E13: no Clean Link (needs agreed removal rules); a site name repeated inside a clipboard title is not removed. The default in E11's menu is not marked, since E19 is deferred.
-- E10: the bridge sends on/enabled/mixed per command; nothing finer is shown for mixed or code selections.
-- Held or deferred: E15–E17, E19.
+- E8: touch and Android keep the modifier click.
+- E9, E13: no Clean Link (needs agreed removal rules). A repeated site name is removed from a pasted title only at its ends and only when it matches the address. The link form's Text Display menu does not mark the default.
+- E10: the selection bar now shows a mixed style as a dash, not as On. Its groups are otherwise unchanged.
+- Held or deferred: E15–E17.
 
 **Review corrections.** Scroll position (new places start at the top, searches are not remembered, a newly opened note stays in view), only changed rows redraw, slash list position through composing, pasted links use the Title form (rules now in `Sources/Notes/LinkText.swift`), Include Nested Notes always in the menu and offered in an empty binder, spec wording and small cleanups.
 
 **Site icons (in progress).** The host table and its matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them yet. No symbol is bundled: getting the files (Simple Icons 16.41.0, CC0 for the files) waits for the owner's approval, and each brand's rules are still to be checked. LinkedIn is not in that release, so it keeps the globe. Still to do: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
 
-**Contract gaps.** A preference message (E19). Creation date in note metadata. A New Binder command.
+**Regression addendum** (checked against the source; nothing was run on screen).
 
-**Tests written.** Ran: `npm test` (89 pass, includes the new link-label and slash tests) and `npm run lint`. Not run: `apps/macos/Tests` (`ListViewTests`, `ListChangeTests`, `NoticeTests`), type-checked only; no test was written for the paste chooser, click-to-open, tools placement or `LinkForm`, which need a browser or the app.
+| # | Report | Result |
+| --- | --- | --- |
+| 1 | Find a Font placeholder | Already handled (`SearchField.swift`) |
+| 2 | Column width animates | Already handled (`editor.mjs` `glideColumn`, `writing.css` `--column`) |
+| 3 | Width and spacing reset arrows | **Fixed:** they compared with the style's default, not an inherited choice |
+| 4 | Saved label spacing, list shown and hidden | Same toolbar items in both; visual check |
+| 5 | Show Word Count | Already wired (`refreshCount`); it also needs an open note and a wide enough window |
+| 6 | Full-window toolbar strip | Already handled (D-112, `ToolbarGlass`) |
+| 7 | Square shadow behind the command palette | Already handled (`CommandSearch.swift`) |
+| 8 | View Options button | Same native button as New Note (`ListActionButton`); visual check |
+| 9 | Appearance controls stop responding | **Cause not found.** Ruled out in source: the slider's stop tracking and the one-at-a-time style queue |
+| 10 | Inspector tabs during Find | Already handled (`Inspector.swift`) |
+| 11 | Find spacing under the divider | Uses the same inset as Outline; visual check against Appearance and Info |
+| 12 | Temporary messages | Already handled (`Notice.swift`); "Not saved" and conflict stay in the toolbar. One-off errors still time out |
+| 13 | Inline and slash menus anchored | Already handled (`Floating.swift`, `slash.mjs` `move`); visual check |
+| 14 | Right-click and formatting menus together | Selection bar was handled; **fixed** for the slash list |
+
+**Site icons: waiting on the owner.** The host table and matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them, and every web link keeps the globe or the earlier evaluation icon. The download of the files (Simple Icons 16.41.0, CC0 for the files) still needs the owner's yes in the implementing session, and each brand's rules are unchecked. LinkedIn is not in that release. Then: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
+
+**Left for Batch 2 or later.** New Binder and book creation, Back, sort by creation date, Clean Link.
+
+**Tests.** Ran: `npm test` (92 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
 
 **Deferred verification.**
 - [ ] App build, Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites.
 - [ ] L27 trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
 - [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
 - [ ] Selection bar and slash list at the first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion.
+- [ ] Links setting: each default on paste and Replace with Link; click elsewhere closes the slash list; no address tooltip over the paste chooser.
+- [ ] Pinned header gap (L2) and inspector field edge (L1) need measuring on screen.
 - [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
 - [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
 - [ ] Sidebar selection with `.tag` on `DisclosureGroup`: a binder with children is selectable and its children keep their own tags.
