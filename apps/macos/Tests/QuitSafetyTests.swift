@@ -2,7 +2,9 @@ import CommonplaceCore
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 /// Quitting and the page ending: typing that arrives while a save runs is never dropped.
 @MainActor struct QuitSafetyTests {
