@@ -11,7 +11,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, checklistPrefix, leaveBlock, prefix } from "./structure.mjs";
-import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted } from "./markdown.mjs";
+import { visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -132,7 +132,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, struckSelection,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),

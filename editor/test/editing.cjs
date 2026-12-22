@@ -527,6 +527,17 @@ const cases = {
     });
     assert.deepEqual(wrong, [], "the page jumped while scrolling: " + JSON.stringify(wrong.slice(0, 3)));
   },
+  async "the line through selected words takes their colour"({ page, load, key, settle }) {
+    // WebKit ignores ::selection for a parent's line, so the selected words draw their own, innermost.
+    await load("# Head ~~struck~~ words\n\nbody ~~gone~~ words");
+    await key("ControlOrMeta+a"); await settle();
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll(".struck-selected")].map(mark =>
+      mark.textContent + " " + (mark.children.length === 0) + " " + (getComputedStyle(mark).color === getComputedStyle(document.querySelector(".cm-content")).getPropertyValue("color"))));
+    assert.deepEqual(await drawn(), ["struck true true", "gone true true"]);
+    await key("ArrowRight"); await settle();
+    assert.deepEqual(await drawn(), []);
+  },
+
   async "checking a box never moves the page"({ load, page, caret, settle, key, run, source }) {
     const filler = from => Array.from({ length: 60 }, (_, i) => "paragraph " + (from + i)).join("\n\n");
     const markdown = filler(0) + "\n\n- [ ] first task\n  - [ ] nested task ⏰ 2030-12-30 09:00\n    - [ ] deeper task\n\n" + filler(60) + "\n\nend";

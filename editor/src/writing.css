@@ -97,7 +97,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 /* Coloured headings and links would be hard to read on the selection. */
 .cm-editor .cm-line::selection, .cm-editor .cm-line ::selection { color: var(--ink); }
 /* The line through selected words takes the same colour as the words. */
-.cm-editor .strike::selection, .cm-editor .strike ::selection { color: var(--ink); text-decoration: line-through; text-decoration-color: var(--ink); }
+.cm-editor .strike .struck-selected { color: var(--ink); text-decoration: line-through; }
 .cm-editor .cm-foldPlaceholder { border: 0; border-radius: var(--round); padding: 0 .5em; margin-left: .3em; background: var(--wash); color: var(--accent); }
 .raw .cm-line { font-family: var(--codeBlock-family); font-size: calc(var(--body-size) * .9); }
 

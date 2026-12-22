@@ -1,4 +1,4 @@
-import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -306,6 +306,19 @@ export function taskDateDecorations(state) {
 }
 
 // Rebuild after an environment change such as a newly added asset.
+// WebKit draws the line through selected words in their unselected colour and
+// ignores ::selection for it, so the selected part draws its own line.
+const struckMark = Decoration.mark({ class: "struck-selected" });
+export const struckSelection = Prec.highest(EditorView.decorations.compute(["selection", "doc"], state => {
+  const marks = [];
+  for (const range of state.selection.ranges) if (!range.empty) syntaxTree(state).iterate({ from: range.from, to: range.to, enter(node) {
+    if (node.name !== "Strikethrough") return;
+    const from = Math.max(node.from, range.from), to = Math.min(node.to, range.to);
+    if (from < to) marks.push(struckMark.range(from, to));
+  } });
+  return Decoration.set(marks, true);
+}));
+
 export const rerender = StateEffect.define();
 
 export const visual = StateField.define({
