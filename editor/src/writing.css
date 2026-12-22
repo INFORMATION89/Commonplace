@@ -213,6 +213,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .checkbox[aria-checked="true"]::before { --check-dot: var(--accent); border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .checkbox::before { transition: none; } }
 .cm-editor .cm-line.done { color: var(--quiet); }
+.cm-line .task-dates { display: inline-block; max-width: 100%; color: var(--quiet); font-size: 0.85em; }
+.cm-editor .cm-line.done .task-dates { opacity: .85; }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 
 /* Code. The header and each line form one panel. */

@@ -46,6 +46,22 @@ export class Checkbox extends WidgetType {
   ignoreEvent() { return true; }
 }
 
+const sayDate = ({ date, timed }) => date.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric",
+  year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric", ...(timed && { hour: "numeric", minute: "2-digit" }) });
+
+// The deadline first, then the reminder, whatever order the line stores them in.
+export class TaskDates extends WidgetType {
+  constructor({ due, reminder, repeats, completed }) {
+    super();
+    this.text = [due && `Due ${sayDate(due)}`, reminder && `Reminder ${sayDate(reminder)}`, repeats && `Repeats ${repeats}`,
+      completed && `Completed ${sayDate(completed)}`].filter(Boolean).join(" · ");
+  }
+  eq(other) { return other.text === this.text; }
+  toDOM() { return element("span", { class: "task-dates" }, this.text); }
+  // A click puts the caret there, which shows the line as written.
+  ignoreEvent() { return false; }
+}
+
 export class Rule extends WidgetType {
   eq() { return true; }
   toDOM() { return element("span", { class: "divider", role: "separator" }); }

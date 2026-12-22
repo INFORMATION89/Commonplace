@@ -419,13 +419,20 @@ final class FakePage: EditorPage {
         return session == self.session && taskLines.indices.contains(line) && taskLines[line] == wanted
     }
 
+    /// The `complete` request the page still waits for.
+    var waitingRequest: String?
     func setTaskLine(
-        session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String, undo: Bool
+        session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String, undo: Bool,
+        request: String?
     )
         async -> TaskEdit
     {
         calls.append("line \(line)")
         if silentTaskEdit { return .unanswered }
+        if let request {
+            guard request == waitingRequest else { return .expired }
+            waitingRequest = nil
+        }
         var lines = taskLines
         guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
         else { return .refused }

@@ -2,7 +2,9 @@ import CommonplaceCore
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 @MainActor struct QuickDraftTests {
     private func setup() -> (FakeStore, QuickDraftStore) {
@@ -386,17 +388,21 @@ import Testing
         #expect(await quick.open())
         let line = "- [ ] Water 📅 2099-01-01 🔁 every week"
         page.text = line
-        #expect(await quick.complete(revision: 0, line: 0, text: line))
+        page.waitingRequest = "1"
+        #expect(await quick.complete(revision: 0, line: 0, text: line, request: "1") == .changed)
         let advanced = "- [ ] Water 📅 2099-01-08 🔁 every week"
         #expect(page.text == advanced)
         // The same ask again is stale: the line and the revision have moved on.
-        #expect(await !quick.complete(revision: 0, line: 0, text: line))
-        #expect(await !quick.complete(revision: 0, line: 0, text: advanced))
+        page.waitingRequest = "1"
+        #expect(await quick.complete(revision: 0, line: 0, text: line, request: "1") == .refused)
+        page.waitingRequest = "1"
+        #expect(await quick.complete(revision: 0, line: 0, text: advanced, request: "1") == .refused)
         #expect(page.text == advanced)
         // A repeat the app cannot follow is refused.
         let odd = "- [ ] Water 📅 2099-01-01 🔁 when it rains"
         page.text = odd
-        #expect(await !quick.complete(revision: page.revision, line: 0, text: odd))
+        page.waitingRequest = "1"
+        #expect(await quick.complete(revision: page.revision, line: 0, text: odd, request: "1") == .refused)
         #expect(page.text == odd)
     }
 

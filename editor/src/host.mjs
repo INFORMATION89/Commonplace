@@ -33,7 +33,7 @@ export class NativeHost {
         this.post({ type: "slash", items: items.map(item => item.id), index, rect: inView ? rect : null });
       } });
     window.addEventListener("keydown", event => this.keydown(event), true);
-    window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
+    window.addEventListener("pointerdown", event => { if (event.button === 0) this.pressed(); }, true);
     for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
     window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
     // The native menu needs to know what was pressed before it opens.
@@ -89,6 +89,7 @@ export class NativeHost {
   send(message) { this.post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
+    this.menu = false;
     // The paste chooser has the keys while it is open.
     if (this.writing.chooser) return;
     if (this.slashList.key(event)) return;
@@ -96,10 +97,14 @@ export class NativeHost {
     if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
     else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
   }
+  pressed() { this.menu = false; this.dragging = true; this.hideTools(); }
   context(event) {
     // The right-click menu and the command list never stand together.
     this.slashList?.update(null);
     this.dismissed = true;
+    // A Mac right-click also selects the word under the pointer, sometimes after this: until the person's next click
+    // or key, that selection must not bring the bar back over the menu. An Android long press is how its bar comes.
+    this.menu = !this.android;
     this.hideTools();
     const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
     const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
@@ -139,7 +144,7 @@ export class NativeHost {
     this.tools = true;
     this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(0, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
-  selectionChanged() { this.dismissed = false; }
+  selectionChanged() { if (!this.menu) this.dismissed = false; }
   slashMove() { this.slashList?.move(); }
   slash(request) {
     // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.

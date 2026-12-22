@@ -160,9 +160,14 @@ export class Library {
   }
   // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
   setTaskLine(request) {
+    // An answer naming a request that is no longer waiting changes nothing, whatever note or line it names. Nor does a
+    // change with no name to the line a request is waiting on: it cannot be told from an answer to that request.
+    const answer = request.request ?? null;
+    const waited = this.asking?.line === request.line && this.asking.text === request.text;
+    if (answer !== null ? answer !== this.asking?.request : waited) return "expired";
     if (!this.current(request.session)) return null;
-    // Whatever becomes of it, this is the app's answer to a request to complete that line.
-    if (this.asking?.line === request.line && this.asking.text === request.text) this.answered();
+    // Whatever becomes of it, this is the app's answer.
+    if (answer !== null) this.answered();
     const { view } = this.writing, change = request.revision === this.revision ? lineChange(view.state, request) : null;
     if (!change) return "changed";
     view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
@@ -172,7 +177,9 @@ export class Library {
   // request waits at a time.
   completeTask(line) {
     if (!this.session || this.asking) return;
-    const asked = { line: line.number - 1, text: line.text };
+    // Never reused, also by a page started again, so a late answer cannot pass for a later one.
+    this.asks = (this.asks ?? 0) + 1;
+    const asked = { line: line.number - 1, text: line.text, request: `${Date.now().toString(36)}-${this.asks}` };
     this.asking = { ...asked, timer: setTimeout(() => {
       this.asking = null;
       this.writing.host.notice("Commonplace has not answered, so this task is not completed.");

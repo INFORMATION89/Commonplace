@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 private let calendar = Day.calendar(TimeZone(identifier: "UTC")!)
 private func at(_ day: String, _ minutes: Int = 8 * 60) -> Date { Day(day)!.date(minutes: minutes, calendar)! }
@@ -99,10 +101,13 @@ struct TaskScheduleTests {
         ]
         let now = at("2027-01-01")
         let plan = TaskAlert.plan(tasks, allowed: true, now: now, calendar: calendar)
-        #expect(plan.map(\.id) == [id])
+        // Two identical lines are two alerts, neither merged into the other nor actionable.
+        #expect(plan.map(\.id) == [id, id + ":2"])
+        #expect(plan.map(\.ambiguous) == [true, true])
+        #expect(plan.map { TaskAlert.lineID($0.id) } == [id, id])
         #expect(plan.first?.fire == at("2027-01-02", 9 * 60))
         #expect(TaskAlert.plan(tasks, allowed: false, now: now, calendar: calendar).isEmpty)
-        #expect(TaskAlert.plan(tasks, allowed: false, overrides: [id: true], now: now, calendar: calendar).count == 1)
+        #expect(TaskAlert.plan(tasks, allowed: false, overrides: [id: true], now: now, calendar: calendar).count == 2)
         let later = at("2027-01-03")
         let snoozed = TaskAlert.plan(
             tasks, allowed: true, snoozed: [id: later.addingTimeInterval(600)], now: later, calendar: calendar)
@@ -113,6 +118,12 @@ struct TaskScheduleTests {
         let done = TaskAlert.id(note: "n", line: "- [x] done ⏰ 2027-01-02 09:00")
         #expect(TaskAlert.match(tasks, note: "n", id: done)?.task.done == true)
         #expect(Snooze.evening.date(after: at("2027-01-01", 20 * 60), calendar: calendar) == nil)
+    }
+
+    @Test func settingsNeverCountsAnUnscheduledReminderAsScheduled() {
+        #expect(TaskAlert.coverage(scheduled: 3, total: 3, unread: false).hasPrefix("Scheduled on this Mac: 3. Other"))
+        #expect(TaskAlert.coverage(scheduled: 64, total: 90, unread: false).contains("64 of 90"))
+        #expect(TaskAlert.coverage(scheduled: 0, total: 2, unread: true).contains("could not be read"))
     }
 
     @Test func theSharedTaskLinesReadAndWriteAsListed() throws {

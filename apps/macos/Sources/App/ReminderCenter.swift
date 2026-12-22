@@ -1,5 +1,4 @@
 import AppKit
-import CommonplaceNotes
 import SwiftUI
 import UserNotifications
 
@@ -10,6 +9,11 @@ import UserNotifications
   /// Alerts macOS has accepted, and whether it refuses them.
   private(set) var scheduled = 0
   private(set) var refused = false
+  /// Every upcoming alert, scheduled or not, and whether the last read missed a note.
+  private(set) var total = 0
+  private(set) var unread = false
+  /// While more are due than macOS holds, the next one to fire frees a place to fill.
+  @ObservationIgnored private var refill: Task<Void, Never>?
   @ObservationIgnored private var notes: NotesModel?
   @ObservationIgnored private var starting: Task<Void, Never>?
   @ObservationIgnored private var syncing: Task<Void, Never>?
@@ -30,6 +34,16 @@ import UserNotifications
     }
     center.delegate = self
     center.setNotificationCategories(Self.categories())
+    // Waking, a new day or a changed clock or time zone can free places or move alerts.
+    let changes: [(NotificationCenter, Notification.Name)] = [
+      (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
+      (.default, .NSCalendarDayChanged), (.default, .NSSystemClockDidChange), (.default, .NSSystemTimeZoneDidChange),
+    ]
+    for (source, name) in changes {
+      source.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.sync() }
+      }
+    }
     sync()
   }
 
@@ -69,15 +83,17 @@ import UserNotifications
     // Nothing asked for: clear what may be waiting without reading the library.
     if !allowed, !overrides.values.contains(true) {
       center.removeAllPendingNotificationRequests()
-      scheduled = 0
+      (scheduled, total, unread) = (0, 0, false)
+      refill?.cancel()
       return
     }
     // A failed read leaves what is waiting as it was.
     guard let tasks = try? notes.allTasks() else { return }
     let now = Date(), calendar = Day.calendar()
-    let plan = permission == .authorized || permission == .provisional
-      ? TaskAlert.plan(tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar)
-      : []
+    let upcoming = TaskAlert.plan(
+      tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar, limit: .max)
+    let permitted = permission == .authorized || permission == .provisional
+    let plan = permitted ? Array(upcoming.prefix(AppConfig.pendingAlerts)) : []
     let planned = Set(plan.map(\.id))
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
     // A note that could not be read is not a task that is gone: nothing is forgotten or cancelled on its account.
@@ -92,7 +108,7 @@ import UserNotifications
     if complete {
       center.removePendingNotificationRequests(withIdentifiers: waiting.keys.filter { !planned.contains($0) })
       let shown = await center.deliveredNotifications().map(\.request.identifier)
-      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains($0) })
+      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains(TaskAlert.lineID($0)) })
     }
     var accepted = 0
     for alert in plan {
@@ -104,7 +120,15 @@ import UserNotifications
         accepted += 1
       }
     }
-    scheduled = accepted
+    (scheduled, total, unread) = (accepted, upcoming.count, !complete)
+    refill?.cancel()
+    if let first = plan.first, upcoming.count > plan.count {
+      let wait = max(first.fire.timeIntervalSinceNow, 0) + 60
+      refill = Task { [weak self] in
+        guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+        self?.sync()
+      }
+    }
   }
 
   private func request(_ alert: TaskAlert, calendar: Calendar) -> UNNotificationRequest {
@@ -114,7 +138,9 @@ import UserNotifications
     content.body = shows ? alert.item.title : "Open Commonplace to see it."
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
-    content.categoryIdentifier = Self.category(complete: alert.item.canCheck(), evening: evening)
+    // Two lines that read alike get no buttons: a click only opens the note.
+    content.categoryIdentifier =
+      alert.ambiguous ? Self.reviewCategory : Self.category(complete: alert.item.canCheck(), evening: evening)
     // Everything the request shows or does, so an unchanged one is recognised. The id already stands for the line.
     var info = TaskAlert.userInfo(note: alert.item.noteID)
     info["stamp"] = TaskAlert.id(
@@ -131,9 +157,12 @@ import UserNotifications
   }
 
   private static let completeAction = "complete"
+  private static let reviewCategory = "task.review"
   private static func category(complete: Bool, evening: Bool) -> String { "task.\(complete).\(evening)" }
   private static func categories() -> Set<UNNotificationCategory> {
-    var all: Set<UNNotificationCategory> = []
+    var all: Set<UNNotificationCategory> = [
+      UNNotificationCategory(identifier: reviewCategory, actions: [], intentIdentifiers: [])
+    ]
     for complete in [true, false] {
       for evening in [true, false] {
         var actions = complete ? [UNNotificationAction(identifier: completeAction, title: "Complete")] : []
@@ -193,7 +222,7 @@ struct NotificationSettings: View {
         DatePicker("Default reminder time", selection: time, displayedComponents: .hourAndMinute)
         Toggle("Notification sound", isOn: $sound)
       } footer: {
-        if allowed, reminders.refused {
+        if allowed || reminders.total > 0, reminders.refused {
           VStack(alignment: .leading) {
             Text("Notifications for Commonplace are off in System Settings. Your reminders stay in their notes.")
             Button("Open Settings") {
@@ -202,12 +231,13 @@ struct NotificationSettings: View {
               }
             }
           }
-        } else if allowed {
-          Text("Scheduled on this Mac: \(reminders.scheduled). Other devices keep their own settings.")
+        } else if allowed || reminders.total > 0 {
+          Text(TaskAlert.coverage(scheduled: reminders.scheduled, total: reminders.total, unread: reminders.unread))
         }
       }
     }
     .formStyle(.grouped)
+    .onAppear { reminders.sync() }
     .onChange(of: allowed) { _, on in
       if on { Task { await reminders.askPermission() } } else { reminders.sync() }
     }

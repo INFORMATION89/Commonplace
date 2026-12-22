@@ -73,8 +73,8 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         case .titled(let session): notes.pageTitled(session: session)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
-        case .complete(let session, let revision, let line, let text):
-          Task { await notes.completeFromPage(session: session, revision: revision, line: line, text: text) }
+        case .complete(let session, let revision, let line, let text, let request):
+          Task { await notes.completeFromPage(session: session, revision: revision, line: line, text: text, request: request) }
         case .leave: controller.focusListRow()
         case .ready:
           notes.setPalettes(Dictionary(model.catalogue.palettes.map { ($0.id, $0.colors.compactMap { StickyScheme.hex($0.hex) }) }, uniquingKeysWith: { first, _ in first }))

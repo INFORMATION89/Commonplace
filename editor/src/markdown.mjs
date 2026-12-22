@@ -4,8 +4,9 @@ import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { linkTitle } from "./links.mjs";
-import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, environment, imageSizes } from "./widgets.mjs";
+import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
+import { dateFields, dateRange } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -99,6 +100,7 @@ function render(state) {
   const { doc } = state, inline = state.facet(inlineOnly), env = state.facet(environment);
   const decorations = [], hidden = [], spans = [], blocks = new Map(), protectedRanges = [];
   const barriers = [], links = [], images = [], headings = [], escapes = [], tables = [], codes = [];
+  const taskDates = [];
   const marks = new Set(), items = new Map();
   const end = inline ? 0 : metadataEnd(doc);
   const lineClass = (line, name, attributes) =>
@@ -276,6 +278,10 @@ function render(state) {
       if (block.quote && block.kind !== "quote") names.push("quote");
       if (block.task) names.push("done");
       lineClass(line, names.join(" "), block.kind === "list" ? { style: "--depth:" + depth } : undefined);
+      if (block.task !== null) {
+        const fields = dateFields(line.text), range = fields ?? dateRange(line.text);
+        if (range) taskDates.push({ lineFrom: from, lineTo: line.to, from: from + range.from, to: from + range.to, fields });
+      }
     } else if (item && line.text.trim() && !codeAt(from)) {
       // Later lines of an item align with its text.
       hide(from, from + /^[ \t]*/.exec(line.text)[0].length);
@@ -287,7 +293,16 @@ function render(state) {
   // Where the text a person can edit begins, and whether a line break has to be added before text that follows.
   const metadata = end ? { body: Math.min(end + 1, doc.length), needsBreak: end === doc.length } : null;
   return { decorations: Decoration.set([...decorations, ...hidden], true), atomic: Decoration.set(hidden, true), metadata,
-    spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes };
+    spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes, taskDates };
+}
+
+// A task's dates move as one piece: beside the task where they fit, below it where they do not. In words while the
+// selection is off the line, and the Markdown exactly as written while it is on it. Presentation only.
+export function taskDateDecorations(state) {
+  return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, fields }) => {
+    const raw = !fields || state.selection.ranges.some(range => range.from <= lineTo && range.to >= lineFrom);
+    return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields) })).range(from, to);
+  }), true);
 }
 
 // Rebuild after an environment change such as a newly added asset.
@@ -301,6 +316,7 @@ export const visual = StateField.define({
   },
   provide: field => [
     EditorView.decorations.from(field, value => value.decorations),
+    EditorView.decorations.compute([field, "selection"], taskDateDecorations),
     EditorState.transactionFilter.of(tr => separateFromTables(tr, field)),
     // Native cut/paste and platform word/line deletion can cross one side
     // of a pair. Only repair a single replacement, never composition or undo.
