@@ -23,6 +23,32 @@ extension BookAppearance {
     }
   }
 
+  /// The book as drawn in lists and trees, so a chosen motif still reads as a book (binders are folders): the plain
+  /// book glyph, or a closed book with the motif cut out of its cover. A template image: the view tints it.
+  func image(pointSize: CGFloat = NSFont.systemFontSize) -> NSImage {
+    func glyph(_ name: String, _ weight: NSFont.Weight) -> NSImage? {
+      NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: pointSize, weight: weight))
+    }
+    let plain = BookAppearance.symbols[0].systemName
+    guard systemName != plain, let cover = glyph("book.closed.fill", .regular), let motif = glyph(systemName, .bold)
+    else { return glyph(plain, .regular) ?? NSImage() }
+    let image = NSImage(size: cover.size, flipped: false) { rect in
+      cover.draw(in: rect)
+      // The cover's face: right of the spine and above the pages.
+      let face = NSRect(
+        x: rect.width * 0.22, y: rect.height * 0.32, width: rect.width * 0.64, height: rect.height * 0.52)
+      let scale = min(face.width / motif.size.width, face.height / motif.size.height)
+      let size = NSSize(width: motif.size.width * scale, height: motif.size.height * scale)
+      motif.draw(
+        in: NSRect(x: face.midX - size.width / 2, y: face.midY - size.height / 2, width: size.width, height: size.height),
+        from: .zero, operation: .destinationOut, fraction: 1)
+      return true
+    }
+    image.isTemplate = true
+    return image
+  }
+
   /// A small picture of the symbol in its color, for menus, which would otherwise draw it plain.
   static func swatch(_ systemName: String, _ color: NSColor?) -> NSImage {
     let image = NSImage(systemSymbolName: systemName, accessibilityDescription: nil) ?? NSImage()
@@ -55,7 +81,7 @@ struct BookIcon: View {
   @Environment(\.backgroundProminence) private var prominence
 
   var body: some View {
-    let image = Image(systemName: look.systemName)
+    let image = Image(nsImage: look.image()).renderingMode(.template)
     if prominence != .increased, let color = look.nsColor {
       image.foregroundStyle(Color(nsColor: color))
     } else {

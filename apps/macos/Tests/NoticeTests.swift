@@ -28,6 +28,12 @@ import Testing
         #expect(messages.current == brief)
     }
 
+    @Test func aMessageWithAPlaceToShowStaysAsLongAsUndo() {
+        let show = Notice(kind: .info, title: "Created in Japan", message: "", showPlace: "Travel/Japan")
+        #expect(AppConfig.messageTime(show) == AppConfig.undoMessage)
+        #expect(AppConfig.messageTime(brief) == AppConfig.briefMessage)
+    }
+
     @Test func aMissedPointerExitStillLetsTheMessageGo() async {
         let pointer = Pointer()
         let messages = center(pointer)

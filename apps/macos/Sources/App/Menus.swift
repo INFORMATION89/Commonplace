@@ -352,11 +352,12 @@ import AppKit
     menu("View") {
       shared($0, ["commands", ""])
       if window.library != nil {
-        // No shortcuts: Command-[ and Command-] already set the list level in the editor.
-        let back = ActionItem("Back", symbol: "chevron.backward") { Task { await window.library?.notes.goBack() } }
+        // Control-Command-arrows: Command-[ and Command-] already set the list level in the editor.
+        let back = ActionItem("Back", key: String(UnicodeScalar(NSLeftArrowFunctionKey)!), symbol: "chevron.backward") { Task { await window.library?.notes.goBack() } }
         back.available = { window.library?.notes.canGoBack == true }
-        let forward = ActionItem("Forward", symbol: "chevron.forward") { Task { await window.library?.notes.goForward() } }
+        let forward = ActionItem("Forward", key: String(UnicodeScalar(NSRightArrowFunctionKey)!), symbol: "chevron.forward") { Task { await window.library?.notes.goForward() } }
         forward.available = { window.library?.notes.canGoForward == true }
+        for item in [back, forward] { item.keyEquivalentModifierMask = [.control, .command] }
         $0.addItem(back)
         $0.addItem(forward)
         $0.addItem(.separator())

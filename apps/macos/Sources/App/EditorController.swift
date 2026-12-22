@@ -74,6 +74,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   var messages = MessageCenter() { didSet { installNotices() } }
   /// What the Undo in a message does.
   var undo: () async -> Void = {}
+  /// What the button that goes to a message's binder or book does, and what it is called.
+  var showPlace: (String) async -> Void = { _ in }
+  var showPlaceTitle: (String) -> String = { _ in "Show" }
   private var noticeHost: NSView?
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
@@ -162,7 +165,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     noticeHost?.removeFromSuperview()
     noticeHost = nil
     guard isViewLoaded else { return }
-    let content = NSHostingView(rootView: NoticeBar(messages: messages, undo: { [weak self] in await self?.undo() }, present: { [weak self] in self?.presentNotice($0) }))
+    let content = NSHostingView(rootView: NoticeBar(messages: messages, undo: { [weak self] in await self?.undo() },
+      showPlace: { [weak self] in await self?.showPlace($0) }, showPlaceTitle: { [weak self] in self?.showPlaceTitle($0) ?? "Show" }, present: { [weak self] in self?.presentNotice($0) }))
     // The system's glass capsule (the standard material before macOS 26) around the line.
     let shell = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
     let host = NoticeHost(around: shell, messages: messages)
@@ -564,12 +568,15 @@ private final class NoticeHost: NSView {
   }
 }
 
-/// A failure, warning or Undo from the notes model, as one line in a capsule: the text, a plain Undo and a small close.
+/// A failure, warning or Undo from the notes model, as one line in a capsule: the text, a plain Undo or Show button and a
+/// small close.
 /// Every message goes by itself after the time `AppConfig` gives its kind and stays while the pointer is over it. It takes
 /// clicks only on itself.
 private struct NoticeBar: View {
   let messages: MessageCenter
   let undo: () async -> Void
+  let showPlace: (String) async -> Void
+  let showPlaceTitle: (String) -> String
   /// Hides the glass around it while there is nothing to say.
   let present: (Bool) -> Void
 
@@ -584,6 +591,14 @@ private struct NoticeBar: View {
             Button("Undo") { Task { await undo() } }
               .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
               .accessibilityIdentifier("undoDelete")
+          }
+          if let place = notice.showPlace {
+            Button(showPlaceTitle(place)) {
+              messages.dismiss()
+              Task { await showPlace(place) }
+            }
+            .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("showPlace")
           }
           Button { messages.dismiss() } label: {
             Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18, height: 18).contentShape(.rect)

@@ -14,12 +14,15 @@ struct Notice: Equatable {
     let message: String
     /// Set when the notice offers to undo what just happened.
     var undo: Undo?
+    /// Set when what the message names is not on screen: the binder or book it can take the person to.
+    var showPlace: String?
 
-    init(kind: Kind, title: String, message: String, undo: Undo? = nil) {
+    init(kind: Kind, title: String, message: String, undo: Undo? = nil, showPlace: String? = nil) {
         self.kind = kind
         self.title = title
         self.message = message
         self.undo = undo
+        self.showPlace = showPlace
     }
 
     enum Undo: Equatable {

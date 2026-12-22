@@ -55,11 +55,33 @@ import Testing
         #expect(rig.model.scope == .book("Travel/Japan"))
     }
 
+    @Test func aHiddenNewNoteOffersTheWayToItsBook() async {
+        let rig = Rig()
+        await rig.model.start()
+        _ = await rig.model.createBook(named: "Japan", under: "Travel", appearance: BookAppearance())
+        await rig.model.setTypeFilter(.stickies)
+        await rig.model.newNote()
+        #expect(rig.model.notice?.title == "Created in Japan" && rig.model.notice?.showPlace == "Travel/Japan")
+    }
+
     @Test func aPlaceThatIsGoneTakesNoNoteAndNothingGoesElsewhere() async {
         let rig = Rig()
         await rig.model.start()
         rig.store.failing = ["create"]
         await rig.model.newNote(in: "Gone")
         #expect(rig.store.createdIn.isEmpty && rig.store.folders.isEmpty && rig.model.notice != nil)
+    }
+
+    @Test func anExistingBookIsOfferedOnlyOnAnExactNameInThatPlace() async {
+        let rig = Rig()
+        await rig.model.start()
+        #expect(await rig.model.createBook(named: "Japan", under: "Travel") == "Travel/Japan")
+        let roles = rig.model.roles
+        #expect(roles.book(named: "japan", under: "Travel") == "Travel/Japan")
+        #expect(roles.book(named: "Japan", under: "") == nil)
+        #expect(roles.book(named: "Jap", under: "Travel") == nil)
+        // A binder of the same name is not a book to open.
+        #expect(roles.book(named: "Travel", under: "") == nil)
+        #expect(roles.book(named: "a/b", under: "Travel") == nil)
     }
 }

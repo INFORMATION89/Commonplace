@@ -37,6 +37,8 @@ import UniformTypeIdentifiers
     preferences = ListPreferences(defaults: defaults, library: library)
     expanded = Set(defaults.stringArray(forKey: "sidebar.expanded." + library) ?? [])
   }
+  /// The empty book a note is being chosen for.
+  var movingHere: InfoRequest?
   var purging: DeletedNote?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
@@ -228,7 +230,19 @@ private struct NewContainerSheet: View {
       if let notice = notes.notice, creating {
         Text(notice.title).font(.callout).foregroundStyle(.secondary)
       }
+      // An exact match is offered to open; Create still refuses it and changes nothing.
+      let existing = binder || inNewBinder ? nil : notes.roles.book(named: state.newBookName, under: destination)
+      if existing != nil, !creating {
+        Text("There is already a book with that name here.").font(.callout).foregroundStyle(.secondary)
+      }
       HStack {
+        if let existing {
+          Button("Open Existing Book") {
+            state.newBookParent = nil
+            Task { await notes.jumpToContainer(existing) }
+          }
+          .accessibilityIdentifier("openExistingBook")
+        }
         Spacer()
         Button("Cancel", role: .cancel) { state.newBookParent = nil }.keyboardShortcut(.cancelAction)
         Button("Create") { create() }
@@ -321,6 +335,54 @@ private struct MoveSheet: View {
     .padding(Metric.gap + Metric.rowGap * 2)
     .frame(width: Metric.moveSheet.width)
     .onAppear { destination = choices.first { !$0.isCurrent }?.path ?? "" }
+  }
+}
+
+/// Chooses a note to file in an empty book. The move is the one Move To makes: nothing is replaced, and Undo takes
+/// it back.
+private struct MoveHereSheet: View {
+  let notes: NotesModel
+  let book: String
+  let close: () -> Void
+  @State private var query = ""
+  @State private var found: [NoteHit] = []
+  @State private var chosen: String?
+
+  var body: some View {
+    let name = book.split(separator: "/").joined(separator: " › ")
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Move a Note to “\(name)”").font(.headline)
+      TextField("Search Notes", text: $query).textFieldStyle(.roundedBorder)
+      List(found, id: \.meta.id, selection: $chosen) { hit in
+        let from = NoteFolders(path: hit.meta.path).names.joined(separator: " › ")
+        VStack(alignment: .leading, spacing: Metric.rowGap) {
+          Text(hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title).lineLimit(1)
+          Text("From " + (from.isEmpty ? "Loose Notes" : from)).font(.caption).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+        }
+        .accessibilityElement(children: .combine)
+        .tag(hit.meta.id)
+      }
+      .frame(height: Metric.moveSheet.height)
+      .overlay {
+        if found.isEmpty { Text(query.isEmpty ? "No other notes" : "No results").foregroundStyle(.secondary) }
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Move") {
+          guard let id = chosen else { return }
+          close()
+          Task { await notes.moveNote(id, to: book) }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(!found.contains { $0.meta.id == chosen })
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onExitCommand(perform: close)
+    .onChange(of: query, initial: true) { _, text in found = notes.findNotes(text).filter { $0.canMove(into: book) } }
   }
 }
 
@@ -451,6 +513,9 @@ struct Sidebar: View {
     .sheet(item: $state.moving) { request in
       MoveSheet(notes: notes, request: request) { state.moving = nil }
     }
+    .sheet(item: $state.movingHere) { request in
+      MoveHereSheet(notes: notes, book: request.id) { state.movingHere = nil }
+    }
     .sheet(item: $state.info) { request in
       BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
     }
@@ -534,6 +599,8 @@ struct Sidebar: View {
     } actions: {
       switch content.action {
       case .newNote: Button("New Note") { Task { await notes.newNote() } }.accessibilityIdentifier("emptyNewNote")
+      case .moveHere(let book):
+        Button("Move a Note Here…") { state.movingHere = SidebarState.InfoRequest(id: book) }.accessibilityIdentifier("emptyMoveHere")
       case .newBook(let parent): Button("New Book…") { state.askName(under: parent) }
       case .clearSearch: Button("Clear Search") { notes.search("") }.accessibilityIdentifier("emptyClearSearch")
       case .retry: Button("Retry") { Task { await notes.retryList() } }
@@ -731,9 +798,10 @@ struct ListHeader: View {
     .fixedSize()
   }
 
-  /// Inside a binder or book the button says where the note goes.
+  /// Inside a binder or book the button says where the note goes; an empty book's says only "here".
   private var newNoteHelp: String? {
-    notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
+    if notes.scopeIsBook && notes.notes.isEmpty && notes.containers.isEmpty && notes.query.isEmpty { return "New Note Here" }
+    return notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
   }
 
   /// The list's creation menu.
@@ -788,6 +856,7 @@ private struct ListActionButton: NSViewRepresentable {
   func updateNSView(_ button: NSButton, context: Context) {
     context.coordinator.action = action
     button.toolTip = help ?? label
+    button.setAccessibilityLabel(help ?? label)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
