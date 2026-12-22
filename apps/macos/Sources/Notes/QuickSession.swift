@@ -181,14 +181,15 @@ import Foundation
         }
     }
 
-    /// The page asks to complete a repeating task in the draft. False when nothing was changed. The page itself
-    /// refuses a text that moved on since it asked.
-    func complete(revision: Int, line: Int, text: String) async -> Bool {
+    /// The page asks to complete a repeating task in the draft. The page itself refuses a text that moved on since
+    /// it asked, and an answer it stopped waiting for. Unanswered means the change may or may not have been made.
+    func complete(revision: Int, line: Int, text: String, request: String? = nil) async -> TaskEdit {
         await inOrder {
             let next = TaskLine(text, number: line)?.completion(now: Date(), calendar: Day.calendar())
             let edit = await self.page.setTaskLine(
-                session: self.session, revision: revision, line: line, text: text, replacement: next ?? text, undo: false)
-            return next != nil && edit == .changed
+                session: self.session, revision: revision, line: line, text: text, replacement: next ?? text, undo: false,
+                request: request)
+            return next == nil && edit == .changed ? .refused : edit
         }
     }
 

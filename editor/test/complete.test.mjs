@@ -25,6 +25,8 @@ test("a delayed answer to complete changes nothing, and a retry advances one occ
   assert.notEqual(sent[1].request, sent[0].request);
   assert.equal(page.setTaskLine(answer(sent[0])), "expired");
   assert.ok(page.asking, "the later request still waits");
+  // An answer that names no request is refused too while one waits on that line.
+  assert.equal(page.setTaskLine({ ...answer(sent[1]), request: undefined }), "expired");
   assert.equal(state.doc.toString(), line);
   assert.deepEqual(page.setTaskLine(answer(sent[1])), { revision: 0 });
   assert.equal(state.doc.toString(), next);

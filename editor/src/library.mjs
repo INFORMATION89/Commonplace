@@ -160,12 +160,14 @@ export class Library {
   }
   // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
   setTaskLine(request) {
-    // An answer naming a request that is no longer waiting changes nothing, whatever note or line it names.
+    // An answer naming a request that is no longer waiting changes nothing, whatever note or line it names. Nor does a
+    // change with no name to the line a request is waiting on: it cannot be told from an answer to that request.
     const answer = request.request ?? null;
-    if (answer !== null && answer !== this.asking?.request) return "expired";
+    const waited = this.asking?.line === request.line && this.asking.text === request.text;
+    if (answer !== null ? answer !== this.asking?.request : waited) return "expired";
     if (!this.current(request.session)) return null;
-    // Whatever becomes of it, this is the app's answer to a request to complete that line.
-    if (answer !== null || (this.asking?.line === request.line && this.asking.text === request.text)) this.answered();
+    // Whatever becomes of it, this is the app's answer.
+    if (answer !== null) this.answered();
     const { view } = this.writing, change = request.revision === this.revision ? lineChange(view.state, request) : null;
     if (!change) return "changed";
     view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });

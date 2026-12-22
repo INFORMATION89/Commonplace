@@ -85,7 +85,7 @@ test("completing a repeat is asked of the app once, and released by its answer",
   page.completeTask(state.doc.line(1));
   assert.deepEqual(sent, [{ type: "complete", session: "s", revision: 0, line: 0, text: line, request: sent[0].request }]);
   assert.equal(state.doc.toString(), line);
-  assert.equal(page.setTaskLine({ session: "s", revision: 0, line: 0, text: line, replacement: line }), "changed");
+  assert.equal(page.setTaskLine({ session: "s", revision: 0, line: 0, text: line, replacement: line, request: sent[0].request }), "changed");
   assert.equal(page.asking, null);
   assert.equal(state.doc.toString(), line);
 });
