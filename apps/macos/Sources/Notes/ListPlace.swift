@@ -3,13 +3,15 @@ import Foundation
 /// What the empty list says, and the one thing it offers.
 struct EmptyList: Equatable {
     enum Action: Equatable {
-        case newNote, newBook(under: String), clearSearch, retry
+        case newNote, newBook(under: String), clearSearch, retry, includeNested
     }
     let title: String
     var message: String?
     var action: Action?
 
-    static func list(scope: NotesModel.Scope, placeTitle: String, query: String, failed: Bool) -> EmptyList {
+    static func list(
+        scope: NotesModel.Scope, placeTitle: String, query: String, failed: Bool, nestedHidden: Bool = false
+    ) -> EmptyList {
         if failed { return EmptyList(title: "Your notes could not be listed", action: .retry) }
         if !query.isEmpty {
             return EmptyList(title: "No results in \(placeTitle)", message: "Try other words.", action: .clearSearch)
@@ -18,6 +20,11 @@ struct EmptyList: Equatable {
         case .all: return EmptyList(title: "Write your first note", action: .newNote)
         case .loose: return EmptyList(title: "No loose notes", action: .newNote)
         case .binder(let path):
+            if nestedHidden {
+                return EmptyList(
+                    title: "No notes directly in \(placeTitle)", message: "Include Nested Notes is off.",
+                    action: .includeNested)
+            }
             return EmptyList(title: "No notes in \(placeTitle)", action: .newBook(under: path))
         // No button: a new note would be made outside the book.
         case .book: return EmptyList(title: "No notes in \(placeTitle)", message: "Move a note here with Move To.")

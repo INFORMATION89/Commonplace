@@ -52,8 +52,7 @@ export function pageName(url) {
 export function readableLabel(url, title = "") {
   const given = title.replace(/\s+/g, " ").trim();
   if (given && !/^[a-z]+:\S*$/i.test(given)) return given;
-  const name = pageName(url), site = siteName(url);
-  return name && name.toLowerCase() !== site.toLowerCase() ? `${name} – ${site}` : site;
+  return pageName(url) || siteName(url);
 }
 // The words of the one link on the clipboard that points at this address. The
 // markup is only parsed, never shown, so nothing in it is fetched.

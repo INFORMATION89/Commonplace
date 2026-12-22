@@ -346,7 +346,7 @@ struct Sidebar: View {
       focusNote: { library?.focusNote() })
     let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
-      place: "\(notes.scope)\u{0}\(notes.query)", memory: state.memory, selected: { count in
+      place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })
@@ -366,7 +366,8 @@ struct Sidebar: View {
 
   private var empty: some View {
     let state = state, notes = notes
-    let content = EmptyList.list(scope: notes.scope, placeTitle: notes.placeTitle, query: notes.query, failed: notes.listFailed)
+    let content = EmptyList.list(scope: notes.scope, placeTitle: notes.placeTitle, query: notes.query, failed: notes.listFailed,
+      nestedHidden: !notes.includesNested && notes.binders.contains { $0.hasPrefix(scopePath + "/") })
     return ContentUnavailableView {
       Text(content.title).font(.headline)
     } description: {
@@ -377,6 +378,10 @@ struct Sidebar: View {
       case .newBook(let parent): Button("New Book…") { state.newBookName = ""; state.newBookParent = parent }
       case .clearSearch: Button("Clear Search") { notes.search("") }.accessibilityIdentifier("emptyClearSearch")
       case .retry: Button("Retry") { Task { await notes.retryList() } }
+      case .includeNested: Button("Include Nested Notes") {
+        state.preferences.includeNested = true
+        Task { await notes.setIncludesNested(true) }
+      }
       case nil: EmptyView()
       }
     }

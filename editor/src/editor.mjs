@@ -1116,13 +1116,14 @@ export class Writing {
     if (update.docChanged || update.selectionSet) this.chooser?.close();
     const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
     if (raw && changed) this.pending = null;
+    // Followed through every edit, those made while composing too.
+    if (update.docChanged && this.slashStart !== null) this.slashStart = update.changes.mapPos(this.slashStart, -1);
     if (!raw && !update.view.composing && changed) {
       const range = state.selection.main, line = state.doc.lineAt(range.head), previous = startState.doc.lineAt(startState.selection.main.head);
       if (update.docChanged && line.text === "/" && !previous.length && range.head === line.to && update.transactions.some(tr => tr.isUserEvent("input.type"))) this.slashStart = line.from;
       if (this.slashStart !== null) {
         // The slash line is remembered while it stays a slash line, so typing at its
         // end reopens a dismissed list. Only typing and deleting open it.
-        if (update.docChanged) this.slashStart = update.changes.mapPos(this.slashStart, -1);
         const at = state.doc.lineAt(this.slashStart);
         if (at.from !== this.slashStart || !at.text.startsWith("/") || protectedAt(state, at.to)) { this.slashStart = null; this.host.slash(null); }
         else {

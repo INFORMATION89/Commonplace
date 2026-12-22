@@ -360,8 +360,8 @@ kbd { float: right; font: inherit; opacity: .7; }
 html.empty #heading, html.empty #editor { visibility: hidden; }
 
 /* Asking how to paste an address over selected words. */
-.pastechooser { position: fixed; z-index: 20; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: 6px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--round); box-shadow: 0 6px 24px rgb(0 0 0 / .18); font: menu; }
-.pastechooser button { display: flex; flex-direction: column; align-items: start; min-width: 0; padding: 4px 8px; border: 0; border-radius: var(--round); background: none; color: inherit; font: inherit; text-align: start; }
+.pastechooser { position: fixed; z-index: var(--layer); box-sizing: border-box; display: flex; flex-direction: column; gap: calc(var(--unit) / 4); width: max-content; max-width: min(var(--panel-width), calc(100vw - 2 * var(--unit))); padding: var(--unit); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--round); box-shadow: 0 var(--unit) calc(4 * var(--unit)) #0003; font: menu; }
+.pastechooser button { display: flex; flex-direction: column; align-items: start; min-width: 0; padding: calc(var(--unit) / 2) var(--unit); border: 0; border-radius: var(--round); background: none; color: inherit; font: inherit; text-align: start; }
 .pastechooser button:hover, .pastechooser button:focus { background: var(--wash); outline: 2px solid var(--accent); outline-offset: -2px; }
 .pastechooser :is(span, small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
-.pastechooser small { padding: 0 8px; }
+.pastechooser small { padding: 0 var(--unit); }

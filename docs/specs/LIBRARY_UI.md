@@ -64,7 +64,7 @@ highlighted. Hover highlights the row under the pointer (every list does).
 | Pin, Delete | Row menu. Delete key for deletion. | Swipe exposes configured actions. Mac defaults to Delete then Pin on the left swipe and Pin on the right swipe. |
 | Full swipe | Mac uses native row actions under D-100 and D-101. | On Mac the first configured action runs. A deletion offers Undo. |
 
-On Mac a row shows the title with its date (Show Dates, per Mac), the core's preview in Comfortable density (dropped when it only repeats the title) and the location only where it distinguishes notes. Binder and book views group no Pinned section unless the core sends one, and a pinned note appears once. Search is one result list, newest first, whatever the grouping; clearing it restores the browsing order. Grouping and direction are saved per library.
+On Mac a row shows the title with its date (Show Dates, per Mac), the core's preview in Standard density (dropped when it only repeats the title) and the location only where it distinguishes notes. Pinned notes appear once, at the top, in every grouping. Search is one result list, newest first, whatever the grouping; clearing it restores the browsing order. Grouping and direction are saved per library.
 
 Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 

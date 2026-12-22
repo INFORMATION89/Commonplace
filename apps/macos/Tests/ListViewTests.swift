@@ -69,7 +69,9 @@ import Testing
     }
 
     @Test func choicesAreRememberedAndDensityBelongsToTheMac() {
-        let defaults = UserDefaults(suiteName: "ListViewTests.\(UUID().uuidString)")!
+        let suite = "ListViewTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         var preferences = ListPreferences(defaults: defaults, library: "/one")
         preferences.density = .compact
         preferences.showDates = false
@@ -114,5 +116,45 @@ import Testing
             EmptyList.list(scope: .loose, placeTitle: "Loose Notes", query: "q", failed: false).action == .clearSearch)
         #expect(EmptyList.list(scope: .all, placeTitle: "All Notes", query: "", failed: true).action == .retry)
         #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == nil)
+    }
+
+    @Test func theListGoesToANewNoteElseBackToWhereItWas() {
+        func after(
+            moved: Bool = false, openChanged: Bool = false, openAppeared: Bool = false, openShown: Bool = true,
+            saved: Bool = false
+        ) -> ListScroll {
+            ListScroll.after(
+                moved: moved, openChanged: openChanged, openAppeared: openAppeared, openShown: openShown, saved: saved)
+        }
+        #expect(after() == .held)
+        #expect(after(openChanged: true) == .follow)
+        #expect(after(openAppeared: true) == .follow)
+        #expect(after(moved: true) == .top)
+        #expect(after(moved: true, saved: true) == .saved)
+        #expect(after(moved: true, openChanged: true, saved: true) == .follow)
+        #expect(after(openAppeared: true, saved: true) == .saved)
+    }
+
+    @Test func aBinderHidingNestedNotesOffersThemBack() {
+        let empty = EmptyList.list(
+            scope: .binder("A"), placeTitle: "A", query: "", failed: false, nestedHidden: true)
+        #expect(empty.action == .includeNested)
+    }
+
+    @Test func linkTitlesMatchThePastedLabels() {
+        // The same cases as readableLabel in editor/test/links.test.mjs.
+        let cases = [
+            ("https://www.example.com/", "example.com"),
+            ("https://example.com/guides/getting-started.html?utm=x#part", "Getting started"),
+            ("https://example.com/p/8f3a9c2b7d1e", "example.com"),
+            ("https://example.com/12345", "example.com"),
+            ("https://example.com/%D9%85%D9%82%D8%A7%D9%84", "مقال"),
+            ("HTTPS://WWW.Example.com/", "example.com"),
+            ("mailto:a@example.com", "a@example.com"),
+        ]
+        for (address, words) in cases {
+            #expect(LinkText.title.words(for: address) == words, "\(address)")
+            #expect(LinkText.starting(text: words, address: address) == .title, "\(address)")
+        }
     }
 }

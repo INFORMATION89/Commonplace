@@ -23,6 +23,8 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 - E10: the bridge sends on/enabled/mixed per command; nothing finer is shown for mixed or code selections.
 - Held or deferred: E15–E17, E19.
 
+**Review corrections.** Scroll position (new places start at the top, searches are not remembered, a newly opened note stays in view), only changed rows redraw, slash list position through composing, pasted links use the Title form (rules now in `Sources/Notes/LinkText.swift`), Include Nested Notes always in the menu and offered in an empty binder, spec wording and small cleanups.
+
 **Site icons (in progress).** The host table and its matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them yet. No symbol is bundled: getting the files (Simple Icons 16.41.0, CC0 for the files) waits for the owner's approval, and each brand's rules are still to be checked. LinkedIn is not in that release, so it keeps the globe. Still to do: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
 
 **Contract gaps.** A preference message (E19). Creation date in note metadata. A New Binder command.
@@ -36,6 +38,9 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 - [ ] Selection bar and slash list at the first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion.
 - [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
 - [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
+- [ ] Sidebar selection with `.tag` on `DisclosureGroup`: a binder with children is selectable and its children keep their own tags.
+- [ ] Scroll position across places, searches, a cleared search and a new note made while scrolled down.
+- [ ] Slash list after typing with an input method (no automated test covers composing).
 - [ ] Checkbox fade and struck selection, light and dark; keyboard and VoiceOver throughout.
 
 ## Mac translucent editor toolbar · 2026-12-21 · Model: Claude Sonnet 5.5

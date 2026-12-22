@@ -19,7 +19,7 @@ import AppKit
       Task { await notes.setIncludesNested(include) }
     }
     nested.available = { if case .binder = notes.scope { !notes.showingDeleted } else { false } }
-    if case .binder = notes.scope { menu += [nested, .separator()] }
+    menu += [nested, .separator()]
 
     menu += section("Group By", ListGrouping.allCases.filter { !($0 == .book && inBook) }.map { group in
       choice(group.rawValue, checked: { state.grouping.effective(inBook: notes.scopeIsBook) == group }) { state.preferences.choose(grouping: group) }

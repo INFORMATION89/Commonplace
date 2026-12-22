@@ -37,13 +37,9 @@ final class NoteTableView: NSTableView {
   }
 }
 
-/// Where the list was scrolled to in each place it has shown: the first note in view and how far past it.
+/// Where the list was scrolled to in each place it has browsed (searches are not kept): the first note in view and how far past it.
 @MainActor final class ListMemory {
-  struct Anchor: Equatable {
-    let id: String
-    let offset: CGFloat
-  }
-  var places: [String: Anchor] = [:]
+  var places: [String: ListAnchor] = [:]
 }
 
 /// The note list as the system's own table: native row actions (swipe) and animated changes. The list's state is the
@@ -60,8 +56,9 @@ struct NoteListView: NSViewRepresentable {
   /// The window's colour for the sticky section headings, so rows never show through them.
   let paper: NSColor?
   let actions: NoteListActions
-  /// Which place or search this is, to come back to the same scroll position.
+  /// Which place this is, to come back to the same scroll position, and what is being searched in it.
   let place: String
+  let query: String
   let memory: ListMemory
   /// Told how many notes are selected.
   let selected: (Int) -> Void
@@ -125,37 +122,61 @@ struct NoteListView: NSViewRepresentable {
   private var syncing = false
   /// Whether the table has been filled once. Only that first fill reloads it whole.
   private var filled = false
+  /// A saved position whose note had not been listed yet: a cleared search shows its results for a moment longer.
+  private var pending: ListAnchor?
 
   func update(_ new: NoteListView) {
     let old = view
     let keepSelection = old?.openID == new.openID && rows != new.rows && !selectedNoteIDs.isEmpty
-    // A change of books, density or a row's details redraws rows that are otherwise the same.
-    let restyled = filled && old.map { $0.books != new.books || $0.density != new.density || $0.details != new.details } == true
-    let moved = old != nil && old?.place != new.place
-    if moved { remember() }
+    let moved = old.map { $0.place != new.place || $0.query != new.query } == true
+    if moved {
+      remember()
+      pending = nil
+    }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
     let held = moved ? nil : anchor(staying: new.rows)
+    let before = rows
     view = new
     paper = new.paper
     table?.onReturn = new.actions.focusNote
     apply(new.rows)
-    if restyled, let table {
-      let all = IndexSet(rows.indices)
-      table.reloadData(forRowIndexes: all, columnIndexes: [0])
-      NSAnimationContext.runAnimationGroup { context in
-        context.duration = 0
-        table.noteHeightOfRows(withIndexesChanged: all)
-      }
-    }
+    if let old, let table { restyle(table, from: old, to: new) }
     if !keepSelection || selectedNoteIDs.isEmpty { select(new.openID) }
-    if let anchor = moved ? new.memory.places[new.place] : held { scroll(to: anchor) }
+    let open = new.openID.map { "n-" + $0 }
+    let saved = moved ? (new.query.isEmpty ? new.memory.places[new.place] : nil) : pending
+    switch ListScroll.after(
+      moved: moved, openChanged: old != nil && old?.openID != new.openID,
+      openAppeared: old != nil && !before.contains { $0.id == open },
+      openShown: rows.contains { $0.id == open }, saved: saved != nil)
+    {
+    case .follow:
+      pending = nil
+      if let index = rows.firstIndex(where: { $0.id == open }) { table?.scrollRowToVisible(index) }
+    case .saved:
+      // Kept for one more change of rows when its note is not listed yet.
+      if let saved, scroll(to: saved) { pending = nil } else { pending = moved || before == rows ? saved : nil }
+    case .top: scrollToTop()
+    case .held: if let held { scroll(to: held) }
+    }
     reportSelection()
+  }
+
+  /// Redraws the rows whose details changed; books and density change every row.
+  private func restyle(_ table: NSTableView, from old: NoteListView, to new: NoteListView) {
+    let all = old.books != new.books || old.density != new.density
+    let changed = IndexSet(rows.indices.filter { all || old.details[rows[$0].id] != new.details[rows[$0].id] })
+    guard !changed.isEmpty else { return }
+    table.reloadData(forRowIndexes: changed, columnIndexes: [0])
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 0
+      table.noteHeightOfRows(withIndexesChanged: changed)
+    }
   }
 
   // MARK: Keeping the person's place
 
   /// The first note wholly in view that `next` still has unchanged, unless the list is at its top.
-  private func anchor(staying next: [ListRow]? = nil) -> ListMemory.Anchor? {
+  private func anchor(staying next: [ListRow]? = nil) -> ListAnchor? {
     guard let table, let clip = table.enclosingScrollView?.contentView else { return nil }
     let top = clip.bounds.minY + clip.contentInsets.top
     guard top > 1 else { return nil }
@@ -164,22 +185,34 @@ struct NoteListView: NSViewRepresentable {
     for index in visible.lowerBound..<visible.upperBound where rows.indices.contains(index) && rows[index].hit != nil {
       let row = rows[index], frame = table.rect(ofRow: index)
       guard frame.minY >= top, unchanged.map({ $0[row.id] == row }) ?? true else { continue }
-      return ListMemory.Anchor(id: row.id, offset: frame.minY - clip.bounds.minY)
+      return ListAnchor(id: row.id, offset: frame.minY - clip.bounds.minY)
     }
     return nil
   }
 
-  private func scroll(to anchor: ListMemory.Anchor) {
-    guard let table, let scroll = table.enclosingScrollView, let index = rows.firstIndex(where: { $0.id == anchor.id }) else { return }
+  /// False when the anchored note is not in the list.
+  @discardableResult private func scroll(to anchor: ListAnchor) -> Bool {
+    guard let table, let index = rows.firstIndex(where: { $0.id == anchor.id }) else { return false }
+    scroll(toY: table.rect(ofRow: index).minY - anchor.offset)
+    return true
+  }
+
+  private func scrollToTop() {
+    guard let clip = table?.enclosingScrollView?.contentView else { return }
+    scroll(toY: -clip.contentInsets.top)
+  }
+
+  private func scroll(toY y: CGFloat) {
+    guard let scroll = table?.enclosingScrollView else { return }
     var bounds = scroll.contentView.bounds
-    bounds.origin.y = table.rect(ofRow: index).minY - anchor.offset
+    bounds.origin.y = y
     scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(bounds).origin)
     scroll.reflectScrolledClipView(scroll.contentView)
   }
 
   func remember() {
-    guard let view else { return }
-    view.memory.places[view.place] = anchor()
+    guard let view, view.query.isEmpty else { return }
+    view.memory.places[view.place] = pending ?? anchor()
   }
 
   func forgetSelection() { view?.selected(0) }
@@ -500,13 +533,17 @@ private final class NoteCell: NSTableCellView {
   private static let titleFont = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
   private static let detailFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
 
+  private static let lineHeights: (title: CGFloat, detail: CGFloat) = {
+    let layout = NSLayoutManager()
+    return (layout.defaultLineHeight(for: titleFont), layout.defaultLineHeight(for: detailFont))
+  }()
+
   /// The row's height for what it shows, from the fonts, so it follows the text size.
   static func height(_ detail: RowDetail, compact: Bool) -> CGFloat {
-    let layout = NSLayoutManager()
-    let line = layout.defaultLineHeight(for: detailFont) + Metric.rowGap
+    let line = lineHeights.detail + Metric.rowGap
     let more = (detail.excerpt == nil ? 0 : 1) + (detail.location.isEmpty ? 0 : 1)
     let padding = compact ? Metric.listRow.compactPadding : Metric.listRow.padding
-    return ceil(layout.defaultLineHeight(for: titleFont) + CGFloat(more) * line + 2 * padding)
+    return ceil(lineHeights.title + CGFloat(more) * line + 2 * padding)
   }
 
   override init(frame: NSRect) {

@@ -39,10 +39,11 @@ test("backslashes before a bracket or the end survive editing twice", () => {
 test("generated labels are readable and never change the address", () => {
   const cases = [
     ["https://www.example.com/", "example.com"],
-    ["https://example.com/guides/getting-started.html?utm=x#part", "Getting started – example.com"],
+    ["https://example.com/guides/getting-started.html?utm=x#part", "Getting started"],
     ["https://example.com/p/8f3a9c2b7d1e", "example.com"],
     ["https://example.com/12345", "example.com"],
-    ["https://example.com/%D9%85%D9%82%D8%A7%D9%84", "مقال – example.com"],
+    ["https://example.com/%D9%85%D9%82%D8%A7%D9%84", "مقال"],
+    ["HTTPS://WWW.Example.com/", "example.com"],
     ["mailto:a@example.com", "a@example.com"],
   ];
   for (const [url, expected] of cases) assert.equal(readableLabel(url), expected, url);
