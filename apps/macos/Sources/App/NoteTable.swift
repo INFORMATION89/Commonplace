@@ -386,9 +386,10 @@ struct NoteListView: NSViewRepresentable {
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     guard rows.indices.contains(row) else { return nil }
     switch rows[row] {
-    case .heading(_, let title):
+    case .heading(let id, let title):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
-      cell.show(title)
+      // A book's group carries the book's symbol and color; other groups are words only.
+      cell.show(title, book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil)
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
@@ -576,6 +577,8 @@ private final class NoteRowView: NSTableRowView {
 private final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
   private let label = NSTextField(labelWithString: "")
+  private let symbol = NSImageView()
+  private var ink: NSColor?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -583,19 +586,29 @@ private final class NoteHeadingCell: NSTableCellView {
     // Bold section headings, in the main text colour (as Apple Notes draws them).
     label.font = .systemFont(ofSize: NSFont.systemFontSize + 1, weight: .bold)
     label.textColor = .labelColor
-    label.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(label)
+    label.lineBreakMode = .byTruncatingMiddle
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    symbol.setAccessibilityElement(false)
+    symbol.setContentHuggingPriority(.required, for: .horizontal)
+    let line = NSStackView(views: [symbol, label])
+    line.spacing = Metric.rowGap * 3
+    line.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(line)
     NSLayoutConstraint.activate([
-      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metric.gap),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
+      line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metric.gap),
+      line.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ title: String) {
+  func show(_ title: String, book: BookAppearance?) {
     label.stringValue = title
-    setAccessibilityLabel(title)
+    symbol.isHidden = book == nil
+    symbol.image = book?.image()
+    ink = book?.nsColor
+    symbol.contentTintColor = ink ?? .secondaryLabelColor
+    setAccessibilityLabel(book == nil ? title : "Book " + title)
     setAccessibilityRole(.staticText)
   }
 }
@@ -639,7 +652,7 @@ private final class ContainerCell: NSTableCellView {
   }
 
   func show(_ row: ContainerRow, look: BookAppearance?) {
-    symbol.image = NSImage(systemSymbolName: look?.systemName ?? "folder", accessibilityDescription: nil)
+    symbol.image = look?.image() ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
     ink = look?.nsColor
     tint()
     name.stringValue = row.name
@@ -759,7 +772,7 @@ private final class NoteCell: NSTableCellView {
     preview.stringValue = detail.excerpt ?? ""
     preview.isHidden = detail.excerpt == nil
     folders.stringValue = place
-    placeIcon.image = NSImage(systemSymbolName: look?.systemName ?? "folder", accessibilityDescription: nil)
+    placeIcon.image = look?.image(pointSize: NSFont.smallSystemFontSize) ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
     placeInk = look?.nsColor
     placeLine.isHidden = detail.location.isEmpty
     // The full title and path, when the row has cut or left them out.

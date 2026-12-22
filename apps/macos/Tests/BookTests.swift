@@ -60,4 +60,17 @@ import Testing
         await rig.model.newNote(in: "Gone")
         #expect(rig.store.createdIn.isEmpty && rig.store.folders.isEmpty && rig.model.notice != nil)
     }
+
+    @Test func anExistingBookIsOfferedOnlyOnAnExactNameInThatPlace() async {
+        let rig = Rig()
+        await rig.model.start()
+        #expect(await rig.model.createBook(named: "Japan", under: "Travel") == "Travel/Japan")
+        let roles = rig.model.roles
+        #expect(roles.book(named: "japan", under: "Travel") == "Travel/Japan")
+        #expect(roles.book(named: "Japan", under: "") == nil)
+        #expect(roles.book(named: "Jap", under: "Travel") == nil)
+        // A binder of the same name is not a book to open.
+        #expect(roles.book(named: "Travel", under: "") == nil)
+        #expect(roles.book(named: "a/b", under: "Travel") == nil)
+    }
 }

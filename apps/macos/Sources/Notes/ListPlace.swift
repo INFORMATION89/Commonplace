@@ -1,9 +1,10 @@
+import CommonplaceCore
 import Foundation
 
 /// What the empty list says, and the one thing it offers.
 struct EmptyList: Equatable {
     enum Action: Equatable {
-        case newNote, newBook(under: String), clearSearch, retry, includeNested, clearFilter, clearColor
+        case newNote, newBook(under: String), moveHere(String), clearSearch, retry, includeNested, clearFilter, clearColor
     }
     /// A second, quieter choice.
     var offersNewBinder = false
@@ -39,10 +40,26 @@ struct EmptyList: Equatable {
                     action: .includeNested)
             }
             return EmptyList(title: "No books or notes yet", action: .newBook(under: path))
-        case .book:
-            return EmptyList(title: "No notes in \(placeTitle)", action: .newNote)
+        // The header's pencil stays the way to write here; the message offers to file a note that exists.
+        case .book(let path):
+            return EmptyList(title: "No notes in \(placeTitle)", action: .moveHere(path))
         }
     }
+}
+
+extension LibraryRoles {
+    /// The book that a new book called `name` under `binder` would collide with, if there is one.
+    func book(named name: String, under binder: String) -> String? {
+        guard let folder = LibraryRoles.folderName(name) else { return nil }
+        let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let path = parent.isEmpty ? folder : parent + "/" + folder
+        return folders.first { isBook($0) && $0.caseInsensitiveCompare(path) == .orderedSame }
+    }
+}
+
+extension NoteHit {
+    /// Whether this note can be offered to Move a Note Here: it is not already inside `book`.
+    func canMove(into book: String) -> Bool { !meta.path.hasPrefix(book + "/") }
 }
 
 extension NoteDrop {

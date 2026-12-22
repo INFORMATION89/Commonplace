@@ -115,7 +115,7 @@ import Testing
         #expect(
             EmptyList.list(scope: .loose, placeTitle: "Loose Notes", query: "q", failed: false).action == .clearSearch)
         #expect(EmptyList.list(scope: .all, placeTitle: "All Notes", query: "", failed: true).action == .retry)
-        #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == .newNote)
+        #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == .moveHere("A/B"))
     }
 
     @Test func theListGoesToANewNoteElseBackToWhereItWas() {
