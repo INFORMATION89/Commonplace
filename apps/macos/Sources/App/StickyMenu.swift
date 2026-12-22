@@ -15,10 +15,15 @@ import AppKit
     }
     let color = NSMenuItem(title: "Sticky Color", action: nil, keyEquivalent: "")
     color.submenu = NSMenu(title: "Sticky Color")
+    let inherit = ActionItem("Use Inherited") { Task { await notes.setTint(nil, of: id) } }
+    inherit.checked = { notes.details.stickies[id]?.tint == nil }
+    inherit.state = sticky.tint == nil ? .on : .off
+    color.submenu?.addItem(inherit)
+    color.submenu?.addItem(.separator())
     for paper in Sticky.papers {
       let item = ActionItem(paper.name) { Task { await notes.setTint(paper.id, of: id) } }
-      item.checked = { notes.details.stickies[id]?.paper == paper }
-      item.state = paper == sticky.paper ? .on : .off
+      item.checked = { notes.details.stickies[id].map { $0.tint != nil && $0.paper == paper } ?? false }
+      item.state = sticky.tint != nil && paper == sticky.paper ? .on : .off
       item.image = swatch(paper)
       color.submenu?.addItem(item)
     }

@@ -86,6 +86,13 @@ struct QuickDraftStore {
         if unsaved { try drafts.keep(draft) }
     }
 
+    /// Use Inherited: no paper of its own.
+    func inheritTint() throws {
+        guard draft.tint != nil else { return }
+        draft.tint = nil
+        if unsaved { try drafts.keep(draft) }
+    }
+
     var hasUnsavedText: Bool { unsaved && (draft.noteID != nil || !draft.body.isEmpty || draft.title != nil) }
 
     /// Puts the text in its note, making the note on the first real input. A capture never typed in makes nothing,

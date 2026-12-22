@@ -247,6 +247,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       // Color Use tints the note's page only: the window, list and toolbar keep the plain page colour (Accent Only) or the
       // system's own, never a tint.
       let tinted = (model.appearance.settings["treatment"]?.value.string ?? "accent") != "accent"
+        || library?.notes.openPaper != nil
       let chrome = tinted ? NSColor.textBackgroundColor : paper
       if window.backgroundColor != chrome { window.backgroundColor = chrome }
       if editor.paper != paper { editor.paper = paper }

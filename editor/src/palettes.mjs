@@ -1,5 +1,5 @@
 import source from "../assets/palettes/wada.json" with { type: "json" };
-import { toOklch, toHex, contrast, legible } from "./color.mjs";
+import { toOklch, toHex, contrast, legible, mix } from "./color.mjs";
 
 // Every combination from the catalogue, exactly as transcribed there. The
 // file lists colours with their combination numbers; nothing is added here.
@@ -27,16 +27,45 @@ const ranked = colors => [...colors].map(({ hex }) => ({ hex, ...toOklch(hex) })
 
 // Derive every role for one appearance. Text roles always meet their
 // contrast ratio, whichever colours the palette holds.
-export function colorRoles(palette, treatment, scheme, manual = {}) {
+export function colorRoles(palette, treatment, scheme, manual = {}, sheet = null) {
   const base = neutral[scheme], colors = ranked(palette.colors);
   const tone = paperTone[treatment]?.[scheme];
   // The background takes the hue of the lightest colour with any colour in it.
   const ground = [...colors].filter(color => color.c > 0.02).sort((a, b) => b.l - a.l)[0];
-  const paper = tone && ground ? toHex({ l: tone.l, c: Math.min(tone.c, ground.c), h: ground.h }) : base.paper;
+  const paper = sheet ?? (tone && ground ? toHex({ l: tone.l, c: Math.min(tone.c, ground.c), h: ground.h }) : base.paper);
   const accent = legible(manual[scheme] ?? colors[0].hex, paper, ratios.accent);
   const second = legible((colors[1] ?? colors[0]).hex, paper, ratios.second);
   return { paper, ink: legible(base.ink, paper, ratios.ink), quiet: legible(base.quiet, paper, ratios.quiet), accent,
     second: treatment === "accent" ? accent : second };
+}
+
+// A sticky's page (LIBRARY_UI): its paper's hue at a light lightness and chroma, Quick Sticky a little stronger.
+// `share` scales the paper's own chroma, so a pale paper still differs between the two.
+export const stickyTone = Object.freeze({
+  open: { light: { l: 0.958, c: 0.04, share: 0.8 }, dark: { l: 0.265, c: 0.03, share: 0.7 } },
+  quick: { light: { l: 0.938, c: 0.062, share: 1.2 }, dark: { l: 0.29, c: 0.045, share: 1.05 } },
+});
+// The share of a note's text background the accent takes behind code (writing.css --wash).
+const wash = 0.08;
+
+// The roles on a tinted page. The tint is weakened, then dropped, rather than let any text role miss its ratio,
+// on the paper or on the code background over it. `mark` is the folded-paper symbol's stronger ink.
+export function stickyRoles(palette, treatment, scheme, manual, { paper: hex, strong = false }, plain = false) {
+  const tone = stickyTone[strong ? "quick" : "open"][scheme], hue = toOklch(hex), base = neutral[scheme];
+  let roles = null;
+  for (const share of plain ? [] : [1, 0.5]) {
+    const sheet = toHex({ l: base === neutral.light ? 1 - (1 - tone.l) * share : tone.l, c: Math.min(tone.c, hue.c * tone.share) * share, h: hue.h });
+    const next = colorRoles(palette, treatment, scheme, manual, sheet);
+    if (readable(next)) { roles = next; break; }
+  }
+  roles ??= colorRoles(palette, treatment, scheme, manual);
+  const mark = legible(toHex({ l: 0.62, c: hue.c, h: hue.h }), roles.paper, 3);
+  return { ...roles, "sticky-mark": mark };
+}
+export function readable(roles) {
+  const under = mix(roles.accent, roles.paper, wash);
+  return Object.entries(ratios).every(([role, ratio]) => contrast(roles[role], roles.paper) >= ratio)
+    && contrast(roles.ink, under) >= ratios.ink && contrast(roles.accent, under) >= 3;
 }
 
 // Automatic choices are limited to combinations whose main colour stays

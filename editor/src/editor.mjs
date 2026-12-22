@@ -182,7 +182,7 @@ export class Writing {
   listen() {
     for (const query of [touch, reduced]) query.addEventListener("change", () =>
       this.view.dispatch({ effects: this.cursor.reconfigure(this.cursorExtension()) }));
-    this.styles.dark.addEventListener("change", () => this.restyle());
+    for (const query of [this.styles.dark, this.styles.contrasted]) query.addEventListener("change", () => this.restyle());
     for (const type of ["focus", "blur"]) this.titleField.addEventListener(type, () => this.dimTitle());
     this.titleField.addEventListener("input", () => {
       this.rename(this.titleField.value);

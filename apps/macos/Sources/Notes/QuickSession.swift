@@ -18,6 +18,10 @@ import Foundation
     /// Marks the capture's note as a sticky with this paper. False when the details file could not take it.
     private let mark: (String, String?) -> Bool
     private var marked: String?
+    /// The paper the page shows.
+    private(set) var paper: String?
+    /// The capture's note has been marked as a sticky.
+    var isMarked: Bool { marked != nil }
     private var isOpen = false
     private var last: Task<Void, Never>?
 
@@ -44,7 +48,7 @@ import Foundation
             let draft = self.capture.draft
             let request = OpenRequest(
                 session: self.session, id: draft.noteID ?? "", title: draft.title ?? "", text: draft.body,
-                hash: draft.baseHash, looks: "", place: nil, leaving: nil)
+                hash: draft.baseHash, looks: "", place: nil, leaving: nil, paper: self.paper, strong: true)
             self.isOpen = await self.page.open(request) == .ready
             return self.isOpen
         }
@@ -94,9 +98,18 @@ import Foundation
         }
     }
 
-    func setTint(_ tint: String) async {
+    /// The paper to show, now or at the next `open`.
+    func show(paper: String?) {
+        guard paper != self.paper else { return }
+        self.paper = paper
+        guard isOpen else { return }
+        Task { await inOrder { await self.page.setPaper(session: self.session, paper: self.paper, strong: true) } }
+    }
+
+    /// Nil is Use Inherited.
+    func setTint(_ tint: String?) async {
         await inOrder {
-            try? self.capture.set(tint: tint)
+            if let tint { try? self.capture.set(tint: tint) } else { try? self.capture.inheritTint() }
             self.marked = nil
             self.markNote()
         }

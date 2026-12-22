@@ -236,8 +236,10 @@ struct InfoPane: View {
   @ViewBuilder private func sticky(_ id: String, _ notes: NotesModel) -> some View {
     Toggle("Sticky", isOn: Binding(get: { notes.details.stickies[id] != nil },
       set: { on in Task { await notes.setSticky(id, on) } }))
-    if let paper = notes.details.stickies[id]?.paper {
-      Picker("Sticky Color", selection: Binding(get: { paper.id }, set: { tint in Task { await notes.setTint(tint, of: id) } })) {
+    if let sticky = notes.details.stickies[id] {
+      let chosen = sticky.tint == nil ? "" : sticky.paper.id
+      Picker("Sticky Color", selection: Binding(get: { chosen }, set: { tint in Task { await notes.setTint(tint.isEmpty ? nil : tint, of: id) } })) {
+        Text("Use Inherited").tag("")
         ForEach(Sticky.papers) { paper in
           Label { Text(paper.name) } icon: { Image(nsImage: StickyMenu.swatch(paper)) }.tag(paper.id)
         }

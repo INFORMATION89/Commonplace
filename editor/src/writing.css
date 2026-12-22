@@ -69,6 +69,10 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 }
 #title { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); resize: none; overflow: hidden; }
 #title::placeholder { color: var(--quiet); opacity: .6; }
+/* A sticky: the folded-paper mark above its title, and a placeholder at full strength on the tint. */
+:root[data-sticky] #heading::before { content: ""; grid-area: 1 / 1; width: 1em; height: 1em; margin-bottom: calc(var(--unit) / 2); background: var(--sticky-mark); clip-path: polygon(0 0, 100% 0, 100% 65%, 65% 100%, 0 100%); }
+:root[data-sticky] :is(#title, #heading::after) { grid-area: 2 / 1; }
+:root[data-sticky] #title::placeholder { opacity: 1; }
 
 /* Writing surface. The gutter belongs to each line, not to the content box:
    CodeMirror measures selection bands from line padding. */

@@ -53,6 +53,7 @@ final class QuickPanel: NSPanel {
     transport.reload = { [weak self] in self?.editor.reloadPage() }
     editor.onPageEvent = { [weak self] in self?.received($0) }
     editor.onProcessEnded = { [weak self] in self?.pageStopped() }
+    notes.papersChanged = { [weak self] in self?.repaint() }
     notes.claim = { [weak self] in await self?.handOver($0) }
     // Once another window of the app is used, closing this one has no other app to go back to.
     NotificationCenter.default.addObserver(
@@ -83,6 +84,8 @@ final class QuickPanel: NSPanel {
     accessory.layoutAttribute = .trailing
     panel.addTitlebarAccessoryViewController(accessory)
 
+    colors.menu?.addItem(NSMenuItem(title: "Use Inherited", action: nil, keyEquivalent: ""))
+    colors.menu?.addItem(.separator())
     for paper in Sticky.papers {
       let item = NSMenuItem(title: paper.name, action: nil, keyEquivalent: "")
       item.image = StickyMenu.swatch(paper)
@@ -189,7 +192,7 @@ final class QuickPanel: NSPanel {
       self?.notes.markQuickSticky(id, tint: tint) ?? false
     }
     session = next
-    paint(capture.draft.tint)
+    repaint()
     show(nil)
     front()
     Task { await open(next) }
@@ -233,11 +236,20 @@ final class QuickPanel: NSPanel {
     }
   }
 
-  private func paint(_ tint: String?) {
-    let paper = Sticky(tint: tint).paper
-    colors.selectItem(at: Sticky.papers.firstIndex(of: paper) ?? 0)
-    // The window around the page wears the paper. The page itself keeps its own colour (LIBRARY_UI).
-    panel.backgroundColor = NSColor.windowBackgroundColor.blended(withFraction: Metric.quickStickyWash, of: paper.nsColor)
+  /// The window wears the paper and the page a light tint of it. `chosen` is a pick not stored yet.
+  private func repaint(chosen: String?? = nil) {
+    guard let session else { return }
+    let draft = session.capture.draft
+    let stored = draft.noteID.flatMap { notes.details.stickies[$0] }
+    let tint = chosen ?? stored.map(\.tint) ?? draft.tint
+    let sticky = notes.stickyPaper(tint: tint, note: draft.noteID)
+    let index = tint == nil ? 0 : colors.itemArray.firstIndex { $0.representedObject as? String == sticky.paper.id } ?? 0
+    colors.selectItem(at: index)
+    // Converted to a note meanwhile: no paper.
+    let converted = session.isMarked && stored == nil
+    panel.backgroundColor = converted ? .windowBackgroundColor
+      : NSColor.windowBackgroundColor.blended(withFraction: Metric.quickStickyWash, of: NSColor(hex: sticky.css) ?? .windowBackgroundColor)
+    session.show(paper: converted ? nil : sticky.css)
   }
 
   // MARK: Text
@@ -375,9 +387,14 @@ final class QuickPanel: NSPanel {
   }
 
   @objc private func chooseColor() {
-    guard let tint = colors.selectedItem?.representedObject as? String else { return }
-    paint(tint)
-    if let session { Task { await session.setTint(tint) } }
+    guard let session, let item = colors.selectedItem else { return }
+    let tint = item.representedObject as? String
+    repaint(chosen: .some(tint))
+    Task {
+      await session.setTint(tint)
+      // A note already marked keeps its stored choice until it is removed there.
+      if tint == nil, let id = session.capture.draft.noteID { await notes.setTint(nil, of: id) }
+    }
   }
 }
 

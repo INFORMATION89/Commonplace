@@ -383,6 +383,7 @@ final class FakePage: EditorPage {
         id = request.id
         title = request.title
         text = request.text
+        paper = request.paper
         revision = 0
         return .ready
     }
@@ -444,6 +445,14 @@ final class FakePage: EditorPage {
         self.id = id
         self.title = title
         typedTitle = nil
+    }
+
+    /// The paper the open note shows, as of the last `open` or `setPaper`.
+    var paper: String?
+    func setPaper(session: String, paper: String?, strong: Bool) async {
+        guard session == self.session else { return }
+        calls.append("paper \(paper ?? "none")")
+        self.paper = paper
     }
 
     func close(session: String, leaving: Leaving?) async -> PageAnswer {

@@ -3,8 +3,10 @@ import Foundation
 /// A sticky is an ordinary note that the library file marks as one (D-032, D-114). Converting it either way changes
 /// only that mark, never the note.
 struct Sticky: Equatable {
-    /// A paper's stored name; nil is the default paper.
+    /// A chosen paper's stored name; nil follows the note's writing palette.
     var tint: String?
+    /// The colour of that palette, when it is a fixed one. Never stored.
+    var inherited: UInt32?
 
     /// Sanzo Wada papers, with their values from `editor/assets/palettes/wada.json`. The first is the default.
     struct Paper: Identifiable, Equatable {
@@ -24,6 +26,10 @@ struct Sticky: Equatable {
 
     /// A tint this app does not know is kept in the file and drawn as the default.
     var paper: Paper { Self.papers.first { $0.id == tint } ?? Self.papers[0] }
+
+    /// The colour the list and the page both use: the chosen paper, else the inherited one, else the fallback.
+    var hex: UInt32 { tint == nil ? inherited ?? Self.papers[0].hex : paper.hex }
+    var css: String { String(format: "#%06x", hex) }
 }
 
 /// The lines that name an untitled sticky in the list. Only for display: the file is never renamed or changed.

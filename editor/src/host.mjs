@@ -190,6 +190,7 @@ export class NativeHost {
       case "close": return writing.app?.close(value) ?? null;
       case "attached": return writing.app?.attached(value) ?? null;
       case "revealTask": return writing.app?.revealTask(value) ?? null;
+      case "paper": return writing.app?.setPaper(value) ?? null;
       case "setTaskLine": return writing.app?.setTaskLine(value) ?? null;
       case "focusTitle": writing.titleField.focus(); return writing.titleField.select();
       case "note": return writing.app ? null : writing.show(value.id);

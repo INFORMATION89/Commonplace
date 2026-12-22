@@ -36,6 +36,40 @@ import Testing
         #expect(try LibraryDetails.text(before, sticky: true, note: "n") == before)
     }
 
+    @Test func theInheritedPaperFollowsTheNoteThenTheWiderScopes() {
+        let palettes: [String: [UInt32]] = ["p": [0x111111, 0x2050a0, 0xf9c1ce], "q": [0xa7d4e4], "grey": [0x202020, 0xf0f0f0]]
+        func paper(_ looks: String, _ id: String? = "n") -> UInt32? { StickyScheme.paper(note: id, looks: looks, palettes: palettes) }
+        let looks = #"{"format":1,"notes":{"n":{"document":{"palette":"q"}}},"app":{"application":{"palette":"p"}}}"#
+        #expect(paper(looks) == 0xa7d4e4)
+        // Another note takes the app's, and its lightest colourful one.
+        #expect(paper(looks, "other") == 0xf9c1ce)
+        #expect(paper(#"{"format":1,"app":{"notebook":{"palette":"auto"},"application":{"palette":"p"}}}"#) == nil)
+        #expect(paper(#"{"format":1,"app":{"application":{"palette":"grey"}}}"#) == nil)
+        #expect(paper(##"{"format":1,"app":{"application":{"palette":"mine"},"palettes":[{"id":"mine","colors":["#b5b1d8"]}]}}"##) == 0xb5b1d8)
+        #expect(paper(#"{"format":2,"app":{"application":{"palette":"p"}}}"#) == nil)
+        #expect(paper("") == nil)
+    }
+
+    @Test func theRowAndThePageShareOneHueAndUseInheritedGoesBack() async throws {
+        let rig = Rig()
+        rig.note("a")
+        rig.store.looks = LooksFile(text: #"{"format":1,"app":{"application":{"palette":"p"}}}"#, hash: "h")
+        await rig.model.start()
+        rig.model.setPalettes(["p": [0xa7d4e4]])
+        await rig.model.setSticky("a", true)
+        await rig.model.openNote("a")
+        #expect(rig.model.details.stickies["a"]?.hex == 0xa7d4e4 && rig.page.paper == "#a7d4e4")
+        await rig.model.setTint("wada-hermosa-pink", of: "a")
+        await waitUntil { rig.page.paper == "#f9c1ce" }
+        #expect(rig.page.paper == "#f9c1ce")
+        await rig.model.setTint(nil, of: "a")
+        await waitUntil { rig.page.paper == "#a7d4e4" }
+        #expect(rig.model.details.stickies["a"]?.tint == nil && rig.page.paper == "#a7d4e4")
+        await rig.model.setSticky("a", false)
+        await waitUntil { rig.page.paper == nil }
+        #expect(rig.page.paper == nil && rig.model.openPaper == nil && rig.store.writes == 0)
+    }
+
     @Test func convertingChangesNoNoteAndCanBeUndone() async {
         let rig = Rig()
         let note = rig.note("a", body: "Ask about the pass\n")

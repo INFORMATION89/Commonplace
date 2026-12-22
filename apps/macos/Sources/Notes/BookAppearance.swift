@@ -109,7 +109,13 @@ struct LibraryDetails: Equatable {
         try change(text, note: id) { entry in entry["type"] = sticky ? "sticky" : nil }
     }
 
-    static func text(_ text: String, tint: String, note id: String) throws -> String {
+    /// Fills in what each sticky inherits, for drawing.
+    mutating func inherit(_ paper: (String) -> UInt32?) {
+        for id in stickies.keys { stickies[id]?.inherited = paper(id) }
+    }
+
+    /// Nil removes the choice, so the paper follows the writing palette again.
+    static func text(_ text: String, tint: String?, note id: String) throws -> String {
         try change(text, note: id) { entry in entry["tint"] = tint }
     }
 

@@ -380,7 +380,7 @@ struct NoteListView: NSViewRepresentable {
   /// A sticky's row carries its paper.
   private func tint(at row: Int) -> NSColor? {
     guard rows.indices.contains(row), let sticky = view?.details[rows[row].id]?.sticky else { return nil }
-    return sticky.paper.nsColor
+    return NSColor(hex: sticky.css)
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {

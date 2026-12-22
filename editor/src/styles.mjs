@@ -86,6 +86,8 @@ export class Styles {
     this.palettes = [];
     this.favorites = new Set();
     this.dark = matchMedia("(prefers-color-scheme: dark)");
+    this.contrasted = matchMedia("(prefers-contrast: more)");
+    this.sticky = null; // the open sticky's paper, from the app; never stored in the looks
   }
   // Colour identity is chosen once from the title and then kept.
   adopt(note, stored = null) {
@@ -146,7 +148,8 @@ export class Styles {
     this.note = note;
     const cascade = new Cascade(this.shared(note), this.presets), scheme = this.dark.matches ? "dark" : "light";
     const treatment = cascade.setting("treatment").value;
-    const colors = colorVariables(this.palette(note), treatment, scheme);
+    const colors = colorVariables(this.palette(note), treatment, scheme, this.sticky, this.contrasted.matches);
+    this.root.toggleAttribute("data-sticky", !!this.sticky);
     this.colors = { paper: colors["--paper"], accent: colors["--accent"] };
     const values = { ...typographyVariables(cascade), ...colors };
     for (const [name, value] of Object.entries(values)) this.root.style.setProperty(name, value);

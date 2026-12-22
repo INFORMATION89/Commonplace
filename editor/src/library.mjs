@@ -8,6 +8,9 @@ import { outline } from "./search.mjs";
 import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./looks.mjs";
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
+
+// The app's sticky paper for this page, or none. Anything that is not a colour is none.
+const stickyOf = (paper, strong) => typeof paper === "string" && /^#[0-9a-f]{6}$/i.test(paper) ? { paper, strong: strong === true } : null;
 import { taskAt, findTask, lineChange } from "./tasks.mjs";
 import { tasks } from "./config.mjs";
 
@@ -37,7 +40,7 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, paper = null, strong = false }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
@@ -45,6 +48,7 @@ export class Library {
     this.answered();
     // Only an app that says so is asked to complete repeating tasks; for any other, a box is just a box.
     this.completes = completes === true;
+    writing.styles.sticky = stickyOf(paper, strong);
     this.session = session;
     this.revision = 0;
     this.id = id;
@@ -65,6 +69,15 @@ export class Library {
     else if (!reuse) this.startOfBody();
     this.forget();
     return { session, revision: 0 };
+  }
+
+  // The open sticky's paper changed, or it stopped being a sticky. Only the colours change: not the text,
+  // the revision, the caret, the scroll position or Undo.
+  setPaper({ session, paper = null, strong = false }) {
+    if (!this.current(session)) return null;
+    this.writing.styles.sticky = stickyOf(paper, strong);
+    this.writing.restyle();
+    return true;
   }
 
   // The text exactly as it would be saved, with the looks that belong to it, for this session only.

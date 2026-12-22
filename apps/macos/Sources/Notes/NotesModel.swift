@@ -40,6 +40,8 @@ final class NotesModel {
         /// Exactly as the file holds it.
         var text: String
         let session: String
+        /// What the page shows as this sticky's paper.
+        var paper: String?
     }
 
     private var open: Open? {
@@ -68,6 +70,12 @@ final class NotesModel {
     /// The looks file as last read or written, and looks that could not be written yet.
     private var looksBase: String?
     private var looksPending: String?
+    /// The looks file as last read or written, for the papers stickies inherit.
+    @ObservationIgnored private var looksText: String?
+    /// The colours of the page's palettes, once it has sent them.
+    @ObservationIgnored private var paletteColors: [String: [UInt32]] = [:]
+    /// Called after what stickies inherit was worked out again.
+    @ObservationIgnored var papersChanged: () -> Void = {}
     /// The looks file changed elsewhere after it was read: nothing is written over it until it is read again.
     private var looksStale = false
     /// The title the person typed could not be written.
@@ -275,6 +283,7 @@ final class NotesModel {
             self.attempt("Your binders could not be read") {
                 self.roles = try LibraryRoles(text: self.store.readRoles())
                 self.details = LibraryDetails(text: try self.store.readLibrary().text)
+                self.refreshPapers()
             }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
@@ -564,8 +573,8 @@ final class NotesModel {
         guard let made else { return }
         // It must be in sight: a filter that would hide it is cleared.
         if !typeFilter.includes(sticky: sticky) { (typeFilter, colorFilter) = (.all, nil) }
-        // A new sticky is the default paper.
-        if colorFilter != Sticky.papers[0] { colorFilter = nil }
+        // A new sticky inherits its paper.
+        if let colorFilter, inheritedPaper(made.meta.id) ?? Sticky.papers[0].hex != colorFilter.hex { self.colorFilter = nil }
         if sticky { performSetSticky(made.meta.id, true) }
         if jump {
             let from = visit()
@@ -630,12 +639,15 @@ final class NotesModel {
                 looksStale: looksStale)
             let leaving = open.map { Leaving(session: $0.session, revision: clean, title: $0.meta.title) }
             let session = makeSession()
-            let request = OpenRequest(
+            var request = OpenRequest(
                 session: session, id: note.meta.id, title: note.meta.title, text: note.text, hash: note.hash,
                 looks: loadLooks(), place: place, leaving: leaving)
+            // Looks may have changed since the list was read.
+            inheritPapers()
+            request.paper = details.stickies[note.meta.id]?.css
             // Set before the page answers, so nothing it reports about this session can arrive first.
             reset()
-            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session)
+            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper)
             switch await page.open(request) {
             case .ready:
                 state = .saved
@@ -903,6 +915,8 @@ final class NotesModel {
             case .saved(let file):
                 looksBase = file.hash
                 looksPending = nil
+                looksText = text
+                refreshPapers()
             case .changed:
                 // The base stays where it was: moving it to the new file would let the next save write this note's
                 // whole file over the other device's entries. Looks are written again after the file is read again.
@@ -926,6 +940,7 @@ final class NotesModel {
             looksPending = nil
             looksReadable = true
             looksStale = false
+            looksText = file.text
             return file.text
         } catch {
             looksBase = nil
@@ -1269,13 +1284,14 @@ final class NotesModel {
         return writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
     }
 
-    func setTint(_ tint: String, of id: String) async {
+    /// Nil is Use Inherited.
+    func setTint(_ tint: String?, of id: String) async {
         await enqueue {
             let saved = self.writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
             guard saved, let shown = self.colorFilter else { return }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             // Why the row left, with the way back in the filter button above the list.
-            if tint != shown.id {
+            if self.details.stickies[id]?.hex != shown.hex {
                 self.notice = Notice(kind: .info, title: "Sticky color changed", message: "It is hidden by \(shown.name).")
             }
         }
@@ -1306,11 +1322,13 @@ final class NotesModel {
                 let next = try change(file.text)
                 if next == file.text {
                     details = LibraryDetails(text: file.text)
+                    refreshPapers()
                     refreshStickyLines()
                     return true
                 }
                 if case .saved(let current) = try store.saveLibrary(next, baseHash: file.hash) {
                     details = LibraryDetails(text: current.text)
+                    refreshPapers()
                     refreshStickyLines()
                     return true
                 }
@@ -1568,6 +1586,7 @@ final class NotesModel {
         await enqueue {
             self.attempt("Your notes could not be refreshed") {
                 self.details = LibraryDetails(text: try self.store.readLibrary().text)
+                self.refreshPapers()
                 try self.reloadList()
                 if self.showingDeleted { try self.reloadDeleted() }
                 if self.showingTasks { try self.reloadTasks() }
@@ -1655,13 +1674,45 @@ final class NotesModel {
         }
         notes = searchesEverywhere && !query.isEmpty ? listed : listed.filter(inScope)
         notes = notes.filter { typeFilter.includes(sticky: details.stickies[$0.meta.id] != nil) }
-        if let colorFilter { notes = notes.filter { details.stickies[$0.meta.id]?.paper == colorFilter } }
+        if let colorFilter { notes = notes.filter { details.stickies[$0.meta.id]?.hex == colorFilter.hex } }
         containers = childContainers(of: listed)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         pinned = (try? store.pinned()) ?? []
         refreshStickyLines()
     }
+
+    // MARK: Sticky paper
+
+    /// The colours of the page's palettes, so a fixed writing palette can colour the stickies that follow it.
+    func setPalettes(_ palettes: [String: [UInt32]]) {
+        paletteColors = palettes
+        refreshPapers()
+    }
+
+    private func inheritedPaper(_ id: String?) -> UInt32? {
+        if looksText == nil { looksText = try? store.readLooks().text }
+        return StickyScheme.paper(note: id, looks: looksText ?? "", palettes: paletteColors)
+    }
+
+    /// The paper of a sticky that may not be listed yet, for Quick Sticky.
+    func stickyPaper(tint: String?, note id: String?) -> Sticky { Sticky(tint: tint, inherited: inheritedPaper(id)) }
+
+    private func inheritPapers() { details.inherit { inheritedPaper($0) } }
+
+    /// Works the inherited papers out again and tells the open page if its own changed.
+    private func refreshPapers() {
+        inheritPapers()
+        papersChanged()
+        guard let current = open else { return }
+        let paper = details.stickies[current.meta.id]?.css
+        guard paper != current.paper else { return }
+        open?.paper = paper
+        Task { await self.page.setPaper(session: current.session, paper: paper, strong: false) }
+    }
+
+    /// The open sticky's paper, so the window around the page keeps the plain colour.
+    var openPaper: String? { open?.paper }
 
     /// Reads the text of each listed sticky that is new or has changed, for the lines that name it.
     private func refreshStickyLines() {

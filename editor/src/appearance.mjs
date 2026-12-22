@@ -1,4 +1,4 @@
-import { colorRoles } from "./palettes.mjs";
+import { colorRoles, stickyRoles } from "./palettes.mjs";
 
 // Semantic typography. A role inherits anything it does not set from its
 // parent role, so "Body" reaches lists, quotes and tables.
@@ -175,7 +175,7 @@ function measureValue({ value, ceiling }, size) {
   const room = "(100cqi - 2 * var(--gutter))", share = `calc(${room} * ${value / 100})`;
   return `clamp(min(calc${room}, ${leastColumnEm * size}px), ${ceiling ? `min(${share}, ${ceiling * size}px)` : share}, calc${room})`;
 }
-export function colorVariables(palette, treatment, scheme) {
-  const colors = colorRoles(palette, treatment, scheme, palette.manual);
+export function colorVariables(palette, treatment, scheme, sticky = null, plain = false) {
+  const colors = sticky ? stickyRoles(palette, treatment, scheme, palette.manual, sticky, plain) : colorRoles(palette, treatment, scheme, palette.manual);
   return Object.fromEntries(Object.entries(colors).map(([name, value]) => ["--" + name, value]));
 }

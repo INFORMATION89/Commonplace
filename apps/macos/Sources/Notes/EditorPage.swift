@@ -40,6 +40,10 @@ struct OpenRequest: Equatable, Sendable {
     let place: Place?
     /// The note being left, if any.
     var leaving: Leaving?
+    /// A sticky's paper as `#rrggbb`; nil for a note.
+    var paper: String? = nil
+    /// Quick Sticky's slightly stronger tint.
+    var strong = false
 }
 
 /// The page's answer to `take`.
@@ -80,6 +84,8 @@ protocol EditorPage: AnyObject {
     /// Replaces one checkbox line with `replacement`, which differs only in its box or its date text. The change is
     /// reported and saved like typing. `undo` puts back a line as it was before such a change.
     /// A `replacement` equal to `text` changes nothing: it tells a page that asked to complete the line that it won't be.
+    /// The open sticky's paper changed, or the note stopped being a sticky. Changes no text.
+    func setPaper(session: String, paper: String?, strong: Bool) async
     func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool)
         async -> TaskEdit
     /// Starts the page afresh after it stopped or stopped answering.

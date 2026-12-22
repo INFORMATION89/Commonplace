@@ -252,7 +252,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   private func handle(_ request: EditorModel.Request) {
     switch request {
-    case .ready: isReady()
+    case .ready:
+      isReady()
+      onPageEvent(request)
     case .tools(let rect): place(tools, rect, above: true, leading: false)
     case .slash(let items, let index, let rect):
       // Only a new list or row is announced; the list following a scroll is not.

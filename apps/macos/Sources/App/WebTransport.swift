@@ -72,7 +72,7 @@ import Foundation
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
       "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving),
       // This app completes repeating tasks itself, so the page asks instead of checking the box (EDITOR_HOST.md).
-      "completes": true],
+      "completes": true, "paper": request.paper ?? NSNull(), "strong": request.strong],
       patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }
@@ -113,6 +113,10 @@ import Foundation
 
   func revealTask(session: String, line: Int, text: String) async -> Bool {
     await call("revealTask", ["session": session, "line": line, "text": text]) as? String == "shown"
+  }
+
+  func setPaper(session: String, paper: String?, strong: Bool) async {
+    _ = await call("paper", ["session": session, "paper": paper ?? NSNull(), "strong": strong])
   }
 
   func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool)
