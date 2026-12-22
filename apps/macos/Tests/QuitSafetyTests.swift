@@ -196,4 +196,20 @@ import Testing
         await rig.model.goForward()
         #expect(rig.model.openID == "b")
     }
+    @Test func aRefusedBackLeavesAPendingSearchAlive() async {
+        let rig = Rig()
+        rig.note("a", "Garden", body: "tomatoes\n")
+        rig.note("b", "Kitchen", body: "pesto\n")
+        await rig.model.start()
+        await rig.model.openNote("a")
+        await rig.model.openNote("b")
+        rig.model.search("tomatoes")
+        rig.model.claim = { _ in Notice(kind: .warning, title: "Held by Quick Sticky", message: "") }
+        await rig.model.goBack()
+        await rig.clock.advance(AppConfig.searchPause)
+        await rig.model.idle()
+        #expect(rig.model.openID == "b")
+        #expect(rig.model.notes.map(\.meta.id) == ["a"])
+    }
+
 }

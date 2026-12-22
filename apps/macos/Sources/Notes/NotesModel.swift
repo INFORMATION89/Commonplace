@@ -121,10 +121,9 @@ final class NotesModel {
     /// Each note's tasks, with the file time they were read at.
     /// Told the alert ids of a task line the app rewrote and saved.
     @ObservationIgnored var taskRewritten: ((_ old: String, _ new: String) -> Void)?
-    /// False when the last read of every task could not read some note.
-    @ObservationIgnored private(set) var tasksReadWasComplete = true
-    /// The notes that read did see, leaving out conflict copies, which can stand in under an unread note's id.
-    @ObservationIgnored private(set) var tasksReadNotes: Set<String> = []
+    /// The note files the last read of every task missed, by path. Nil when the files could not be listed.
+    @ObservationIgnored private(set) var tasksUnread: Set<String>? = []
+    var tasksReadWasComplete: Bool { tasksUnread?.isEmpty == true }
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -351,10 +350,10 @@ final class NotesModel {
                 self.notice = Notice(kind: .info, title: "That note is no longer in your library", message: "")
                 return
             }
-            self.searching?.cancel()
             await self.performOpen(id, place: nil)
             // Quick Sticky or a failed read keeps it shut, and has said why.
             guard self.openID == id else { return }
+            self.searching?.cancel()
             // Where it is now, which may not be where it was made.
             let folder = self.roles.place(of: NoteFolders(path: hit.meta.path).names)
             self.query = ""
@@ -389,11 +388,11 @@ final class NotesModel {
         await enqueue {
             guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else { return }
             let here = self.visit()
-            self.searching?.cancel()
             // The note first, so the list arrives with it open and can then put the reader's row back.
             // A note that has since gone leaves the reader where they are. One Quick Sticky keeps leaves
             // everything where it was, the history too.
             if let id = next.note, await !self.performOpen(id, place: next.place) { return }
+            self.searching?.cancel()
             if back {
                 self.backVisits.removeLast()
                 self.forwardVisits.append(here)
@@ -433,16 +432,11 @@ final class NotesModel {
 
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
-        var complete = true
-        var read: Set<String> = []
-        defer { (tasksReadWasComplete, tasksReadNotes) = (complete, read) }
+        var unread: Set<String>? = nil
+        defer { tasksUnread = unread }
         let hits = try store.search("")
         // The core leaves a note it cannot read out of the search without saying so.
-        if let files = try? store.noteFiles() {
-            complete = Set(files).isSubset(of: hits.map(\.meta.path))
-        } else {
-            complete = false
-        }
+        if let files = try? store.noteFiles() { unread = Set(files).subtracting(hits.map(\.meta.path)) }
         return hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
             var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
@@ -451,10 +445,9 @@ final class NotesModel {
                     lines = TaskLine.all(in: note.text)
                     tasksRead[meta.id] = (meta.modifiedMs, lines ?? [])
                 } else {
-                    complete = false
+                    unread?.insert(meta.path)
                 }
             }
-            if lines != nil, !meta.path.contains(" (conflict ") { read.insert(meta.id) }
             return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
     }

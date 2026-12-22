@@ -93,22 +93,26 @@ import UserNotifications
     let upcoming = TaskAlert.plan(
       tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar, limit: .max)
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
-    let cleanup = AlertCleanup(read: notes.tasksReadNotes, complete: notes.tasksReadWasComplete)
-    snoozed = cleanup.snoozed(snoozed, open: open, keeping: rewritten, now: now)
-    overrides = cleanup.overrides(overrides, tasks: tasks, keeping: rewritten)
+    // A device choice or a snooze is forgotten only after every note was read.
+    let complete = notes.tasksReadWasComplete
+    if complete {
+      snoozed = snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now }
+      overrides = TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten)
+    }
+    let cleanup = AlertCleanup(unread: notes.tasksUnread)
     let requests = await center.pendingNotificationRequests()
     let waiting = Dictionary(
       requests.map { ($0.identifier, $0.content.userInfo["stamp"] as? String) }, uniquingKeysWith: { first, _ in first })
-    let owners = Dictionary(
-      requests.map { ($0.identifier, $0.content.userInfo["note"] as? String) }, uniquingKeysWith: { first, _ in first })
     let permitted = permission == .authorized || permission == .provisional
-    let plan = permitted ? Array(upcoming.prefix(max(AppConfig.pendingAlerts - cleanup.kept(owners), 0))) : []
-    center.removePendingNotificationRequests(withIdentifiers: cleanup.cancelled(owners, planned: Set(plan.map(\.id))))
-    let shown = await center.deliveredNotifications().map {
-      ($0.request.identifier, $0.request.content.userInfo["note"] as? String)
-    }
-    center.removeDeliveredNotifications(
-      withIdentifiers: cleanup.removed(Dictionary(shown, uniquingKeysWith: { first, _ in first }), open: open))
+    let pass = cleanup.pass(
+      Self.known(requests), upcoming: upcoming, allowed: allowed, overrides: overrides,
+      showsContent: defaults.bool(forKey: AppConfig.remindersKey.content),
+      limit: permitted ? AppConfig.pendingAlerts : 0)
+    let plan = pass.plan
+    center.removePendingNotificationRequests(withIdentifiers: Array(pass.cancel))
+    for old in requests where pass.redact.contains(old.identifier) { await hide(old) }
+    let shown = await center.deliveredNotifications().map(\.request)
+    center.removeDeliveredNotifications(withIdentifiers: Array(cleanup.removed(Self.known(shown), open: open)))
     var accepted = 0
     for alert in plan {
       let next = request(alert, calendar: calendar)
@@ -119,7 +123,7 @@ import UserNotifications
         accepted += 1
       }
     }
-    (scheduled, total, unread) = (accepted, upcoming.count, !cleanup.complete)
+    (scheduled, total, unread) = (accepted, upcoming.count, !complete)
     refill?.cancel()
     if let first = plan.first, upcoming.count > plan.count {
       let wait = max(first.fire.timeIntervalSinceNow, 0) + 60
@@ -130,24 +134,48 @@ import UserNotifications
     }
   }
 
+  private static func known(_ requests: [UNNotificationRequest]) -> [String: AlertCleanup.Request] {
+    Dictionary(
+      requests.map {
+        (
+          $0.identifier,
+          AlertCleanup.Request(
+            path: $0.content.userInfo["path"] as? String,
+            hidden: $0.content.title == TaskAlert.hidden.title && $0.content.body == TaskAlert.hidden.body)
+        )
+      }, uniquingKeysWith: { first, _ in first })
+  }
+
+  /// The same alert at the same time, without the task's words. Cancelled if it cannot be replaced.
+  private func hide(_ old: UNNotificationRequest) async {
+    guard let content = old.content.mutableCopy() as? UNMutableNotificationContent else { return }
+    (content.title, content.body) = (TaskAlert.hidden.title, TaskAlert.hidden.body)
+    // Without its stamp it is made afresh once the note reads again.
+    content.userInfo["stamp"] = nil
+    let next = UNNotificationRequest(identifier: old.identifier, content: content, trigger: old.trigger)
+    if (try? await center.add(next)) == nil {
+      center.removePendingNotificationRequests(withIdentifiers: [old.identifier])
+    }
+  }
+
   private func request(_ alert: TaskAlert, calendar: Calendar) -> UNNotificationRequest {
     let content = UNMutableNotificationContent()
     let shows = defaults.bool(forKey: AppConfig.remindersKey.content)
-    content.title = shows ? alert.item.task.text : "Task reminder"
-    content.body = shows ? alert.item.title : "Open Commonplace to see it."
+    content.title = shows ? alert.item.task.text : TaskAlert.hidden.title
+    content.body = shows ? alert.item.title : TaskAlert.hidden.body
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
     // Two lines that read alike get no buttons: a click only opens the note.
     content.categoryIdentifier =
       alert.ambiguous ? Self.reviewCategory : Self.category(complete: alert.item.canCheck(), evening: evening)
     // Everything the request shows or does, so an unchanged one is recognised. The id already stands for the line.
-    var info = TaskAlert.userInfo(note: alert.item.noteID)
-    info["stamp"] = TaskAlert.id(
-      note: alert.item.noteID,
-      line: [
+    var info = TaskAlert.userInfo(note: alert.item.noteID, path: alert.item.path)
+    info["stamp"] = TaskAlert.stamp(
+      note: alert.item.noteID, path: alert.item.path,
+      shown: [
         content.title, content.body, content.categoryIdentifier, String(content.sound != nil),
         String(alert.fire.timeIntervalSince1970), calendar.timeZone.identifier,
-      ].joined(separator: "\n"))
+      ])
     content.userInfo = info
     var when = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: alert.fire)
     when.calendar = calendar

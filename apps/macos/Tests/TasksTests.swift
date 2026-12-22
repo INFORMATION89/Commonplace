@@ -162,7 +162,9 @@ import Testing
             NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: number)!)
         }
         let id = TaskAlert.id(note: "a", line: "- [ ] Call")
-        #expect(TaskAlert.userInfo(note: "a") == ["note": "a"] && !id.contains("Call"))
+        let info = TaskAlert.userInfo(note: "a", path: "Secret plan.md")
+        #expect(Set(info.keys) == ["note", "path"] && info["note"] == "a")
+        #expect(info["path"]?.contains("Secret") == false && !id.contains("Call"))
         let one = item("- [ ] Call", 1)
         #expect(TaskAlert.match([one, item("- [ ] Ring", 2)], note: "a", id: id)?.task.number == 1)
         #expect(TaskAlert.match([one, item("- [ ] Call", 2)], note: "a", id: id) == nil)

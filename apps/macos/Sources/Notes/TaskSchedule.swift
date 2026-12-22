@@ -207,8 +207,22 @@ struct TaskAlert: Equatable, Identifiable {
         return Array(found.values.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }.prefix(limit))
     }
 
-    /// What the system is given to find the task again. No note text goes into its store.
-    static func userInfo(note: String) -> [String: String] { ["note": note] }
+    /// What the system is given to find the task and its note's file again. No note text goes into its store.
+    static func userInfo(note: String, path: String) -> [String: String] { ["note": note, "path": digest(path: path)] }
+
+    /// Stands for a note's path, however its name is spelled in Unicode.
+    static func digest(path: String) -> String {
+        SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8)).map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    /// Tells an unchanged request from one to replace: what it shows and does, and where its note is.
+    static func stamp(note: String, path: String, shown: [String]) -> String {
+        id(note: note, line: (shown + [digest(path: path)]).joined(separator: "\n"))
+    }
+
+    /// What an alert says when task content is not to be shown.
+    static let hidden = (title: "Task reminder", body: "Open Commonplace to see it.")
 
     /// The one task in the note that reads as it did when the alert was made, done or not. Nil when none does or more
     /// than one does.
@@ -232,41 +246,53 @@ struct TaskAlert: Equatable, Identifiable {
     }
 }
 
-/// What a rebuild may cancel or forget, decided per note: an alert's own note was read, or every note was. A note
-/// that could not be read is not a task that is gone.
+/// What a rebuild does with the alerts already there. A note that was not read is not a task that is gone, so its
+/// alerts stay; they are known by their note's path, since a note without an id line changes id at every launch.
 struct AlertCleanup {
-    var read: Set<String>
-    var complete: Bool
+    /// Path digests of the note files that were not read. Nil when the files could not be listed.
+    var unread: Set<String>?
 
-    func settled(_ note: String?) -> Bool { complete || note.map(read.contains) == true }
+    init(unread paths: Set<String>?) { unread = paths.map { Set($0.map(TaskAlert.digest(path:))) } }
 
-    /// The note an alert or line id names.
-    static func note(of id: String) -> String? {
-        let parts = id.split(separator: ":")
-        return parts.count > 2 ? String(parts[1]) : nil
+    private func isUnread(_ path: String?) -> Bool {
+        guard let unread else { return true }
+        return path.map(unread.contains) == true
     }
 
-    /// Waiting alerts, by id and note, that stay only because their note was not read. They still take a place.
-    func kept(_ waiting: [String: String?]) -> Int { waiting.values.filter { !settled($0) }.count }
+    /// A request macOS holds, waiting or shown.
+    struct Request: Equatable {
+        var path: String?
+        /// It already says nothing of the task.
+        var hidden = true
+    }
 
-    func cancelled(_ waiting: [String: String?], planned: Set<String>) -> [String] {
-        waiting.filter { !planned.contains($0.key) && settled($0.value) }.map(\.key)
+    struct Pass {
+        /// To add, or to replace under the same id.
+        var plan: [TaskAlert]
+        var cancel: Set<String>
+        /// Left waiting for a note that was not read.
+        var kept: Set<String>
+        /// Kept ones to reword, same id and time, so that they no longer hold task text.
+        var redact: Set<String>
+    }
+
+    func pass(
+        _ waiting: [String: Request], upcoming: [TaskAlert], allowed: Bool, overrides: [String: Bool],
+        showsContent: Bool, limit: Int
+    ) -> Pass {
+        let paths = Dictionary(uniqueKeysWithValues: upcoming.map { ($0.id, TaskAlert.digest(path: $0.item.path)) })
+        // Not replaced by the same line in another file: a copy of a note can stand in under its id.
+        let held = waiting.filter { isUnread($0.value.path) && paths[$0.key] != $0.value.path }
+        let kept = Set(held.keys).filter { overrides[TaskAlert.lineID($0)] ?? allowed }
+        let plan = Array(upcoming.filter { !kept.contains($0.id) }.prefix(max(limit - kept.count, 0)))
+        let cancel = Set(waiting.keys).subtracting(kept).subtracting(plan.map(\.id))
+        let redact: Set<String> = showsContent ? [] : kept.filter { held[$0]?.hidden == false }
+        return Pass(plan: plan, cancel: cancel, kept: kept, redact: redact)
     }
 
     /// Shown alerts whose line is no longer an open task.
-    func removed(_ shown: [String: String?], open: Set<String>) -> [String] {
-        shown.filter { !open.contains(TaskAlert.lineID($0.key)) && settled($0.value) }.map(\.key)
-    }
-
-    func snoozed(_ snoozed: [String: Date], open: Set<String>, keeping: Set<String>, now: Date) -> [String: Date] {
-        snoozed.filter {
-            !settled(Self.note(of: $0.key)) || (open.contains($0.key) || keeping.contains($0.key)) && $0.value > now
-        }
-    }
-
-    func overrides(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String>) -> [String: Bool] {
-        let pruned = TaskAlert.pruned(overrides, tasks: tasks, keeping: keeping)
-        return overrides.filter { pruned[$0.key] != nil || !settled(Self.note(of: $0.key)) }
+    func removed(_ shown: [String: Request], open: Set<String>) -> Set<String> {
+        Set(shown.filter { !open.contains(TaskAlert.lineID($0.key)) && !isUnread($0.value.path) }.keys)
     }
 }
 
