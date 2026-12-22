@@ -2,7 +2,9 @@ import CommonplaceCore
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 /// What the library's own files keep when more than one thing changes them.
 @MainActor struct LibraryMetadataTests {

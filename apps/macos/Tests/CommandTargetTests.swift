@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 /// The command palette keeps the notes a command was offered for and checks them again before it runs.
 struct CommandTargetTests {
