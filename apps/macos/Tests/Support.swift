@@ -183,6 +183,39 @@ final class FakeStore: NoteStoring {
     }
 
     var folders: Set<String> = []
+    /// What a move stops on, for the failure tests: the folder move itself, or the record before it.
+    var pendingMove: String?
+
+    func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
+        try check("moveFolder")
+        let to = toParent.isEmpty ? name : toParent + "/" + name
+        let existing = Set(notes.values.map { NoteFolders(path: $0.meta.path).names.joined(separator: "/") }).union(folders)
+        func inside(_ path: String) -> Bool { path == from || path.hasPrefix(from + "/") }
+        guard existing.contains(where: inside) else { throw VaultError.NotFound }
+        if to == from { return to }
+        if toParent == from || toParent.hasPrefix(from + "/") { throw VaultError.InvalidName(reason: "inside itself") }
+        let sameFolder = to.caseInsensitiveCompare(from) == .orderedSame
+        if !sameFolder, existing.contains(where: { $0.caseInsensitiveCompare(to) == .orderedSame }) { throw VaultError.AlreadyExists }
+        func moved(_ path: String) -> String { to + path.dropFirst(from.count) }
+        for (id, entry) in notes where inside(entry.meta.path) { notes[id]?.meta.path = moved(entry.meta.path) }
+        folders = Set(folders.map { inside($0) ? moved($0) : $0 })
+        return to
+    }
+
+    func readPendingMove() throws -> String? {
+        try check("readPendingMove")
+        return pendingMove
+    }
+
+    func savePendingMove(_ text: String?) throws {
+        try check("savePendingMove")
+        pendingMove = text
+    }
+
+    func folderExists(_ folder: String) -> Bool {
+        notes.values.contains { NoteFolders(path: $0.meta.path).names.joined(separator: "/").hasPrefix(folder) } || folders.contains(folder)
+    }
+
     func ensureFolder(_ folder: String) throws {
         try check("ensureFolder")
         folders.insert(folder)
@@ -527,13 +560,15 @@ func waitUntil(_ condition: () -> Bool) async {
 /// Everything a model test needs, wired together.
 @MainActor
 struct Rig {
-    let store = FakeStore()
+    let store: FakeStore
     let page = FakePage()
     let clock = ManualClock()
     let places = MemoryPlaces()
     let model: NotesModel
 
-    init() {
+    /// `store` is given to start another run of the app on the same library.
+    init(store: FakeStore = FakeStore()) {
+        self.store = store
         var count = 0
         let clock = clock
         model = NotesModel(

@@ -805,3 +805,14 @@ Model: Claude Sonnet 5.6
 - **Paper color.** A chosen Sticky Color, else the fixed writing palette the note inherits (its lightest colorful one), else Pale Lemon Yellow. D-043's stable automatic color does not exist yet, so an Automatic scheme uses the fallback.
 
 Model: Claude Sonnet 5.6
+
+## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
+
+Model: Claude Sonnet 5.5
+
+- **The owner's words**, relayed by the coordinator session: "yes, I approve all three" (moving and renaming books and binders that contain notes, saving the sidebar order, saving binder icon colors).
+- **Core.** `move_folder(from, to_parent, new_name)`: one rename of the folder, no replacement, cycle and link checks, case-only rename allowed. [Contract](specs/CORE_API.md#folder-move-and-rename-saved-order-binder-color-owner-approved-2026-12-22).
+- **Library file.** Additive keys `order` (names of child binders and books per parent) and `binders` (color per path) in `library.json`. No format change.
+- **Mac.** The app saves every open editor under the folder (or refuses the move), moves the folder, then rewrites `roles.json` and `library.json`. The rewrite is repeatable. Both files are checked as writable before anything moves.
+- **Interrupted move.** The app keeps `.commonplace/pending-move.json` (`from`, `to`) from before the move until the labels are written. At launch it decides from the folders alone: moved (finish), not moved (drop), or unclear (keep, say so, move nothing). Proposed to the coordinator before it was built.
+- **Not done.** Links inside notes are not rewritten, as with moving one note. Recently Deleted keeps the old path.

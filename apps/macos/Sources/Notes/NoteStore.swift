@@ -25,6 +25,13 @@ protocol NoteStoring: AnyObject {
     /// Makes the folder of a binder or book that holds nothing yet. Never through a link.
     func ensureFolder(_ folder: String) throws
     func saveRoles(_ text: String) throws
+    /// Moves or renames a folder with everything in it; the new path. Nothing is replaced.
+    func moveFolder(_ from: String, toParent: String, name: String) throws -> String
+    /// The record of a folder move that is not finished, if there is one.
+    func readPendingMove() throws -> String?
+    /// Keeps the record, or removes it for nil.
+    func savePendingMove(_ text: String?) throws
+    func folderExists(_ folder: String) -> Bool
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -141,6 +148,43 @@ final class NoteStore: NoteStoring {
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
         }
+    }
+
+    func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
+        try Self.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
+    }
+
+    private func pendingFile() throws -> URL {
+        let file = rolesFile.deletingLastPathComponent().appending(path: AppConfig.pendingMoveFile)
+        for url in [file, file.deletingLastPathComponent()]
+        where (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+            throw VaultError.UnsafePath
+        }
+        return file
+    }
+
+    func readPendingMove() throws -> String? {
+        let file = try pendingFile()
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        return String(bytes: try Data(contentsOf: file), encoding: .utf8) ?? ""
+    }
+
+    func savePendingMove(_ text: String?) throws {
+        let file = try pendingFile()
+        try Self.write {
+            guard let text else {
+                try? FileManager.default.removeItem(at: file)
+                return
+            }
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
+    }
+
+    func folderExists(_ folder: String) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(
+            atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue
     }
 
     func ensureFolder(_ folder: String) throws {

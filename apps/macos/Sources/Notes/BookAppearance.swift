@@ -85,7 +85,7 @@ struct LibraryDetails: Equatable {
     /// The file is damaged or from a newer version, so it is left as it is.
     struct Unwritable: Error {}
 
-    private static func object(_ text: String) throws -> [String: Any] {
+    static func object(_ text: String) throws -> [String: Any] {
         // Only a missing or empty file is new. Anything else that is not the file we know is left alone.
         if text.isEmpty { return ["format": format] }
         guard let file = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
@@ -149,7 +149,7 @@ struct LibraryDetails: Equatable {
         return try write(file)
     }
 
-    private static func write(_ file: [String: Any]) throws -> String {
+    static func write(_ file: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(
             withJSONObject: file, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: data, as: UTF8.self) + "\n"

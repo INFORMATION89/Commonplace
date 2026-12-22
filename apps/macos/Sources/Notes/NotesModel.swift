@@ -301,6 +301,8 @@ final class NotesModel {
                 self.roles = try LibraryRoles(text: self.store.readRoles())
             }
             self.readDetails()
+            // A folder move that was interrupted is finished (or dropped) before anything is listed.
+            _ = await self.finishPendingMove()
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
                 return
@@ -1686,6 +1688,160 @@ final class NotesModel {
         }
     }
 
+    // MARK: Moving and renaming binders and books
+
+    /// A folder move whose labels (roles, book entries, order) are still to be written.
+    private(set) var unfinishedMove: PendingMove?
+
+    /// Moves a binder or book, with everything in it, under `parent` as `name` ("" is the library); a rename keeps the
+    /// parent. True when the folder moved. Every editor holding a note inside is saved first, or nothing moves.
+    @discardableResult func moveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
+        var moved = false
+        await enqueue { moved = await self.performMoveContainer(path, toParent: parent, as: name) }
+        return moved
+    }
+
+    private func notesInside(_ folder: String) -> [NoteMeta] {
+        ((try? store.search("")) ?? []).map(\.meta).filter {
+            FolderPaths.isInside(NoteFolders(path: $0.path).names.joined(separator: "/"), folder)
+        }
+    }
+
+    private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
+        let failed = "The folder was not moved"
+        guard let folder = LibraryRoles.folderName(name) else {
+            notice = Notice(
+                kind: .error, title: "That name can't be used",
+                message: "Use a name with no slash, and not one starting with a dot.")
+            return false
+        }
+        let to = FolderPaths.join(parent, folder)
+        if to == path { return true }
+        if FolderPaths.isInside(parent, path) {
+            notice = Notice(kind: .error, title: failed, message: "A binder or book cannot go inside itself.")
+            return false
+        }
+        guard await finishPendingMove() else { return false }
+        // Both label files must be writable before anything moves: a half-finished move is the thing to avoid.
+        do {
+            _ = try LibraryRoles.whole(text: store.readRoles())
+            _ = try LibraryDetails.text(try store.readLibrary().text, folderFrom: path, to: to)
+        } catch {
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "The library’s own files could not be read completely, so nothing was moved.")
+            return false
+        }
+        // Quick Sticky lets go of every note inside, and the open note is saved: or the move is refused.
+        for note in notesInside(path) {
+            if let refusal = await claim(note.id) {
+                notice = Notice(kind: .error, title: failed, message: refusal.title + ". " + refusal.message)
+                return false
+            }
+        }
+        guard await leave() else { return false }
+        let record = PendingMove(from: path, to: to)
+        do {
+            try store.savePendingMove(record.text())
+        } catch {
+            notice = Notice(kind: .error, title: failed, message: describe(error))
+            return false
+        }
+        do {
+            _ = try store.moveFolder(path, toParent: parent, name: folder)
+        } catch {
+            try? store.savePendingMove(nil)
+            notice = Notice(kind: .error, title: failed, message: describe(error))
+            return false
+        }
+        followFolder(from: path, to: to)
+        let labels = writeFolderLabels(record)
+        if let id = openID, let meta = notesInside(to).first(where: { $0.id == id }) { open?.meta = meta }
+        tasksMayHaveChanged?()
+        let place = to.split(separator: "/").joined(separator: " › ")
+        let undo = Notice.Undo.folder(path: to, toParent: FolderPaths.parent(path), name: FolderPaths.name(path))
+        attempt("Your notes could not be listed") { try self.reloadList() }
+        if labels {
+            notice = Notice(kind: .info, title: "Moved “\(FolderPaths.name(path))” to \(place)", message: "", undo: undo)
+        } else {
+            notice = Notice(
+                kind: .warning, title: "Moved “\(FolderPaths.name(path))”, but its labels were not updated",
+                message: "It will be finished the next time Commonplace starts, or when you move something again.", undo: nil)
+        }
+        return true
+    }
+
+    /// Writes what follows a moved folder into the roles and the library file, then drops the record. Safe to repeat.
+    private func writeFolderLabels(_ move: PendingMove) -> Bool {
+        do {
+            let current = try LibraryRoles.whole(text: store.readRoles())
+            let next = current.following(from: move.from, to: move.to)
+            if next != current { try store.saveRoles(next.text()) }
+            roles = next
+        } catch {
+            unfinishedMove = move
+            return false
+        }
+        guard writeDetails("The library’s labels were not updated", { try LibraryDetails.text($0, folderFrom: move.from, to: move.to) })
+        else {
+            unfinishedMove = move
+            return false
+        }
+        do { try store.savePendingMove(nil) } catch {
+            unfinishedMove = move
+            return false
+        }
+        unfinishedMove = nil
+        return true
+    }
+
+    /// Finishes or drops a move left by an earlier run, deciding only from what is on disk: the folder is at the new
+    /// place and not the old one (finish), the reverse (nothing happened), or neither (left alone and told).
+    /// False when something is still unfinished, which stops further moves.
+    @discardableResult func finishPendingMove() async -> Bool {
+        let text: String?
+        do { text = try store.readPendingMove() } catch {
+            notice = Notice(kind: .error, title: "An earlier folder move could not be checked", message: describe(error))
+            return false
+        }
+        guard let text else { return true }
+        guard let move = PendingMove(text: text) else {
+            notice = Notice(
+                kind: .error, title: "An earlier folder move could not be checked",
+                message: "Its record could not be read, so nothing was changed.")
+            return false
+        }
+        switch move.verdict(fromExists: store.folderExists(move.from), toExists: store.folderExists(move.to)) {
+        case .drop:
+            try? store.savePendingMove(nil)
+            return true
+        case .unclear:
+            unfinishedMove = move
+            notice = Notice(
+                kind: .warning, title: "An earlier folder move was not finished",
+                message: "“\(move.from)” and “\(move.to)” both exist or neither does, so nothing was changed.")
+            return false
+        case .finish:
+            let done = writeFolderLabels(move)
+            attempt("Your notes could not be listed") { try reloadList() }
+            return done
+        }
+    }
+
+    /// The place being browsed, and the places Back and Forward return to, follow a moved folder.
+    private func followFolder(from: String, to: String) {
+        func follow(_ place: Scope) -> Scope {
+            switch place {
+            case .binder(let path): .binder(FolderPaths.following(path, from: from, to: to) ?? path)
+            case .book(let path): .book(FolderPaths.following(path, from: from, to: to) ?? path)
+            case .all, .loose: place
+            }
+        }
+        scope = follow(scope)
+        backVisits = backVisits.map { var visit = $0; visit.scope = follow(visit.scope); return visit }
+        forwardVisits = forwardVisits.map { var visit = $0; visit.scope = follow(visit.scope); return visit }
+    }
+
     /// Undoes the move or delete the current message offers.
     func undoLast() async {
         switch notice?.undo {
@@ -1700,6 +1856,9 @@ final class NotesModel {
         case .task(let note, let before, let after):
             notice = nil
             await undoTask(note, before: before, after: after)
+        case .folder(let path, let parent, let name):
+            notice = nil
+            await enqueue { _ = await self.performMoveContainer(path, toParent: parent, as: name) }
         case .move(let id, let to):
             let offer = notice?.undo
             // Cleared first, so a second click does nothing more while this runs.
