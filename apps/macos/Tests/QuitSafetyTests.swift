@@ -107,3 +107,17 @@ import Testing
         #expect(await quick.settle() == .saved)
     }
 }
+
+@MainActor struct ModelKnowsNotesTests {
+    @Test func aNoteIsKnownWhenOpenOrListedNotWhenGone() async {
+        let rig = Rig()
+        rig.note("a")
+        rig.note("b")
+        await rig.model.start()
+        await rig.model.openNote("a")
+        #expect(rig.model.hasNote("a") && rig.model.hasNote("b") && !rig.model.hasNote("zzz"))
+        rig.store.removeOutside("b")
+        await rig.model.refresh()
+        #expect(!rig.model.hasNote("b"))
+    }
+}

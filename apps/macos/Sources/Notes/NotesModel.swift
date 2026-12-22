@@ -223,6 +223,9 @@ final class NotesModel {
     }
     var openSession: String? { open?.session }
 
+    /// The note is in the library now: open, or listed.
+    func hasNote(_ id: String) -> Bool { openID == id || notes.contains { $0.meta.id == id } }
+
     var hasUnsavedChanges: Bool { open != nil && (reported > clean || looksChanged || looksPending != nil) }
 
     var stateText: String {
