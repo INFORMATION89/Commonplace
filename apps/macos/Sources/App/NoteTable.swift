@@ -578,7 +578,6 @@ private final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
   private let label = NSTextField(labelWithString: "")
   private let symbol = NSImageView()
-  private var ink: NSColor?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -591,7 +590,7 @@ private final class NoteHeadingCell: NSTableCellView {
     symbol.setAccessibilityElement(false)
     symbol.setContentHuggingPriority(.required, for: .horizontal)
     let line = NSStackView(views: [symbol, label])
-    line.spacing = Metric.rowGap * 3
+    line.spacing = Metric.headingSymbolGap
     line.translatesAutoresizingMaskIntoConstraints = false
     addSubview(line)
     NSLayoutConstraint.activate([
@@ -606,8 +605,7 @@ private final class NoteHeadingCell: NSTableCellView {
     label.stringValue = title
     symbol.isHidden = book == nil
     symbol.image = book?.image()
-    ink = book?.nsColor
-    symbol.contentTintColor = ink ?? .secondaryLabelColor
+    symbol.contentTintColor = book?.nsColor ?? .secondaryLabelColor
     setAccessibilityLabel(book == nil ? title : "Book " + title)
     setAccessibilityRole(.staticText)
   }

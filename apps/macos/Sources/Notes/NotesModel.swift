@@ -594,7 +594,7 @@ final class NotesModel {
         }
         guard await show(made, place: nil) else { return }
         // The search and filters stay as they are: when they hide it, the app says where it went instead.
-        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "") }
+        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "", showPlace: folder.isEmpty ? nil : folder) }
         // A sticky needs no name: the keyboard goes to its text.
         guard !sticky else { return }
         titleFocus += 1

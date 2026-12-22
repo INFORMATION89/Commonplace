@@ -53,6 +53,15 @@ import Testing
         #expect(rig.model.scope == .book("Travel/Japan"))
     }
 
+    @Test func aHiddenNewNoteOffersTheWayToItsBook() async {
+        let rig = Rig()
+        await rig.model.start()
+        _ = await rig.model.createBook(named: "Japan", under: "Travel", appearance: BookAppearance())
+        await rig.model.setTypeFilter(.stickies)
+        await rig.model.newNote()
+        #expect(rig.model.notice?.title == "Created in Japan" && rig.model.notice?.showPlace == "Travel/Japan")
+    }
+
     @Test func aPlaceThatIsGoneTakesNoNoteAndNothingGoesElsewhere() async {
         let rig = Rig()
         await rig.model.start()

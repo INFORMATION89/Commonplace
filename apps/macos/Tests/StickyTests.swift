@@ -100,6 +100,8 @@ import Testing
         #expect(rig.model.typeFilter == .stickies && rig.model.notes.count == 1)
         #expect(id != nil && !rig.model.notes.contains { $0.meta.id == id } && rig.page.id == id)
         #expect(rig.model.titleFocus == focused + 1 && rig.model.notice?.title == "Created in Loose Notes")
+        // Loose Notes is no binder or book to go to.
+        #expect(rig.model.notice?.showPlace == nil)
         await rig.model.setTypeFilter(.all)
         #expect(rig.model.notes.count == 3 && rig.model.openID == id)
     }
