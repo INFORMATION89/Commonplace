@@ -160,8 +160,14 @@ struct CommandButton: View {
   let id: String
   var body: some View {
     let state = model.state(id), name = model.command(id)?.name ?? id
-    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id) })) {
-      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
+    Toggle(isOn: Binding(get: { state.isOn }, set: { _ in model.run(id) })) {
+      Group {
+        if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
+      }
+      // Only part of the selection has it: a dash, so "mixed" never looks like "on".
+      .overlay(alignment: .bottom) {
+        if state.isMixed { Capsule().frame(width: Metric.swatch / 2, height: Metric.rowGap).offset(y: Metric.rowGap * 2) }
+      }
     }
     .toggleStyle(.button)
     .modifier(BarButtons())
