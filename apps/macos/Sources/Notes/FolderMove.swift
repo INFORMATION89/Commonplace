@@ -198,3 +198,107 @@ struct PendingMove: Codable, Equatable {
         }
     }
 }
+
+/// Labels kept under another spelling of a folder's name. The disk may spell a folder "Travel" while the files say
+/// "travel" (after a change of capitals made outside the app). Matching is never loosened: before a move, labels that
+/// belong to the folder are brought to the disk's spelling as a step of their own, and only when no separate folder
+/// with the stored spelling is on the disk.
+enum FolderSpelling {
+    /// How `key` spells `folder` (or a folder inside it) when it differs from `folder` only in capitals or accents.
+    static func stored(in key: String, forFolder folder: String) -> String? {
+        let count = folder.split(separator: "/").count
+        let parts = key.split(separator: "/").map(String.init)
+        guard count > 0, parts.count >= count else { return nil }
+        let prefix = parts.prefix(count).joined(separator: "/")
+        return prefix != folder && prefix.caseInsensitiveCompare(folder) == .orderedSame ? prefix : nil
+    }
+
+    /// `key` with the folder part `stored` written as `folder`.
+    static func respelled(_ key: String, stored: String, as folder: String) -> String {
+        folder + key.dropFirst(stored.count)
+    }
+}
+
+extension LibraryRoles {
+    /// The spellings, other than the disk's own, under which a stored role names `folder` or something inside it.
+    func spellings(ofFolder folder: String) -> Set<String> {
+        Set(folders.compactMap { FolderSpelling.stored(in: $0, forFolder: folder) })
+    }
+
+    /// The roles with `stored` written as `folder`. A role the disk's spelling already has is not replaced, and the
+    /// entry under the other spelling stays where it is.
+    func respelling(_ stored: String, as folder: String) -> LibraryRoles {
+        var next = self
+        for key in folders where FolderPaths.isInside(key, stored) {
+            let target = FolderSpelling.respelled(key, stored: stored, as: folder)
+            guard next[target] == nil, let role = self[key] else { continue }
+            next.set(target, role)
+            next.set(key, nil)
+        }
+        return next
+    }
+}
+
+extension LibraryDetails {
+    /// The spellings, other than the disk's own, under which book entries, binder colors and saved order name `folder`.
+    static func spellings(ofFolder folder: String, in text: String) throws -> Set<String> {
+        let file = try object(text)
+        var found = Set<String>()
+        for value in (file["books"] as? [String: Any] ?? [:]).values {
+            if let path = (value as? [String: Any])?["path"] as? String, let spelling = FolderSpelling.stored(in: path, forFolder: folder) {
+                found.insert(spelling)
+            }
+        }
+        for key in ["binders", "order"] {
+            for path in (file[key] as? [String: Any] ?? [:]).keys {
+                if let spelling = FolderSpelling.stored(in: path, forFolder: folder) { found.insert(spelling) }
+            }
+        }
+        return found
+    }
+
+    /// `text` with `stored` written as `folder` in book entries, binder colors and saved order. An entry the disk's
+    /// spelling already has wins and the other is left where it is: nothing is thrown away.
+    static func text(_ text: String, respelling stored: String, as folder: String) throws -> String {
+        var file = try object(text)
+        for key in ["books", "binders", "order"] where file[key] != nil && !(file[key] is [String: Any]) {
+            throw Unwritable()
+        }
+        if var books = file["books"] as? [String: Any] {
+            let taken = Set(books.values.compactMap { ($0 as? [String: Any])?["path"] as? String })
+            for key in books.keys.sorted() {
+                guard var entry = books[key] as? [String: Any], let path = entry["path"] as? String,
+                    FolderPaths.isInside(path, stored)
+                else { continue }
+                let target = FolderSpelling.respelled(path, stored: stored, as: folder)
+                guard !taken.contains(target) else { continue }
+                entry["path"] = target
+                books[key] = entry
+            }
+            file["books"] = books
+        }
+        for key in ["binders", "order"] {
+            guard var entries = file[key] as? [String: Any] else { continue }
+            for path in entries.keys.sorted() where FolderPaths.isInside(path, stored) {
+                let target = FolderSpelling.respelled(path, stored: stored, as: folder)
+                guard entries[target] == nil else { continue }
+                entries[target] = entries[path]
+                entries[path] = nil
+            }
+            file[key] = entries
+        }
+        // The name in its parent's saved order is written as the disk spells it, unless that name is already listed.
+        if var order = file["order"] as? [String: Any], FolderPaths.name(stored) != FolderPaths.name(folder) {
+            for parent in Set([FolderPaths.parent(stored), FolderPaths.parent(folder)]) {
+                guard var names = order[parent] as? [String], names.contains(FolderPaths.name(stored)),
+                    !names.contains(FolderPaths.name(folder))
+                else { continue }
+                names = names.map { $0 == FolderPaths.name(stored) ? FolderPaths.name(folder) : $0 }
+                order[parent] = names
+            }
+            file["order"] = order
+        }
+        let next = try write(file)
+        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+    }
+}

@@ -565,6 +565,11 @@ struct FinishAnywayTests {
         #expect(store.diskSpelling("work/japan") == "Work/Japan")
         #expect(store.diskSpelling("Work/Japan") == "Work/Japan")
         #expect(store.diskSpelling("Elsewhere/Japan") == "Elsewhere/Japan")
+        // Every part is looked for by its exact name, parents too, whatever the disk does with capitals.
+        #expect(store.folderState("Work/Japan") == .yes)
+        #expect(store.folderState("work/Japan") == .no)
+        #expect(store.folderState("Work/japan") == .no)
+        #expect(store.folderState("Work/Nowhere") == .no)
     }
 
 }
@@ -644,5 +649,108 @@ struct FolderMoveTaskTests {
         #expect(await rig.model.addTask("Buy socks") == .added)
         #expect(rig.store.notes.count == count)
         #expect(rig.store.notes["t"]?.text.contains("Buy socks #task") == true)
+    }
+}
+
+// Labels stored under another capitalization than the disk's: they follow the folder, and only when no separate folder
+// with the stored spelling is on the disk.
+@MainActor
+struct FolderSpellingTests {
+    private func rig(roles: [String: LibraryRoles.Role], library: String, notes: [(String, String)]) throws -> Rig {
+        let rig = Rig()
+        for (id, folder) in notes { rig.store.add(id, title: id, in: folder, text: "---\nid: \(id)\n---\n") }
+        rig.store.roles = try LibraryRoles(roles: roles).text()
+        rig.store.library = LooksFile(text: library + "\n", hash: "h")
+        return rig
+    }
+
+    private func library(_ rig: Rig) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
+    }
+
+    private let lowercase = #"{"books":{"b1":{"path":"travel/Japan","symbol":"airplane"}},"binders":{"travel":{"color":"wada-carmine"}},"order":{"":["travel"],"travel":["Japan"]},"format":1}"#
+
+    @Test func labelsStoredInlowercaseFollowTheFolderThatTheDiskSpellsWithACapital() async throws {
+        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book], library: lowercase, notes: [("n", "Travel/Japan")])
+        await rig.model.start()
+        await rig.model.showScope(.book("travel/Japan"))
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        #expect(rig.model.roles["Trips"] == .binder)
+        #expect(rig.model.roles.isBook("Trips/Japan"))
+        #expect(rig.model.roles["travel"] == nil && rig.model.roles["travel/Japan"] == nil)
+        let file = try library(rig)
+        #expect((file["binders"] as? [String: Any])?.keys.sorted() == ["Trips"])
+        #expect(((file["books"] as? [String: [String: Any]])?["b1"]?["path"] as? String) == "Trips/Japan")
+        let order = file["order"] as? [String: [String]]
+        #expect(order?["Trips"] == ["Japan"])
+        #expect(order?[""] == ["Trips"] || order?[""] == ["travel"])
+        #expect(rig.model.scope == .book("Trips/Japan"))
+        // Undo goes back on one spelling.
+        await rig.model.undoLast()
+        #expect(rig.store.notes["n"]?.meta.path == "Travel/Japan/n.md")
+        #expect(rig.model.roles["Travel"] == .binder)
+        #expect(rig.model.roles.isBook("Travel/Japan"))
+    }
+
+    @Test func aDifferentlySpelledParentIsMatchedToo() async throws {
+        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book, "Work": .binder], library: lowercase, notes: [("n", "Travel/Japan")])
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Work", as: "Japan"))
+        #expect(rig.model.roles.isBook("Work/Japan"))
+        #expect(rig.model.roles["travel/Japan"] == nil)
+        #expect(((try library(rig)["books"] as? [String: [String: Any]])?["b1"]?["path"] as? String) == "Work/Japan")
+    }
+
+    @Test func twoRealFoldersKeepTheirOwnLabelsByteForByte() async throws {
+        let rig = try rig(
+            roles: ["travel": .binder, "Travel": .binder], library: #"{"binders":{"travel":{"color":"keep-me"},"Travel":{"color":"mine"}},"format":1}"#,
+            notes: [("a", "travel"), ("b", "Travel")])
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        #expect(rig.model.roles["travel"] == .binder)
+        let colors = try library(rig)["binders"] as? [String: [String: String]]
+        #expect(colors?["travel"]?["color"] == "keep-me")
+        #expect(colors?["Trips"]?["color"] == "mine")
+        #expect(rig.store.notes["a"]?.meta.path == "travel/a.md")
+    }
+
+    @Test func aSpellingThatCannotBeCheckedRefusesAndWritesNothing() async throws {
+        let rig = try rig(
+            roles: ["work": .binder, "work/travel": .book, "Work": .binder, "Work/Travel": .book],
+            library: #"{"binders":{"work/travel":{"color":"a"}},"format":1}"#, notes: [("n", "Work/Travel")])
+        rig.store.roles = try LibraryRoles(roles: ["work/travel": .book, "Work/Travel": .book, "work": .binder, "Work": .binder]).text()
+        await rig.model.start()
+        let (roles, library) = (rig.store.roles, rig.store.library.text)
+        rig.store.parentsFailing = ["work"]
+        #expect(await rig.model.moveContainer("Work/Travel", toParent: "", as: "Trips") == false)
+        #expect(rig.store.roles == roles)
+        #expect(rig.store.library.text == library)
+        #expect(rig.store.pendingMove == nil)
+    }
+
+    @Test func labelsUnderBothSpellingsKeepTheDisksAndLeaveTheOtherWhereItIs() async throws {
+        let rig = try rig(
+            roles: ["travel": .binder, "Travel": .binder],
+            library: #"{"binders":{"travel":{"color":"other"},"Travel":{"color":"disk"}},"format":1}"#, notes: [("n", "Travel/x")])
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        let colors = try library(rig)["binders"] as? [String: [String: String]]
+        #expect(colors?["Trips"]?["color"] == "disk")
+        #expect(colors?["travel"]?["color"] == "other")
+        #expect(rig.model.roles["travel"] == .binder)
+    }
+
+    @Test func aMoveThatFailsAfterTheLabelStepLeavesTheLabelsOnTheDisksSpelling() async throws {
+        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book], library: lowercase, notes: [("n", "Travel/Japan")])
+        await rig.model.start()
+        rig.store.failing.insert("moveFolder")
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
+        #expect(rig.model.roles["Travel"] == .binder)
+        #expect(rig.model.roles.isBook("Travel/Japan"))
+        #expect(rig.model.roles["travel"] == nil)
+        #expect(rig.store.pendingMove == nil)
+        // Everything still works on that one spelling.
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
+        #expect(rig.model.roles.isBook("Trips/Japan"))
     }
 }

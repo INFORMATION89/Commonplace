@@ -2002,6 +2002,7 @@ final class NotesModel {
                 return false
             }
         }
+        guard respellLabels(of: path, failed: failed) else { return false }
         // The destination is known to be free: labels left there belong to nothing and go before the folder arrives, so
         // a crash after the move cannot bring them back onto it. Nothing is written if the file cannot be read whole.
         guard writeDetails(failed, { try LibraryDetails.text($0, clearingBelow: to) }) else { return false }
@@ -2044,23 +2045,61 @@ final class NotesModel {
         return true
     }
 
+    /// Applies a change to the roles file as it is now. The file belongs to the person too: it is read again just
+    /// before writing, and the change is made again on what it holds if it moved on meanwhile.
+    private func changeRoles(_ change: (LibraryRoles) -> LibraryRoles) throws -> LibraryRoles {
+        for _ in 0..<3 {
+            let before = try store.readRoles()
+            let current = try LibraryRoles.whole(text: before)
+            let next = change(current)
+            if next == current { roles = next; return next }
+            guard try store.readRoles() == before else { continue }
+            try store.saveRoles(next.text())
+            roles = next
+            return next
+        }
+        throw LibraryRoles.Incomplete()
+    }
+
+    /// Brings labels kept under another spelling of the folder's name (capitals or accents) to the disk's, as a step of
+    /// its own before anything moves. Only when no separate folder with that spelling is on the disk: otherwise they
+    /// are that folder's and stay untouched. A spelling that cannot be checked refuses, with nothing written.
+    private func respellLabels(of path: String, failed: String) -> Bool {
+        do {
+            var spellings = try LibraryRoles.whole(text: store.readRoles()).spellings(ofFolder: path)
+            spellings.formUnion(try LibraryDetails.spellings(ofFolder: path, in: store.readLibrary().text))
+            var mine: [String] = []
+            for spelling in spellings.sorted() {
+                switch store.folderState(spelling) {
+                case .no: mine.append(spelling)
+                case .yes: continue
+                case .unknown:
+                    notice = Notice(
+                        kind: .error, title: failed,
+                        message: "The folder’s labels could not be matched to its name, so nothing was moved.")
+                    return false
+                }
+            }
+            for spelling in mine {
+                _ = try changeRoles { $0.respelling(spelling, as: path) }
+                guard writeDetails(failed, { try LibraryDetails.text($0, respelling: spelling, as: path) }) else { return false }
+                followFolder(from: spelling, to: path)
+            }
+            return true
+        } catch {
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "The library’s own files could not be read completely, so nothing was moved.")
+            return false
+        }
+    }
+
     /// Writes what follows a moved folder into the roles and the library file, then drops the record. Safe to repeat.
     private func writeFolderLabels(_ move: PendingMove) -> Bool {
         do {
             // The file belongs to the person too: it is read again just before writing, and the change is made
             // again on what it holds now if it moved on meanwhile.
-            var written: LibraryRoles?
-            for _ in 0..<3 {
-                let before = try store.readRoles()
-                let next = try LibraryRoles.whole(text: before).following(from: move.from, to: move.to)
-                if next == (try LibraryRoles.whole(text: before)) { written = next; break }
-                guard try store.readRoles() == before else { continue }
-                try store.saveRoles(next.text())
-                written = next
-                break
-            }
-            guard let written else { throw LibraryRoles.Incomplete() }
-            roles = written
+            _ = try changeRoles { $0.following(from: move.from, to: move.to) }
         } catch {
             unfinishedMove = move
             return false
