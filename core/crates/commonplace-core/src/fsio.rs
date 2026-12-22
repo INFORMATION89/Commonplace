@@ -50,6 +50,34 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Gives a folder a new place or name. Refuses to replace a folder that already
+/// exists where the platform can say so (Linux and Android); elsewhere the caller has
+/// checked the name under the vault lock, and the system itself refuses a folder with
+/// anything in it. `case_only` is a change of capitals on one folder: the platform
+/// would call the destination taken, but it is the same folder.
+pub fn rename_folder_new(from: &Path, to: &Path, case_only: bool) -> io::Result<()> {
+    if !case_only {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            use rustix::fs::{renameat_with, RenameFlags, CWD};
+            use rustix::io::Errno;
+            match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+                Ok(()) => {
+                    sync_folder(from);
+                    sync_folder(to);
+                    return Ok(());
+                }
+                Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    fs::rename(from, to)?;
+    sync_folder(from);
+    sync_folder(to);
+    Ok(())
+}
+
 /// Android does not let an app make hard links, so ask the kernel for a rename
 /// that refuses to replace.
 #[cfg(any(target_os = "linux", target_os = "android"))]

@@ -223,3 +223,28 @@ Commonplace's deadlines, reminders, repeats and notifications do not depend on a
 ### F. Task calendar, snooze and delivery
 
 As proposed in [DESIGN_DIRECTION](../DESIGN_DIRECTION.md#task-and-reminder-trial). Scheduling state is per device and private (State folder), rebuilt from note lines; it is never written to the library. Permission denial keeps the reminder. A snooze changes only the alert on that device.
+
+## Folder move and rename, saved order, binder color (owner approved 2026-12-22)
+
+Model: Claude Sonnet 5.5. Approved by the owner through the coordinator: "yes, I approve all three". Nothing beyond this.
+
+### `move_folder(from, to_parent, new_name) -> {old_path, new_path}`
+
+- Moves or renames a folder with everything in it: `to_parent` is a library folder ("" is the library) and `new_name` its name there. Renaming keeps the parent; moving keeps the name.
+- One rename of the folder itself, so it happens whole or not at all. Notes keep their bytes and ids; the core's remembered paths follow. Nothing is replaced: a taken name (any file or folder, compared without regard to capitals) is `AlreadyExists`. On Linux and Android the system refuses to replace; elsewhere the check runs under the vault lock and the system refuses a folder with anything in it.
+- A change of capitals on the folder itself (`work` to `Work`) is allowed; the same name on a different folder is not.
+- Refused: the library root, a destination equal to or inside the folder (`InvalidName`), hidden or attachment folders and any path through a link (`UnsafePath`), a name that is empty, hidden, padded or has a slash (`InvalidName`), a missing source or parent (`NotFound`).
+- The core does not touch `roles.json`, `library.json`, pins (they follow ids), Recently Deleted entries (they keep the old path) or anything open. The app saves every open editor under the folder first, then moves the folder, then rewrites roles and library entries, and refuses the move if any save fails. Links in notes to files by relative path are not rewritten, as with `move_note`.
+
+### `library.json`: `order` and `binders`
+
+Both are additive keys in the same file, with the same hash-checked save, preservation of unknown keys, and rules for a damaged or newer file. No `format` change.
+
+```json
+{"order": {"": ["Travel", "Work"], "Travel": ["Japan", "Italy"]},
+ "binders": {"Travel": {"color": "wada-carmine"}}}
+```
+
+- `order`: for a parent path ("" is the library), the names of its child binders and books, first to last. A name not listed goes after the listed ones, alphabetically. A listed name that does not exist is ignored. A move or rename rewrites the affected keys and names in the same step as the book `path` entries.
+- `binders`: by path, as books are told apart. `color` is a bundled Wada ink name as for books; absent is Automatic. A binder has no symbol.
+
