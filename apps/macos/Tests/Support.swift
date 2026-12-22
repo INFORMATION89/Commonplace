@@ -65,6 +65,9 @@ final class FakeStore: NoteStoring {
     var notes: [String: Entry] = [:]
     var trash: [String: Entry] = [:]
     var looks = LooksFile(text: "", hash: FakeStore.hash(""))
+    var library = LooksFile(text: "", hash: FakeStore.hash(""))
+    /// The folder each new note was asked for.
+    var createdIn: [String] = []
     var attachments: [String: Data] = [:]
     var pins: [String] = []
     var recovered: [String] = []
@@ -163,11 +166,33 @@ final class FakeStore: NoteStoring {
         return NoteContent(meta: entry.meta, text: entry.text, hash: Self.hash(entry.text))
     }
 
-    func create(title: String?) throws -> NoteContent {
+    func create(title: String?, folder: String) throws -> NoteContent {
         try check("create")
         counter += 1
+        createdIn.append(folder)
         let id = "new-\(counter)"
-        return add(id, title: title ?? "Untitled", text: "---\nid: \(id)\n---\n")
+        let text = "---\nid: \(id)\n---\n"
+        return folder.isEmpty
+            ? add(id, title: title ?? "Untitled", text: text)
+            : add(id, title: title ?? "Untitled", in: folder, text: text)
+    }
+
+    var folders: Set<String> = []
+    func ensureFolder(_ folder: String) throws {
+        try check("ensureFolder")
+        folders.insert(folder)
+    }
+
+    func readLibrary() throws -> LooksFile {
+        try check("readLibrary")
+        return library
+    }
+
+    func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave {
+        try check("saveLibrary")
+        guard library.hash == baseHash else { return .changed(file: library) }
+        library = LooksFile(text: text, hash: Self.hash(text))
+        return .saved(file: library)
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {

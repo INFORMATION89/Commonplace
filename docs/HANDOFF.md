@@ -10,15 +10,17 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 - Back and Forward after a deliberate jump (View menu; a Back button beside the list title).
 - A binder lists its binders and books above its notes. New Binder and New Book from the Binders heading; an empty library also offers New Binder. A name already in use is refused.
 - Grouped lists already distinguish same-named places; no change.
-- Proposed only, nothing built: [storage and reminder contracts](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built) ([D-114](DECISIONS.md)), [Quick Sticky draft safety](specs/LIBRARY_UI.md).
+- Storage and reminder contracts: [approved](specs/CORE_API.md#batch-2-additions-approved-d-114) ([D-114](DECISIONS.md)). [Quick Sticky draft safety](specs/LIBRARY_UI.md).
 
 **Review corrections.** Note commands act only on what is in view (selected rows from the list; nothing from the sidebar, search field or a binder row; the open note from the note and its ellipsis). A selected binder row survives refreshes and Back returns to it, with search text and scroll. Back returns to Recently Deleted. A book title menu has Show in Binder or Show in Library. New Binder and New Book use one sheet that shows the destination and can name a new binder. Binder and book rows have a context menu; New Binder is in the File menu.
 
-**Limits.** Books exist only as folders with a role: create, list, open. Not built: symbols and colors, Book Info, rename, move or removal of a filled book or binder, New Note Here, "Move a Note Here…", "Open Existing Book" after a refused name, no shortcuts for Back and Forward (⌘[ and ⌘] belong to the editor). List symbols and colors, creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
+**Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
 
-**Waiting on the owner.** D-114 parts A, C, D, E, F. Site icon files (Batch 1).
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
 
-**Checks run.** Type check of app and tests with stubbed bindings; 74 logic tests in 10 suites (`ModelScope`, `ModelFiling`, `Library`, `ListView`, `ListRows`, `ModelTests` filter) using a core build copied from an identical core. Not run: the app, its self-test (the new slash click check is type-checked only), the editor suites, the full test suite, lint.
+**Waiting on the owner.** New editor messages for Tasks. Site icon files (Batch 1).
+
+**Checks run.** Core `fmt`, `clippy` and tests; type check of app and tests against freshly generated bindings; 79 focused logic tests in 11 suites. Not run: the app, its self-test, Android build, the editor suites, the full test suite, lint.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.

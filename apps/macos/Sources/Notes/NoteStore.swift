@@ -12,13 +12,16 @@ protocol NoteStoring: AnyObject {
     func pin(_ id: String) throws
     func unpin(_ id: String) throws
     func read(_ id: String) throws -> NoteContent
-    func create(title: String?) throws -> NoteContent
+    /// In `folder` ("" is Loose Notes), which must still be there: a note is never made somewhere else instead.
+    func create(title: String?, folder: String) throws -> NoteContent
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
     func rename(_ id: String, to title: String) throws -> NoteMeta
     /// Moves a note into a folder ("" is Loose Notes). Never replaces a note there.
     func move(_ id: String, to destination: String) throws -> NoteMeta
     /// The explicit binder/book roles file, or "" when there is none.
     func readRoles() throws -> String
+    /// Makes the folder of a binder or book that holds nothing yet. Never through a link.
+    func ensureFolder(_ folder: String) throws
     func saveRoles(_ text: String) throws
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
@@ -26,10 +29,17 @@ protocol NoteStoring: AnyObject {
     func purge(_ deletionId: String) throws
     func readLooks() throws -> LooksFile
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave
+    /// The book and sticky details file, under the same rules as the looks file.
+    func readLibrary() throws -> LooksFile
+    func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment
     func readAttachment(_ path: String) throws -> Data
     /// Keeps text that could not be saved to its note, outside the library. Returns the file's name.
     func keepRecoveryCopy(_ text: String) throws -> String
+}
+
+extension NoteStoring {
+    func create(title: String?) throws -> NoteContent { try create(title: title, folder: "") }
 }
 
 /// The only door to the note library. Every call that can change a file goes
@@ -60,8 +70,8 @@ final class NoteStore: NoteStoring {
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
-    func create(title: String?) throws -> NoteContent {
-        try Self.write { try vault.createNote(title: title) }
+    func create(title: String?, folder: String) throws -> NoteContent {
+        try Self.write { try vault.createNote(title: title, folder: folder) }
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
@@ -103,6 +113,18 @@ final class NoteStore: NoteStoring {
         }
     }
 
+    func ensureFolder(_ folder: String) throws {
+        guard LibraryRoles.isPlainFolder(folder) else { throw VaultError.UnsafePath }
+        var url = paths.library
+        for part in folder.split(separator: "/") {
+            url.append(path: String(part))
+            guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+                throw VaultError.UnsafePath
+            }
+        }
+        try Self.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    }
+
     func delete(_ id: String) throws -> DeletedNote {
         try Self.write { try vault.deleteNote(id: id) }
     }
@@ -121,6 +143,12 @@ final class NoteStore: NoteStoring {
 
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
         try Self.write { try vault.saveLooks(text: text, baseHash: baseHash) }
+    }
+
+    func readLibrary() throws -> LooksFile { try vault.readLibrary() }
+
+    func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave {
+        try Self.write { try vault.saveLibrary(text: text, baseHash: baseHash) }
     }
 
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment {

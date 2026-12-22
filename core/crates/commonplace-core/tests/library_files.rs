@@ -265,3 +265,63 @@ fn links_are_never_followed() {
         0
     );
 }
+
+#[test]
+fn library_details_follow_the_looks_rules_in_their_own_file() {
+    let (folder, vault) = vault();
+    let empty = vault.read_library().unwrap();
+    assert_eq!(empty.text, "");
+    let first = saved(vault.save_library("{\"format\":1}", &empty.hash).unwrap());
+    assert_eq!(vault.read_library().unwrap(), first);
+    assert_eq!(vault.read_looks().unwrap().text, "");
+    let path = folder
+        .path()
+        .join("Library")
+        .join(APP_FOLDER)
+        .join(LIBRARY_FILE);
+    fs::write(&path, "elsewhere").unwrap();
+    let LooksSave::Changed { file } = vault.save_library("two", &first.hash).unwrap() else {
+        panic!("expected changed");
+    };
+    assert_eq!(file.text, "elsewhere");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "elsewhere");
+}
+
+#[test]
+fn a_note_is_made_in_an_existing_folder_and_nowhere_else() {
+    let (folder, vault) = vault();
+    let library = folder.path().join("Library");
+    fs::create_dir_all(library.join("Travel/Japan")).unwrap();
+    let note = vault.create_note_in(Some("Plan"), "Travel/Japan").unwrap();
+    assert_eq!(note.meta.path, "Travel/Japan/Plan.md");
+    assert_eq!(
+        vault
+            .create_note_in(Some("Plan"), "Travel/Japan/")
+            .unwrap()
+            .meta
+            .path,
+        "Travel/Japan/Plan 2.md"
+    );
+    for bad in ["Gone", "../Outside", ".commonplace", "attachments"] {
+        assert!(vault.create_note_in(Some("Lost"), bad).is_err(), "{bad}");
+    }
+    assert!(!library.join("Gone").exists() && !library.join("Lost.md").exists());
+}
+
+#[test]
+fn a_new_note_records_when_it_was_made_and_keeps_it() {
+    let (folder, vault) = vault();
+    let note = vault.create_note(Some("Dated")).unwrap();
+    let made = note.meta.created_ms.unwrap();
+    assert!(note.text.contains("\ncreated: "));
+    let renamed = vault.rename_note(&note.meta.id, "Renamed").unwrap();
+    assert_eq!(renamed.created_ms, Some(made));
+    fs::write(folder.path().join("Library/Old.md"), "text\n").unwrap();
+    let old = vault
+        .list_notes()
+        .unwrap()
+        .into_iter()
+        .find(|meta| meta.title == "Old")
+        .unwrap();
+    assert_eq!(old.created_ms, None);
+}

@@ -779,11 +779,12 @@ Model: Claude Sonnet 5.5
 
 Model: Claude Sonnet 5.6
 
-## D-114 — Batch 2 storage and reminder proposals (NOT approved)
+## D-114 — Batch 2 storage and reminder contracts
 
-- **Status.** Proposed, waiting for the owner. This records no decision.
-- **Parts.** (A) `created:` frontmatter; (C) `.commonplace/library.json` for book and sticky details; (D) creating a note in a chosen folder; (E) due dates, reminders and repeats in the checkbox line; (F) task calendar, snooze and delivery. (B, Last Edited stays file time, changes nothing.)
-- **Contracts.** [Core API, Proposed](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built).
-- **Known costs.** C does not sync, so type and tint stay on one device. E has no due time (Obsidian Tasks cannot read one); the line order is checked against both plugins' documentation but not trialled.
+- **Status.** Approved by the owner on 2026-12-21. Relayed by the coordinator session, which quoted the reply "Yes, I approve the full set, continue batch 2".
+- **Asked.** A created date in each new note, the file's own date for Last Edited, one library file for book and sticky details, task dates on the checkbox line with deadline times as plain text, the reminder defaults including the last day of shorter months, and creating notes directly inside books and binders.
+- **Contracts.** [Core API](specs/CORE_API.md#batch-2-additions-approved-d-114): A, C, D, E and F.
+- **Known costs.** The library file does not sync, so type and tint stay on one device. Obsidian Tasks cannot read the deadline time, and skips months for monthly rules on the 29th and 30th. The task line is checked against documentation and source but not tried in Obsidian.
+- **Not covered.** New editor bridge messages.
 
 Model: Claude Sonnet 5.6

@@ -28,6 +28,8 @@ pub struct NoteMeta {
     /// The file name without its extension (decision D-006).
     pub title: String,
     pub modified_ms: i64,
+    /// From the file's `created:` line. `None` is "Unknown"; it is never guessed.
+    pub created_ms: Option<i64>,
     /// False while the id lives only in memory: the file has no `id:` yet.
     pub has_stable_id: bool,
 }
@@ -152,14 +154,27 @@ impl Vault {
 
     /// Creates a loose note. A taken title gets a number: `Untitled 2`.
     pub fn create_note(&self, title: Option<&str>) -> Result<NoteContent> {
+        self.create_note_in(title, "")
+    }
+
+    /// Creates a note in `folder`, which takes the same destinations as `move_note`
+    /// but must already exist: a folder that is gone is an error, never replaced or
+    /// redirected. A taken title gets a number.
+    pub fn create_note_in(&self, title: Option<&str>, folder: &str) -> Result<NoteContent> {
         let mut ids = self.lock();
+        let folder = folder.trim_end_matches('/');
+        check_destination(folder)?;
+        if !folder.is_empty() && !self.resolve(folder)?.is_dir() {
+            return Err(Error::NotFound);
+        }
         let wanted = match title.map(str::trim) {
             Some(title) if !title.is_empty() => safe_stem(title)?,
             _ => DEFAULT_TITLE.to_owned(),
         };
         let id = new_id();
-        let text = format!("---\nid: {id}\n---\n");
-        let relative = self.create_unique("", &wanted, text.as_bytes())?;
+        let created = time::rfc3339(SystemTime::now());
+        let text = format!("---\nid: {id}\ncreated: {created}\n---\n");
+        let relative = self.create_unique(folder, &wanted, text.as_bytes())?;
         ids.insert(relative.clone(), id.clone());
         self.remember_written(&id, text.as_bytes());
         self.content(&id, &relative, text.as_bytes())
@@ -619,6 +634,9 @@ impl Vault {
             path: relative.to_owned(),
             title: stem_of(split(relative).1).to_owned(),
             modified_ms,
+            created_ms: strip_bom_str(bytes)
+                .ok()
+                .and_then(frontmatter::read_created),
             has_stable_id: matches!(
                 strip_bom_str(bytes).map(frontmatter::read_id),
                 Ok(IdState::Uuid(value, _)) if value == id

@@ -1,4 +1,5 @@
-//! The two things a library keeps besides notes: one file of looks, and attachments.
+//! What a library keeps besides notes: a file of looks, a file of book and sticky
+//! details, and attachments.
 //! Both reuse the note rules: atomic writes, the base-hash check, safe paths, and
 //! nothing replaced that this app did not write itself.
 
@@ -40,14 +41,30 @@ pub struct Attachment {
 }
 
 impl Vault {
-    fn looks_relative() -> String {
-        join(APP_FOLDER, LOOKS_FILE)
-    }
-
     /// Reads the looks file. The core does not interpret it. Bytes that are not
     /// text read as empty, with the real hash, so the next save keeps them.
     pub fn read_looks(&self) -> Result<LooksFile> {
-        let bytes = self.read(&Self::looks_relative())?.unwrap_or_default();
+        self.read_app_file(LOOKS_FILE)
+    }
+
+    /// Replaces the looks file if it is still the version `base_hash` names. A file
+    /// this app did not write is kept under `State/recovered/looks` first.
+    pub fn save_looks(&self, text: &str, base_hash: &str) -> Result<LooksSave> {
+        self.save_app_file(LOOKS_FILE, LOOKS_RECOVERED_FOLDER, text, base_hash)
+    }
+
+    /// Book and sticky details, under the same rules as `read_looks`.
+    pub fn read_library(&self) -> Result<LooksFile> {
+        self.read_app_file(LIBRARY_FILE)
+    }
+
+    /// As `save_looks`, keeping replaced files under `State/recovered/library`.
+    pub fn save_library(&self, text: &str, base_hash: &str) -> Result<LooksSave> {
+        self.save_app_file(LIBRARY_FILE, LIBRARY_RECOVERED_FOLDER, text, base_hash)
+    }
+
+    fn read_app_file(&self, name: &str) -> Result<LooksFile> {
+        let bytes = self.read(&join(APP_FOLDER, name))?.unwrap_or_default();
         let text = String::from_utf8(bytes.clone()).unwrap_or_default();
         Ok(LooksFile {
             text,
@@ -55,26 +72,30 @@ impl Vault {
         })
     }
 
-    /// Replaces the looks file if it is still the version `base_hash` names. A file
-    /// this app did not write is kept under `State/recovered/looks` first.
-    pub fn save_looks(&self, text: &str, base_hash: &str) -> Result<LooksSave> {
+    fn save_app_file(
+        &self,
+        name: &str,
+        recovered: &str,
+        text: &str,
+        base_hash: &str,
+    ) -> Result<LooksSave> {
         if text.len() > MAX_LOOKS_BYTES {
             return Err(Error::TooLarge {
                 limit: MAX_LOOKS_BYTES as u64,
             });
         }
-        let relative = Self::looks_relative();
+        let relative = join(APP_FOLDER, name);
         let path = self.resolve(&relative)?;
         let disk = self.read(&relative)?;
         let current = disk.clone().unwrap_or_default();
         if hash(&current) != base_hash {
             return Ok(LooksSave::Changed {
-                file: self.read_looks()?,
+                file: self.read_app_file(name)?,
             });
         }
         if current == text.as_bytes() {
             return Ok(LooksSave::Saved {
-                file: self.read_looks()?,
+                file: self.read_app_file(name)?,
             });
         }
         if let Some(previous) = disk.filter(|bytes| !bytes.is_empty()) {
@@ -85,7 +106,7 @@ impl Vault {
                 .get(&relative)
                 == Some(&hash(&previous));
             if !own {
-                self.keep_looks(&previous)?;
+                self.keep_app_file(recovered, &previous)?;
             }
         }
         fs::create_dir_all(self.resolve(APP_FOLDER)?)?;
@@ -95,7 +116,7 @@ impl Vault {
         })?;
         if !written {
             return Ok(LooksSave::Changed {
-                file: self.read_looks()?,
+                file: self.read_app_file(name)?,
             });
         }
         self.written
@@ -103,15 +124,12 @@ impl Vault {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(relative, hash(text.as_bytes()));
         Ok(LooksSave::Saved {
-            file: self.read_looks()?,
+            file: self.read_app_file(name)?,
         })
     }
 
-    fn keep_looks(&self, previous: &[u8]) -> Result<()> {
-        let folder = self
-            .state
-            .join(RECOVERED_FOLDER)
-            .join(LOOKS_RECOVERED_FOLDER);
+    fn keep_app_file(&self, recovered: &str, previous: &[u8]) -> Result<()> {
+        let folder = self.state.join(RECOVERED_FOLDER).join(recovered);
         fs::create_dir_all(&folder)?;
         let name = format!("{}.json", hash(previous));
         match fsio::create(&folder.join(name), previous) {

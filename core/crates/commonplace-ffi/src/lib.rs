@@ -13,6 +13,8 @@ pub struct NoteMeta {
     pub path: String,
     pub title: String,
     pub modified_ms: i64,
+    #[uniffi(default = None)]
+    pub created_ms: Option<i64>,
     pub has_stable_id: bool,
 }
 
@@ -124,6 +126,7 @@ impl From<core::NoteMeta> for NoteMeta {
             path: meta.path,
             title: meta.title,
             modified_ms: meta.modified_ms,
+            created_ms: meta.created_ms,
             has_stable_id: meta.has_stable_id,
         }
     }
@@ -185,6 +188,7 @@ impl From<NoteMeta> for core::NoteMeta {
             path: meta.path,
             title: meta.title,
             modified_ms: meta.modified_ms,
+            created_ms: meta.created_ms,
             has_stable_id: meta.has_stable_id,
         }
     }
@@ -288,8 +292,14 @@ impl Vault {
         Ok(self.0.read_note(&id)?.into())
     }
 
-    pub fn create_note(&self, title: Option<String>) -> Result<NoteContent, VaultError> {
-        Ok(self.0.create_note(title.as_deref())?.into())
+    #[uniffi::method(default(folder = None))]
+    pub fn create_note(
+        &self,
+        title: Option<String>,
+        folder: Option<String>,
+    ) -> Result<NoteContent, VaultError> {
+        let folder = folder.unwrap_or_default();
+        Ok(self.0.create_note_in(title.as_deref(), &folder)?.into())
     }
 
     pub fn save_note(
@@ -360,6 +370,14 @@ impl Vault {
 
     pub fn save_looks(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
         Ok(self.0.save_looks(&text, &base_hash)?.into())
+    }
+
+    pub fn read_library(&self) -> Result<LooksFile, VaultError> {
+        Ok(self.0.read_library()?.into())
+    }
+
+    pub fn save_library(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
+        Ok(self.0.save_library(&text, &base_hash)?.into())
     }
 
     pub fn add_attachment(

@@ -146,9 +146,9 @@ Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053)
 | `grouped_notes(query, now_ms, utc_offset_seconds) -> Vec<NoteGroup>` | The list as shown. Empty query: a `Pinned` group (pin order) first, then `Today`, `Yesterday`, `Previous7Days` (2 to `RECENT_WEEK_DAYS` = 7 days ago), `Previous30Days` (up to `RECENT_MONTH_DAYS` = 30) and one `Month` group (with `year`, `month`) per older month, newest first, in the person's time zone given by `utc_offset_seconds`; a future date counts as today; a pinned note appears only under Pinned. A search: one `Results` group. Headings, month names and "no year for this year" stay in each app. |
 | `group_hits(hits, pinned, now_ms, utc_offset_seconds)` (also `group_notes` in the Swift/Kotlin binding) | The same grouping for a list the app already holds, without reading anything. The Mac app uses it. |
 
-## Proposed: Batch 2 additions (NOT approved, NOT built)
+## Batch 2 additions (approved, D-114)
 
-Model: Claude Sonnet 5.6. Drafts for the owner's decision ([D-114](../DECISIONS.md#d-114--batch-2-storage-and-reminder-proposals-not-approved)). Nothing above changes and no code may depend on this section until each part is approved. All writes keep the existing rules: atomic, hash-checked where a file is replaced, no note text in logs or errors.
+Model: Claude Sonnet 5.6. Approved by the owner on 2026-12-21, relayed by the coordinator ([D-114](../DECISIONS.md#d-114--batch-2-storage-and-reminder-contracts)). All writes keep the existing rules: atomic, hash-checked where a file is replaced, no note text in logs or errors. Built in the core: A, C (read and save), D (`create_note` takes an optional `folder`). E and F are not built yet.
 
 ### A. Creation date
 
@@ -166,11 +166,12 @@ One file, `.commonplace/library.json`, beside `roles.json`, which is unchanged.
 
 ```json
 {"format": 1,
- "books": {"<book uuid>": {"path": "Travel/Japan", "symbol": "airplane", "color": "wada-12"}},
+ "books": {"<book uuid>": {"path": "Travel/Japan", "symbol": "airplane", "color": "wada-carmine"}},
  "stickies": {"<note id>": {"type": "sticky", "tint": "wada-3"}}}
 ```
 
 - `read_library() -> {text, hash}` and `save_library(text, base_hash) -> Saved | Changed`, with the same rules as `save_looks`: nothing is written on `Changed`, and unknown keys and entries are preserved.
+- A book's `symbol` is a concept name (`book`, `airplane`, `camera`, `briefcase`, `pencil`, `music`, `leaf`, `star`), never a system symbol. `color` is `wada-` and the ink's name in the bundled Wada palette, lowercase with hyphens (`wada-cerulian-blue`); absent means Automatic. A name a client does not know is kept and drawn as the default.
 - A newer `format` or a damaged file means plain defaults, read-only. It is never rewritten.
 - A `path` with no folder is shown as unresolved. It is never matched by name alone. An in-app move or rename updates `path` after the files move; a crash in between leaves it unresolved.
 - Duplicate names: books are told apart by path, notes by id. A note with no id of its own cannot become a sticky until a normal edit writes its id; the app never rewrites it for this.
@@ -180,13 +181,20 @@ One file, `.commonplace/library.json`, beside `roles.json`, which is unchanged.
 
 - `create_note(title?, folder?)`: `folder` follows `move_note`'s destination rules; omitted means the root, as now.
 - The folder is checked when the file is written. If it is gone or unsafe the call fails and the caller keeps the draft; it never writes somewhere else.
+- A binder or book listed in `roles.json` may have no folder yet (nothing was ever put in it). The app makes that folder, never through a link, just before creating the note. An unlisted missing folder still fails.
 - Names: a taken title gets a number in that folder. A move during capture is followed by id. Interrupted: no file, or a whole note holding its id. Old client: an ordinary note in a folder.
 
 ### E. Tasks and reminders in the checkbox line
 
-Proposed spelling, compatible with the Obsidian Tasks and Reminder plugins:
+Spelling, compatible with the Obsidian Tasks and Reminder plugins:
 
 `- [ ] Send booking details ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week`
+
+A deadline time is plain text before the markers, in exactly this form and only on a line with `📅`:
+
+`- [ ] Send booking details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week`
+
+Anything else is ordinary text and is never rewritten.
 
 Checked against their documentation on 2026-12-21:
 
@@ -197,7 +205,7 @@ Checked against their documentation on 2026-12-21:
 - `📅` due date. `⏰` reminder date and time. `🔁` repeat rule. Times are local wall-clock time.
 - Only the edited line is spliced; every other byte stays. Unreadable or repeated markers are shown as plain text and not rewritten.
 - A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.
-- Monthly repeats from the 31st differ in Tasks: `every month on the 31st` skips shorter months, `every month` moves to the earlier day and stays there, and it recommends `every month on the last` ([recurring tasks](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Recurring%20Tasks.md)). What Commonplace offers for the 31st is for the owner to choose.
+- Monthly from the 31st uses the last day of shorter months, written `every month on the last` (the spelling Tasks [recommends](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Recurring%20Tasks.md)). Monthly from the 29th or 30th keeps that day in the rule (`every month on the 30th`) and Commonplace uses the last day when a month is shorter; Tasks skips those months.
 - Old client: sees the text. Move and rename: unaffected. Conflict copy: holds the same lines; alerts are scheduled only from the original, and the copy asks. Interrupted: ordinary note save.
 
 ### F. Task calendar, snooze and delivery

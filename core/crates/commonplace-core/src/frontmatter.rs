@@ -1,4 +1,5 @@
-//! The only frontmatter Commonplace reads or writes is the top-level `id:` key.
+//! The only frontmatter Commonplace reads or writes is the top-level `id:` and
+//! `created:` keys. `created:` is written once, when a note is made.
 //! Edits are text splices: every other byte is left exactly as it was.
 //! No YAML library is needed for one top-level scalar.
 
@@ -102,6 +103,27 @@ fn parse_value(rest: &str, rest_start: usize) -> IdState {
     IdState::Uuid(unquoted.to_ascii_lowercase(), start..start + unquoted.len())
 }
 
+/// The note's `created:` time in milliseconds. Missing, repeated or anything but
+/// `YYYY-MM-DDTHH:MM:SSZ` is `None`; the bytes are never touched.
+pub fn read_created(text: &str) -> Option<i64> {
+    let block = find_block(text).filter(|block| is_mapping(block.body))?;
+    let mut values = block.body.lines().filter_map(|line| {
+        ["created:", "\"created\":", "'created':"]
+            .iter()
+            .find_map(|key| line.strip_prefix(key))
+            .filter(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+    });
+    let (value, None) = (values.next()?, values.next()) else {
+        return None;
+    };
+    let value = value.split(" #").next()?.trim();
+    let unquoted = ['"', '\'']
+        .iter()
+        .find_map(|&q| value.strip_prefix(q).and_then(|v| v.strip_suffix(q)))
+        .unwrap_or(value);
+    crate::time::parse_utc(unquoted)
+}
+
 /// Returns `text` with an `id:` line added, or `None` if the note already has an
 /// `id:` key or its opening block must not be touched.
 pub fn insert_id(text: &str, id: &str) -> Option<String> {
@@ -183,6 +205,27 @@ mod tests {
         assert_eq!(insert_id("---\nid: 42\n---\n", ID), None);
         assert_eq!(insert_id("---\n{a: 1}\n---\n", ID), None);
         assert_eq!(insert_id("---\njust a rule\n---\n", ID), None);
+    }
+
+    #[test]
+    fn created_is_read_only_when_it_is_unambiguous() {
+        let note = |lines: &str| format!("---\n{lines}\n---\nbody\n");
+        let at = Some(1_709_251_199_000);
+        assert_eq!(read_created(&note("created: 2024-02-29T23:59:59Z")), at);
+        assert_eq!(
+            read_created(&note("id: x\ncreated: \"2024-02-29T23:59:59Z\" # c")),
+            at
+        );
+        for bad in [
+            "created: 2024-02-29",
+            "created: 2023-02-29T00:00:00Z",
+            "created: 2024-02-29T23:59:59+01:00",
+            "created: 2024-02-29T23:59:59Z\ncreated: 2024-02-29T23:59:59Z",
+            "meta:\n  created: 2024-02-29T23:59:59Z",
+        ] {
+            assert_eq!(read_created(&note(bad)), None, "{bad}");
+        }
+        assert_eq!(read_created("created: 2024-02-29T23:59:59Z\n"), None);
     }
 
     #[test]

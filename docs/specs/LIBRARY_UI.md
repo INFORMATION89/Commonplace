@@ -151,7 +151,7 @@ Android or Windows would also need does not go in Swift.
 
 ## Mac Quick Sticky: draft safety (proposed design, not built)
 
-Model: Claude Sonnet 5.6. Depends on [proposals C and D](CORE_API.md#proposed-batch-2-additions-not-approved-not-built) for tint and destinations; Loose Notes capture alone needs neither.
+Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-additions-approved-d-114) for tint and destinations; Loose Notes capture alone needs neither.
 
 1. Opening creates nothing. The first real input creates one note, and the typed text is held in the window until that succeeds. A never-edited capture leaves no file.
 2. One save queue per draft, using the editor's normal save with `base_hash`. A conflict keeps both, as everywhere else.
