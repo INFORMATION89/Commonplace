@@ -863,6 +863,8 @@ final class NotesModel {
             open?.meta = meta
             await page.adopt(session: current.session, id: meta.id, title: meta.title, hash: current.hash)
             updateRow(meta)
+            // A waiting reminder names its note.
+            tasksMayHaveChanged?()
             return true
         } catch {
             notice = Notice(kind: .error, title: "The note was not renamed", message: describe(error))
@@ -1109,6 +1111,7 @@ final class NotesModel {
                 return
             }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
+            self.tasksMayHaveChanged?()
             let undo = Notice.Undo.delete(deletionIds: gone.map(\.deletionId))
             if let failure {
                 self.notice = Notice(
@@ -1200,6 +1203,7 @@ final class NotesModel {
                 try self.reloadDeleted()
                 try self.reloadList()
             }
+            if meta != nil { self.tasksMayHaveChanged?() }
             // The Undo drops the entry that just came back; it stays while others of its batch do.
             if case .delete(var pending)? = self.notice?.undo {
                 pending.removeAll { $0 == deletionId }
@@ -1559,6 +1563,7 @@ final class NotesModel {
             return
         }
         lastMove = (id, destination)
+        tasksMayHaveChanged?()
         if wasOpen, open?.meta.id == id { open?.meta = moved }
         updateRow(moved)
         let place =
