@@ -71,6 +71,38 @@ import UniformTypeIdentifiers
     let id: String
   }
   var info: InfoRequest?
+  /// The binder or book being renamed, or moved elsewhere.
+  var renaming: InfoRequest?
+  var movingFolder: InfoRequest?
+
+  /// The open binders follow a folder that moved.
+  func follow(from: String, to: String) {
+    expanded = Set(expanded.map { FolderPaths.following($0, from: from, to: to) ?? $0 })
+  }
+}
+
+/// What a binder or book offers in its menus, built once for the sidebar and the list.
+struct FolderCommand {
+  let title: String
+  let symbol: String
+  let enabled: Bool
+  let run: () -> Void
+
+  @MainActor static func all(_ path: String, isBook: Bool, notes: NotesModel, state: SidebarState) -> [FolderCommand] {
+    let kind = isBook ? "Book" : "Binder"
+    return [
+      FolderCommand(title: "Rename \(kind)…", symbol: "pencil", enabled: true) { state.renaming = SidebarState.InfoRequest(id: path) },
+      FolderCommand(title: "Move \(kind) To…", symbol: "tray.and.arrow.up", enabled: true) {
+        state.movingFolder = SidebarState.InfoRequest(id: path)
+      },
+      FolderCommand(title: "Move Up", symbol: "arrow.up", enabled: notes.canMoveSibling(path, by: -1)) {
+        Task { await notes.moveSibling(path, by: -1) }
+      },
+      FolderCommand(title: "Move Down", symbol: "arrow.down", enabled: notes.canMoveSibling(path, by: 1)) {
+        Task { await notes.moveSibling(path, by: 1) }
+      },
+    ]
+  }
 }
 
 /// What the sidebar offers: the whole library, the loose notes, a binder, a book, and the ones deleted.
@@ -86,12 +118,18 @@ private struct BinderNode: Identifiable {
   var id: String { path }
 
   /// The folders "A", "A/B"... as a tree, each with the folders directly inside it.
-  static func tree(_ paths: [String], books: Set<String>, under parent: String? = nil) -> [BinderNode] {
+  static func tree(_ paths: [String], books: Set<String>, under parent: String? = nil, ordered: ([String], String) -> [String]) -> [BinderNode] {
     let depth = parent.map { $0.split(separator: "/").count } ?? 0
-    return paths.compactMap { path in
+    let here = paths.filter { path in
+      let parts = path.split(separator: "/")
+      return parts.count == depth + 1 && (parent.map { path.hasPrefix($0 + "/") } ?? true)
+    }
+    // The saved order of what is inside this folder; what it does not mention follows A to Z.
+    let names = ordered(here.map(FolderPaths.name), parent ?? "")
+    return names.compactMap { name -> BinderNode? in
+      guard let path = here.first(where: { FolderPaths.name($0) == name }) else { return nil }
       let parts = path.split(separator: "/").map(String.init)
-      guard parts.count == depth + 1, parent.map({ path.hasPrefix($0 + "/") }) ?? true else { return nil }
-      let children = tree(paths, books: books, under: path)
+      let children = tree(paths, books: books, under: path, ordered: ordered)
       return BinderNode(path: path, name: parts.last ?? path, isBook: books.contains(path), children: children.isEmpty ? nil : children)
     }
   }
@@ -137,7 +175,7 @@ struct LibrarySidebar: View {
         // The heading stays when there is nothing under it: it is where the first binder is made.
         Section {
           let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
-          ForEach(BinderNode.tree(notes.binders, books: books)) { node in
+          ForEach(BinderNode.tree(notes.binders, books: books, ordered: { notes.details.ordered($0, in: $1) })) { node in
             BinderRows(node: node, notes: notes, state: state)
           }
         } header: {
@@ -282,6 +320,100 @@ private struct NewContainerSheet: View {
   }
 }
 
+/// Renames a binder or book: its folder and everything in it keep their notes, ids and places.
+private struct RenameFolderSheet: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  let path: String
+  let close: () -> Void
+  @State private var name = ""
+  @State private var running = false
+  @State private var failed = false
+
+  var body: some View {
+    let kind = notes.roles.isBook(path) ? "Book" : "Binder"
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Rename \(kind)").font(.headline)
+      TextField("Name", text: $name).onSubmit(rename)
+      if failed, let notice = notes.notice { Text(notice.title).font(.callout).foregroundStyle(.secondary) }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Rename", action: rename).keyboardShortcut(.defaultAction)
+          .disabled(running || name.isEmpty || name == FolderPaths.name(path))
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onAppear { name = FolderPaths.name(path) }
+  }
+
+  private func rename() {
+    guard !running, !name.isEmpty, name != FolderPaths.name(path) else { return }
+    running = true
+    Task {
+      defer { running = false }
+      let target = FolderPaths.join(FolderPaths.parent(path), name)
+      if await notes.moveContainer(path, toParent: FolderPaths.parent(path), as: name) {
+        state.follow(from: path, to: target)
+        close()
+      } else {
+        failed = true
+      }
+    }
+  }
+}
+
+/// Chooses where a binder or book goes: another binder or the library, never inside itself.
+private struct MoveFolderSheet: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  let path: String
+  let close: () -> Void
+  @State private var destination: String?
+  @State private var running = false
+  @State private var failed = false
+
+  var body: some View {
+    let current = FolderPaths.parent(path)
+    let choices = notes.containerDestinations.filter { !FolderPaths.isInside($0, path) }
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text("Move “\(FolderPaths.name(path))”").font(.headline)
+      Text("Choose where to put it. Nothing with the same name there is ever replaced.")
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      List(choices, id: \.self, selection: $destination) { choice in
+        Label(choice.isEmpty ? "Library" : choice.split(separator: "/").joined(separator: " › "), systemImage: choice.isEmpty ? "tray" : "folder")
+          .tag(Optional(choice))
+          .disabled(choice == current)
+      }
+      .frame(height: Metric.moveSheet.height)
+      if failed, let notice = notes.notice { Text(notice.title).font(.callout).foregroundStyle(.secondary) }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Move") {
+          guard let destination, !running else { return }
+          running = true
+          Task {
+            defer { running = false }
+            let target = FolderPaths.join(destination, FolderPaths.name(path))
+            if await notes.moveContainer(path, toParent: destination, as: FolderPaths.name(path)) {
+              state.follow(from: path, to: target)
+              close()
+            } else {
+              failed = true
+            }
+          }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(destination == nil || destination == current || running)
+      }
+    }
+    .padding(Metric.gap + Metric.rowGap * 2)
+    .frame(width: Metric.moveSheet.width)
+  }
+}
+
 /// Chooses a note's destination. One list of every binder, book and Loose Notes,
 /// the current place disabled, the full path shown so two books with one name differ.
 private struct MoveSheet: View {
@@ -404,7 +536,7 @@ private struct BinderRows: View {
       if node.isBook {
         Label { Text(node.name) } icon: { BookIcon(look: notes.details[node.path]) }
       } else {
-        Label(node.name, systemImage: "folder")
+        Label { Text(node.name) } icon: { BinderIcon(color: notes.details.binderColors[node.path]) }
       }
     }
     .contextMenu {
@@ -415,6 +547,10 @@ private struct BinderRows: View {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
       }
       Button(node.isBook ? "Book Info…" : "Binder Info…") { state.info = SidebarState.InfoRequest(id: node.path) }
+      Divider()
+      ForEach(FolderCommand.all(node.path, isBook: node.isBook, notes: notes, state: state), id: \.title) { command in
+        Button(command.title, action: command.run).disabled(!command.enabled)
+      }
     }
   }
 }
@@ -507,6 +643,12 @@ struct Sidebar: View {
     .sheet(item: $state.movingHere) { request in
       MoveHereSheet(notes: notes, book: request.id) { state.movingHere = nil }
     }
+    .sheet(item: $state.renaming) { request in
+      RenameFolderSheet(notes: notes, state: state, path: request.id) { state.renaming = nil }
+    }
+    .sheet(item: $state.movingFolder) { request in
+      MoveFolderSheet(notes: notes, state: state, path: request.id) { state.movingFolder = nil }
+    }
     .sheet(item: $state.info) { request in
       if notes.roles.isBook(request.id) {
         BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
@@ -565,9 +707,10 @@ struct Sidebar: View {
       newBook: { binder in state.askName(under: binder) },
       newNoteHere: { path in Task { await notes.newNote(in: path); library?.focusNote() } },
       bookInfo: { path in state.info = SidebarState.InfoRequest(id: path) },
+      folderCommands: { path, isBook in FolderCommand.all(path, isBook: isBook, notes: notes, state: state) },
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
-    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
+    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: state.paper, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
