@@ -41,3 +41,22 @@ enum NoteDrop: Equatable {
         return count == 1 ? .move(drag.ids[0]) : .several(count)
     }
 }
+
+/// The binder or book drag this app has in progress, kept the same way as a note drag: what is dropped proves
+/// nothing by itself, so a drop counts only while this is set.
+@MainActor
+final class FolderDragSession {
+    static let shared = FolderDragSession()
+    private(set) var current: String?
+    func begin(_ path: String) { current = path }
+    func end() { current = nil }
+}
+
+enum FolderDrop {
+    /// Whether a dragged folder may look accepted over `destination` (a binder, or "" for the top level): never onto a
+    /// book, onto itself or something inside it, or onto the place it is in already.
+    static func welcomes(_ dragged: String?, on destination: String, destinationIsBook: Bool) -> Bool {
+        guard let dragged, !destinationIsBook else { return false }
+        return !FolderPaths.isInside(destination, dragged) && FolderPaths.parent(dragged) != destination
+    }
+}

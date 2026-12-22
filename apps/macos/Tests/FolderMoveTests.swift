@@ -199,3 +199,17 @@ struct SiblingOrderTests {
         #expect(rig.model.details.binderColors["Alpha"] == nil)
     }
 }
+
+struct FolderDropTests {
+    @Test func aFolderIsWelcomeOnlyWhereItCouldGo() {
+        #expect(FolderDrop.welcomes("A/B", on: "C", destinationIsBook: false))
+        #expect(FolderDrop.welcomes("A/B", on: "", destinationIsBook: false))
+        // Not onto a book, itself, something inside it, or the place it is in already.
+        #expect(!FolderDrop.welcomes("A/B", on: "C", destinationIsBook: true))
+        #expect(!FolderDrop.welcomes("A/B", on: "A/B", destinationIsBook: false))
+        #expect(!FolderDrop.welcomes("A/B", on: "A/B/C", destinationIsBook: false))
+        #expect(!FolderDrop.welcomes("A/B", on: "A", destinationIsBook: false))
+        #expect(!FolderDrop.welcomes("A", on: "", destinationIsBook: false))
+        #expect(!FolderDrop.welcomes(nil, on: "C", destinationIsBook: false))
+    }
+}

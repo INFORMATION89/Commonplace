@@ -179,21 +179,24 @@ struct LibrarySidebar: View {
             BinderRows(node: node, notes: notes, state: state)
           }
         } header: {
-          HStack {
-            Text("Binders")
-            Spacer()
-            Menu {
-              Button("New Binder…") { state.askName(under: "", binder: true) }
-              Button("New Book…") { state.askName(under: notes.newBookParent) }
-            } label: {
-              Image(systemName: "plus")
+          DropTarget(destination: "", notes: notes, folders: { from, to in state.follow(from: from, to: to) }) {
+            HStack {
+              Text("Binders")
+              Spacer()
+              Menu {
+                Button("New Binder…") { state.askName(under: "", binder: true) }
+                Button("New Book…") { state.askName(under: notes.newBookParent) }
+              } label: {
+                Image(systemName: "plus")
+              }
+              .menuStyle(.borderlessButton)
+              .menuIndicator(.hidden)
+              .fixedSize()
+              .accessibilityLabel("New Binder or Book")
+              .accessibilityIdentifier("newContainer")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("New Binder or Book")
-            .accessibilityIdentifier("newContainer")
           }
+          .help("Drop a binder or book here to move it to the top level")
         }
       }
       .listStyle(.sidebar)
@@ -532,12 +535,25 @@ private struct BinderRows: View {
 
   private var row: some View {
     // A closed binder opens when a note rests over it, so it can be filed further in.
-    DropTarget(destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) }) {
+    DropTarget(
+      destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) },
+      folders: node.isBook ? nil : { from, to in state.follow(from: from, to: to) }
+    ) {
       if node.isBook {
         Label { Text(node.name) } icon: { BookIcon(look: notes.details[node.path]) }
       } else {
         Label { Text(node.name) } icon: { BinderIcon(color: notes.details.binderColors[node.path]) }
       }
+    }
+    .onDrag {
+      FolderDragSession.shared.begin(node.path)
+      // The drag has no end signal here: it is over when the mouse button is up, and a stale one never reaches a drop.
+      Task { @MainActor in
+        while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .milliseconds(300))
+        FolderDragSession.shared.end()
+      }
+      return NSItemProvider(object: node.path as NSString)
     }
     .contextMenu {
       Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
@@ -562,6 +578,8 @@ private struct DropTarget<Content: View>: View {
   let notes: NotesModel
   /// Shows what is inside, when the row has something closed.
   var open: (() -> Void)?
+  /// Set for a binder or the top level: a dragged binder or book may be dropped here, and this says where it went.
+  var folders: ((String, String) -> Void)?
   @ViewBuilder let content: Content
   @State private var targeted = false
 
@@ -570,7 +588,7 @@ private struct DropTarget<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(.rect)
       .background(targeted ? Color.accentColor.opacity(Metric.currentRow) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, targeted: $targeted))
+      .onDrop(of: [UTType(exportedAs: NoteDragSession.type)], delegate: NoteDropDelegate(destination: destination, notes: notes, folders: folders, targeted: $targeted))
       // Cancelled when the drag leaves before the wait is over.
       .task(id: targeted) {
         guard targeted, let open, (try? await Task.sleep(for: .seconds(Timing.dragOpen))) != nil else { return }
@@ -582,11 +600,17 @@ private struct DropTarget<Content: View>: View {
 private struct NoteDropDelegate: DropDelegate {
   let destination: String
   let notes: NotesModel
+  let folders: ((String, String) -> Void)?
   @Binding var targeted: Bool
 
   private var welcome: Bool {
     MainActor.assumeIsolated {
-      NoteDrop.welcomes(NoteDragSession.shared.current, on: destination) { id in
+      if let dragged = FolderDragSession.shared.current {
+        return folders != nil && FolderDrop.welcomes(dragged, on: destination, destinationIsBook: notes.roles.isBook(destination))
+      }
+      // The top-level target takes binders and books only; a note goes to Loose Notes or a binder or book.
+      if folders != nil && destination.isEmpty { return false }
+      return NoteDrop.welcomes(NoteDragSession.shared.current, on: destination) { id in
         notes.notes.first { $0.meta.id == id }.map { NoteFolders(path: $0.meta.path).names.joined(separator: "/") }
       }
     }
@@ -599,6 +623,18 @@ private struct NoteDropDelegate: DropDelegate {
   func performDrop(info: DropInfo) -> Bool {
     targeted = false
     let providers = info.itemProviders(for: [UTType(exportedAs: NoteDragSession.type)])
+    // A binder or book dropped here: moved into this place, and the move says where it went.
+    if let dragged = MainActor.assumeIsolated({ FolderDragSession.shared.current }) {
+      guard welcome, let folders else { return false }
+      let notes = notes, destination = destination
+      Task { @MainActor in
+        let name = FolderPaths.name(dragged)
+        if await notes.moveContainer(dragged, toParent: destination, as: name) {
+          folders(dragged, FolderPaths.join(destination, name))
+        }
+      }
+      return true
+    }
     // Taken now: the drag is over by the time the items are read.
     let drag = MainActor.assumeIsolated { NoteDragSession.shared.current }
     guard welcome, !providers.isEmpty else { return false }
