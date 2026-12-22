@@ -288,4 +288,73 @@ struct ReminderCleanupTests {
             waiting, upcoming: upcoming, allowed: true, overrides: [:], showsContent: true, limit: 64)
         #expect(pass.plan.map(\.id) == [id] && pass.kept == ["task:gone:0"] && pass.cancel.isEmpty)
     }
+
+    private func answer(_ mac: Mac, _ alert: (note: String, id: String, path: String)) throws -> (AlertCleanup, NoteTask?) {
+        let tasks = try mac.model.allTasks()
+        let cleanup = AlertCleanup(unread: mac.model.tasksUnread, read: mac.model.tasksNotes)
+        guard case .act(let found) = cleanup.answer(tasks, note: alert.note, id: alert.id, path: alert.path) else {
+            return (cleanup, nil)
+        }
+        return (cleanup, found)
+    }
+
+    private func alert(_ mac: Mac, in path: String) throws -> (note: String, id: String, path: String) {
+        let item = try #require(try mac.model.allTasks().first { $0.path == path })
+        return (item.noteID, TaskAlert.id(note: item.noteID, line: item.task.line), TaskAlert.digest(path: path))
+    }
+
+    @Test func anAlertFollowsItsFileNotTheCopyThatHoldsItsId() throws {
+        let mac = try Mac()
+        let note = "---\nid: 01920000-0000-7000-8000-000000000003\n---\n"
+        try mac.write("A.md", note + line("Call"))
+        let made = try alert(mac, in: "A.md")
+        try mac.write("B.md", note + line("Call"))
+        try mac.relaunch()
+        #expect(try answer(mac, made).1?.path == "A.md")
+
+        // Unreadable, the copy takes the id, then readable again.
+        try mac.permit("A.md", 0)
+        try mac.relaunch()
+        #expect(try answer(mac, made).1 == nil)
+        try mac.permit("A.md", 0o600)
+        #expect(try answer(mac, made).1?.path == "A.md")
+
+        // Its line gone, the copy is neither acted on nor opened in its place.
+        try mac.write("A.md", note + line("Other"))
+        let (cleanup, found) = try answer(mac, made)
+        #expect(found == nil)
+        #expect(cleanup.note(made.note, path: made.path) == mac.model.tasksNotes["A.md"])
+    }
+
+    @Test func aNoteWithoutAnIdIsFoundByItsFileAfterARelaunch() throws {
+        let mac = try Mac()
+        try mac.write("Loose.md", line("Call"))
+        let made = try alert(mac, in: "Loose.md")
+        try mac.relaunch()
+        let found = try #require(try answer(mac, made).1)
+        #expect(found.path == "Loose.md")
+    }
+
+    @Test func choicesAndSnoozesStayWithTheirFileNotTheCopy() throws {
+        let item = try #require(TaskLine("- [ ] Call ⏰ 2099-01-02 09:00", number: 0))
+        let original = NoteTask(noteID: "new", title: "A", path: "A.md", task: item)
+        let copy = NoteTask(noteID: "old", title: "B", path: "B.md", task: item)
+        let (was, now) = (TaskAlert.id(note: "old", line: item.line), TaskAlert.id(note: "new", line: item.line))
+        let (a, b) = (TaskAlert.digest(path: "A.md"), TaskAlert.digest(path: "B.md"))
+        let homes = [was: a]
+        let both = AlertCleanup(unread: [], read: ["A.md": "new", "B.md": "old"])
+        #expect(both.following([was: false, was + ":2": true], homes: homes) == [now: false, now + ":2": true])
+        #expect(both.homes(both.following(homes, homes: homes), keys: [now], tasks: [original, copy]) == [now: a])
+
+        // While its file cannot be read the choice is kept, and applied to nothing.
+        let locked = AlertCleanup(unread: ["A.md"], read: ["B.md": "old"])
+        #expect(locked.following([was: false], homes: homes) == [was: false])
+        #expect(locked.applicable([was: false], homes: homes).isEmpty)
+        #expect(locked.homes(homes, keys: [was], tasks: [copy]) == homes)
+
+        // A renamed file is found again.
+        let renamed = AlertCleanup(unread: [], read: ["B.md": "old"])
+        #expect(renamed.homes(homes, keys: [was], tasks: [copy]) == [was: b])
+        #expect(renamed.applicable([was: false], homes: [was: b]) == [was: false])
+    }
 }

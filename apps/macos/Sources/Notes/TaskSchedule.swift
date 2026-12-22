@@ -252,7 +252,13 @@ struct AlertCleanup {
     /// Path digests of the note files that were not read. Nil when the files could not be listed.
     var unread: Set<String>?
 
-    init(unread paths: Set<String>?) { unread = paths.map { Set($0.map(TaskAlert.digest(path:))) } }
+    /// The id each note file that was read has now, by its path digest.
+    var read: [String: String]
+
+    init(unread paths: Set<String>?, read notes: [String: String] = [:]) {
+        unread = paths.map { Set($0.map(TaskAlert.digest(path:))) }
+        read = Dictionary(notes.map { (TaskAlert.digest(path: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// Every note was listed and read.
     var complete: Bool { unread?.isEmpty == true }
@@ -268,13 +274,74 @@ struct AlertCleanup {
     static let unreadableNotice = Notice(
         kind: .error, title: "That note can't be read right now", message: "Nothing was changed.")
 
+    static func unreadableSnooze(scheduled: Bool) -> Notice {
+        Notice(
+            kind: .error, title: "That note can't be read right now",
+            message: scheduled
+                ? "Nothing in it was changed. The reminder will come again."
+                : "The reminder was not snoozed.")
+    }
+
     /// `path` is the alert's digest; alerts from an earlier build have none.
     func answer(_ tasks: [NoteTask], note: String, id: String, path: String?) -> Answer {
         let found = TaskAlert.match(tasks, note: note, id: id)
         guard let path else { return complete ? .act(found) : .unreadable }
+        // The alert's own file comes first: its id may since have passed to a copy of it.
+        if let current = read[path] {
+            let prefix = "task:\(note):"
+            guard id.hasPrefix(prefix) else { return .act(nil) }
+            let file = tasks.filter { TaskAlert.digest(path: $0.path) == path }
+            return .act(TaskAlert.match(file, note: current, id: "task:\(current):" + id.dropFirst(prefix.count)))
+        }
         // The same id and line in another file can be a copy standing in for the unread one.
         if found.map({ TaskAlert.digest(path: $0.path) }) != path && isUnread(path) { return .unreadable }
         return .act(found)
+    }
+
+    /// The note to open for an alert: the one now in its file, or else the one it was made for.
+    func note(_ id: String, path: String?) -> String { path.flatMap { read[$0] } ?? id }
+
+    /// Snoozes and device choices are stored by note id. `homes` remembers which file each was made in, so that
+    /// they follow that file when its id changes, rather than passing to a copy that took the old one.
+    func following<Value>(_ stored: [String: Value], homes: [String: String]) -> [String: Value] {
+        var kept: [String: Value] = [:], moved: [String: Value] = [:]
+        for (key, value) in stored {
+            var parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            if parts.count > 2, let home = homes[TaskAlert.lineID(key)], let current = read[home], current != parts[1] {
+                parts[1] = current
+                moved[parts.joined(separator: ":")] = value
+            } else {
+                kept[key] = value
+            }
+        }
+        return kept.merging(moved) { _, new in new }
+    }
+
+    /// Those that may be applied now: none made in a file that could not be read.
+    func applicable<Value>(_ stored: [String: Value], homes: [String: String]) -> [String: Value] {
+        stored.filter { key, _ in homes[TaskAlert.lineID(key)].map { read[$0] != nil || !isUnread($0) } ?? true }
+    }
+
+    /// The file of each stored line. A renamed or moved file is found again through its tasks.
+    func homes(_ old: [String: String], keys: Set<String>, tasks: [NoteTask]) -> [String: String] {
+        let lines = Set(keys.map(TaskAlert.lineID))
+        var paths: [String: Set<String>] = [:]
+        for item in tasks {
+            let line = TaskAlert.id(note: item.noteID, line: item.task.line)
+            if lines.contains(line) { paths[line, default: []].insert(TaskAlert.digest(path: item.path)) }
+        }
+        var next: [String: String] = [:]
+        for line in lines {
+            let known = old[line]
+            if let known, read[known] != nil || isUnread(known) {
+                next[line] = known
+            } else if let found = paths[line], found.count == 1 {
+                next[line] = found.first
+            } else {
+                next[line] = known
+            }
+        }
+        return next
     }
 
     /// The snoozes and device choices to keep. None is forgotten until every note was read.

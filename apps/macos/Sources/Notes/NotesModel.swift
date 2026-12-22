@@ -124,6 +124,8 @@ final class NotesModel {
     /// The note files the last read of every task missed, by path. Nil when the files could not be listed.
     @ObservationIgnored private(set) var tasksUnread: Set<String>? = []
     var tasksReadWasComplete: Bool { tasksUnread?.isEmpty == true }
+    /// The id of each note file the last task read did read, by path.
+    @ObservationIgnored private(set) var tasksNotes: [String: String] = [:]
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -433,7 +435,8 @@ final class NotesModel {
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
         var unread: Set<String>? = nil
-        defer { tasksUnread = unread }
+        var read: [String: String] = [:]
+        defer { (tasksUnread, tasksNotes) = (unread, read) }
         let hits = try store.search("")
         // The core leaves a note it cannot read out of the search without saying so.
         if let files = try? store.noteFiles() { unread = Set(files).subtracting(hits.map(\.meta.path)) }
@@ -448,6 +451,7 @@ final class NotesModel {
                     unread?.insert(meta.path)
                 }
             }
+            if lines != nil { read[meta.path] = meta.id }
             return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
     }

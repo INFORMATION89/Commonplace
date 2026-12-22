@@ -20,7 +20,8 @@ enum AppConfig {
 
     static let remindersKey = (
         allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
-        sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides")
+        sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides",
+        homes: "reminders.homes")
     static let reminderDefaultMinutes = 9 * 60
     static let snoozeHours = (evening: 18, morning: 9)
     /// macOS keeps no more than this many waiting notifications for an app.

@@ -191,7 +191,7 @@ struct ScheduleSheet: View {
         guard await notes.schedule(item, next) else { return }
         line = item.task.line(with: next) ?? line
       }
-      if !shared { ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = choice }
+      if !shared { ReminderCenter.shared.choose(choice, for: item, line: line) }
       if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
     }
   }

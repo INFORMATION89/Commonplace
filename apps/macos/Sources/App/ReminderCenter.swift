@@ -62,6 +62,19 @@ import UserNotifications
     sync()
   }
 
+  /// The file each snoozed or chosen line was in, as a path digest.
+  private var homes: [String: String] {
+    get { defaults.dictionary(forKey: AppConfig.remindersKey.homes) as? [String: String] ?? [:] }
+    set { defaults.set(newValue, forKey: AppConfig.remindersKey.homes) }
+  }
+
+  /// This device's choice for one task's alert, remembered with the file it was made in.
+  func choose(_ choice: Bool?, for item: NoteTask, line: String) {
+    let id = TaskAlert.id(note: item.noteID, line: line)
+    overrides[id] = choice
+    homes[id] = TaskAlert.digest(path: item.path)
+  }
+
   func sync() {
     guard !queued else { return }
     queued = true
@@ -90,10 +103,14 @@ import UserNotifications
     // A failed read leaves what is waiting as it was.
     guard let tasks = try? notes.allTasks() else { return }
     let now = Date(), calendar = Day.calendar()
+    let cleanup = AlertCleanup(unread: notes.tasksUnread, read: notes.tasksNotes)
+    (snoozed, overrides) = (cleanup.following(snoozed, homes: homes), cleanup.following(overrides, homes: homes))
+    homes = cleanup.homes(
+      cleanup.following(homes, homes: homes), keys: Set(snoozed.keys).union(overrides.keys), tasks: tasks)
     let upcoming = TaskAlert.plan(
-      tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar, limit: .max)
+      tasks, allowed: allowed, overrides: cleanup.applicable(overrides, homes: homes),
+      snoozed: cleanup.applicable(snoozed, homes: homes), now: now, calendar: calendar, limit: .max)
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
-    let cleanup = AlertCleanup(unread: notes.tasksUnread)
     (snoozed, overrides) = cleanup.remembered(
       snoozed: snoozed, overrides: overrides, tasks: tasks, open: open, rewritten: rewritten, now: now)
     let requests = await center.pendingNotificationRequests()
@@ -101,7 +118,8 @@ import UserNotifications
       requests.map { ($0.identifier, $0.content.userInfo["stamp"] as? String) }, uniquingKeysWith: { first, _ in first })
     let permitted = permission == .authorized || permission == .provisional
     let pass = cleanup.pass(
-      Self.known(requests), upcoming: upcoming, allowed: allowed, overrides: overrides,
+      Self.known(requests), upcoming: upcoming, allowed: allowed,
+      overrides: cleanup.applicable(overrides, homes: homes),
       showsContent: defaults.bool(forKey: AppConfig.remindersKey.content),
       limit: permitted ? AppConfig.pendingAlerts : 0)
     let plan = pass.plan
@@ -203,26 +221,51 @@ import UserNotifications
 
   nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
     let request = response.notification.request
-    let id = request.identifier, action = response.actionIdentifier
+    let action = response.actionIdentifier
     guard action != UNNotificationDismissActionIdentifier,
       let note = request.content.userInfo["note"] as? String
     else { return }
-    await act(action, id: id, note: note, path: request.content.userInfo["path"] as? String)
+    let content = request.content
+    let shown = Shown(
+      id: request.identifier, title: content.title, body: content.body, category: content.categoryIdentifier,
+      sound: content.sound != nil, note: note, path: content.userInfo["path"] as? String)
+    await act(action, on: shown)
+  }
+
+  /// What a clicked alert said and was made for.
+  private struct Shown: Sendable {
+    let id, title, body, category: String
+    let sound: Bool
+    let note: String
+    let path: String?
   }
 
   /// Checked again at the moment of acting. Anything stale, ambiguous or unknown opens the note and changes nothing.
-  private func act(_ action: String, id: String, note: String, path: String?) async {
+  private func act(_ action: String, on shown: Shown) async {
+    let (id, note, path) = (shown.id, shown.note, shown.path)
     await starting?.value
     guard let notes, let tasks = try? notes.allTasks() else { return }
-    let answer = AlertCleanup(unread: notes.tasksUnread).answer(tasks, note: note, id: id, path: path)
+    let cleanup = AlertCleanup(unread: notes.tasksUnread, read: notes.tasksNotes)
+    let answer = cleanup.answer(tasks, note: note, id: id, path: path)
+    let snooze = Snooze(rawValue: action)
+    let date = snooze?.date(after: Date(), calendar: Day.calendar())
     guard case .act(let found) = answer else {
+      var notice = AlertCleanup.unreadableNotice
+      if snooze != nil {
+        var again = false
+        if let date, let path { again = await repeatAlert(shown, at: date, path: path) }
+        notice = AlertCleanup.unreadableSnooze(scheduled: again)
+      }
       NSApp.activate()
-      notes.notice = AlertCleanup.unreadableNotice
+      notes.notice = notice
       return
     }
     let current = found.flatMap { $0.task.done ? nil : $0 }
-    if current != nil, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
-      snoozed[id] = date
+    if let current, let date {
+      // Under the task's id as it is now, which is not the alert's if a copy has taken that.
+      let line = TaskAlert.id(note: current.noteID, line: current.task.line)
+      snoozed[line] = date
+      homes[line] = TaskAlert.digest(path: current.path)
       return sync()
     }
     if let current, action == Self.completeAction, current.canCheck() {
@@ -230,7 +273,26 @@ import UserNotifications
       return sync()
     }
     NSApp.activate()
-    if let found { await notes.openTask(found) } else { await notes.openNote(note) }
+    if let found { await notes.openTask(found) } else { await notes.openNote(cleanup.note(note, path: path)) }
+  }
+
+  /// Snooze for a note that cannot be read: the same alert again later, and kept as a snooze for when it reads.
+  private func repeatAlert(_ old: Shown, at date: Date, path: String) async -> Bool {
+    let content = UNMutableNotificationContent()
+    (content.title, content.body, content.categoryIdentifier) = (old.title, old.body, old.category)
+    if old.sound { content.sound = .default }
+    // No stamp, so it is made afresh once the note reads again.
+    content.userInfo = ["note": old.note, "path": path]
+    let calendar = Day.calendar()
+    var when = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+    when.calendar = calendar
+    let next = UNNotificationRequest(
+      identifier: old.id, content: content,
+      trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+    guard (try? await center.add(next)) != nil else { return false }
+    snoozed[old.id] = date
+    homes[TaskAlert.lineID(old.id)] = path
+    return true
   }
 }
 
