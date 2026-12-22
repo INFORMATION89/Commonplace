@@ -108,6 +108,9 @@ private final class FirstClickHost: NSHostingView<AnyView> {
       popover.positioningRect = rect
     } else {
       popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+      // A click on a row must not make the popover key: the page would lose focus
+      // and close the list before the row's choice reached it.
+      (host.view.window as? NSPanel)?.becomesKeyOnlyIfNeeded = true
     }
   }
   func hide() { if popover.isShown { popover.performClose(nil) } }
