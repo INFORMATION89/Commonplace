@@ -13,6 +13,8 @@ export class Slash {
     this.changed(this);
   }
   get open() { return this.items.length > 0; }
+  // The text moved: the same list and current row, at the new place.
+  move() { if (this.request) this.changed(this); }
   choose(index = this.index) {
     const command = this.items[index], range = this.request?.range;
     if (!command) return false;
@@ -29,7 +31,8 @@ export class Slash {
   }
   // Returns true when the key belongs to the open list.
   key(event) {
-    if (!this.open || event.isComposing) return false;
+    // A list scrolled out of view takes no keys.
+    if (!this.open || this.hidden || event.isComposing) return false;
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
     if (step) { this.index = (this.index + step + this.items.length) % this.items.length; this.changed(this); }
     else if (event.key === "Enter" || event.key === "Tab") this.choose();

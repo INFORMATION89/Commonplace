@@ -33,14 +33,9 @@ export class Marker extends WidgetType {
 export class Checkbox extends WidgetType {
   constructor(done) { super(); this.done = done; }
   eq(other) { return other.done === this.done; }
-  // Kept and changed in place, so checking it can animate; a fresh element would just appear.
-  updateDOM(dom, view, previous) {
+  // Kept and changed in place, so its mark can fade; a fresh element just appears.
+  updateDOM(dom) {
     dom.setAttribute("aria-checked", String(this.done));
-    if (previous.done !== this.done) {
-      dom.classList.remove("toggled");
-      void dom.offsetWidth;
-      dom.classList.add("toggled");
-    }
     return true;
   }
   toDOM(view) {

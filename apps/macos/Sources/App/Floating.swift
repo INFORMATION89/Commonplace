@@ -31,7 +31,9 @@ final class FloatingPanel: NSPanel {
     let full = host.fittingSize, size = NSSize(width: full.width - 2 * margin, height: full.height - 2 * margin)
     let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
     let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
-    guard let y = fits, rect.intersects(bounds) else { return hide() }
+    // A selection taller than the room left has nowhere clear: the panel sits at the top of the visible text.
+    let inside = rect.height > size.height ? bounds.maxY - size.height - Metric.gap : nil
+    guard let y = fits ?? inside, rect.intersects(bounds) else { return hide() }
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
     setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
@@ -178,6 +180,11 @@ struct SelectionTools: View {
 
   var body: some View {
     HStack(spacing: 2) {
+      // Inside a link its own actions lead, wherever the link sits.
+      if model.state("link").isOn && !model.inTable {
+        LinkButtons(model: model)
+        Divider().frame(height: Metric.swatch)
+      }
       if !model.inTable {
         Menu {
           ForEach(styles + lists, id: \.self) { id in
@@ -198,6 +205,17 @@ struct SelectionTools: View {
     // Room for the first and last control inside the capsule's round ends.
     .padding(.horizontal, Metric.gap)
     .fixedSize()
+  }
+}
+
+private struct LinkButtons: View {
+  let model: EditorModel
+  var body: some View {
+    ForEach([("Open Link", "arrow.up.forward.square", "open"), ("Copy Link", "doc.on.doc", "copy")], id: \.2) { name, symbol, action in
+      Button { model.send("linkAction", ["action": action]) } label: { Image(systemName: symbol).frame(minWidth: Metric.barControl) }
+        .modifier(BarButtons())
+        .accessibilityLabel(name)
+    }
   }
 }
 

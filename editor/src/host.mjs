@@ -6,7 +6,7 @@ import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
 import { families, familyCss, presets as builtInPresets } from "./appearance.mjs";
-import { fontPreview, motion } from "./config.mjs";
+import { fontPreview } from "./config.mjs";
 
 // Evaluation-only connection to the Mac practice window. Plain data in both
 // directions, synthetic notes only. It is not the real-note bridge, which
@@ -26,7 +26,12 @@ export class NativeHost {
   attach(writing, notes) {
     this.writing = writing;
     this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
-      changed: ({ items, index, request }) => this.post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
+      changed: list => {
+        const { items, index, request } = list, rect = request?.rect() ?? null;
+        const inView = !!rect && rect.bottom > 0 && rect.top < innerHeight;
+        list.hidden = !!request && !inView;
+        this.post({ type: "slash", items: items.map(item => item.id), index, rect: inView ? rect : null });
+      } });
     window.addEventListener("keydown", event => this.keydown(event), true);
     window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
     for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
@@ -82,6 +87,8 @@ export class NativeHost {
   send(message) { this.post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
+    // The paste chooser has the keys while it is open.
+    if (this.writing.chooser) return;
     if (this.slashList.key(event)) return;
     if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
     if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
@@ -119,20 +126,16 @@ export class NativeHost {
     }
     if (Object.keys(parts).length) this.post({ type: "state", state: parts });
   }
-  place({ selection, empty, focused, scrolled, source }) {
+  place({ selection, empty, focused, source }) {
     const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
     const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
-    // The selection scrolls with the text, so its controls step aside and
-    // return beside the selection instead of chasing it.
-    // A little scrolling is ignored: the bar stays until the page has moved this far from where it appeared.
-    if (scrolled) {
-      if (this.tools && Math.abs(scrollY - this.toolsAt) < motion.toolsHideScroll) return;
-      this.hideTools();
-      return;
-    }
-    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; this.post({ type: "tools", rect: selection }); } else this.hideTools();
+    if (!visible) return this.hideTools();
+    // The bar follows the part of the selection that is in view.
+    this.tools = true;
+    this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(0, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
   selectionChanged() { this.dismissed = false; }
+  slashMove() { this.slashList?.move(); }
   slash(request) {
     // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.
     if (!this.android) this.slashList.update(request);

@@ -20,14 +20,15 @@ import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
 import { dragField, slide, still } from "./dropslot.mjs";
 import { BlockDrag } from "./dragging.mjs";
-import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted } from "./links.mjs";
+import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
+import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
-import { assets as assetLimits, reading, library as libraryLimits, motion } from "./config.mjs";
+import { assets as assetLimits, reading, library as libraryLimits, motion, dragging } from "./config.mjs";
 import { dialect } from "./inline.mjs";
 
 export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -140,7 +141,8 @@ export class Writing {
           if (range) view.dispatch({ changes: range, userEvent: "delete.cut", scrollIntoView: true });
           return !!range;
         },
-        drop: event => this.dropped(event), click: event => this.clicked(event), mouseup: event => this.released(event),
+        drop: event => this.dropped(event), click: event => this.clicked(event), mousedown: event => { this.pressed = { x: event.clientX, y: event.clientY }; },
+        mouseup: event => this.released(event),
       }),
       this.keys.of(keymap.of(this.bound())),
       keymap.of([
@@ -201,17 +203,6 @@ export class Writing {
     this.view.contentDOM.addEventListener("pointerdown", () => { this.escaped = false; this.view.setTabFocusMode(false); }, true);
     const scrolled = () => {
       this.moved = true;
-      // The slash list steps aside while scrolling and comes back when it stops,
-      // as the selection bar does, at the caret's new place.
-      if (this.slashStart !== null) {
-        this.host.slash(null);
-        clearTimeout(this.slashReturn);
-        this.slashReturn = setTimeout(() => {
-          const { state } = this.view, range = state.selection.main, line = state.doc.lineAt(range.head);
-          if (this.slashStart === null || !range.empty || range.head !== line.to || !line.text.startsWith("/")) return;
-          this.host.slash({ query: line.text, rect: () => this.rect(line.from, line.to), range: { from: line.from, to: line.to } });
-        }, motion.scrollSettleMs);
-      }
       this.schedule();
     };
     window.addEventListener("scroll", scrolled, { passive: true });
@@ -237,6 +228,8 @@ export class Writing {
     }
     this.note = next;
     this.slashStart = this.pending = this.counts = this.formats = null;
+    this.host.slash?.(null);
+    this.chooser?.close();
     this.rename(this.app && next.title === libraryLimits.untitled ? "" : next.title);
     this.styles.apply(next);
     if (this.view.state !== next.state) this.view.setState(next.state ?? this.createState(next));
@@ -620,6 +613,16 @@ export class Writing {
     if (protectedAt(state, range.head)) return false;
     const url = pastedUrl(text), draft = url && !range.empty && linkDraft(state);
     const rows = parseTabular(text), own = this.clipboard.markdownFor(text) ?? pastedList(data);
+    // Android keeps its own paste behavior.
+    if (url && !this.host.android) {
+      if (draft && !draft.existing) { event.preventDefault(); this.offerLink(data, url, draft); return true; }
+      if (range.empty && own === null && !linkAt(state, range.head) && !openDestination(state, range.head)) {
+        event.preventDefault();
+        const insert = "[" + label(readableLabel(url, pastedTitle(data, url))) + "](" + destination(url) + ")";
+        this.dispatch(this.view, { changes: { from: range.head, insert }, selection: { anchor: range.head + insert.length } }, "input.paste");
+        return true;
+      }
+    }
     if (!draft && own === null && !rows) return false;
     event.preventDefault();
     if (draft) this.dispatch(this.view, linkChange(state, draft, draft.text, url), "input.paste");
@@ -631,6 +634,27 @@ export class Writing {
     }
     else this.insertTable(rows);
     return true;
+  }
+  // A link pasted over words: ask before anything changes, and act only if the
+  // same note still has the same text and selection.
+  offerLink(data, url, draft) {
+    const { view } = this, note = this.note, { doc, selection } = view.state, short = readableLabel(url, pastedTitle(data, url));
+    this.chooser?.close();
+    this.host.hideTools?.();
+    this.chooser = pasteChooser({
+      rect: () => this.rect(draft.from, draft.to),
+      choices: [{ id: "keep", title: "Link Selected Text", preview: draft.text }, { id: "replace", title: "Replace with Link", preview: short }],
+      url,
+      done: (choice, refocus) => {
+        this.chooser = null;
+        if (refocus) view.focus();
+        if (!choice || this.note !== note || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
+        const change = linkChange(view.state, draft, choice === "keep" ? draft.text : short, url);
+        // The linked words stay selected.
+        const insert = change.changes.insert;
+        this.dispatch(view, { changes: change.changes, selection: { anchor: draft.from + 1, head: draft.from + insert.lastIndexOf("](") } }, "input.paste");
+      },
+    });
   }
   dropped(event) {
     const files = [...event.dataTransfer?.files ?? []];
@@ -672,7 +696,12 @@ export class Writing {
     return true;
   }
   clicked(event) {
-    if (!(apple ? event.metaKey : event.ctrlKey) || event.button !== 0) return false;
+    if (event.button !== 0) return false;
+    // A plain click opens a link once; a drag, a second click or a modified click
+    // never does. Touch and Android keep the modifier.
+    const modified = apple ? event.metaKey : event.ctrlKey, at = this.pressed;
+    if (!modified && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+      || !this.view.state.selection.main.empty || !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) > dragging.threshold)) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
     return pos !== null && !!event.target.closest(".link") && this.linkAction({ action: "open", position: pos });
   }
@@ -890,6 +919,8 @@ export class Writing {
     const { view } = this, anchor = this.anchor();
     this.cells.active?.close();
     this.slashStart = this.pending = this.painted = this.counts = null;
+    this.host.slash?.(null);
+    this.chooser?.close();
     const source = !this.flags.source;
     view.dispatch({ effects: [this.presentation.reconfigure(source ? [] : visual)] });
     // Only after the state accepted the change.
@@ -1082,15 +1113,23 @@ export class Writing {
       this.animation?.cancel();
       this.painted = this.flight = null;
     }
+    if (update.docChanged || update.selectionSet) this.chooser?.close();
     const raw = !state.field(visual, false), changed = update.docChanged || update.selectionSet;
     if (raw && changed) this.pending = null;
     if (!raw && !update.view.composing && changed) {
       const range = state.selection.main, line = state.doc.lineAt(range.head), previous = startState.doc.lineAt(startState.selection.main.head);
       if (update.docChanged && line.text === "/" && !previous.length && range.head === line.to && update.transactions.some(tr => tr.isUserEvent("input.type"))) this.slashStart = line.from;
       if (this.slashStart !== null) {
-        const valid = update.docChanged && line.from === this.slashStart && range.empty && range.head === line.to && line.text.startsWith("/") && !protectedAt(state, range.head);
-        this.host.slash(valid ? { query: line.text, rect: () => this.rect(line.from, line.to), range: { from: line.from, to: line.to } } : null);
-        if (!valid) this.slashStart = null;
+        // The slash line is remembered while it stays a slash line, so typing at its
+        // end reopens a dismissed list. Only typing and deleting open it.
+        if (update.docChanged) this.slashStart = update.changes.mapPos(this.slashStart, -1);
+        const at = state.doc.lineAt(this.slashStart);
+        if (at.from !== this.slashStart || !at.text.startsWith("/") || protectedAt(state, at.to)) { this.slashStart = null; this.host.slash(null); }
+        else {
+          const typed = update.docChanged && update.transactions.some(tr => tr.isUserEvent("input.type") || tr.isUserEvent("delete"));
+          const open = typed && range.empty && range.head === at.to;
+          this.host.slash(open ? { query: at.text, rect: () => this.rect(at.from, at.to), range: { from: at.from, to: at.to } } : null);
+        }
       }
       if (update.transactions.some(tr => tr.isUserEvent("select") || tr.isUserEvent("undo"))) this.pending = null;
     }
@@ -1160,7 +1199,9 @@ export class Writing {
       this.flight = args ? shown : null;
       this.painted = rect;
     } else this.painted = this.flight = null;
-    this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, scrolled: !!this.moved, source: this.raw });
+    // After scrolling or reflow, open surfaces follow their place in the text.
+    if (this.moved) { this.host.slashMove?.(); this.chooser?.move(); }
+    this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, source: this.raw });
     this.moved = false;
     this.drag?.follow();
   }

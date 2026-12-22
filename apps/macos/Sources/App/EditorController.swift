@@ -255,10 +255,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .ready: isReady()
     case .tools(let rect): place(tools, rect, above: true, leading: false)
     case .slash(let items, let index, let rect):
+      // Only a new list or row is announced; the list following a scroll is not.
+      let changed = !slashPanel.isShown || slash.items.map(\.id) != items.map(\.id) || slash.index != index
       slash.items = items
       slash.index = index
       if let rect, !items.isEmpty { slashPanel.show(at: local(rect), of: web) } else { slashPanel.hide() }
-      if let command = items.indices.contains(index) ? items[index] : nil {
+      if changed, let command = items.indices.contains(index) ? items[index] : nil {
         NSAccessibility.post(element: web as Any, notification: .announcementRequested,
           userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
       }
@@ -363,13 +365,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private func extend(_ menu: NSMenu) {
     let target = model.context
     guard target.editor, !model.flags.source else { return }
-    var items: [NSMenuItem] = []
+    // What was clicked comes first: the link's actions lead the menu, the text actions follow.
     if let position = target.link {
-      for (title, action) in [("Open Link", "open"), ("Edit Link…", "edit"), ("Copy Link", "copy"), ("Remove Link", "remove")] {
-        items.append(ActionItem(title) { [model] in model.send("linkAction", ["action": action, "position": position]) })
+      for (offset, (title, action)) in [("Open Link", "open"), ("Copy Link", "copy"), ("Edit Link…", "edit"), ("Remove Link", "remove")].enumerated() {
+        menu.insertItem(ActionItem(title) { [model] in model.send("linkAction", ["action": action, "position": position]) }, at: offset)
       }
-      items.append(.separator())
+      menu.insertItem(.separator(), at: 4)
     }
+    var items: [NSMenuItem] = []
     if let position = target.picture {
       items.append(ActionItem(target.asFile == true ? "Show as Picture" : "Show as File") { [model] in model.send("run", ["id": "pictureForm", "args": ["position": position]]) })
       if target.asFile != true {
@@ -462,30 +465,89 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 
 // MARK: Link form
 
+/// What a link can show in place of words of its own. Made from the address alone; the address never changes.
+enum LinkText: String, CaseIterable, Identifiable {
+  case title, siteTitle, address, custom
+  var id: Self { self }
+  var label: String {
+    switch self {
+    case .title: "Title"
+    case .siteTitle: "Site / Title"
+    case .address: "Simplified Address"
+    case .custom: "Custom"
+    }
+  }
+  /// The words for `address`, or nil when this choice writes none.
+  func words(for address: String) -> String? {
+    let typed = address.trimmingCharacters(in: .whitespaces)
+    guard self != .custom, !typed.isEmpty, let parts = URLComponents(string: typed.contains(":") ? typed : "https://" + typed) else { return nil }
+    if parts.scheme?.lowercased() == "mailto" { return parts.path }
+    guard let host = parts.host, !host.isEmpty else { return nil }
+    let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    let page = Self.pageName(parts.path)
+    switch self {
+    case .title: return page.isEmpty ? site : page
+    case .siteTitle: return page.isEmpty ? site : "\(site) / \(page)"
+    case .address: return site + (parts.path == "/" ? "" : parts.path)
+    case .custom: return nil
+    }
+  }
+  /// The readable last part of a path: identifiers and index pages give nothing.
+  private static func pageName(_ path: String) -> String {
+    guard var last = path.split(separator: "/").last.map(String.init) else { return "" }
+    last = last.replacing(/\.(html?|php|aspx?|jsp)$/.ignoresCase(), with: "")
+    let letters = last.contains(where: \.isLetter), digits = last.contains(where: \.isNumber)
+    let identifier = !letters || last.wholeMatch(of: /[0-9a-fA-F\-]{8,}/) != nil || (digits && last.wholeMatch(of: /[A-Za-z0-9]{10,}/) != nil)
+    guard !identifier, !["index", "home", "default"].contains(last.lowercased()) else { return "" }
+    let words = last.replacing(/[-_+]+/, with: " ").trimmingCharacters(in: .whitespaces)
+    return words.prefix(1).uppercased() + words.dropFirst()
+  }
+  /// Which choice the form starts on: existing words are kept as Custom unless they are one of these.
+  static func starting(text: String, address: String) -> LinkText {
+    text.isEmpty ? .title : allCases.first { $0.words(for: address) == text } ?? .custom
+  }
+}
+
 struct LinkForm: View {
   enum Action { case save(String, String), perform(String), cancel }
   let draft: LinkDraft
   let act: (Action) async -> Bool
   @State private var text = ""
   @State private var url = ""
+  @State private var shown = LinkText.custom
   @State private var invalid = false
   @FocusState private var editing: Bool
 
   var body: some View {
     Form {
-      TextField("Text", text: $text)
-      TextField("Address", text: $url, prompt: Text("example.com")).focused($editing)
-        .onChange(of: url) { invalid = false }
-      if invalid { Text("Enter a web or email address.").foregroundStyle(.red).font(.callout) }
       HStack {
-        if draft.existing {
-          Button("Open") { perform("open") }
-          Button("Copy") { perform("copy") }
-          Button("Remove", role: .destructive) { perform("remove") }
+        TextField("Text", text: Binding(get: { text }, set: { words in text = words; shown = .custom }))
+        Menu(shown.label) {
+          ForEach(LinkText.allCases) { choice in
+            let preview = choice.words(for: url)
+            Toggle(preview.map { "\(choice.label): \($0)" } ?? choice.label,
+              isOn: Binding(get: { shown == choice }, set: { _ in choose(choice) }))
+              .disabled(choice != .custom && preview == nil)
+          }
         }
-        Spacer()
-        Button("Cancel", role: .cancel) { Task { _ = await act(.cancel) } }.keyboardShortcut(.cancelAction)
-        Button(draft.existing ? "Save" : "Add Link", action: save).keyboardShortcut(.defaultAction).disabled(url.isEmpty)
+        .fixedSize()
+        .accessibilityLabel("Text display")
+        .accessibilityValue(shown.label)
+      }
+      HStack {
+        TextField("Address", text: $url, prompt: Text("example.com")).focused($editing)
+          .onChange(of: url) { invalid = false; if let words = shown.words(for: url) { text = words } }
+        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string) } label: { Image(systemName: "doc.on.doc") }
+          .buttonStyle(.borderless)
+          .disabled(url.isEmpty)
+          .help("Copy Address")
+          .accessibilityLabel("Copy Address")
+      }
+      if invalid { Text("Enter a web or email address.").foregroundStyle(.red).font(.callout) }
+      // One row, or two when the labels would not fit.
+      ViewThatFits(in: .horizontal) {
+        HStack { remove; Spacer(); confirm }
+        VStack(alignment: .trailing) { confirm; remove }.frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
     .padding()
@@ -493,8 +555,23 @@ struct LinkForm: View {
     .onAppear {
       text = draft.text
       url = draft.url
+      shown = LinkText.starting(text: draft.text, address: draft.url)
       editing = true
     }
+  }
+  @ViewBuilder private var remove: some View {
+    if draft.existing { Button("Remove Link", role: .destructive) { perform("remove") }.fixedSize() }
+  }
+  private var confirm: some View {
+    HStack {
+      Button("Cancel", role: .cancel) { Task { _ = await act(.cancel) } }.keyboardShortcut(.cancelAction)
+      Button(draft.existing ? "Save" : "Add Link", action: save).keyboardShortcut(.defaultAction).disabled(url.isEmpty)
+    }
+    .fixedSize()
+  }
+  private func choose(_ choice: LinkText) {
+    shown = choice
+    if let words = choice.words(for: url) { text = words }
   }
   private func perform(_ name: String) { Task { _ = await act(.perform(name)) } }
   private func save() { Task { invalid = !(await act(.save(text, url))) } }

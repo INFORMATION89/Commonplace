@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel } from "../src/links.mjs";
+import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel, readableLabel, linkTitle, openDestination } from "../src/links.mjs";
+import { Slash } from "../src/slash.mjs";
 import { visual } from "../src/markdown.mjs";
 import { documentState, change } from "./support.mjs";
 
@@ -33,4 +34,33 @@ test("backslashes before a bracket or the end survive editing twice", () => {
     }
     assert.equal(documentState(text).field(visual).links.length, 1, text);
   }
+});
+
+test("generated labels are readable and never change the address", () => {
+  const cases = [
+    ["https://www.example.com/", "example.com"],
+    ["https://example.com/guides/getting-started.html?utm=x#part", "Getting started – example.com"],
+    ["https://example.com/p/8f3a9c2b7d1e", "example.com"],
+    ["https://example.com/12345", "example.com"],
+    ["https://example.com/%D9%85%D9%82%D8%A7%D9%84", "مقال – example.com"],
+    ["mailto:a@example.com", "a@example.com"],
+  ];
+  for (const [url, expected] of cases) assert.equal(readableLabel(url), expected, url);
+  assert.equal(readableLabel("https://example.com/a", "  A page\n title "), "A page title");
+  assert.equal(readableLabel("https://example.com/", "https://example.com/"), "example.com");
+  assert.equal(linkTitle("https://example.com/a?b=1"), "example.com\nhttps://example.com/a?b=1");
+});
+test("an address typed inside a link is not wrapped again", () => {
+  assert.equal(openDestination(documentState("see [a]("), 8), true);
+  assert.equal(openDestination(documentState("see <"), 5), true);
+  assert.equal(openDestination(documentState("see "), 4), false);
+});
+test("moving the slash list keeps its current row, and a list out of view takes no keys", () => {
+  const list = new Slash({ available: () => [{ id: "heading1", label: "Heading 1", aliases: [] }, { id: "heading2", label: "Heading 2", aliases: [] }], run() {}, changed() {} });
+  list.update({ query: "/head", range: { from: 0, to: 5 } });
+  list.hover(1);
+  list.move();
+  assert.equal(list.index, 1);
+  list.hidden = true;
+  assert.equal(list.key({ key: "Enter" }), false);
 });

@@ -29,6 +29,45 @@ export const label = text => text.replace(/[\r\n]+/g, " ").replace(/\\+(?=[[\]]|
 export const unlabel = text => text.replace(/\\+(?=[[\]]|$)/g, run => run.slice(0, Math.floor(run.length / 2)));
 export const quoted = text => text.replace(/[\r\n]+/g, " ").replace(/[\\"]/g, "\\$&");
 
+const decoded = text => { try { return decodeURIComponent(text); } catch { return text; } };
+// An identifier no one reads: digits, long hex, or letters and digits run together.
+const opaque = word => !/\p{L}/u.test(word) || /^[\da-f-]{8,}$/i.test(word) || (/^[A-Za-z\d]{10,}$/.test(word) && /\d/.test(word) && /[A-Za-z]/.test(word));
+export const siteName = url => {
+  try { const parsed = new URL(url); return parsed.protocol === "mailto:" ? decoded(parsed.pathname) : parsed.hostname.replace(/^www\./i, ""); }
+  catch { return url; }
+};
+// The readable part of an address's path, or nothing when there is none.
+export function pageName(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "mailto:") return "";
+    const last = decoded(parsed.pathname.split("/").filter(Boolean).at(-1) ?? "").replace(/\.(html?|php|aspx?|jsp)$/i, "");
+    if (!last || /^(index|home|default)$/i.test(last) || opaque(last)) return "";
+    const words = last.replace(/[-_+]+/g, " ").trim();
+    return words.charAt(0).toLocaleUpperCase() + words.slice(1);
+  } catch { return ""; }
+}
+// A short name made from the address alone, or from a title already on the
+// clipboard. Queries never appear in it; the address itself is not changed.
+export function readableLabel(url, title = "") {
+  const given = title.replace(/\s+/g, " ").trim();
+  if (given && !/^[a-z]+:\S*$/i.test(given)) return given;
+  const name = pageName(url), site = siteName(url);
+  return name && name.toLowerCase() !== site.toLowerCase() ? `${name} – ${site}` : site;
+}
+// The words of the one link on the clipboard that points at this address. The
+// markup is only parsed, never shown, so nothing in it is fetched.
+export function pastedTitle(data, url) {
+  const html = data?.getData("text/html");
+  if (!html || typeof DOMParser === "undefined") return "";
+  const anchors = new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]");
+  return anchors.length === 1 && anchors[0].getAttribute("href") === url ? anchors[0].textContent : "";
+}
+// The caret sits where a link's address is being written.
+export const openDestination = (state, pos) => /(\]\(|<)$/.test(state.sliceDoc(state.doc.lineAt(pos).from, pos));
+// What hovering shows: the site first, then the whole address.
+export const linkTitle = url => siteName(url) === url ? url : siteName(url) + "\n" + url;
+
 export function linkAt(state, pos) {
   return state.field(visual, false)?.links.find(link => link.from <= pos && pos <= link.to) ?? null;
 }
