@@ -30,7 +30,7 @@ struct EmptyList: Equatable {
                     title: "No notes directly in \(placeTitle)", message: "Include Nested Notes is off.",
                     action: .includeNested)
             }
-            return EmptyList(title: "No books or notes in \(placeTitle) yet", action: .newBook(under: path))
+            return EmptyList(title: "No books or notes yet", action: .newBook(under: path))
         // No button: a new note would be made outside the book.
         case .book: return EmptyList(title: "No notes in \(placeTitle)", message: "Move a note here with Move To.")
         }
@@ -42,5 +42,24 @@ extension NoteDrop {
     static func welcomes(_ drag: NoteDragSession.Drag?, on destination: String, folderOf: (String) -> String?) -> Bool {
         guard let drag, drag.ids.count == 1, let id = drag.ids.first else { return false }
         return folderOf(id) != destination
+    }
+}
+
+/// Where the keyboard is when a note command is chosen, and so what it may act on.
+enum CommandFocus: Equatable {
+    /// The list's rows.
+    case rows
+    /// The sidebar, or the list's header and search field.
+    case aside
+    /// The note, its ellipsis, the inspector, or nothing in particular.
+    case note
+
+    /// Never a note the person is not looking at: from the rows only the selection, beside them nothing.
+    func targets(selected: [String], open: String?) -> [String] {
+        switch self {
+        case .rows: selected
+        case .aside: []
+        case .note: [open].compactMap { $0 }
+        }
     }
 }

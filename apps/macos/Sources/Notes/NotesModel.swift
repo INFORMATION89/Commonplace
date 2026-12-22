@@ -259,6 +259,7 @@ final class NotesModel {
         var everywhere: Bool
         var note: String?
         var place: Place?
+        var deleted = false
     }
     private(set) var backVisits: [Visit] = []
     private(set) var forwardVisits: [Visit] = []
@@ -272,7 +273,7 @@ final class NotesModel {
 
     /// Goes into a binder or book from a row or from a note's own location.
     func jumpToContainer(_ path: String) async {
-        await jump { self.performShow(self.roles.isBook(path) ? .book(path) : .binder(path)) }
+        await jump { self.performShow(path.isEmpty ? .all : self.roles.isBook(path) ? .book(path) : .binder(path)) }
     }
 
     func goBack() async { await step(back: true) }
@@ -284,7 +285,7 @@ final class NotesModel {
             let from = self.visit()
             await go()
             let now = self.visit()
-            guard (now.scope, now.note) != (from.scope, from.note) else { return }
+            guard (now.scope, now.note) != (from.scope, from.note) || now.deleted != from.deleted else { return }
             self.backVisits.append(from)
             self.forwardVisits = []
         }
@@ -302,10 +303,12 @@ final class NotesModel {
                 self.backVisits.append(here)
             }
             self.searching?.cancel()
-            self.query = next.query
-            self.performShow(next.scope, everywhere: next.everywhere)
+            // The note first, so the list arrives with it open and can then put the reader's row back.
             // A note that has since gone leaves the reader where they are.
             if let id = next.note { await self.performOpen(id, place: next.place) }
+            self.query = next.query
+            self.performShow(next.scope, everywhere: next.everywhere)
+            if next.deleted { self.performShowDeleted() }
         }
     }
 
@@ -314,7 +317,7 @@ final class NotesModel {
         let last = places.load()
         return Visit(
             scope: scope, query: query, everywhere: searchesEverywhere, note: open?.meta.id,
-            place: last?.id == open?.meta.id ? last?.place : nil)
+            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted)
     }
 
     private func performShow(_ next: Scope, everywhere: Bool = false) {
@@ -941,9 +944,13 @@ final class NotesModel {
     func showDeleted() async {
         await enqueue {
             guard await self.leave() else { return }
-            self.showingDeleted = true
-            self.attempt("Recently Deleted could not be listed") { try self.reloadDeleted() }
+            self.performShowDeleted()
         }
+    }
+
+    private func performShowDeleted() {
+        showingDeleted = true
+        attempt("Recently Deleted could not be listed") { try reloadDeleted() }
     }
 
     /// Shows one binder, the loose notes, or the whole library.
@@ -1021,6 +1028,8 @@ final class NotesModel {
             notice = Notice(kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
             return nil
         }
+        // Before anything is written: the place being left records how far into its note the reader was.
+        guard await leave() else { return nil }
         // A book needs a binder above it; only an explicit role makes one.
         if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
         next.set(path, role)
@@ -1038,6 +1047,11 @@ final class NotesModel {
         backVisits.append(from)
         forwardVisits = []
         return path
+    }
+
+    /// Where a binder or book can be made: the root and every binder.
+    var containerDestinations: [String] {
+        [""] + Set(binders).union(roles.folders).filter { !$0.isEmpty && !roles.isBook($0) }.sorted()
     }
 
     /// One place a note can be filed: Loose Notes (the root) or a folder.
@@ -1169,11 +1183,6 @@ final class NotesModel {
             await enqueue { await self.performMove(id, to: to, undoing: offer) }
         case nil: return
         }
-    }
-
-    /// Shows the folder a note is in, as the book or binder it is.
-    func showContainer(_ path: String) async {
-        await showScope(roles.isBook(path) ? .book(path) : .binder(path))
     }
 
     // MARK: Search and refresh

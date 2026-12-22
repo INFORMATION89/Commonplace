@@ -146,3 +146,34 @@ extension ModelScopeTests {
         #expect(rig.model.containers.isEmpty)
     }
 }
+
+extension ModelScopeTests {
+    @Test func noteCommandsNeverReachANoteThatIsNotInView() {
+        #expect(CommandFocus.rows.targets(selected: [], open: "other") == [])
+        #expect(CommandFocus.rows.targets(selected: ["a", "b"], open: "other") == ["a", "b"])
+        #expect(CommandFocus.aside.targets(selected: ["a"], open: "other") == [])
+        #expect(CommandFocus.note.targets(selected: ["a", "b"], open: "other") == ["other"])
+        #expect(CommandFocus.note.targets(selected: [], open: nil) == [])
+    }
+
+    @Test func aBinderRowStaysUnderTheKeyboardAndIsReturnedTo() {
+        func kept(returning: Bool = false, moved: Bool = false, openChanged: Bool = false) -> String? {
+            ListRow.keptContainer(returning: returning, remembered: "Left", moved: moved, openChanged: openChanged, selected: "On")
+        }
+        #expect(kept() == "On")
+        #expect(kept(returning: true, moved: true) == "Left")
+        #expect(kept(moved: true) == nil)
+        #expect(kept(openChanged: true) == nil)
+    }
+
+    @Test func backReturnsToRecentlyDeletedAfterAJumpOutOfIt() async {
+        let rig = Rig()
+        rig.store.add("a", title: "A", in: "", text: "alpha")
+        await rig.model.start()
+        await rig.model.showDeleted()
+        await rig.model.jumpToNote("a")
+        #expect(!rig.model.showingDeleted)
+        await rig.model.goBack()
+        #expect(rig.model.showingDeleted)
+    }
+}

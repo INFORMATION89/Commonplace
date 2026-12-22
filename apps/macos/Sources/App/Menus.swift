@@ -106,26 +106,30 @@ import AppKit
   static let finderNoteID = NSUserInterfaceItemIdentifier("note.finder")
   static let goToListID = NSUserInterfaceItemIdentifier("note.goToList")
   /// What can be done to the note list and the open note.
-  static func noteActions(_ window: WindowController) -> [NSMenuItem] {
+  static func noteActions(_ window: WindowController, target: (@MainActor () -> [String])? = nil) -> [NSMenuItem] {
     guard window.library != nil else { return [] }
-    let open: @MainActor () -> Bool = { window.library?.notes.openID != nil }
-    let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote() }
+    let target = target ?? { window.commandNoteIDs }
+    let open: @MainActor () -> Bool = {
+      guard let id = window.library?.notes.openID else { return false }
+      return target() == [id]
+    }
+    let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote(target()) }
     delete.identifier = Self.deleteNoteID
     delete.keyEquivalentModifierMask = [.command, .option]
-    delete.available = open
+    delete.available = { !target().isEmpty }
     let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote() }
     rename.keyEquivalentModifierMask = [.command, .shift]
     rename.identifier = Self.renameNoteID
     rename.available = open
     // As in Apple Notes: Shift-Command-P. A note that has never been edited has no id to pin by yet.
-    let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin() }
+    let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin(target()) }
     pin.keyEquivalentModifierMask = [.command, .shift]
     pin.identifier = Self.pinNoteID
-    pin.retitle = { window.pinMenuTitle }
-    pin.available = { window.canPinTarget }
+    pin.retitle = { window.pinTitle(target()) }
+    pin.available = { window.canPin(target()) }
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
-    finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }
+    finder.available = { open() && window.library?.notes.openPath != nil && window.library?.folder != nil }
     let binder = ActionItem("Show in Binder", symbol: "folder") {
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
       let folders = NoteFolders(path: path)
@@ -136,7 +140,7 @@ import AppKit
       guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
       return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
     }
-    binder.available = { window.library?.notes.openFolders?.isEmpty == false }
+    binder.available = { open() && window.library?.notes.openFolders?.isEmpty == false }
     let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
     info.available = open
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
@@ -148,14 +152,16 @@ import AppKit
     let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote() }
+    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote(target()) }
     // Not Shift-Command-M: that is Inline Code in the editor.
     move.keyEquivalentModifierMask = [.command, .option]
-    move.available = { window.commandNoteIDs.count == 1 }
+    move.available = { target().count == 1 }
     let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
     book.keyEquivalentModifierMask = [.command, .shift]
     book.available = { window.library != nil }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
+    let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
+    newBinder.available = { window.library != nil }
+    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, newBinder, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).

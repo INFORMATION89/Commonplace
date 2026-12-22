@@ -12,11 +12,13 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 - Grouped lists already distinguish same-named places; no change.
 - Proposed only, nothing built: [storage and reminder contracts](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built) ([D-114](DECISIONS.md)), [Quick Sticky draft safety](specs/LIBRARY_UI.md).
 
-**Limits.** No "Move a Note Here…" button, no New Binder choice inside New Book, no "Open Existing Book" after a refused name, no shortcuts for Back and Forward (⌘[ and ⌘] belong to the editor). Books, list symbols and colors, creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
+**Review corrections.** Note commands act only on what is in view (selected rows from the list; nothing from the sidebar, search field or a binder row; the open note from the note and its ellipsis). A selected binder row survives refreshes and Back returns to it, with search text and scroll. Back returns to Recently Deleted. A book title menu has Show in Binder or Show in Library. New Binder and New Book use one sheet that shows the destination and can name a new binder. Binder and book rows have a context menu; New Binder is in the File menu.
+
+**Limits.** Books exist only as folders with a role: create, list, open. Not built: symbols and colors, Book Info, rename, move or removal of a filled book or binder, New Note Here, "Move a Note Here…", "Open Existing Book" after a refused name, no shortcuts for Back and Forward (⌘[ and ⌘] belong to the editor). List symbols and colors, creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
 
 **Waiting on the owner.** D-114 parts A, C, D, E, F. Site icon files (Batch 1).
 
-**Checks run.** Type check of app and tests with stubbed bindings; 71 logic tests in 10 suites (`ModelScope`, `ModelFiling`, `Library`, `ListView`, `ListRows`, `ModelTests` filter) using a core build copied from an identical core. Not run: the app, its self-test (the new slash click check is type-checked only), the editor suites, the full test suite, lint.
+**Checks run.** Type check of app and tests with stubbed bindings; 74 logic tests in 10 suites (`ModelScope`, `ModelFiling`, `Library`, `ListView`, `ListRows`, `ModelTests` filter) using a core build copied from an identical core. Not run: the app, its self-test (the new slash click check is type-checked only), the editor suites, the full test suite, lint.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
@@ -28,6 +30,10 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 - [ ] Child rows: click, Return, arrow keys, VoiceOver label, large text, dark; a modified click only selects.
 - [ ] New Binder and New Book: empty library, taken name, unreadable `roles.json`, Back afterwards.
 - [ ] Back and Forward and the search scope picker in a narrow list.
+- [ ] Delete, Pin, Move, Rename with a binder row, an empty list, the sidebar, the search field, the editor and its ellipsis, each with an unrelated note open.
+- [ ] Back from a book with the sidebar hidden: row, search text, scroll. Back to Recently Deleted.
+- [ ] New sheet: with the sidebar hidden, New Binder from the picker, taken name keeps what was typed, Escape, large text, VoiceOver.
+- [ ] Book title menu and binder row menu: keyboard, VoiceOver, long names.
 - [ ] Independent storage and recovery review (filing, roles writes) and the safety tests.
 
 ## Batch 1 · Mac List and writing · started 2026-12-21

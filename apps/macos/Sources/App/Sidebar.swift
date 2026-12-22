@@ -42,6 +42,8 @@ import UniformTypeIdentifiers
   var newBookName = ""
   /// Whether the name being asked for is a binder's rather than a book's.
   var newIsBinder = false
+  /// Where a binder made from the book's destination picker will go.
+  var newBinderBase = ""
 
   /// Asks for the name of a new book, or binder, inside `parent`.
   func askName(under parent: String, binder: Bool = false) {
@@ -159,25 +161,81 @@ struct LibrarySidebar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("evaluationLabel")
     }
-    .alert(state.newIsBinder ? "New Binder" : "New Book", isPresented: Binding(get: { state.newBookParent != nil }, set: { if !$0 { state.newBookParent = nil } })) {
-      TextField("Name", text: $state.newBookName)
-      Button("Create") {
-        let parent = state.newBookParent ?? ""
-        let name = state.newBookName
-        let binder = state.newIsBinder
-        state.newBookParent = nil
-        Task {
-          let made = binder ? await notes.createBinder(named: name, under: parent) : await notes.createBook(named: name, under: parent)
-          // Its binders open, so the new one is in sight.
-          let parts = (made ?? "").split(separator: "/")
-          if parts.count > 1 {
-            for end in 1..<parts.count { state.expanded.insert(parts.prefix(end).joined(separator: "/")) }
+    .sheet(isPresented: Binding(get: { state.newBookParent != nil }, set: { if !$0 { state.newBookParent = nil } })) {
+      NewContainerSheet(notes: notes, state: state)
+    }
+  }
+}
+
+/// Names a new binder or book and shows where it goes. A binder made from here for a book is only
+/// created together with it, so Cancel leaves nothing behind and the typed name is kept.
+private struct NewContainerSheet: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  @State private var destination = ""
+  @State private var binderName = ""
+  @State private var creating = false
+  private static let newBinder = "/new"
+
+  var body: some View {
+    let binder = state.newIsBinder
+    let inNewBinder = destination == Self.newBinder
+    VStack(alignment: .leading, spacing: Metric.gap) {
+      Text(binder ? "New Binder" : "New Book").font(.headline)
+      Form {
+        HStack {
+          Image(systemName: binder ? "folder" : "book.pages").accessibilityHidden(true)
+          TextField("Name", text: $state.newBookName)
+        }
+        Picker("In", selection: $destination) {
+          ForEach(notes.containerDestinations, id: \.self) { path in
+            Text(path.isEmpty ? "Library" : path.split(separator: "/").joined(separator: " › ")).tag(path)
+          }
+          if !binder {
+            Divider()
+            Text("New Binder…").tag(Self.newBinder)
           }
         }
+        if inNewBinder {
+          TextField(state.newBinderBase.isEmpty ? "New binder in Library" : "New binder in \(state.newBinderBase)", text: $binderName)
+        }
       }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text(state.newIsBinder ? "It appears in the sidebar even before anything is in it." : "It appears under its binder even before a note is filed in it.")
+      if let notice = notes.notice, creating {
+        Text(notice.title).font(.callout).foregroundStyle(.secondary)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel) { state.newBookParent = nil }.keyboardShortcut(.cancelAction)
+        Button("Create") { create() }
+          .keyboardShortcut(.defaultAction)
+          .disabled(state.newBookName.isEmpty || (inNewBinder && binderName.isEmpty))
+      }
+    }
+    .padding(Metric.gap * 2)
+    .frame(width: Metric.moveSheet.width)
+    .onAppear { destination = state.newBookParent ?? "" }
+    .onChange(of: destination) { old, new in if new == Self.newBinder { state.newBinderBase = old } }
+  }
+
+  private func create() {
+    let name = state.newBookName
+    creating = true
+    Task {
+      var parent = destination
+      if parent == Self.newBinder {
+        guard let made = await notes.createBinder(named: binderName, under: state.newBinderBase) else { return }
+        // Kept as the destination, so a second try does not make it twice.
+        parent = made
+        destination = made
+      }
+      let made = state.newIsBinder ? await notes.createBinder(named: name, under: parent) : await notes.createBook(named: name, under: parent)
+      guard let made else { return }
+      // Its binders open, so the new one is in sight.
+      let parts = made.split(separator: "/")
+      if parts.count > 1 {
+        for end in 1..<parts.count { state.expanded.insert(parts.prefix(end).joined(separator: "/")) }
+      }
+      state.newBookParent = nil
     }
   }
 }
@@ -248,7 +306,10 @@ private struct BinderRows: View {
       Label(node.name, systemImage: node.isBook ? "book.pages" : "folder")
     }
     .contextMenu {
-      Button("New Book…") { state.askName(under: node.path) }
+      // A book holds no books: from a book, the new one goes beside it.
+        Button("New Book…") {
+          state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
+        }
     }
   }
 }
@@ -376,7 +437,8 @@ struct Sidebar: View {
         }
       },
       focusNote: { library?.focusNote() },
-      openContainer: { path in Task { await notes.jumpToContainer(path) } })
+      openContainer: { path in Task { await notes.jumpToContainer(path) } },
+      newBook: { binder in state.askName(under: binder) })
     let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
@@ -515,7 +577,27 @@ struct ListHeader: View {
     }
   }
 
-  private var title: some View {
+  @ViewBuilder private var title: some View {
+    if case .book(let path) = notes.scope, !notes.showingDeleted {
+      let binder = path.split(separator: "/").dropLast().joined(separator: "/")
+      Menu {
+        Section(path.split(separator: "/").joined(separator: " › ")) {
+          Button(binder.isEmpty ? "Show in Library" : "Show in Binder") { Task { await notes.jumpToContainer(binder) } }
+        }
+      } label: {
+        Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
+      }
+      .menuStyle(.borderlessButton)
+      .fixedSize(horizontal: false, vertical: true)
+      .help(notes.placeTitle)
+      .accessibilityAddTraits(.isHeader)
+      .frame(minWidth: Metric.headerTitle, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
+    } else {
+      plainTitle
+    }
+  }
+
+  private var plainTitle: some View {
     Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
       .help(notes.placeTitle)
       .accessibilityAddTraits(.isHeader)

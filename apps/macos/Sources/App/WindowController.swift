@@ -792,7 +792,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case "Note Options":
       menu.removeAllItems()
       // The library's own commands (New Note, Search Notes, Recently Deleted) live in the sidebar; this menu is the note's.
-      for item in MenuBuilder.noteActions(self) where [MenuBuilder.renameNoteID, MenuBuilder.pinNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
+      for item in MenuBuilder.noteActions(self, target: { [weak self] in [self?.library?.notes.openID].compactMap { $0 } }) where [MenuBuilder.renameNoteID, MenuBuilder.pinNoteID, MenuBuilder.deleteNoteID].contains(item.identifier) { menu.addItem(item) }
       menu.addItem(.separator())
       menu.addItem(ActionItem("Quick Appearance…") { [weak self] in self?.showQuickAppearance() })
       // Focus Mode is one switch here; its parts are in View › Focus.
@@ -808,60 +808,80 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   // MARK: Notes
 
   func newNote() { if let notes = library?.notes { Task { await notes.newNote(); editor.focus() } } }
-  /// The notes the note commands act on: the list's selection while the keyboard is in it, otherwise the open note.
-  var commandNoteIDs: [String] {
-    let selected = selectedNoteIDs
-    return selected.isEmpty ? [library?.notes.openID].compactMap { $0 } : selected
+  /// Where the keyboard is, as far as the note commands care.
+  var commandFocus: CommandFocus {
+    guard let field = window?.firstResponder as? NSView else { return .note }
+    if let table = noteTable, field.isDescendant(of: table) { return .rows }
+    if focusIsInList { return .aside }
+    if let places = sidebar?.viewController.view, field.isDescendant(of: places) { return .aside }
+    return .note
   }
-  func deleteNote() {
+  /// The notes the note commands act on. Empty means no note command is offered.
+  var commandNoteIDs: [String] {
+    let focus = commandFocus
+    // Recently Deleted has its own actions, on its entries only.
+    if focus != .note, library?.notes.showingDeleted == true { return [] }
+    return focus.targets(selected: selectedNoteIDs, open: library?.notes.openID)
+  }
+  /// The commands that only work on the open note (rename, info, location) need it to be their one target.
+  var targetsOpenNote: Bool {
+    guard let open = library?.notes.openID else { return false }
+    return commandNoteIDs == [open]
+  }
+  /// The binder or book row under the keyboard.
+  var selectedContainer: ContainerRow? {
+    guard commandFocus == .rows, let table = noteTable, let coordinator = table.delegate as? NoteListCoordinator else { return nil }
+    return coordinator.selectedContainer
+  }
+  func deleteNote(_ target: [String]? = nil) {
     guard let notes = library?.notes else { return }
-    let ids = commandNoteIDs
+    let ids = target ?? commandNoteIDs
     Task {
       if ids.count > 1 {
         await notes.deleteNotes(ids)
       } else if let id = ids.first {
         await notes.deleteNote(id)
-      } else {
-        await notes.deleteOpenNote()
       }
     }
   }
   func renameNote() { model.send("focusTitle") }
 
   /// Asks where to file the one note the command acts on, then moves it.
-  func moveNote() {
-    guard let notes = library?.notes, commandNoteIDs.count == 1, let id = commandNoteIDs.first else { return }
+  func moveNote(_ target: [String]? = nil) {
+    let ids = target ?? commandNoteIDs
+    guard let notes = library?.notes, ids.count == 1, let id = ids.first else { return }
     let title = notes.notes.first { $0.meta.id == id }?.meta.title ?? notes.openTitle
     library?.sidebar.moving = SidebarState.MoveRequest(id: id, title: title)
   }
 
-  /// A book is created under the binder in view; its role is stored, so it shows while empty.
+  /// A book is created under the selected binder row, else the binder in view; its role is stored, so it shows while empty.
   func newBook() {
     guard let library else { return }
-    library.sidebar.askName(under: library.notes.newBookParent)
+    let row = selectedContainer.flatMap { $0.isBook ? nil : $0.path }
+    library.sidebar.askName(under: row ?? library.notes.newBookParent)
   }
+  func newBinder() { library?.sidebar.askName(under: "", binder: true) }
   /// Whether every note the Pin command would act on is pinned.
-  var isPinTargetPinned: Bool {
+  func isPinned(_ ids: [String]) -> Bool {
     guard let pinned = library?.notes.pinned else { return false }
-    let ids = commandNoteIDs
     return !ids.isEmpty && ids.allSatisfy { pinned.contains($0) }
   }
+  var isPinTargetPinned: Bool { isPinned(commandNoteIDs) }
   /// A note without an id of its own cannot be pinned until it is first edited.
-  var canPinTarget: Bool {
+  func canPin(_ ids: [String]) -> Bool {
     guard let notes = library?.notes else { return false }
-    let ids = commandNoteIDs
     return !ids.isEmpty && ids.allSatisfy { id in
       notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
     }
   }
+  var canPinTarget: Bool { canPin(commandNoteIDs) }
   /// "Pin Note"/"Pin Notes" for the menu, matching what the command acts on.
-  var pinMenuTitle: String {
-    let many = commandNoteIDs.count > 1
-    return (isPinTargetPinned ? "Unpin " : "Pin ") + (many ? "Notes" : "Note")
+  func pinTitle(_ ids: [String]) -> String {
+    (isPinned(ids) ? "Unpin " : "Pin ") + (ids.count > 1 ? "Notes" : "Note")
   }
-  func togglePin() {
+  func togglePin(_ target: [String]? = nil) {
     guard let notes = library?.notes else { return }
-    let ids = commandNoteIDs
+    let ids = target ?? commandNoteIDs
     guard !ids.isEmpty else { return }
     let pin = !ids.allSatisfy { notes.pinned.contains($0) }
     Task { for id in ids { await notes.setPinned(id, pin) } }

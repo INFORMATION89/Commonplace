@@ -17,6 +17,7 @@ struct NoteListActions {
   var noteInfo: (NoteHit) -> Void
   var focusNote: () -> Void
   var openContainer: (String) -> Void
+  var newBook: (String) -> Void = { _ in }
 }
 
 /// The table, with what the self-test needs to see: how often it was reloaded whole, and the keys a list takes.
@@ -38,9 +39,11 @@ final class NoteTableView: NSTableView {
   }
 }
 
-/// Where the list was scrolled to in each place it has browsed (searches are not kept): the first note in view and how far past it.
+/// Where the list was in each place and search it has shown: the first note in view and how far past it.
 @MainActor final class ListMemory {
   var places: [String: ListAnchor] = [:]
+  /// The binder or book row that was selected there.
+  var rows: [String: String] = [:]
 }
 
 /// The note list as the system's own table: native row actions (swipe) and animated changes. The list's state is the
@@ -60,6 +63,8 @@ struct NoteListView: NSViewRepresentable {
   /// Which place this is, to come back to the same scroll position, and what is being searched in it.
   let place: String
   let query: String
+  /// What the list remembers a position by.
+  var key: String { query.isEmpty ? place : place + "\n" + query }
   let memory: ListMemory
   /// Told how many notes are selected.
   let selected: (Int) -> Void
@@ -138,6 +143,7 @@ struct NoteListView: NSViewRepresentable {
     }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
     let held = moved ? nil : anchor(staying: new.rows)
+    let container = selectedContainer?.path
     let before = rows
     view = new
     paper = new.paper
@@ -147,9 +153,20 @@ struct NoteListView: NSViewRepresentable {
     }
     apply(new.rows)
     if let old, let table { restyle(table, from: old, to: new) }
-    if !keepSelection || selectedNoteIDs.isEmpty { select(new.openID) }
+    // A binder or book row the person is on stays through other changes; Back returns to the one they left from.
+    // A search's position comes back only on arriving from another place (Back), not while typing.
+    let returning = old == nil || (moved && (new.query.isEmpty || old?.place != new.place))
+    let row = ListRow.keptContainer(
+      returning: returning, remembered: new.memory.rows[new.key], moved: moved, openChanged: old?.openID != new.openID, selected: container)
+    if let row, let index = rows.firstIndex(where: { $0.container?.path == row }) {
+      syncing = true
+      table?.selectRowIndexes([index], byExtendingSelection: false)
+      syncing = false
+    } else if !keepSelection || selectedNoteIDs.isEmpty {
+      select(new.openID)
+    }
     let open = new.openID.map { "n-" + $0 }
-    let saved = moved ? (new.query.isEmpty ? new.memory.places[new.place] : nil) : pending
+    let saved = returning ? new.memory.places[new.key] : (moved ? nil : pending)
     switch ListScroll.after(
       moved: moved, openChanged: old != nil && old?.openID != new.openID,
       openAppeared: old != nil && !before.contains { $0.id == open },
@@ -217,8 +234,9 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func remember() {
-    guard let view, view.query.isEmpty else { return }
-    view.memory.places[view.place] = pending ?? anchor()
+    guard let view else { return }
+    view.memory.places[view.key] = pending ?? anchor()
+    view.memory.rows[view.key] = selectedContainer?.path
   }
 
   func forgetSelection() { view?.selected(0) }
@@ -313,6 +331,12 @@ struct NoteListView: NSViewRepresentable {
       let path = container(at: table.clickedRow)
     else { return }
     view?.actions.openContainer(path)
+  }
+
+  /// The binder or book row selected, if one is.
+  var selectedContainer: ContainerRow? {
+    guard let row = table?.selectedRow, rows.indices.contains(row) else { return nil }
+    return rows[row].container
   }
 
   /// The notes selected, in row order.
@@ -461,7 +485,20 @@ struct NoteListView: NSViewRepresentable {
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
-    guard let table, let view, rows.indices.contains(table.clickedRow), let hit = rows[table.clickedRow].hit else { return }
+    guard let table, let view, rows.indices.contains(table.clickedRow) else { return }
+    if let row = rows[table.clickedRow].container {
+      // Selected first, so Back returns to this row.
+      let index = table.clickedRow
+      menu.addItem(ActionItem(row.isBook ? "Open Book" : "Open Binder", symbol: row.isBook ? "book.pages" : "folder") { [weak table] in
+        table?.selectRowIndexes([index], byExtendingSelection: false)
+        view.actions.openContainer(row.path)
+      })
+      if !row.isBook {
+        menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) })
+      }
+      return
+    }
+    guard let hit = rows[table.clickedRow].hit else { return }
     let actions = view.actions
     // The menu acts on the whole selection when the clicked row is part of it, as in Finder.
     let selected = selectedNoteIDs

@@ -45,8 +45,6 @@ enum NoteDate {
     }
 }
 
-/// One line of the note list: a heading or a note. The list's state is the model's (`NotesModel.groups`); a table only
-/// draws these lines.
 /// A binder or book directly inside the one being browsed.
 struct ContainerRow: Equatable, Sendable {
     var path: String
@@ -56,6 +54,8 @@ struct ContainerRow: Equatable, Sendable {
     var count: Int
 }
 
+/// One line of the note list: a heading, a binder or book, or a note. The list's state is the model's
+/// (`NotesModel.groups`); a table only draws these lines.
 enum ListRow: Equatable {
     case heading(id: String, title: String)
     case container(ContainerRow)
@@ -232,5 +232,14 @@ struct ListChange: Equatable {
             }
         }
         return current
+    }
+}
+
+extension ListRow {
+    /// The binder or book row the list should be on after it changes, if any: on returning to a place, the one left
+    /// from; while staying, the one the person is on, unless another note has been opened.
+    static func keptContainer(returning: Bool, remembered: String?, moved: Bool, openChanged: Bool, selected: String?) -> String? {
+        if returning { return remembered }
+        return moved || openChanged ? nil : selected
     }
 }

@@ -146,6 +146,7 @@ Android or Windows would also need does not go in Swift.
 - Browsing a binder lists its binders, then its books, above its notes, each with a symbol, name and note count. Click or Return opens one. A search shows notes only.
 - While searching inside a place, "In <place> | All Notes" sets the scope.
 - Back and Forward return to where a deliberate jump was made (a search result, Show in Binder, a child row, a new binder or book). Sidebar clicks and plain list selection are not recorded.
+- Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Binder and Show in Finder need the open note to be that one target.
 - The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
 
 ## Mac Quick Sticky: draft safety (proposed design, not built)

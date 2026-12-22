@@ -184,14 +184,20 @@ One file, `.commonplace/library.json`, beside `roles.json`, which is unchanged.
 
 ### E. Tasks and reminders in the checkbox line
 
-Proposed spelling, after the Obsidian Tasks and Reminder plugins (check their current documentation before building):
+Proposed spelling, compatible with the Obsidian Tasks and Reminder plugins:
 
-`- [ ] Send booking details 🔁 every week ⏰ 2026-12-24 09:00 📅 2026-12-25`
+`- [ ] Send booking details ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week`
 
-- `📅` due date, with an optional ` HH:mm` (our extension: Obsidian Tasks does not read a due time). `⏰` reminder date and time. `🔁` repeat rule. Times are local wall-clock time.
+Checked against their documentation on 2026-12-21:
+
+- Tasks reads its fields from the end of the line and stops at the first text it does not recognise ([auto-suggest, order of items](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Editing/Auto-Suggest.md)). `⏰` is not one of its fields, so every Tasks field (`📅`, `🔁`) must come after it. A repeat written before `⏰` would be ignored.
+- Tasks dates cannot include a time ([dates](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Dates.md)). So `📅` holds a date only; a time goes on `⏰`.
+- Reminder allows nothing but date and time between `⏰` and `📅`, and puts `⏰` before the Tasks fields ([Tasks interoperability](https://uphy.github.io/obsidian-reminder/guide/interop-tasks.html)). It needs its "Distinguish between reminder date and due date" setting, and reads `⏰` in the user's configured date format.
+- Not stated by either: that the whole example line above works in both. It needs a trial with both plugins before building.
+- `📅` due date. `⏰` reminder date and time. `🔁` repeat rule. Times are local wall-clock time.
 - Only the edited line is spliced; every other byte stays. Unreadable or repeated markers are shown as plain text and not rewritten.
 - A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.
-- A monthly repeat keeps the original day (the 31st returns to the 31st after a shorter month), so the rule must carry that day.
+- Monthly repeats from the 31st differ in Tasks: `every month on the 31st` skips shorter months, `every month` moves to the earlier day and stays there, and it recommends `every month on the last` ([recurring tasks](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Recurring%20Tasks.md)). What Commonplace offers for the 31st is for the owner to choose.
 - Old client: sees the text. Move and rename: unaffected. Conflict copy: holds the same lines; alerts are scheduled only from the original, and the copy asks. Interrupted: ordinary note save.
 
 ### F. Task calendar, snooze and delivery

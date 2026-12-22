@@ -784,6 +784,6 @@ Model: Claude Sonnet 5.6
 - **Status.** Proposed, waiting for the owner. This records no decision.
 - **Parts.** (A) `created:` frontmatter; (C) `.commonplace/library.json` for book and sticky details; (D) creating a note in a chosen folder; (E) due dates, reminders and repeats in the checkbox line; (F) task calendar, snooze and delivery. (B, Last Edited stays file time, changes nothing.)
 - **Contracts.** [Core API, Proposed](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built).
-- **Known costs.** C does not sync, so type and tint stay on one device. E's due time is not readable by Obsidian Tasks.
+- **Known costs.** C does not sync, so type and tint stay on one device. E has no due time (Obsidian Tasks cannot read one); the line order is checked against both plugins' documentation but not trialled.
 
 Model: Claude Sonnet 5.6

@@ -304,9 +304,9 @@ struct ModelFilingSafetyTests {
         let rig = rig()
         await rig.model.start()
         await rig.model.createBook(named: "Japan", under: "Travel")
-        await rig.model.showContainer("Travel/Japan")
+        await rig.model.jumpToContainer("Travel/Japan")
         #expect(rig.model.scope == .book("Travel/Japan"))
-        await rig.model.showContainer("Travel")
+        await rig.model.jumpToContainer("Travel")
         #expect(rig.model.scope == .binder("Travel"))
     }
 }
