@@ -221,7 +221,7 @@ final class NotesModel {
     /// How many notes it holds, or how many a search found.
     var countText: String {
         if showingTasks {
-            let open = tasks.count { !$0.task.done }
+            let open = tasks.count { !$0.task.done && $0.task.listed }
             return "\(open) open"
         }
         let count = showingDeleted ? deleted.count : notes.count

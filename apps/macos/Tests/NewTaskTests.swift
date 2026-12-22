@@ -57,6 +57,13 @@ struct NewTaskTests {
         #expect(rig.store.notes[id]!.text == "---\nid: \(id)\n---\n- [ ] one #task\n- [ ] two #task\n")
     }
 
+    @Test func theCountLeavesPlainCheckboxesOut() async {
+        let (rig, _) = rig()
+        rig.note("list", "Reading", body: "- [ ] plain\n- [ ] dated 📅 2027-01-02\n- [x] done #task\n")
+        await rig.model.showTasks()
+        #expect(rig.model.countText == "1 open")
+    }
+
     @Test func aTasksNoteTheAppDidNotSetUpIsAskedAboutFirst() async {
         let (rig, remembered) = rig()
         let note = rig.note("mine", "Tasks")
