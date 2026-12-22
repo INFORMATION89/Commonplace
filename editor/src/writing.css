@@ -205,13 +205,16 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
 .marker[data-mark]::before { content: attr(data-mark); }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
-/* Only the inner mark fades; the outline stays still. */
-@property --check-dot { syntax: "<color>"; inherits: false; initial-value: transparent; }
-.checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%;
-  background: radial-gradient(var(--check-dot) 45%, transparent 50%);
-  transition: border-color var(--appear, 0s) var(--handle-ease, linear), --check-dot var(--appear, 0s) var(--handle-ease, linear); }
-.checkbox[aria-checked="true"]::before { --check-dot: var(--accent); border-color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .checkbox::before { transition: none; } }
+/* Checking pops the mark in and unchecking draws it back. Only transforms and
+   colours move, so the text and the line stay put. */
+.checkbox { position: relative; }
+.checkbox::before, .checkbox::after { content: ""; display: block; box-sizing: border-box; border-radius: 50%; }
+.checkbox::before { width: calc(1em + 3px); height: calc(1em + 3px); border: 1.5px solid var(--quiet); transition: border-color var(--check-time, 0s) var(--handle-ease, linear); }
+.checkbox::after { position: absolute; top: calc(.18em + 1.5px); left: calc(.18em + 1.5px); width: .64em; height: .64em; background: var(--accent); transform: scale(0);
+  transition: transform var(--check-time, 0s) var(--handle-ease, linear); }
+.checkbox[aria-checked="true"]::before { border-color: var(--accent); }
+.checkbox[aria-checked="true"]::after { transform: scale(1); transition-timing-function: var(--check-ease, linear); }
+@media (prefers-reduced-motion: reduce) { .checkbox::before, .checkbox::after { transition: none; } }
 .cm-editor .cm-line.done { color: var(--quiet); }
 .cm-line .task-dates { display: inline-block; max-width: 100%; color: var(--quiet); font-size: 0.85em; }
 .cm-editor .cm-line.done .task-dates { opacity: .85; }

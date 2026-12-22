@@ -12,6 +12,8 @@ export const motion = Object.freeze({
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
   easing: "cubic-bezier(.2,0,.2,1)",
+  checkMs: 200, // a checkbox's mark popping in or drawing back; instant with Reduce Motion
+  checkEasing: "cubic-bezier(.3,1.7,.5,1)", // checking overshoots a little and settles
 });
 export const dragging = Object.freeze({
   threshold: 4, // pixels before a press on the handle becomes a drag
