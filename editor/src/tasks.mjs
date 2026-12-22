@@ -36,8 +36,8 @@ export function findTask(state, number, text) {
 
 const date = String.raw`\d{4}-\d{2}-\d{2}`, time = String.raw`(?:[01]\d|2[0-3]):[0-5]\d`;
 // The only spelling the app may write, in this order.
-const written = new RegExp(`^(?:\\(due ${time}\\)(?=.*📅))?(?: ?⏰ ${date} ${time})?(?: ?📅 ${date})?(?: ?🔁 [A-Za-z0-9 ,!]+)?$`, "u");
-const fields = [new RegExp(`\\s*📅\\s*${date}$`, "u"), new RegExp(`\\s*⏰\\s*${date} ${time}$`, "u"), /\s*🔁\s*[A-Za-z0-9, !]+$/u];
+const written = new RegExp(`^(?:\\(due ${time}\\)(?=.*📅))?(?: ?⏰ ${date} ${time})?(?: ?📅 ${date})?(?: ?🔁 [A-Za-z0-9 ,!-]+)?$`, "u");
+const fields = [new RegExp(`\\s*📅\\s*${date}$`, "u"), new RegExp(`\\s*⏰\\s*${date} ${time}$`, "u"), /\s*🔁\s*[A-Za-z0-9, !-]+$/u];
 const completed = new RegExp(`\\s*✅\\s*${date}$`, "u");
 
 // A line as its task, its marker text, its completion date and its trailing spaces. Null when they cannot be told apart.
@@ -65,11 +65,13 @@ function parts(text) {
   if (/[📅⏰🔁✅]/u.test(body) || /\s\^[\w-]+$/.test(body)) return null;
   return { body, markers: whole.slice(body.length).replace(/^\s+/u, ""), done, trail };
 }
-// The two edits the app may ask for: the character in the box, or the deadline, reminder and repeat text.
+// The two edits the app may ask for: the character in the box, or the deadline, reminder and repeat text. On a
+// repeating line the box only goes between open and "x": the last occurrence being completed, and that undone.
 function allowed(text, next) {
   const box = text.indexOf("[") + 1;
   if (next.length === text.length && next.slice(0, box) === text.slice(0, box) && next.slice(box + 1) === text.slice(box + 1))
-    return next !== text && /^[ xX]$/.test(next[box]) && !/[🔁✅]/u.test(text);
+    return next !== text && !text.includes("✅")
+      && (text.includes("🔁") ? [text[box], next[box]].sort().join("") === " x" : /^[ xX]$/.test(next[box]));
   const old = parts(text), now = parts(next);
   return !!old && !!now && old.body === now.body && old.done === now.done && old.trail === now.trail
     && checkbox.test(now.body + " ") && (now.markers === "" || written.test(now.markers));

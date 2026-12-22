@@ -16,6 +16,8 @@ struct ScheduleSheet: View {
   @State private var hasReminder: Bool
   @State private var reminder: Date
   @State private var repeats: String
+  @State private var ends: Bool
+  @State private var end: Date
   @State private var alerting: Alerting
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
@@ -42,7 +44,10 @@ struct ScheduleSheet: View {
     _time = State(initialValue: dueDay.date(minutes: task.dueMinutes ?? preferred, calendar) ?? Date())
     _hasReminder = State(initialValue: task.reminder != nil || focus == .reminder)
     _reminder = State(initialValue: (task.reminder?.day ?? dueDay).date(minutes: task.reminder?.minutes ?? preferred, calendar) ?? Date())
-    _repeats = State(initialValue: task.repeats ?? "")
+    let rule = task.repeats.flatMap(Repeat.split)
+    _repeats = State(initialValue: rule?.rule ?? task.repeats ?? "")
+    _ends = State(initialValue: rule?.until != nil)
+    _end = State(initialValue: (rule?.until ?? dueDay).date(minutes: 12 * 60, calendar) ?? Date())
   }
 
   var body: some View {
@@ -57,7 +62,18 @@ struct ScheduleSheet: View {
           Picker("Repeat", selection: $repeats) {
             ForEach(choices, id: \.rule) { Text($0.name).tag($0.rule) }
           }
-          if let preview { Text("Next: \(preview)").font(.caption) }
+          if Repeat(repeats) != nil {
+            Picker("Ends", selection: $ends) {
+              Text("Never").tag(false)
+              Text("On Date").tag(true)
+            }
+            if ends {
+              DatePicker(
+                "Last Day", selection: $end, in: (dueDay.date(Day.calendar()) ?? .distantPast)...,
+                displayedComponents: .date)
+            }
+          }
+          if let preview { Text(preview).font(.caption) }
         }
       }
       Section {
@@ -81,7 +97,10 @@ struct ScheduleSheet: View {
     }
     .formStyle(.grouped)
     .frame(width: Metric.scheduleWidth)
-    .onChange(of: dueDay) { _, day in repeats = Repeat.respelled(repeats, for: day) }
+    .onChange(of: dueDay) { _, day in
+      repeats = Repeat.respelled(repeats, for: day)
+      if Day(end, Day.calendar()) < day { end = due }
+    }
   }
 
   private func quickDates(_ date: Binding<Date>) -> some View {
@@ -105,8 +124,7 @@ struct ScheduleSheet: View {
 
   private var choices: [(rule: String, name: String)] {
     var list: [(rule: String, name: String)] = [("", "Never"), ("every day", "Daily"), ("every week", "Weekly"), (Repeat.monthlyRule(for: dueDay), "Monthly")]
-    // 29 February has no spelling that would bring it back.
-    if !(dueDay.month == 2 && dueDay.day == 29) { list.append(("every year", "Yearly")) }
+    list.append((Repeat.yearlyRule(for: dueDay), "Yearly"))
     // A rule written by hand is kept as it is unless another is chosen.
     if !list.contains(where: { $0.rule == repeats }) { list.append((repeats, "As written: \(repeats)")) }
     return list
@@ -114,7 +132,9 @@ struct ScheduleSheet: View {
 
   private var preview: String? {
     guard let rule = Repeat(repeats) else { return nil }
-    return rule.next(after: dueDay).date(minutes: 12 * 60, Day.calendar())?.formatted(date: .complete, time: .omitted)
+    let next = rule.next(after: dueDay)
+    if ends, next > Day(end, Day.calendar()) { return "This is the last occurrence." }
+    return next.date(minutes: 12 * 60, Day.calendar()).map { "Next: " + $0.formatted(date: .complete, time: .omitted) }
   }
 
   private var result: Schedule {
@@ -126,7 +146,8 @@ struct ScheduleSheet: View {
     return Schedule(
       due: hasDue ? dueDay : nil, dueMinutes: hasDue && hasTime ? minutes(time) : nil,
       reminder: hasReminder ? Moment(day: Day(reminder, calendar), minutes: minutes(reminder)) : nil,
-      repeats: hasDue && !repeats.isEmpty ? repeats : nil)
+      repeats: hasDue && !repeats.isEmpty
+        ? Repeat.joined(repeats, until: ends && Repeat(repeats) != nil ? Day(end, calendar) : nil) : nil)
   }
 
   private func save() {

@@ -27,9 +27,25 @@ extension Day {
 }
 
 extension Repeat {
-    /// A monthly rule respelled for a new due day; any other rule as it is.
+    /// A monthly or yearly rule respelled for a new due day, keeping its end; any other rule as it is.
     static func respelled(_ rule: String, for due: Day) -> String {
-        if case .monthly = Repeat(rule) { monthlyRule(for: due) } else { rule }
+        guard let parts = split(rule) else { return rule }
+        let spelled: String
+        switch Repeat(parts.rule) {
+        case .monthly: spelled = monthlyRule(for: due)
+        case .yearly: spelled = yearlyRule(for: due)
+        // The 28th of an ordinary February is where this rule rests between leap years.
+        case .leapDay:
+            let rests = due.month == 2 && due.day == Day.length(of: 2, in: due.year)
+            spelled = rests ? parts.rule : "every year"
+        default: return rule
+        }
+        return joined(spelled, until: parts.until)
+    }
+
+    /// How a yearly repeat from this day is spelled, so that 29 February is remembered.
+    static func yearlyRule(for due: Day) -> String {
+        due.month == 2 && due.day == 29 ? leapDayRule : "every year"
     }
 
     /// How a monthly repeat from this day is spelled, so that short months do not move it for good.
@@ -72,17 +88,16 @@ extension TaskLine {
     }
 
     /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that
-    /// have already gone by. Nil when the rule cannot be followed without losing its day.
+    /// have already gone by. When that falls after the rule's last day, the box is checked and every date stays.
+    /// Nil when the rule cannot be followed.
     func advanced(now: Date, calendar: Calendar) -> String? {
-        guard !done, let due, let repeats, var rule = Repeat(repeats) else { return nil }
-        var spelled = repeats
-        // Contract E has no spelling that would bring a yearly task back to 29 February.
-        if rule == .yearly, due.month == 2, due.day == 29 { return nil }
-        if rule == .monthly(on: nil), due.day >= 29 {
-            spelled = Repeat.monthlyRule(for: due)
-            guard let anchored = Repeat(spelled) else { return nil }
-            rule = anchored
-        }
+        guard canSchedule, !done, let due, let repeats, let parts = Repeat.split(repeats),
+              var rule = Repeat(parts.rule) else { return nil }
+        var spelled = parts.rule
+        if rule == .yearly { spelled = Repeat.yearlyRule(for: due) }
+        if rule == .monthly(on: nil), due.day >= 29 { spelled = Repeat.monthlyRule(for: due) }
+        guard let anchored = Repeat(spelled) else { return nil }
+        rule = anchored
         let today = Day(now, calendar)
         var next = rule.next(after: due)
         while next < today || (next == today && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false)) {
@@ -90,8 +105,9 @@ extension TaskLine {
             guard later > next else { return nil }
             next = later
         }
+        if let until = parts.until, next > until { return checked(true) }
         var moved = schedule
-        (moved.due, moved.repeats) = (next, spelled)
+        (moved.due, moved.repeats) = (next, Repeat.joined(spelled, until: parts.until))
         moved.reminder = reminder.map { Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes) }
         return line(with: moved)
     }

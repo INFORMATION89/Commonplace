@@ -31,10 +31,13 @@ test("a quoted or indented box is a task like any other", () => {
   assert.ok(findTask(state, 0, "> - [ ] quoted"));
   assert.ok(findTask(state, 2, "    - [ ] child"));
 });
-test("checking changes one character, and a repeating task is refused", () => {
+test("checking changes one character, and a repeating line only goes between open and x", () => {
   assert.equal(after("Call", text => text.replace("[ ]", "[x]")), "- [x] Call");
   assert.equal(after("Call", text => text), null);
-  assert.equal(after("Send", text => text.replace("[ ]", "[x]")), null);
+  assert.equal(after("Send", text => text.replace("[ ]", "[x]")), lines[at("Send")].replace("[ ]", "[x]"));
+  assert.equal(after("Send", text => text.replace("[ ]", "[X]")), null);
+  for (const [text, next] of [["- [x] a 🔁 every day", "- [ ] a 🔁 every day"], ["- [X] a 🔁 every day", "- [ ] a 🔁 every day"]])
+    assert.equal(!!lineChange(documentState(text), { line: 0, text, replacement: next }), text.includes("[x]"), text);
 });
 test("markers are replaced and everything else kept", () => {
   assert.equal(after("Send", retail("📅 2027-01-01")), "- [ ] Send details 📅 2027-01-01");

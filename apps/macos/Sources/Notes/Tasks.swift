@@ -44,14 +44,31 @@ struct Moment: Equatable {
 
 enum Repeat: Equatable {
     case daily, weekly, yearly
+    /// Yearly on 29 February: the 28th in an ordinary year, and the 29th again in a leap one.
+    case leapDay
     /// The day of the month the rule names: nil for none, 0 for the last day.
     case monthly(on: Int?)
 
+    static let leapDayRule = "every February on the 29th"
+
+    /// The rule and its last day, from "every week until 2027-03-01". Nil when that day cannot be read.
+    static func split(_ text: String) -> (rule: String, until: Day?)? {
+        guard let found = text.wholeMatch(of: /(.+?) until (\d{4}-\d{2}-\d{2})/) else { return (text, nil) }
+        return Day(found.2).map { (String(found.1), $0) }
+    }
+
+    static func joined(_ rule: String, until: Day?) -> String {
+        until.map { "\(rule) until \($0.written)" } ?? rule
+    }
+
+    /// The frequency of a rule. Its end, if it has one, is read by `split`.
     init?(_ text: String) {
+        guard let text = Repeat.split(text)?.rule else { return nil }
         switch text {
         case "every day": self = .daily
         case "every week": self = .weekly
         case "every year": self = .yearly
+        case Repeat.leapDayRule: self = .leapDay
         case "every month": self = .monthly(on: nil)
         case "every month on the last": self = .monthly(on: 0)
         default:
@@ -79,6 +96,10 @@ enum Repeat: Equatable {
         case .yearly:
             next.year += 1
             next.day = min(due.day, Day.length(of: next.month, in: next.year))
+        case .leapDay:
+            if due.month >= 2 { next.year += 1 }
+            next.month = 2
+            next.day = Day.length(of: 2, in: next.year)
         }
         return next
     }
@@ -128,7 +149,7 @@ struct TaskLine: Equatable {
                 if finished { repeated = true }
                 finished = true
                 rest.removeSubrange(found.range)
-            } else if let found = rest.firstMatch(of: /\s*🔁\s*([A-Za-z0-9, !]+)$/) {
+            } else if let found = rest.firstMatch(of: /\s*🔁\s*([A-Za-z0-9, !-]+)$/) {
                 if repeats != nil { repeated = true }
                 repeats = found.1.trimmingCharacters(in: .whitespaces)
                 rest.removeSubrange(found.range)

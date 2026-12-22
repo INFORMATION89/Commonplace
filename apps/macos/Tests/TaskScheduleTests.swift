@@ -50,9 +50,26 @@ struct TaskScheduleTests {
         #expect(task(line).advanced(now: at("2027-01-07"), calendar: calendar)
             == "- [ ] a ⏰ 2027-01-13 09:00 📅 2027-01-14 🔁 every week")
         #expect(task(line).advanced(now: at("2026-12-01"), calendar: calendar)!.contains("📅 2026-12-31"))
-        #expect(task("- [ ] a 📅 2028-02-29 🔁 every year").advanced(now: at("2028-02-29"), calendar: calendar) == nil)
         #expect(task("- [ ] a 🔁 every day").advanced(now: at("2028-02-29"), calendar: calendar) == nil)
         #expect(task("- [x] a 📅 2027-01-01 🔁 every day").advanced(now: at("2027-01-01"), calendar: calendar) == nil)
+    }
+
+    @Test func twentyNinthOfFebruaryComesBackEveryLeapYear() {
+        var line = "- [ ] a 📅 2028-02-29 🔁 every year"
+        var days: [String] = []
+        for _ in 0..<4 {
+            let due = task(line).due!.written
+            line = task(line).advanced(now: at(due), calendar: calendar)!
+            days.append(task(line).due!.written)
+        }
+        #expect(days == ["2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"])
+        let rule = Repeat.leapDayRule + " until 2040-01-01"
+        #expect(Repeat.respelled(rule, for: Day("2029-02-28")!) == rule)
+        #expect(Repeat.respelled(rule, for: Day("2028-02-28")!) == "every year until 2040-01-01")
+        #expect(Repeat.respelled(rule, for: Day("2029-03-02")!) == "every year until 2040-01-01")
+        #expect(Repeat.respelled("every month until 2040-01-01", for: Day("2027-01-31")!)
+            == "every month on the last until 2040-01-01")
+        #expect(Repeat.respelled("every year", for: Day("2028-02-29")!) == Repeat.leapDayRule)
     }
 
     @Test func alertsFollowTheOpenLinesAndNeverTheCopies() {
