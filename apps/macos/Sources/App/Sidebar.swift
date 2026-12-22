@@ -840,29 +840,12 @@ struct ListHeader: View {
       }
       // Tasks are made inside notes, so their list offers no compose.
       if !notes.showingTasks {
-        ListActionButton(symbol: "plus", label: "Add Note or Sticky", identifier: "listAdd", help: addHelp, opensMenu: true) { button in
-          addMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
+        ListActionButton(symbol: "plus", label: "Add Note or Sticky", identifier: "listAdd", help: AddMenu.help(notes), opensMenu: true) { button in
+          AddMenu.menu(notes, focusNote: state.focusNote).popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
         }
       }
     }
     .fixedSize()
-  }
-
-  /// The place a new item goes, named for the tooltip and the menu: the open binder or book, otherwise Loose Notes.
-  private var destinationName: String? { notes.newNoteFolder.split(separator: "/").last.map(String.init) }
-
-  private var addHelp: String {
-    destinationName.map { "Add Note or Sticky in \($0)" } ?? "Add Note or Sticky"
-  }
-
-  /// One native menu with the two creations at the same level. There is no default click action.
-  private func addMenu() -> NSMenu {
-    let menu = NSMenu()
-    let notes = notes, state = state
-    let here = destinationName.map { " in \($0)" } ?? ""
-    menu.addItem(ActionItem("New Note" + here, symbol: "square.and.pencil") { Task { await notes.newNote() } })
-    menu.addItem(ActionItem("New Sticky" + here, symbol: "note") { Task { await notes.newSticky(); state.focusNote() } })
-    return menu
   }
 
   private func viewOptions() -> NSMenu {
