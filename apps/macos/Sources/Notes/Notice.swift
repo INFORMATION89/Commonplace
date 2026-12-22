@@ -29,6 +29,8 @@ struct Notice: Equatable {
         case move(id: String, to: String)
         /// A note turned into a sticky or back: undo turns it again.
         case sticky(id: String, was: Bool)
+        /// A repeating task was completed: undo puts its line back, if it still reads as it was left.
+        case task(note: String, before: String, after: String)
     }
 }
 

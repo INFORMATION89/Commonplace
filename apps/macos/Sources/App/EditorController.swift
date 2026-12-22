@@ -280,7 +280,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
     case .leave: onPageEvent(request)
-    case .changed, .titled, .looks, .attach: onPageEvent(request)
+    case .changed, .titled, .looks, .attach, .complete: onPageEvent(request)
     }
   }
   private func say(_ text: String) {

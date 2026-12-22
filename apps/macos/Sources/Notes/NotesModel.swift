@@ -414,16 +414,55 @@ final class NotesModel {
     }
 
     /// Checks or unchecks a task. Only the box changes, except that completing a repeating task moves its dates on
-    /// and leaves the box open.
+    /// and leaves the box open until its last occurrence. A completed repeat is offered back.
     func setTask(_ item: NoteTask, done: Bool) async {
         guard item.canCheck() else { return }
         let repeating = done && item.task.line.contains("🔁")
-        let replacement = repeating ? item.task.advanced(now: Date(), calendar: Day.calendar()) : item.task.checked(done)
-        await replaceLine(
+        let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
+        let saved = await replaceLine(
             item, with: replacement,
             otherwise: repeating
                 ? "This repeat can’t be moved on automatically. Change its dates in the note."
                 : "This line can’t be checked from here.")
+        guard saved, repeating, let replacement else { return }
+        let last = TaskLine(replacement, number: item.task.number)?.done == true
+        notice = Notice(
+            kind: .info, title: last ? "Completed the last occurrence" : "Moved to the next date", message: "",
+            undo: .task(note: item.noteID, before: item.task.line, after: replacement))
+    }
+
+    /// The page asks to complete the repeating task whose box was checked there. A request it can no longer trust,
+    /// or a repeat that cannot be followed, changes nothing and says so.
+    func completeFromPage(session: String, revision: Int, line: Int, text: String) async {
+        guard let item = openTaskLine(session: session, line: line, text: text) else { return }
+        let current = revision == reported
+        guard current, item.canCheck() else {
+            _ = await page.setTaskLine(
+                session: session, revision: reported, line: line, text: text, replacement: text, undo: false)
+            if current {
+                notice = Notice(
+                    kind: .error, title: "Change this task in its note",
+                    message: "This repeat can’t be moved on automatically.")
+            } else {
+                taskNotFound()
+            }
+            return
+        }
+        await setTask(item, done: true)
+    }
+
+    /// Puts a completed repeat back. The line is found by exactly what was left there, never by position.
+    private func undoTask(_ note: String, before: String, after: String) async {
+        await openNote(note)
+        await enqueue { _ = await self.performSave() }
+        guard let current = open, current.meta.id == note, let text = try? store.read(note).text else {
+            return taskNotFound()
+        }
+        let found = TaskLine.all(in: text).filter { $0.line == after }
+        guard found.count == 1 else { return taskNotFound() }
+        let item = NoteTask(noteID: note, title: current.meta.title, path: current.meta.path, task: found[0])
+        guard await replaceLine(item, with: before, undo: true, otherwise: "") else { return }
+        taskRewritten?(TaskAlert.id(note: note, line: after), TaskAlert.id(note: note, line: before))
     }
 
     /// Writes a task's dates.
@@ -434,7 +473,9 @@ final class NotesModel {
 
     /// Replaces one task line through the editor, so it can be undone there, then saves.
     @discardableResult
-    private func replaceLine(_ item: NoteTask, with replacement: String?, otherwise problem: String) async -> Bool {
+    private func replaceLine(
+        _ item: NoteTask, with replacement: String?, undo: Bool = false, otherwise problem: String
+    ) async -> Bool {
         // A second click while the first is still running carries the old line, so it is dropped.
         let key = "\(item.noteID):\(item.task.number)"
         guard changingTasks.insert(key).inserted else { return false }
@@ -449,7 +490,7 @@ final class NotesModel {
             }
             switch await self.page.setTaskLine(
                 session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
-                replacement: replacement)
+                replacement: replacement, undo: undo)
             {
             case .changed: break
             case .refused: return self.taskNotFound()
@@ -457,7 +498,7 @@ final class NotesModel {
             }
             let outcome = await self.performSave()
             saved = outcome == .saved || outcome == .clean
-            if saved {
+            if saved, !undo {
                 self.taskRewritten?(
                     TaskAlert.id(note: item.noteID, line: item.task.line),
                     TaskAlert.id(note: item.noteID, line: replacement))
@@ -1488,6 +1529,9 @@ final class NotesModel {
                     self.attempt("Your notes could not be listed") { try self.reloadList() }
                 }
             }
+        case .task(let note, let before, let after):
+            notice = nil
+            await undoTask(note, before: before, after: after)
         case .move(let id, let to):
             let offer = notice?.undo
             // Cleared first, so a second click does nothing more while this runs.

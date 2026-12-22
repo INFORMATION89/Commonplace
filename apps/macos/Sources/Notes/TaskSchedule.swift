@@ -87,6 +87,12 @@ extension TaskLine {
         return written
     }
 
+    /// What completing an open task makes of its line, wherever it was asked from: a repeat moves on, any other box
+    /// is checked. Nil when it cannot be done.
+    func completion(now: Date, calendar: Calendar) -> String? {
+        line.contains("🔁") ? advanced(now: now, calendar: calendar) : checked(true)
+    }
+
     /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that
     /// have already gone by. When that falls after the rule's last day, the box is checked and every date stays.
     /// Nil when the rule cannot be followed.
@@ -177,16 +183,17 @@ struct TaskAlert: Equatable, Identifiable {
         return same.count == 1 ? same[0] : nil
     }
 
-    /// The device's choice follows a line the app itself rewrote.
+    /// The device's choice follows a line the app itself rewrote. It stays on the earlier line too, so that an
+    /// Undo, here or in the editor, finds it again.
     static func moved(_ overrides: [String: Bool], from old: String, to new: String) -> [String: Bool] {
         var next = overrides
-        if let choice = next.removeValue(forKey: old) { next[new] = choice }
+        if let choice = next[old] { next[new] = choice }
         return next
     }
 
-    /// Choices whose task is gone. Only for a complete read of the library.
-    static func pruned(_ overrides: [String: Bool], tasks: [NoteTask]) -> [String: Bool] {
-        let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) })
+    /// Choices whose task is gone, keeping those an Undo could bring back. Only for a complete read of the library.
+    static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String: Bool] {
+        let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) }).union(keeping)
         return overrides.filter { present.contains($0.key) }
     }
 }

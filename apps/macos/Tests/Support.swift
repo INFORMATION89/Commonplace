@@ -411,7 +411,9 @@ final class FakePage: EditorPage {
         return session == self.session && taskLines.indices.contains(line) && taskLines[line] == wanted
     }
 
-    func setTaskLine(session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String)
+    func setTaskLine(
+        session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String, undo: Bool
+    )
         async -> TaskEdit
     {
         calls.append("line \(line)")
@@ -419,6 +421,8 @@ final class FakePage: EditorPage {
         var lines = taskLines
         guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
         else { return .refused }
+        // The page makes no edit of a line it would leave as it is.
+        guard replacement != wanted else { return .refused }
         lines[line] = replacement
         text = lines.joined(separator: "\n")
         revision += 1

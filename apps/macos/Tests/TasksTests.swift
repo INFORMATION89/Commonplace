@@ -56,6 +56,69 @@ import Testing
         #expect(rig.model.notice?.title == "Check this task in its note")
     }
 
+    @Test func aCompletedRepeatIsUndoneOnlyWhileItsLineReadsAsItWasLeft() async {
+        // Markers in another order, so the earlier line is not one the app would write itself.
+        let line = "- [ ] Water 🔁 every week 📅 2099-01-01"
+        let rig = Rig()
+        rig.note("a", body: line + "\n- [ ] Call")
+        await rig.model.start()
+        var rewritten: [[String]] = []
+        rig.model.taskRewritten = { rewritten.append([$0, $1]) }
+        let water = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: 3)!)
+        await rig.model.setTask(water, done: true)
+        #expect(rig.model.notice?.title == "Moved to the next date")
+        await rig.model.undoLast()
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n\(line)\n- [ ] Call")
+        #expect(rewritten.count == 2 && rewritten[1] == Array(rewritten[0].reversed()))
+
+        await rig.model.setTask(water, done: true)
+        let offered = rig.model.notice
+        let next = TaskLine("- [ ] Water 📅 2099-01-08 🔁 every week", number: 3)!
+        #expect(await rig.model.schedule(
+            NoteTask(noteID: "a", title: "Note a", path: "a.md", task: next), Schedule(due: day("2099-03-01"))))
+        rig.model.notice = offered
+        let changed = rig.store.notes["a"]?.text
+        await rig.model.undoLast()
+        #expect(rig.store.notes["a"]?.text == changed)
+        #expect(rig.model.notice?.title == "Check this task in its note")
+    }
+
+    @Test func theLastOccurrenceStaysCompletedAndCanBeUndone() async {
+        let line = "- [ ] Water 📅 2099-01-01 🔁 every week until 2099-01-05"
+        let rig = Rig()
+        rig.note("a", body: line)
+        await rig.model.start()
+        let water = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: 3)!)
+        await rig.model.setTask(water, done: true)
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n" + line.replacingOccurrences(of: "[ ]", with: "[x]"))
+        #expect(rig.model.notice?.title == "Completed the last occurrence")
+        await rig.model.undoLast()
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n" + line)
+    }
+
+    @Test func theEditorsRequestCompletesLikeTheListAndOnlyWhenCurrent() async {
+        let line = "- [ ] Water 📅 2099-01-01 🔁 every week"
+        let odd = "- [ ] Odd 📅 2099-01-01 🔁 every fortnight"
+        let rig = Rig()
+        rig.note("a", body: line + "\n" + odd)
+        await rig.model.start()
+        await rig.model.openNote("a")
+        let original = rig.store.notes["a"]?.text
+        let session = rig.page.session ?? ""
+        await rig.model.completeFromPage(session: "old", revision: rig.page.revision, line: 3, text: line)
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision + 1, line: 3, text: line)
+        #expect(rig.model.notice?.title == "Check this task in its note")
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 4, text: odd)
+        #expect(rig.model.notice?.title == "Change this task in its note")
+        #expect(rig.store.notes["a"]?.text == original)
+        rig.page.silentTaskEdit = true
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line)
+        #expect(rig.store.notes["a"]?.text == original)
+        rig.page.silentTaskEdit = false
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line)
+        #expect(rig.store.notes["a"]?.text == original?.replacingOccurrences(of: "2099-01-01 🔁 every week", with: "2099-01-08 🔁 every week"))
+    }
+
     @Test func savingASchedulePutsItOnItsLineAlone() async {
         let rig = Rig()
         rig.note("a", body: "- [ ] Call\n- [ ] Ring  ")
@@ -103,9 +166,10 @@ import Testing
     @Test func theDeviceChoiceMovesPrunesAndClearsAndMonthlyIsRespelled() {
         let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 1)!)
         let id = TaskAlert.id(note: "a", line: "- [ ] Call")
-        #expect(TaskAlert.moved([id: true], from: id, to: "new") == ["new": true])
+        #expect(TaskAlert.moved([id: true], from: id, to: "new") == [id: true, "new": true])
         #expect(TaskAlert.moved([:], from: id, to: "new") == [:])
         #expect(TaskAlert.pruned([id: false, "gone": true], tasks: [call]) == [id: false])
+        #expect(TaskAlert.pruned(["gone": true], tasks: [call], keeping: ["gone"]) == ["gone": true])
         for choice in [Alerting.device, .on, .off] { #expect(Alerting(choice.stored) == choice) }
         #expect(Alerting.device.stored == nil)
         #expect(Repeat.respelled("every month on the last", for: Day(year: 2027, month: 1, day: 15)) == "every month")

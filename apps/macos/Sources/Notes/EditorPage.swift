@@ -78,8 +78,10 @@ protocol EditorPage: AnyObject {
     /// False when that line changed or reads like another, or the page did not answer. Nothing is edited.
     func revealTask(session: String, line: Int, text: String) async -> Bool
     /// Replaces one checkbox line with `replacement`, which differs only in its box or its date text. The change is
-    /// reported and saved like typing.
-    func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> TaskEdit
+    /// reported and saved like typing. `undo` puts back a line as it was before such a change.
+    /// A `replacement` equal to `text` changes nothing: it tells a page that asked to complete the line that it won't be.
+    func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool)
+        async -> TaskEdit
     /// Starts the page afresh after it stopped or stopped answering.
     func restart()
 }

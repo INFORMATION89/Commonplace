@@ -76,6 +76,8 @@ export const assets = Object.freeze({
 export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 10, gripGap: 3, gripDrag: 4 });
 // The thin ring that shows a picture is selected: its width and the gap between it and the picture, in pixels.
 export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
+// How long the page waits for the app to answer a request to complete a repeating task, in milliseconds.
+export const tasks = Object.freeze({ answerWait: 10000 });
 export const links = Object.freeze({ schemes: ["https:", "http:", "mailto:"] });
 // The editor's side of the notes contract (docs/specs/EDITOR_HOST.md).
 export const library = Object.freeze({

@@ -83,6 +83,17 @@ import Foundation
         }
     }
 
+    /// The page asks to complete a repeating task in the draft. False when nothing was changed. The page itself
+    /// refuses a text that moved on since it asked.
+    func complete(revision: Int, line: Int, text: String) async -> Bool {
+        await inOrder {
+            let next = TaskLine(text, number: line)?.completion(now: Date(), calendar: Day.calendar())
+            let edit = await self.page.setTaskLine(
+                session: self.session, revision: revision, line: line, text: text, replacement: next ?? text, undo: false)
+            return next != nil && edit == .changed
+        }
+    }
+
     func setTint(_ tint: String) async {
         await inOrder {
             try? self.capture.set(tint: tint)

@@ -82,6 +82,8 @@ final class EditorModel {
     case leave
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
+    /// The person checked a repeating task's box; the line is unchanged and the app completes it.
+    case complete(session: String, revision: Int, line: Int, text: String)
   }
 
   /// Whether this load of the page has already been given the remembered shortcuts.
@@ -197,6 +199,12 @@ final class EditorModel {
       if let line = body["line"] as? Int, let text = body["text"] as? String, let session = body["session"] as? String {
         taskLine = (session, line, text)
       } else { taskLine = nil }
+    case "complete":
+      // The person checked a repeating task's box in the page, which leaves the line for the app to change.
+      if let session = body["session"] as? String, let revision = body["revision"] as? Int,
+        let line = body["line"] as? Int, let text = body["text"] as? String {
+        received(.complete(session: session, revision: revision, line: line, text: text))
+      }
     case "title":
       if let session = body["session"] as? String { received(.titled(session: session)) }
     case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }

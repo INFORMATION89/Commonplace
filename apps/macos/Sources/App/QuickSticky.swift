@@ -248,6 +248,13 @@ final class QuickPanel: NSPanel {
     case .titled(let id): if id == session?.session { textChanged() }
     case .attach(let file):
       Task { await transport.attached(request: file.request, link: nil, message: "Open in Commonplace to add a file.") }
+    case .complete(let id, let revision, let line, let text):
+      guard let session, id == session.session else { break }
+      Task {
+        if await !session.complete(revision: revision, line: line, text: text) {
+          show("That repeating task was not completed. Change its dates in the text.")
+        }
+      }
     // Escape, once the page has closed its own menus.
     case .leave: close()
     default: break

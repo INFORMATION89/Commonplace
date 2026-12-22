@@ -70,7 +70,9 @@ import Foundation
 
   func open(_ request: OpenRequest) async -> PageAnswer {
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
-      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving)],
+      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving),
+      // This app completes repeating tasks itself, so the page asks instead of checking the box (EDITOR_HOST.md).
+      "completes": true],
       patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }
@@ -113,9 +115,11 @@ import Foundation
     await call("revealTask", ["session": session, "line": line, "text": text]) as? String == "shown"
   }
 
-  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String) async -> TaskEdit {
+  func setTaskLine(session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool)
+    async -> TaskEdit
+  {
     let request: [String: Any] = [
-      "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement,
+      "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement, "undo": undo,
     ]
     switch await call("setTaskLine", request) {
     case is [String: Any]: return .changed

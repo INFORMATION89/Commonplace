@@ -68,6 +68,27 @@ test("a change is one Undo step and leaves the caret where it was", () => {
   undo({ state, dispatch: tr => { state = tr.state; } });
   assert.equal(state.doc.toString(), text);
 });
+test("undo puts a line back exactly, even one the app would not write, and only as that reverse", () => {
+  const before = "- [ ] a  🔁 every week 📅 2026-12-25", after = "- [ ] a 📅 2027-01-01 🔁 every week";
+  const request = { line: 0, text: after, replacement: before };
+  assert.equal(lineChange(documentState(after), request), null);
+  assert.equal(change(documentState(after), lineChange(documentState(after), { ...request, undo: true })), before);
+  for (const other of ["- [ ] b 📅 2026-12-25 🔁 every week", "- [x] a 📅 2027-01-01 🔁 every week ✅ 2027-01-01"])
+    assert.equal(lineChange(documentState(after), { ...request, replacement: other, undo: true }), null, other);
+});
+test("completing a repeat is asked of the app once, and released by its answer", () => {
+  const line = "- [ ] a 📅 2026-12-25 🔁 every day";
+  let state = documentState(line);
+  const sent = [], view = { get state() { return state; }, dispatch: spec => { state = state.update(spec).state; } };
+  const page = Object.assign(Object.create(Library.prototype), { session: "s", revision: 0, writing: { view, host: {} }, post: message => sent.push(message) });
+  page.completeTask(state.doc.line(1));
+  page.completeTask(state.doc.line(1));
+  assert.deepEqual(sent, [{ type: "complete", session: "s", revision: 0, line: 0, text: line }]);
+  assert.equal(state.doc.toString(), line);
+  assert.equal(page.setTaskLine({ session: "s", revision: 0, line: 0, text: line, replacement: line }), "changed");
+  assert.equal(page.asking, null);
+  assert.equal(state.doc.toString(), line);
+});
 test("the page answers each message, edits nothing on a mismatch, and reports the caret's line once", () => {
   let state = documentState("- [ ] Call\nafter"), shown = null, edits = 0;
   const sent = [], view = { get state() { return state; }, dispatch: spec => { edits++; state = state.update(spec).state; } };

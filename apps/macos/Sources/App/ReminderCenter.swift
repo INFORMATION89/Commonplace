@@ -13,6 +13,8 @@ import UserNotifications
   @ObservationIgnored private var notes: NotesModel?
   @ObservationIgnored private var starting: Task<Void, Never>?
   @ObservationIgnored private var syncing: Task<Void, Never>?
+  /// Lines the app rewrote since it opened, before and after: what is kept for them outlives the line, for Undo.
+  @ObservationIgnored private var rewritten: Set<String> = []
   /// A rebuild is waiting to start, and will see whatever has changed until then.
   @ObservationIgnored private var queued = false
 
@@ -23,6 +25,7 @@ import UserNotifications
     (self.notes, self.starting) = (notes, starting)
     notes.taskRewritten = { [weak self] old, new in
       guard let self else { return }
+      rewritten.formUnion([old, new])
       overrides = TaskAlert.moved(overrides, from: old, to: new)
     }
     center.delegate = self
@@ -80,8 +83,8 @@ import UserNotifications
     // A note that could not be read is not a task that is gone: nothing is forgotten or cancelled on its account.
     let complete = notes.tasksReadWasComplete
     if complete {
-      snoozed = snoozed.filter { open.contains($0.key) && $0.value > now }
-      overrides = TaskAlert.pruned(overrides, tasks: tasks)
+      snoozed = snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now }
+      overrides = TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten)
     }
     let waiting = Dictionary(
       await center.pendingNotificationRequests().map { ($0.identifier, $0.content.userInfo["stamp"] as? String) },

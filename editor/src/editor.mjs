@@ -457,10 +457,15 @@ export class Writing {
     const tasks = lines.map(line => ({ line, block: blocks.get(line.from) })).filter(({ block }) => block?.task != null);
     if (!tasks.length) return false;
     const check = tasks.some(({ block }) => !block.task);
-    this.dispatch(view, { changes: tasks.map(({ line, block }) => {
+    // Checking an open repeating task is the app's to do, where the app says it can.
+    const repeats = check && this.app?.completes ? tasks.filter(({ line, block }) => !block.task && line.text.includes("🔁")) : [];
+    const own = tasks.filter(task => !repeats.includes(task));
+    if (own.length) this.dispatch(view, { changes: own.map(({ line, block }) => {
       const at = line.from + block.raw.lastIndexOf("[") + 1;
       return { from: at, to: at + 1, insert: check ? "x" : " " };
     }) });
+    if (repeats.length === 1) this.app.completeTask(view.state.doc.line(repeats[0].line.number));
+    else if (repeats.length) this.host.notice("Check repeating tasks one at a time.");
     return true;
   }
   indent(deeper) {

@@ -9,6 +9,7 @@ import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./loo
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
 import { taskAt, findTask, lineChange } from "./tasks.mjs";
+import { tasks } from "./config.mjs";
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 
@@ -36,11 +37,14 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null, leaving = null }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
     this.leave();
+    this.answered();
+    // Only an app that says so is asked to complete repeating tasks; for any other, a box is just a box.
+    this.completes = completes === true;
     this.session = session;
     this.revision = 0;
     this.id = id;
@@ -143,10 +147,27 @@ export class Library {
   // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
   setTaskLine(request) {
     if (!this.current(request.session)) return null;
+    // Whatever becomes of it, this is the app's answer to a request to complete that line.
+    if (this.asking?.line === request.line && this.asking.text === request.text) this.answered();
     const { view } = this.writing, change = request.revision === this.revision ? lineChange(view.state, request) : null;
     if (!change) return "changed";
     view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
     return { revision: this.revision };
+  }
+  // Asks the app to complete a repeating task, which moves its dates on. Nothing is edited here, and only one
+  // request waits at a time.
+  completeTask(line) {
+    if (!this.session || this.asking) return;
+    const asked = { line: line.number - 1, text: line.text };
+    this.asking = { ...asked, timer: setTimeout(() => {
+      this.asking = null;
+      this.writing.host.notice("Commonplace has not answered, so this task is not completed.");
+    }, tasks.answerWait) };
+    this.post({ type: "complete", session: this.session, revision: this.revision, ...asked });
+  }
+  answered() {
+    clearTimeout(this.asking?.timer);
+    this.asking = null;
   }
   // Which checkbox line the caret is on, told once each time it changes.
   reportTask() {

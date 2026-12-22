@@ -77,10 +77,11 @@ function allowed(text, next) {
     && checkbox.test(now.body + " ") && (now.markers === "" || written.test(now.markers));
 }
 
-// The smallest change that turns the named line into `replacement`, or null when nothing may be edited.
-export function lineChange(state, { line: number, text, replacement }) {
+// The smallest change that turns the named line into `replacement`, or null when nothing may be edited. With
+// `undo`, the change asked for is the reverse of one the app may make, so the line goes back exactly as it was.
+export function lineChange(state, { line: number, text, replacement, undo = false }) {
   const line = findTask(state, number, text);
-  if (!line || typeof replacement !== "string" || replacement === text || /[\r\n]/.test(replacement) || !allowed(text, replacement)) return null;
+  if (!line || typeof replacement !== "string" || replacement === text || /[\r\n]/.test(replacement) || !(undo ? allowed(replacement, text) : allowed(text, replacement))) return null;
   let from = 0, end = 0;
   while (from < text.length && text[from] === replacement[from]) from++;
   while (end < text.length - from && end < replacement.length - from && text[text.length - 1 - end] === replacement[replacement.length - 1 - end]) end++;
