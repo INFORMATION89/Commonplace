@@ -562,7 +562,12 @@ final class NotesModel {
                     kind: .warning, title: "“\(NewTask.noteTitle)” changed outside the app",
                     message: "The task was saved in a separate note, “\(copy.meta.title)” (file \(copy.meta.path)).")
             } else if isOpen, open?.meta.id == id {
-                _ = await show(try store.read(id), place: places.load()?.place, replacing: true)
+                // The task is saved by now: nothing after this may report that it was not added. If the note
+                // cannot be read again, the page keeps the older text, and its older base hash stops a later
+                // save from replacing the new line.
+                var fresh: NoteContent?
+                attempt("The task was added, but the note could not be shown again") { fresh = try store.read(id) }
+                if let fresh { _ = await show(fresh, place: places.load()?.place, replacing: true) }
             }
             attempt("Your notes could not be listed") {
                 try reloadList()

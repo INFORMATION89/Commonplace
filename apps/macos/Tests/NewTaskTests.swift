@@ -57,6 +57,21 @@ struct NewTaskTests {
         #expect(rig.store.notes[id]!.text == "---\nid: \(id)\n---\n- [ ] one #task\n- [ ] two #task\n")
     }
 
+    @Test func aReadThatFailsAfterTheSaveStillCountsAsAdded() async {
+        let (rig, _) = rig(remembered: "t")
+        let note = rig.note("t", "Tasks")
+        await rig.model.openNote("t")
+        rig.store.duringSave = { rig.store.failing.insert("read") }
+        #expect(await rig.model.addTask("one") == .added)
+        rig.store.duringSave = nil
+        #expect(rig.store.notes["t"]!.text == note.text + "- [ ] one #task\n")
+        #expect(rig.model.notice?.title == "The task was added, but the note could not be shown again")
+        // Typing in the older text cannot replace the new line.
+        rig.page.type("typed\n")
+        await rig.model.save()
+        #expect(rig.store.notes["t"]!.text == note.text + "- [ ] one #task\n")
+    }
+
     @Test func theCountLeavesPlainCheckboxesOut() async {
         let (rig, _) = rig()
         rig.note("list", "Reading", body: "- [ ] plain\n- [ ] dated 📅 2027-01-02\n- [x] done #task\n")
