@@ -56,10 +56,8 @@ struct AppearanceControls<Header: View>: View {
     Form {
       Section { header }
       Section("Style") {
-        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
-        if owns("preset") {
-          Button("Use Inherited Style") { model.style(scope, "preset", .none) }
-        }
+        if scope != .application { inheritedRow }
+        StyleCards(model: model, presets: look.presets, chosen: scope != .application && !owns("preset") ? "" : look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
       }
       Section("Typography") {
         FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
@@ -96,6 +94,25 @@ struct AppearanceControls<Header: View>: View {
       Button("Save") { model.send("savePreset", ["label": presetName]) }
       Button("Cancel", role: .cancel) {}
     } message: { Text("Keeps this note’s type and spacing as a style you can reuse in this library.") }
+  }
+
+  /// The style this scope would have with no choice of its own, and where it comes from.
+  private var inheritedRow: some View {
+    let setting = look.settings["preset"], selected = !owns("preset")
+    let id = (selected ? setting?.value : setting?.preset)?.string ?? ""
+    let parent: Scope = scope == .notebook ? .application : .notebook
+    let source = model.appearance(for: parent).settings["preset"]?.from.flatMap(Scope.init(rawValue:)) ?? .application
+    let detail = [look.presets.first { $0.id == id }?.label, source.label].compactMap { $0 }.joined(separator: " · ")
+    return Button { if !selected { model.style(scope, "preset", .none) } } label: {
+      HStack(spacing: Metric.gap) {
+        Text("Inherited")
+        Spacer()
+        Text(detail).foregroundStyle(.secondary).lineLimit(1)
+      }
+      .styleSelection(selected)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private var bodyFont: String { look.roles["body"]?["family"]?.value.string ?? "" }
@@ -139,35 +156,13 @@ private struct StyleCards: View {
     }
   }
 
-  /// What each built-in style is for; a style the person saved says only that.
-  private static let summaries = [
-    "everyday": "Clean and versatile", "editorial": "Classic serif, long-form writing",
-    "journal": "Personal and relaxed", "technical": "Precise and monospaced",
-  ]
-
-  /// The name in the style's typeface, what it is for under it, and the check
-  /// at the trailing edge, in the same place for every row.
   private func row(_ preset: Appearance.Preset) -> some View {
     let selected = preset.id == chosen
-    let summary = Self.summaries[preset.id] ?? "Saved style"
     return Button { choose(preset.id) } label: {
-      HStack(spacing: Metric.gap) {
-        VStack(alignment: .leading, spacing: 1) {
-          name(preset).lineLimit(1).truncationMode(.tail)
-          Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        checkmark(selected)
-      }
-      .padding(.vertical, Metric.styleRow.padding)
-      .padding(.horizontal, Metric.gap)
-      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .contentShape(.rect)
+      name(preset).lineLimit(1).truncationMode(.tail).styleSelection(selected)
     }
     .buttonStyle(.plain)
-    .help(summary)
     .accessibilityLabel("\(preset.label) style")
-    .accessibilityHint(summary)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
@@ -224,6 +219,25 @@ private struct StyleCards: View {
       .opacity(selected ? 1 : 0)
       .accessibilityHidden(true)
   }
+}
+
+/// A quiet fill marks the chosen style row, with an outline when the Mac asks for more contrast.
+private struct StyleSelection: ViewModifier {
+  let selected: Bool
+  @Environment(\.colorSchemeContrast) private var contrast
+  func body(content: Content) -> some View {
+    content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, Metric.styleRow.padding)
+      .padding(.horizontal, Metric.gap)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
+      .overlay { if selected && contrast == .increased { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(Color.accentColor) } }
+      .contentShape(.rect)
+  }
+}
+
+private extension View {
+  func styleSelection(_ selected: Bool) -> some View { modifier(StyleSelection(selected: selected)) }
 }
 
 extension EditorModel {
@@ -446,7 +460,8 @@ struct LookSliders: View {
         // The catalogue's name is shared with the editor; the Mac panel says what the choice changes.
         ThreeStops(label: name == "column" ? "Column Width" : choice.label, options: choice.options, selection: current ?? "regular",
           own: model.appearance(for: scope).settings[name]?.from == scope.rawValue,
-          preset: model.appearance(for: scope).settings[name]?.preset?.string,
+          // With nothing inherited the page draws the regular stop.
+          preset: model.appearance(for: scope).settings[name]?.preset?.string ?? "regular",
           change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
       }
     }
@@ -469,7 +484,7 @@ private struct ThreeStops: View {
       HStack {
         Text(label)
         Spacer()
-        ResetButton(shown: own, action: reset)
+        ResetButton(shown: own && selection != preset, action: reset)
       }
       Slider(value: Binding(get: { Double(index) }, set: {
         // Compared with the stop last chosen, not the one shown: that only catches up after the change has travelled.
