@@ -323,6 +323,13 @@ struct AlertCleanup {
     static let unreadableNotice = Notice(
         kind: .error, title: "That note can't be read right now", message: "Nothing was changed.")
 
+    /// What to say when Complete could only open the note, since its file cannot be proved; nothing otherwise.
+    static func notCompleted(_ answer: Answer) -> Notice? {
+        guard case .open(let task) = answer, task?.task.done != true else { return nil }
+        return Notice(
+            kind: .warning, title: "The task was not completed", message: "You can tick it in the note.")
+    }
+
     static func unreadableSnooze(scheduled: Bool) -> Notice {
         Notice(
             kind: .error, title: "That note can't be read right now",

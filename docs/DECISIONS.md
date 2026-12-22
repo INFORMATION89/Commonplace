@@ -82,6 +82,8 @@ This settles where the information belongs. The exact format, stable identifiers
 
 **Reminder notifications · Option C approved · Model: GPT-6.** Each device has its own default for reminders, including those received through PSC. Allow individual reminders to override that default locally. Settings → Notifications holds Allow Reminders on This Device, Show Task Content, Default Reminder Time and Notification Sound. Schedule holds Alert on This Device. Changing local delivery preserves the shared reminder and other devices’ choices. See [T9a](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
+**Known limit (2026-12-22).** A note with no `id:` in its file is told apart only by its path. Renaming or moving it loses its snoozes and this device's alert choices for its tasks, which return to the device default, and Complete on an alert already waiting only opens the note.
+
 **Schedule · Option C approved · Model: GPT-6.** Use one Schedule popover with Today, Tomorrow and Next Week above independent Due Date and Reminder sections. Opening either value focuses its section. Offer one Cancel and Save pair for the whole schedule. See [T2b](DESIGN_DIRECTION.md#task-and-reminder-trial). Device delivery defaults remain separate.
 
 **Inside notes · Option C approved · Model: GPT-6.** Show the deadline followed by the reminder inline when they fit. Move the pair below the task text when space is tight. A plain checkbox needs no extra controls. Keep completed dates visible with less emphasis. See [T2a](DESIGN_DIRECTION.md#task-and-reminder-trial). The separate Tasks list keeps its own row layout.

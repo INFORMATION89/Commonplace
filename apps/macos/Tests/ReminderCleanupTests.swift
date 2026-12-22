@@ -410,6 +410,17 @@ struct ReminderCleanupTests {
         #expect(cleanup.note(made.note, path: made.path) == made.note)
     }
 
+    @Test func completeSaysSoWhenItOnlyOpensTheNote() throws {
+        let item = try #require(TaskLine("- [ ] Call ⏰ 2099-01-02 09:00", number: 0))
+        let open = NoteTask(noteID: "a", title: "A", path: "A.md", task: item)
+        var done = open
+        done.task.done = true
+        #expect(AlertCleanup.notCompleted(.open(open))?.title == "The task was not completed")
+        #expect(AlertCleanup.notCompleted(.open(nil))?.message == "You can tick it in the note.")
+        #expect(AlertCleanup.notCompleted(.open(done)) == nil)
+        #expect(AlertCleanup.notCompleted(.act(open)) == nil && AlertCleanup.notCompleted(.unreadable) == nil)
+    }
+
     @Test func aRewrittenLineKeepsItsFileWithItsChoice() {
         let old = TaskAlert.key("task:x:1", path: "A.md", written: "x")
         let next = TaskAlert.moved([old: true], from: "task:x:1", to: "task:x:2")

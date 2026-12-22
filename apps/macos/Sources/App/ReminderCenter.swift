@@ -299,6 +299,8 @@ import UserNotifications
     }
     NSApp.activate()
     if let found { await notes.openTask(found) } else { await notes.openNote(cleanup.note(note, path: path)) }
+    // After opening, so that the note's own loading does not replace it.
+    if action == Self.completeAction, let told = AlertCleanup.notCompleted(answer) { notes.notice = told }
   }
 
   /// Snooze for a note that cannot be read: the same alert again later, and kept as a snooze for when it reads.
