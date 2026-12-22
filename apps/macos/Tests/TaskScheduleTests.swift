@@ -101,8 +101,8 @@ struct TaskScheduleTests {
         let plan = TaskAlert.plan(tasks, allowed: true, now: now, calendar: calendar)
         // Two identical lines are two alerts, neither merged into the other nor actionable.
         #expect(plan.map(\.id) == [id, id + ":2"])
-        #expect(plan.allSatisfy(\.ambiguous))
-        #expect(plan.allSatisfy { TaskAlert.lineID($0.id) == id })
+        #expect(plan.map(\.ambiguous) == [true, true])
+        #expect(plan.map { TaskAlert.lineID($0.id) } == [id, id])
         #expect(plan.first?.fire == at("2027-01-02", 9 * 60))
         #expect(TaskAlert.plan(tasks, allowed: false, now: now, calendar: calendar).isEmpty)
         #expect(TaskAlert.plan(tasks, allowed: false, overrides: [id: true], now: now, calendar: calendar).count == 2)
