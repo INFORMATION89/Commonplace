@@ -667,19 +667,19 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
         }
       }),
-      ("toolbar glass: over the note only, and clicks in the bar go to the title bar", {
-        guard #available(macOS 26, *) else { return }
+      ("toolbar: the system's own material, nothing of ours behind it, and clicks in the bar go to the title bar", {
         let w = window.window!, page = window.editor.view
         window.closeInspector()
         w.setContentSize(Metric.window)
         await pause(500)
-        guard let glass = page.subviews.compactMap({ $0 as? ToolbarGlass }).first, let frame = whole else { expect(false, "no glass over the note"); return }
-        expect(w.titlebarAppearsTransparent, "the title bar draws its own background over the page")
-        let want = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || !w.isMainWindow ? "wash" : "glass"
-        expect(glass.showing == want, "the bar shows \(glass.showing), expected \(want), main \(w.isMainWindow)")
+        guard let frame = whole else { expect(false, "the window has no frame view"); return }
+        expect(!w.titlebarAppearsTransparent && w.titlebarSeparatorStyle == .automatic, "the title bar is not the system's default")
+        expect(w.toolbarStyle == .unified && w.toolbar?.isVisible == true, "the toolbar lost its place")
+        // The page carries the writing area, the empty-note line and the message capsule; no surface of ours covers the bar.
         let bar = page.safeAreaInsets.top
-        expect(bar > 0 && abs(glass.frame.height - bar - Metric.toolbarGlass.below) < 1 && abs(glass.frame.width - page.bounds.width) < 1,
-          "the glass \(glass.frame) does not cover the bar of \(page.bounds), inset \(bar)")
+        let inBar = page.subviews.filter { !$0.isHidden && $0 !== window.editor.web
+          && (page.isFlipped ? $0.frame.minY < bar : $0.frame.maxY > page.bounds.maxY - bar) }
+        expect(bar > 0 && inBar.isEmpty, "something of ours lies behind the toolbar: \(inBar.map { Swift.type(of: $0) })")
         // The middle of the bar above the note: the title bar answers, so dragging and double-click still work.
         let middle = page.convert(NSPoint(x: page.bounds.midX, y: page.isFlipped ? bar / 2 : page.bounds.maxY - bar / 2), to: nil)
         let hit = frame.hitTest(frame.convert(middle, from: nil))

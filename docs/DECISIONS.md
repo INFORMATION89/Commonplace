@@ -641,6 +641,7 @@ A grouped form with a "Swipe Left" and a "Swipe Right" section, each with "Full 
 It stays a standard popover (of the public surfaces tried beside a real menu, its glass is the closest), with the highlight inset as in a menu. A real `NSMenu` would take the typing from the note. It keeps its arrow. Scrolling the note closes it, as the system's completion lists do.
 
 ## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
+The transparent title bar is superseded by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision).
 Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).
 
 ## D-104 — Focus mode keeps the page's width (2026-12-18, Mac batch 9; the owner chose it)
@@ -768,6 +769,8 @@ Model: Claude Opus 5.6
 
 ## D-112 — The editor toolbar is translucent glass (2026-12-21, owner request)
 
+Superseded by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision).
+
 On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
 
 Model: Claude Sonnet 5.5
@@ -803,5 +806,11 @@ Model: Claude Sonnet 5.6
 - **The owner's words**, relayed by the coordinator session: "Yes, I approve all three changes, including the minimal editor bridge additions and repeat-rule format. Please include these requirements: Completing a repeating task from the editor, Tasks list or notification must use consistent behavior. Preserve the original checkbox, note context and recurrence schedule. Provide Undo for advancing a recurring task. Advance overdue recurring tasks to the next future occurrence without creating duplicates. February 29 repeats fall on February 28 in ordinary years and return to February 29 in leap years. Preserve the equivalent original-day behavior for monthly repeats. Support an optional recurrence end date. The final occurrence stays completed. Apply the approved Wada paper tint to stickies, with a slightly stronger tint for Quick Sticky. Respect inheritance, manual overrides, dark mode and readability. Preserve all data-safety protections and independent review requirements. Continue implementation and review. Keep the combined build deferred."
 - **Contracts.** [Core API E](specs/CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line), [Editor host](specs/EDITOR_HOST.md).
 - **Paper color.** A chosen Sticky Color, else the fixed writing palette the note inherits (its lightest colorful one), else Pale Lemon Yellow. D-043's stable automatic color does not exist yet, so an Automatic scheme uses the fallback.
+
+Model: Claude Sonnet 5.6
+
+## D-117 — The toolbar is the system's own (2026-12-22, owner decision)
+
+The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.
 
 Model: Claude Sonnet 5.6

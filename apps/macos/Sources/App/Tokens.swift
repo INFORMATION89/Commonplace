@@ -28,10 +28,6 @@ enum Metric {
   /// The list column's one side margin: title, search field, headings and rows line up on it.
   static let listInset = (accessory: CGFloat(14), plain: CGFloat(24))
   static let listActionSymbol: CGFloat = 15
-  /// The glass under the toolbar: how far it reaches past what shows (to cut off its rim), how far it runs below the
-  /// bar and fades out, how strongly it takes the paper's colour (dark glass lifts towards grey, so it takes more), and how opaque the plain
-  /// paper wash is that replaces it in a window that is not in front.
-  static let toolbarGlass = (spill: CGFloat(24), below: CGFloat(6), fade: CGFloat(16), lightTint: CGFloat(0.4), darkTint: CGFloat(0.85), inactiveWash: CGFloat(0.92))
   /// The note list's lines. A note row is its lines of text plus this padding above and below (less in Compact). A
   /// heading stays short: the system's inset table adds its own space above each later one.
   static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
