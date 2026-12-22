@@ -766,8 +766,16 @@ final class NotesModel {
         defer { changingTasks.remove(key) }
         await openNote(item.noteID)
         var saved = false
+        var changedOutside = false
         await enqueue {
-            guard let current = self.open, current.meta.id == item.noteID else { return }
+            // The row may be left over: its note can be gone by now.
+            guard let current = self.open, current.meta.id == item.noteID else { return self.tasksChanged(item.noteID) }
+            // Nor is a line changed in text the file no longer holds: saving that would only make a copy.
+            guard (try? self.store.read(item.noteID))?.hash == current.hash else {
+                changedOutside = true
+                self.notice = Self.taskNoteChangedNotice
+                return self.tasksChanged(item.noteID)
+            }
             guard let replacement else {
                 self.notice = Notice(kind: .error, title: "Change this task in its note", message: problem)
                 return
@@ -778,7 +786,9 @@ final class NotesModel {
             {
             case .changed: break
             case .expired: return self.taskExpired()
-            case .refused: return self.taskNotFound()
+            case .refused:
+                self.taskNotFound()
+                return self.tasksChanged(item.noteID)
             case .unanswered: return self.taskUnanswered()
             }
             let outcome = await self.performSave()
@@ -788,9 +798,11 @@ final class NotesModel {
                     TaskAlert.id(note: item.noteID, line: item.task.line),
                     TaskAlert.id(note: item.noteID, line: replacement))
             }
-            self.tasksRead[item.noteID] = nil
-            if self.showingTasks { self.attempt("Your tasks could not be listed") { try self.reloadTasks() } }
+            // A written save has listed them already.
+            if outcome != .saved { self.tasksChanged(item.noteID) }
         }
+        // The page takes the file's text, so the box can be checked again.
+        if changedOutside { await refresh() }
         return saved
     }
 
@@ -799,6 +811,10 @@ final class NotesModel {
         guard let current = open, current.session == session, let task = TaskLine(text, number: line) else { return nil }
         return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
     }
+
+    nonisolated static let taskNoteChangedNotice = Notice(
+        kind: .error, title: "That task was not changed",
+        message: "Its note changed or was removed outside the app, so nothing was changed.")
 
     private func taskExpired() {
         notice = Notice(

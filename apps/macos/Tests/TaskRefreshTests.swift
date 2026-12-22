@@ -91,4 +91,72 @@ import Testing
         try capture.save()
         #expect(open(rig).contains("Stick"))
     }
+
+    private func row(_ rig: Rig, _ title: String) -> NoteTask {
+        rig.model.tasks.first { $0.task.title == title }!
+    }
+
+    @Test func deletingTheOpenNoteTakesItsTasksAndUndoBringsThemBack() async {
+        let rig = await shown()
+        await rig.model.deleteOpenNote()
+        #expect(open(rig) == ["Other"])
+        await rig.model.undoDelete()
+        #expect(open(rig) == ["Lime", "Other", "Sand"])
+    }
+
+    @Test func deletingANoteFromTheListTakesItsTasksAndRestoreBringsThemBack() async throws {
+        let rig = await shown()
+        await rig.model.deleteNote("b")
+        #expect(open(rig) == ["Lime", "Sand"])
+        await rig.model.restore(try #require(rig.store.trash.keys.first), thenOpen: false)
+        #expect(open(rig) == ["Lime", "Other", "Sand"])
+    }
+
+    @Test func deletingSeveralNotesTakesTheirTasks() async {
+        let rig = await shown()
+        await rig.model.deleteNotes(["a", "b"])
+        #expect(open(rig) == [])
+    }
+
+    @Test func aMovedNoteShowsItsNewPlace() async {
+        let rig = await shown()
+        await rig.model.moveNote("a", to: "Work")
+        let paths = rig.model.tasks.filter { $0.noteID == "a" }.map(\.path)
+        #expect(!paths.isEmpty && paths.allSatisfy { $0 == rig.store.notes["a"]?.meta.path })
+        #expect(paths.first?.hasPrefix("Work/") == true)
+    }
+
+    @Test func tickingARowWhoseNoteWasDeletedSaysSoAndChangesNothing() async {
+        let rig = await shown()
+        let lime = row(rig, "Other")
+        rig.store.removeOutside("b")
+        let before = rig.store.notes.mapValues(\.text)
+        await rig.model.setTask(lime, done: true)
+        #expect(rig.store.notes.mapValues(\.text) == before)
+        #expect(rig.model.notice?.title == "The note could not be opened")
+        #expect(open(rig) == ["Lime", "Sand"])
+    }
+
+    @Test func tickingARowWhoseLineChangedSaysSoAndChangesNothing() async {
+        let rig = await shown()
+        let other = row(rig, "Other")
+        rig.store.changeOutside("b", text: "---\nid: b\n---\n- [ ] Else #task\n")
+        let before = rig.store.notes.mapValues(\.text)
+        await rig.model.setTask(other, done: true)
+        #expect(rig.store.notes.mapValues(\.text) == before)
+        #expect(rig.model.notice == NotesModel.taskNotFoundNotice)
+        #expect(open(rig) == ["Else", "Lime", "Sand"])
+    }
+
+    @Test func tickingARowOfTheOpenNoteChangedOutsideMakesNoCopy() async {
+        let rig = await shown()
+        let lime = row(rig, "Lime")
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] Theirs #task\n")
+        let before = rig.store.notes.mapValues(\.text)
+        await rig.model.setTask(lime, done: true)
+        #expect(rig.store.notes.mapValues(\.text) == before)
+        #expect(rig.model.notice == NotesModel.taskNoteChangedNotice)
+        #expect(open(rig) == ["Other", "Theirs"])
+        #expect(rig.page.text.contains("Theirs"))
+    }
 }
