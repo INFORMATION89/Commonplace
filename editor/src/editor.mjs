@@ -25,6 +25,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
+import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
@@ -129,7 +130,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -1047,6 +1048,14 @@ export class Writing {
   paintHits() {
     this.view.dispatch({ effects: setHits.of({ hits: this.results.hits, selected: this.hit }) });
     highlightCells(this.view, this.results.hits, this.hit);
+  }
+  // Brings a line into view and marks it for a moment. The caret stays where it is.
+  revealLine(from) {
+    const { view } = this, open = [];
+    foldedRanges(view.state).between(from, from, (a, b) => { if (a < from) open.push(unfoldEffect.of({ from: a, to: b })); });
+    view.dispatch({ effects: [...open, EditorView.scrollIntoView(from, { y: "center" }), flashLine.of(from)] });
+    clearTimeout(this.flashing);
+    this.flashing = setTimeout(() => view.dispatch({ effects: flashLine.of(null) }), reading.flashMs);
   }
   reveal(hit) {
     const { view } = this, { from } = hit.ranges[0], open = [];

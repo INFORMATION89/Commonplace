@@ -403,6 +403,28 @@ final class FakePage: EditorPage {
         return reply
     }
 
+    func revealTask(session: String, line: Int, text wanted: String) async -> Bool {
+        calls.append("reveal \(line)")
+        return session == self.session && taskLines.indices.contains(line) && taskLines[line] == wanted
+    }
+
+    func setTaskDone(session: String, line: Int, text wanted: String, done: Bool) async -> Bool {
+        calls.append("done \(line)")
+        var lines = taskLines
+        guard session == self.session, lines.indices.contains(line), lines[line] == wanted else { return false }
+        lines[line] = wanted.replacingOccurrences(of: done ? "[ ]" : "[x]", with: done ? "[x]" : "[ ]")
+        text = lines.joined(separator: "\n")
+        revision += 1
+        model?.pageChanged(session: session, revision: revision)
+        return true
+    }
+    func setTaskMarkers(session: String, line: Int, text wanted: String, markers: String) async -> Bool {
+        calls.append("markers \(line)")
+        return false
+    }
+
+    private var taskLines: [String] { text.components(separatedBy: "\n") }
+
     func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
         calls.append("saved \(taken)")
         savedTexts.append(saved)

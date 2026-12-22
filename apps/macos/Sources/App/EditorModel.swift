@@ -151,6 +151,8 @@ final class EditorModel {
   @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
   @ObservationIgnored private var styleBusy: Set<String> = []
 
+  private(set) var taskLine: (session: String, line: Int, text: String)?
+
   func receive(_ body: Any) {
     guard let body = body as? [String: Any], let type = body["type"] as? String else { return }
     let rect = read(ClientRect.self, body["rect"])
@@ -190,6 +192,11 @@ final class EditorModel {
     case "state": apply(body["state"] as? [String: Any] ?? [:])
     case "changed":
       if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
+    case "task":
+      // The checkbox line the caret is on, for Set Due Date and Set Reminder once writing them is allowed.
+      if let line = body["line"] as? Int, let text = body["text"] as? String, let session = body["session"] as? String {
+        taskLine = (session, line, text)
+      } else { taskLine = nil }
     case "title":
       if let session = body["session"] as? String { received(.titled(session: session)) }
     case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }

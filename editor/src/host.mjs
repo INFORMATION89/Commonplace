@@ -121,6 +121,7 @@ export class NativeHost {
   update(snapshot) {
     const parts = {};
     const { styles, note, view } = this.writing;
+    if (!this.android) this.writing.app?.reportTask();
     for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state), appearanceScopes: Object.fromEntries(["application", "notebook", "document"].map(scope => [scope, styles.describe(note, view.state, scope)])) })) {
       // The very same object as last time needs no comparing.
       if (value !== null && typeof value === "object" && this.objects[name] === value) continue;
@@ -188,6 +189,9 @@ export class NativeHost {
       case "adopt": return writing.app?.adopt(value) ?? null;
       case "close": return writing.app?.close(value) ?? null;
       case "attached": return writing.app?.attached(value) ?? null;
+      case "revealTask": return writing.app?.revealTask(value) ?? null;
+      case "setTaskDone": return writing.app?.setTaskDone(value) ?? null;
+      case "setTaskMarkers": return writing.app?.setTaskMarkers(value) ?? null;
       case "focusTitle": writing.titleField.focus(); return writing.titleField.select();
       case "note": return writing.app ? null : writing.show(value.id);
       case "title": return writing.app ? null : writing.rename(value.text);

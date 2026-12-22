@@ -167,14 +167,15 @@ leaving, sleep and closing. Not built or tested here.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
 
-## Proposed: Batch 2 (NOT approved, NOT built)
+## Batch 2: checkbox messages (D-114)
 
-Model: Claude Sonnet 5.6. Tasks need three new messages ([contract E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line)). `line` counts from 0 over the note's full text, front matter included; `text` is that line exactly, without its ending.
+Model: Claude Sonnet 5.6. The owner approved these; the coordinator session relayed it. `line` counts from 0 over the note's full text, front matter included; `text` is that line exactly, without its ending. A line is **found** only when it is a checkbox line (not front matter or code), still reads exactly `text`, and no other line reads the same. Calls for another session answer nothing. Hosts that do not know these messages are unaffected: they never call them, and the Android page never posts `task`.
 
-| Message | Direction | Meaning |
-| --- | --- | --- |
-| `task {session, revision, line, text}` | Page to app | The caret is on a checkbox line, so Set Due Date and Set Reminder can be offered. `task {session}` with no line withdraws them |
-| `revealTask {session, line, text}` | App to page | Scroll to the line and highlight it briefly. Answers `shown`, or `ambiguous` when that line no longer holds exactly that text or an identical line exists elsewhere. Never edits |
-| `setTaskLine {session, revision, line, text, replacement}` | App to page | Replace that one line as a single undoable edit. Answers `done {revision}`, or `changed` with nothing edited when the revision or text no longer match |
+| Message | Direction | Needed by | Meaning | Line changed or ambiguous |
+| --- | --- | --- | --- | --- |
+| `task {session, line, text}` / `task {session}` | Page to app | T2 | The caret is on this checkbox line, or left one. Sent once per change | Reports the caret's own line; the app trusts nothing until an edit rechecks it |
+| `revealTask {session, line, text}` | App to page | T5, T6 | Unfolds, scrolls to the line and marks it for a moment. The caret stays. Answers `shown` | `ambiguous`; no scroll, the app says to check the note |
+| `setTaskDone {session, line, text, done}` | App to page | T5, T7 | Changes only the character in the box, as one Undo step. No completion date. Refused for a line with `🔁`. Answers `done` | `changed`; nothing edited |
+| `setTaskMarkers {session, line, text, markers}` | App to page | T2b, T3, T4 | Replaces the deadline time, `⏰`, `📅` and `🔁` text at the end of the line with `markers` (that order; `""` removes them), keeping `✅`, trailing spaces and every other byte, as one Undo step. Caret and scroll stay. Answers `done` | `changed`; also for leftover markers, a trailing `^block-id`, or `markers` in any other spelling |
 
-Saving stays the ordinary save. Nothing else in the note is rewritten. Quick Sticky needs no new message: it is a second window over the same page and messages, with one editor per note.
+Saving stays the ordinary save, started by the usual `changed`. No message or log carries note text beyond the one line named. No control calls `setTaskMarkers` until the Obsidian trial passes. Quick Sticky needs no new message.

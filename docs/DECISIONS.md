@@ -785,6 +785,7 @@ Model: Claude Sonnet 5.6
 - **Asked.** A created date in each new note, the file's own date for Last Edited, one library file for book and sticky details, task dates on the checkbox line with deadline times as plain text, the reminder defaults including the last day of shorter months, and creating notes directly inside books and binders.
 - **Contracts.** [Core API](specs/CORE_API.md#batch-2-additions-approved-d-114): A, C, D, E and F.
 - **Known costs.** The library file does not sync, so type and tint stay on one device. Obsidian Tasks cannot read the deadline time, and skips months for monthly rules on the 29th and 30th. The task line is checked against documentation and source but not tried in Obsidian.
-- **Not covered.** New editor bridge messages.
+- **Editor bridge, approved later the same day.** Checkbox messages only, shapes in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114). Relayed by the coordinator session, which quoted: "Yes, I approve the checkbox scheduling change" and "I also approve the minimal editor bridge additions necessary for the already-approved Tasks and Reminders experience. Keep these changes narrowly scoped, documented and independently reviewed."
+- **Not covered.** The open sticky's paper message, and any other bridge change. The bridge commits still need independent review.
 
 Model: Claude Sonnet 5.6

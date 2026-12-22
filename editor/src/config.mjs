@@ -50,7 +50,7 @@ export const search = Object.freeze({
 });
 export const reading = Object.freeze({
   wordsPerMinute: 238,
-  countAfterMs: 250,
+  flashMs: 1600, countAfterMs: 250,
   parseMs: 50, // longest wait to style text before it is shown
   restorePasses: 5, // most corrections when returning to a place in the text
 });

@@ -1,4 +1,5 @@
 import { EditorSelection, Transaction } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import { library as limits } from "./config.mjs";
 import { markdownText, trusted, visual, endingsAt } from "./markdown.mjs";
 import { imageSizes, resizeImage } from "./widgets.mjs";
@@ -7,6 +8,7 @@ import { outline } from "./search.mjs";
 import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./looks.mjs";
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
+import { taskAt, findTask, doneChange, markerChange } from "./tasks.mjs";
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 
@@ -127,6 +129,35 @@ export class Library {
     this.id = null;
     this.writing.empty(true);
     return true;
+  }
+
+  // --- Checkbox lines ---
+
+  revealTask({ session, line, text }) {
+    if (!this.current(session)) return null;
+    const found = findTask(this.writing.view.state, line, text);
+    if (!found) return "ambiguous";
+    this.writing.revealLine(found.from);
+    return "shown";
+  }
+  setTaskDone(request) { return this.changeTask(request, doneChange); }
+  setTaskMarkers(request) { return this.changeTask(request, markerChange); }
+  // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
+  changeTask(request, make) {
+    if (!this.current(request.session)) return null;
+    const { view } = this.writing, change = make(view.state, request);
+    if (!change) return "changed";
+    view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
+    return "done";
+  }
+  // Which checkbox line the caret is on, told once each time it changes.
+  reportTask() {
+    if (!this.session) return;
+    const { state } = this.writing.view, found = taskAt(state, state.selection.main.head);
+    const next = JSON.stringify([this.session, found]);
+    if (next === this.task || (!found && this.task === undefined)) return;
+    this.task = next;
+    this.post({ type: "task", session: this.session, ...found });
   }
 
   // --- Page to app ---
