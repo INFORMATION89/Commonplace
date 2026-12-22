@@ -950,7 +950,6 @@ final class NotesModel {
     func holdLooks() async {
         await enqueue {
             _ = await self.performSave()
-            self.looksTaken = nil
             self.looksHeld = true
         }
     }

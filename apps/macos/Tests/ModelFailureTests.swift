@@ -272,6 +272,31 @@ struct ModelFailureTests {
         #expect(looksWrites(rig) == 1)
     }
 
+    @Test func aChoiceStillOwedAtANewHoldIsWritten() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.store.broken = ["save"]
+        rig.page.looks = "chosen"
+        rig.page.type("text")
+        await rig.model.holdLooks()
+        rig.store.broken = []
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.savedLooks == ["chosen"])
+    }
+
+    @Test func aSecondHoldWithoutAReleaseNeverWritesThePreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        await rig.model.holdLooks()
+        rig.page.looks = "chosen"
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        #expect(!rig.store.savedLooks.contains("preview"))
+    }
+
     @Test func looksThatCannotBeSavedNeverDelayTheText() async {
         let rig = Rig()
         rig.note("a")

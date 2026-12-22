@@ -65,6 +65,8 @@ final class FakeStore: NoteStoring {
     var notes: [String: Entry] = [:]
     var trash: [String: Entry] = [:]
     var looks = LooksFile(text: "", hash: FakeStore.hash(""))
+    /// Every looks text that reached the file, in order.
+    var savedLooks: [String] = []
     var library = LooksFile(text: "", hash: FakeStore.hash(""))
     /// The folder each new note was asked for.
     var createdIn: [String] = []
@@ -366,6 +368,7 @@ final class FakeStore: NoteStoring {
         try check("saveLooks")
         if baseHash != looks.hash { return .changed(file: looks) }
         log.append("saveLooks")
+        savedLooks.append(text)
         looks = LooksFile(text: text, hash: Self.hash(text))
         return .saved(file: looks)
     }
