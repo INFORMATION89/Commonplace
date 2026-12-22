@@ -1,0 +1,141 @@
+import AppKit
+import CommonplaceNotes
+import SwiftUI
+
+/// Set Due Date and Set Reminder for one task. Reachable only while `AppConfig.writesTaskDates` is on. Nothing is
+/// written until Save, and Escape discards.
+struct ScheduleSheet: View {
+  enum Focus { case due, reminder }
+  private enum Alerting: Hashable { case device, on, off }
+
+  let item: NoteTask
+  let notes: NotesModel
+  let close: () -> Void
+  @State private var hasDue: Bool
+  @State private var due: Date
+  @State private var hasTime: Bool
+  @State private var time: Date
+  @State private var hasReminder: Bool
+  @State private var reminder: Date
+  @State private var repeats: String
+  @State private var alerting = Alerting.device
+
+  static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
+    guard AppConfig.writesTaskDates, let host = NSApp.mainWindow?.contentViewController else { return }
+    var sheet: NSViewController?
+    let view = ScheduleSheet(item: item, notes: notes, focus: focus) { [weak host] in
+      if let sheet { host?.dismiss(sheet) }
+      sheet = nil
+    }
+    let controller = NSHostingController(rootView: view)
+    sheet = controller
+    host.presentAsSheet(controller)
+  }
+
+  private init(item: NoteTask, notes: NotesModel, focus: Focus, close: @escaping () -> Void) {
+    (self.item, self.notes, self.close) = (item, notes, close)
+    let calendar = Day.calendar(), task = item.task, today = Day(Date(), calendar)
+    let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
+    let dueDay = task.due ?? today
+    _hasDue = State(initialValue: task.due != nil || focus == .due)
+    _due = State(initialValue: dueDay.date(minutes: 12 * 60, calendar) ?? Date())
+    _hasTime = State(initialValue: task.dueMinutes != nil)
+    _time = State(initialValue: dueDay.date(minutes: task.dueMinutes ?? preferred, calendar) ?? Date())
+    _hasReminder = State(initialValue: task.reminder != nil || focus == .reminder)
+    _reminder = State(initialValue: (task.reminder?.day ?? dueDay).date(minutes: task.reminder?.minutes ?? preferred, calendar) ?? Date())
+    _repeats = State(initialValue: task.repeats ?? "")
+  }
+
+  var body: some View {
+    Form {
+      Section {
+        Toggle("Due date", isOn: $hasDue)
+        if hasDue {
+          DatePicker("Date", selection: $due, displayedComponents: .date)
+          quickDates($due)
+          Toggle("Add time", isOn: $hasTime)
+          if hasTime { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
+          Picker("Repeat", selection: $repeats) {
+            ForEach(choices, id: \.rule) { Text($0.name).tag($0.rule) }
+          }
+          if let preview { Text("Next: \(preview)").font(.caption) }
+        }
+      }
+      Section {
+        Toggle("Reminder", isOn: $hasReminder)
+        if hasReminder {
+          DatePicker("Alert", selection: $reminder)
+          quickDates($reminder)
+          Picker("Alert on this device", selection: $alerting) {
+            Text("Use Device Default (\(UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed) ? "On" : "Off"))").tag(Alerting.device)
+            Text("On").tag(Alerting.on)
+            Text("Off").tag(Alerting.off)
+          }
+        }
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+        Button("Save", action: save).keyboardShortcut(.defaultAction)
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: Metric.scheduleWidth)
+  }
+
+  private func quickDates(_ date: Binding<Date>) -> some View {
+    let calendar = Day.calendar(), today = Day(Date(), calendar)
+    return HStack {
+      ForEach([("Today", 0), ("Tomorrow", 1), ("Next Week", 7)], id: \.0) { name, days in
+        Button(name) {
+          let parts = calendar.dateComponents([.hour, .minute], from: date.wrappedValue)
+          let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+          date.wrappedValue = today.adding(days: days).date(minutes: minutes, calendar) ?? date.wrappedValue
+        }
+      }
+    }
+    .controlSize(.small)
+  }
+
+  private var dueDay: Day { Day(due, Day.calendar()) }
+
+  private var choices: [(rule: String, name: String)] {
+    var list: [(rule: String, name: String)] = [("", "Never"), ("every day", "Daily"), ("every week", "Weekly"), (Repeat.monthlyRule(for: dueDay), "Monthly")]
+    // 29 February has no spelling that would bring it back.
+    if !(dueDay.month == 2 && dueDay.day == 29) { list.append(("every year", "Yearly")) }
+    // A rule written by hand is kept as it is unless another is chosen.
+    if !list.contains(where: { $0.rule == repeats }) { list.append((repeats, "As written: \(repeats)")) }
+    return list
+  }
+
+  private var preview: String? {
+    guard let rule = Repeat(repeats) else { return nil }
+    return rule.next(after: dueDay).date(minutes: 12 * 60, Day.calendar())?.formatted(date: .complete, time: .omitted)
+  }
+
+  private var result: Schedule {
+    let calendar = Day.calendar()
+    func minutes(_ date: Date) -> Int {
+      let parts = calendar.dateComponents([.hour, .minute], from: date)
+      return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+    return Schedule(
+      due: hasDue ? dueDay : nil, dueMinutes: hasDue && hasTime ? minutes(time) : nil,
+      reminder: hasReminder ? Moment(day: Day(reminder, calendar), minutes: minutes(reminder)) : nil,
+      repeats: hasDue && !repeats.isEmpty ? repeats : nil)
+  }
+
+  private func save() {
+    let next = result, item = item, notes = notes
+    let line = item.task.line(with: next) ?? item.task.line
+    if hasReminder, alerting != .device {
+      ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = alerting == .on
+    }
+    let asks = hasReminder && alerting != .off && (alerting == .on || UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed))
+    close()
+    Task {
+      if next != item.task.schedule { await notes.schedule(item, next) }
+      if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
+    }
+  }
+}

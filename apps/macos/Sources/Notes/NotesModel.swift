@@ -95,6 +95,8 @@ final class NotesModel {
     private(set) var showingDeleted = false
     /// The list shows the tasks of the whole library. Opening a note from it leaves it on screen.
     private(set) var showingTasks = false
+    /// Told when a note has been saved or the library read again, so that reminders can follow.
+    @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
     private(set) var tasks: [NoteTask] = []
     /// Each note's tasks, with the file time they were read at.
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -359,8 +361,11 @@ final class NotesModel {
         attempt("Your tasks could not be listed") { try reloadTasks() }
     }
 
-    private func reloadTasks() throws {
-        tasks = try store.search("").flatMap { hit -> [NoteTask] in
+    private func reloadTasks() throws { tasks = try allTasks() }
+
+    /// Every task in the library. A note is read again only when its file has changed.
+    func allTasks() throws -> [NoteTask] {
+        try store.search("").flatMap { hit -> [NoteTask] in
             let meta = hit.meta
             var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
             if lines == nil, let note = try? store.read(meta.id) {
@@ -396,21 +401,46 @@ final class NotesModel {
         }
     }
 
-    /// Checks or unchecks a task in its note, saves, and reads the list again. Only the box changes.
+    /// Checks or unchecks a task. Only the box changes, except that completing a repeating task moves its dates on
+    /// and leaves the box open.
     func setTask(_ item: NoteTask, done: Bool) async {
-        guard item.canCheck else { return }
+        guard item.canCheck() else { return }
+        let repeating = done && item.task.line.contains("🔁")
+        let replacement = repeating ? item.task.advanced(now: Date(), calendar: Day.calendar()) : item.task.checked(done)
+        await replaceLine(item, with: replacement)
+    }
+
+    /// Writes a task's dates. Reachable only while `AppConfig.writesTaskDates` is on.
+    @discardableResult
+    func schedule(_ item: NoteTask, _ next: Schedule) async -> Bool {
+        guard AppConfig.writesTaskDates else { return false }
+        return await replaceLine(item, with: item.task.line(with: next))
+    }
+
+    /// Replaces one task line through the editor, so it can be undone there, then saves.
+    @discardableResult
+    private func replaceLine(_ item: NoteTask, with replacement: String?) async -> Bool {
         await openNote(item.noteID)
+        var saved = false
         await enqueue {
             guard let current = self.open, current.meta.id == item.noteID else { return }
-            guard let replacement = item.task.checked(done),
+            guard let replacement,
                 await self.page.setTaskLine(
                     session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
                     replacement: replacement)
             else { return self.taskNotFound() }
-            _ = await self.performSave()
+            let outcome = await self.performSave()
+            saved = outcome == .saved || outcome == .clean
             self.tasksRead[item.noteID] = nil
-            self.attempt("Your tasks could not be listed") { try self.reloadTasks() }
+            if self.showingTasks { self.attempt("Your tasks could not be listed") { try self.reloadTasks() } }
         }
+        return saved
+    }
+
+    /// The task on a line of the open note, as the page named it.
+    func openTaskLine(session: String, line: Int, text: String) -> NoteTask? {
+        guard let current = open, current.session == session, let task = TaskLine(text, number: line) else { return nil }
+        return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
     }
 
     private func taskNotFound() {
@@ -755,6 +785,7 @@ final class NotesModel {
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
                     text: same(note.text, taken.text) ? nil : note.text)
                 updateRow(note.meta)
+                tasksMayHaveChanged?()
                 return .saved
             case .conflict(let copy):
                 open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)
@@ -771,6 +802,7 @@ final class NotesModel {
                     message: "Your version was saved as a separate note, “\(copy.meta.title)” "
                         + "(file \(copy.meta.path)). “\(current.meta.title)” was left as it is.")
                 attempt("Your notes could not be listed") { try reloadList() }
+                tasksMayHaveChanged?()
                 return .conflict
             }
         } catch {
@@ -1458,6 +1490,7 @@ final class NotesModel {
                 if self.showingDeleted { try self.reloadDeleted() }
                 if self.showingTasks { try self.reloadTasks() }
             }
+            self.tasksMayHaveChanged?()
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.
             guard self.open != nil, await self.performSave() == .clean, let current = self.open else {

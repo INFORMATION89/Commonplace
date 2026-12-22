@@ -1,0 +1,148 @@
+import CryptoKit
+import Foundation
+
+/// What a task line may say about time (CORE_API contract E), and the reminders that follow from it. Pure: nothing
+/// here writes a note or asks the system for anything.
+struct Schedule: Equatable {
+    var due: Day?
+    var dueMinutes: Int?
+    var reminder: Moment?
+    var repeats: String?
+}
+
+extension Day {
+    var written: String { String(format: "%04d-%02d-%02d", year, month, day) }
+    private static let neutral = Day.calendar(TimeZone(identifier: "UTC") ?? .current)
+    func adding(days: Int) -> Day {
+        let calendar = Day.neutral
+        guard let date = date(minutes: 12 * 60, calendar), let next = calendar.date(byAdding: .day, value: days, to: date)
+        else { return self }
+        return Day(next, calendar)
+    }
+    func days(to other: Day) -> Int {
+        let calendar = Day.neutral
+        guard let from = date(minutes: 12 * 60, calendar), let to = other.date(minutes: 12 * 60, calendar) else { return 0 }
+        return calendar.dateComponents([.day], from: from, to: to).day ?? 0
+    }
+}
+
+extension Repeat {
+    /// How a monthly repeat from this day is spelled, so that short months do not move it for good.
+    static func monthlyRule(for due: Day) -> String {
+        switch due.day {
+        case 31: "every month on the last"
+        case 29, 30: "every month on the \(due.day)th"
+        default: "every month"
+        }
+    }
+}
+
+extension TaskLine {
+    private static func clock(_ minutes: Int) -> String { String(format: "%02d:%02d", minutes / 60, minutes % 60) }
+
+    var schedule: Schedule { Schedule(due: due, dueMinutes: dueMinutes, reminder: reminder, repeats: repeats) }
+
+    /// Whether the dates of this line can be written without touching anything else.
+    var canSchedule: Bool {
+        guard let head, !text.isEmpty, !line.contains("✅") else { return false }
+        return head.firstMatch(of: /\s\^[\w-]+$/) == nil
+    }
+
+    /// The line saying this instead, or nil when it cannot or already does. Only the markers at the end differ.
+    func line(with next: Schedule) -> String? {
+        guard canSchedule, let head, next != schedule, next.repeats == nil || next.due != nil else { return nil }
+        var fields: [String] = []
+        if next.due != nil, let minutes = next.dueMinutes { fields.append("(due \(TaskLine.clock(minutes)))") }
+        if let reminder = next.reminder { fields.append("⏰ \(reminder.day.written) \(TaskLine.clock(reminder.minutes))") }
+        if let due = next.due { fields.append("📅 \(due.written)") }
+        if let repeats = next.repeats { fields.append("🔁 \(repeats)") }
+        let trail = String(line.reversed().prefix(while: \.isWhitespace).reversed())
+        return head + fields.map { " " + $0 }.joined() + trail
+    }
+
+    /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that
+    /// have already gone by. Nil when the rule cannot be followed without losing its day.
+    func advanced(now: Date, calendar: Calendar) -> String? {
+        guard !done, let due, let repeats, var rule = Repeat(repeats) else { return nil }
+        var spelled = repeats
+        // Contract E has no spelling that would bring a yearly task back to 29 February.
+        if rule == .yearly, due.month == 2, due.day == 29 { return nil }
+        if rule == .monthly(on: nil), due.day >= 29 {
+            spelled = Repeat.monthlyRule(for: due)
+            guard let anchored = Repeat(spelled) else { return nil }
+            rule = anchored
+        }
+        let today = Day(now, calendar)
+        var next = rule.next(after: due)
+        while next < today || (next == today && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false)) {
+            let later = rule.next(after: next)
+            guard later > next else { return nil }
+            next = later
+        }
+        var moved = schedule
+        (moved.due, moved.repeats) = (next, spelled)
+        moved.reminder = reminder.map { Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes) }
+        return line(with: moved)
+    }
+}
+
+enum Snooze: String, CaseIterable {
+    case tenMinutes, hour, evening, morning
+
+    var name: String {
+        switch self {
+        case .tenMinutes: "In 10 Minutes"
+        case .hour: "In 1 Hour"
+        case .evening: "This Evening"
+        case .morning: "Tomorrow Morning"
+        }
+    }
+
+    /// Nil once the time has gone by.
+    func date(after now: Date, calendar: Calendar) -> Date? {
+        let today = Day(now, calendar)
+        switch self {
+        case .tenMinutes: return now.addingTimeInterval(10 * 60)
+        case .hour: return now.addingTimeInterval(60 * 60)
+        case .evening:
+            return today.date(minutes: AppConfig.snoozeHours.evening * 60, calendar).flatMap { $0 > now ? $0 : nil }
+        case .morning: return today.adding(days: 1).date(minutes: AppConfig.snoozeHours.morning * 60, calendar)
+        }
+    }
+}
+
+/// One alert this Mac should have waiting.
+struct TaskAlert: Equatable, Identifiable {
+    var id: String
+    var item: NoteTask
+    var fire: Date
+
+    /// A task is its note and its exact line, so an edited line is a new alert and the old one goes.
+    static func id(note: String, line: String) -> String {
+        let digest = SHA256.hash(data: Data(line.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "task:\(note):\(digest)"
+    }
+
+    /// Reminders still to come, soonest first. A conflict copy holds the same lines and alerts for none of them.
+    static func plan(
+        _ tasks: [NoteTask], allowed: Bool, overrides: [String: Bool] = [:], snoozed: [String: Date] = [:], now: Date,
+        calendar: Calendar, limit: Int = AppConfig.pendingAlerts
+    ) -> [TaskAlert] {
+        var found: [String: TaskAlert] = [:]
+        for item in tasks where !item.task.done && !item.path.contains(" (conflict ") {
+            guard let reminder = item.task.reminder else { continue }
+            let id = TaskAlert.id(note: item.noteID, line: item.task.line)
+            guard overrides[id] ?? allowed else { continue }
+            let snooze = snoozed[id].flatMap { $0 > now ? $0 : nil }
+            guard let fire = snooze ?? reminder.day.date(minutes: reminder.minutes, calendar), fire > now else { continue }
+            found[id] = TaskAlert(id: id, item: item, fire: fire)
+        }
+        return Array(found.values.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }.prefix(limit))
+    }
+
+    /// The task an alert was for, if it is still open and reads like no other in its note.
+    static func current(_ tasks: [NoteTask], note: String, line: String) -> NoteTask? {
+        let same = tasks.filter { $0.noteID == note && $0.task.line == line }
+        return same.count == 1 && !same[0].task.done ? same[0] : nil
+    }
+}

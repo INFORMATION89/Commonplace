@@ -31,7 +31,7 @@ private struct SettingsView: View {
     NavigationSplitView {
       List(selection: $pane) {
         Section("Settings") {
-          ForEach(SettingsPane.allCases) { pane in
+          ForEach(SettingsPane.allCases.filter { usesLibrary || $0 != .notifications }) { pane in
             Label(pane.name, systemImage: pane.symbol).tag(pane)
           }
         }
@@ -44,13 +44,14 @@ private struct SettingsView: View {
       case .writing: WritingSettings(model: model)
       case .appearance: AppearanceSettings(model: model)
       case .shortcuts: ShortcutSettings(model: model)
+      case .notifications: NotificationSettings()
       }
     }
   }
 }
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
-  case general, writing, appearance, shortcuts
+  case general, writing, appearance, shortcuts, notifications
   var id: String { rawValue }
   var name: String {
     switch self {
@@ -58,6 +59,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     case .writing: "Writing"
     case .appearance: "Appearance"
     case .shortcuts: "Shortcuts"
+    case .notifications: "Notifications"
     }
   }
   var symbol: String {
@@ -66,6 +68,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     case .writing: "pencil.line"
     case .appearance: "paintpalette"
     case .shortcuts: "keyboard"
+    case .notifications: "bell"
     }
   }
 }

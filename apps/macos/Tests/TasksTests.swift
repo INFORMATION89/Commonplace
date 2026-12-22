@@ -21,7 +21,7 @@ import Testing
         let repeating = NoteTask(
             noteID: "a", title: "Note a", path: "a.md",
             task: TaskLine("- [ ] Water 🔁 every week 📅 2026-12-25", number: 4)!)
-        #expect(!repeating.canCheck)
+        #expect(!repeating.canCheck())
     }
 
     @Test func theAgreedLineIsRead() {

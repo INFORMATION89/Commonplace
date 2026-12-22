@@ -96,6 +96,8 @@ struct TaskLine: Equatable {
     var reminder: Moment?
     /// The repeat as written; `Repeat` says whether it is one the app can follow.
     var repeats: String?
+    /// The line up to the end of its task text, or nil when its markers cannot be told apart.
+    private(set) var head: String?
 
     static func minutes(_ text: some StringProtocol) -> Int? {
         let parts = text.split(separator: ":").compactMap { Int($0) }
@@ -117,6 +119,7 @@ struct TaskLine: Equatable {
         (self.line, self.number, done) = (line, number, box.1 != " ")
         var rest = String(box.2).trimmingCharacters(in: .whitespaces)
         let plain = rest
+        let start = String(line[..<box.2.startIndex])
         // Fields are read from the end of the line, as the Tasks plugin does.
         var repeated = false
         var finished = false
@@ -144,12 +147,16 @@ struct TaskLine: Equatable {
         }
         // A marker left over or written twice is not understood: the line is shown as it is.
         if repeated || rest.contains("📅") || rest.contains("⏰") || rest.contains("🔁") {
-            (due, reminder, repeats, rest) = (nil, nil, nil, plain)
+            (due, reminder, repeats, rest, repeated) = (nil, nil, nil, plain, true)
         } else if due != nil, let found = rest.firstMatch(of: /\s*\(due (\d{2}:\d{2})\)$/),
                   let time = TaskLine.minutes(found.1) {
             dueMinutes = time
             rest.removeSubrange(found.range)
+            head = start + rest
+        } else {
+            head = start + rest
         }
+        if repeated { head = nil }
         text = rest
     }
 
@@ -197,8 +204,13 @@ struct NoteTask: Identifiable, Equatable {
     var path: String
     var task: TaskLine
     var id: String { "\(noteID):\(task.number)" }
-    /// A repeating task, or one with a completion date, is changed only in its note.
-    var canCheck: Bool { !task.line.contains("🔁") && !task.line.contains("✅") }
+    /// A task with a completion date is changed only in its note. So is a repeating one, unless the app may move its
+    /// dates on and can follow its rule.
+    func canCheck(writingDates: Bool = AppConfig.writesTaskDates, now: Date = Date(), calendar: Calendar = Day.calendar()) -> Bool {
+        if task.line.contains("✅") { return false }
+        if !task.line.contains("🔁") { return true }
+        return writingDates && task.advanced(now: now, calendar: calendar) != nil
+    }
     var location: String {
         let folders = NoteFolders(path: path)
         return folders.isEmpty ? title : "\(title) · \(folders.names.joined(separator: " › "))"

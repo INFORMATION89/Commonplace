@@ -33,7 +33,10 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       window = made
       made.showWindow(nil)
       NSApp.activate()
-      Task { await library?.notes.start() }
+      if let notes = library?.notes {
+        ReminderCenter.shared.attach(notes, starting: Task { await notes.start() })
+        notes.tasksMayHaveChanged = { ReminderCenter.shared.sync() }
+      }
       NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated { if let notes = self?.library?.notes { Task { await notes.save() } } }
       }
@@ -97,6 +100,9 @@ final class Evaluation: NSObject, NSApplicationDelegate {
 
   func applicationDidBecomeActive(_ notification: Notification) {
     if let notes = library?.notes { Task { await notes.refresh() } }
+    #if !SELF_TEST
+      ReminderCenter.shared.sync()
+    #endif
   }
 
   func applicationDidResignActive(_ notification: Notification) {

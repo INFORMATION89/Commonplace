@@ -50,7 +50,7 @@ struct TaskList: View {
     } label: {
       VStack(alignment: .leading, spacing: Metric.rowGap) {
         HStack(alignment: .firstTextBaseline) {
-          if item.task.done, !item.canCheck { Image(systemName: "checkmark").accessibilityLabel("Completed") }
+          if item.task.done, !item.canCheck() { Image(systemName: "checkmark").accessibilityLabel("Completed") }
           Text(item.task.text).lineLimit(2)
         }
         if !dates.isEmpty { Text(dates.joined(separator: " · ")).font(.caption) }
@@ -61,7 +61,7 @@ struct TaskList: View {
     }
     .buttonStyle(.plain)
     return HStack(alignment: .firstTextBaseline) {
-      if item.canCheck {
+      if item.canCheck() {
         Button {
           Task { await notes.setTask(item, done: !item.task.done) }
         } label: {
@@ -71,6 +71,13 @@ struct TaskList: View {
         .accessibilityLabel(item.task.done ? "Uncheck \(item.task.text)" : "Check \(item.task.text)")
       }
       open
+    }
+    .contextMenu {
+      Button("Open Note") { Task { await notes.openTask(item); focusNote() } }
+      if AppConfig.writesTaskDates, !item.task.done, item.task.canSchedule {
+        Button("Set Due Date…") { ScheduleSheet.present(item, notes: notes, focus: .due) }
+        Button("Set Reminder…") { ScheduleSheet.present(item, notes: notes, focus: .reminder) }
+      }
     }
   }
 }

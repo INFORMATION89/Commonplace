@@ -1,0 +1,193 @@
+import AppKit
+import CommonplaceNotes
+import SwiftUI
+import UserNotifications
+
+/// This Mac's reminders: waiting notifications rebuilt from the task lines, and what a notification's buttons do.
+/// Nothing is written to the library from here; only Complete changes a note, through the same path as the Tasks list.
+@MainActor @Observable final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = ReminderCenter()
+  /// Alerts macOS has accepted, and whether it refuses them.
+  private(set) var scheduled = 0
+  private(set) var refused = false
+  @ObservationIgnored private var notes: NotesModel?
+  @ObservationIgnored private var starting: Task<Void, Never>?
+  @ObservationIgnored private var syncing: Task<Void, Never>?
+
+  private var center: UNUserNotificationCenter { .current() }
+  private var defaults: UserDefaults { .standard }
+
+  func attach(_ notes: NotesModel, starting: Task<Void, Never>) {
+    (self.notes, self.starting) = (notes, starting)
+    center.delegate = self
+    center.setNotificationCategories(Self.categories())
+    sync()
+  }
+
+  var snoozed: [String: Date] {
+    get { defaults.dictionary(forKey: AppConfig.remindersKey.snoozed) as? [String: Date] ?? [:] }
+    set { defaults.set(newValue, forKey: AppConfig.remindersKey.snoozed) }
+  }
+  var overrides: [String: Bool] {
+    get { defaults.dictionary(forKey: AppConfig.remindersKey.overrides) as? [String: Bool] ?? [:] }
+    set { defaults.set(newValue, forKey: AppConfig.remindersKey.overrides) }
+  }
+
+  /// Asked only when the person turns reminders on.
+  func askPermission() async {
+    _ = try? await center.requestAuthorization(options: [.alert, .sound])
+    sync()
+  }
+
+  func sync() {
+    let before = syncing
+    syncing = Task {
+      await before?.value
+      await starting?.value
+      await rebuild()
+    }
+  }
+
+  private func rebuild() async {
+    guard let notes else { return }
+    let allowed = defaults.bool(forKey: AppConfig.remindersKey.allowed)
+    let permission = await center.notificationSettings().authorizationStatus
+    refused = permission == .denied
+    // Nothing asked for: clear what may be waiting without reading the library.
+    if !allowed, !overrides.values.contains(true) {
+      center.removeAllPendingNotificationRequests()
+      scheduled = 0
+      return
+    }
+    // A failed read leaves what is waiting as it was.
+    guard let tasks = try? notes.allTasks() else { return }
+    let now = Date(), calendar = Day.calendar()
+    let plan = permission == .authorized || permission == .provisional
+      ? TaskAlert.plan(tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar)
+      : []
+    let planned = Set(plan.map(\.id))
+    let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
+    snoozed = snoozed.filter { open.contains($0.key) && $0.value > now }
+    let waiting = await center.pendingNotificationRequests().map(\.identifier)
+    center.removePendingNotificationRequests(withIdentifiers: waiting.filter { !planned.contains($0) })
+    let shown = await center.deliveredNotifications().map(\.request.identifier)
+    center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains($0) })
+    var accepted = 0
+    for alert in plan {
+      // The same identifier replaces the earlier request, so nothing is scheduled twice.
+      if (try? await center.add(request(alert, calendar: calendar))) != nil { accepted += 1 }
+    }
+    scheduled = accepted
+  }
+
+  private func request(_ alert: TaskAlert, calendar: Calendar) -> UNNotificationRequest {
+    let content = UNMutableNotificationContent()
+    let shows = defaults.bool(forKey: AppConfig.remindersKey.content)
+    content.title = shows ? alert.item.task.text : "Task reminder"
+    content.body = shows ? alert.item.title : "Open Commonplace to see it."
+    if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
+    content.userInfo = ["note": alert.item.noteID, "line": alert.item.task.line]
+    let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
+    content.categoryIdentifier = Self.category(complete: alert.item.canCheck(), evening: evening)
+    var when = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: alert.fire)
+    when.calendar = calendar
+    return UNNotificationRequest(
+      identifier: alert.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+  }
+
+  private static let completeAction = "complete"
+  private static func category(complete: Bool, evening: Bool) -> String { "task.\(complete).\(evening)" }
+  private static func categories() -> Set<UNNotificationCategory> {
+    var all: Set<UNNotificationCategory> = []
+    for complete in [true, false] {
+      for evening in [true, false] {
+        var actions = complete ? [UNNotificationAction(identifier: completeAction, title: "Complete")] : []
+        actions += Snooze.allCases.filter { evening || $0 != .evening }
+          .map { UNNotificationAction(identifier: $0.rawValue, title: "Snooze: " + $0.name) }
+        all.insert(UNNotificationCategory(identifier: category(complete: complete, evening: evening), actions: actions, intentIdentifiers: []))
+      }
+    }
+    return all
+  }
+
+  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    [.banner, .list, .sound]
+  }
+
+  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    let request = response.notification.request
+    let id = request.identifier, action = response.actionIdentifier
+    guard action != UNNotificationDismissActionIdentifier,
+      let note = request.content.userInfo["note"] as? String, let line = request.content.userInfo["line"] as? String
+    else { return }
+    await act(action, id: id, note: note, line: line)
+  }
+
+  /// Checked again at the moment of acting. Anything stale, ambiguous or unknown opens the note and changes nothing.
+  private func act(_ action: String, id: String, note: String, line: String) async {
+    await starting?.value
+    guard let notes, let tasks = try? notes.allTasks() else { return }
+    let current = TaskAlert.current(tasks, note: note, line: line)
+    if let current, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
+      snoozed[id] = date
+      return sync()
+    }
+    if let current, action == Self.completeAction, current.canCheck() {
+      await notes.setTask(current, done: true)
+      return sync()
+    }
+    NSApp.activate()
+    let found = current ?? tasks.first { $0.noteID == note && $0.task.line == line }
+    if let found { await notes.openTask(found) } else { await notes.openNote(note) }
+  }
+}
+
+/// Settings > Notifications. Everything here belongs to this Mac.
+struct NotificationSettings: View {
+  @AppStorage(AppConfig.remindersKey.allowed) private var allowed = false
+  @AppStorage(AppConfig.remindersKey.content) private var showsContent = false
+  @AppStorage(AppConfig.remindersKey.time) private var defaultMinutes = AppConfig.reminderDefaultMinutes
+  @AppStorage(AppConfig.remindersKey.sound) private var sound = true
+  private let reminders = ReminderCenter.shared
+
+  var body: some View {
+    Form {
+      Section {
+        Toggle("Allow reminders on this device", isOn: $allowed)
+        Toggle("Show task content", isOn: $showsContent)
+        if AppConfig.writesTaskDates {
+          DatePicker("Default reminder time", selection: time, displayedComponents: .hourAndMinute)
+        }
+        Toggle("Notification sound", isOn: $sound)
+      } footer: {
+        if allowed, reminders.refused {
+          VStack(alignment: .leading) {
+            Text("Notifications for Commonplace are off in System Settings. Your reminders stay in their notes.")
+            Button("Open Settings") {
+              if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                NSWorkspace.shared.open(url)
+              }
+            }
+          }
+        } else if allowed {
+          Text("Scheduled on this Mac: \(reminders.scheduled). Other devices keep their own settings.")
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .onChange(of: allowed) { _, on in
+      if on { Task { await reminders.askPermission() } } else { reminders.sync() }
+    }
+    .onChange(of: showsContent) { reminders.sync() }
+    .onChange(of: sound) { reminders.sync() }
+  }
+
+  private var time: Binding<Date> {
+    Binding {
+      Day(Date(), Day.calendar()).date(minutes: defaultMinutes, Day.calendar()) ?? Date()
+    } set: {
+      let parts = Day.calendar().dateComponents([.hour, .minute], from: $0)
+      defaultMinutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+  }
+}

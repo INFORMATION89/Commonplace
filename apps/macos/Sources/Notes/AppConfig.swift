@@ -16,6 +16,19 @@ enum AppConfig {
     static let recoveredFolderName = "recovered"
     /// Quick Sticky text not yet in a note, under the State folder.
     static let draftFolderName = "drafts"
+
+    /// The one switch for everything that writes a date, time, reminder or repeat into a note's task line: the
+    /// Schedule sheet, its commands, and completing a repeating task. It stays off until the line format has passed
+    /// the owner's trial in Obsidian (CORE_API contract E). Ticking a plain box is not covered.
+    static let writesTaskDates = false
+
+    static let remindersKey = (
+        allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
+        sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides")
+    static let reminderDefaultMinutes = 9 * 60
+    static let snoozeHours = (evening: 18, morning: 9)
+    /// macOS keeps no more than this many waiting notifications for an app.
+    static let pendingAlerts = 64
     /// The Quick Sticky system-wide shortcut.
     static let quickShortcutKey = "quickSticky.shortcut"
     static let logFolderName = "logs"
