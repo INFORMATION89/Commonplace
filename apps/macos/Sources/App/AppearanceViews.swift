@@ -60,7 +60,7 @@ struct AppearanceControls<Header: View>: View {
         StyleCards(model: model, presets: look.presets, chosen: scope != .application && !owns("preset") ? "" : look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
       }
       Section("Typography") {
-        FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
+        FontRow(model: model, scope: scope, inspector: styleLayout == .rows, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
         if whole, let size = look.settings["bodySize"]?.value.double {
           NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize") && size != look.settings["bodySize"]?.preset?.double) { model.style(scope, "bodySize", $0) }
             .arrives()
@@ -270,6 +270,16 @@ private extension View {
 /// note on hover or arrow keys. Leaving without choosing restores the font.
 private struct FontRow: View {
   @Bindable var model: EditorModel
+  let scope: Scope
+  /// The inspector's list can be opened from outside, through the model. Any other row keeps its own state, so two
+  /// rows never open together.
+  let inspector: Bool
+  @State private var ownList = false
+  /// The list is waiting for the page before it opens.
+  @State private var waiting = false
+  private var listOpen: Binding<Bool> {
+    Binding(get: { inspector ? model.fontMenu : ownList }, set: { if inspector { model.fontMenu = $0 } else { ownList = $0 } })
+  }
   let value: String
   let own: Bool
   let change: (Plain) -> Void
@@ -280,7 +290,14 @@ private struct FontRow: View {
     let label = model.catalogue.families.first { $0.id == value }?.label ?? value
     LabeledContent("Font") {
       // A list closed a moment ago may not have reached the page: the new one starts from its choice.
-      Button { Task { await model.stylesSent(); model.fontMenu = true } } label: {
+      Button {
+        waiting = true
+        Task {
+          await model.stylesSent()
+          waiting = false
+          listOpen.wrappedValue = true
+        }
+      } label: {
         // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
         HStack(spacing: Metric.popUpGap) {
           Text(label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
@@ -290,17 +307,19 @@ private struct FontRow: View {
         .padding(.trailing, Metric.popUpInset).frame(height: Metric.popUpHeight)
       }
       .buttonStyle(.plain)
+      .disabled(waiting)
       .accessibilityLabel("Font").accessibilityValue(label)
     }
     // Anchored to the whole row, so it stays put whatever the name or the arrow beside it does.
-    .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
-      FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
+    .popover(isPresented: listOpen, arrowEdge: .leading) {
+      FontList(model: model, scope: scope, original: value, own: own, change: change) { listOpen.wrappedValue = false }
     }
   }
 }
 
 private struct FontList: View {
   let model: EditorModel
+  let scope: Scope
   let original: String
   let own: Bool
   let change: (Plain) -> Void
@@ -367,8 +386,8 @@ private struct FontList: View {
         .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
           if opened == nil {
-            let started = model.beginPreview(font: original, own: own)
-            (preview, opened, touched, session) = (started.id, (started.font, started.own), started.inherited, model.openSession())
+            let started = model.beginPreview(scope: scope, role: "body", font: original, own: own)
+            (preview, opened, touched, session) = (started.id, (started.font, started.own), started.changed, started.target.session)
           }
           let font = opened?.font ?? original
           current = font
@@ -385,7 +404,7 @@ private struct FontList: View {
       touched = false
       current = opened.font
     }
-    .onChange(of: current) { _, id in if let id, !chosen, session == model.openSession(), id != opened?.font || touched { touched = true; change(.text(id)) } }
+    .onChange(of: current) { _, id in if let id, !chosen, session == model.openSession(), id != opened?.font || touched { touched = true; model.previewFont(preview) { change(.text(id)) } } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
     .onDisappear {
@@ -437,8 +456,8 @@ private struct FontList: View {
     close()
   }
   private func restore() {
-    guard !chosen, touched, let opened, session == model.openSession(), model.isPreviewing(preview) else { return }
-    change(opened.own ? .text(opened.font) : .none)
+    guard !chosen, touched, let opened, session == model.openSession() else { return }
+    model.previewFont(preview) { change(opened.own ? .text(opened.font) : .none) }
   }
 }
 

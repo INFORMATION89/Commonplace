@@ -103,7 +103,9 @@ final class NotesModel {
     private var looksPreviews = 0
     private var looksHolding: Task<Void, Never>?
     /// The page did not confirm the end of a preview in time: held until it does or is given a note afresh.
-    private var looksStuck = false
+    private var looksStuck: (preview: Int, session: String?)?
+    /// A stuck preview was dropped, and the person has not been told yet.
+    private var looksDropped = false
     /// The person's latest choice that has not been given to the file. The page sends each change once, so what
     /// arrives with text that could not be saved is kept here.
     private var looksTaken: String?
@@ -307,6 +309,7 @@ final class NotesModel {
             while !queue.isEmpty {
                 let job = queue.removeFirst()
                 await job.run()
+                tellDroppedLooks()
                 for waiter in job.waiters { waiter.resume() }
             }
             running = false
@@ -915,13 +918,7 @@ final class NotesModel {
             switch await page.open(request) {
             case .ready:
                 // The page now shows the file's looks, so what it hands over is no preview any more.
-                if looksStuck && looksPreview == nil {
-                    looksStuck = false
-                    looksHeld = false
-                    if before.looksSeen != nil {
-                        notice = Notice(kind: .warning, title: "Your looks were not saved", message: "")
-                    }
-                }
+                dropStuckLooks()
                 state = .saved
                 places.save(LastPlace(id: note.meta.id, place: place))
                 return true
@@ -1009,20 +1006,56 @@ final class NotesModel {
     func endLooksPreview(_ id: Int, after sent: @escaping () async -> Void) {
         guard id == looksPreview else { return }
         looksPreview = nil
+        // The page's time runs from now, not from the job's turn, so endings waiting in line share it.
+        let sending = Task { await sent() }
+        let inTime = Task { await self.answered(sending) }
         submit {
-            let sending = Task { await sent() }
-            if await self.answered(sending) { return await self.finishPreview() }
+            if await inTime.value { return await self.finishPreview() }
             // The page may still show the preview, so its looks stay held: none of them is written as a choice.
-            self.looksStuck = true
+            let session = self.open?.session
+            self.looksStuck = (id, session)
+            self.looksHeld = true
             self.notice = Notice(
-                kind: .warning, title: "Your last look may not be saved",
+                kind: .warning, title: Self.unconfirmedLooks,
                 message: "The editor has not confirmed it, so it was not saved. Check it after reopening the note.")
             Task {
                 await sending.value
                 self.submit {
-                    if self.looksStuck && self.looksPreview == nil { await self.finishPreview() }
+                    // A late answer speaks for its own preview only, never once a newer one has begun.
+                    guard let stuck = self.looksStuck, stuck.preview == id, stuck.session == self.open?.session,
+                        self.looksPreviews == id
+                    else { return }
+                    await self.finishPreview()
                 }
             }
+        }
+    }
+
+    private static let unconfirmedLooks = "Your last look may not be saved"
+
+    /// The page shows the file's looks again, or nothing, so what it never confirmed is gone.
+    private func dropStuckLooks() {
+        guard looksStuck != nil else { return }
+        looksStuck = nil
+        looksSeen = nil
+        if looksPreview == nil { looksHeld = false }
+        looksDropped = true
+    }
+
+    /// Told after the job that dropped it, so that job's own message cannot hide it.
+    private func tellDroppedLooks() {
+        guard looksDropped else { return }
+        looksDropped = false
+        let lost = "Your last look change was not saved."
+        if let shown = notice, shown.title != Self.unconfirmedLooks {
+            notice = Notice(
+                kind: shown.kind == .error ? .error : .warning, title: shown.title,
+                message: shown.message.isEmpty ? lost : shown.message + " " + lost,
+                undo: shown.undo, reveal: shown.reveal)
+        } else {
+            notice = Notice(
+                kind: .warning, title: "Your looks were not saved",
+                message: "The editor never confirmed your last change. Choose it again.")
         }
     }
 
@@ -1055,7 +1088,7 @@ final class NotesModel {
     /// The preview is over and the page shows the person's choice again.
     private func adoptLooks() {
         looksHeld = false
-        looksStuck = false
+        looksStuck = nil
         // The page does not send these again, so unless a newer one follows they are what it shows.
         if let looksSeen { looksTaken = looksSeen }
         looksSeen = nil
@@ -1205,7 +1238,7 @@ final class NotesModel {
             saveLooks(looks)
         }
         if !looksHeld { looksChanged = false }
-        if outcome.isSafe, !titleUnwritten, looksPending == nil, !(looksStuck && looksSeen != nil) {
+        if outcome.isSafe, !titleUnwritten, looksPending == nil, !(looksStuck != nil && looksSeen != nil) {
             quitWarned = false
         }
         if outcome.isSafe, reported <= clean { savedSince(main: true, quick: false) }
@@ -1338,6 +1371,7 @@ final class NotesModel {
         // Text from a failed save is in no file: it goes to a recovery copy before anything is reset.
         let kept = writeRecoveryCopy()
         page.restart()
+        dropStuckLooks()
         var note: NoteContent?
         do { note = try store.read(current.meta.id) } catch { note = nil }
         reset()
@@ -1400,7 +1434,7 @@ final class NotesModel {
         quitting = true
         defer { quitting = false }
         for _ in 0..<AppConfig.quitPasses {
-                let quickBefore = typed()
+            let quickBefore = typed()
             let mainBefore = (open?.session, reported)
             held = await saveQuickSticky()
             guard await prepareToQuit(quickSticky: held) else { return (false, held) }
@@ -1443,7 +1477,7 @@ final class NotesModel {
                         kind: .error, title: "The new title was not saved",
                         message: "The note keeps its old name. Quit again to leave anyway.")
                 } else if self.looksPending != nil || self.looksTaken != nil
-                    || (self.looksStuck && self.looksSeen != nil)
+                    || (self.looksStuck != nil && self.looksSeen != nil)
                 {
                     Notice(
                         kind: .error, title: "Your looks were not saved",
@@ -1546,6 +1580,7 @@ final class NotesModel {
         do {
             let gone = try store.delete(target)
             reset()
+            dropStuckLooks()
             places.save(nil)
             return gone
         } catch {
@@ -2486,6 +2521,7 @@ final class NotesModel {
             switch await page.close(session: current.session, leaving: leaving) {
             case .ready:
                 reset()
+                dropStuckLooks()
                 notice = Notice(
                     kind: .warning, title: "The open note is gone",
                     message: "“\(gone.meta.title)” was moved or deleted outside the app.")

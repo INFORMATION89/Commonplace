@@ -620,7 +620,7 @@ private struct NoticeBar: View {
       if let notice = messages.current {
         HStack(spacing: Metric.gap + 2) {
           if notice.kind != .info { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true) }
-          Text(Self.line(notice)).font(.callout).lineLimit(notice.undo == nil ? 3 : 1).truncationMode(.tail)
+          Text(Self.line(notice)).font(.callout).lineLimit(notice.undo == nil || notice.kind != .info ? 3 : 1).truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
           if notice.undo != nil {
             Button("Undo") { Task { await undo() } }

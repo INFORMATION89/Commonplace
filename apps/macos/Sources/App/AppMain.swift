@@ -27,6 +27,13 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       controller.showWindow(nil)
       NSApp.activate()
       if ProcessInfo.processInfo.environment["SELF_TEST_SIDEBAR"] == "hidden" { controller.sidebar?.isCollapsed = true }
+      // A library build opens a note as the app does; a new library with no last place opens its first one.
+      if let notes = library?.notes {
+        Task {
+          await notes.start()
+          if notes.openID == nil, let first = notes.notes.first?.meta.id { await notes.openNote(first) }
+        }
+      }
       Checks.run(controller)
     #else
       guard let made = open() else { return }
