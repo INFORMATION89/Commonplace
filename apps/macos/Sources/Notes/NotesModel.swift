@@ -50,8 +50,9 @@ final class NotesModel {
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
     /// Asked before a note is read into the main editor.
-    /// False when Quick Sticky still holds typing it could not take: the note is not opened a second time.
-    @ObservationIgnored var claim: (String) async -> Bool = { _ in true }
+    /// Nil when Quick Sticky let go of the note. Otherwise the reason it did not, which is told as it is: the note is
+    /// not opened a second time while Quick Sticky still holds typing it could not take.
+    @ObservationIgnored var claim: (String) async -> Notice? = { _ in nil }
     /// Called when only the saved state changes, for the window's subtitle.
     @ObservationIgnored var stateChanged: () -> Void = {}
     /// The page's latest revision we were told of, and the one known to be on disk.
@@ -72,6 +73,12 @@ final class NotesModel {
     private var quickStickyWarned = false
     /// The last quit still saw typing after its last pass and waited once; asking again goes ahead.
     private var quitUnsettled = false
+    /// Which editors were typing in the last pass of the quit that waited, and which have saved with nothing
+    /// outstanding since. The waiting ends when every editor that was typing has.
+    private var unsettledNeeds = (main: false, quick: false)
+    private var unsettledSaved = (main: false, quick: false)
+    /// True while a quit runs: its own saves do not end the waiting.
+    private var quitting = false
     /// The looks file as last read or written, and looks that could not be written yet.
     private var looksBase: String?
     private var looksPending: String?
@@ -380,6 +387,11 @@ final class NotesModel {
         await enqueue {
             guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else { return }
             let here = self.visit()
+            self.searching?.cancel()
+            // The note first, so the list arrives with it open and can then put the reader's row back.
+            // A note that has since gone leaves the reader where they are. One Quick Sticky keeps leaves
+            // everything where it was, the history too.
+            if let id = next.note, await !self.performOpen(id, place: next.place) { return }
             if back {
                 self.backVisits.removeLast()
                 self.forwardVisits.append(here)
@@ -387,10 +399,6 @@ final class NotesModel {
                 self.forwardVisits.removeLast()
                 self.backVisits.append(here)
             }
-            self.searching?.cancel()
-            // The note first, so the list arrives with it open and can then put the reader's row back.
-            // A note that has since gone leaves the reader where they are.
-            if let id = next.note { await self.performOpen(id, place: next.place) }
             self.query = next.query
             self.typeFilter = next.typeFilter
             self.colorFilter = next.colorFilter
@@ -645,21 +653,22 @@ final class NotesModel {
         await page.focusTitle()
     }
 
-    private func performOpen(_ id: String, place: Place?) async {
-        if open?.meta.id == id { return }
+    /// False when the open was refused, by Quick Sticky or because the open note could not be saved: nothing has
+    /// changed then, and the reason is told. A note that is gone or unreadable is told too, but is not a refusal.
+    @discardableResult private func performOpen(_ id: String, place: Place?) async -> Bool {
+        if open?.meta.id == id { return true }
         // Quick Sticky lets go of this note first, so two editors never hold it.
-        guard await claim(id) else {
-            notice = Notice(
-                kind: .warning, title: "Quick Sticky is still saving this note",
-                message: "Try again in a moment. Its text is not lost.")
-            return
+        if let refusal = await claim(id) {
+            notice = refusal
+            return false
         }
-        guard await leave() else { return }
+        guard await leave() else { return false }
         showingDeleted = false
         var note: NoteContent?
         attempt("The note could not be opened") { note = try self.store.read(id) }
-        guard let note else { return }
+        guard let note else { return true }
         _ = await show(note, place: place)
+        return true
     }
 
     /// Saves what is open before it is left, always asking the page: the app's own record can lag behind it.
@@ -894,6 +903,7 @@ final class NotesModel {
         if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
         looksChanged = false
         if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
+        if outcome.isSafe, reported <= clean { savedSince(main: true, quick: false) }
         if outcome != .failed {
             state = reported > clean ? .saving : (outcome == .conflict ? .conflict : .saved)
             if failedBefore, notice?.kind == .error { notice = nil }
@@ -1061,7 +1071,19 @@ final class NotesModel {
     }
 
     /// The Quick Sticky problem is gone or its capture ended: the next one holds a quit again.
-    func quickStickyResolved() { quickStickyWarned = false }
+    func quickStickyResolved() {
+        quickStickyWarned = false
+        savedSince(main: false, quick: true)
+    }
+
+    /// An editor saved with nothing outstanding, outside a quit: a waiting quit that needed it is over.
+    private func savedSince(main: Bool, quick: Bool) {
+        guard quitUnsettled, !quitting else { return }
+        unsettledSaved = (unsettledSaved.main || main, unsettledSaved.quick || quick)
+        if (!unsettledNeeds.main || unsettledSaved.main) && (!unsettledNeeds.quick || unsettledSaved.quick) {
+            quitUnsettled = false
+        }
+    }
 
     /// The whole quit: Quick Sticky saves, then the main editor, in up to `AppConfig.quitPasses` passes. It ends
     /// at the first pass in which neither editor reported typing, so typing in either one during a save is saved
@@ -1069,23 +1091,30 @@ final class NotesModel {
     /// so typing cannot hold a quit for ever.
     func quit(typed: () -> Int, saveQuickSticky: () async -> Notice?) async -> (allowed: Bool, held: Notice?) {
         var held: Notice?
+        var needs = (main: false, quick: false)
+        quitting = true
+        defer { quitting = false }
         for _ in 0..<AppConfig.quitPasses {
             let quickBefore = typed()
             let mainBefore = (open?.session, reported)
             held = await saveQuickSticky()
             guard await prepareToQuit(quickSticky: held) else { return (false, held) }
-            if typed() == quickBefore, open?.session == mainBefore.0, reported == mainBefore.1 {
+            needs = (open?.session != mainBefore.0 || reported != mainBefore.1, typed() != quickBefore)
+            if !needs.main, !needs.quick {
                 quitUnsettled = false
                 return (true, held)
             }
         }
         if quitUnsettled { return (true, held) }
         quitUnsettled = true
+        unsettledNeeds = needs
+        unsettledSaved = (false, false)
         let notice = Notice(
             kind: .warning, title: "Still saving what you typed",
             message: "Quit again in a moment. Quitting now may lose the last words.")
         self.notice = notice
-        return (false, notice)
+        // Quick Sticky is brought forward only when it was one of the editors still typing.
+        return (false, needs.quick ? notice : nil)
     }
 
     /// Saves what is open. True when quitting loses nothing, or the text was kept in a recovery copy. A page that

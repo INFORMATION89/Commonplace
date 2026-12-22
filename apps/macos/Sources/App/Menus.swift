@@ -187,7 +187,8 @@ import AppKit
     // Set Due Date and Set Reminder act on the task line holding the caret.
     var dates: [NSMenuItem] = []
     let caret = { () -> NoteTask? in
-      guard let notes = window.library?.notes, let at = window.editor.model.taskLine,
+      // The caret is the open note's, so these commands are for the open note and its target alone.
+      guard open(), let notes = window.library?.notes, let at = window.editor.model.taskLine,
         let task = notes.openTaskLine(session: at.session, line: at.line, text: at.text), task.task.canSchedule, !task.task.done
       else { return nil }
       return task
@@ -196,6 +197,7 @@ import AppKit
       let item = ActionItem(title, symbol: symbol) {
         if let task = caret(), let notes = window.library?.notes { ScheduleSheet.present(task, notes: notes, focus: focus) }
       }
+      item.usesTarget = true
       item.available = { caret() != nil }
       dates.append(item)
     }

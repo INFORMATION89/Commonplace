@@ -54,7 +54,7 @@ final class QuickPanel: NSPanel {
     editor.onPageEvent = { [weak self] in self?.received($0) }
     editor.onProcessEnded = { [weak self] in self?.pageStopped() }
     notes.papersChanged = { [weak self] in self?.repaint() }
-    notes.claim = { [weak self] in await self?.handOver($0) ?? true }
+    notes.claim = { [weak self] in await self?.handOver($0) }
     // Once another window of the app is used, closing this one has no other app to go back to.
     NotificationCenter.default.addObserver(
       self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -391,25 +391,30 @@ final class QuickPanel: NSPanel {
   }
 
   /// The main editor is about to open this note.
-  /// False when the window keeps the note: its text is not in the note yet, so the main editor must not open it.
-  private func handOver(_ id: String) async -> Bool {
-    guard let session, session.capture.draft.noteID == id else { return true }
+  /// Nil when the main editor may open the note. Otherwise why the window keeps it: its text is not in the note yet.
+  /// The reason says only what is true: that the text is still in the window, and that it may be missing words.
+  private func handOver(_ id: String) async -> Notice? {
+    guard let session, session.capture.draft.noteID == id else { return nil }
     saving?.cancel()
     let outcome = await session.settle()
-    if let message = outcome.handOverMessage {
-      notes.notice = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: message)
+    let told = outcome.handOverMessage.map {
+      Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: $0)
     }
     // With the text in neither place, or typing not yet taken, the window keeps it.
     guard outcome.isKept, !session.isBehind else {
       report(outcome)
       // A silent page says so above; words it can still give are saved after a pause.
       if !outcome.isSilent { saveSoon() }
-      return false
+      return told
+        ?? Notice(
+          kind: .warning, title: "Quick Sticky is still saving this note",
+          message: "Try again in a moment. What you typed is still in its window.")
     }
     // Anything not in the note stays in its draft, and is offered again.
+    if let told { notes.notice = told }
     retire()
     panel.orderOut(nil)
-    return true
+    return nil
   }
 
   /// Changes reported by the page, over every capture: a quit looks at it to see typing that came after its save.

@@ -33,8 +33,9 @@ import Testing
             return nil
         }
         let first = await rig.model.quit(typed: { 0 }, saveQuickSticky: save)
-        #expect(!first.allowed && first.held?.title == "Still saving what you typed")
-        #expect(saves == AppConfig.quitPasses && rig.model.notice == first.held)
+        // Only the main editor was typing, so Quick Sticky is not brought forward (no held notice for it).
+        #expect(!first.allowed && first.held == nil && rig.model.notice?.title == "Still saving what you typed")
+        #expect(saves == AppConfig.quitPasses)
         let second = await rig.model.quit(typed: { 0 }, saveQuickSticky: save)
         #expect(second.allowed)
         // The text that was typed is in the note, even for the quit that waited.
@@ -59,9 +60,11 @@ import Testing
         rig.note("b")
         await rig.model.openNote("a")
         var free = false
-        rig.model.claim = { _ in free }
+        let reason = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
+        rig.model.claim = { _ in free ? nil : reason }
         await rig.model.openNote("b")
-        #expect(rig.model.openID == "a" && rig.model.notice?.title == "Quick Sticky is still saving this note")
+        // The reason Quick Sticky gives is the one told, never a softer one.
+        #expect(rig.model.openID == "a" && rig.model.notice == reason)
         free = true
         await rig.model.openNote("b")
         #expect(rig.model.openID == "b")
@@ -121,5 +124,76 @@ import Testing
         rig.store.removeOutside("b")
         await rig.model.refresh()
         #expect(!rig.model.hasNote("b"))
+    }
+}
+
+@MainActor struct QuitWaitingTests {
+    private func typing(_ rig: Rig) -> () async -> Notice? {
+        {
+            rig.page.type("x")
+            return nil
+        }
+    }
+
+    @Test func aWaitingQuitEndsOnceTheMainEditorSavedWithNothingOutstanding() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        let save = typing(rig)
+        #expect(await !rig.model.quit(typed: { 0 }, saveQuickSticky: save).allowed)
+        // Cancelled, and the person writes and pauses: the note is saved with nothing outstanding.
+        await rig.model.save()
+        #expect(await !rig.model.quit(typed: { 0 }, saveQuickSticky: save).allowed)
+        // An immediate second quit during continuous typing still goes ahead.
+        #expect(await rig.model.quit(typed: { 0 }, saveQuickSticky: save).allowed)
+    }
+
+    @Test func aWaitingQuitIsNotEndedByTheQuitsOwnSaves() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        let save = typing(rig)
+        #expect(await !rig.model.quit(typed: { 0 }, saveQuickSticky: save).allowed)
+        #expect(await rig.model.quit(typed: { 0 }, saveQuickSticky: save).allowed)
+    }
+
+    @Test func quickStickyIsBroughtForwardOnlyWhenItWasTyping() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        var typed = 0
+        let quick = await rig.model.quit(typed: { typed }) {
+            typed += 1
+            return nil
+        }
+        #expect(!quick.allowed && quick.held != nil)
+        // Its own saved state ends the waiting, even though the main editor was quiet.
+        rig.model.quickStickyResolved()
+        var again = 0
+        let next = await rig.model.quit(typed: { again }) {
+            again += 1
+            return nil
+        }
+        #expect(!next.allowed)
+    }
+
+    @Test func aRefusedBackLeavesTheHistoryWhereItWas() async {
+        let rig = Rig()
+        rig.note("a")
+        rig.note("b")
+        await rig.model.start()
+        await rig.model.jumpToNote("a")
+        await rig.model.jumpToNote("b")
+        #expect(rig.model.openID == "b")
+        let reason = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
+        rig.model.claim = { _ in reason }
+        await rig.model.goBack()
+        #expect(rig.model.openID == "b" && rig.model.notice == reason)
+        // Nothing was used up: once Quick Sticky lets go, Back still goes to the note before.
+        rig.model.claim = { _ in nil }
+        await rig.model.goBack()
+        #expect(rig.model.openID == "a")
+        await rig.model.goForward()
+        #expect(rig.model.openID == "b")
     }
 }

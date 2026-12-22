@@ -113,8 +113,11 @@ struct LibraryDetails: Equatable {
     /// finds it again.
     static func text(_ text: String, sticky: Bool, note id: String) throws -> String {
         try change(text, note: id) { entry in
-            // A kind of entry this app does not know is not its to remove.
-            if sticky { entry["type"] = "sticky" } else if entry["type"] as? String == "sticky" { entry["type"] = nil }
+            // A kind of entry this app does not know is not its to take over or remove.
+            let kind = entry["type"]
+            if let kind, kind as? String != "sticky" { return false }
+            entry["type"] = sticky ? "sticky" : nil
+            return true
         }
     }
 
@@ -125,17 +128,21 @@ struct LibraryDetails: Equatable {
 
     /// Nil removes the choice, so the paper follows the writing palette again.
     static func text(_ text: String, tint: String?, note id: String) throws -> String {
-        try change(text, note: id) { entry in entry["tint"] = tint }
+        try change(text, note: id) { entry in
+            entry["tint"] = tint
+            return true
+        }
     }
 
-    private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Void) throws -> String {
+    /// `edit` says false when the entry is not ours to change: the file is then left as it is.
+    private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Bool) throws -> String {
         var file = try object(text)
         if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
         var stickies = file["stickies"] as? [String: Any] ?? [:]
         if stickies[id] != nil, !(stickies[id] is [String: Any]) { throw Unwritable() }
         let old = stickies[id] as? [String: Any] ?? [:]
         var entry = old
-        edit(&entry)
+        guard edit(&entry) else { throw Unwritable() }
         if NSDictionary(dictionary: old).isEqual(to: entry) { return text }
         stickies[id] = entry
         file["stickies"] = stickies
