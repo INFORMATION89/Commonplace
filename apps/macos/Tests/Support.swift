@@ -515,8 +515,8 @@ final class FakePage: EditorPage {
     }
     private var taskLines: [String] { text.components(separatedBy: "\n") }
 
-    /// `allowed` in editor/src/tasks.mjs, kept small: only the box differs, or only the marker text at the end, where
-    /// taking the last marker away may also add " #task" after the words.
+    /// `allowed` and `parts` of editor/src/tasks.mjs: only the box differs, or only the marker text at the end, written
+    /// the one way the app may write it, where taking the last of it away may also add " #task" after the words.
     private func allowed(_ text: String, _ next: String) -> Bool {
         let (old, new) = (Array(text), Array(next))
         if let box = old.firstIndex(of: "[").map({ $0 + 1 }), old.count == new.count, box < old.count,
@@ -525,23 +525,49 @@ final class FakePage: EditorPage {
             let pair = String([old[box], new[box]].sorted())
             return text != next && !text.contains("✅") && (text.contains("🔁") ? pair == " x" : " xX".contains(new[box]))
         }
-        let marker = /\s*(?:\(due \d\d:\d\d\)|📅\s*\d{4}-\d\d-\d\d|⏰\s*\d{4}-\d\d-\d\d \d\d:\d\d|🔁\s*[A-Za-z0-9, !\-]+?)$/
-        func parts(_ line: String) -> (words: Substring, marked: Bool, done: Substring, trail: Substring) {
-            var words = Substring(line)
-            let trail = words.suffix(words.reversed().prefix(while: \.isWhitespace).count)
-            words = words.dropLast(trail.count)
-            var done: Substring = ""
-            if let found = words.firstMatch(of: /\s*✅\s*\d{4}-\d\d-\d\d$/) {
-                done = words[found.range]
-                words = words[..<found.range.lowerBound]
-            }
-            let whole = words.count
-            while let found = words.firstMatch(of: marker) { words = words[..<found.range.lowerBound] }
-            return (words, words.count < whole, done, trail)
+        guard let was = parts(text), let now = parts(next) else { return false }
+        let tagged =
+            !was.markers.isEmpty && now.markers.isEmpty && String(now.words) == was.words + " #task"
+            && was.words.firstMatch(of: /(^|\s)#task$/) == nil
+        let written =
+            /(?:\(due (?:[01]\d|2[0-3]):[0-5]\d\)(?=.*📅))?(?: ?⏰ \d{4}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d)?(?: ?📅 \d{4}-\d\d-\d\d)?(?: ?🔁 [A-Za-z0-9 ,!\-]+)?/
+        return (was.words == now.words || tagged) && was.done == now.done && was.trail == now.trail
+            && (String(now.words) + " ").firstMatch(of: /^(?:\s*>)*\s*(?:[\-*+]|\d+[.)])\s+\[[ xX]\]\s+/) != nil
+            && (now.markers.isEmpty || now.markers.wholeMatch(of: written) != nil)
+    }
+
+    private func parts(_ line: String) -> (words: Substring, markers: Substring, done: Substring, trail: Substring)? {
+        var words = Substring(line)
+        let trail = words.suffix(words.reversed().prefix(while: \.isWhitespace).count)
+        words = words.dropLast(trail.count)
+        var done: Substring = ""
+        if let found = words.firstMatch(of: /\s*✅\s*\d{4}-\d\d-\d\d$/) {
+            done = words[found.range]
+            words = words[..<found.range.lowerBound]
         }
-        let (was, now) = (parts(text), parts(next))
-        guard was.done == now.done, was.trail == now.trail else { return false }
-        return was.words == now.words || (was.marked && !now.marked && String(now.words) == was.words + " #task")
+        let whole = words
+        let fields = [
+            /\s*📅\s*\d{4}-\d\d-\d\d$/, /\s*⏰\s*\d{4}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d$/,
+            /\s*🔁\s*[A-Za-z0-9, !\-]+$/,
+        ]
+        var seen: Set<Int> = []
+        var again = true
+        while again {
+            again = false
+            for (index, field) in fields.enumerated() {
+                guard let found = words.firstMatch(of: field) else { continue }
+                guard seen.insert(index).inserted else { return nil }
+                words = words[..<found.range.lowerBound]
+                again = true
+            }
+        }
+        if seen.contains(0), let found = words.firstMatch(of: /\s*\(due (?:[01]\d|2[0-3]):[0-5]\d\)$/) {
+            words = words[..<found.range.lowerBound]
+        }
+        guard !words.contains(where: { "📅⏰🔁✅".contains($0) }), words.firstMatch(of: /\s\^[\w\-]+$/) == nil else {
+            return nil
+        }
+        return (words, whole[words.endIndex...].drop(while: \.isWhitespace), done, trail)
     }
 
     func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
