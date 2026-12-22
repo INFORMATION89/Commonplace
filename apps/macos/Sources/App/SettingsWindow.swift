@@ -1,8 +1,15 @@
 import SwiftUI
 
 @MainActor enum SettingsWindow {
-  static func make(_ model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void) -> NSWindowController {
-    let controller = NSHostingController(rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed))
+  /// Notifications need a library.
+  static func listed(_ pane: SettingsPane, usesLibrary: Bool) -> Bool { usesLibrary || pane != .notifications }
+
+  /// `pane` is the one the window opens on: the self-test photographs each in turn.
+  static func make(
+    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane = .general, changed: @escaping () -> Void
+  ) -> NSWindowController {
+    let controller = NSHostingController(
+      rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed, pane: pane))
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
@@ -26,12 +33,20 @@ private struct SettingsView: View {
   let model: EditorModel
   let usesLibrary: Bool
   let changed: () -> Void
-  @State private var pane: SettingsPane? = .general
+  @State private var pane: SettingsPane?
+
+  init(model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void, pane: SettingsPane) {
+    self.model = model
+    self.usesLibrary = usesLibrary
+    self.changed = changed
+    _pane = State(initialValue: pane)
+  }
+
   var body: some View {
     NavigationSplitView {
       List(selection: $pane) {
         Section("Settings") {
-          ForEach(SettingsPane.allCases.filter { usesLibrary || $0 != .notifications }) { pane in
+          ForEach(SettingsPane.allCases.filter { SettingsWindow.listed($0, usesLibrary: usesLibrary) }) { pane in
             Label(pane.name, systemImage: pane.symbol).tag(pane)
           }
         }
@@ -50,7 +65,7 @@ private struct SettingsView: View {
   }
 }
 
-private enum SettingsPane: String, CaseIterable, Identifiable {
+enum SettingsPane: String, CaseIterable, Identifiable {
   case general, writing, appearance, shortcuts, notifications
   var id: String { rawValue }
   var name: String {

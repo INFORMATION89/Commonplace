@@ -19,7 +19,9 @@ struct Inspector: View {
       .labelsHidden()
       .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
       Divider()
-      Group {
+      // One stack, not a Group: the frame and fade below apply to the pane as a whole. A Group gives them to each
+      // of its parts, and a pane of two parts (Search) then splits the height between them.
+      VStack(spacing: 0) {
         switch model.pane {
         case .find: SearchPane(model: model) { window?.closeSearch() }
         case .outline: OutlinePane(model: model)

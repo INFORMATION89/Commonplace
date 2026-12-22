@@ -309,6 +309,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
     }
 
+    /// Photographs one Settings pane, in a window opened on it.
+    private static func settingsShot(_ pane: SettingsPane, _ name: String) async {
+      let settings = SettingsWindow.make(model, usesLibrary: window.library != nil, pane: pane) {}
+      settings.showWindow(nil)
+      await pause(400)
+      guard let opened = settings.window, opened.isVisible else { fail("Settings did not open on \(pane)") }
+      await shoot(name, opened)
+      opened.close()
+    }
+
     private static let all: [(String, @MainActor () async -> Void)] = [
       ("calls to a page that is not ready give up within the old bound (quit and saving never wait longer)", {
         let idle = EditorModel()  // a page that never loads
@@ -828,9 +838,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         model.run("focus.chrome")
         window.showSettings()
         await pause(300)
-        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
-        for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
-        settings.close()
+        guard let opened = NSApp.windows.first(where: { $0.title == "Settings" && $0.isVisible }) else { fail("Settings did not open") }
+        opened.close()
+        for (index, pane) in SettingsPane.allCases.filter({ SettingsWindow.listed($0, usesLibrary: window.library != nil) }).enumerated() {
+          await settingsShot(pane, scheme + "-11-settings\(index)")
+        }
         await model.call("note", ["id": "shore"])
         await model.call("style", ["scope": "document", "property": "palette", "value": model.catalogue.palettes[3].id])
         await model.call("style", ["scope": "document", "property": "treatment", "value": "tinted"])
@@ -931,13 +943,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("B6-reset-arrow-shown")
         await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
         // B5: the Shortcuts page.
-        window.showSettings()
-        await pause(300)
-        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
-        tabs.selectedTabViewItemIndex = 2
-        await pause(400)
-        await shoot(scheme + "-B5-shortcuts-settings", settings)
-        settings.close()
+        await settingsShot(.shortcuts, scheme + "-B5-shortcuts-settings")
         // B12: the selection bar fading out when the page scrolls; B4: the same glass as the toolbar.
         await model.call("note", ["id": "shore"])
         await pause(300)
