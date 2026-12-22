@@ -187,7 +187,9 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .link { color: var(--accent); text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .15em; }
 .link-icon-start { position: relative; padding-left: 1.05em; }
 .link-icon-start::before { content: ""; position: absolute; left: 0; top: .15em; box-sizing: border-box; width: .8em; height: .8em; border: 1px solid currentColor; border-radius: 50%; background: linear-gradient(transparent 45%, currentColor 45%, currentColor 55%, transparent 55%), radial-gradient(ellipse 35% 100% at center, transparent 58%, currentColor 62%, currentColor 75%, transparent 79%); }
-.link-icon-start[style]::before { border: 0; border-radius: 0; background: currentColor; mask: var(--site-icon) center / contain no-repeat; }
+/* A brand symbol is never tinted: plain black, or white in dark. */
+.link-icon-start[style]::before { border: 0; border-radius: 0; background: black; mask: var(--site-icon) center / contain no-repeat; }
+@media (prefers-color-scheme: dark) { .link-icon-start[style]::before { background: white; } }
 .cm-editor .cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
 
 /* Quotes and lists hang inside the writing column. Both use the line's own

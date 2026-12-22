@@ -4,12 +4,12 @@ const { suite } = require("./harness.cjs");
 
 const cases = {
   async "site icons are decorative and link edges remain editable"({ load, page, source, key, type, run, message, settle }) {
-    const markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z";
+    const markdown = "A [word](https://github.com/path) [other](https://elsewhere.invalid/) Z";
     await load(markdown);
     await page.waitForFunction(() => document.querySelector('.link-icon-start[style]'));
     assert.equal(await page.locator('.link-icon-start').count(), 2);
     assert.equal(await page.locator('.link-icon-start[style]').count(), 1);
-    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://example.com/path');
+    assert.equal(await page.locator('.link-icon-start').first().getAttribute('title'), 'https://github.com/path');
     assert.equal(await page.locator('.link-icon-start').first().textContent(), 'word');
     assert.equal(await page.locator('.link-icon-start [tabindex], .link-icon-start [role]').count(), 0);
     await key('Home'); await key('ArrowRight'); await key('ArrowRight');
@@ -21,7 +21,7 @@ const cases = {
     await run('undo');
     assert.equal(await source(), markdown);
     await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await key('Backspace');
-    assert.equal(await source(), 'A[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
+    assert.equal(await source(), 'A[word](https://github.com/path) [other](https://elsewhere.invalid/) Z');
     await run('undo');
     await key('Home'); await key('Shift+End'); await run('copyMarkdown');
     assert.equal((await message('copy')).text, markdown);
@@ -32,11 +32,11 @@ const cases = {
     assert.equal((await message('copy')).text, 'word');
     // Arrowing up to a link and typing writes before it, not into its label.
     await key('Home'); await key('ArrowRight'); await key('ArrowRight'); await type('X');
-    assert.equal(await source(), 'A X[word](https://example.com/path) [other](https://elsewhere.invalid/) Z');
-    await load('[a **bold** label](https://example.com/path)');
+    assert.equal(await source(), 'A X[word](https://github.com/path) [other](https://elsewhere.invalid/) Z');
+    await load('[a **bold** label](https://github.com/path)');
     assert.equal(await page.locator('.link-icon-start').count(), 1);
     assert.equal(await page.locator('.link-icon-start .strong').textContent(), 'bold');
-    await load('a https://example.com z');
+    await load('a https://github.com z');
     await key('Home'); await key('ArrowRight'); await key('ArrowRight');
     await page.waitForTimeout(130);
     const cursor = () => page.locator('.cm-cursor').evaluate(element => element.getBoundingClientRect().left);

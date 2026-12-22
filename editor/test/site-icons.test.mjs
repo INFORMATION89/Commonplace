@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sites, siteOf } from "../src/site-icons.mjs";
+import { sites, siteOf, symbols, symbolOf } from "../src/site-icons.mjs";
 
 test("listed hosts match whatever their case, www, trailing dot, port or path", () => {
   for (const [site, list] of Object.entries(sites)) for (const host of list) assert.equal(siteOf(`https://${host}/a?b#c`), site, host);
@@ -14,4 +14,14 @@ test("anything else keeps the globe", () => {
 test("no host is listed twice", () => {
   const all = Object.values(sites).flat();
   assert.equal(new Set(all).size, all.length);
+});
+test("every bundled symbol belongs to a listed site and is plain path data", () => {
+  assert.deepEqual(Object.keys(symbols), ["github", "figma"]);
+  for (const [site, path] of Object.entries(symbols)) {
+    assert.match(path, /^M[MmZzLlHhVvCcSsQqTtAa0-9 .,-]+$/, site);
+    assert.ok(symbolOf(`https://${sites[site][0]}/x`).includes(path), site);
+  }
+});
+test("look-alikes and sites without a symbol keep the globe", () => {
+  for (const url of ["https://notgithub.com", "https://figma.com.evil.example", "https://youtube.com/x", "https://apple.com", "https://example.com", "not an address"]) assert.equal(symbolOf(url), null, url);
 });

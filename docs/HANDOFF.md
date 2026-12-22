@@ -45,11 +45,11 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 | 13 | Inline and slash menus anchored | Already handled (`Floating.swift`, `slash.mjs` `move`); visual check |
 | 14 | Right-click and formatting menus together | Selection bar was handled; **fixed** for the slash list |
 
-**Site icons: waiting on the owner.** The host table and matching rules are in `editor/src/site-icons.mjs` with tests; nothing uses them, and every web link keeps the globe or the earlier evaluation icon. The download of the files (Simple Icons 16.41.0, CC0 for the files) still needs the owner's yes in the implementing session, and each brand's rules are unchecked. LinkedIn is not in that release. Then: symbols and licence records, replacing the origin map and invented icon, rendering tests, and the research document's E9 and E15–E18.
+**Site icons.** The owner approved the download. Bundled from Simple Icons 16.41.0: GitHub and Figma, the two whose published rules allow linking with the logo. Drawn in black (white in dark); every other link keeps the globe; the invented evaluation icon is gone. Left out: Apple and Discord (need permission); Google (colour only); Spotify (at least 21 px); Wikipedia (rules cover websites, not apps); Instagram (unclear); GitLab, YouTube, Reddit, X, Medium, Stack Overflow and Notion (rules could not be read); LinkedIn (not in the release). GitHub also limits the mark on its own to places where the brand is clear; a link to GitHub was read as such. Unverified: the look on screen, light and dark; the browser and app checks for it were edited but not run.
 
 **Left for Batch 2 or later.** New Binder and book creation, Back, sort by creation date, Clean Link.
 
-**Tests.** Ran: `npm test` (92 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
+**Tests.** Ran: `npm test` (94 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
 
 **Deferred verification.**
 - [ ] App build, Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites.
