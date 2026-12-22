@@ -51,11 +51,28 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** The notebook-shelf model is easy to understand. It maps 1:1 to files on disk, so the library stays portable. Links and tags cover cross-references.
 - **Alternatives:** A plain folder tree, which feels generic. Tags or collections only, which get messy and don't match the disk layout.
 
+### D-010 addendum — Explicit binders and books
+
+Owner approved the list organization direction. Model: GPT-6.2 Sol
+
+- Binders and books have explicit roles backed by ordinary library folders. A binder can contain books and directly filed notes. A book keeps its identity when moved to a different binder.
+- Existing notes and folders remain at their current paths and stay browsable. Role assignment is explicit. Empty books and binders remain visible. Loose Notes continues to show root notes, and All Notes shows each note once.
+- Start with filing and unfiling one note through **Move To…** before tackling populated container moves. Keep canvas placement separate from filing.
+- This updates the depth-based labels for the future organization experience. Role storage, compatibility for existing libraries, move safeguards and PSC behavior still need a contract. See the [hierarchy review](LIST_AND_CANVAS.md#how-binders-and-books-fit-existing-libraries).
+
 ## D-011 — Tasks with timed reminders and links in v1; location reminders in v2 (2026-11-28, Accepted)
 - **Decision:**
   - Tasks are Markdown checkboxes in any page or loose note. Timed reminders are stored in the text (`⏰ date time`) or in frontmatter (`remind:`). The native app schedules them as system notifications.
   - Wiki-links work between pages, sections and books, with autocomplete, backlinks and link updates on rename.
 - **Why:** Tasks keep their context and quick capture still works. Everything stays plain Markdown, compatible with Obsidian conventions.
+
+### D-011 addendum — Optional task due dates
+
+**Unified Tasks destination · Owner approved · Model: GPT-6.3 Astra.** Place Tasks between Loose Notes and Recently Deleted in the library sidebar. Show tasks and reminders together in the secondary list, grouped by Overdue, Today, Upcoming and No Deadline. A reminder can be set independently of a deadline. Each item links back to its original checkbox. Opening reveals that line and completing it updates the original note. See [T5](DESIGN_DIRECTION.md#task-and-reminder-trial).
+
+Owner approved including due dates with optional times in the initial tasks and reminders design. A due date is a deadline for completing a task. A timed reminder is when to alert someone. A Markdown checkbox may have either, both or neither. See the [experience review](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). Portable representation, calendar rules and PSC interoperability need validation before implementation.
+
+Model: GPT-6.2 Sol
 
 ## D-012 — PSC built now as a Rust library with Commonplace as first client; Google Drive sync ships in v2, GitHub after (2026-11-28, Historical; sync timing and provider order superseded by D-014)
 - **Decision:**
@@ -147,6 +164,14 @@ Model: GPT-6
 - **Why:** Showing a decided conflict once too often costs a tap; hiding an undecided one loses a version.
 - **Consequences:** Editing or deleting a copy that was kept lists the conflict again. The choices are private, not synced and not backed up, and hold no note text. Conflicts decided by earlier AL-4 builds show once more.
 
+### D-026 addendum — Device labels in recovery and note details
+
+Owner-approved design direction · Model: GPT-6.2 Sol
+
+- Identify each version by its device when known. Use a consistent device color alongside its name and platform or device icon.
+- Show the original creation device and the most recent editing device as separate facts in Note Info. Show each fact only when known. Import, sync and restore do not establish who created or edited a note.
+- The [recovery review](DESIGN_DIRECTION.md#finding-and-restoring-work) treats “where” as the device and platform. Physical location, how device labels travel and how they are stored remain open. The current sync contract stays in force.
+
 ## D-027 — A new conflict copy is held until one more sync has seen it (2026-12-08, Accepted (Opus))
 - **Problem:** PSC writes a conflict copy but does not add it to its list of local files until the next scan. A copy deleted before then is never seen as deleted, so it stays on the other device for good. Found live on the Pixel.
 - **Decision:** After a sync that left a new copy, the app runs one more sync by itself. Until a sync has completed that started with the copy in the Library, the app refuses to apply a conflict choice, or to delete or rename that copy, and says "This copy is still being synced. Sync once more, then try again." The review screen offers **Sync now**. **Dismiss** changes no file and stays available.
@@ -183,6 +208,42 @@ Model: GPT-6
 - **Why:** Spatial organization and conventional retrieval should coexist on the same library.
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
 
+### D-032 addendum — Mac List controls
+
+Owner-approved placement · Model: GPT-6
+
+Use the [Mac control map](LIST_AND_CANVAS.md#mac-control-placement) for current and future List actions, including narrow windows. Keep creation beside View Options, container creation on the Binders heading and writing controls in the editor. Introduce each control with its working feature. This settles placement only. Batch release, storage changes and safety reviews remain separate.
+
+### D-032 addendum — Mac List presentation and selection
+
+Owner-approved design · Model: GPT-6
+
+Start with Standard rows, one meaningful preview, dates on and Last Edited newest first. Offer Compact without previews. Keep distinguishing paths, pinned notes once and one count during search. Title sorting leaves Date grouping. Returning to Date restores Last Edited. Keep density and date visibility on this Mac and presentation order per library. See [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac).
+
+Right-click inside a selection targets the set, outside targets the clicked item. Show selection and mixed pin counts. Keyboard and palette commands follow their originating focus and must recheck identities. An empty focused list has no note targets. See [L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac). Recovery remains paused and batch moves require separate safeguards.
+
+### D-032 addendum — Browsing books on Mac
+
+Owner-approved design · Model: GPT-6.3 Astra
+
+Create a book with a name, visible destination and Wada color. A binder shows its child books followed by directly filed notes. View Options offers Include Nested Notes. Opening a book replaces the secondary list and Back restores the prior visit. Keep empty books visible with creation actions. Offer Book Info and contextual management. See [B1–B10](LIST_AND_CANVAS.md#books-from-creation-to-return).
+
+Search started inside a book defaults to that book. Show the scope and allow switching to All Notes in one action with the same query. This refines Mac presentation of D-054 results. Direct creation, populated moves and persistence still require their respective safeguards.
+
+### D-032 addendum — Standalone stickies in List
+
+Owner-approved design · Model: GPT-6.3 Astra
+
+Show standalone stickies alongside notes with a type filter. Omit a separate Stickies sidebar destination initially. Use a folded-paper symbol and a subtle Wada row tint, defaulting to Pale Lemon Yellow. Open the normal editor with a sticky indicator and immediate body focus. A title is optional. Derive the list label from the first meaningful line until the person supplies a title. Pinning is independent. Allow conversion both ways while retaining the same note, content and links.
+
+See [List behavior](LIST_AND_CANVAS.md#sticky-notes-in-list). Storage, PSC transfer and page annotations remain separate decisions.
+
+### D-032 addendum — Quick Sticky on Mac
+
+Owner-approved design · Model: GPT-6.3 Astra
+
+While Commonplace is running, a configurable global shortcut or File menu command opens one movable Quick Sticky window. Focus the body immediately, autosave to Loose Notes and preserve the main window’s writing position. Escape hides an unfinished capture for resumption. Done or Command-Return finishes it and returns to the previous app when available. Offer Float on Top independently of list pinning and Open in Commonplace for continuing with the same note. See [Q1–Q7](LIST_AND_CANVAS.md#quick-sticky-on-mac). A menu bar icon and capture while the app is closed remain future options.
+
 ### D-032 addendum — Home and moodboard formats
 
 20 December 2026 · Owner approved the format direction. Model: GPT-6
@@ -191,6 +252,14 @@ Model: GPT-6
 - **Moodboards use option A**, standard JSON Canvas 1.0 in `.canvas` files. Keep them portable without requiring Commonplace. Any extension to moodboards needs a new decision.
 - Both share the same open foundation. A custom JSON format (B) would require a separate translation step for other apps. Standard JSON Canvas alone lacks the richer Home behaviors. See the [comparison and compatibility checks](LIST_AND_CANVAS.md#one-json-file-per-board).
 - This settles the board format question in D-032. File locations, exact Home fields, attachment transfer, PSC scope, conflict handling and implementation remain open. D-014’s Markdown-only alpha scope still applies.
+
+### D-032 addendum — List control placement
+
+21 December 2026 · Owner approved placement direction. Model: GPT-6.2 Sol
+
+Keep binder and book navigation in the sidebar or the phone’s library navigation. Put View Options beside New Note in the desktop list header, with Search Notes below. Use the list’s overflow on compact layouts. Book identity and note location belong in the rows. Full dates belong in Note Info. Put item actions on native row menus, with keyboard and touch paths. See the [placement map](LIST_AND_CANVAS.md#where-the-list-controls-go).
+
+This approves where the controls go. The hierarchy, durable dates, exact menu inventory and file operations remain separate decisions.
 
 ## D-033 — Consolidated development batches (2026-12-07–08, Owner-confirmed working method)
 - **Decision:** Opus coordinates architecture/acceptance and reviews; Sonnet implements related work independently in substantial batches. Reuse existing sessions or request one, no subagents, no unnecessary back-and-forth, batch CI and diagnose failures before rerunning. Opus avoids routine coding. Preserve independent data-safety review, owner testing, approval for material decisions and merge/release gates.
@@ -236,6 +305,14 @@ Model: GPT-6.2
 
 Model: GPT-6.2
 
+### D-039 addendum — Link labels and offline site icons
+
+**Global link display · Owner approved · Model: GPT-6.3 Astra.** Offer Title, Site / Title and Simplified Address as app-wide defaults. Each link can override the default with any of these or Custom text. Choosing a display format preserves the full destination and honors explicitly supplied wording.
+
+Owner-approved direction · Model: GPT-6.3 Astra
+
+Use a compact page title for web links and offer a choice to include the parent website, for example **Apple / iPhone 18**. Respect the words the person supplied. Share locally stored monochrome site icons across notes so they work offline. Use a globe when unavailable. Retrieval must respect privacy. The retrieval trigger, network policy, cache limits and any changes to stored destinations remain open. See [link tasks](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons).
+
 ## D-040 — Typography customization and synchronized appearance (2026-12-13, Owner-approved design; implementation not authorized)
 - **Presets:** Curated, fully editable and reusable typography presets; semantic-role defaults and local overrides, not arbitrary per-word fonts.
 - **Inheritance:** Application → binder → notebook → page → heading-defined section or individual paragraph. Each level can override and reset to inherited settings. Nested boundary precedence, exact available role controls and stable anchors remain to be specified.
@@ -245,6 +322,14 @@ Model: GPT-6.2
 - **Scope:** Refines D-031 and D-037–D-039. Markdown remains authoritative; no proprietary inline syntax, metadata schema or app/PSC implementation authorized. Next: page composition and responsive layout design.
 
 Model: GPT-6.2
+
+### D-040 addendum — Personalization across devices
+
+21 December 2026 · Owner approved the experience direction. Model: GPT-6.2 Sol
+
+- Library defaults, reusable styles and palettes, and explicit note and collection looks should travel through opt-in appearance sync. Each device adapts the result to its screen and system accessibility settings. Show a local font fallback while retaining the chosen typeface.
+- Keep viewport, focus, toolbar options and shortcuts device-local initially. Distinguish resetting to an inherited value from restoring the current style’s default for a control. Preserve D-109’s explicit width and spacing choices when switching styles.
+- Whether editing a saved style updates every note that uses it remains open. The existing [personalization review](F7.md#personalization-across-devices) covers the proposed interactions. Appearance sync still requires a separate PSC scope and implementation decision.
 
 ## D-041 — Responsive document composition and collapsing metadata (2026-12-13, Owner-approved design; implementation not authorized)
 - **Surface:** Centered adjustable writing column that adapts to available space; automatic responsive margins (not manually configurable margins). Continuous scroll, not fixed print pages. Compact, comfortable and spacious density presets with editable spacing values, independent of font selection.
@@ -620,6 +705,12 @@ Model: GPT-6
 - Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
 
 Model: Claude Sonnet 5.5
+
+### D-109 addendum — Built-in typography updates
+
+Owner approved the behavior for existing notes. Model: GPT-6.2 Sol
+
+When an approved typography update changes a built-in preset, existing notes that follow that preset pick up its revised defaults for values they inherit from it. Keep explicit overrides, including choices equal to a previous default. This applies to updates of built-in typography. The proposed typefaces and the update behavior for user-created styles remain open. See the [typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography).
 
 ## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
 

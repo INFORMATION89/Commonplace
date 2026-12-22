@@ -55,12 +55,12 @@ Consolidated from the decision log and the research on 19 December 2026. They ap
 | Capture and organization | [Second review](LIST_AND_CANVAS.md#capture-search-and-placement) covers creation, scope and placement. See the navigation review for proposed filing vocabulary. |
 | Writing | [Source and reference review](WRITING_EXPERIENCE_RESEARCH.md#cross-platform-writing-review) covers first input, formatting, paste, focus and return. Device comparisons remain open. |
 | First run | [First five minutes](#the-first-five-minutes) covers the local folder, PSC setup, the first note, slash commands and the command palette. Whole-library sync is approved for the initial experience. |
-| Navigation and retrieval | [Reference review](LIST_AND_CANVAS.md#navigation-and-retrieval) covers names, duplicate titles, returning from links, search and comparing notes. The [shared library contract](specs/LIBRARY_UI.md) covers existing commands. Multiple editing windows remain open. |
+| Navigation and retrieval | [Reference review](LIST_AND_CANVAS.md#navigation-and-retrieval) covers search, names and returning from links. [List presentation](LIST_AND_CANVAS.md#grouping-book-rows-and-dates) proposes grouping, book rows, dates and contextual actions. Existing commands are in the [library contract](specs/LIBRARY_UI.md). |
 | Home and spatial organization | [Home across devices](LIST_AND_CANVAS.md#home-across-devices) compares desktop and touch. [Board format review](LIST_AND_CANVAS.md#one-json-file-per-board) compares three options for Home, moodboards and PSC. [Local desks](LIST_AND_CANVAS.md#when-notes-arrive-before-the-desk) remain a fallback. [Home C and moodboards A](DECISIONS.md#d-032-addendum--home-and-moodboard-formats) are approved. Sync scope and the experiment remain open. |
 | Rich content and portability | [Rich content review](WRITING_EXPERIENCE_RESEARCH.md#rich-content-and-attachments) covers offline availability, PSC scope, links, tables, code and portable copies. Image and PDF transfer remain proposals. |
-| Personalization | Reconcile [F7](F7.md), cross-device appearance, system settings, custom styles, keyboard shortcuts and which preferences belong to a device. |
-| Trust and recovery | Extend [local save and sync feedback](#knowing-where-the-work-is-safe) to conflicts, history, offline limits, deletion and restore. Research only. |
-| Tasks and reminders | Review completing an item, due dates, permissions, notifications and missed reminders against D-011. |
+| Personalization | [Owner-approved direction](DECISIONS.md#d-040-addendum--personalization-across-devices) covers shared looks, local controls and font fallback. Saved-style updates and appearance sync details remain open. |
+| Trust and recovery | [Recovery review](#finding-and-restoring-work) covers drafts, conflicts, earlier versions and deleted notes. Receiving-device recovery and history presentation remain open. |
+| Tasks and reminders | [Reminder review](#tasks-and-reminders-in-context) covers note-first tasks, approved due dates, outstanding reminders and device delivery. Calendar rules and cross-device scheduling remain open. |
 | Accessibility and input | Include keyboard, touch, assistive technology, large text and reduced motion in each review. End with a cross-platform comparison of equivalent paths. |
 
 ## Experience across devices
@@ -164,15 +164,98 @@ Keep the two invitations apart. A person who ignores both should still see famil
 
 Use text alongside icons and announce actionable failures without repeatedly announcing autosave. The Mac evaluation library remains local only. These examples must never imply it has sync. The [alpha plan](DEVELOPMENT_PLAN.md) governs Windows and Android capabilities.
 
+### Finding and restoring work
+
+21 December 2026 · Model: GPT-6.2 Sol · Cross-platform proposals. Keep the current [PSC conflict and deletion rules](specs/SYNC_CONTRACT.md#4-deletion-and-restore) and the plan’s Mac recovery checks.
+
+| What happened | Where to go | What the person should see |
+|---|---|---|
+| I just deleted the wrong note | **Undo** where offered, then **Recently Deleted** where supported | Say what moved and what stayed. If one item in a batch fails, keep the error and offer Undo for the items that moved. Stay in the original binder even if it is now empty. |
+| I want an earlier version of this note | **Version History** from the note, proposed | Show dated local snapshots in a read-only preview. Start with **Save a Copy** as the recommended action. If offering **Restore This Version**, first preserve the current version and any unsaved draft. Say “History on this device” when that is the available scope. |
+| Two devices edited the same note | **Review Versions** from sync status | Show the two actual copies with device labels when known. Offer the existing Keep Both, choose-version and Decide Later actions. If a copy changes during review, refresh the preview before accepting a choice. |
+| A recovered draft is waiting | Show a recovery notice when opening the affected note, proposed | Show which text was recovered and allow comparison or saving a copy. Preserve the draft until recovery succeeds. |
+| A different device deleted the note | Start with the device where the delete happened under the current alpha | Explain that the receiving device may have no Recently Deleted entry. A cross-device “Removed by Sync” view would need its own recovery rules. |
+
+[macOS document versions](https://support.apple.com/en-gb/guide/mac-help/mh40710/mac) gives people a preview and a way to save a prior version as a separate copy. [Dropbox conflicted copies](https://help.dropbox.com/en-en/organize/conflicted-copy) illustrates why people need both versions available for comparison. Keep the review usable one version at a time on a phone and side by side where space allows.
+
+**Keep the next action beside the problem.** When saving fails, keep the warning beside the text and leave the draft open where possible. Show a Retry action only where saving can actually be retried. Only claim a recovery copy exists after confirming it. If a restore finds a new note at the old location, keep both intact and explain the name conflict. In disconnect and permanent-delete flows, explain separately what remains on the device and in provider history.
+
+#### Which device made this change?
+
+Model: GPT-6.2 Sol · [Owner-approved direction](DECISIONS.md#d-026-addendum--device-labels-in-recovery-and-note-details). In **Review Versions**, show a small colored badge, device name and icon, for example “Travel phone · Android.” Repeat the same treatment in Note Info. The label and icon carry the meaning even if the colors are indistinguishable. Keep conflict and save warnings visually distinct from device colors. [W3C guidance on use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+
+In **Note Info**, show “Created on Studio Mac” and “Last edited on Travel phone” when that information is known. Keep the creation device when the note is edited elsewhere. Two devices of the same type still need distinct labels. Show “Device unknown” for a version with missing origin. A file download time, filesystem modification date or receiving device is insufficient evidence of who made the edit. Use user-facing device labels and disclose that they are shared before any change to sync scope.
+
+#### How much space should history use?
+
+Model: GPT-6.2 Sol · Research proposal. The [current Markdown policy](specs/CORE_API.md#saving) retains up to 50 local versions per note for 30 days. The count and age limits and the storage consumed by history answer different questions. Moodboards have no equivalent history policy yet.
+
+- **Start with board layouts.** For Home and moodboards, recommend local snapshots of the board file after meaningful finished changes. Coalesce a series of small adjustments and keep a snapshot before a restore. Panning and zooming are local view changes. Leave those out of version history.
+- **Show the scope of restore.** A board snapshot keeps card positions and references. A card that links to Trip shows the current note. Recovering older note text uses the note’s own history. A missing photo stays visibly missing in the preview. Duplicating every photo at every board save would turn a layout history into a media archive.
+- **Budget in bytes as well as age and count.** For illustration, 20 snapshots of a 100 KB board take around 2 MB. Keeping twenty copies of 50 MB of media would take around 1 GB. These are examples. Measure a small desk, a busy moodboard and a library of boards before choosing limits. Show local history usage in storage settings. Ordinary expired snapshots can be pruned within the agreed policy. Pending drafts, unresolved conflict copies and deleted-item recovery need their own safeguards.
+- **Explain what lives on the provider.** Keep device history out of the first board sync expansion. PSC can eventually transfer the current board and any retained conflict files under an approved scope. Provider revision history is separate and can grow even when this device prunes snapshots. Check that growth with representative edits on the planned route before promising a storage limit.
+
+**Walkthrough to verify later.** Use synthetic Trip notes on two devices. Save offline, make different edits, reconnect and defer the conflict. Return to review after one copy changes. Separately, delete two local notes with one blocked save, then Undo. Try restoring when the original path is occupied. Check the newest text, both versions, keyboard focus and where the app points for recovery at each step. Confirm available actions against each platform’s current capabilities. This review covers the experience only.
+
 ### When a font is missing
 
 [Pages on Mac](https://support.apple.com/en-ca/guide/pages/tane4dc5cd05/mac) identifies missing fonts and distinguishes installing a typeface from deliberately replacing it. Under D-040, recommend showing “Using System here · [font name] unavailable” in Appearance. Open the note immediately in a readable local fallback. Retain the requested family so it returns when available. Only an explicit font choice should change the saved preference.
 
 **Check the boundary.** Write on a computer using an installed font, open on a phone without it, edit one sentence, then reopen on the computer. The text edit should survive and the original font should remain selected. Different wrapping is acceptable. Keep the same passage visible where possible. This is a future cross-device check, with no font downloads or new transfer mechanism implied.
 
+### Tasks and reminders in context
+
+21 December 2026 · Model: GPT-6.2 Sol · Experience proposals under [D-011](DECISIONS.md). Tasks are Markdown checkboxes in an ordinary note. D-011 allows timed reminders in text or frontmatter and native notifications. The choices below leave reminder syntax and the sync contract in place.
+
+Imagine writing “Send booking details” in Trip on a laptop. The deadline is Friday, and you set a reminder for Thursday at 9 a.m. When it arrives, you want to find the exact checkbox from your phone and see enough of the note to act.
+
+| Moment | Recommended experience |
+|---|---|
+| Add a task | Keep the checkbox in the note. Offer **Set Reminder…** when the checkbox has focus or is selected. Use the system date and time picker and show the chosen time before saving. Ordinary checkboxes remain quick to add and complete. |
+| Add a deadline | Offer **Set Due Date…** alongside **Set Reminder…**. Default to a date and offer **Add Time** in the picker. Show “Due Friday” or “Due Friday at 5 p.m.” beside the task. A deadline by itself leaves notifications off. |
+| Schedule the alert | Ask for notification permission when the person first sets a reminder. If permission is declined, preserve the reminder and say “Notifications are off on this device” with a way to open system settings. Once scheduled, show where the alert is expected, such as “Scheduled on Travel phone.” |
+| Return after the time passed | In **Tasks**, offer a **Past reminders** filter for incomplete items after their scheduled time, including when notifications were off. A past reminder alone does not make a task overdue. |
+| Open a reminder | Go to the checkbox in its original note, with context visible. If its location is uncertain after an edit or move, open the note and explain. Never complete a different checkbox with similar text. |
+| Complete or reopen | Checking the box completes the task and clears its pending alert on that device. Keep the checkbox in its original note. Undo restores the previous state. If its reminder time has passed, return it to Past reminders with **Reschedule…** available. |
+
+**Due dates with optional times are approved for the initial design.** Show **Overdue** only for incomplete tasks past their deadline, including tasks with reminders disabled. A Thursday reminder can pass while the Friday deadline is still ahead. Keep both labels clear in the task view. For travel, recommend preserving a date-only deadline’s calendar date and preserving the exact instant of a timed deadline or one-time reminder. Show the original time zone for a timed deadline when it helps. The overdue cutoff for a date-only deadline and the Markdown representation remain open. [D-011 addendum](DECISIONS.md#d-011-addendum--optional-task-due-dates) · [Apple Reminders date and time](https://support.apple.com/en-ca/guide/reminders/remnd4b206fb/mac) · [Todoist deadlines](https://www.todoist.com/help/todoist/features/introduction-to-deadlines-in-todoist-uMqbSLM6U).
+
+**A synced note and a scheduled alert are separate states.** PSC can carry reminder text through a synced Markdown note. Each device schedules its own alerts after it receives and understands the reminder. Recommend an explicit **Alert on this device** choice, with the phone as a natural place to enable it. If several devices are enabled, explain that more than one can alert. If the phone has an older note, it may still show the old reminder until its next successful sync. When accounts, devices or reminders conflict, keep both source versions reviewable and avoid scheduling a conflicting copy automatically. For lock screens, use a generic alert by default, with task text shown only when the person chooses previews. [Android notification permission](https://developer.android.com/develop/ui/compose/notifications/notification-permission) supports asking in context.
+
+**Walkthrough to verify later.** Use a synthetic travel note with two identically named tasks and one timed reminder. Try permission denial, a phone that has not synced, a phone in another time zone, completion and Undo, and opening an alert after a task moves. Confirm that the original checkbox is still findable with touch, keyboard and a screen reader. Check actual platform delivery with an app closed and after a restart before promising alert timing. The notification controls need owner review.
+
+#### Task and reminder trial
+
+**Proposed picker and delivery rules · Model: GPT-6.** Use the same two actions on the source checkbox and Tasks row. Anchor a native picker to the invoking action on desktop and use a sheet on a phone. Return focus to the source on close.
+
+| Picker | Reading order | Commit |
+|---|---|---|
+| Set Due Date… | Date, Add Time, time when enabled, local preview | Remove Due Date for an existing value, Cancel, Save. Turning off Add Time keeps the date. |
+| Set Reminder… | Date, time, Alert on This Device, local preview with device and delivery status | Remove Reminder for an existing value, Cancel, Save. Require a future time for a new alert. Leave the deadline untouched. |
+
+1. Date-only deadlines become overdue at the start of the following local day. Timed deadlines and reminders keep their instant during travel. Show the original zone when different. For a skipped or repeated clock time, show valid choices and confirm the resulting time before saving.
+2. Start Alert on This Device on for a new local reminder and off on receiving devices. Ask permission on Save when enabled. Show “Scheduled on this Mac” only after confirmation. If denied, retain the reminder, explain the limitation and offer Open Settings. Let people explicitly enable additional devices with a duplicate-alert warning.
+3. PSC carries the task intent after representation approval. Device permission and delivery stay local. Replace a changed pending alert once, cancel on completion or deletion and avoid scheduling conflicting copies. On restore or Undo reinstate a verified future alert once when enabled. Past times go to Past Reminders with Reschedule… and no surprise alert. An offline device may still fire an old alert.
+4. Use generic lock-screen wording by default. Open the source and briefly mark the checkbox. If identity is uncertain, open for review only. Keep direct completion from notifications outside this trial. Verify actual delivery after restart, while closed and after permission changes before promising it.
+
+**Release condition.** Confirm portable task identity, date and time representation, backward compatibility and conflict behavior first. Test T2–T10 with two synthetic devices, including an offline change. Independent review covers saved data, recovery and PSC. Picker layout and delivery defaults here are recommendations for review.
+
+Model: GPT-6.3 Astra · Owner approved the unified Tasks view under D-011. A checkbox in a note remains the source. Agree on portable task identity, date representation, time-zone rules and PSC reconciliation before writing shared data. Alert controls remain proposals.
+
+- [ ] **T2 · Edit in place.** A focused task offers Set Due Date and Set Reminder from its menu and keyboard commands. Show both values independently. Escape discards draft changes. Plain checkboxes need no additional setup.
+- [ ] **T3 · Deadline.** Start with a date, optionally add a time, then remove just the time. A date-only task stays due throughout that day. Confirm changing a deadline alone never schedules a notification.
+- [ ] **T4 · Reminder.** Show the next alert date, time and device before saving. Reschedule once, then remove the reminder. The deadline survives. Verify a reminder with no deadline.
+- [ ] **T5 · Tasks in List.** Select Tasks between Loose Notes and Recently Deleted. Group by deadline into Overdue, Today, Upcoming and No Deadline. Show the source note and location, reveal completed tasks on demand and offer a Past reminders filter. A task appears once even with both dates. Verify a reminder-only task remains under No Deadline and can be found by its reminder. Opening reveals the original line and checking it updates the source.
+- [ ] **T6 · Return to the checkbox.** Open a task from List or an alert, reveal its line and briefly highlight it. Back restores the previous list. Try two identical task names, a renamed note and a moved paragraph. If ambiguous, open the note for review without changing a checkbox.
+- [ ] **T7 · Complete and Undo.** Complete in either place and verify the same checkbox changes in both. Cancel any pending alert. Undo restores a future alert once. Ask before rescheduling a past one. Check failed saves and rapid toggles.
+- [ ] **T8 · Denied or missed alerts.** Request permission at the first scheduling attempt. Show an unavailable status and a route to system settings when denied. Keep the reminder discoverable. Test permission revoked later, app closed, relaunch and a missed time.
+- [ ] **T9 · Across devices.** Use two synthetic devices. Verify which device will alert, what happens offline and how a changed time reconciles. Avoid scheduling unresolved conflict copies. Test daylight-saving transitions, travel and date-only deadlines. Never claim delivery on another device without evidence.
+- [ ] **T10 · Deletion and recovery.** Delete a synthetic note with a scheduled task, restore it, then open an old alert. Check cancellation, safe return, duplicate prevention and generic lock-screen wording. Include independent review for changes affecting saved tasks and recovery.
+
 ## Typography and color
 
 - UI type follows the platform: SF Pro on Apple, Segoe UI Variable on Windows, Roboto Flex/Material on Android. Document type is a separate, user-adjustable system.
+- [Default typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography) explores stronger list and book headings and more distinctive writing presets using existing families.
 - Document typography uses two mechanisms: **A** semantic content roles (title, body, quote, code, caption) and **B** section overrides. Arbitrary inline font changes for selected words are not selected.
 - Font direction (not a final library): neutral sans (Inter, Source Sans 3), expressive sans (Archivo, Space Grotesk), reading serif (Literata, Source Serif 4), editorial serif (Fraunces, Newsreader), matched families (IBM Plex), code (JetBrains Mono). No remote font requests; verify licenses before bundling.
 - Color comes from system accents and contrast themes first. Document palettes, page tints and Wada-inspired pairings are appearance choices, checked in light, dark and high contrast. Never encode meaning in color alone.

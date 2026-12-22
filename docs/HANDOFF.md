@@ -1,5 +1,15 @@
 # Handoff
 
+## Batch 1 · Mac List and writing · started 2026-12-21
+
+Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp/commonplace-batch-1`. The owner approved Batch 1 and its design recommendations. One coordinator reviews; one session implements.
+
+- **A, Mac List.** L1–L3, L5, L6, L21–L27, and L10–L20 only where they concern existing workflows.
+- **B, Writing.** E1–E14 and E18, within the current editor contract.
+- **Deferred: E19 (default link display).** The editor contract has no message that can carry a preference, and changing it needs owner approval. The whole preference waits.
+- **Out.** Books, stickies, tasks, Canvas, PSC, website icon retrieval, and recovery MR1–MR3 (paused).
+- **Not built.** No app build, full test run, walkthrough, push or PR in this batch. Those checks are deferred to the integration pass and stay required before merge.
+
 ## Mac translucent editor toolbar · 2026-12-21 · Model: Claude Sonnet 5.5
 
 Branch `mac/toolbar-translucency`, from `mac/inspector-notices` (`03f41b4`), merged with `main` after PR 50 (`5a247e5`), in `/private/tmp/commonplace-mac-toolbar`.
@@ -99,8 +109,40 @@ Branch `mac/toolbar-status-inset`, from `main` (`e33d771`), local only (no PR). 
 - **Measured** in the evaluation app on synthetic notes at 1280 pt: divider → check glyph about 4–5 pt before and about 16 pt after. Checked with the note list shown and hidden, word count on and off, in light and dark appearance. Save states and their symbols are untouched, and each value keeps one VoiceOver label.
 - **Not done.** No check was added to `Checks.swift`, which the list session owns; the real-app measurement covers it for now. That harness could measure `stateSlot` against the divider if the session wants a regression check.
 
+## Mac List trial research · Model: GPT-6.3 Astra
+
+Model: GPT-6 · [Assignment briefs](DEVELOPMENT_PLAN.md#assignment-briefs-for-the-coordinator) prepared, no dispatch. A and B can run in parallel after release and baseline reconciliation. C and D depend on storage and safety decisions. New recommendations cover creation, colors across devices, empty states, feedback, reminder delivery and private link handling. Review these before adopting them. No app changes or live tests.
+
+Model: GPT-6 · [L21–L36 design approved](DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). [Control placement approved](DECISIONS.md#d-032-addendum--mac-list-controls). The [first Mac trial batch](DEVELOPMENT_PLAN.md#first-mac-trial-batch) awaits release. Reconcile the local research with integrated app changes before splitting work. No live layout checks or implementation in this pass. Recovery remains paused.
+
+[L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) review Mac command targets at local origin/main `08ed61b`. Include Move To alongside Pin and Delete when checking an empty list. The editor ellipsis also shares File actions. Verify focus and stale targets live before implementation. MR1–MR3 remain paused. Model: GPT-6.3 Astra.
+
+Owner approved [Mac book browsing](DECISIONS.md#d-032-addendum--browsing-books-on-mac), including book-first search with an All Notes switch. Updated the library contract. [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac) record approved density, preview and sorting choices from the `111003a` source review. Visual comparison remains pending. Model: GPT-6.3 Astra.
+
+Owner approved [standalone stickies](DECISIONS.md#d-032-addendum--standalone-stickies-in-list) and [Quick Sticky on Mac](DECISIONS.md#d-032-addendum--quick-sticky-on-mac) while the app is running. [Q1–Q7](LIST_AND_CANVAS.md#quick-sticky-on-mac) await batch release. Settle persistence and independently review saving and recovery with both windows open. Model: GPT-6.3 Astra.
+
+Recorded the [owner’s link decisions](DECISIONS.md#d-039-addendum--link-labels-and-offline-site-icons) and [unified Tasks view](DECISIONS.md#d-011-addendum--optional-task-due-dates). The [pending plan](DEVELOPMENT_PLAN.md#pending-editor-and-task-work) includes E19 for global link display and T5 for integrated reminders. Storage and icon retrieval details remain open. Model: GPT-6.3 Astra.
+
+Link follow-up · Model: GPT-6.3 Astra. Reviewed `47f79b0` and the owner’s link popover screenshot. [E4 and E7–E10](WRITING_EXPERIENCE_RESEARCH.md#link-actions-and-selection-priorities) refine existing actions and prevent overlapping menus. The app still lacks a production site icon source. Pending batch authorization.
+
+Owner follow-up · Model: GPT-6.3 Astra. Book color choices reuse Wada. [Editor and task queue](DEVELOPMENT_PLAN.md#pending-editor-and-task-work) records the inline menu overlap, scroll behavior, paste and unlink, checkbox motion and reminders. Slash re-entry and the exact checkbox transition are proposals. No live motion check in this pass.
+
+Compared the owner’s Find and Appearance screenshots with local Mac integration `641b39c`. [L1–L10](LIST_AND_CANVAS.md#mac-list-daily-use-trial) cover inspector spacing, list layout, drag feedback and a multi-day book workflow. Pending owner go-ahead. Confirm motion on a synthetic build, book color persistence and sticky identity. The existing filing walkthrough verifies outcomes only. Recovery remains paused.
 
 ## Experience review · Model: GPT-6
+
+- [List presentation review](LIST_AND_CANVAS.md#grouping-book-rows-and-dates) · Model: GPT-6.2 Sol. Proposes scoped browsing with Date, Binder and Book grouping, location lines, Created and Last Edited in Note Info, and object-specific context menus. Durable dates and move safeguards await decisions.
+- [List control placement](LIST_AND_CANVAS.md#where-the-list-controls-go) · Model: GPT-6.2 Sol. Owner approved View Options next to New Note, Dates in Note Info, and row menus for item actions.
+- [Binder and book roles](DECISIONS.md#d-010-addendum--explicit-binders-and-books) · Model: GPT-6.2 Sol. Owner approved explicit roles backed by ordinary folders and a single-note move as the first filing workflow. Role storage, compatibility and PSC behavior need a contract.
+- [Single-note move review](LIST_AND_CANVAS.md#what-happens-when-you-move-one-note) · Model: GPT-6.2 Sol. Proposes destination paths, collision handling, retaining the open note and safe Undo. Relative and incoming links and the connected-library route need verification. Next list design question is creating and finding standalone stickies.
+
+- [List before canvas](LIST_AND_CANVAS.md#what-the-list-needs-before-the-canvas) · Model: GPT-6.2 Sol. Mac has Loose Notes and folder-based binder navigation. Book identity, safe filing and stickies remain open. Settle the hierarchy against D-010 before a new implementation batch. Due dates with optional times are now approved for the initial reminders design.
+
+- [Device labels](DECISIONS.md#d-026-addendum--device-labels-in-recovery-and-note-details) approved for version review and note details. [Board history review](DESIGN_DIRECTION.md#how-much-space-should-history-use) proposes local layout snapshots with a measured storage budget. Device attribution via PSC and board retention still need validation.
+
+- [Personalization direction](DECISIONS.md#d-040-addendum--personalization-across-devices) approved. Saved-style updates and the appearance sync expansion remain open.
+- [Trust and recovery review](DESIGN_DIRECTION.md#finding-and-restoring-work) · Model: GPT-6.2 Sol. Defines proposed entry points for drafts, history, conflicts and deletion. Receiving-device recovery and history presentation remain open.
+- [Tasks and reminders review](DESIGN_DIRECTION.md#tasks-and-reminders-in-context) · Model: GPT-6.2 Sol. Optional due dates are approved alongside timed reminders. Calendar rules, portable representation and platform delivery need validation. Next research area is the cross-platform accessibility and input comparison.
 
 - [Research rules](../rules.md#reuse-design-research) and `AGENTS.md` now require checking existing design work first. Identify any gap before researching further and consolidate findings in the existing study.
 

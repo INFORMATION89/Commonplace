@@ -7,6 +7,8 @@ Alignment with later owner decisions · Model: GPT-6
 The Mac layout follows D-061, D-089, D-100, D-101 and the [D-109 toolbar addendum](../DECISIONS.md#d-109-addendum--mac-toolbar-and-style-choices-owner-decision).
 Use the [handoff](../HANDOFF.md) for implementation status.
 
+On Mac follow the [approved presentation and selection rules](../DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). Check the [control placement map](../LIST_AND_CANVAS.md#mac-control-placement) before changing a button. Use the approved positions as each feature becomes available. Model: GPT-6.
+
 Decisions behind it: [D-055 to D-059](../DECISIONS.md). Writing-area behaviour is in [EDITOR_HOST](EDITOR_HOST.md); the
 rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.md).
 
@@ -34,10 +36,10 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 
 ## 2. Search
 
-- The search field is the first thing in the list column. It searches the whole library: titles and text, every word, any order.
+- The search field sits below the list title and actions. Search matches every word in titles or text in any order. All Notes searches the library. On Mac, starting inside a book defaults to that book. Show the scope and offer All Notes without retyping. [Owner-approved book navigation](../DECISIONS.md#d-032-addendum--browsing-books-on-mac) · Model: GPT-6.3 Astra.
 - **⌘F / Ctrl+F follows keyboard focus, never the pointer.** With focus in the list or sidebar it searches notes. With focus in the
   note it finds in the note. Clicking a column, or Escape from the note (below), moves focus there first.
-- Clearing the field shows every note again. The field and the list never disagree: making a new note clears the search.
+- Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note clears the search.
 - The search words live once, in the model, not in the view.
 
 ## 3. Escape and moving between columns
@@ -52,7 +54,7 @@ It **never moves the keyboard**. One press does the first thing that applies.
 
 ## 4. Rows
 
-A row shows the title, a one-line preview and, when it fits, the path. Selecting a row opens the note; the open note's row stays
+Standard rows show a title, a useful preview when available and a distinguishing path. Mac Compact omits the preview. Selecting a row opens the note; the open note's row stays
 highlighted. Hover highlights the row under the pointer (every list does).
 
 | Action | Mouse / keyboard | Touch |
@@ -65,7 +67,7 @@ highlighted. Hover highlights the row under the pointer (every list does).
 Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 
 - Deleting always moves the note to Recently Deleted and shows an **Undo** ([D-080](../DECISIONS.md)): one line in a glass capsule with a plain Undo and a small close; it goes by itself after a configured time and stays while the pointer is over it.
-- Pinned notes form a **Pinned** group at the top of the list, in the order they were pinned. Unpinning returns the note to its date.
+- Pinned notes form a **Pinned** group in pin order while browsing. On Mac search shows each matching pin once among results with a pin symbol. Unpinning returns the note to its current sort position.
 - A note deleted outside the app simply disappears from Pinned.
 - Pins are stored by the core ([D-056](../DECISIONS.md)); grouping by date (Today, Yesterday, Previous 7 Days, Previous 30 Days, then
   months) is computed by the core as well ([D-059](../DECISIONS.md)), so every platform groups the same way.

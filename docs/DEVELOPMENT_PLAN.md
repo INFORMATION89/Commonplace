@@ -114,6 +114,69 @@ The owner’s screenshot shows All Notes with eight entries, “Untitled 4” op
 
 **Finish the batch** with the Mac README checks and focused regression tests. Use UI8 for the shared live check. Follow [proportionate testing](../rules.md#12-testing-and-verification) for screenshots and accessibility. Record results, open choices and unverified items in the handoff. Require independent review of deletion, pins and recovery before merge. Stay within the Mac app. New sorting controls and binder management are outside this batch.
 
+### Pending editor and task work
+
+Mac List assignments must check the [approved control placement map](LIST_AND_CANVAS.md#mac-control-placement) first. Include normal, narrow and hidden-list comparisons in acceptance. Model: GPT-6.
+
+Model: GPT-6.3 Astra · Batch preparation only. Owner approved offline icon reuse, global and per-link display choices and the unified Tasks destination. The task ranges below expand existing work. Count each user outcome once.
+
+| Work | Ready to specify or verify now | Resolve before dependent implementation |
+|---|---|---|
+| [E11–E19](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) | Global default, individual label choices, compact offline fallback, destination fidelity, cache behavior and integrated paste checks | Cache boundaries, icon retrieval, remote titles and URL cleaning |
+| [L11–L20](LIST_AND_CANVAS.md#daily-use-follow-through) | Wada previews, row density comparison, context menus, keyboard, empty states and return paths | Sticky and workspace persistence, populated container operations |
+| [B1–B10](LIST_AND_CANVAS.md#books-from-creation-to-return) · approved Mac book design | Book creation sheet, Wada inks, direct and nested browsing, book-first search, return paths and Book Info | Verify direct creation and review populated moves separately |
+| [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac) · approved design | Standard and Compact rows, excerpts, dates, ordering, pins and preference retention | Test both densities before settling row sizes |
+| [L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) · approved design | Context menus, selection feedback, mixed pins, keyboard and command targets | MR1–MR3 remain paused. Batch filing requires separate safeguards |
+| [S1–S12](LIST_AND_CANVAS.md#sticky-acceptance-tasks) · L19 detail | Approved Wada sticky design, mixed rows, filters, body focus and two-way conversion | Type and color persistence, scoped creation and PSC behavior |
+| [Q1–Q7](LIST_AND_CANVAS.md#quick-sticky-on-mac) · approved design | Separate Mac window and configurable global shortcut while running, resume, float, finish and return | Verify independent drafts and complete independent save and recovery review |
+| [T2–T10](DESIGN_DIRECTION.md#task-and-reminder-trial) | Unified Tasks destination, independent due dates and reminders, navigation and missed-alert scenarios | Storage, alert delivery rules and PSC |
+
+Model: GPT-6.3 Astra · Await owner release alongside the List trial. [E1–E6](WRITING_EXPERIENCE_RESEARCH.md#inline-menus-and-editing-follow-up) cover shared menu placement, edge handling, slash dismissal and return, paste choices, checkbox motion and selected strikethrough color. [E7–E10](WRITING_EXPERIENCE_RESEARCH.md#link-actions-and-selection-priorities) cover link menus, click and hover, compact labels, site identity and contextual formatting. Remove Link already exists. L4 uses the existing Wada colors.
+
+- [ ] **T1 · Tasks and reminders.** Continue [D-011](DECISIONS.md#d-011-addendum--optional-task-due-dates) and the [existing experience study](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). From a checkbox set or clear a deadline with optional time and independently add or remove a timed alert. Find the task in List, return to its exact line, complete and reopen it. Cover permission refusal, rescheduling, relaunch, time-zone changes and duplicate alerts across devices. Settle representation and PSC behavior before implementing shared storage.
+
+### First Mac trial batch
+
+Model: GPT-6 · Prepared for owner release. The coordinator first reconciles local research and integrated app changes on a shared starting revision. Verify the placement map and recent toolbar, inspector and link work are present in both worktrees. Check active ownership before assigning files. Preserve the paused recovery worktree.
+
+| Owner | Usable outcome | Acceptance before integration |
+|---|---|---|
+| Mac List | Browse, distinguish and return to notes. L1–L3, L5–L6 and L21–L27. Include L10 return checks using existing destinations. Own the list, sidebar, inspector spacing and Mac app checks. | Compare both densities with 8 and 80 notes, duplicate titles and empty previews. Switch order, search, clear, quit and reopen. Verify pin order, selection, scroll and writing position. Record slow and fast single-note drags before and after. Limit changes to feedback and layout. |
+| Inline editor | Select, format and follow links without overlapping menus. E1–E8 and E10 using existing editor and host capabilities. Own editor behavior and inline menu presentation. | Try both viewport edges, small scrolls, dismissal and return, right-click, link paste over selected text, cancel and Undo. Check checkbox motion, strike color and Reduce Motion. Preserve existing Remove Link. No new remote requests. |
+
+**Coordinator acceptance.** Reserve shared host files, generated build outputs and integration checks for one owner. Resolve any required host change before handing off the dependent task. Use one integrated synthetic build. In a narrow window find one of two identically named notes, edit a link, return to the list and verify the other note stayed untouched. Repeat with keyboard and VoiceOver. Capture the normal and narrow layouts. Record failures and unverified cases before the daily-use trial.
+
+**Keep out of this release.** No placeholder controls for future features. Hold new file operations, command targeting and recovery, unreliable Created dates, external metadata lookup and storage changes. Next resolve durable book and sticky identity and color, then direct creation and conflict handling. Quick Sticky needs concurrent draft protection. Tasks need reminder delivery and PSC rules.
+
+#### Assignment briefs for the coordinator
+
+Model: GPT-6 · Planning only. Start A and B together after owner release and a shared baseline. Use separate worktrees. Compare each task with the integrated app first and preserve working behavior. Do not reopen recovery. No change to a format, bridge or dependency without approval.
+
+- **A · Browse and organize.** Deliver the Mac List row above. Apply the [control map](LIST_AND_CANVAS.md#mac-control-placement), [creation and return cases](LIST_AND_CANVAS.md#creation-and-return) for existing actions and [visual checks](DESIGN_DESKTOP.md#mac-list-feedback-and-visual-acceptance). Include empty and filtered states, transient Undo dismissal and accessible alternatives. Stop at existing single-note filing behavior. Leave new container writes and selection command routing untouched.
+- **B · Write and link.** Deliver the Inline editor row above. Include E9 and E11–E14 where supported locally, E18 and the E19 default through the coordinator’s Settings integration. Check [link display](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) with custom text, a bare URL, offline fallback and an existing icon. Stop before external requests or changes to the saved destination. Keep unapproved controls out of the app.
+- **Coordinator · Integrate and review.** Own host integration, Settings, shared checks and final handoff. Establish whether the current host can pass the default display preference before assigning E19. If unsupported, defer the entire preference until approved. Compare the integrated app against both assignments, record observed and unverified results separately, and provide one evaluation build. Keep independent safety review before merge.
+- **C · Books and stickies, next wave.** After A lands and identity and storage are approved, use B1–B10 and S1–S12 with the creation matrix. Deliver creation, Wada colors, filtering, conversion, filing, return and relaunch together. Require independent safety review. Add Q1–Q7 only after concurrent draft protection. Keep populated container changes separate.
+- **D · Tasks, next wave.** After portable task identity, reminder representation and delivery defaults are approved, use [T1–T10](DESIGN_DIRECTION.md#task-and-reminder-trial). Deliver the checkbox-to-Tasks round trip, scheduling, cancellation and recovery together. Coordinate shared list and editor changes after A and B. Verify PSC and alert delivery separately before making cross-device claims.
+
+### Mac List trial proposal
+
+Model: GPT-6.3 Astra · [Daily use tasks and acceptance run](LIST_AND_CANVAS.md#mac-list-daily-use-trial). Await owner go-ahead. Start with L1–L3 and L5–L6 on the combined Mac build. Resolve book colors, creation, browsing and identity together in L4 and L7–L9. Verify capture and return in L10 throughout. Confirm sticky persistence and any storage changes separately. Independent safety review covers filing, recovery and container changes. The earlier brief below records the starting point.
+
+### Next Mac evaluation build — List presentation and writing character
+
+Model: GPT-6.2 Sol · Development brief for the owner’s evening target. Aim for one integrated synthetic evaluation build. Confirm the starting F7 revision with the owner sessions and use separate worktrees from that base. At review time `289e16c` contained the combined local list and palette changes. Preserve the separate Saved inset work and keep MR1–MR3 paused.
+
+**Integration review.** The completed Saved inset is `26fa903`. A read-only merge preview against `289e16c` combines the Swift edits cleanly and flags competing insertions at the top of the handoff. Preserve both branch entries and the current research. Verify the integrated toolbar once with a narrow window, including count visibility and list collapse. The existing title check compares the entire Saved and Edited label frame, an assumption from the former fixed-width label. If it fails on the natural-width label, check the stable leading position and status readability. The list session owns changes to that check.
+
+| Batch | Build and verify tonight | Separate work after this build |
+|---|---|---|
+| **Mac list presentation** | Use the [approved placements](LIST_AND_CANVAS.md#where-the-list-controls-go). Add View Options beside New Note. Use real available data for Date, Binder and ungrouped views, Title and Last Edited sorting, the location line and Last Edited in Note Info. Add **Show in Binder** and **Note Info** for a single note where the target is known. Check that changing presentation keeps search, the open note and selection. | Review Book rows and grouping on explicitly typed synthetic fixtures if production roles are unavailable. Persistent roles, empty books, filing with Move To, durable creation dates, standalone stickies and sync need their own contracts. |
+| **Writing presets and link icons** | Compare the existing families in the [typography brief](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography). Preview all four proposed looks with the same synthetic notes. Use the chosen comparison in the evaluation build if approved. In Live Preview, show a monochrome site favicon when supplied by existing local data or an evaluation fixture, with a globe fallback. Keep link labels, destinations and source text intact. | A complete favicon feature needs a way to acquire and cache icons. Page title retrieval and production cache or network behavior require their own decisions. |
+
+**Shared walkthrough.** In a wide and narrow Mac window, find two same-named notes in different binders, switch views and open Note Info. Verify the path and date are legible in light and dark. Use keyboard navigation and check accessibility labels. Open a long note title in each preset, inspect its text in source and Live Preview, and test an explicit typography override that matches the old default. Edit a hyperlink and copy its Markdown. Check both the favicon and fallback cases with synthetic data. Record which parts use real library data and which are previews. Use focused checks for each batch and one integrated pass.
+
+**Ownership.** The list session owns the Mac list UI and shared Mac check changes. The writing session owns editor typography and link rendering. Coordinate any toolbar or editor-host changes with their owners before editing shared files. Use isolated builds and synthetic libraries. Keep required safety review and CI before merge.
+
 ## 2. Architecture
 
 - Native WinUI 3 and Jetpack Compose/Material 3 shells; SwiftUI later. CodeMirror 6 is allowed only in the editor area (D-003), with Android host feasibility to validate. No Electron or custom motion runtime requirement.

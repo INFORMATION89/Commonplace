@@ -385,6 +385,68 @@ The [editor contract](specs/EDITOR_HOST.md#attachments) already requires a durab
 
 **Proposed walkthrough, not run.** Use invented station photos, a PDF, a table and a code sample. Try keyboard and touch insertion, screen reader labels, a nested folder move, Undo, removal from a board and offline reopening after interrupted transfer. Include one unrelated image and one attached Markdown file. Check the remote contents and correct image references after a filename collision. Open an exported copy elsewhere with the original library unavailable. Verify text, alt text, links, attachments and code survive.
 
+### Small destination icons on links
+
+Model: GPT-6.2 Sol · Owner-requested design proposal. In Live Preview, display a small icon before the linked words. Keep the words and destination as ordinary Markdown. Preserve a person’s hyperlink label, such as “Check the train schedule.” For a pasted URL with no custom label, suggest the page title when it is available and let the person edit it. Fall back to the domain when the title is unknown, with the full address still available for inspection and copying.
+
+| Destination | Proposed icon |
+|---|---|
+| Website | The site’s recognizable favicon rendered in monochrome. Use a plain globe when the favicon is missing or unreadable at the inline size. |
+| Commonplace note or book | The matching note or open-book icon |
+| Local attachment | Its file type icon. The existing attachment card keeps its own preview. |
+| Email address | An envelope |
+
+Keep the icon small enough to sit within a line without changing its height. Follow the current interactions for editing and opening links. Include the destination in the edit control and accessible link information. Show the domain on hover or keyboard focus and in the link actions on touch. Keep the actual destination visible there even when the label is a page title.
+
+The owner approved a shared local icon cache with offline reuse. See [link display and offline icons](#link-display-and-offline-icons) for the remaining choices and checks.
+
+## Inline menus and editing follow-up
+
+Model: GPT-6.3 Astra · Pending owner release. Source review of Mac integration `ed3b08e` and the owner’s screenshot. The menu crosses the note-list divider and covers part of Saved. The editor closes slash suggestions on scroll or resize and attempts to reopen them after 150 ms. The selection toolbar skips small positional updates, then hides after a scroll threshold. The screenshot alone cannot identify the triggering event.
+
+- [ ] **E1 · Shared placement and movement.** The formatting bar follows the visible selection and slash suggestions follow the caret. Share visibility, placement, dismissal and motion rules. Keep one active menu. Reposition the existing surface during scrolling, resizing, inspector changes and text reflow. While its anchor is visible keep opacity steady. For a long selection use its visible portion. On scroll hide once when the anchor leaves the unobscured editor. Restore once on return only while the original interaction is active. Preserve keyboard highlight and query. Cancel pending appearances on dismissal, focus change or note switch.
+- [ ] **E2 · Edges.** Prefer below the slash caret and above a selection. Flip when needed, inset horizontally within the writing pane and scroll the command list internally when height is limited. Keep the active line readable. Exclude the top toolbar, sidebar, note list and inspector from usable bounds. Avoid repeated flipping near an edge. Reproduce at the first visible line with both side columns open, then test the last line, narrow windows, short trackpad nudges, momentum, Reduce Motion and keyboard navigation.
+- [ ] **E3 · Slash intent.** Proposed default. Clicking elsewhere or pressing Escape dismisses suggestions and keeps literal text. Clicking back alone stays quiet. Typing another query character at the end of that same eligible slash line reopens suggestions. Retyping a fresh slash on an empty line also works. Avoid reopening on mere focus, paste, Undo, ordinary paths or code. A click inside a menu runs its command once. Scrolling away and back differs from deliberate dismissal.
+- [ ] **E4 · Paste a web address.** In Live Preview a single HTTP(S) URL over selected words opens a small choice anchored to the selection. **Link Selected Text** (Return) keeps the words. **Replace with Link** replaces them with the linked title or short label. Show a preview of each outcome. Escape or clicking away cancels before any edit. Recheck the note and selection before applying. One Undo restores the original selection and text. At an empty caret insert the compact link directly. Avoid nesting links. Preserve ordinary paste for mixed text, code, Markdown Source and unsupported schemes.
+- [ ] **E5 · Checkbox.** Proposed interpretation of the fade request. Keep the outline still and fade the inner mark in on completion and out on reopening. Remove the current scale pop. Update checked state immediately. Repeated toggles reverse cleanly. No line shift, replay on scroll or extra animation during load. Respect Reduce Motion. Verify pointer, keyboard, Undo and saved Markdown.
+
+- [ ] **E6 · Selected strikethrough color.** Owner screenshot shows dark selected letters in a pink Heading 2 with a pink line still crossing them. In `writing.css` selection changes the foreground to the writing ink while the strike uses the original text decoration. Make the line follow the visible foreground over just the selected characters. Select the middle of a struck heading, extend across plain and colored text, then clear selection. Verify both unselected ends retain their original color, no doubled stroke, and the original line returns throughout. Check light and dark palettes, active and inactive selection and the Mac editor. Keep the formatting button’s active state independent.
+
+### Link actions and selection priorities
+
+Model: GPT-6.3 Astra · Pending design for E4 and E7–E10 under D-039. Mac integration `47f79b0` already supports Remove Link, including the context menu. Preserve this action. The current paste handler immediately links selected text. Opening currently requires Command-click. The editor provides an address tooltip, and production notes use a globe because only the practice editor supplies a site image.
+
+- [ ] **E7 · One menu at a time.** A right-click on a link targets the clicked link and temporarily replaces the selection bar with the native menu. Lead with Open Link, Copy Link, Edit Link… and Remove Link, then applicable native text actions. Dismissal leaves the bar hidden until a new selection or explicit request. Never move an unrelated selection or open the site on secondary click. Edit Link replaces both surfaces. Use Text and Address fields with a trailing Copy Address icon and accessible label. Put Remove Link at lower left and Cancel and Save at right. Allow wrapping at narrow widths. Keep Open in the context menu. Verify full labels, long addresses, keyboard navigation and the screenshot case with a link inside a bullet.
+- [ ] **E8 · Follow and inspect.** In Live Preview a completed primary click on a web link opens the validated destination once in the default browser. Dragging to select, right-clicking and interacting with the editor popover must never navigate. Preserve Command-click and provide an explicit editing route with Shift-Command-K. Hover or keyboard inspection reveals the actual destination, with the host visible first and full address available to inspect and copy. Suppress the tooltip while another surface owns the interaction.
+- [ ] **E9 · Compact labels and site identity.** Preserve custom labels. For a bare paste prefer a trustworthy title already on the clipboard or available locally, then a readable final path segment with the host, then the host alone. Omit query strings from generated labels. Keep the original address for navigation, editing and copying. Offer an explicit Clean Link preview for recognized tracking parameters only after agreement on the rules. Skip signed, ambiguous and access-bearing URLs. Never silently change a destination. Use a local monochrome site icon when available, otherwise a globe. A native source for real icons and remote title retrieval need a separate privacy decision. Test offline and verify paste and hover generate no requests.
+- [ ] **E10 · Contextual formatting.** Keep common controls in predictable positions. Change the leading group according to the most specific selection. A link inside a heading, quote or list takes precedence. Mixed selections offer only actions valid throughout. Keep other applicable formatting one step away. Test mouse, keyboard, VoiceOver, narrow width and rapid selection changes with E1–E3.
+
+| Selection | First controls | Secondary controls |
+|---|---|---|
+| Body text | Body menu, Bold, Italic | Strike, Code, Link |
+| Single link | Edit Link, Copy Link, Open | More with Remove Link and text formatting |
+| Heading | Heading level, Convert to Body | Inline formatting and Link |
+| Quote | Quote options, Convert to Body | Inline formatting and Link |
+| List item | List type, Indent, Outdent | Inline formatting and Link |
+
+### Link display and offline icons
+
+**Batch boundary · Model: GPT-6.** Recommend starting with Title for new automatic labels, applying the global display preference prospectively and preserving custom text. Keep the actual destination unchanged. Include local label generation, globe fallback and existing icon rendering in the editor trial. Hold Clean Link, remote titles and icon retrieval for separate approval.
+
+For E15–E17 prefer a bounded cache shared by notes in one library on this device. This keeps private libraries separate at the cost of occasional duplicate images. Under Settings → Writing → Links place Website Icons and storage used below Default Display, with Clear Website Icons… for the current library. Propose a 10 MB limit per library, evicting least recently used images first. Clearing or eviction returns to the globe without editing a note. Explicit Get Site Icon is the only proposed fetch action. Show the exact origin before contact. If unavailable, retain the globe. Do not infer a site identity from an authored label. Test a clean install offline and confirm opening the library makes no requests.
+
+Model: GPT-6.3 Astra · E9 detail under the [D-039 addendum](DECISIONS.md#d-039-addendum--link-labels-and-offline-site-icons). The following controls and defaults are proposals. Keep the existing E4 paste choice quick.
+
+- [ ] **E11 · Choose a label.** In Add Link and Edit Link, place a compact display menu beside Text. Preview **Title** (iPhone 18), **Site / Title** (Apple / iPhone 18), **Simplified Address** (apple.com/iphone-18) and **Custom** using the actual link. Show which format is the default. Start on Custom for existing words. Picking a format previews the result in Text. Cancel restores the original. A single Save is one edit.
+- [ ] **E19 · Global link display.** Owner approved the global choice. Recommend Settings → Writing → Links → Default Display with Title initially selected and a live example for each automatic format. Simplified Address shows the host and readable path, omitting the scheme, query and fragment visually. Keep the full destination available on hover, edit and copy. Apply the preference to newly generated labels, including Replace with Link. Link Selected Text keeps the selection. Test two notes, an individual override, changing the default and relaunch. Recommend leaving saved labels intact because existing Markdown cannot reliably distinguish authored words from generated labels.
+- [ ] **E12 · Preserve the person's wording.** Link Selected Text always keeps the selection. Offer E11 for Replace with Link through Edit Link. Recommend saving the chosen visible words as ordinary Markdown link text. Reopen in Source, copy into another editor and undo. Fetching an icon or a title later must never silently relabel existing links.
+- [ ] **E13 · Make labels readable offline.** Prefer an available page title, then a readable final path component, then the host. Avoid repeated site names, opaque IDs and noisy parameters. Use the actual hostname when the site name is uncertain. Test a home page, international text, long paths, duplicated site suffix and a link with a fragment. Keep the true destination available on hover and by keyboard.
+- [ ] **E14 · Keep destination and label independent.** Check that simplification preserves query parameters, signed URLs and anchors for opening and copying. A separate Clean Link action requires approved removal rules and a before/after preview. Exclude it from ordinary paste.
+- [ ] **E15 · Reuse icons.** Verify two notes with different paths on the same web origin share a local image across restart while offline. Keep different origins distinct. Never use the display name as a lookup key. Use a globe immediately on a miss, invalid image or unreadable mark. Check light, dark, selected and enlarged text without a line-height change.
+- [ ] **E16 · Manage stored icons.** Propose Clear Website Icons in Settings with storage used. Clear only cached images. Reopening notes must still work offline and show globes. Keep images out of note content, exports and PSC. Decide the storage limit and scope across libraries before implementation.
+- [ ] **E17 · Retrieve privately.** Proposed first version offers **Get Site Icon** in link actions. Explain which site will be contacted. Restrict icon requests to the native app and the destination origin, without note text, page path, credentials or a third-party icon service. Opening, pasting, hovering, scrolling and syncing generate no requests. Confirm network policy and any bridge changes before implementation. Treat fetching a page title as a separate choice because it can disclose the page address.
+- [ ] **E18 · Exercise the whole flow.** Paste over a selected phrase in a bulleted item, try both choices, change the display, right-click, edit and undo. Only one editor surface appears. A delayed result after switching notes must never change the new note. Repeat offline with a missing image and a cached one. Include mixed-direction text, narrow windows and VoiceOver.
+
 ## How writing should feel
 
 Open a page and start typing. Markdown formatting appears as you write, without making the document look like code. Completed formatting stays visually stable as the caret moves through it. When you need raw Markdown, open it through a secondary document action and return without losing your place. Select text for a small formatting toolbar or use a slash command to insert something. A clean writing surface should be comfortable to read without a separate reading mode.
@@ -408,6 +470,20 @@ Open a page and start typing. Markdown formatting appears as you write, without 
 | Everyday page | Use a readable default combination without touching settings. | Change the appearance of a paragraph or heading-defined section when needed. |
 
 A preset is a starting point, not a restriction. D-040 approves editable reusable presets, application/binder/notebook/page inheritance and both heading-defined section and individual paragraph overrides. Reset restores inherited settings. Individual heading-level controls and exact nested scope boundaries remain open; captions do not imply new Markdown syntax.
+
+### Stronger default typography
+
+Model: GPT-6.2 Sol · Owner-requested design exploration. [Current presets](../editor/src/appearance.mjs) use the system family for both the Everyday title and body, with a title weight of 700. The title already has a bold weight. Compare a more distinctive face and clearer hierarchy before increasing weight everywhere.
+
+| Surface | First comparison |
+|---|---|
+| **App interface** | Keep platform fonts. Give the selected binder or book title and the list heading more presence. Keep note titles semibold and dates, paths and previews quieter but legible. Leave the toolbar and Settings controls at their native weights. |
+| **Everyday** | Try a bold IBM Plex Sans title with the current system body. Compare it against the current bold system title on the same page. |
+| **Editorial** | Try a stronger Source Serif 4 title with its current serif body. Check long titles before increasing size. |
+| **Journal** | Try a semibold IBM Plex Serif title with IBM Plex Sans body. Keep the open paragraph spacing that gives Journal its pace. |
+| **Technical** | Try a bolder IBM Plex Sans title over the current monospaced body. Preserve clear code and table typography. |
+
+Compare with families already in the app first. Set the same short note, long two-line title and dense reference note in all four styles. Check contrast and reading comfort in light and dark, narrow phone width and large text. Preview a real title and one body line in the style chooser so differences are visible before selection. Keep D-109’s layout defaults and manual choices in the comparison. The owner approved applying revised built-in typography to existing notes that inherit it. Check one note that follows the preset and one with an explicit override matching the old default. [Decision record](DECISIONS.md#d-109-addendum--built-in-typography-updates).
 
 ### Font ideas (not a final library)
 

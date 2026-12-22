@@ -41,6 +41,8 @@ Keep the location of a note distinct from the [route back to it](LIST_AND_CANVAS
 
 ## Interaction rules for agents
 
+Before changing Mac List controls, check the [control placement map](LIST_AND_CANVAS.md#mac-control-placement) for order, context and narrow layouts. Preserve existing positions. Flag any missing slot or unapproved addition for design review. Model: GPT-6.
+
 - Never create, move, duplicate, file or delete a note as a side effect of search, filtering, pinning or a view switch.
 - When a switch would leave an open editor, use the existing save and conflict rules. Preserve the open editor when only a neighboring pane changes.
 - Show on canvas focuses an existing placement. If the note lives only in a notebook, offer that notebook. If unplaced, say so and keep Open available.
@@ -49,6 +51,20 @@ Keep the location of a note distinct from the [route back to it](LIST_AND_CANVAS
 - Prefer native animation; keep it interruptible and respect reduced motion.
 - No hard-coded visual values outside the component's design tokens.
 - Accessibility is acceptance, not polish: keyboard-only capture, open, search, move, group and ungroup; canvas cards need names, roles, selection and focus; check Narrator/VoiceOver, contrast themes, text scaling, reduced motion and transparency disabled.
+
+### Mac List feedback and visual acceptance
+
+Model: GPT-6 · Proposed checks for the [List trial](LIST_AND_CANVAS.md#mac-list-daily-use-trial). Use the [control map](LIST_AND_CANVAS.md#mac-control-placement) for positions.
+
+| Moment | Expected response |
+|---|---|
+| Hover, focus or select | Keep text and icons stationary. Use the native hover and focus treatments. Selection takes priority over Wada tint. Preserve the type symbol and meaningful location even with color disabled. |
+| Pick up and move | One lift, one valid destination highlight. Crossing an icon, label or disclosure within that row must not restart it. Invalid targets clear the highlight. Escape returns to the same position. Supply Move To… without dragging. |
+| Land or cancel | Update the path in place when the note remains in order. Otherwise animate one relocation or one gap closure after success. A failed move leaves the source intact. Avoid a simultaneous full-list fade. |
+| Save, file or undo | Normal saves use the toolbar. For reversible changes reuse the existing Undo message over the writing area. Acknowledge the destination. After the pointer leaves or keyboard focus moves away, resume dismissal. A previous timer must never close a newer message. Keep Undo reachable via the menu after dismissal while valid. |
+| Fail or conflict | Keep the draft and show a persistent explanation next to the affected action with Retry, Choose Location… or Review Versions as applicable. Do not replace an unresolved save failure with a routine success message. |
+
+Compare before and after at the same window size with one long title, one empty note, duplicate names and mixed book and sticky colors. Check the alignment of title, count, search, headings and row text. Compare Find and Appearance from the same divider. Repeat with both side panes hidden, dark appearance, increased contrast, large text, reduced transparency and Reduce Motion. With motion reduced, preserve the final focus and destination cues without travel. Confirm keyboard and VoiceOver descriptions name the affected item and destination.
 
 ## Open questions (do not decide silently)
 
