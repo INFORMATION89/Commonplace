@@ -512,6 +512,37 @@ struct FinishAnywayTests {
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "TRAVEL"))
     }
 
+    @Test func aChangeOfCapitalsOntoASeparateFolderIsRefusedAndNothingIsWritten() async throws {
+        let rig = try self.rig()
+        rig.store.add("t", title: "T", in: "TRAVEL", text: "---\nid: t\n---\n")
+        rig.store.library = LooksFile(
+            text: #"{"binders":{"TRAVEL":{"color":"keep"}},"order":{"TRAVEL":["X"]},"format":1}"# + "\n", hash: "h")
+        let libraryBefore = rig.store.library.text, rolesBefore = rig.store.roles
+        await rig.model.start()
+        #expect(await rig.model.moveContainer("Travel", toParent: "", as: "TRAVEL") == false)
+        #expect(rig.store.library.text == libraryBefore)
+        #expect(rig.store.roles == rolesBefore)
+        #expect(rig.store.pendingMove == nil)
+        // A stored role of another folder at the new spelling refuses too, though no folder is there.
+        let other = try self.rig()
+        other.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "TRAVEL/Spare": .book]).text()
+        let before = other.store.roles
+        await other.model.start()
+        #expect(await other.model.moveContainer("Travel", toParent: "", as: "TRAVEL") == false)
+        #expect(other.store.roles == before)
+        #expect(other.store.pendingMove == nil)
+    }
+
+    @Test func aRecordWhoseOldFolderCannotBeCheckedSaysSoAndChangesNothing() async throws {
+        let rig = try rigWithRecord(to: "Work/Japan", exists: true)
+        let before = rig.store.roles
+        rig.store.parentsFailing = ["Travel"]
+        await rig.model.finishUnfinishedMove()
+        #expect(rig.model.notice?.message.contains("could not be checked") == true)
+        #expect(rig.store.roles == before)
+        #expect(rig.store.pendingMove != nil)
+    }
+
     @Test func aNameWithTwoLikeListedNamesIsRefusedAndOneLikeNameIsFound() async throws {
         #expect(DiskSpelling.resolve("Cafe\u{301}", listed: ["Cafe\u{301}", "Other"]) == .name("Cafe\u{301}"))
         #expect(DiskSpelling.resolve("Café", listed: ["Cafe\u{301}"]) == .name("Cafe\u{301}"))

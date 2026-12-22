@@ -1766,11 +1766,17 @@ final class NotesModel {
         case .unknown:
             notice = Notice(kind: .error, title: failed, message: "The destination could not be checked, so nothing was moved.")
             return false
-        case .yes where !caseOnly, .no where !caseOnly && stored.paths.contains(where: { Self.isInsideIgnoringCase($0, to) }):
-            // The record says "the folder is at `to`, not `from`" only if `to` was free when it was written.
+        case .yes:
+            // Names are listed exactly, so for a change of capitals only this is a second, separate folder.
             notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
             return false
-        default: break
+        case .no where caseOnly
+            ? stored.paths.contains(where: { FolderPaths.isInside($0, to) && !FolderPaths.isInside($0, path) })
+            : stored.paths.contains(where: { Self.isInsideIgnoringCase($0, to) }):
+            // A stored role other than the folder's own already sits at the new name.
+            notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
+            return false
+        case .no: break
         }
         do {
             for folder in [path, parent] where !folder.isEmpty {
@@ -1991,11 +1997,20 @@ final class NotesModel {
             }
             // With the old folder still there, finishing takes its labels away and puts them on the new one: only on the
             // person's say-so, asked with both names (see `unfinishedMoveWithBothFolders`).
-            if !replacingLabelsAtOldPlace, self.store.folderState(move.from) != .no {
-                self.notice = Notice(
-                    kind: .error, title: "The folder move was not finished",
-                    message: "“\(move.from)” is still there too, so nothing was changed. The record was kept.")
-                return
+            if !replacingLabelsAtOldPlace {
+                switch self.store.folderState(move.from) {
+                case .no: break
+                case .yes:
+                    self.notice = Notice(
+                        kind: .error, title: "The folder move was not finished",
+                        message: "“\(move.from)” is still there too, so nothing was changed. The record was kept.")
+                    return
+                case .unknown:
+                    self.notice = Notice(
+                        kind: .error, title: "The folder move was not finished",
+                        message: "“\(move.from)” could not be checked, so nothing was changed. The record was kept.")
+                    return
+                }
             }
             if self.writeFolderLabels(move) {
                 self.attempt("Your notes could not be listed") { try self.reloadList() }

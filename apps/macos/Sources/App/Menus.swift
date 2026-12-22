@@ -191,7 +191,7 @@ import AppKit
         if let move = notes.unfinishedMoveWithBothFolders() {
           let alert = NSAlert()
           alert.messageText = "Move the labels of “\(move.from)” to “\(move.to)”?"
-          alert.informativeText = "Both folders are there. Its role, color and books move to “\(move.to)” and replace the ones it has now. No note is changed."
+          alert.informativeText = "Both folders exist. The color, order and book details of “\(move.from)” move to “\(move.to)” and replace the ones it has now. No note is changed."
           alert.addButton(withTitle: "Move Labels")
           alert.addButton(withTitle: "Cancel")
           guard alert.runModal() == .alertFirstButtonReturn else { return }
