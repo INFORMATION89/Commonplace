@@ -44,10 +44,12 @@ If the page has anything newer, it changes nothing and answers `behind`. The app
 saves again and repeats the call. The page checks and switches in one step, so nothing typed is lost
 between the last save and the switch.
 
-**Proposed, not implemented (needs the owner's approval): open sticky paper.** `open` carries an optional `paper`
-(`#rrggbb`), and a new app-to-page call `paper {session, paper?}` changes it while the note is open (absent removes
-it). The page tints the writing surface with it, adjusted for dark appearance and dropped when contrast requires, and
-shows the folded-paper mark by the title. Neither changes the note's text or revision.
+**Open sticky paper ([D-116](../DECISIONS.md)).** `open` carries `paper` (`#rrggbb`, or null for a note) and
+`strong` (Quick Sticky's slightly stronger tint). `paper {session, paper, strong}` (app to page, answers `true`)
+changes it while the note is open: a new color, a new writing scheme, or the note or sticky type changed. The page
+tints the writing surface, has its own dark adjustment, weakens or drops the tint wherever text would miss its
+contrast (and under Increase Contrast), and shows the folded-paper mark above the title. It changes no text, revision,
+caret, scroll or Undo, and the looks file never stores it.
 
 Page to app:
 
@@ -175,6 +177,10 @@ Model: Claude Sonnet 5.6. The owner approved these; the coordinator session rela
 | --- | --- | --- | --- | --- |
 | `task {session, revision, line, text}` / `task {session, revision}` | Page to app | T2 | The caret is on this checkbox line, or left one. Sent once per change | Reports the caret's own line; an edit rechecks it |
 | `revealTask {session, line, text}` | App to page | T5, T6 | Unfolds, scrolls to the line and marks it for a moment. The caret stays. Answers `shown` | `ambiguous`; no scroll, the app says to check the note |
-| `setTaskLine {session, revision, line, text, replacement}` | App to page | T2b to T5, T7, T11 | Replaces that one line as one Undo step. The page accepts only two differences: the character in the box (never on a line with `🔁` or `✅`), or the deadline time, `⏰`, `📅` and `🔁` text at the end (that order when written). `✅`, trailing spaces and every other byte must be equal. Caret and scroll stay. Answers `{revision}` | `changed`, nothing edited; also for another revision, two of one marker, leftover markers, a trailing `^block-id` or any other difference |
+| `setTaskLine {session, revision, line, text, replacement}` | App to page | T2b to T5, T7, T11 | Replaces that one line as one Undo step. The page accepts only two differences: the character in the box (never on a line with `✅`; see below for `🔁` lines), or the deadline time, `⏰`, `📅` and `🔁` text at the end (that order when written). `✅`, trailing spaces and every other byte must be equal. Caret and scroll stay. Answers `{revision}` | `changed`, nothing edited; also for another revision, two of one marker, leftover markers, a trailing `^block-id` or any other difference |
+
+**Completing a repeat from the page (D-116).** `open` carries `completes: true` when the host can complete a repeating task (the Mac). Then a click that checks the box of a `🔁` line posts `complete {session, revision, line, text}` (page to app) instead of checking it. The app answers with one `setTaskLine`: the line moved to its next date (or checked, for the last occurrence), or `replacement` equal to `text` to decline. A request unanswered for 10 seconds shows a notice; nothing is edited. A repeat the app cannot follow is declined and its box stays; typing `x` is still ordinary editing. Checking several repeating lines at once asks for one at a time. Unchecking, typing and paste stay ordinary editing, and hosts that do not send `completes` keep the box as before.
+
+`setTaskLine` also accepts `undo: true` from the app's Undo of a completed repeat, which puts the exact earlier line back; it still needs the line to read as it was left.
 
 Saving stays the ordinary save, started by the usual `changed`. `task` is reported only from text the editor has already parsed. No answer to `setTaskLine` means the edit may or may not have happened, and the app says so. No message or log carries note text beyond the one line named. The Mac uses `task` for Set Due Date and Set Reminder in the menu bar. Quick Sticky needs no new message.

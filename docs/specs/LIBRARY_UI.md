@@ -165,13 +165,14 @@ Built: `Notes/QuickDraft.swift` and `Notes/QuickSession.swift` (the rules, with 
 - The shortcut is unset until recorded in Settings › General, works only while Commonplace runs, and needs Command or Control. One already used by the menus or refused by the system is rejected. macOS does not report a shortcut another app already listens for, so both apps may react. The current shortcut is switched off while a new one is recorded.
 - While the Quick Sticky window has the keyboard, editor commands act on it, and the main window's note commands are greyed.
 - When the main window opens the capture's note, the capture saves and closes first.
-- Limits: the page's own colour is not tinted (only the frame and footer; tinting the page needs a bridge message that is not approved). The page's title field shows; a title typed there renames the note. Files cannot be added here; use Open in Commonplace. Looks chosen in this window are not saved.
+- Paper ([D-116](../DECISIONS.md)): the frame wears the paper and the page a light tint of it, a little stronger than an open sticky's. Color offers Use Inherited. A row, the open sticky and Quick Sticky show the same hue; converting to a note removes it.
+- Limits: The page's title field shows; a title typed there renames the note. Files cannot be added here; use Open in Commonplace. Looks chosen in this window are not saved.
 
 This changes where recovery data lives, so it needs the independent safety review before building is called done.
 
 ## Mac Tasks and reminders (built, never run)
 
-Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
+Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task (from the list, a notification or the box in the note, with Undo; [D-116](../DECISIONS.md)) write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
 
 - A scheduled notification stores only the note's id. An action finds the task by matching the alert's identifier against the note's current lines; none or several opens the note and changes nothing.
 - Rebuilds after saves are combined, unchanged waiting reminders are left alone, and nothing is cancelled or forgotten when a note could not be read.

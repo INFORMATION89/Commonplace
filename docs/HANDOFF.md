@@ -17,8 +17,8 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 **Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
 
 **Sticky notes (built, unverified in the app).** New Sticky (the arrow beside New Note, File menu, command search), Make Sticky and Convert to Note with Undo, six Wada papers in the row menu, Note Options and Note Info, tinted rows with a paper symbol, an untitled sticky named by its text, and View Options › Show (all, notes, stickies) with a Clear Filter way out. Only `.commonplace/library.json` changes; notes are never rewritten.
-Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; type and color stay on one device.
-Without the open-note message the user loses: a tinted writing surface for the open sticky, the folded-paper mark by its title, and a tinted Quick Sticky page.
+Paper on the page ([D-116](DECISIONS.md), built, never run): the open sticky and Quick Sticky are tinted and show the folded-paper mark; a sticky with no chosen color follows the fixed writing palette it inherits; Use Inherited is offered. Existing stickies keep a chosen color; ones without a choice now show the inherited color where a fixed scheme applies, otherwise Pale Lemon Yellow as before. D-043's stable automatic color is not available. A scheme change shows when the page saves its looks. An inherited color outside the six papers appears only under Any Color.
+Limits: filter is not remembered after a restart; type and color stay on one device.
 Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
 
 **Quick Sticky (built, never run).** [Design and limits](specs/LIBRARY_UI.md#mac-quick-sticky-built-never-run). Window (`App/QuickSticky.swift`), shortcut recorder, File › Quick Sticky and Unfinished Quick Stickies, Float on Top, Done, Open in Commonplace; rules in `Notes/QuickSession.swift` with tests. All of Q1–Q7 and Q2a is unverified on screen; Q6 concurrent editing stays off until independent review.
@@ -29,7 +29,9 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Writing dates (on, never run; [D-115](DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)).** Set Due Date and Set Reminder (row menu, File menu), their sheet, the default reminder time and checking a repeating box from the list. A monthly repeat from the 29th to 31st keeps its day ("every month on the last" and "on the Nth"). A line with a repeat the app cannot follow keeps its dates and has no scheduling commands. Save is off for a new or moved reminder whose time has passed; an old one can stay. Cases: `fixtures/tasks/lines.json`.
 
-**Task limits.** Repeat has no Ends (Never or On Date): contract E has no text for it. A proposal would be `until YYYY-MM-DD` on the rule. A yearly repeat from 29 February is not offered and not advanced. Checking a repeating box in the note itself does not advance it. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
+**Repeats ([D-116](DECISIONS.md), built, never run).** Ends: Never or On Date. A yearly repeat from 29 February works. Checking a repeating box in the note, the Tasks list or a notification advances it the same way, with Undo. Refused with a notice: a repeat the app cannot follow, or several repeating boxes at once.
+
+**Task limits.** Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
 
 **Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
 
@@ -39,10 +41,10 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Item 9 from Batch 1: no new lead.
 
-**Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). Site icon files (Batch 1).
-**Not done.** S5a paper inheritance (needs the message above). The List review followed the coordinator's "addendum section 4" list and the control placement map.
+**Waiting on the owner.** Site icon files (Batch 1).
+**Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 101 editor tests; type check of app and tests; 120 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 105 editor tests; type check of app and tests; 126 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
@@ -59,6 +61,9 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 - [ ] New sheet: with the sidebar hidden, New Binder from the picker, taken name keeps what was typed, Escape, large text, VoiceOver.
 - [ ] Book title menu and binder row menu: keyboard, VoiceOver, long names.
 - [ ] Independent review and the safety tests: filing, roles writes, library file, Quick Sticky drafts, task line writing, repeats and reminders (including turning scheduling on).
+- [ ] Independent review of D-116: the `complete` request, the relaxed box rule, Undo, end dates, and paper storage.
+- [ ] Repeats: check a repeating box in the note, the list and an alert; Undo each; last occurrence before an end date; an unfollowable repeat; several at once.
+- [ ] Sticky paper: six papers, light, dark, Increase Contrast; Use Inherited; change the scheme while open (caret, scroll, Undo stay); Convert to Note; Quick Sticky; window chrome stays plain; title mark position.
 - [ ] Android build against the new core.
 - [ ] Quick Sticky: record a shortcut (also one another app uses: both may react); press the current one while recording; invoke from another app, then from inside Commonplace, then close; rename the note elsewhere and keep typing; a silent or reloaded editor on close; press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.

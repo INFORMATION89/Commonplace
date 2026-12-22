@@ -204,6 +204,9 @@ The Mac app reads these lines (`Notes/Tasks.swift`) and writes them from Set Due
 - A line with a repeat the app cannot follow (`every fortnight`, `every week when done`) keeps all its dates as written: they are changed only in the note. A change is also refused when the new line would not read back as the schedule asked for, for example a date without a time after a typed `(due 17:00)`.
 - A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.
 - Monthly from the 31st uses the last day of shorter months, written `every month on the last` (the spelling Tasks [recommends](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Recurring%20Tasks.md)). Monthly from the 29th or 30th keeps that day in the rule (`every month on the 30th`) and Commonplace uses the last day when a month is shorter.
+- **End date ([D-116](../DECISIONS.md)).** `every week until 2027-03-01`: the rule, then `until` and a date. No occurrence falls after it; completing the last one checks the box and adds no date.
+- **29 February.** A yearly repeat from it falls on 28 February in ordinary years and returns in leap years, written `every year on February the 29th`. Monthly repeats keep their original day the same way.
+- **Completing** from the note, the Tasks list or a notification is one operation: the same line moves to the next occurrence after today (missed ones are skipped, nothing is duplicated), and Undo restores the exact earlier line while it still reads as left.
 - Old client: sees the text. Move and rename: unaffected. Conflict copy: holds the same lines; alerts are scheduled only from the original, and the copy asks. Interrupted: ordinary note save.
 
 #### Third-party compatibility (limitations, not acceptance items)
@@ -215,7 +218,7 @@ Commonplace's deadlines, reminders, repeats and notifications do not depend on a
 - Reminder takes `📅` as the alert date and ignores `⏰` unless its "Distinguish between reminder date and due date" setting is on. It reads `⏰` in the user's configured date format ([Tasks interoperability](https://uphy.github.io/obsidian-reminder/guide/interop-tasks.html)).
 - When Tasks completes a repeat it moves `📅` and leaves `⏰` at its old date.
 - Tasks skips months too short for `every month on the 30th`.
-- Whether Tasks accepts `every month on the last` is unconfirmed.
+- Whether Tasks accepts `every month on the last`, `until YYYY-MM-DD` or `every year on February the 29th` is unconfirmed.
 
 ### F. Task calendar, snooze and delivery
 
