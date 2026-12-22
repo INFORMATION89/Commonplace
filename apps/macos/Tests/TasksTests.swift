@@ -107,17 +107,22 @@ import Testing
         await rig.model.openNote("a")
         let original = rig.store.notes["a"]?.text
         let session = rig.page.session ?? ""
-        await rig.model.completeFromPage(session: "old", revision: rig.page.revision, line: 3, text: line)
-        await rig.model.completeFromPage(session: session, revision: rig.page.revision + 1, line: 3, text: line)
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(session: "old", revision: rig.page.revision, line: 3, text: line, request: "1")
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision + 1, line: 3, text: line, request: "1")
         #expect(rig.model.notice?.title == "Check this task in its note")
-        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 4, text: odd)
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 4, text: odd, request: "1")
         #expect(rig.model.notice?.title == "Change this task in its note")
         #expect(rig.store.notes["a"]?.text == original)
         rig.page.silentTaskEdit = true
-        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line)
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line, request: "1")
         #expect(rig.store.notes["a"]?.text == original)
         rig.page.silentTaskEdit = false
-        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line)
+        rig.page.waitingRequest = "1"
+        await rig.model.completeFromPage(session: session, revision: rig.page.revision, line: 3, text: line, request: "1")
         #expect(rig.store.notes["a"]?.text == original?.replacingOccurrences(of: "2099-01-01 🔁 every week", with: "2099-01-08 🔁 every week"))
     }
 

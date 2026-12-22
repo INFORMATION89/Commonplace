@@ -278,7 +278,7 @@ final class QuickPanel: NSPanel {
         case .changed: break
         case .expired: show("That repeating task was not completed: the request waited too long. Check its box again.")
         case .refused: show("That repeating task was not completed. Change its dates in the text.")
-        case .unanswered: show("The editor did not answer, so the change may or may not have been made. Check the task's date.")
+        case .unanswered: show("The editor did not answer, so the task may or may not have been completed. Check its date.")
         }
       }
     // Escape, once the page has closed its own menus.

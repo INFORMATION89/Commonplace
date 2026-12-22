@@ -444,7 +444,7 @@ final class NotesModel {
 
     /// The page asks to complete the repeating task whose box was checked there. A request it can no longer trust,
     /// or a repeat that cannot be followed, changes nothing and says so.
-    func completeFromPage(session: String, revision: Int, line: Int, text: String, request: String? = nil) async {
+    func completeFromPage(session: String, revision: Int, line: Int, text: String, request: String) async {
         guard let item = openTaskLine(session: session, line: line, text: text) else { return }
         let current = revision == reported
         guard current, item.canCheck() else {
