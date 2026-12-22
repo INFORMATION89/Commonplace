@@ -161,3 +161,7 @@ host limited to `attachments/`, its own queue around the same steps, and its win
 leaving, sleep and closing. Not built or tested here.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## Proposed: Batch 2 (NOT approved, NOT built)
+
+Model: Claude Sonnet 5.6. Schedule on a checkbox (T-list) needs the page to say which checkbox line is selected or activated, and a host request to splice that line's markers ([Core API proposal E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line)). Both are bridge changes and need the owner's approval with exact message shapes. Quick Sticky needs no new message: it is a second window over the same page and messages, with one editor per note.

@@ -145,3 +145,55 @@ Both are for the evaluation library first ([EDITOR_HOST](EDITOR_HOST.md), D-053)
 | `pin(id)` / `unpin(id)` | Pin puts a note last in the order (pinning twice changes nothing; `NotFound` for an unknown note; refused for a note whose file has no id of its own yet, because the core never rewrites a note for a pin, D-006; at most `MAX_PINS` = 500; the file is never read past `MAX_PINS_BYTES`, a larger file means nothing pinned; the refusal for a note without an id is `InvalidName` with a reason, as the core has no better-fitting error and adding one is a core API change). Unpin is silent for a note that is not pinned. Both write `.commonplace/pins.txt` (one id per line) atomically. Pins follow the id, so a rename keeps them. Never synced. |
 | `grouped_notes(query, now_ms, utc_offset_seconds) -> Vec<NoteGroup>` | The list as shown. Empty query: a `Pinned` group (pin order) first, then `Today`, `Yesterday`, `Previous7Days` (2 to `RECENT_WEEK_DAYS` = 7 days ago), `Previous30Days` (up to `RECENT_MONTH_DAYS` = 30) and one `Month` group (with `year`, `month`) per older month, newest first, in the person's time zone given by `utc_offset_seconds`; a future date counts as today; a pinned note appears only under Pinned. A search: one `Results` group. Headings, month names and "no year for this year" stay in each app. |
 | `group_hits(hits, pinned, now_ms, utc_offset_seconds)` (also `group_notes` in the Swift/Kotlin binding) | The same grouping for a list the app already holds, without reading anything. The Mac app uses it. |
+
+## Proposed: Batch 2 additions (NOT approved, NOT built)
+
+Model: Claude Sonnet 5.6. Drafts for the owner's decision ([D-114](../DECISIONS.md#d-114--batch-2-storage-and-reminder-proposals-not-approved)). Nothing above changes and no code may depend on this section until each part is approved. All writes keep the existing rules: atomic, hash-checked where a file is replaced, no note text in logs or errors.
+
+### A. Creation date
+
+- `create_note` writes `created: <UTC, RFC 3339, seconds, Z>` in the frontmatter beside `id:`. No other operation writes or changes it, and it is never backfilled.
+- `NoteMeta` gains `created_ms: Option<i64>`. A missing, repeated or unreadable value is `None` ("Unknown"); the bytes are left as they are. A UUIDv7 id time is never shown as Created.
+- Old client: keeps the line, as it keeps all other frontmatter. Duplicate names: no effect. Move and rename: bytes unchanged. Conflict copy: keeps the source value with its new id. A future Duplicate writes a new value. Interrupted write: the note exists whole or not at all.
+
+### B. Last Edited
+
+No change: it stays the file's time. A sync or restore that rewrites a file resets it. This is recorded as a limitation.
+
+### C. Book and sticky details
+
+One file, `.commonplace/library.json`, beside `roles.json`, which is unchanged.
+
+```json
+{"format": 1,
+ "books": {"<book uuid>": {"path": "Travel/Japan", "symbol": "airplane", "color": "wada-12"}},
+ "stickies": {"<note id>": {"type": "sticky", "tint": "wada-3"}}}
+```
+
+- `read_library() -> {text, hash}` and `save_library(text, base_hash) -> Saved | Changed`, with the same rules as `save_looks`: nothing is written on `Changed`, and unknown keys and entries are preserved.
+- A newer `format` or a damaged file means plain defaults, read-only. It is never rewritten.
+- A `path` with no folder is shown as unresolved. It is never matched by name alone. An in-app move or rename updates `path` after the files move; a crash in between leaves it unresolved.
+- Duplicate names: books are told apart by path, notes by id. A note with no id of its own cannot become a sticky until a normal edit writes its id; the app never rewrites it for this.
+- Old client: ignores the file, shows ordinary notes and folders. Conflict: on `Changed` reread and apply the one change again. Offline changes on two devices are not merged: the file is not synced yet (sync carries `.md` only), so type and tint stay on one device.
+
+### D. Creating a note in a place
+
+- `create_note(title?, folder?)`: `folder` follows `move_note`'s destination rules; omitted means the root, as now.
+- The folder is checked when the file is written. If it is gone or unsafe the call fails and the caller keeps the draft; it never writes somewhere else.
+- Names: a taken title gets a number in that folder. A move during capture is followed by id. Interrupted: no file, or a whole note holding its id. Old client: an ordinary note in a folder.
+
+### E. Tasks and reminders in the checkbox line
+
+Proposed spelling, after the Obsidian Tasks and Reminder plugins (check their current documentation before building):
+
+`- [ ] Send booking details 🔁 every week ⏰ 2026-12-24 09:00 📅 2026-12-25`
+
+- `📅` due date, with an optional ` HH:mm` (our extension: Obsidian Tasks does not read a due time). `⏰` reminder date and time. `🔁` repeat rule. Times are local wall-clock time.
+- Only the edited line is spliced; every other byte stays. Unreadable or repeated markers are shown as plain text and not rewritten.
+- A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.
+- A monthly repeat keeps the original day (the 31st returns to the 31st after a shorter month), so the rule must carry that day.
+- Old client: sees the text. Move and rename: unaffected. Conflict copy: holds the same lines; alerts are scheduled only from the original, and the copy asks. Interrupted: ordinary note save.
+
+### F. Task calendar, snooze and delivery
+
+As proposed in [DESIGN_DIRECTION](../DESIGN_DIRECTION.md#task-and-reminder-trial). Scheduling state is per device and private (State folder), rebuilt from note lines; it is never written to the library. Permission denial keeps the reminder. A snooze changes only the alert on that device.

@@ -140,3 +140,23 @@ The behaviour above is shared. The controls are each platform's own ([D-003](../
 Shared, built once: the writing area (CodeMirror), the library engine in the Rust core (saving, conflicts, search, looks, pins,
 date grouping, Recently Deleted), the command list, the design tokens' names. Not shared: the frame around them. Logic that
 Android or Windows would also need does not go in Swift.
+
+## Mac List: places and history (Batch 2, built, not yet verified live)
+
+- Browsing a binder lists its binders, then its books, above its notes, each with a symbol, name and note count. Click or Return opens one. A search shows notes only.
+- While searching inside a place, "In <place> | All Notes" sets the scope.
+- Back and Forward return to where a deliberate jump was made (a search result, Show in Binder, a child row, a new binder or book). Sidebar clicks and plain list selection are not recorded.
+- The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
+
+## Mac Quick Sticky: draft safety (proposed design, not built)
+
+Model: Claude Sonnet 5.6. Depends on [proposals C and D](CORE_API.md#proposed-batch-2-additions-not-approved-not-built) for tint and destinations; Loose Notes capture alone needs neither.
+
+1. Opening creates nothing. The first real input creates one note, and the typed text is held in the window until that succeeds. A never-edited capture leaves no file.
+2. One save queue per draft, using the editor's normal save with `base_hash`. A conflict keeps both, as everywhere else.
+3. One editor per note: Open in Commonplace saves, hands the note over and closes the capture. If the main window already shows it, the capture brings that forward.
+4. Escape closes a child menu, then hides the window and keeps the draft. Command-Return saves and closes; a failed save keeps the window open and names the note.
+5. Unsaved text is also written to a private file in the State folder (never the library, never logged) until the save succeeds, and offered again after a restart. Two drafts are listed separately; retry reuses the note already created.
+6. Clearing a saved body never deletes the note.
+
+This changes where recovery data lives, so it needs the independent safety review before building is called done.

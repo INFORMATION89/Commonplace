@@ -778,3 +778,12 @@ Model: Claude Sonnet 5.5
 - **Limits.** It applies to newly written link names. Saved and typed labels are never rewritten. Hosts that do not send it behave as before.
 
 Model: Claude Sonnet 5.6
+
+## D-114 — Batch 2 storage and reminder proposals (NOT approved)
+
+- **Status.** Proposed, waiting for the owner. This records no decision.
+- **Parts.** (A) `created:` frontmatter; (C) `.commonplace/library.json` for book and sticky details; (D) creating a note in a chosen folder; (E) due dates, reminders and repeats in the checkbox line; (F) task calendar, snooze and delivery. (B, Last Edited stays file time, changes nothing.)
+- **Contracts.** [Core API, Proposed](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built).
+- **Known costs.** C does not sync, so type and tint stay on one device. E's due time is not readable by Obsidian Tasks.
+
+Model: Claude Sonnet 5.6

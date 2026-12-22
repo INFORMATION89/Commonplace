@@ -1,5 +1,35 @@
 # Handoff
 
+## Batch 2 · ungated work · 2026-12-21 · Model: Claude Sonnet 5.6
+
+Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/commonplace-batch-2`. Local commits only.
+
+**Done.**
+- A click on a slash list row chooses it.
+- Searching inside a place offers "In <place> | All Notes".
+- Back and Forward after a deliberate jump (View menu; a Back button beside the list title).
+- A binder lists its binders and books above its notes. New Binder and New Book from the Binders heading; an empty library also offers New Binder. A name already in use is refused.
+- Grouped lists already distinguish same-named places; no change.
+- Proposed only, nothing built: [storage and reminder contracts](specs/CORE_API.md#proposed-batch-2-additions-not-approved-not-built) ([D-114](DECISIONS.md)), [Quick Sticky draft safety](specs/LIBRARY_UI.md).
+
+**Limits.** No "Move a Note Here…" button, no New Binder choice inside New Book, no "Open Existing Book" after a refused name, no shortcuts for Back and Forward (⌘[ and ⌘] belong to the editor). Books, list symbols and colors, creation dates, stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.
+
+**Waiting on the owner.** D-114 parts A, C, D, E, F. Site icon files (Batch 1).
+
+**Checks run.** Type check of app and tests with stubbed bindings; 71 logic tests in 10 suites (`ModelScope`, `ModelFiling`, `Library`, `ListView`, `ListRows`, `ModelTests` filter) using a core build copied from an identical core. Not run: the app, its self-test (the new slash click check is type-checked only), the editor suites, the full test suite, lint.
+
+**Combined deferred checks, Batch 1 and 2** (all required before merge).
+- [ ] App build, full Swift tests, self-test, editor browser suites, format lint, CI.
+- [ ] List trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
+- [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
+- [ ] Selection bar and slash list at first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion; click a slash row.
+- [ ] Links setting: each default on paste and Replace with Link; click elsewhere closes the slash list; no tooltip over the paste chooser.
+- [ ] Pinned header gap and inspector field edge measured on screen.
+- [ ] Child rows: click, Return, arrow keys, VoiceOver label, large text, dark; a modified click only selects.
+- [ ] New Binder and New Book: empty library, taken name, unreadable `roles.json`, Back afterwards.
+- [ ] Back and Forward and the search scope picker in a narrow list.
+- [ ] Independent storage and recovery review (filing, roles writes) and the safety tests.
+
 ## Batch 1 · Mac List and writing · started 2026-12-21
 
 Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp/commonplace-batch-1`. The owner approved Batch 1 and its design recommendations. One coordinator reviews; one session implements.
