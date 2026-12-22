@@ -8,6 +8,22 @@ import Testing
     private func task(_ line: String) -> TaskLine { TaskLine(line, number: 0)! }
     private func day(_ text: String) -> Day { Day(text)! }
 
+    @Test func theListChecksOnlyTheNamedLineAndSaves() async {
+        let rig = Rig()
+        rig.note("a", body: "- [ ] Call\n- [ ] Water 🔁 every week 📅 2026-12-25\n")
+        await rig.model.start()
+        let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        await rig.model.setTask(call, done: true)
+        #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [x] Call\n- [ ] Water 🔁 every week 📅 2026-12-25\n")
+        // The line is no longer what the list showed: nothing changes and the person is told.
+        await rig.model.setTask(call, done: true)
+        #expect(rig.model.notice?.title == "Check this task in its note")
+        let repeating = NoteTask(
+            noteID: "a", title: "Note a", path: "a.md",
+            task: TaskLine("- [ ] Water 🔁 every week 📅 2026-12-25", number: 4)!)
+        #expect(!repeating.canCheck)
+    }
+
     @Test func theAgreedLineIsRead() {
         let read = task("- [ ] Send booking details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week")
         #expect(read.text == "Send booking details" && !read.done)

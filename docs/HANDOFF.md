@@ -23,14 +23,14 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 **Quick Sticky (draft safety only; nothing to see yet).** `Notes/QuickDraft.swift` keeps typed text in a private file until it is in a note, makes one note per capture, never overwrites a change and never deletes. It is not wired to anything. Still to build: the capture window, global shortcut, File command, Float on Top, Open in Commonplace (Q1–Q5, Q2a, Q7). The window needs a second live editor page, which should be built where it can be launched and checked; Q6 and concurrent editing stay off until independent review.
 
 **Tasks (read-only list, built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with Completed and Past reminders toggles, search, and the source note; choosing one opens its note. Due dates, "(due 17:00)", reminders and repeats are read; calendar rules for repeats are written and tested. Nothing is written to a note.
-Not built: Set Due Date and Set Reminder, completing from the list, revealing and highlighting the line (needs the proposed messages), alerts, device defaults, snooze, recurrence advance. Marker writing stays off until the Obsidian trial passes.
+The list now opens a task at its line, marks it briefly, and checks or unchecks it (the note opens, only the box changes, then it saves). Repeating tasks and ones with a completion date are checked only in the note. The four checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114); **their commit needs independent review**. Not built: Set Due Date and Set Reminder, alerts, device defaults, snooze, recurrence advance. Marker writing stays off until the Obsidian trial passes.
 Limits: every note is read when the list is first opened; a change outside the app shows when the app is next active.
 
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Quick Sticky has no window; Tasks is read-only. Item 9 from Batch 1: no new lead.
 
-**Waiting on the owner.** New editor messages for Tasks and for the open sticky's paper (both in EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
+**Waiting on the owner.** The editor message for the open sticky's paper (EDITOR_HOST). The Obsidian trial below. Site icon files (Batch 1).
 **Not done.** Final List review: the "addendum section 4" it refers to was not found in the repository or the brief.
 
 **Checks run.** Core `fmt`, `clippy` and tests; type check of app and tests against freshly generated bindings; 80 focused logic tests in 11 suites. Not run: the app, its self-test, Android build, the editor suites, the full test suite, lint.
@@ -54,6 +54,7 @@ Limits: every note is read when the list is first opened; a change outside the a
 - [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
 - [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
 - [ ] Tasks: groups, toggles, search, opening a task, Back, keyboard and VoiceOver on rows.
+- [ ] From Tasks: open a task, see its line marked, check and uncheck it, Undo once; try two identical lines and a note edited since the list was read.
 - [ ] Obsidian trial with both plugins and "Distinguish between reminder date and due date" on: the example line in CORE_API E, completing it, and `every month on the last`.
 
 ## Batch 1 · Mac List and writing · started 2026-12-21

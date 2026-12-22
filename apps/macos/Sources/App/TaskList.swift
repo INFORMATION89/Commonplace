@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The tasks of the whole library, by deadline. Read only until the line format has passed its trial: a row opens
-/// its note and nothing here changes one.
+/// The tasks of the whole library, by deadline. A row opens its note at the task; its box checks it. Dates are read
+/// only until the line format has passed its trial.
 struct TaskList: View {
   let notes: NotesModel
   let focusNote: () -> Void
@@ -45,12 +45,12 @@ struct TaskList: View {
       },
       item.task.repeats.map { "Repeats " + $0 },
     ].compactMap { $0 }
-    return Button {
-      Task { await notes.openNote(item.noteID); focusNote() }
+    let open = Button {
+      Task { await notes.openTask(item); focusNote() }
     } label: {
       VStack(alignment: .leading, spacing: Metric.rowGap) {
         HStack(alignment: .firstTextBaseline) {
-          if item.task.done { Image(systemName: "checkmark").accessibilityLabel("Completed") }
+          if item.task.done, !item.canCheck { Image(systemName: "checkmark").accessibilityLabel("Completed") }
           Text(item.task.text).lineLimit(2)
         }
         if !dates.isEmpty { Text(dates.joined(separator: " · ")).font(.caption) }
@@ -60,5 +60,17 @@ struct TaskList: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    return HStack(alignment: .firstTextBaseline) {
+      if item.canCheck {
+        Button {
+          Task { await notes.setTask(item, done: !item.task.done) }
+        } label: {
+          Image(systemName: item.task.done ? "checkmark.square" : "square")
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(item.task.done ? "Uncheck \(item.task.text)" : "Check \(item.task.text)")
+      }
+      open
+    }
   }
 }

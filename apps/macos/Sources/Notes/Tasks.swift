@@ -174,6 +174,8 @@ struct NoteTask: Identifiable, Equatable {
     var path: String
     var task: TaskLine
     var id: String { "\(noteID):\(task.number)" }
+    /// A repeating task, or one with a completion date, is changed only in its note.
+    var canCheck: Bool { !task.line.contains("🔁") && !task.line.contains("✅") }
     var location: String {
         let folders = NoteFolders(path: path)
         return folders.isEmpty ? title : "\(title) · \(folders.names.joined(separator: " › "))"

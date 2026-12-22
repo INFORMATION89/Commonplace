@@ -381,6 +381,38 @@ final class NotesModel {
         await enqueue(isOpen: true) { await self.performOpen(id, place: place) }
     }
 
+    /// Opens a task's note and shows its line. A line that moved or reads like another is left for the person to find.
+    func openTask(_ item: NoteTask) async {
+        await openNote(item.noteID)
+        await enqueue {
+            guard let current = self.open, current.meta.id == item.noteID else { return }
+            if !(await self.page.revealTask(session: current.session, line: item.task.number, text: item.task.line)) {
+                self.taskNotFound()
+            }
+        }
+    }
+
+    /// Checks or unchecks a task in its note, saves, and reads the list again. Only the box changes.
+    func setTask(_ item: NoteTask, done: Bool) async {
+        guard item.canCheck else { return }
+        await openNote(item.noteID)
+        await enqueue {
+            guard let current = self.open, current.meta.id == item.noteID else { return }
+            guard await self.page.setTaskDone(
+                session: current.session, line: item.task.number, text: item.task.line, done: done)
+            else { return self.taskNotFound() }
+            _ = await self.performSave()
+            self.tasksRead[item.noteID] = nil
+            self.attempt("Your tasks could not be listed") { try self.reloadTasks() }
+        }
+    }
+
+    private func taskNotFound() {
+        notice = Notice(
+            kind: .error, title: "Check this task in its note",
+            message: "Its line changed, or another line reads the same, so nothing was changed.")
+    }
+
     /// The folder a new note goes to: the binder or book on screen, else Loose Notes.
     var newNoteFolder: String {
         if showingDeleted || showingTasks || searchesEverywhere { return "" }
