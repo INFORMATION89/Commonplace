@@ -38,6 +38,13 @@ struct TaskList: View {
     }
   }
 
+  private func title(_ item: NoteTask) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      if item.task.done, !item.canCheck() { Image(systemName: "checkmark").accessibilityLabel("Completed") }
+      Text(item.task.text)
+    }
+  }
+
   private func row(_ item: NoteTask, calendar: Calendar) -> some View {
     let due = item.task.due.flatMap { day in
       day.date(minutes: item.task.dueMinutes ?? 0, calendar).map {
@@ -54,12 +61,18 @@ struct TaskList: View {
       Task { await notes.openTask(item); focusNote() }
     } label: {
       VStack(alignment: .leading, spacing: Metric.rowGap) {
-        HStack(alignment: .firstTextBaseline) {
-          if item.task.done, !item.canCheck() { Image(systemName: "checkmark").accessibilityLabel("Completed") }
-          Text(item.task.text).lineLimit(2)
-          if let due {
-            Spacer(minLength: Metric.gap)
-            Text(due).font(.caption).lineLimit(1).layoutPriority(1)
+        // The deadline trails the task where both fit on one line, and drops below it where they do not.
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .firstTextBaseline) {
+            title(item).lineLimit(1)
+            if let due {
+              Spacer(minLength: Metric.gap)
+              Text(due).font(.caption).lineLimit(1)
+            }
+          }
+          VStack(alignment: .leading, spacing: Metric.rowGap) {
+            title(item).lineLimit(2)
+            if let due { Text(due).font(.caption) }
           }
         }
         Text(item.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)

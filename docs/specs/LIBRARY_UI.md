@@ -176,4 +176,7 @@ Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notificat
 
 - A scheduled notification stores only the note's id. An action finds the task by matching the alert's identifier against the note's current lines; none or several opens the note and changes nothing.
 - Rebuilds after saves are combined, unchanged waiting reminders are left alone, and nothing is cancelled or forgotten when a note could not be read.
+- Identical open lines in one note keep separate alerts that only open the note, and share one "Alert on this device" choice. The sheet says so.
+- macOS holds 64 waiting notifications. More are added while Commonplace is open (on a change, activation, wake, a new day or a clock change, and after the next one fires). Settings says how many of the upcoming ones are scheduled.
+- Set Due Date and Set Reminder open one popover beside the pointer. Unsaved choices are dropped when it closes.
 - "Alert on this device" shows the stored choice; Device Default removes it. It is stored once the line is saved, follows a line the app rewrites, and is dropped when its task is gone. A monthly rule is respelled when the due date changes.

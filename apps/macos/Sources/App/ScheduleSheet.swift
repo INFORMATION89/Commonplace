@@ -24,14 +24,23 @@ struct ScheduleSheet: View {
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
     guard let host = NSApp.mainWindow?.contentViewController else { return }
-    var sheet: NSViewController?
+    var shown: NSViewController?
     let view = ScheduleSheet(item: item, notes: notes, focus: focus) { [weak host] in
-      if let sheet { host?.dismiss(sheet) }
-      sheet = nil
+      if let shown { host?.dismiss(shown) }
+      shown = nil
     }
     let controller = NSHostingController(rootView: view)
-    sheet = controller
-    host.presentAsSheet(controller)
+    controller.sizingOptions = .preferredContentSize
+    shown = controller
+    // Beside the pointer, where the row or menu that asked for it was; near the top when the pointer is elsewhere.
+    let content = host.view
+    var point = content.window.map { content.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
+    if !content.bounds.contains(point) {
+      point = NSPoint(x: content.bounds.midX, y: content.isFlipped ? content.bounds.minY + 1 : content.bounds.maxY - 1)
+    }
+    host.present(
+      controller, asPopoverRelativeTo: NSRect(origin: point, size: NSSize(width: 1, height: 1)), of: content,
+      preferredEdge: .maxX, behavior: .semitransient)
   }
 
   private init(item: NoteTask, notes: NotesModel, focus: Focus, close: @escaping () -> Void) {
@@ -105,6 +114,7 @@ struct ScheduleSheet: View {
     }
     .formStyle(.grouped)
     .frame(width: Metric.scheduleWidth)
+    .fixedSize(horizontal: false, vertical: true)
     .onChange(of: dueDay) { _, day in
       repeats = Repeat.respelled(repeats, for: day)
       if Day(end, Day.calendar()) < day { end = due }
