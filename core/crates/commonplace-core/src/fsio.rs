@@ -52,8 +52,10 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Gives a folder a new place or name in one rename that refuses to replace anything,
 /// even an empty folder made by another program a moment ago (Linux, Android and
-/// macOS). Only where the file system reports the flag as unsupported, or on other
-/// platforms, is a plain rename used, after the caller's check under the vault lock.
+/// macOS). Where the file system reports the flag as unsupported (`EOPNOTSUPP` on
+/// Linux and Android; macOS reports `ENOTSUP`, which is not caught, so there the
+/// rename is refused, which is safe), or on other platforms, a plain rename is used
+/// only on the paths that reach it, after the caller's check under the vault lock.
 /// `case_only` is a change of capitals on one folder: the platform would call the
 /// destination taken, but it is the same folder.
 pub fn rename_folder_new(from: &Path, to: &Path, case_only: bool) -> io::Result<()> {
