@@ -40,6 +40,8 @@ import UniformTypeIdentifiers
   /// The empty book a note is being chosen for.
   var movingHere: InfoRequest?
   var purging: DeletedNote?
+  /// The Recently Deleted entry chosen, by its deletion id.
+  var deletedSelection: String?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
   /// True when the place, count and search field are in the column's top accessory (macOS 26), not in this view.
@@ -512,7 +514,11 @@ struct Sidebar: View {
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
       presenting: state.purging
     ) { note in
-      Button("Delete Permanently", role: .destructive) { Task { await notes.purge(note.deletionId) } }
+      // The entry was captured when the action began; if it has since gone, nothing else is deleted in its place.
+      Button("Delete Permanently", role: .destructive) {
+        guard notes.deleted.contains(where: { $0.deletionId == note.deletionId }) else { return }
+        Task { await notes.purge(note.deletionId) }
+      }
     } message: { _ in
       Text("This cannot be undone.")
     }
@@ -608,28 +614,82 @@ struct Sidebar: View {
     }
   }
 
+  /// The deleted entry the shared actions and keys apply to, found again by its identity.
+  private var deletedSelection: DeletedNote? { notes.deleted.first { $0.deletionId == state.deletedSelection } }
+
+  private func restoreDeleted(_ id: String) {
+    // The identity is taken now: a selection that changes later never redirects the restore.
+    guard notes.deleted.contains(where: { $0.deletionId == id }) else { return }
+    Task { await notes.restore(id, thenOpen: false) }
+  }
+
+  private func askPurge(_ id: String) {
+    guard let note = notes.deleted.first(where: { $0.deletionId == id }) else { return }
+    state.purging = note
+  }
+
   private var deleted: some View {
     // The place and count above already say "Recently Deleted": no second heading.
-    List {
-      ForEach(notes.deleted, id: \.deletionId) { note in
-        HStack(spacing: Metric.gap) {
-          Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
-          Spacer(minLength: Metric.gap)
-          Button("Restore") { Task { await notes.restore(note.deletionId, thenOpen: false) } }
-            .buttonStyle(.borderless)
-          Button(role: .destructive) { state.purging = note } label: { Text("Delete…") }
-            .buttonStyle(.borderless).foregroundStyle(.red)
+    VStack(spacing: 0) {
+      // Always there, so selecting a row moves nothing: it only enables the actions.
+      HStack(spacing: Metric.gap) {
+        Button("Restore") { if let id = state.deletedSelection { restoreDeleted(id) } }
+          .accessibilityIdentifier("deletedRestore")
+        Menu {
+          Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { askPurge(id) } }
+        } label: {
+          Image(systemName: "ellipsis.circle")
         }
-        .padding(.vertical, Metric.rowGap)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("deletedRow.\(note.deletionId)")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("deletedMore")
+        Spacer(minLength: 0)
       }
-    }
-    .listStyle(.sidebar)
-    .scrollContentBackground(.hidden)
-    .overlay {
-      if notes.deleted.isEmpty {
-        ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
+      .disabled(deletedSelection == nil)
+      .frame(minHeight: Metric.barControl)
+      .padding(.horizontal, state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain)
+      List(selection: $state.deletedSelection) {
+        ForEach(notes.deleted, id: \.deletionId) { note in
+          VStack(alignment: .leading, spacing: Metric.rowGap) {
+            Text(note.title.isEmpty ? AppConfig.untitledName : note.title).lineLimit(1)
+            // Two entries with one title differ by where they were and when they were deleted.
+            let from = NoteFolders(path: note.path).names.joined(separator: " › ")
+            let when = Date(timeIntervalSince1970: Double(note.deletedMs) / 1000).formatted(date: .abbreviated, time: .shortened)
+            Text((from.isEmpty ? "" : from + " · ") + when).font(.caption).foregroundStyle(.secondary)
+              .lineLimit(1).truncationMode(.middle)
+          }
+          .padding(.vertical, Metric.rowGap)
+          .tag(note.deletionId)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("deletedRow.\(note.deletionId)")
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+      .contextMenu(forSelectionType: String.self) { ids in
+        if let id = ids.first, ids.count == 1 {
+          Button("Restore") { restoreDeleted(id) }
+          Divider()
+          Button("Delete Permanently…", role: .destructive) { askPurge(id) }
+        }
+      }
+      .onKeyPress(.return) {
+        guard let id = state.deletedSelection else { return .ignored }
+        restoreDeleted(id)
+        return .handled
+      }
+      .onDeleteCommand { if let id = state.deletedSelection { askPurge(id) } }
+      // An entry that is gone (restored, purged, removed elsewhere) leaves no selection pointing at nothing.
+      .onChange(of: notes.deleted.map(\.deletionId)) { _, ids in
+        if let id = state.deletedSelection, !ids.contains(id) { state.deletedSelection = nil }
+      }
+      .overlay {
+        if notes.deleted.isEmpty {
+          ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
+        }
       }
     }
   }
