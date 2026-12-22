@@ -326,6 +326,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       case .save(let text, let url):
         let saved = await model.call("link", ["text": text, "url": url, "from": draft.from, "to": draft.to]) as? Bool == true
         if !saved { return false }
+      // The same route as a click on a link in the note.
+      case .open(let url): model.received(.open(url))
       case .perform(let name): await model.call("linkAction", ["action": name, "position": draft.from])
       case .cancel: break
       }
@@ -496,7 +498,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 // MARK: Link form
 
 struct LinkForm: View {
-  enum Action { case save(String, String), perform(String), cancel }
+  enum Action { case save(String, String), open(URL), perform(String), cancel }
   let draft: LinkDraft
   let act: (Action) async -> Bool
   @State private var text = ""
@@ -525,6 +527,11 @@ struct LinkForm: View {
       HStack {
         TextField("Address", text: $url, prompt: Text("example.com")).focused($editing)
           .onChange(of: url) { invalid = false; if let words = shown.words(for: url) { text = words } }
+        Button { if let destination { Task { _ = await act(.open(destination)) } } } label: { Image(systemName: "arrow.up.forward.square") }
+          .buttonStyle(.borderless)
+          .disabled(destination == nil)
+          .help("Open Link")
+          .accessibilityLabel("Open Link")
         Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string) } label: { Image(systemName: "doc.on.doc") }
           .buttonStyle(.borderless)
           .disabled(url.isEmpty)
@@ -547,6 +554,7 @@ struct LinkForm: View {
       editing = true
     }
   }
+  private var destination: URL? { LinkText.destination(url) }
   @ViewBuilder private var remove: some View {
     if draft.existing { Button("Remove Link", role: .destructive) { perform("remove") }.fixedSize() }
   }

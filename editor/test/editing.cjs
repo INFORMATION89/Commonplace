@@ -154,6 +154,17 @@ const cases = {
     await call("linkAction", { action: "remove" });
     assert.equal(await source(), "see tides now");
   },
+  async "the right-click menu's Edit and Remove act on the link under the pointer"({ load, page, call, message, source }) {
+    await load("go [there](https://example.com/x) ok");
+    await page.locator(".link").click({ button: "right" });
+    const { link } = await message("context");
+    assert.ok(link !== null);
+    await call("linkAction", { action: "edit", position: link });
+    const { draft } = await message("link");
+    assert.deepEqual([draft.existing, draft.text, draft.url], [true, "there", "https://example.com/x"]);
+    await call("linkAction", { action: "remove", position: link });
+    assert.equal(await source(), "go there ok");
+  },
   async "a click and a command-click both open a link"({ load, page, message, settle }) {
     await load("go [there](https://example.com/x) ok");
     await page.locator(".link").click();

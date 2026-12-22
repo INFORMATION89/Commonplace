@@ -12,6 +12,18 @@ enum LinkText: String, CaseIterable, Identifiable {
     case .custom: "Custom"
     }
   }
+  /// Where a typed address leads, or nil when it must not be opened. The same rules as safeUrl in
+  /// editor/src/links.mjs, which decides what a click on a link opens.
+  static func destination(_ typed: String) -> URL? {
+    let value = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty, !value.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.properties.isWhitespace }) else { return nil }
+    let candidate = value.wholeMatch(of: /(?i)[a-z][a-z0-9+.\-]*:.*/) != nil ? value
+      : value.wholeMatch(of: /[^@\/]+@[^@\/]+\.[^@\/]+/) != nil ? "mailto:" + value : "https://" + value
+    guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased() else { return nil }
+    if scheme == "mailto" { return url }
+    guard scheme == "http" || scheme == "https", let host = url.host(), host.contains(".") || host == "localhost" else { return nil }
+    return url
+  }
   /// The words for `address`, or nil when this choice writes none.
   func words(for address: String) -> String? {
     let typed = address.trimmingCharacters(in: .whitespaces)

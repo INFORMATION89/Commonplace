@@ -305,7 +305,6 @@ export function taskDateDecorations(state) {
   }), true);
 }
 
-// Rebuild after an environment change such as a newly added asset.
 // WebKit draws the line through selected words in their unselected colour and
 // ignores ::selection for it, so the selected part draws its own line.
 const struckMark = Decoration.mark({ class: "struck-selected" });
@@ -319,6 +318,7 @@ export const struckSelection = Prec.highest(EditorView.decorations.compute(["sel
   return Decoration.set(marks, true);
 }));
 
+// Rebuild after an environment change such as a newly added asset.
 export const rerender = StateEffect.define();
 
 export const visual = StateField.define({
