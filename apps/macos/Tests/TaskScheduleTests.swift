@@ -118,6 +118,12 @@ struct TaskScheduleTests {
         #expect(Snooze.evening.date(after: at("2027-01-01", 20 * 60), calendar: calendar) == nil)
     }
 
+    @Test func settingsNeverCountsAnUnscheduledReminderAsScheduled() {
+        #expect(TaskAlert.coverage(scheduled: 3, total: 3, unread: false).hasPrefix("Scheduled on this Mac: 3. Other"))
+        #expect(TaskAlert.coverage(scheduled: 64, total: 90, unread: false).contains("64 of 90"))
+        #expect(TaskAlert.coverage(scheduled: 0, total: 2, unread: true).contains("could not be read"))
+    }
+
     @Test func theSharedTaskLinesReadAndWriteAsListed() throws {
         func bytes(_ text: String?) -> [UInt8]? { text.map { Array($0.utf8) } }
         for example in try TaskFixtures.load() {

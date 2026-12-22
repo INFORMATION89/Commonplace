@@ -175,6 +175,15 @@ struct TaskAlert: Equatable, Identifiable {
     }
 
     /// Reminders still to come, soonest first. A conflict copy holds the same lines and alerts for none of them.
+    /// What Settings says about how much is really waiting. macOS holds only so many, and only the running app adds more.
+    static func coverage(scheduled: Int, total: Int, unread: Bool) -> String {
+        var text = scheduled < total
+            ? "Scheduled on this Mac: \(scheduled) of \(total) upcoming reminders. The later ones are scheduled only while Commonplace is open, so open it now and then."
+            : "Scheduled on this Mac: \(scheduled)."
+        if unread { text += " Some notes could not be read, so their reminders may be missing." }
+        return text + " Other devices keep their own settings."
+    }
+
     static func plan(
         _ tasks: [NoteTask], allowed: Bool, overrides: [String: Bool] = [:], snoozed: [String: Date] = [:], now: Date,
         calendar: Calendar, limit: Int = AppConfig.pendingAlerts
