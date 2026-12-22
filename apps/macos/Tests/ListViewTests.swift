@@ -118,6 +118,22 @@ import Testing
         #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == .moveHere("A/B"))
     }
 
+    @Test func everyEmptyPlaceWhereWritingMakesSenseOffersANewNote() {
+        func empty(_ scope: NotesModel.Scope, query: String = "", filter: TypeFilter = .all) -> EmptyList {
+            EmptyList.list(scope: scope, placeTitle: "P", query: query, failed: false, filter: filter)
+        }
+        #expect(empty(.all).action == .newNote)
+        #expect(empty(.loose).action == .newNote)
+        #expect(empty(.binder("A")).offersNewNote)
+        #expect(empty(.book("A/B")).offersNewNote)
+        // A search or a filter with no results offers a way out, never a new note.
+        for scope in [NotesModel.Scope.all, .loose, .binder("A"), .book("A/B")] {
+            #expect(!empty(scope, query: "q").offersNewNote)
+            #expect(empty(scope, query: "q").action == .clearSearch)
+            #expect(!empty(scope, filter: .stickies).offersNewNote)
+        }
+    }
+
     @Test func theListGoesToANewNoteElseBackToWhereItWas() {
         func after(
             moved: Bool = false, openChanged: Bool = false, openAppeared: Bool = false, openShown: Bool = true,

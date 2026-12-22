@@ -811,6 +811,9 @@ struct Sidebar: View {
       case .clearFilter: Button("Clear Filter") { Task { await notes.setTypeFilter(.all) } }.accessibilityIdentifier("emptyClearFilter")
       case nil: EmptyView()
       }
+      if content.offersNewNote {
+        Button("New Note Here") { Task { await notes.newNote() } }.buttonStyle(.borderless).accessibilityIdentifier("emptyNewNoteHere")
+      }
       if content.offersNewBinder {
         Button("New Binder…") { state.askName(under: "", binder: true) }.buttonStyle(.borderless)
       }
