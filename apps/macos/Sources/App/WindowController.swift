@@ -838,8 +838,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// A book is created under the binder in view; its role is stored, so it shows while empty.
   func newBook() {
     guard let library else { return }
-    library.sidebar.newBookName = ""
-    library.sidebar.newBookParent = library.notes.newBookParent
+    library.sidebar.askName(under: library.notes.newBookParent)
   }
   /// Whether every note the Pin command would act on is pinned.
   var isPinTargetPinned: Bool {

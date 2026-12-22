@@ -47,8 +47,18 @@ enum NoteDate {
 
 /// One line of the note list: a heading or a note. The list's state is the model's (`NotesModel.groups`); a table only
 /// draws these lines.
+/// A binder or book directly inside the one being browsed.
+struct ContainerRow: Equatable, Sendable {
+    var path: String
+    var name: String
+    var isBook: Bool
+    /// The notes in it, the folders inside included.
+    var count: Int
+}
+
 enum ListRow: Equatable {
     case heading(id: String, title: String)
+    case container(ContainerRow)
     case note(NoteHit)
 
     /// What stays the same when the line's words change: the table keeps and moves a row by this.
@@ -56,7 +66,16 @@ enum ListRow: Equatable {
         switch self {
         case .heading(let id, _): "h-" + id
         case .note(let hit): "n-" + hit.meta.id
+        case .container(let row): "c-" + row.path
         }
+    }
+
+    var isHeading: Bool {
+        if case .heading = self { true } else { false }
+    }
+
+    var container: ContainerRow? {
+        if case .container(let row) = self { row } else { nil }
     }
 
     var hit: NoteHit? {
@@ -68,7 +87,7 @@ enum ListRow: Equatable {
     static func rows(
         groups: [NoteGroup], notes: [NoteHit], query: String, now: Date, calendar: Calendar,
         grouping: ListGrouping = .date, sorting: ListSorting = .edited, reversed: Bool = false,
-        roles: LibraryRoles = LibraryRoles()
+        roles: LibraryRoles = LibraryRoles(), containers: [ContainerRow] = []
     )
         -> [ListRow]
     {
@@ -86,7 +105,7 @@ enum ListRow: Equatable {
         if !query.isEmpty { return ordered(notes, by: .edited, reversed: false).map(ListRow.note) }
         func sorted(_ hits: [NoteHit]) -> [NoteHit] { ordered(hits, by: sorting, reversed: reversed) }
 
-        var lines: [ListRow] = []
+        var lines: [ListRow] = containers.map(ListRow.container)
         let pinnedGroup = groups.first { $0.kind == .pinned }
         if let group = pinnedGroup {
             lines.append(.heading(id: group.listID, title: group.title(now: now, calendar: calendar)))
@@ -142,7 +161,7 @@ enum ListRow: Equatable {
         var heading = ""
         for row in rows {
             guard case .note(let hit) = row else {
-                heading = row.id
+                if row.isHeading { heading = row.id }
                 continue
             }
             var detail = RowDetail()

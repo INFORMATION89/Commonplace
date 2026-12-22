@@ -108,6 +108,8 @@ final class NotesModel {
     private(set) var scope = Scope.all
     /// Every folder in the library, as "A/B", for the sidebar's binders. Kept from the last full listing.
     private(set) var binders: [String] = []
+    /// The binders, then the books, directly inside the binder being browsed. A search shows notes only.
+    private(set) var containers: [ContainerRow] = []
     /// Explicit binder/book roles, kept in the library beside the looks (D-010 addendum).
     private(set) var roles = LibraryRoles()
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
@@ -971,49 +973,71 @@ final class NotesModel {
 
     // MARK: Books and filing
 
-    /// Makes a book folder under `binder` ("" for the root) and remembers its role, so it shows even while
-    /// empty. Existing folders and notes are not touched.
-    func createBook(named name: String, under binder: String = "") async {
-        await enqueue {
-            guard let folder = LibraryRoles.folderName(name) else {
-                self.notice = Notice(
-                    kind: .error, title: "That name can't be used",
-                    message: "Use a name with no slash, and not one starting with a dot.")
-                return
-            }
-            let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let path = parent.isEmpty ? folder : parent + "/" + folder
-            // The file may have changed since launch: this change is applied to what it holds now,
-            // and a file that cannot be read whole is left alone.
-            var next: LibraryRoles
-            do {
-                next = try LibraryRoles.whole(text: self.store.readRoles())
-            } catch {
-                self.notice = Notice(
-                    kind: .error, title: "The book was not created",
-                    message:
-                        "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
-                        + "so it was left unchanged.")
-                return
-            }
-            if next[path] == .book {
-                self.roles = next
-                self.attempt("Your notes could not be listed") { try self.reloadList() }
-                self.notice = Notice(kind: .info, title: "“\(folder)” is already a book here", message: "")
-                return
-            }
-            // A book needs a binder above it; only an explicit role makes one.
-            if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
-            next.set(path, .book)
-            do {
-                try self.store.saveRoles(next.text())
-                self.roles = next
-                self.attempt("Your notes could not be listed") { try self.reloadList() }
-            } catch {
-                self.notice = Notice(
-                    kind: .error, title: "The book was not created", message: self.describe(error))
-            }
+    /// Makes a book inside `binder` ("" for the root) and shows it. Its path, or nil when nothing was made.
+    @discardableResult func createBook(named name: String, under binder: String = "") async -> String? {
+        await create(.book, named: name, under: binder)
+    }
+
+    /// Makes an empty binder and shows it.
+    @discardableResult func createBinder(named name: String, under binder: String = "") async -> String? {
+        await create(.binder, named: name, under: binder)
+    }
+
+    private func create(_ role: LibraryRoles.Role, named name: String, under binder: String) async -> String? {
+        var made: String?
+        await enqueue { made = await self.performCreate(role, named: name, under: binder) }
+        return made
+    }
+
+    private func performCreate(_ role: LibraryRoles.Role, named name: String, under binder: String) async -> String? {
+        let kind = role == .book ? "book" : "binder"
+        let failed = "The \(kind) was not created"
+        guard let folder = LibraryRoles.folderName(name) else {
+            notice = Notice(
+                kind: .error, title: "That name can't be used",
+                message: "Use a name with no slash, and not one starting with a dot.")
+            return nil
         }
+        let parent = binder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let path = parent.isEmpty ? folder : parent + "/" + folder
+        // The file may have changed since launch: this change is applied to what it holds now,
+        // and a file that cannot be read whole is left alone.
+        var next: LibraryRoles
+        do {
+            next = try LibraryRoles.whole(text: store.readRoles())
+        } catch {
+            notice = Notice(
+                kind: .error, title: failed,
+                message:
+                    "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
+                    + "so it was left unchanged.")
+            return nil
+        }
+        // A folder that is already there is never given a new role by making something with its name.
+        if let taken = (binders + next.paths).first(where: { $0.caseInsensitiveCompare(path) == .orderedSame }) {
+            roles = next
+            attempt("Your notes could not be listed") { try reloadList() }
+            let what = next.isBook(taken) ? "book" : "binder"
+            notice = Notice(kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
+            return nil
+        }
+        // A book needs a binder above it; only an explicit role makes one.
+        if !parent.isEmpty, next[parent] == nil { next.set(parent, .binder) }
+        next.set(path, role)
+        do {
+            try store.saveRoles(next.text())
+        } catch {
+            notice = Notice(kind: .error, title: failed, message: describe(error))
+            return nil
+        }
+        roles = next
+        // The new place is a step like any jump, so Back returns to where the person was.
+        let from = visit()
+        query = ""
+        performShow(role == .book ? .book(path) : .binder(path))
+        backVisits.append(from)
+        forwardVisits = []
+        return path
     }
 
     /// One place a note can be filed: Loose Notes (the root) or a folder.
@@ -1262,6 +1286,7 @@ final class NotesModel {
             binders = Array(Set(Self.folders(of: listed)).union(roles.paths)).sorted()
         }
         notes = searchesEverywhere && !query.isEmpty ? listed : listed.filter(inScope)
+        containers = childContainers(of: listed)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         pinned = (try? store.pinned()) ?? []
@@ -1275,6 +1300,22 @@ final class NotesModel {
         notes = notes.enumerated().sorted {
             ($0.element.meta.modifiedMs, $1.offset) > ($1.element.meta.modifiedMs, $0.offset)
         }.map(\.element)
+    }
+
+    private func childContainers(of listed: [NoteHit]) -> [ContainerRow] {
+        guard query.isEmpty, case .binder(let path) = scope else { return [] }
+        let parent = path.split(separator: "/").map(String.init)
+        let folders = listed.map { NoteFolders(path: $0.meta.path).names }
+        return binders.compactMap { child -> ContainerRow? in
+            let parts = child.split(separator: "/").map(String.init)
+            guard parts.count == parent.count + 1, parts.starts(with: parent) else { return nil }
+            return ContainerRow(
+                path: child, name: parts[parent.count], isBook: roles.isBook(child),
+                count: folders.filter { $0.starts(with: parts) }.count)
+        }
+        .sorted { a, b in
+            a.isBook != b.isBook ? !a.isBook : a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
     }
 
     /// Whether a note belongs to the place the list shows.

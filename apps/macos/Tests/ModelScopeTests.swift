@@ -122,3 +122,27 @@ extension ModelScopeTests {
         #expect(rig.model.openID == "packing" && rig.model.query == "charger")
     }
 }
+
+extension ModelScopeTests {
+    @Test func aBinderListsItsBindersThenItsBooksAndNewOnesNeverTakeAName() async {
+        let rig = Rig()
+        rig.store.add("own", title: "Own", in: "Travel", text: "---\nid: own\n---\n")
+        rig.store.add("deep", title: "Deep", in: "Travel/Asia/Japan", text: "---\nid: deep\n---\n")
+        await rig.model.start()
+        await rig.model.showScope(.binder("Travel"))
+        await rig.model.createBook(named: "Alps", under: "Travel")
+        #expect(rig.model.scope == .book("Travel/Alps") && rig.model.canGoBack)
+        await rig.model.goBack()
+        #expect(rig.model.scope == .binder("Travel"))
+        #expect(rig.model.containers.map(\.name) == ["Asia", "Alps"])
+        #expect(rig.model.containers.map(\.count) == [1, 0])
+        // A folder already holding notes is not turned into a book by the same name.
+        #expect(await rig.model.createBook(named: "asia", under: "Travel") == nil)
+        #expect(!rig.model.roles.isBook("Travel/Asia") && rig.model.scope == .binder("Travel"))
+        #expect(await rig.model.createBinder(named: "Recipes") == "Recipes")
+        #expect(rig.model.binders.contains("Recipes") && rig.model.containers.isEmpty)
+        rig.model.search("deep")
+        await rig.model.refresh()
+        #expect(rig.model.containers.isEmpty)
+    }
+}

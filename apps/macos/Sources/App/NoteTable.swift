@@ -16,6 +16,7 @@ struct NoteListActions {
   var move: (NoteHit) -> Void
   var noteInfo: (NoteHit) -> Void
   var focusNote: () -> Void
+  var openContainer: (String) -> Void
 }
 
 /// The table, with what the self-test needs to see: how often it was reloaded whole, and the keys a list takes.
@@ -95,6 +96,8 @@ struct NoteListView: NSViewRepresentable {
     let menu = NSMenu()
     menu.delegate = coordinator
     table.menu = menu
+    table.target = coordinator
+    table.action = #selector(NoteListCoordinator.clicked)
     let scroll = NSScrollView()
     scroll.documentView = table
     scroll.hasVerticalScroller = true
@@ -138,7 +141,10 @@ struct NoteListView: NSViewRepresentable {
     let before = rows
     view = new
     paper = new.paper
-    table?.onReturn = new.actions.focusNote
+    table?.onReturn = { [weak self] in
+      // Return goes into the binder or book under the keyboard, else to the note.
+      if let self, let path = self.container(at: self.table?.selectedRow ?? -1) { new.actions.openContainer(path) } else { new.actions.focusNote() }
+    }
     apply(new.rows)
     if let old, let table { restyle(table, from: old, to: new) }
     if !keepSelection || selectedNoteIDs.isEmpty { select(new.openID) }
@@ -263,8 +269,8 @@ struct NoteListView: NSViewRepresentable {
     // a row created before an appearance or palette change would otherwise keep the old heading colour.
     table.enumerateAvailableRowViews { view, index in
       guard let row = view as? NoteRowView else { return }
-      row.beforeHeading = new.indices.contains(index + 1) && new[index + 1].hit == nil
-      row.headingPaper = new.indices.contains(index) && new[index].hit == nil ? paper : nil
+      row.beforeHeading = new.indices.contains(index + 1) && new[index + 1].isHeading
+      row.headingPaper = new.indices.contains(index) && new[index].isHeading ? paper : nil
     }
     // A line that stayed but reads differently (a new title or preview) is redrawn alone.
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -297,6 +303,18 @@ struct NoteListView: NSViewRepresentable {
     }
   }
 
+  private func container(at row: Int) -> String? {
+    rows.indices.contains(row) ? rows[row].container?.path : nil
+  }
+
+  /// A click goes into a binder or book; one with a modifier is only extending a selection.
+  @objc func clicked() {
+    guard let table, NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .control]).isEmpty != false,
+      let path = container(at: table.clickedRow)
+    else { return }
+    view?.actions.openContainer(path)
+  }
+
   /// The notes selected, in row order.
   var selectedNoteIDs: [String] {
     table?.selectedRowIndexes.compactMap { rows.indices.contains($0) ? rows[$0].hit?.meta.id : nil } ?? []
@@ -307,25 +325,26 @@ struct NoteListView: NSViewRepresentable {
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
   func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-    rows.indices.contains(row) && rows[row].hit == nil
+    rows.indices.contains(row) && rows[row].isHeading
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-    rows.indices.contains(row) && rows[row].hit != nil
+    rows.indices.contains(row) && !rows[row].isHeading
   }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    guard rows.indices.contains(row), rows[row].hit != nil else { return Metric.listRow.heading }
+    guard rows.indices.contains(row), !rows[row].isHeading else { return Metric.listRow.heading }
+    if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)
   }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
     let view = tableView.makeView(withIdentifier: NoteRowView.reuse, owner: nil) as? NoteRowView ?? NoteRowView()
     view.identifier = NoteRowView.reuse
-    let isHeading = rows.indices.contains(row) && rows[row].hit == nil
+    let isHeading = rows.indices.contains(row) && rows[row].isHeading
     view.isHeading = isHeading
     view.headingPaper = isHeading ? paper : nil
-    view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].hit == nil
+    view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].isHeading
     return view
   }
 
@@ -335,6 +354,10 @@ struct NoteListView: NSViewRepresentable {
     case .heading(_, let title):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
       cell.show(title)
+      return cell
+    case .container(let child):
+      let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
+      cell.show(child)
       return cell
     case .note(let hit):
       let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
@@ -515,6 +538,46 @@ private final class NoteHeadingCell: NSTableCellView {
     label.stringValue = title
     setAccessibilityLabel(title)
     setAccessibilityRole(.staticText)
+  }
+}
+
+/// A binder or book inside the one on screen: its symbol, name, how many notes, and that it opens.
+private final class ContainerCell: NSTableCellView {
+  static let reuse = NSUserInterfaceItemIdentifier("container")
+  private let symbol = NSImageView()
+  private let name = NSTextField(labelWithString: "")
+  private let count = NSTextField(labelWithString: "")
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    identifier = Self.reuse
+    name.font = .systemFont(ofSize: NSFont.systemFontSize)
+    name.lineBreakMode = .byTruncatingTail
+    name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    count.textColor = .secondaryLabelColor
+    symbol.contentTintColor = .secondaryLabelColor
+    let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: nil) ?? NSImage())
+    chevron.contentTintColor = .tertiaryLabelColor
+    let line = NSStackView(views: [symbol, name, NSView(), count, chevron])
+    line.spacing = Metric.gap
+    line.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(line)
+    NSLayoutConstraint.activate([
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
+      line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metric.gap),
+      line.centerYAnchor.constraint(equalTo: centerYAnchor),
+    ])
+  }
+  required init?(coder: NSCoder) { nil }
+
+  func show(_ row: ContainerRow) {
+    symbol.image = NSImage(systemSymbolName: row.isBook ? "book.pages" : "folder", accessibilityDescription: nil)
+    name.stringValue = row.name
+    count.stringValue = "\(row.count)"
+    setAccessibilityElement(true)
+    setAccessibilityRole(.button)
+    setAccessibilityLabel("\(row.isBook ? "Book" : "Binder") \(row.name), \(row.count) \(row.count == 1 ? "note" : "notes")")
   }
 }
 

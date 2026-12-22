@@ -5,6 +5,8 @@ struct EmptyList: Equatable {
     enum Action: Equatable {
         case newNote, newBook(under: String), clearSearch, retry, includeNested
     }
+    /// A second, quieter choice.
+    var offersNewBinder = false
     let title: String
     var message: String?
     var action: Action?
@@ -17,7 +19,10 @@ struct EmptyList: Equatable {
             return EmptyList(title: "No results in \(placeTitle)", message: "Try other words.", action: .clearSearch)
         }
         switch scope {
-        case .all: return EmptyList(title: "Write your first note", action: .newNote)
+        case .all:
+            var empty = EmptyList(title: "Write your first note", action: .newNote)
+            empty.offersNewBinder = true
+            return empty
         case .loose: return EmptyList(title: "No loose notes", action: .newNote)
         case .binder(let path):
             if nestedHidden {
@@ -25,7 +30,7 @@ struct EmptyList: Equatable {
                     title: "No notes directly in \(placeTitle)", message: "Include Nested Notes is off.",
                     action: .includeNested)
             }
-            return EmptyList(title: "No notes in \(placeTitle)", action: .newBook(under: path))
+            return EmptyList(title: "No books or notes in \(placeTitle) yet", action: .newBook(under: path))
         // No button: a new note would be made outside the book.
         case .book: return EmptyList(title: "No notes in \(placeTitle)", message: "Move a note here with Move To.")
         }
