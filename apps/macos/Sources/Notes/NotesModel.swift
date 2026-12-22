@@ -128,13 +128,15 @@ final class NotesModel {
     var tasksReadWasComplete: Bool { tasksUnread?.isEmpty == true }
     /// The id of each note file the last task read did read, by path.
     @ObservationIgnored private(set) var tasksNotes: [String: String] = [:]
+    /// The `id:` written in each of those files that has one, by path.
+    @ObservationIgnored private(set) var tasksWritten: [String: String] = [:]
     /// The id of the note New Task writes to, remembered on this device only.
     @ObservationIgnored var tasksNoteID: () -> String? = { nil }
     @ObservationIgnored var rememberTasksNote: (String) -> Void = { _ in }
     @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
-    @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
+    @ObservationIgnored private var tasksRead: [String: (path: String, at: Int64, tasks: [TaskLine], written: String?)] = [:]
     private(set) var query = ""
     /// A search looks in the place on screen until the person asks for every note.
     private(set) var searchesEverywhere = false
@@ -442,23 +444,27 @@ final class NotesModel {
     func allTasks() throws -> [NoteTask] {
         var unread: Set<String>? = nil
         var read: [String: String] = [:]
-        defer { (tasksUnread, tasksNotes) = (unread, read) }
+        var written: [String: String] = [:]
+        defer { (tasksUnread, tasksNotes, tasksWritten) = (unread, read, written) }
         let hits = try store.search("")
         // The core leaves a note it cannot read out of the search without saying so.
         if let files = try? store.noteFiles() { unread = Set(files).subtracting(hits.map(\.meta.path)) }
         return hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
-            var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
-            if lines == nil {
+            var known = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil }
+            if known == nil {
                 if let note = try? store.read(meta.id) {
-                    lines = TaskLine.all(in: note.text)
-                    tasksRead[meta.id] = (meta.modifiedMs, lines ?? [])
+                    let declared = meta.hasStableId ? meta.id : WrittenID.declared(in: note.text)
+                    known = (meta.path, meta.modifiedMs, TaskLine.all(in: note.text), declared)
+                    tasksRead[meta.id] = known
                 } else {
                     unread?.insert(meta.path)
                 }
             }
-            if lines != nil { read[meta.path] = meta.id }
-            return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
+            guard let known else { return [] }
+            read[meta.path] = meta.id
+            written[meta.path] = meta.hasStableId ? meta.id : known.written
+            return known.tasks.map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
     }
 

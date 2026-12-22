@@ -197,12 +197,14 @@ struct ReminderCleanupTests {
         let path = TaskAlert.digest(path: "A.md")
         func answer(_ path: String?) throws -> AlertCleanup.Answer {
             let tasks = try mac.model.allTasks()
-            return AlertCleanup(unread: mac.model.tasksUnread).answer(tasks, note: original.noteID, id: id, path: path)
+            return AlertCleanup(
+                unread: mac.model.tasksUnread, read: mac.model.tasksNotes, written: mac.model.tasksWritten
+            ).answer(tasks, note: original.noteID, id: id, path: path)
         }
         // The alert's own file.
         #expect(try answer(path) == .act(original))
         // An earlier build's alert, after a complete read.
-        #expect(try answer(nil) != .unreadable)
+        #expect(try answer(nil) == .open(original))
 
         try mac.permit("A.md", 0)
         defer { try? mac.permit("A.md", 0o600) }
@@ -218,18 +220,20 @@ struct ReminderCleanupTests {
         #expect(try answer(path) == .unreadable)
     }
 
-    @Test func aRenamedNoteIsStillActedOnAndAFailedListingIsNot() throws {
+    @Test func aRenamedNoteIsOnlyOpenedAndAFailedListingIsNotEvenThat() throws {
         let rig = Rig()
         rig.note("a", body: line("Call"))
         let tasks = try rig.model.allTasks()
         let id = TaskAlert.id(note: "a", line: tasks[0].task.line)
-        let read = AlertCleanup(unread: [])
-        #expect(read.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: "Old.md")) == .act(tasks[0]))
-        #expect(read.answer(tasks, note: "a", id: "task:a:gone", path: TaskAlert.digest(path: "Old.md")) == .act(nil))
-        let failed = AlertCleanup(unread: nil)
-        #expect(failed.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: "Old.md")) == .unreadable)
-        #expect(failed.answer([], note: "a", id: id, path: TaskAlert.digest(path: tasks[0].path)) == .unreadable)
-        #expect(failed.answer(tasks, note: "a", id: id, path: TaskAlert.digest(path: tasks[0].path)) == .act(tasks[0]))
+        let file = [tasks[0].path: "a"]
+        let (own, old) = (TaskAlert.digest(path: tasks[0].path), TaskAlert.digest(path: "Old.md"))
+        let read = AlertCleanup(unread: [], read: file, written: file)
+        #expect(read.answer(tasks, note: "a", id: id, path: old) == .open(tasks[0]))
+        #expect(read.answer(tasks, note: "a", id: "task:a:gone", path: old) == .open(nil))
+        let failed = AlertCleanup(unread: nil, read: file, written: file)
+        #expect(failed.answer(tasks, note: "a", id: id, path: old) == .unreadable)
+        #expect(AlertCleanup(unread: nil).answer([], note: "a", id: id, path: own) == .unreadable)
+        #expect(failed.answer(tasks, note: "a", id: id, path: own) == .act(tasks[0]))
         #expect(failed.answer(tasks, note: "a", id: id, path: nil) == .unreadable)
     }
 
@@ -291,11 +295,12 @@ struct ReminderCleanupTests {
 
     private func answer(_ mac: Mac, _ alert: (note: String, id: String, path: String)) throws -> (AlertCleanup, NoteTask?) {
         let tasks = try mac.model.allTasks()
-        let cleanup = AlertCleanup(unread: mac.model.tasksUnread, read: mac.model.tasksNotes)
-        guard case .act(let found) = cleanup.answer(tasks, note: alert.note, id: alert.id, path: alert.path) else {
-            return (cleanup, nil)
+        let cleanup = AlertCleanup(
+            unread: mac.model.tasksUnread, read: mac.model.tasksNotes, written: mac.model.tasksWritten)
+        switch cleanup.answer(tasks, note: alert.note, id: alert.id, path: alert.path) {
+        case .act(let found), .open(let found): return (cleanup, found)
+        case .unreadable: return (cleanup, nil)
         }
-        return (cleanup, found)
     }
 
     private func alert(_ mac: Mac, in path: String) throws -> (note: String, id: String, path: String) {
@@ -340,21 +345,81 @@ struct ReminderCleanupTests {
         let original = NoteTask(noteID: "new", title: "A", path: "A.md", task: item)
         let copy = NoteTask(noteID: "old", title: "B", path: "B.md", task: item)
         let (was, now) = (TaskAlert.id(note: "old", line: item.line), TaskAlert.id(note: "new", line: item.line))
-        let (a, b) = (TaskAlert.digest(path: "A.md"), TaskAlert.digest(path: "B.md"))
-        let homes = [was: a]
-        let both = AlertCleanup(unread: [], read: ["A.md": "new", "B.md": "old"])
-        #expect(both.following([was: false, was + ":2": true], homes: homes) == [now: false, now + ":2": true])
-        #expect(both.homes(both.following(homes, homes: homes), keys: [now], tasks: [original, copy]) == [now: a])
+        let mine = TaskAlert.key(was, path: "A.md", written: "old")
+        let second = TaskAlert.key(was + ":2", path: "A.md", written: "old")
+        // Both files declare "old"; the copy holds it for now.
+        let both = AlertCleanup(
+            unread: [], read: ["A.md": "new", "B.md": "old"], written: ["A.md": "old", "B.md": "old"])
+        let followed = both.following([mine: false, second: true], tasks: [original, copy])
+        #expect(both.applicable(followed, tasks: [original, copy]) == [now: false, now + ":2": true])
+
+        // An earlier build's entry and its separate home come to the same place.
+        let carried = both.following([was: false], tasks: [original, copy], homes: [was: TaskAlert.digest(path: "A.md")])
+        #expect(carried == [TaskAlert.key(now, path: "A.md", written: "old"): false])
 
         // While its file cannot be read the choice is kept, and applied to nothing.
-        let locked = AlertCleanup(unread: ["A.md"], read: ["B.md": "old"])
-        #expect(locked.following([was: false], homes: homes) == [was: false])
-        #expect(locked.applicable([was: false], homes: homes).isEmpty)
-        #expect(locked.homes(homes, keys: [was], tasks: [copy]) == homes)
+        let locked = AlertCleanup(unread: ["A.md"], read: ["B.md": "old"], written: ["B.md": "old"])
+        #expect(locked.following([mine: false], tasks: [copy]) == [mine: false])
+        #expect(locked.applicable([mine: false], tasks: [copy]).isEmpty)
 
-        // A renamed file is found again.
-        let renamed = AlertCleanup(unread: [], read: ["B.md": "old"])
-        #expect(renamed.homes(homes, keys: [was], tasks: [copy]) == [was: b])
-        #expect(renamed.applicable([was: false], homes: [was: b]) == [was: false])
+        // A renamed file is found again, when only one file declares its id.
+        let renamed = AlertCleanup(unread: [], read: ["B.md": "old"], written: ["B.md": "old"])
+        #expect(renamed.following([mine: false], tasks: [copy]) == [TaskAlert.key(was, path: "B.md", written: "old"): false])
+        let two = AlertCleanup(unread: [], read: ["B.md": "old", "C.md": "x"], written: ["B.md": "old", "C.md": "old"])
+        #expect(two.following([mine: false], tasks: [copy]) == [mine: false])
+    }
+
+    @Test func twoFilesKeepTheirOwnChoiceForTheSameIdAndLine() throws {
+        let item = try #require(TaskLine("- [ ] Call ⏰ 2099-01-02 09:00", number: 0))
+        let line = TaskAlert.id(note: "x", line: item.line)
+        let a = TaskAlert.key(line, path: "A.md", written: "x")
+        let b = TaskAlert.key(TaskAlert.id(note: "y", line: item.line), path: "B.md", written: "x")
+        // A cannot be read and B takes the id.
+        let locked = AlertCleanup(unread: ["A.md"], read: ["B.md": "x"], written: ["B.md": "x"])
+        let next = locked.following([a: true, b: false], tasks: [NoteTask(noteID: "x", title: "B", path: "B.md", task: item)])
+        #expect(next == [a: true, TaskAlert.key(line, path: "B.md", written: "x"): false])
+    }
+
+    @Test func aChosenNoteThatCannotBeReadKeepsItsAlertWithAllowOff() throws {
+        let mac = try Mac()
+        try mac.write("Chosen.md", line("Chosen"))
+        let id = try mac.alert("Chosen")
+        try mac.rebuild(allowed: true)
+        let stored = [TaskAlert.key(id, path: "Chosen.md", written: nil): true]
+        try mac.spoil("Chosen.md")
+        let tasks = try mac.model.allTasks()
+        let cleanup = AlertCleanup(unread: mac.model.tasksUnread)
+        let pass = cleanup.pass(
+            mac.waiting, upcoming: [], allowed: false, overrides: cleanup.applicable(stored, tasks: tasks),
+            stored: stored, showsContent: true, limit: 64)
+        #expect(pass.kept == [id] && pass.cancel.isEmpty)
+    }
+
+    @Test func aNewFileUnderAnOldNameIsNeverCompleted() throws {
+        let mac = try Mac()
+        let note = "---\nid: 01920000-0000-7000-8000-000000000004\n---\n"
+        try mac.write("A.md", note + line("Call"))
+        let made = try alert(mac, in: "A.md")
+        try FileManager.default.removeItem(at: mac.url("A.md"))
+        try mac.write("A.md", "---\nid: 01920000-0000-7000-8000-000000000005\n---\n" + line("Call"))
+        try mac.relaunch()
+        let tasks = try mac.model.allTasks()
+        let cleanup = AlertCleanup(
+            unread: mac.model.tasksUnread, read: mac.model.tasksNotes, written: mac.model.tasksWritten)
+        #expect(cleanup.answer(tasks, note: made.note, id: made.id, path: made.path) == .open(nil))
+        #expect(cleanup.note(made.note, path: made.path) == made.note)
+    }
+
+    @Test func aRewrittenLineKeepsItsFileWithItsChoice() {
+        let old = TaskAlert.key("task:x:1", path: "A.md", written: "x")
+        let next = TaskAlert.moved([old: true], from: "task:x:1", to: "task:x:2")
+        #expect(next == [old: true, TaskAlert.key("task:x:2", path: "A.md", written: "x"): true])
+    }
+
+    @Test func theWrittenIdIsReadFromTheFrontMatterAlone() {
+        #expect(WrittenID.declared(in: "---\r\ntitle: x\r\nid: \"AB-1\" # mine\r\n---\r\n") == "ab-1")
+        #expect(WrittenID.declared(in: "id: ab\n") == nil)
+        #expect(WrittenID.declared(in: "---\nmeta:\n  id: ab\n---\nid: cd\n") == nil)
+        #expect(WrittenID.declared(in: "---\nid: ab\n") == nil)
     }
 }

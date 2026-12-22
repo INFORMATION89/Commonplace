@@ -55,7 +55,7 @@ struct ScheduleSheet: View {
     } else {
       shared = nil
     }
-    _alerting = State(initialValue: Alerting(ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: item.task.line)]))
+    _alerting = State(initialValue: Alerting(ReminderCenter.shared.choice(for: item)))
     let calendar = Day.calendar(), task = item.task, today = Day(Date(), calendar)
     let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
     let dueDay = task.due ?? today

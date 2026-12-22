@@ -212,7 +212,11 @@ struct TaskAlert: Equatable, Identifiable {
     }
 
     /// What the system is given to find the task and its note's file again. No note text goes into its store.
-    static func userInfo(note: String, path: String) -> [String: String] { ["note": note, "path": digest(path: path)] }
+    static func userInfo(note: String, path: String, written: String? = nil) -> [String: String] {
+        var info = ["note": note, "path": digest(path: path)]
+        info["written"] = written
+        return info
+    }
 
     /// Stands for a note's path, however its name is spelled in Unicode.
     static func digest(path: String) -> String {
@@ -235,18 +239,51 @@ struct TaskAlert: Equatable, Identifiable {
         return same.count == 1 ? same[0] : nil
     }
 
+    /// Snoozes and device choices are stored as "alert id@file@written id": the file's path digest and the `id:`
+    /// written in it, empty when it has none. So two files never share an entry.
+    static func key(_ alert: String, path: String, written: String?) -> String {
+        "\(alert)@\(digest(path: path))@\(written ?? "")"
+    }
+
+    /// A stored key in parts. `file` is nil for entries of an earlier build, which were the alert id alone.
+    static func parts(_ key: String) -> (alert: String, file: (path: String, written: String?)?) {
+        let parts = key.split(separator: "@", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3 else { return (key, nil) }
+        return (parts[0], (parts[1], parts[2].isEmpty ? nil : parts[2]))
+    }
+
     /// The device's choice follows a line the app itself rewrote. It stays on the earlier line too, so that an
     /// Undo, here or in the editor, finds it again.
     static func moved(_ overrides: [String: Bool], from old: String, to new: String) -> [String: Bool] {
         var next = overrides
-        if let choice = next[old] { next[new] = choice }
+        for (key, choice) in overrides where parts(key).alert == old { next[new + key.dropFirst(old.count)] = choice }
         return next
     }
 
     /// Choices whose task is gone, keeping those an Undo could bring back. Only for a complete read of the library.
     static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String: Bool] {
         let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) }).union(keeping)
-        return overrides.filter { present.contains($0.key) }
+        return overrides.filter { present.contains(parts($0.key).alert) }
+    }
+}
+
+/// The `id:` a note's own front matter declares, lowercased. The core says only whether it is the id the note has
+/// now (`hasStableId`); a copy's is not, and alerts must know what it says.
+enum WrittenID {
+    static func declared(in text: String) -> String? {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(where: { $0 == "---" || $0 == "..." })
+        else { return nil }
+        for line in lines[1..<end] {
+            for key in ["id:", "\"id\":", "'id':"] where line.hasPrefix(key) {
+                var value = line.dropFirst(key.count)
+                guard value.first.map({ $0 == " " || $0 == "\t" }) ?? false else { continue }
+                if let comment = value.range(of: " #") { value = value[..<comment.lowerBound] }
+                let id = value.trimmingCharacters(in: CharacterSet.whitespaces.union(.init(charactersIn: "\"'")))
+                return id.isEmpty ? nil : id.lowercased()
+            }
+        }
+        return nil
     }
 }
 
@@ -259,9 +296,15 @@ struct AlertCleanup {
     /// The id each note file that was read has now, by its path digest.
     var read: [String: String]
 
-    init(unread paths: Set<String>?, read notes: [String: String] = [:]) {
+    /// The `id:` written in each read file that has one, by path digest. A copy's differs from the id it has now.
+    var written: [String: String]
+
+    init(unread paths: Set<String>?, read notes: [String: String] = [:], written ids: [String: String] = [:]) {
+        func digests(_ values: [String: String]) -> [String: String] {
+            Dictionary(values.map { (TaskAlert.digest(path: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
         unread = paths.map { Set($0.map(TaskAlert.digest(path:))) }
-        read = Dictionary(notes.map { (TaskAlert.digest(path: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        (read, written) = (digests(notes), digests(ids))
     }
 
     /// Every note was listed and read.
@@ -269,8 +312,10 @@ struct AlertCleanup {
 
     /// What a click or button on an alert may work on.
     enum Answer: Equatable {
-        /// The task the alert was made for, or nil when its note no longer has it.
+        /// The alert's own file still declares its note: the task may be completed. Nil when it no longer has it.
         case act(NoteTask?)
+        /// Its file cannot be proved: nothing in a note is changed. The task, when it can be told which it is.
+        case open(NoteTask?)
         /// The alert's note was not read, so nothing is changed and no other note is opened for it.
         case unreadable
     }
@@ -289,63 +334,83 @@ struct AlertCleanup {
     /// `path` is the alert's digest; alerts from an earlier build have none.
     func answer(_ tasks: [NoteTask], note: String, id: String, path: String?) -> Answer {
         let found = TaskAlert.match(tasks, note: note, id: id)
-        guard let path else { return complete ? .act(found) : .unreadable }
-        // The alert's own file comes first: its id may since have passed to a copy of it.
-        if let current = read[path] {
-            let prefix = "task:\(note):"
-            guard id.hasPrefix(prefix) else { return .act(nil) }
-            let file = tasks.filter { TaskAlert.digest(path: $0.path) == path }
-            return .act(TaskAlert.match(file, note: current, id: "task:\(current):" + id.dropFirst(prefix.count)))
+        guard let path else { return complete ? .open(found) : .unreadable }
+        if read[path] == nil, isUnread(path) { return .unreadable }
+        guard let file = file(of: note, path: path), let current = read[file] else { return .open(nil) }
+        let prefix = "task:\(note):"
+        guard id.hasPrefix(prefix) else { return .open(nil) }
+        let inFile = tasks.filter { TaskAlert.digest(path: $0.path) == file }
+        let task = TaskAlert.match(inFile, note: current, id: "task:\(current):" + id.dropFirst(prefix.count))
+        return file == path && written[file] == note ? .act(task) : .open(task)
+    }
+
+    /// The read file an alert's note is in: its own while that is still the same note, otherwise the only one that
+    /// declares its id. A new file under an old name is not the same note.
+    private func file(of note: String, path: String) -> String? {
+        let declaring = written.filter { $0.value == note }.map(\.key)
+        if read[path] != nil, written[path] == note || read[path] == note || (written[path] == nil && declaring.isEmpty) {
+            return path
         }
-        // The same id and line in another file can be a copy standing in for the unread one.
-        if found.map({ TaskAlert.digest(path: $0.path) }) != path && isUnread(path) { return .unreadable }
-        return .act(found)
+        return declaring.count == 1 ? declaring[0] : nil
     }
 
     /// The note to open for an alert: the one now in its file, or else the one it was made for.
-    func note(_ id: String, path: String?) -> String { path.flatMap { read[$0] } ?? id }
+    func note(_ id: String, path: String?) -> String { path.flatMap { file(of: id, path: $0) }.flatMap { read[$0] } ?? id }
 
-    /// Snoozes and device choices are stored by note id. `homes` remembers which file each was made in, so that
-    /// they follow that file when its id changes, rather than passing to a copy that took the old one.
-    func following<Value>(_ stored: [String: Value], homes: [String: String]) -> [String: Value] {
+    /// Whether the read file at an entry's path is still the one it was made in. A file without a written id is
+    /// only the same while it has none, or while it keeps the id the entry names.
+    private func isSame(_ note: String, _ file: (path: String, written: String?)) -> Bool {
+        guard let current = read[file.path] else { return false }
+        return written[file.path] == file.written || (file.written == nil && current == note)
+    }
+
+    /// Stored snoozes and choices under the id their file has now. A renamed file is followed only when exactly one
+    /// read file declares its written id. `homes` is where an earlier build kept each line's file.
+    func following<Value>(_ stored: [String: Value], tasks: [NoteTask], homes: [String: String] = [:]) -> [String: Value] {
         var kept: [String: Value] = [:], moved: [String: Value] = [:]
         for (key, value) in stored {
-            var parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-            if parts.count > 2, let home = homes[TaskAlert.lineID(key)], let current = read[home], current != parts[1] {
-                parts[1] = current
-                moved[parts.joined(separator: ":")] = value
-            } else {
-                kept[key] = value
+            var (alert, file) = TaskAlert.parts(key)
+            if file == nil {
+                let line = TaskAlert.lineID(alert)
+                let paths = Set(tasks.filter { TaskAlert.id(note: $0.noteID, line: $0.task.line) == line }
+                    .map { TaskAlert.digest(path: $0.path) })
+                if let path = homes[line] ?? (paths.count == 1 ? paths.first : nil) { file = (path, written[path]) }
             }
+            var parts = alert.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard var file, parts.count > 2 else {
+                kept[key] = value
+                continue
+            }
+            if !isSame(parts[1], file), let id = file.written, read[file.path] != nil || !isUnread(file.path) {
+                let declaring = written.filter { $0.value == id }.map(\.key)
+                if declaring.count == 1 { file.path = declaring[0] }
+            }
+            if isSame(parts[1], file), let current = read[file.path] {
+                parts[1] = current
+                file.written = written[file.path]
+            }
+            alert = parts.joined(separator: ":")
+            let next = "\(alert)@\(file.path)@\(file.written ?? "")"
+            if next == key { kept[next] = value } else { moved[next] = value }
         }
         return kept.merging(moved) { _, new in new }
     }
 
-    /// Those that may be applied now: none made in a file that could not be read.
-    func applicable<Value>(_ stored: [String: Value], homes: [String: String]) -> [String: Value] {
-        stored.filter { key, _ in homes[TaskAlert.lineID(key)].map { read[$0] != nil || !isUnread($0) } ?? true }
-    }
-
-    /// The file of each stored line. A renamed or moved file is found again through its tasks.
-    func homes(_ old: [String: String], keys: Set<String>, tasks: [NoteTask]) -> [String: String] {
-        let lines = Set(keys.map(TaskAlert.lineID))
-        var paths: [String: Set<String>] = [:]
-        for item in tasks {
-            let line = TaskAlert.id(note: item.noteID, line: item.task.line)
-            if lines.contains(line) { paths[line, default: []].insert(TaskAlert.digest(path: item.path)) }
-        }
-        var next: [String: String] = [:]
-        for line in lines {
-            let known = old[line]
-            if let known, read[known] != nil || isUnread(known) {
-                next[line] = known
-            } else if let found = paths[line], found.count == 1 {
-                next[line] = found.first
-            } else {
-                next[line] = known
+    /// Those that may be applied now, by alert id: each only to the file it was made in, and only once that was read.
+    func applicable<Value>(_ stored: [String: Value], tasks: [NoteTask]) -> [String: Value] {
+        var lines: [String: String] = [:]
+        for item in tasks { lines[TaskAlert.id(note: item.noteID, line: item.task.line)] = TaskAlert.digest(path: item.path) }
+        var found: [String: Value] = [:]
+        for (key, value) in stored {
+            let (alert, file) = TaskAlert.parts(key)
+            guard let file else {
+                if found[alert] == nil { found[alert] = value }
+                continue
             }
+            let note = alert.split(separator: ":").dropFirst().first.map(String.init) ?? ""
+            if lines[TaskAlert.lineID(alert)] == file.path, isSame(note, file) { found[alert] = value }
         }
-        return next
+        return found
     }
 
     /// The snoozes and device choices to keep. None is forgotten until every note was read.
@@ -355,7 +420,10 @@ struct AlertCleanup {
     ) -> (snoozed: [String: Date], overrides: [String: Bool]) {
         guard complete else { return (snoozed, overrides) }
         return (
-            snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now },
+            snoozed.filter {
+                let alert = TaskAlert.parts($0.key).alert
+                return (open.contains(alert) || rewritten.contains(alert)) && $0.value > now
+            },
             TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten))
     }
 
@@ -381,14 +449,23 @@ struct AlertCleanup {
         var redact: Set<String>
     }
 
+    /// `stored` holds the choices of files that were not read, which `overrides` leaves out.
     func pass(
         _ waiting: [String: Request], upcoming: [TaskAlert], allowed: Bool, overrides: [String: Bool],
-        showsContent: Bool, limit: Int
+        stored: [String: Bool] = [:], showsContent: Bool, limit: Int
     ) -> Pass {
         let paths = Dictionary(uniqueKeysWithValues: upcoming.map { ($0.id, TaskAlert.digest(path: $0.item.path)) })
         // Not replaced by the same line in another file: a copy of a note can stand in under its id.
         let held = waiting.filter { isUnread($0.value.path) && paths[$0.key] != $0.value.path }
-        let kept = Set(held.keys).filter { overrides[TaskAlert.lineID($0)] ?? allowed }
+        var made: [String: Bool] = [:]
+        for (key, choice) in stored {
+            let (alert, file) = TaskAlert.parts(key)
+            if let file { made[alert + "@" + file.path] = choice }
+        }
+        let kept = Set(held.keys).filter {
+            let line = TaskAlert.lineID($0)
+            return held[$0]?.path.flatMap { made[line + "@" + $0] } ?? overrides[line] ?? allowed
+        }
         let plan = Array(upcoming.filter { !kept.contains($0.id) }.prefix(max(limit - kept.count, 0)))
         let cancel = Set(waiting.keys).subtracting(kept).subtracting(plan.map(\.id))
         let redact: Set<String> = showsContent ? [] : kept.filter { held[$0]?.hidden == false }
