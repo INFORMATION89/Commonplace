@@ -19,6 +19,8 @@ struct ScheduleSheet: View {
   @State private var ends: Bool
   @State private var end: Date
   @State private var alerting: Alerting
+  /// Another line of the note reads the same, so a choice for this device cannot be kept for one of them alone.
+  private let shared: Bool
 
   static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
     guard let host = NSApp.mainWindow?.contentViewController else { return }
@@ -34,6 +36,7 @@ struct ScheduleSheet: View {
 
   private init(item: NoteTask, notes: NotesModel, focus: Focus, close: @escaping () -> Void) {
     (self.item, self.notes, self.close) = (item, notes, close)
+    shared = TaskAlert.lines(like: item, in: (try? notes.allTasks()) ?? []) > 1
     _alerting = State(initialValue: Alerting(ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: item.task.line)]))
     let calendar = Day.calendar(), task = item.task, today = Day(Date(), calendar)
     let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
@@ -86,6 +89,11 @@ struct ScheduleSheet: View {
             Text("Use Device Default (\(UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed) ? "On" : "Off"))").tag(Alerting.device)
             Text("On").tag(Alerting.on)
             Text("Off").tag(Alerting.off)
+          }
+          .disabled(shared)
+          if shared {
+            Text("Another line in this note reads the same, so both follow one choice. Change one line to choose for it alone.")
+              .font(.caption)
           }
         }
       }
@@ -153,6 +161,7 @@ struct ScheduleSheet: View {
   private func save() {
     let next = result, item = item, notes = notes
     let choice = hasReminder ? alerting.stored : nil
+    let shared = shared
     let asks = hasReminder && alerting != .off && (alerting == .on || UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed))
     close()
     Task {
@@ -162,7 +171,7 @@ struct ScheduleSheet: View {
         guard await notes.schedule(item, next) else { return }
         line = item.task.line(with: next) ?? line
       }
-      ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = choice
+      if !shared { ReminderCenter.shared.overrides[TaskAlert.id(note: item.noteID, line: line)] = choice }
       if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
     }
   }

@@ -92,7 +92,7 @@ import UserNotifications
     if complete {
       center.removePendingNotificationRequests(withIdentifiers: waiting.keys.filter { !planned.contains($0) })
       let shown = await center.deliveredNotifications().map(\.request.identifier)
-      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains($0) })
+      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains(TaskAlert.lineID($0)) })
     }
     var accepted = 0
     for alert in plan {
@@ -114,7 +114,9 @@ import UserNotifications
     content.body = shows ? alert.item.title : "Open Commonplace to see it."
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
-    content.categoryIdentifier = Self.category(complete: alert.item.canCheck(), evening: evening)
+    // Two lines that read alike get no buttons: a click only opens the note.
+    content.categoryIdentifier =
+      alert.ambiguous ? Self.reviewCategory : Self.category(complete: alert.item.canCheck(), evening: evening)
     // Everything the request shows or does, so an unchanged one is recognised. The id already stands for the line.
     var info = TaskAlert.userInfo(note: alert.item.noteID)
     info["stamp"] = TaskAlert.id(
@@ -131,9 +133,12 @@ import UserNotifications
   }
 
   private static let completeAction = "complete"
+  private static let reviewCategory = "task.review"
   private static func category(complete: Bool, evening: Bool) -> String { "task.\(complete).\(evening)" }
   private static func categories() -> Set<UNNotificationCategory> {
-    var all: Set<UNNotificationCategory> = []
+    var all: Set<UNNotificationCategory> = [
+      UNNotificationCategory(identifier: reviewCategory, actions: [], intentIdentifiers: [])
+    ]
     for complete in [true, false] {
       for evening in [true, false] {
         var actions = complete ? [UNNotificationAction(identifier: completeAction, title: "Complete")] : []

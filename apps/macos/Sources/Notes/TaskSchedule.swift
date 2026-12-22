@@ -155,11 +155,23 @@ struct TaskAlert: Equatable, Identifiable {
     var id: String
     var item: NoteTask
     var fire: Date
+    /// Another line of the note reads the same, so nothing done from this alert may touch either.
+    var ambiguous = false
 
     /// A task is its note and its exact line, so an edited line is a new alert and the old one goes.
     static func id(note: String, line: String) -> String {
         let digest = SHA256.hash(data: Data(line.utf8)).map { String(format: "%02x", $0) }.joined()
         return "task:\(note):\(digest)"
+    }
+
+    /// The id of the line an alert is for: identical lines after the first add a number to it.
+    static func lineID(_ alert: String) -> String {
+        alert.split(separator: ":").prefix(3).joined(separator: ":")
+    }
+
+    /// How many lines of its note read like this task's.
+    static func lines(like item: NoteTask, in tasks: [NoteTask]) -> Int {
+        tasks.filter { $0.noteID == item.noteID && $0.task.line == item.task.line }.count
     }
 
     /// Reminders still to come, soonest first. A conflict copy holds the same lines and alerts for none of them.
@@ -168,13 +180,20 @@ struct TaskAlert: Equatable, Identifiable {
         calendar: Calendar, limit: Int = AppConfig.pendingAlerts
     ) -> [TaskAlert] {
         var found: [String: TaskAlert] = [:]
+        // Identical lines cannot be told apart. Each keeps its own alert; a choice stored for the line holds for all.
+        var alike: [String: Int] = [:]
+        for item in tasks { alike[id(note: item.noteID, line: item.task.line), default: 0] += 1 }
+        var seen: [String: Int] = [:]
         for item in tasks where !item.task.done && !item.path.contains(" (conflict ") {
             guard let reminder = item.task.reminder else { continue }
-            let id = TaskAlert.id(note: item.noteID, line: item.task.line)
-            guard overrides[id] ?? allowed else { continue }
+            let line = TaskAlert.id(note: item.noteID, line: item.task.line)
+            guard overrides[line] ?? allowed else { continue }
+            seen[line, default: 0] += 1
+            let count = seen[line, default: 1]
+            let id = count == 1 ? line : "\(line):\(count)"
             let snooze = snoozed[id].flatMap { $0 > now ? $0 : nil }
             guard let fire = snooze ?? reminder.day.date(minutes: reminder.minutes, calendar), fire > now else { continue }
-            found[id] = TaskAlert(id: id, item: item, fire: fire)
+            found[id] = TaskAlert(id: id, item: item, fire: fire, ambiguous: alike[line, default: 0] > 1)
         }
         return Array(found.values.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }.prefix(limit))
     }
