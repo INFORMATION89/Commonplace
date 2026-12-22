@@ -154,7 +154,7 @@ final class EditorModel {
   }
   /// Saves and then holds the looks file while looks are previewed, and lets it be written again.
   var holdLooks: () async -> Void = {}
-  var releaseLooks: () -> Void = {}
+  var releaseLooks: (_ sent: @escaping () async -> Void) -> Void = { _ in }
   var openSession: () -> String? = { nil }
   func beginPreview() {
     let hold = holdLooks
@@ -165,12 +165,15 @@ final class EditorModel {
     // Ending twice is harmless: choosing a font ends it, and so does the list closing.
     guard let held = looksHold else { return }
     let sent = Array(styleTasks.values)
-    Task {
+    looksHold = nil
+    releaseLooks {
       await held.value
       for task in sent { await task.value }
-      // A list opened again meanwhile keeps its own hold.
-      if looksHold == held { looksHold = nil; releaseLooks() }
     }
+  }
+  /// Returns once the page has every style asked of it, and so reports the current values.
+  func stylesSent() async {
+    for task in Array(styleTasks.values) { await task.value }
   }
   @ObservationIgnored private var looksHold: Task<Void, Never>?
   @ObservationIgnored private var styleTasks: [String: Task<Void, Never>] = [:]

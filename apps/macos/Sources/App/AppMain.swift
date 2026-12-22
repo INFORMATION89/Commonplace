@@ -74,7 +74,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       let folder = library.folder
       notes.isNameTaken = { name in folder.map { NewTask.isTaken(name, in: $0) } ?? false }
       model.holdLooks = { await notes.holdLooks() }
-      model.releaseLooks = { notes.releaseLooks() }
+      model.releaseLooks = { notes.releaseLooks(after: $0) }
       model.openSession = { notes.openSession }
       controller.editor.onPageEvent = { request in
         switch request {

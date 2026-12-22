@@ -297,6 +297,73 @@ struct ModelFailureTests {
         #expect(!rig.store.savedLooks.contains("preview"))
     }
 
+    /// Ends the preview, with the page's final look arriving only when `arrive` is called.
+    private func ending(_ rig: Rig, with final: String) -> () -> Void {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        rig.model.releaseLooks {
+            for await _ in stream {}
+            rig.page.looks = final
+            rig.model.pageLooksChanged(session: rig.page.session!)
+        }
+        return { continuation.finish() }
+    }
+
+    /// Lets queued work run up to where it has to wait.
+    private func settle() async { for _ in 0..<50 { await Task.yield() } }
+
+    @Test func quittingWaitsForThePreviewToEnd() async {
+        let rig = Rig()
+        await previewing(rig)
+        let arrive = ending(rig, with: "final")
+        let quit = Task { await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil }) }
+        await settle()
+        arrive()
+        #expect(await quit.value.allowed)
+        #expect(rig.store.looks.text == "final")
+    }
+
+    @Test func leavingTheNoteWaitsForThePreviewToEnd() async {
+        let rig = Rig()
+        await previewing(rig)
+        rig.note("b")
+        let arrive = ending(rig, with: "final")
+        let switching = Task { await rig.model.openNote("b") }
+        await settle()
+        arrive()
+        await switching.value
+        #expect(rig.model.openID == "b")
+        #expect(rig.store.looks.text == "final")
+    }
+
+    @Test func aChoiceStillArrivingSurvivesTheNextPreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        let arrive = ending(rig, with: "final")
+        let next = Task { await rig.model.holdLooks() }
+        await settle()
+        arrive()
+        await next.value
+        rig.page.looks = "another preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        _ = await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil })
+        #expect(rig.store.looks.text == "final")
+        #expect(!rig.store.savedLooks.contains("another preview"))
+    }
+
+    @Test func quittingTellsThatALookWasNotSavedWithItsText() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.store.broken = ["save"]
+        rig.page.looks = "chosen"
+        rig.page.type("text")
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        let quit = await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil })
+        #expect(!quit.allowed)
+        #expect(rig.model.notice?.title == "Your looks were not saved")
+        #expect(rig.model.notice?.message.hasPrefix("The looks you changed") == true)
+    }
+
     @Test func looksThatCannotBeSavedNeverDelayTheText() async {
         let rig = Rig()
         rig.note("a")

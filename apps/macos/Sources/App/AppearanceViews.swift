@@ -279,7 +279,8 @@ private struct FontRow: View {
     // the typeface previews live in the list the button opens.
     let label = model.catalogue.families.first { $0.id == value }?.label ?? value
     LabeledContent("Font") {
-      Button { model.fontMenu = true } label: {
+      // A list closed a moment ago may not have reached the page: the new one starts from its choice.
+      Button { Task { await model.stylesSent(); model.fontMenu = true } } label: {
         // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
         HStack(spacing: Metric.popUpGap) {
           Text(label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
