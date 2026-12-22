@@ -61,6 +61,8 @@ struct QuickDraftStore {
     private var unsaved: Bool
     /// The draft, as it is now, is in its private file.
     private var onDisk: Bool
+    /// Called with the note this capture has just written.
+    var wrote: ((String) -> Void)?
 
     /// A new capture, or one restored from its draft file.
     init(store: any NoteStoring, drafts: QuickDraftStore, restoring: QuickDraft? = nil) {
@@ -145,6 +147,8 @@ struct QuickDraftStore {
             try? keep()
             throw VaultError.NotFound
         }
+        // After the rename too, and even when that is refused: the text is in the note.
+        defer { if let id = draft.noteID { wrote?(id) } }
         // Recorded before the rename: a restart after a refused title carries on in the same note.
         try? keep()
         // A title that is taken keeps the draft, so it can be changed and saved again.

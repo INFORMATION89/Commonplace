@@ -185,6 +185,7 @@ final class QuickPanel: NSPanel {
 
   private func present(_ draft: QuickDraft?) {
     let capture = QuickCapture(store: store, drafts: drafts, restoring: draft)
+    capture.wrote = { [weak self] id in self?.notes.noteWrittenElsewhere(id) }
     // The main editor already holds this note: it takes the text, and there is no second editor.
     if let id = draft?.noteID, id == notes.openID {
       do { try capture.save() } catch {

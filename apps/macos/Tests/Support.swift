@@ -88,6 +88,7 @@ final class FakeStore: NoteStoring {
     /// How often the whole library was listed.
     var listings = 0
     private var counter = 0
+    private(set) var reads = 0
     private var clock: Int64 = 1_000_000
 
     static func hash(_ text: String) -> String {
@@ -169,6 +170,7 @@ final class FakeStore: NoteStoring {
 
     func read(_ id: String) throws -> NoteContent {
         try check("read")
+        reads += 1
         guard let entry = notes[id] else { throw VaultError.NotFound }
         return NoteContent(meta: entry.meta, text: entry.text, hash: Self.hash(entry.text))
     }

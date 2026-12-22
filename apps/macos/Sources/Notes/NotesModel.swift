@@ -471,7 +471,28 @@ final class NotesModel {
         attempt("Your tasks could not be listed") { try reloadTasks() }
     }
 
-    private func reloadTasks() throws { tasks = try allTasks() }
+    private func reloadTasks() throws {
+        let next = try allTasks()
+        // An unchanged list is left alone, so typing in a note does not redraw it.
+        if next != tasks { tasks = next }
+    }
+
+    /// Notes were written here: the Tasks list, when shown, reads them again. A list that cannot be read stays as it
+    /// was, and never speaks over a message about the change itself.
+    private func tasksChanged(_ ids: String...) {
+        for id in ids { tasksRead[id] = nil }
+        if showingTasks {
+            do { try reloadTasks() } catch {
+                if notice == nil {
+                    notice = Notice(kind: .error, title: "Your tasks could not be listed", message: describe(error))
+                }
+            }
+        }
+        tasksMayHaveChanged?()
+    }
+
+    /// Quick Sticky wrote a note with its own editor.
+    func noteWrittenElsewhere(_ id: String) { tasksChanged(id) }
 
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
@@ -1257,8 +1278,8 @@ final class NotesModel {
             open?.meta = meta
             await page.adopt(session: current.session, id: meta.id, title: meta.title, hash: current.hash)
             updateRow(meta)
-            // A waiting reminder names its note.
-            tasksMayHaveChanged?()
+            // Its tasks and any waiting reminder name the note.
+            tasksChanged(meta.id)
             return true
         } catch {
             notice = Notice(kind: .error, title: "The note was not renamed", message: describe(error))
@@ -1280,7 +1301,7 @@ final class NotesModel {
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
                     text: same(note.text, taken.text) ? nil : note.text)
                 updateRow(note.meta)
-                tasksMayHaveChanged?()
+                tasksChanged(note.meta.id)
                 return .saved
             case .conflict(let copy):
                 open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)
@@ -1297,7 +1318,7 @@ final class NotesModel {
                     message: "Your version was saved as a separate note, “\(copy.meta.title)” "
                         + "(file \(copy.meta.path)). “\(current.meta.title)” was left as it is.")
                 attempt("Your notes could not be listed") { try reloadList() }
-                tasksMayHaveChanged?()
+                tasksChanged(current.meta.id, copy.meta.id)
                 return .conflict
             }
         } catch {
@@ -1540,7 +1561,7 @@ final class NotesModel {
                 return
             }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
-            self.tasksMayHaveChanged?()
+            self.tasksChanged()
             let undo = Notice.Undo.delete(deletionIds: gone.map(\.deletionId))
             if let failure {
                 self.notice = Notice(
@@ -1582,6 +1603,7 @@ final class NotesModel {
             reset()
             dropStuckLooks()
             places.save(nil)
+            tasksChanged(target)
             return gone
         } catch {
             notice = Notice(
@@ -1633,7 +1655,7 @@ final class NotesModel {
                 try self.reloadDeleted()
                 try self.reloadList()
             }
-            if meta != nil { self.tasksMayHaveChanged?() }
+            if let meta { self.tasksChanged(meta.id) }
             // The Undo drops the entry that just came back; it stays while others of its batch do.
             if case .delete(var pending)? = self.notice?.undo {
                 pending.removeAll { $0 == deletionId }
@@ -2010,7 +2032,7 @@ final class NotesModel {
             return
         }
         lastMove = (id, destination)
-        tasksMayHaveChanged?()
+        tasksChanged(id)
         if wasOpen, open?.meta.id == id { open?.meta = moved }
         updateRow(moved)
         let place =
