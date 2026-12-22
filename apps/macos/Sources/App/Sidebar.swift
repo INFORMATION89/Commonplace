@@ -731,7 +731,7 @@ struct Sidebar: View {
     let preferences = state.preferences
     let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles, containers: notes.containers)
     let pinned = Set(notes.pinned)
-    let details = ListRow.details(rows, scope: scopePath, searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
+    let details = ListRow.details(rows, scope: ListRow.locationScope(place: scopePath, searchesEverywhere: notes.searchesEverywhere, query: notes.query), searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },

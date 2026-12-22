@@ -118,6 +118,12 @@ import Testing
         #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == .moveHere("A/B"))
     }
 
+    @Test func aSearchThroughEveryNoteNamesTheLocationOfEachNoteEvenInTheOpenBook() {
+        #expect(ListRow.locationScope(place: "A/B", searchesEverywhere: true, query: "q") == "")
+        #expect(ListRow.locationScope(place: "A/B", searchesEverywhere: true, query: "") == "A/B")
+        #expect(ListRow.locationScope(place: "A/B", searchesEverywhere: false, query: "q") == "A/B")
+    }
+
     @Test func everyEmptyPlaceWhereWritingMakesSenseOffersANewNote() {
         func empty(_ scope: NotesModel.Scope, query: String = "", filter: TypeFilter = .all) -> EmptyList {
             EmptyList.list(scope: scope, placeTitle: "P", query: query, failed: false, filter: filter)
