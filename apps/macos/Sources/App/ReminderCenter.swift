@@ -221,7 +221,7 @@ import UserNotifications
       return
     }
     let current = found.flatMap { $0.task.done ? nil : $0 }
-    if let current, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
+    if current != nil, let snooze = Snooze(rawValue: action), let date = snooze.date(after: Date(), calendar: Day.calendar()) {
       snoozed[id] = date
       return sync()
     }
