@@ -6,6 +6,7 @@ import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs
 import { linkTitle } from "./links.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
+import { dateRange } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -276,6 +277,9 @@ function render(state) {
       if (block.quote && block.kind !== "quote") names.push("quote");
       if (block.task) names.push("done");
       lineClass(line, names.join(" "), block.kind === "list" ? { style: "--depth:" + depth } : undefined);
+      // A task's dates move as one piece: beside the task where they fit, below it where they do not.
+      const dates = block.task !== null && dateRange(line.text);
+      if (dates) decorations.push(Decoration.mark({ class: "task-dates" }).range(from + dates.from, from + dates.to));
     } else if (item && line.text.trim() && !codeAt(from)) {
       // Later lines of an item align with its text.
       hide(from, from + /^[ \t]*/.exec(line.text)[0].length);

@@ -65,6 +65,13 @@ function parts(text) {
   if (/[📅⏰🔁✅]/u.test(body) || /\s\^[\w-]+$/.test(body)) return null;
   return { body, markers: whole.slice(body.length).replace(/^\s+/u, ""), done, trail };
 }
+// Where a task line's deadline, reminder and repeat text stands, or null when it has none that can be told apart.
+export function dateRange(text) {
+  const found = parts(text);
+  if (!found?.markers) return null;
+  const from = text.indexOf(found.markers, found.body.length);
+  return { from, to: from + found.markers.length };
+}
 // The two edits the app may ask for: the character in the box, or the deadline, reminder and repeat text. On a
 // repeating line the box only goes between open and "x": the last occurrence being completed, and that undone.
 function allowed(text, next) {
