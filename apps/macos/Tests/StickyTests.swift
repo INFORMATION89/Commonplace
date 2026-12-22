@@ -63,6 +63,25 @@ import Testing
         #expect(rig.model.typeFilter == .all && rig.model.notes.count == 3)
     }
 
+    @Test func theColorFilterSaysWhyARowLeftAndNeverHidesANewSticky() async {
+        let rig = Rig()
+        await rig.model.start()
+        await rig.model.setTypeFilter(.stickies)
+        await rig.model.newSticky()
+        let id = rig.model.notes[0].meta.id
+        await rig.model.setColorFilter(Sticky.papers[0])
+        #expect(rig.model.notes.count == 1)
+        await rig.model.setTint("wada-hermosa-pink", of: id)
+        #expect(rig.model.notes.isEmpty && rig.model.notice?.message == "It is hidden by Pale Lemon Yellow.")
+        await rig.model.setColorFilter(Sticky.papers[1])
+        #expect(rig.model.notes.count == 1)
+        await rig.model.newSticky()
+        #expect(rig.model.colorFilter == nil && rig.model.notes.count == 2)
+        await rig.model.setColorFilter(Sticky.papers[1])
+        await rig.model.setTypeFilter(.all)
+        #expect(rig.model.colorFilter == nil && rig.model.notes.count == 2)
+    }
+
     @Test func aDamagedFileLeavesTheNewStickyAnOrdinaryNote() async {
         let rig = Rig()
         rig.store.library = LooksFile(text: "{", hash: FakeStore.hash("{"))

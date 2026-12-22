@@ -126,6 +126,8 @@ final class NotesModel {
     @ObservationIgnored private var stickyRead: [String: Int64] = [:]
     /// Which kind of item the list shows. Not remembered: a list is never found filtered after a restart.
     private(set) var typeFilter = TypeFilter.all
+    /// The one paper shown in Stickies Only; nil is Any Color.
+    private(set) var colorFilter: Sticky.Paper?
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     /// Every transient message of the app goes through this one place (see `MessageCenter`).
     @ObservationIgnored let messages: MessageCenter
@@ -452,7 +454,9 @@ final class NotesModel {
         }
         guard let made else { return }
         // It must be in sight: a filter that would hide it is cleared.
-        if !typeFilter.includes(sticky: sticky) { typeFilter = .all }
+        if !typeFilter.includes(sticky: sticky) { (typeFilter, colorFilter) = (.all, nil) }
+        // A new sticky is the default paper.
+        if colorFilter != Sticky.papers[0] { colorFilter = nil }
         if sticky { performSetSticky(made.meta.id, true) }
         if jump {
             let from = visit()
@@ -1156,13 +1160,28 @@ final class NotesModel {
 
     func setTint(_ tint: String, of id: String) async {
         await enqueue {
-            self.writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
+            let saved = self.writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
+            guard saved, let shown = self.colorFilter else { return }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            // Why the row left, with the way back in the filter button above the list.
+            if tint != shown.id {
+                self.notice = Notice(kind: .info, title: "Sticky color changed", message: "It is hidden by \(shown.name).")
+            }
         }
     }
 
     func setTypeFilter(_ filter: TypeFilter) async {
         await enqueue {
             self.typeFilter = filter
+            if filter != .stickies { self.colorFilter = nil }
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+        }
+    }
+
+    /// View Options › Color, in Stickies Only.
+    func setColorFilter(_ paper: Sticky.Paper?) async {
+        await enqueue {
+            self.colorFilter = self.typeFilter == .stickies ? paper : nil
             self.attempt("Your notes could not be listed") { try self.reloadList() }
         }
     }
@@ -1521,6 +1540,7 @@ final class NotesModel {
         }
         notes = searchesEverywhere && !query.isEmpty ? listed : listed.filter(inScope)
         notes = notes.filter { typeFilter.includes(sticky: details.stickies[$0.meta.id] != nil) }
+        if let colorFilter { notes = notes.filter { details.stickies[$0.meta.id]?.paper == colorFilter } }
         containers = childContainers(of: listed)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.

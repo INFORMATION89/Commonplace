@@ -15,6 +15,15 @@ import AppKit
     var menu: [NSMenuItem] = section("Show", TypeFilter.allCases.map { filter in
       choice(filter.rawValue, checked: { notes.typeFilter == filter }) { Task { await notes.setTypeFilter(filter) } }
     })
+    if notes.typeFilter == .stickies {
+      let any = choice("Any Color", checked: { notes.colorFilter == nil }) { Task { await notes.setColorFilter(nil) } }
+      let papers = Sticky.papers.map { paper in
+        let item = choice(paper.name, checked: { notes.colorFilter == paper }) { Task { await notes.setColorFilter(paper) } }
+        item.image = StickyMenu.swatch(paper)
+        return item as NSMenuItem
+      }
+      menu += section("Color", [any] + papers)
+    }
     let nested = choice("Include Nested Notes", checked: { state.preferences.includeNested }) {
       state.preferences.includeNested.toggle()
       let include = state.preferences.includeNested

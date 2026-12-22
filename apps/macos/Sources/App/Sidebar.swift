@@ -519,7 +519,7 @@ struct Sidebar: View {
     let state = state, notes = notes
     let content = EmptyList.list(scope: notes.scope, placeTitle: notes.searchPlaceTitle, query: notes.query, failed: notes.listFailed,
       nestedHidden: !notes.includesNested && notes.binders.contains { $0.hasPrefix(scopePath + "/") },
-      filter: notes.typeFilter)
+      filter: notes.typeFilter, color: notes.colorFilter?.name)
     return ContentUnavailableView {
       Text(content.title).font(.headline)
     } description: {
@@ -534,6 +534,8 @@ struct Sidebar: View {
         state.preferences.includeNested = true
         Task { await notes.setIncludesNested(true) }
       }
+      case .clearColor:
+        Button("Any Color") { Task { await notes.setColorFilter(nil) } }.accessibilityIdentifier("emptyClearColor")
       case .clearFilter: Button("Clear Filter") { Task { await notes.setTypeFilter(.all) } }.accessibilityIdentifier("emptyClearFilter")
       case nil: EmptyView()
       }
@@ -632,6 +634,17 @@ struct ListHeader: View {
         .help("Clear Filter")
         .accessibilityLabel("Clear filter: \(notes.typeFilter.rawValue)")
         .accessibilityIdentifier("clearTypeFilter")
+        .padding(.horizontal, inset)
+        .padding(.bottom, Metric.gap)
+      }
+      if let paper = notes.colorFilter, !notes.showingDeleted && !notes.showingTasks {
+        Button { Task { await notes.setColorFilter(nil) } } label: {
+          Label(paper.name, systemImage: "xmark.circle.fill").font(.caption)
+        }
+        .buttonStyle(.borderless)
+        .help("Any Color")
+        .accessibilityLabel("Clear color filter: \(paper.name)")
+        .accessibilityIdentifier("clearColorFilter")
         .padding(.horizontal, inset)
         .padding(.bottom, Metric.gap)
       }
