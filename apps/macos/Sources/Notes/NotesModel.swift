@@ -511,9 +511,11 @@ final class NotesModel {
             undo: .task(note: item.noteID, before: item.task.line, after: replacement))
     }
 
-    /// How New Task ended. Only `.added` means what was typed is now in a note.
+    /// How New Task ended. Only `.added` and `.addedToCopy` mean what was typed is now in a note.
     enum TaskAdded: Equatable {
         case added
+        /// The note changed outside the app, so all of it with the new task went to a separate copy.
+        case addedToCopy
         /// A note called Tasks is there that this app did not set up: the person says whether to use it.
         case ask(note: String)
         /// Nothing was written, for this reason.
@@ -533,19 +535,56 @@ final class NotesModel {
         return result
     }
 
+    private static let rememberedPath = "path:"
+
+    /// Loads the new line into the open Tasks note. The task is saved by now: nothing here may report that it was
+    /// not added. If the page keeps the older text, its older base hash stops a later save from replacing the line.
+    private func showAdded(_ id: String) async {
+        var fresh: NoteContent?
+        attempt("The task was added, but the note could not be shown again") { fresh = try store.read(id) }
+        guard let fresh, !(await show(fresh, place: places.load()?.place, replacing: true)) else { return }
+        let title = "The task was added to “\(NewTask.noteTitle)”"
+        if let copy = open?.meta, copy.id != id {
+            notice = Notice(
+                kind: .warning, title: title,
+                message: "You typed while it was being added, so what was open was saved as a separate note, "
+                    + "“\(copy.title)” (file \(copy.path)), without the new task.")
+        } else if state != .failed {
+            notice = Notice(
+                kind: .warning, title: title, message: "The open note still shows the older text. Open it again.")
+        }
+    }
+
     private func performAddTask(_ line: String, using agreed: String?) async -> TaskAdded {
         do {
-            let id: String
-            if let path = try store.noteFiles().first(where: { $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame }) {
-                guard let found = try store.search("").first(where: { $0.meta.path == path })?.meta else {
-                    return .notAdded("The note “\(NewTask.noteTitle)” can’t be read, so nothing was added.")
-                }
-                guard found.id == tasksNoteID() || found.id == agreed else { return .ask(note: found.id) }
-                id = found.id
-            } else {
-                id = try store.create(title: NewTask.noteTitle, folder: "").meta.id
+            let remembered = tasksNoteID()
+            let file = try store.noteFiles().first { $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame }
+            let notes = try store.search("").map(\.meta)
+            let atName = notes.first { $0.path == file }
+            if file != nil, atName == nil {
+                return .notAdded("The note “\(NewTask.noteTitle)” can’t be read, so nothing was added.")
             }
-            rememberTasksNote(id)
+            // The note New Task wrote to before comes first, wherever it was renamed or moved to.
+            let meta: NoteMeta
+            if let own = notes.first(where: { $0.id == remembered && $0.hasStableId }) {
+                meta = own
+            } else if let atName {
+                // A note that cannot hold an id is remembered by its path instead.
+                let byPath = !atName.hasStableId && remembered == Self.rememberedPath + atName.path
+                guard atName.id == remembered || atName.id == agreed || byPath else { return .ask(note: atName.id) }
+                meta = atName
+            } else {
+                meta = try store.create(title: NewTask.noteTitle, folder: "").meta
+                if meta.path.caseInsensitiveCompare(NewTask.noteFile) != .orderedSame {
+                    // A folder or a link holds the name. The empty note just made is taken away again.
+                    try store.purge(store.delete(meta.id).deletionId)
+                    return .notAdded(
+                        "Something in your library is already called “\(NewTask.noteFile)” and is not a note, "
+                            + "so nothing was added.")
+                }
+                rememberTasksNote(meta.id)
+            }
+            let id = meta.id
             // Quick Sticky lets go of the note first, so it is not changed under its typing.
             if let refusal = await claim(id) {
                 return .notAdded([refusal.title, refusal.message].filter { !$0.isEmpty }.joined(separator: ". "))
@@ -559,28 +598,30 @@ final class NotesModel {
             }
             let note = try store.read(id)
             guard let next = NewTask.appending(line, to: note.text) else {
-                return .notAdded("A task can’t be added at the end of “\(NewTask.noteTitle)”. Close its last code block first.")
+                return .notAdded(
+                    "A task can’t be added at the end of “\(NewTask.noteTitle)”. "
+                        + "Close the code block, comment or formula left open there first.")
             }
             let saved = try store.save(id, text: next, baseHash: note.hash)
             tasksRead[id] = nil
-            if case .conflict(let copy) = saved {
+            var result = TaskAdded.added
+            switch saved {
+            case .conflict(let copy):
+                result = .addedToCopy
                 notice = Notice(
                     kind: .warning, title: "“\(NewTask.noteTitle)” changed outside the app",
-                    message: "The task was saved in a separate note, “\(copy.meta.title)” (file \(copy.meta.path)).")
-            } else if isOpen, open?.meta.id == id {
-                // The task is saved by now: nothing after this may report that it was not added. If the note
-                // cannot be read again, the page keeps the older text, and its older base hash stops a later
-                // save from replacing the new line.
-                var fresh: NoteContent?
-                attempt("The task was added, but the note could not be shown again") { fresh = try store.read(id) }
-                if let fresh { _ = await show(fresh, place: places.load()?.place, replacing: true) }
+                    message: "The whole note with your new task was saved as a separate note, “\(copy.meta.title)” "
+                        + "(file \(copy.meta.path)). “\(NewTask.noteTitle)” was left as it is.")
+            case .saved(let written):
+                rememberTasksNote(written.meta.hasStableId ? id : Self.rememberedPath + written.meta.path)
+                if isOpen, open?.meta.id == id { await showAdded(id) }
             }
             attempt("Your notes could not be listed") {
                 try reloadList()
                 if showingTasks { try reloadTasks() }
             }
             tasksMayHaveChanged?()
-            return .added
+            return result
         } catch {
             return .notAdded(describe(error))
         }

@@ -239,15 +239,22 @@ struct TaskLine: Equatable {
 /// The tag that makes an undated checkbox a task. Only the whole tag counts, and not inside code, a link or a comment.
 enum TaskTag {
     static let written = "#task"
+    private static let longest = 1000
     static func marks(_ text: String) -> Bool {
         guard text.contains(written) else { return false }
+        // The patterns below backtrack; on a very long line only a tag at either end counts.
+        guard text.utf8.count <= longest else {
+            return text.hasPrefix(written + " ") || text.hasSuffix(" " + written)
+        }
         var plain = text
         plain = plain.replacing(/(`+).*?\1/, with: "·")
         plain = plain.replacing(/<!--.*?-->|%%.*?%%/, with: "·")
         plain = plain.replacing(/!?\[\[[^\]]*\]\]/, with: "·")
         plain = plain.replacing(/!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^)]*\)|\[[^\]]*\])/, with: "·")
+        plain = plain.replacing(/\[[^\[\]]*\]/, with: "·")
+        plain = plain.replacing(/\$[^\s$](?:[^$]*[^\s$])?\$/, with: "·")
         plain = plain.replacing(/<[^>\s][^>]*>/, with: "·")
-        return plain.firstMatch(of: /(?:^|\s)#task(?![\p{L}\p{M}\p{N}_\/\-])/) != nil
+        return plain.firstMatch(of: /(?:^|\s)#task(?=$|\s|[.,;:!?)}"”])/) != nil
     }
 }
 
@@ -268,10 +275,23 @@ enum NewTask {
     /// The note with the line added after everything in it, keeping its own line ending. Nil when the line would
     /// not be read as a task there, such as after a code block left open.
     static func appending(_ line: String, to text: String) -> String? {
+        guard !leftOpen(text) else { return nil }
         let ending = text.contains("\r\n") ? "\r\n" : "\n"
         let next = text.isEmpty || text.utf8.last == 10 ? text + line + ending : text + ending + line
         let before = TaskLine.all(in: text).count, after = TaskLine.all(in: next)
         return after.count == before + 1 && after.last?.line == line && after.last?.listed == true ? next : nil
+    }
+
+    /// Whether a comment, formula or HTML block is still open at the end, where an added line would not show.
+    private static func leftOpen(_ text: String) -> Bool {
+        let plain = text.replacing(/(?m)^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/, with: "").replacing(/(`+).*?\1/, with: "")
+        func count(_ mark: String) -> Int { plain.components(separatedBy: mark).count - 1 }
+        if let open = plain.range(of: "<!--", options: .backwards),
+           plain.range(of: "-->", range: open.upperBound..<plain.endIndex) == nil { return true }
+        if count("%%") % 2 == 1 || count("$$") % 2 == 1 { return true }
+        return ["div", "details", "pre", "script", "style", "textarea"].contains {
+            count("<\($0)>") + count("<\($0) ") > count("</\($0)>")
+        }
     }
 }
 

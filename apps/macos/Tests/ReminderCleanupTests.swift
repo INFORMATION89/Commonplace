@@ -11,7 +11,7 @@ private func ticked(_ text: String) -> String { "- [x] \(text) ⏰ 2099-01-02 09
 
 /// A library on disk read by the real store and core, and what macOS would be holding after each rebuild.
 @MainActor
-private final class Mac {
+final class Mac {
     let paths: AppPaths
     let root: URL
     private(set) var model: NotesModel

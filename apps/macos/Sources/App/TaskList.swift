@@ -166,7 +166,7 @@ struct NewTaskSheet: View {
       let result = await notes.addTask(text, using: existing)
       adding = false
       switch result {
-      case .added: close()
+      case .added, .addedToCopy: close()
       case .ask(let note): existing = note
       case .notAdded(let why): failure = why
       }
