@@ -20,6 +20,8 @@ Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/comm
 Limits: the open note is not tinted (needs the new editor message proposed in EDITOR_HOST, awaiting approval), so S5a's inheritance from the writing scheme is not built; filter is not remembered after a restart; no color filter (S7); type and color stay on one device.
 Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
 
+**Quick Sticky (draft safety only; nothing to see yet).** `Notes/QuickDraft.swift` keeps typed text in a private file until it is in a note, makes one note per capture, never overwrites a change and never deletes. It is not wired to anything. Still to build: the capture window, global shortcut, File command, Float on Top, Open in Commonplace (Q1–Q5, Q2a, Q7). The window needs a second live editor page, which should be built where it can be launched and checked; Q6 and concurrent editing stay off until independent review.
+
 **Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
 
 **Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. Book group headings are text only. No "Move a Note Here…" or "Open Existing Book"; no shortcuts for Back and Forward. `library.json` is not synced. Stickies, Quick Sticky and Tasks are not built. Item 9 from Batch 1: no new lead.

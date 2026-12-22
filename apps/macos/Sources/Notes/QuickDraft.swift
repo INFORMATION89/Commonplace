@@ -1,0 +1,104 @@
+import CommonplaceCore
+import Foundation
+
+/// Draft safety for Quick Sticky (D-032 addendum; LIBRARY_UI "Mac Quick Sticky: draft safety"). No window uses it yet.
+/// What is typed is written to a private file before the library is touched, and that file is removed only once the
+/// same text is in a note.
+struct QuickDraft: Codable, Equatable {
+    var key = UUID()
+    var body = ""
+    /// The note made for this capture, its front matter and the hash it was last read with.
+    var noteID: String?
+    var header = ""
+    var baseHash = ""
+}
+
+/// Private draft files, one per capture, kept in the State folder. Never in the library, never logged.
+struct QuickDraftStore {
+    let folder: URL
+
+    private func file(_ key: UUID) -> URL { folder.appending(path: "quick-\(key.uuidString).json") }
+
+    private func ready() throws {
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // A link could point anywhere: drafts are never written through one.
+        guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+        else { throw VaultError.UnsafePath }
+    }
+
+    func keep(_ draft: QuickDraft) throws {
+        try ready()
+        try JSONEncoder().encode(draft).write(to: file(draft.key), options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file(draft.key).path)
+    }
+
+    func remove(_ key: UUID) throws {
+        guard FileManager.default.fileExists(atPath: file(key).path) else { return }
+        try FileManager.default.removeItem(at: file(key))
+    }
+
+    /// Drafts left by an earlier run. A file that cannot be read stays where it is.
+    func all() -> [QuickDraft] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix("quick-") && $0.hasSuffix(".json") }.sorted().compactMap { name in
+            (try? Data(contentsOf: folder.appending(path: name)))
+                .flatMap { try? JSONDecoder().decode(QuickDraft.self, from: $0) }
+        }
+    }
+}
+
+/// One capture: at most one note, however often saving has to be tried.
+@MainActor final class QuickCapture {
+    private(set) var draft: QuickDraft
+    private let store: any NoteStoring
+    private let drafts: QuickDraftStore
+    private var unsaved: Bool
+
+    /// A new capture, or one restored from its draft file.
+    init(store: any NoteStoring, drafts: QuickDraftStore, restoring: QuickDraft? = nil) {
+        self.store = store
+        self.drafts = drafts
+        draft = restoring ?? QuickDraft()
+        unsaved = restoring != nil
+    }
+
+    /// Keeps the text privately. The library is not touched.
+    func type(_ body: String) throws {
+        guard body != draft.body else { return }
+        draft.body = body
+        unsaved = true
+        try drafts.keep(draft)
+    }
+
+    /// Puts the text in its note, making the note on the first real input. A capture never typed in makes nothing,
+    /// and a cleared one is saved empty, never deleted. On a failure the draft file stays for another try.
+    func save() throws {
+        guard unsaved, draft.noteID != nil || !draft.body.isEmpty else { return }
+        if draft.noteID == nil {
+            let made = try store.create(title: nil, folder: "")
+            draft.noteID = made.meta.id
+            draft.header = made.text
+            draft.baseHash = made.hash
+            try drafts.keep(draft)
+        }
+        guard let id = draft.noteID else { return }
+        do {
+            switch try store.save(id, text: draft.header + draft.body, baseHash: draft.baseHash) {
+            case .saved(let note):
+                draft.baseHash = note.hash
+            case .conflict(let copy):
+                // Someone else changed the note: theirs stays, and the capture carries on in the copy.
+                draft.noteID = copy.meta.id
+                draft.baseHash = copy.hash
+            }
+        } catch VaultError.NotFound {
+            // The note was removed: the next try makes a new one for the same text.
+            draft.noteID = nil
+            try drafts.keep(draft)
+            throw VaultError.NotFound
+        }
+        unsaved = false
+        try drafts.remove(draft.key)
+    }
+}

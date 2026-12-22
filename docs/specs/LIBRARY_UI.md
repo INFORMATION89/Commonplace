@@ -149,7 +149,7 @@ Android or Windows would also need does not go in Swift.
 - Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Binder and Show in Finder need the open note to be that one target.
 - The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
 
-## Mac Quick Sticky: draft safety (proposed design, not built)
+## Mac Quick Sticky: draft safety (partly built, no window)
 
 Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-additions-approved-d-114) for tint and destinations; Loose Notes capture alone needs neither.
 
@@ -159,5 +159,7 @@ Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-add
 4. Escape closes a child menu, then hides the window and keeps the draft. Command-Return saves and closes; a failed save keeps the window open and names the note.
 5. Unsaved text is also written to a private file in the State folder (never the library, never logged) until the save succeeds, and offered again after a restart. Two drafts are listed separately; retry reuses the note already created.
 6. Clearing a saved body never deletes the note.
+
+Built in `Notes/QuickDraft.swift`, with tests: rules 1, 2, 5 (the draft files) and 6. Not built: the window, the shortcut, the File command, rules 3 and 4. Drafts are one file per capture in the private drafts folder the caller gives (the State folder). A crash between making the note and recording it in the draft can leave one empty note.
 
 This changes where recovery data lives, so it needs the independent safety review before building is called done.
