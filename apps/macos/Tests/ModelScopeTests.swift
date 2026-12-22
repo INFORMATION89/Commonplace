@@ -65,14 +65,13 @@ struct ModelScopeTests {
         #expect(rig.model.notes.map(\.meta.id) == ["trip"])
     }
 
-    @Test func aNewNoteLeavesTheBinderScope() async {
+    @Test func aNewNoteIsMadeInTheBinderOnScreen() async {
         let rig = rigWithFolders()
         await rig.model.start()
         await rig.model.showScope(.binder("Work"))
         await rig.model.newNote()
-        // New notes are made in the library's root, so the whole library is shown again.
-        #expect(rig.model.scope == .all)
-        #expect(rig.model.notes.count == 5)
+        #expect(rig.store.createdIn == ["Work"])
+        #expect(rig.model.scope == .binder("Work") && rig.model.openID == "new-1")
     }
 }
 

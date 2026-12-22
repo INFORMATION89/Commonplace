@@ -112,6 +112,8 @@ final class NotesModel {
     private(set) var containers: [ContainerRow] = []
     /// Explicit binder/book roles, kept in the library beside the looks (D-010 addendum).
     private(set) var roles = LibraryRoles()
+    /// Book symbols and colors, from the library file.
+    private(set) var details = LibraryDetails()
     private(set) var state = SaveState.none { didSet { if state != oldValue { stateChanged() } } }
     /// Every transient message of the app goes through this one place (see `MessageCenter`).
     @ObservationIgnored let messages: MessageCenter
@@ -241,6 +243,7 @@ final class NotesModel {
         await enqueue {
             self.attempt("Your binders could not be read") {
                 self.roles = try LibraryRoles(text: self.store.readRoles())
+                self.details = LibraryDetails(text: try self.store.readLibrary().text)
             }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             guard let last = self.places.load(), self.notes.contains(where: { $0.meta.id == last.id }) else {
@@ -333,23 +336,51 @@ final class NotesModel {
         await enqueue(isOpen: true) { await self.performOpen(id, place: place) }
     }
 
-    func newNote() async {
-        await enqueue {
-            guard await self.leave() else { return }
-            var made: NoteContent?
-            self.attempt("A new note could not be created") {
-                made = try self.store.create(title: nil)
-                self.showingDeleted = false
-                // A new note is made in the library's root, so the whole library shows it.
-                self.scope = .all
-                self.query = ""
-                self.searchesEverywhere = false
-                try self.reloadList()
-            }
-            guard let made, await self.show(made, place: nil) else { return }
-            self.titleFocus += 1
-            await self.page.focusTitle()
+    /// The folder a new note goes to: the binder or book on screen, else Loose Notes.
+    var newNoteFolder: String {
+        if showingDeleted || searchesEverywhere { return "" }
+        switch scope {
+        case .all, .loose: return ""
+        case .binder(let path), .book(let path): return path
         }
+    }
+
+    /// A new note where the person is, or in `place` for New Note Here.
+    func newNote(in place: String? = nil) async {
+        await enqueue { await self.performNewNote(in: place) }
+    }
+
+    private func performNewNote(in place: String?) async {
+        let folder = place ?? newNoteFolder
+        // New Note Here on another binder or book goes there first, so Back returns.
+        let jump = place != nil && (showingDeleted || newNoteFolder != folder)
+        let name = folder.split(separator: "/").last.map(String.init) ?? "Loose Notes"
+        guard await leave() else { return }
+        var made: NoteContent?
+        attempt("A new note could not be created in \(name)") {
+            // A binder or book that holds nothing has no folder yet. It is made only while it is still listed.
+            if !folder.isEmpty, try LibraryRoles(text: self.store.readRoles())[folder] != nil {
+                try self.store.ensureFolder(folder)
+            }
+            made = try self.store.create(title: nil, folder: folder)
+        }
+        guard let made else { return }
+        if jump {
+            let from = visit()
+            query = ""
+            performShow(roles.isBook(folder) ? .book(folder) : .binder(folder))
+            backVisits.append(from)
+            forwardVisits = []
+        } else {
+            if showingDeleted { scope = .all }
+            showingDeleted = false
+            attempt("Your notes could not be listed") { try reloadList() }
+        }
+        guard await show(made, place: nil) else { return }
+        // A search that does not match keeps its words: the list says where the note went instead.
+        if !query.isEmpty { notice = Notice(kind: .info, title: "Created in \(name)", message: "") }
+        titleFocus += 1
+        await page.focusTitle()
     }
 
     private func performOpen(_ id: String, place: Place?) async {
@@ -981,8 +1012,51 @@ final class NotesModel {
     // MARK: Books and filing
 
     /// Makes a book inside `binder` ("" for the root) and shows it. Its path, or nil when nothing was made.
-    @discardableResult func createBook(named name: String, under binder: String = "") async -> String? {
-        await create(.book, named: name, under: binder)
+    @discardableResult func createBook(
+        named name: String, under binder: String = "", appearance: BookAppearance = BookAppearance()
+    ) async -> String? {
+        guard let made = await create(.book, named: name, under: binder) else { return nil }
+        if appearance != BookAppearance() { await setAppearance(appearance, book: made) }
+        return made
+    }
+
+    /// Keeps a book's symbol and color. False when the library file could not take them.
+    @discardableResult func setAppearance(_ look: BookAppearance, book path: String) async -> Bool {
+        var saved = false
+        await enqueue { saved = self.performSetAppearance(look, book: path) }
+        return saved
+    }
+
+    private func performSetAppearance(_ look: BookAppearance, book path: String) -> Bool {
+        let failed = "The book’s symbol and color were not saved"
+        do {
+            // Changed meanwhile: the one change is applied again to what the file holds now.
+            for _ in 0..<2 {
+                let file = try store.readLibrary()
+                let next = try LibraryDetails.text(file.text, setting: look, book: path)
+                if next == file.text {
+                    details = LibraryDetails(text: file.text)
+                    return true
+                }
+                if case .saved(let current) = try store.saveLibrary(next, baseHash: file.hash) {
+                    details = LibraryDetails(text: current.text)
+                    return true
+                }
+            }
+            notice = Notice(kind: .error, title: failed, message: "The library file kept changing.")
+        } catch is LibraryDetails.Unwritable {
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "The library file is damaged or from a newer version, so it was left unchanged.")
+        } catch {
+            notice = Notice(kind: .error, title: failed, message: describe(error))
+        }
+        return false
+    }
+
+    /// Every note in a binder or book, including those in folders inside it.
+    func noteCount(in path: String) -> Int {
+        (try? store.search(""))?.count { $0.meta.path.hasPrefix(path + "/") } ?? 0
     }
 
     /// Makes an empty binder and shows it.

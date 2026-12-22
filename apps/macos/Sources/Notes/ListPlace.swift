@@ -31,8 +31,8 @@ struct EmptyList: Equatable {
                     action: .includeNested)
             }
             return EmptyList(title: "No books or notes yet", action: .newBook(under: path))
-        // No button: a new note would be made outside the book.
-        case .book: return EmptyList(title: "No notes in \(placeTitle)", message: "Move a note here with Move To.")
+        case .book:
+            return EmptyList(title: "No notes in \(placeTitle)", action: .newNote)
         }
     }
 }

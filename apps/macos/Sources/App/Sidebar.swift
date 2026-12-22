@@ -57,6 +57,11 @@ import UniformTypeIdentifiers
     let title: String
   }
   var moving: MoveRequest?
+  /// The book whose info is open.
+  struct InfoRequest: Identifiable, Equatable {
+    let id: String
+  }
+  var info: InfoRequest?
 }
 
 /// What the sidebar offers: the whole library, the loose notes, a binder, a book, and the ones deleted.
@@ -175,6 +180,11 @@ private struct NewContainerSheet: View {
   @State private var destination = ""
   @State private var binderName = ""
   @State private var creating = false
+  @State private var running = false
+  @State private var look = BookAppearance()
+  /// Said when the binder was made and the book was not.
+  @State private var partial: String?
+  @State private var addedBinder = ""
   private static let newBinder = "/new"
 
   var body: some View {
@@ -184,7 +194,10 @@ private struct NewContainerSheet: View {
       Text(binder ? "New Binder" : "New Book").font(.headline)
       Form {
         HStack {
-          Image(systemName: binder ? "folder" : "book.pages").accessibilityHidden(true)
+          Group {
+            if binder { Image(systemName: "folder") } else { BookIcon(look: look) }
+          }
+          .accessibilityHidden(true)
           TextField("Name", text: $state.newBookName)
         }
         Picker("In", selection: $destination) {
@@ -199,6 +212,10 @@ private struct NewContainerSheet: View {
         if inNewBinder {
           TextField(state.newBinderBase.isEmpty ? "New binder in Library" : "New binder in \(state.newBinderBase)", text: $binderName)
         }
+        if !binder { BookAppearancePickers(look: $look) }
+      }
+      if let partial {
+        Text(partial).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       if let notice = notes.notice, creating {
         Text(notice.title).font(.callout).foregroundStyle(.secondary)
@@ -208,7 +225,7 @@ private struct NewContainerSheet: View {
         Button("Cancel", role: .cancel) { state.newBookParent = nil }.keyboardShortcut(.cancelAction)
         Button("Create") { create() }
           .keyboardShortcut(.defaultAction)
-          .disabled(state.newBookName.isEmpty || (inNewBinder && binderName.isEmpty))
+          .disabled(running || state.newBookName.isEmpty || (inNewBinder && binderName.isEmpty))
       }
     }
     .padding(Metric.gap * 2)
@@ -219,17 +236,29 @@ private struct NewContainerSheet: View {
 
   private func create() {
     let name = state.newBookName
+    guard !running else { return }
     creating = true
+    running = true
+    partial = nil
     Task {
+      defer { running = false }
       var parent = destination
       if parent == Self.newBinder {
         guard let made = await notes.createBinder(named: binderName, under: state.newBinderBase) else { return }
         // Kept as the destination, so a second try does not make it twice.
         parent = made
         destination = made
+        addedBinder = made
       }
-      let made = state.newIsBinder ? await notes.createBinder(named: name, under: parent) : await notes.createBook(named: name, under: parent)
-      guard let made else { return }
+      let made = state.newIsBinder
+        ? await notes.createBinder(named: name, under: parent)
+        : await notes.createBook(named: name, under: parent, appearance: look)
+      guard let made else {
+        if !addedBinder.isEmpty {
+          partial = "The binder “\(addedBinder)” was made, but the book was not. Change the name and try again, or Cancel to keep the empty binder."
+        }
+        return
+      }
       // Its binders open, so the new one is in sight.
       let parts = made.split(separator: "/")
       if parts.count > 1 {
@@ -256,7 +285,15 @@ private struct MoveSheet: View {
       Text("Choose where to file it. A note with the same name there is never replaced.")
         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       List(choices, selection: $destination) { choice in
-        Label(choice.title, systemImage: choice.role == .book ? "book.pages" : choice.path.isEmpty ? "tray" : "folder")
+        Label {
+          Text(choice.title)
+        } icon: {
+          if choice.role == .book {
+            BookIcon(look: notes.details[choice.path])
+          } else {
+            Image(systemName: choice.path.isEmpty ? "tray" : "folder")
+          }
+        }
           .tag(choice.path)
           .disabled(choice.isCurrent)
       }
@@ -303,13 +340,19 @@ private struct BinderRows: View {
   private var row: some View {
     // A closed binder opens when a note rests over it, so it can be filed further in.
     DropTarget(destination: node.path, notes: notes, open: node.children == nil ? nil : { state.expanded.insert(node.path) }) {
-      Label(node.name, systemImage: node.isBook ? "book.pages" : "folder")
+      if node.isBook {
+        Label { Text(node.name) } icon: { BookIcon(look: notes.details[node.path]) }
+      } else {
+        Label(node.name, systemImage: "folder")
+      }
     }
     .contextMenu {
+      Button("New Note Here") { Task { await notes.newNote(in: node.path) } }
       // A book holds no books: from a book, the new one goes beside it.
-        Button("New Book…") {
-          state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
-        }
+      Button("New Book…") {
+        state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
+      }
+      if node.isBook { Button("Book Info…") { state.info = SidebarState.InfoRequest(id: node.path) } }
     }
   }
 }
@@ -394,6 +437,9 @@ struct Sidebar: View {
     .sheet(item: $state.moving) { request in
       MoveSheet(notes: notes, request: request) { state.moving = nil }
     }
+    .sheet(item: $state.info) { request in
+      BookInfoSheet(notes: notes, path: request.id) { state.info = nil }
+    }
     .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
       presenting: state.purging
@@ -438,8 +484,10 @@ struct Sidebar: View {
       },
       focusNote: { library?.focusNote() },
       openContainer: { path in Task { await notes.jumpToContainer(path) } },
-      newBook: { binder in state.askName(under: binder) })
-    let books = Set(notes.roles.folders.filter { notes.roles.isBook($0) })
+      newBook: { binder in state.askName(under: binder) },
+      newNoteHere: { path in Task { await notes.newNote(in: path); library?.focusNote() } },
+      bookInfo: { path in state.info = SidebarState.InfoRequest(id: path) })
+    let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, paper: state.paper, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
         let shown = count > 1 ? count : 0
@@ -526,6 +574,7 @@ struct ListHeader: View {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: Metric.gap) {
             backButton
+            bookMark
             title
             if !notes.showingDeleted { actions }
           }
@@ -533,6 +582,7 @@ struct ListHeader: View {
           VStack(alignment: .trailing, spacing: Metric.rowGap) {
             HStack(spacing: Metric.gap) {
               backButton
+              bookMark
               title
             }
             if !notes.showingDeleted { actions }
@@ -577,12 +627,19 @@ struct ListHeader: View {
     }
   }
 
+  @ViewBuilder private var bookMark: some View {
+    if case .book(let path) = notes.scope, !notes.showingDeleted {
+      BookIcon(look: notes.details[path]).accessibilityHidden(true)
+    }
+  }
+
   @ViewBuilder private var title: some View {
     if case .book(let path) = notes.scope, !notes.showingDeleted {
       let binder = path.split(separator: "/").dropLast().joined(separator: "/")
       Menu {
         Section(path.split(separator: "/").joined(separator: " › ")) {
           Button(binder.isEmpty ? "Show in Library" : "Show in Binder") { Task { await notes.jumpToContainer(binder) } }
+          Button("Book Info…") { state.info = SidebarState.InfoRequest(id: path) }
         }
       } label: {
         Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
@@ -626,12 +683,9 @@ struct ListHeader: View {
     .fixedSize()
   }
 
-  /// A new note is loose: from inside a binder or book the button says so.
+  /// Inside a binder or book the button says where the note goes.
   private var newNoteHelp: String? {
-    switch notes.scope {
-    case .all, .loose: nil
-    case .binder, .book: "New Note in Loose Notes"
-    }
+    notes.newNoteFolder.split(separator: "/").last.map { "New Note in \($0)" }
   }
 
   private func viewOptions() -> NSMenu {

@@ -16,6 +16,8 @@ enum Metric {
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
+  /// The gray an ink must stand out from, in light and in dark: the list's and sidebar's backgrounds.
+  static let bookInk = (light: CGFloat(0.93), dark: CGFloat(0.18))
   /// The list column's one side margin: title, search field, headings and rows line up on it.
   static let listInset = (accessory: CGFloat(14), plain: CGFloat(24))
   static let listActionSymbol: CGFloat = 15

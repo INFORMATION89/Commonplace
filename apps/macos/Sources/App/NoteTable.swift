@@ -18,6 +18,8 @@ struct NoteListActions {
   var focusNote: () -> Void
   var openContainer: (String) -> Void
   var newBook: (String) -> Void = { _ in }
+  var newNoteHere: (String) -> Void = { _ in }
+  var bookInfo: (String) -> Void = { _ in }
 }
 
 /// The table, with what the self-test needs to see: how often it was reloaded whole, and the keys a list takes.
@@ -55,8 +57,8 @@ struct NoteListView: NSViewRepresentable {
   let density: ListDensity
   let openID: String?
   let pinned: Set<String>
-  /// The folders that are books, so a row's place shows which kind it is.
-  let books: Set<String>
+  /// The folders that are books, with how each looks.
+  let books: [String: BookAppearance]
   /// The window's colour for the sticky section headings, so rows never show through them.
   let paper: NSColor?
   let actions: NoteListActions
@@ -381,11 +383,11 @@ struct NoteListView: NSViewRepresentable {
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
-      cell.show(child)
+      cell.show(child, look: view?.books[child.path])
       return cell
     case .note(let hit):
       let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
-      cell.show(hit, detail: view?.details[rows[row].id] ?? RowDetail(), books: view?.books ?? [])
+      cell.show(hit, detail: view?.details[rows[row].id] ?? RowDetail(), books: view?.books ?? [:])
       return cell
     }
   }
@@ -489,11 +491,14 @@ struct NoteListView: NSViewRepresentable {
     if let row = rows[table.clickedRow].container {
       // Selected first, so Back returns to this row.
       let index = table.clickedRow
-      menu.addItem(ActionItem(row.isBook ? "Open Book" : "Open Binder", symbol: row.isBook ? "book.pages" : "folder") { [weak table] in
+      menu.addItem(ActionItem(row.isBook ? "Open Book" : "Open Binder", symbol: view.books[row.path]?.systemName ?? "folder") { [weak table] in
         table?.selectRowIndexes([index], byExtendingSelection: false)
         view.actions.openContainer(row.path)
       })
-      if !row.isBook {
+      menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { view.actions.newNoteHere(row.path) })
+      if row.isBook {
+        menu.addItem(ActionItem("Book Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
+      } else {
         menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) })
       }
       return
@@ -509,7 +514,7 @@ struct NoteListView: NSViewRepresentable {
       menu.addItem(ActionItem("Rename") { actions.rename(hit.meta.id) })
       let place = NoteFolders(path: hit.meta.path)
       if !place.isEmpty {
-        let title = view.books.contains(place.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
+        let title = view.books[place.names.joined(separator: "/")] != nil ? "Show in Book" : "Show in Binder"
         menu.addItem(ActionItem(title) { actions.showInBinder(hit) })
       }
       menu.addItem(ActionItem("Move To…") { actions.move(hit) })
@@ -608,8 +613,18 @@ private final class ContainerCell: NSTableCellView {
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ row: ContainerRow) {
-    symbol.image = NSImage(systemSymbolName: row.isBook ? "book.pages" : "folder", accessibilityDescription: nil)
+  private var ink: NSColor?
+
+  override var backgroundStyle: NSView.BackgroundStyle { didSet { tint() } }
+
+  private func tint() {
+    symbol.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : ink ?? .secondaryLabelColor
+  }
+
+  func show(_ row: ContainerRow, look: BookAppearance?) {
+    symbol.image = NSImage(systemSymbolName: look?.systemName ?? "folder", accessibilityDescription: nil)
+    ink = look?.nsColor
+    tint()
     name.stringValue = row.name
     count.stringValue = "\(row.count)"
     setAccessibilityElement(true)
@@ -705,14 +720,18 @@ private final class NoteCell: NSTableCellView {
     let quiet: NSColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
     name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
     for label in [date, preview, folders] { label.textColor = quiet }
-    for icon in [placeIcon, pinMark] { icon.contentTintColor = quiet }
+    pinMark.contentTintColor = quiet
+    placeIcon.contentTintColor = selected ? quiet : placeInk ?? quiet
   }
 
-  func show(_ hit: NoteHit, detail: RowDetail, books: Set<String>) {
+  private var placeInk: NSColor?
+
+  func show(_ hit: NoteHit, detail: RowDetail, books: [String: BookAppearance]) {
     let title = hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title
     let place = detail.location.joined(separator: " › ")
     let path = NoteFolders(path: hit.meta.path)
-    let isBook = books.contains(path.names.joined(separator: "/"))
+    let look = books[path.names.joined(separator: "/")]
+    let isBook = look != nil
     name.stringValue = title
     date.stringValue = detail.date ?? ""
     hasDate = detail.date != nil
@@ -720,7 +739,8 @@ private final class NoteCell: NSTableCellView {
     preview.stringValue = detail.excerpt ?? ""
     preview.isHidden = detail.excerpt == nil
     folders.stringValue = place
-    placeIcon.image = NSImage(systemSymbolName: isBook ? "book.pages" : "folder", accessibilityDescription: nil)
+    placeIcon.image = NSImage(systemSymbolName: look?.systemName ?? "folder", accessibilityDescription: nil)
+    placeInk = look?.nsColor
     placeLine.isHidden = detail.location.isEmpty
     // The full title and path, when the row has cut or left them out.
     toolTip = path.isEmpty ? title : title + "\n" + path.line
