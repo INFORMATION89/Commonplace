@@ -291,7 +291,7 @@ struct NewTaskTests {
 
     @Test func nothingIsAddedWhenTheNoteCannotBeSavedOrRead() async {
         let (rig, _) = rig(remembered: "t")
-        let note = rig.note("t", "Tasks")
+        _ = rig.note("t", "Tasks")
         await rig.model.openNote("t")
         rig.page.type("typed\n")
         rig.store.failing = ["save"]

@@ -17,7 +17,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 - Nothing in this combined branch was run on screen: Add menu (header and toolbar), New Task sheet, narrow inspector, fullscreen, Reduce Transparency, dark appearance, folder drag and menus, link form.
 - The self-test was type-checked, not run.
 - Not tested: how reminder alerts are wired to their notices, the New Task “which note” sheet, and macOS notification delivery.
-- Clearing a last date in an open note also needs the editor change on `mac/stab-editor`, not merged yet; until then the editor refuses it.
+- Clearing a last date in an open note: the editor change (`mac/stab-editor`) is merged.
 - After New Task asks which note and the person picks the earlier one, it asks again each time while both exist.
 - A note with no `id:` in its file can still lose snoozes and device alert choices when it is renamed or moved outside the app, which gives it a new id.
 
