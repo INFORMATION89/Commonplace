@@ -175,7 +175,7 @@ import UserNotifications
   private func request(_ alert: TaskAlert, calendar: Calendar) -> UNNotificationRequest {
     let content = UNMutableNotificationContent()
     let shows = defaults.bool(forKey: AppConfig.remindersKey.content)
-    content.title = shows ? alert.item.task.text : TaskAlert.hidden.title
+    content.title = shows ? alert.item.task.title : TaskAlert.hidden.title
     content.body = shows ? alert.item.title : TaskAlert.hidden.body
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil

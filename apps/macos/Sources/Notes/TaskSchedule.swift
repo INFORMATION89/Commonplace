@@ -81,9 +81,13 @@ extension TaskLine {
         if let due = next.due { fields.append("📅 \(due.written)") }
         if let repeats = next.repeats { fields.append("🔁 \(repeats)") }
         let trail = String(line.reversed().prefix(while: \.isWhitespace).reversed())
-        let written = head + fields.map { " " + $0 }.joined() + trail
+        // Taking away a task's last date keeps it in Tasks (D-119): only then is the tag added.
+        let keeps = fields.isEmpty && !TaskTag.marks(text)
+        let words = keeps ? text + " " + TaskTag.written : text
+        let written = head + (keeps ? " " + TaskTag.written : "") + fields.map { " " + $0 }.joined() + trail
         // Read back before it is offered: "(due 17:00)" typed as text would otherwise become the time of a new date.
-        guard let read = TaskLine(written, number: number), read.schedule == next, read.text == text else { return nil }
+        guard let read = TaskLine(written, number: number), read.schedule == next, read.text == words,
+              !fields.isEmpty || read.listed else { return nil }
         return written
     }
 

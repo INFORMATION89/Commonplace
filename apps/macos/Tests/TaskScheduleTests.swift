@@ -20,7 +20,8 @@ struct TaskScheduleTests {
         let written = task(line).line(with: schedule)
         #expect(written == "  - [ ] Send 📎 the ⏫ details (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25  ")
         #expect(task(written!).schedule == schedule)
-        #expect(task(written!).line(with: Schedule()) == line)
+        // Cleared of its last date, it keeps its place in Tasks by the tag (D-119).
+        #expect(task(written!).line(with: Schedule()) == "  - [ ] Send 📎 the ⏫ details #task  ")
         #expect(task(line).line(with: Schedule()) == nil)
     }
 
@@ -140,7 +141,10 @@ struct TaskScheduleTests {
                 #expect(again.schedule == write.schedule.value && again.text == read.text, "\(example.name)")
                 #expect(again.line(with: write.schedule.value) == nil, "\(example.name)")
                 if read.schedule == Schedule() {
-                    #expect(bytes(again.line(with: Schedule())) == bytes(example.line), "\(example.name)")
+                    // The last date gone, the tag is added before any trailing space (D-119).
+                    let trail = String(example.line.reversed().prefix(while: \.isWhitespace).reversed())
+                    let tagged = TaskTag.marks(read.text) ? example.line : String(example.line.dropLast(trail.count)) + " #task" + trail
+                    #expect(bytes(again.line(with: Schedule())) == bytes(tagged), "\(example.name)")
                 }
             }
             for complete in example.completes {
@@ -166,7 +170,7 @@ struct TaskScheduleTests {
         for next in [noTime, noReminder, noRepeat, noDue] {
             #expect(task(written.line(with: next)!).schedule == next)
         }
-        #expect(written.line(with: Schedule()) == plain)
+        #expect(written.line(with: Schedule()) == "- [ ] a #task  ")
     }
 
     @Test func repeatsKeepTheirClockTimeThroughDaylightSaving() {

@@ -125,10 +125,17 @@ struct TaskLine: Equatable {
     /// The line up to the end of its task text, or nil when its markers cannot be told apart.
     private(set) var head: String?
 
-    /// Whether Tasks lists this line: it carries a due date, a reminder or a repeat, readable or not. A plain
-    /// checkbox stays in its note.
+    /// Whether Tasks lists this line: it carries a due date, a reminder or a repeat, readable or not, or the
+    /// `#task` tag (D-119). Any other checkbox stays in its note.
     var listed: Bool {
         due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
+            || TaskTag.marks(text)
+    }
+
+    /// The task's words as Tasks shows them: without a tag at the end.
+    var title: String {
+        let shown = String(text.replacing(/\s+#task$/, with: ""))
+        return shown.isEmpty ? text : shown
     }
 
     static func minutes(_ text: some StringProtocol) -> Int? {
@@ -226,6 +233,45 @@ struct TaskLine: Equatable {
             if let task = TaskLine(line, number: number) { found.append(task) }
         }
         return found
+    }
+}
+
+/// The tag that makes an undated checkbox a task. Only the whole tag counts, and not inside code, a link or a comment.
+enum TaskTag {
+    static let written = "#task"
+    static func marks(_ text: String) -> Bool {
+        guard text.contains(written) else { return false }
+        var plain = text
+        plain = plain.replacing(/(`+).*?\1/, with: "·")
+        plain = plain.replacing(/<!--.*?-->|%%.*?%%/, with: "·")
+        plain = plain.replacing(/!?\[\[[^\]]*\]\]/, with: "·")
+        plain = plain.replacing(/!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^)]*\)|\[[^\]]*\])/, with: "·")
+        plain = plain.replacing(/<[^>\s][^>]*>/, with: "·")
+        return plain.firstMatch(of: /(?:^|\s)#task(?![\p{L}\p{M}\p{N}_\/\-])/) != nil
+    }
+}
+
+/// A new task written at the end of a note.
+enum NewTask {
+    /// The title and file of the note New Task writes to.
+    static let noteTitle = "Tasks"
+    static var noteFile: String { noteTitle + ".md" }
+
+    /// The line for what was typed. Words that already make it a task get no tag; nil when there are no words.
+    static func line(_ typed: String) -> String? {
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return nil }
+        let line = "- [ ] " + words
+        return TaskLine(line, number: 0)?.listed == true ? line : line + " " + TaskTag.written
+    }
+
+    /// The note with the line added after everything in it, keeping its own line ending. Nil when the line would
+    /// not be read as a task there, such as after a code block left open.
+    static func appending(_ line: String, to text: String) -> String? {
+        let ending = text.contains("\r\n") ? "\r\n" : "\n"
+        let next = text.isEmpty || text.utf8.last == 10 ? text + line + ending : text + ending + line
+        let before = TaskLine.all(in: text).count, after = TaskLine.all(in: next)
+        return after.count == before + 1 && after.last?.line == line && after.last?.listed == true ? next : nil
     }
 }
 

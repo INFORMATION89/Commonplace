@@ -816,3 +816,13 @@ Model: Claude Sonnet 5.6
 The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.
 
 Model: Claude Sonnet 5.6
+
+## D-119 — Undated tasks use `#task`; New Task writes to a "Tasks" note (2026-12-22, owner approval relayed by the coordinator)
+
+- **Which checkboxes are tasks.** A checkbox line with a due date, reminder or repeat, or the whole tag `#task` (not `#tasks`, `#task/x`, or inside code, a link or a comment). Every other checkbox stays in its note. Existing checklists are never tagged or rewritten.
+- **New Task** adds `- [ ] … #task` to the end of the loose note `Tasks.md`, made on first use. A note of that name the app did not set up is used only after the person agrees. Nothing is added while that note cannot be read or saved, or while Quick Sticky keeps it.
+- **Clearing** a task's last date, reminder or repeat adds `#task` to that line only; Undo restores the line.
+- **Which note.** Remembered on this device only; nothing new is written to the library. Another device asks once.
+- **Limit.** An existing checkbox is not tagged from inside the editor: that needs a bridge change, which is not approved.
+
+Model: Claude Sonnet 5.6

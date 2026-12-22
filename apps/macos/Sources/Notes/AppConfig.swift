@@ -63,6 +63,7 @@ enum AppConfig {
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"
+    static let tasksNoteKey = "tasks.noteID"
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
 

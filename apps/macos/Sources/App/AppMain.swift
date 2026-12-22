@@ -67,6 +67,10 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       self.library = library
       let controller = WindowController(model: model, library: library)
       transport.reload = { [weak controller] in controller?.editor.reloadPage() }
+      // Which note New Task writes to, per library and on this Mac only.
+      let tasksNoteKey = AppConfig.tasksNoteKey + "." + ((try? AppPaths.evaluation())?.library.path(percentEncoded: false) ?? "")
+      notes.tasksNoteID = { UserDefaults.standard.string(forKey: tasksNoteKey) }
+      notes.rememberTasksNote = { UserDefaults.standard.set($0, forKey: tasksNoteKey) }
       model.holdLooks = { await notes.holdLooks() }
       model.releaseLooks = { notes.releaseLooks() }
       controller.editor.onPageEvent = { request in

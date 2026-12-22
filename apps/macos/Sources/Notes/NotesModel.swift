@@ -128,6 +128,10 @@ final class NotesModel {
     var tasksReadWasComplete: Bool { tasksUnread?.isEmpty == true }
     /// The id of each note file the last task read did read, by path.
     @ObservationIgnored private(set) var tasksNotes: [String: String] = [:]
+    /// The id of the note New Task writes to, remembered on this device only.
+    @ObservationIgnored var tasksNoteID: () -> String? = { nil }
+    @ObservationIgnored var rememberTasksNote: (String) -> Void = { _ in }
+    @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -499,6 +503,76 @@ final class NotesModel {
         notice = Notice(
             kind: .info, title: last ? "Completed the last occurrence" : "Moved to the next date", message: "",
             undo: .task(note: item.noteID, before: item.task.line, after: replacement))
+    }
+
+    /// How New Task ended. Only `.added` means what was typed is now in a note.
+    enum TaskAdded: Equatable {
+        case added
+        /// A note called Tasks is there that this app did not set up: the person says whether to use it.
+        case ask(note: String)
+        /// Nothing was written, for this reason.
+        case notAdded(String)
+    }
+
+    /// Adds an undated task to the end of the Tasks note, making the note the first time (D-119).
+    /// `using` is the id of a note the person has agreed to.
+    func addTask(_ typed: String, using agreed: String? = nil) async -> TaskAdded {
+        guard let line = NewTask.line(typed) else { return .notAdded("Type what the task is.") }
+        // A second click while the first is still being written adds nothing.
+        guard !addingTask else { return .notAdded("This task is already being added.") }
+        addingTask = true
+        defer { addingTask = false }
+        var result = TaskAdded.notAdded("The task could not be added.")
+        await enqueue { result = await self.performAddTask(line, using: agreed) }
+        return result
+    }
+
+    private func performAddTask(_ line: String, using agreed: String?) async -> TaskAdded {
+        do {
+            let id: String
+            if let path = try store.noteFiles().first(where: { $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame }) {
+                guard let found = try store.search("").first(where: { $0.meta.path == path })?.meta else {
+                    return .notAdded("The note “\(NewTask.noteTitle)” can’t be read, so nothing was added.")
+                }
+                guard found.id == tasksNoteID() || found.id == agreed else { return .ask(note: found.id) }
+                id = found.id
+            } else {
+                id = try store.create(title: NewTask.noteTitle, folder: "").meta.id
+            }
+            rememberTasksNote(id)
+            // Quick Sticky lets go of the note first, so it is not changed under its typing.
+            if let refusal = await claim(id) {
+                return .notAdded([refusal.title, refusal.message].filter { !$0.isEmpty }.joined(separator: ". "))
+            }
+            let isOpen = open?.meta.id == id
+            if isOpen {
+                let outcome = await performSave()
+                guard outcome == .saved || outcome == .clean, open?.meta.id == id else {
+                    return .notAdded("The note “\(NewTask.noteTitle)” has changes that aren’t saved yet, so nothing was added.")
+                }
+            }
+            let note = try store.read(id)
+            guard let next = NewTask.appending(line, to: note.text) else {
+                return .notAdded("A task can’t be added at the end of “\(NewTask.noteTitle)”. Close its last code block first.")
+            }
+            let saved = try store.save(id, text: next, baseHash: note.hash)
+            tasksRead[id] = nil
+            if case .conflict(let copy) = saved {
+                notice = Notice(
+                    kind: .warning, title: "“\(NewTask.noteTitle)” changed outside the app",
+                    message: "The task was saved in a separate note, “\(copy.meta.title)” (file \(copy.meta.path)).")
+            } else if isOpen, open?.meta.id == id {
+                _ = await show(try store.read(id), place: places.load()?.place, replacing: true)
+            }
+            attempt("Your notes could not be listed") {
+                try reloadList()
+                if showingTasks { try reloadTasks() }
+            }
+            tasksMayHaveChanged?()
+            return .added
+        } catch {
+            return .notAdded(describe(error))
+        }
     }
 
     /// The page asks to complete the repeating task whose box was checked there. A request it can no longer trust,
