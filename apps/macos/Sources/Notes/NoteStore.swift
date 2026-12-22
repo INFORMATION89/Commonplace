@@ -201,19 +201,25 @@ final class NoteStore: NoteStoring {
     /// By the exact name in the parent's listing: on a disk that ignores capitals, "work" and "Work" are one folder, and
     /// only the listing says which of the two names it has now. A listing that fails is "unknown", never "no".
     func folderState(_ folder: String) -> FolderPresence {
-        let parent = paths.library.appending(path: FolderPaths.parent(folder))
-        let names: [String]
-        do {
-            names = try FileManager.default.contentsOfDirectory(atPath: parent.path(percentEncoded: false))
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
-            return .no
-        } catch {
-            return .unknown
+        // Every part is looked for by its exact name in its parent's listing: on a disk that ignores capitals a path
+        // spelled "travel/Japan" opens "Travel/Japan", which is not the folder asked about.
+        var done: [String] = []
+        for part in folder.split(separator: "/").map(String.init) {
+            let dir = paths.library.appending(path: done.joined(separator: "/"))
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+                return .no
+            } catch {
+                return .unknown
+            }
+            guard names.contains(part) else { return .no }
+            done.append(part)
         }
-        guard names.contains(FolderPaths.name(folder)) else { return .no }
         var isFolder: ObjCBool = false
         let there = FileManager.default.fileExists(
-            atPath: paths.library.appending(path: folder).path(percentEncoded: false), isDirectory: &isFolder)
+            atPath: paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false), isDirectory: &isFolder)
         // Named in the listing yet not readable (a permission or link problem) is not known, whereas a real file is "no".
         guard there else { return .unknown }
         return isFolder.boolValue ? .yes : .no
