@@ -9,10 +9,11 @@ import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./loo
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
 
-// The app's sticky paper for this page, or none. Anything that is not a colour is none.
-const stickyOf = (paper, strong) => typeof paper === "string" && /^#[0-9a-f]{6}$/i.test(paper) ? { paper, strong: strong === true } : null;
 import { taskAt, findTask, lineChange } from "./tasks.mjs";
 import { tasks } from "./config.mjs";
+
+// The app's sticky paper for this page, or none. Anything that is not a colour is none.
+const stickyOf = (paper, strong) => typeof paper === "string" && /^#[0-9a-f]{6}$/i.test(paper) ? { paper, strong: strong === true } : null;
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 

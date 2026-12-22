@@ -4,16 +4,24 @@ import Foundation
 /// the looks file in the page's own order (the note, then the wider scopes). Nil means the fallback paper:
 /// an Automatic scheme (D-043's stable colour does not exist yet), an unknown or colourless palette, or looks this
 /// app does not read. Only for drawing; nothing is written.
-enum StickyScheme {
+struct StickyScheme {
     /// The looks format this reads (`library.looksFormat` in the editor's config).
     private static let format = 1
     /// Below this chroma a colour is a grey, as in the page's own paper tones.
     private static let colourful = 0.02
 
-    static func paper(note id: String?, looks: String, palettes: [String: [UInt32]]) -> UInt32? {
-        guard let file = try? JSONSerialization.jsonObject(with: Data(looks.utf8)) as? [String: Any],
-            let version = file["format"] as? Int, version <= format
-        else { return nil }
+    private let file: [String: Any]
+    private let palettes: [String: [UInt32]]
+
+    /// Parses the looks once, so one pass can ask about many notes.
+    init(looks: String, palettes: [String: [UInt32]]) {
+        self.palettes = palettes
+        let parsed = (try? JSONSerialization.jsonObject(with: Data(looks.utf8))) as? [String: Any]
+        let version = parsed?["format"] as? Int
+        file = version.map { $0 <= Self.format } == true ? parsed ?? [:] : [:]
+    }
+
+    func paper(note id: String?) -> UInt32? {
         let app = file["app"] as? [String: Any] ?? [:]
         let note = id.flatMap { (file["notes"] as? [String: Any])?[$0] as? [String: Any] }
         let scopes = [note?["document"], app["notebook"], app["application"]]
@@ -21,8 +29,8 @@ enum StickyScheme {
             palette != "auto"
         else { return nil }
         let custom = (app["palettes"] as? [[String: Any]] ?? []).first { $0["id"] as? String == palette }
-        let colours = palettes[palette] ?? (custom?["colors"] as? [String])?.compactMap(hex) ?? []
-        return colours.map { (hex: $0, tone: tone($0)) }.filter { $0.tone.chroma > colourful }
+        let colours = palettes[palette] ?? (custom?["colors"] as? [String])?.compactMap(Self.hex) ?? []
+        return colours.map { (hex: $0, tone: Self.tone($0)) }.filter { $0.tone.chroma > Self.colourful }
             .max { $0.tone.lightness < $1.tone.lightness }?.hex
     }
 

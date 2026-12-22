@@ -1690,15 +1690,20 @@ final class NotesModel {
         refreshPapers()
     }
 
-    private func inheritedPaper(_ id: String?) -> UInt32? {
+    private func stickyScheme() -> StickyScheme {
         if looksText == nil { looksText = try? store.readLooks().text }
-        return StickyScheme.paper(note: id, looks: looksText ?? "", palettes: paletteColors)
+        return StickyScheme(looks: looksText ?? "", palettes: paletteColors)
     }
+
+    private func inheritedPaper(_ id: String?) -> UInt32? { stickyScheme().paper(note: id) }
 
     /// The paper of a sticky that may not be listed yet, for Quick Sticky.
     func stickyPaper(tint: String?, note id: String?) -> Sticky { Sticky(tint: tint, inherited: inheritedPaper(id)) }
 
-    private func inheritPapers() { details.inherit { inheritedPaper($0) } }
+    private func inheritPapers() {
+        let scheme = stickyScheme()
+        details.inherit { scheme.paper(note: $0) }
+    }
 
     /// Works the inherited papers out again and tells the open page if its own changed.
     private func refreshPapers() {

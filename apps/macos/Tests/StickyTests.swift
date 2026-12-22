@@ -38,7 +38,7 @@ import Testing
 
     @Test func theInheritedPaperFollowsTheNoteThenTheWiderScopes() {
         let palettes: [String: [UInt32]] = ["p": [0x111111, 0x2050a0, 0xf9c1ce], "q": [0xa7d4e4], "grey": [0x202020, 0xf0f0f0]]
-        func paper(_ looks: String, _ id: String? = "n") -> UInt32? { StickyScheme.paper(note: id, looks: looks, palettes: palettes) }
+        func paper(_ looks: String, _ id: String? = "n") -> UInt32? { StickyScheme(looks: looks, palettes: palettes).paper(note: id) }
         let looks = #"{"format":1,"notes":{"n":{"document":{"palette":"q"}}},"app":{"application":{"palette":"p"}}}"#
         #expect(paper(looks) == 0xa7d4e4)
         // Another note takes the app's, and its lightest colourful one.

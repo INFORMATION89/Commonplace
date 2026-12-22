@@ -158,4 +158,46 @@ import Testing
         #expect(store.notes.values.contains { $0.meta.title == "Mine" && $0.text.hasSuffix("body") })
         #expect(store.notes.count == 2 && drafts.all().isEmpty)
     }
+
+    @Test func aRepeatingBoxAdvancesOnceAndARefusedOrStaleAskChangesNothing() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        let line = "- [ ] Water 📅 2099-01-01 🔁 every week"
+        page.text = line
+        #expect(await quick.complete(revision: 0, line: 0, text: line))
+        let advanced = "- [ ] Water 📅 2099-01-08 🔁 every week"
+        #expect(page.text == advanced)
+        // The same ask again is stale: the line and the revision have moved on.
+        #expect(await !quick.complete(revision: 0, line: 0, text: line))
+        #expect(await !quick.complete(revision: 0, line: 0, text: advanced))
+        #expect(page.text == advanced)
+        // A repeat the app cannot follow is refused.
+        let odd = "- [ ] Water 📅 2099-01-01 🔁 when it rains"
+        page.text = odd
+        #expect(await !quick.complete(revision: page.revision, line: 0, text: odd))
+        #expect(page.text == odd)
+    }
+
+    @Test func thePaperIsTheChosenOneElseInheritedElseTheDefault() async {
+        let rig = Rig()
+        rig.store.looks = LooksFile(text: #"{"format":1,"app":{"application":{"palette":"p"}}}"#, hash: "h")
+        await rig.model.start()
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        func show(_ tint: String?) async -> String? {
+            let paper = rig.model.stickyPaper(tint: tint, note: nil).css
+            quick.show(paper: paper)
+            await waitUntil { page.paper == paper }
+            return page.paper
+        }
+        // The scheme's colours are not known yet, so there is nothing to inherit.
+        let fallback = await show(nil)
+        #expect(fallback == Sticky(tint: nil).css)
+        rig.model.setPalettes(["p": [0xa7d4e4]])
+        #expect(await show(nil) == "#a7d4e4")
+        let chosen = await show("wada-hermosa-pink")
+        #expect(chosen != "#a7d4e4" && chosen != fallback)
+    }
 }

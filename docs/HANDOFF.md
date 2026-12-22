@@ -31,7 +31,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Repeats ([D-116](DECISIONS.md), built, never run).** Ends: Never or On Date. A yearly repeat from 29 February works. Checking a repeating box in the note, the Tasks list or a notification advances it the same way, with Undo. Refused with a notice: a repeat the app cannot follow, or several repeating boxes at once.
 
-**Task limits.** Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
+**Task limits.** Completing a repeat in Quick Sticky has no notice with Undo (the editor's own Undo applies) and does not carry over this Mac's alert choice. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active.
 
 **Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Left: "Created in <place>" has no Show in Book button (the open note's menu has Show in Binder); no "Move a Note Here…".
 
@@ -43,7 +43,7 @@ Check in the app: row tint in light, dark and increased contrast; the two header
 
 **Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
 
-**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 105 editor tests; type check of app and tests; 126 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+**Checks run.** Core `fmt`, `clippy` and tests; editor lint and 107 editor tests; type check of app and tests; 128 focused logic tests in 16 suites. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
 
 **Combined deferred checks, Batch 1 and 2** (all required before merge).
 - [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.
