@@ -153,9 +153,15 @@ final class QuickPanel: NSPanel {
       if let session {
         let outcome = await session.settle()
         guard self.session === session else { return }
-        if session.isBehind || outcome.closing(warned: warned) == .stay {
+        switch session.closing(after: outcome, warned: warned) {
+        case .end, .hide: break
+        case .stay:
           warned = true
           report(outcome)
+          return front()
+        case .typing:
+          show(outcome.message ?? QuickSession.stillSaving)
+          saveSoon()
           return front()
         }
       }
@@ -228,6 +234,7 @@ final class QuickPanel: NSPanel {
     saving?.cancel()
     session = nil
     warned = false
+    notes.quickStickyResolved()
   }
 
   private func show(_ text: String?) {
@@ -281,6 +288,11 @@ final class QuickPanel: NSPanel {
   private func textChanged() {
     guard let session else { return }
     session.edited()
+    saveSoon()
+  }
+
+  private func saveSoon() {
+    guard let session else { return }
     saving?.cancel()
     saving = Task {
       await session.take()
@@ -293,6 +305,7 @@ final class QuickPanel: NSPanel {
   /// Says what went wrong, never naming the text in a log. True when nothing did.
   @discardableResult private func report(_ outcome: QuickSession.Outcome) -> Bool {
     show(outcome.message)
+    if outcome.quitNotice == nil, session?.isBehind == false { notes.quickStickyResolved() }
     return outcome == .saved
   }
 
@@ -323,7 +336,14 @@ final class QuickPanel: NSPanel {
     guard let session else { return then(nil) }
     saving?.cancel()
     Task {
-      guard report(await session.settle()), self.session === session, !session.isBehind else { return }
+      let outcome = await session.settle()
+      guard self.session === session else { return }
+      let saved = report(outcome)
+      if session.isBehind {
+        show(outcome.message ?? QuickSession.stillSaving)
+        return saveSoon()
+      }
+      guard saved else { return }
       let id = session.capture.draft.noteID
       retire()
       then(id)
@@ -337,10 +357,9 @@ final class QuickPanel: NSPanel {
     Task {
       guard let session else { return hide() }
       let outcome = await session.settle()
-      // Typed during the save: the window stays, and the pause after that typing saves it.
-      guard self.session === session, !session.isBehind else { return }
+      guard self.session === session else { return }
       report(outcome)
-      switch outcome.closing(warned: warned) {
+      switch session.closing(after: outcome, warned: warned) {
       case .end:
         retire()
         hide()
@@ -348,6 +367,8 @@ final class QuickPanel: NSPanel {
       // The window stays, so the message is seen.
       case .stay: warned = true
       case .hide: hide()
+      // The pending save was cancelled above.
+      case .typing: saveSoon()
       }
     }
   }
@@ -368,6 +389,8 @@ final class QuickPanel: NSPanel {
     // With the text in neither place, or typing not yet taken, the window keeps it.
     guard outcome.isKept, !session.isBehind else {
       report(outcome)
+      // A silent page says so above; words it can still give are saved after a pause.
+      if !outcome.isSilent { saveSoon() }
       return
     }
     // Anything not in the note stays in its draft, and is offered again.
@@ -378,9 +401,12 @@ final class QuickPanel: NSPanel {
   /// Leaving the app or quitting. The notice is why a quit should wait, when words would be lost.
   @discardableResult func save() async -> Notice? {
     guard let session else { return nil }
-    let outcome = await session.settle()
+    let settled = await session.settle()
+    let outcome = session.forQuit(settled)
     report(outcome)
-    return session.isBehind ? QuickSession.Outcome.silent(kept: session.capture.isKept).quitNotice : outcome.quitNotice
+    // Held for words the page can still give: take them.
+    if session.isBehind, !settled.isSilent { saveSoon() }
+    return outcome.quitNotice
   }
 
   /// Puts the window in front, with its message.

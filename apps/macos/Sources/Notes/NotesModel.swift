@@ -67,8 +67,8 @@ final class NotesModel {
     private var looksReadable = true
     /// Quitting was cancelled once because the page gave no answer; a second quit goes ahead.
     private var quitWarned = false
-    /// Quick Sticky's reason to wait, while a quit is being asked for.
-    private var quickStickyHeld: Notice?
+    /// The Quick Sticky quit warning has been shown, and its problem has not gone since.
+    private var quickStickyWarned = false
     /// The looks file as last read or written, and looks that could not be written yet.
     private var looksBase: String?
     private var looksPending: String?
@@ -841,7 +841,7 @@ final class NotesModel {
         }
         if outcome.isSafe, let looks = taken.looks ?? looksPending { saveLooks(looks) }
         looksChanged = false
-        if outcome.isSafe, !titleUnwritten, looksPending == nil, quickStickyHeld == nil { quitWarned = false }
+        if outcome.isSafe, !titleUnwritten, looksPending == nil { quitWarned = false }
         if outcome != .failed {
             state = reported > clean ? .saving : (outcome == .conflict ? .conflict : .saved)
             if failedBefore, notice?.kind == .error { notice = nil }
@@ -1006,13 +1006,16 @@ final class NotesModel {
         unsavedCopy == nil || writeRecoveryCopy() != nil
     }
 
+    /// The Quick Sticky problem is gone or its capture ended: the next one holds a quit again.
+    func quickStickyResolved() { quickStickyWarned = false }
+
     /// Saves what is open. True when quitting loses nothing, or the text was kept in a recovery copy. A page that
     /// does not answer cancels quitting once, with an explanation; asking again goes ahead. So does Quick Sticky's
     /// own reason, when it has one.
     func prepareToQuit(quickSticky: Notice? = nil) async -> Bool {
         var allowed = true
         await enqueue {
-            self.quickStickyHeld = quickSticky
+            if quickSticky == nil { self.quickStickyWarned = false }
             let outcome = await self.performSave(forQuit: true)
             // Edits held only in memory: the person is told once and a second quit goes ahead.
             let held: Notice? =
@@ -1033,11 +1036,16 @@ final class NotesModel {
                             "The text is saved, but the looks you changed are not. Quit again to leave anyway."
                     )
                 } else {
-                    self.quickStickyHeld
+                    nil
                 }
+            // Each is told once, and only the one shown is used up; with both, the quit waits twice.
             if let held, !self.quitWarned {
                 self.quitWarned = true
                 self.notice = held
+                allowed = false
+            } else if let quickSticky, !self.quickStickyWarned {
+                self.quickStickyWarned = true
+                self.notice = quickSticky
                 allowed = false
             } else {
                 allowed = self.keepRecoveryCopy()

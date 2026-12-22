@@ -19,6 +19,9 @@ import Foundation
             }
         }
 
+        /// The page did not give its text.
+        var isSilent: Bool { if case .silent = self { true } else { false } }
+
         /// What the window says, or nil.
         var message: String? {
             let nowhere = "This Quick Sticky is not saved anywhere yet. Keep this window open; Done tries again."
@@ -58,7 +61,8 @@ import Foundation
             return message.map { Notice(kind: .error, title: "Check your Quick Sticky", message: $0) }
         }
 
-        enum Closing { case end, stay, hide }
+        /// `typing`: the page answers and has newer words than were taken, so another save is due.
+        enum Closing { case end, stay, hide, typing }
 
         /// What closing the window does. It stays while the text is in neither place, and once for a silent page.
         func closing(warned: Bool) -> Closing {
@@ -120,6 +124,18 @@ import Foundation
 
     /// The page reported a change.
     func edited() { edits += 1 }
+
+    /// What to do with the window after `settle`, before closing it or showing another draft. A silent page
+    /// holds it once; newer typing that can still be taken keeps it.
+    func closing(after outcome: Outcome, warned: Bool) -> Outcome.Closing {
+        isBehind && !outcome.isSilent ? .typing : outcome.closing(warned: warned)
+    }
+
+    /// What Done says when it has to keep the window for words not yet taken.
+    static let stillSaving = "Still saving what you typed. Choose Done again in a moment."
+
+    /// The outcome a quit is judged by: words still in the page count as not answered.
+    func forQuit(_ outcome: Outcome) -> Outcome { isBehind ? .silent(kept: capture.isKept) : outcome }
 
     /// Takes what the page holds into the private draft. False when it could not be had or kept.
     @discardableResult func take() async -> Bool {
@@ -197,6 +213,9 @@ import Foundation
         if mark(id, capture.draft.tint) { marked = id }
     }
 
-    /// The page's process ended: the next `open` starts from the draft.
-    func pageStopped() { isOpen = false }
+    /// The page's process ended: the next `open` starts from the draft, and there is nothing left to take.
+    func pageStopped() {
+        isOpen = false
+        covered = edits
+    }
 }

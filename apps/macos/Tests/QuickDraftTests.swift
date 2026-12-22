@@ -194,18 +194,81 @@ import Testing
         #expect(kept.closing(warned: false) == .hide && kept.quitNotice == nil)
     }
 
-    @Test func aSilentPageStaysOnceAndHoldsAQuitOnce() async {
+    @Test func untakenTypingWithASilentPageStaysOnceThenHidesAndHoldsAQuitOnce() async {
         let (store, page, drafts) = setup()
         let quick = session(store, page, drafts)
         #expect(await quick.open())
+        quick.edited()
         page.answers = false
-        let outcome = await quick.save()
-        #expect(outcome.closing(warned: false) == .stay && outcome.closing(warned: true) == .hide)
+        let outcome = await quick.settle()
+        #expect(quick.isBehind && outcome == .silent(kept: true) && outcome.message != nil)
+        // Closing, or showing another draft: refused once with the message, then allowed.
+        #expect(quick.closing(after: outcome, warned: false) == .stay)
+        #expect(quick.closing(after: outcome, warned: true) == .hide)
+        let notice = quick.forQuit(outcome).quitNotice
         let rig = Rig()
         await rig.model.start()
-        #expect(await !rig.model.prepareToQuit(quickSticky: outcome.quitNotice))
-        #expect(rig.model.notice == outcome.quitNotice)
-        #expect(await rig.model.prepareToQuit(quickSticky: outcome.quitNotice))
+        #expect(await !rig.model.prepareToQuit(quickSticky: notice))
+        #expect(rig.model.notice == notice && notice != nil)
+        #expect(await rig.model.prepareToQuit(quickSticky: notice))
+    }
+
+    @Test func typingThatOutlastsAWorkingSaveKeepsTheWindowForAnother() async {
+        let (store, page, drafts) = setup()
+        let quick = session(store, page, drafts)
+        #expect(await quick.open())
+        page.text = "one"
+        page.afterTake = { quick.edited() }
+        let outcome = await quick.settle()
+        #expect(outcome == .saved && quick.isBehind)
+        #expect(quick.closing(after: outcome, warned: false) == .typing)
+        #expect(quick.closing(after: outcome, warned: true) == .typing)
+        #expect(quick.forQuit(outcome).quitNotice != nil)
+        page.afterTake = nil
+        let next = await quick.save()
+        #expect(!quick.isBehind && quick.closing(after: next, warned: false) == .end)
+    }
+
+    @Test func aResolvedQuickStickyProblemLetsTheNextOneHoldAQuit() async {
+        let rig = Rig()
+        await rig.model.start()
+        let first = QuickSession.Outcome.silent(kept: true).quitNotice
+        let second = QuickSession.Outcome.failed(titleTaken: false, kept: false).quitNotice
+        #expect(await !rig.model.prepareToQuit(quickSticky: first))
+        rig.model.quickStickyResolved()
+        #expect(await !rig.model.prepareToQuit(quickSticky: second))
+        #expect(rig.model.notice == second)
+        #expect(await rig.model.prepareToQuit(quickSticky: second))
+        // A quit that finds no problem starts over too.
+        #expect(await rig.model.prepareToQuit())
+        #expect(await !rig.model.prepareToQuit(quickSticky: first))
+    }
+
+    @Test func theEditorAndQuickStickyAreEachToldBeforeAQuitGoesThrough() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.type("maybe lost")
+        rig.page.answers = false
+        let quick = QuickSession.Outcome.silent(kept: true).quitNotice
+        #expect(await !rig.model.prepareToQuit(quickSticky: quick))
+        #expect(rig.model.notice != quick)
+        #expect(await !rig.model.prepareToQuit(quickSticky: quick))
+        #expect(rig.model.notice == quick)
+        #expect(await rig.model.prepareToQuit(quickSticky: quick))
+    }
+
+    @Test func aQuitHeldForQuickStickyDoesNotUseUpTheEditorsWarning() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        let quick = QuickSession.Outcome.silent(kept: true).quitNotice
+        #expect(await !rig.model.prepareToQuit(quickSticky: quick))
+        rig.page.type("maybe lost")
+        rig.page.answers = false
+        #expect(await !rig.model.prepareToQuit(quickSticky: quick))
+        #expect(rig.model.notice != quick)
+        #expect(await rig.model.prepareToQuit(quickSticky: quick))
     }
 
     @Test func aTakenTitleThenARestartStillMakesOneNote() async throws {
