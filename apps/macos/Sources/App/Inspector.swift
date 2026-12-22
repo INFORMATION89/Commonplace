@@ -199,11 +199,14 @@ struct InfoPane: View {
   var notes: NotesModel?
   var body: some View {
     Form {
-      Section("Writing") {
-        LabeledContent("Words", value: model.statistics.words.formatted())
-        LabeledContent("Characters", value: model.statistics.characters.formatted())
-        LabeledContent("Reading time", value: "\(model.statistics.minutes) min")
-        LabeledContent("Headings", value: model.outline.count.formatted())
+      // With no note open the page still holds the last one's counts, so none are shown.
+      if notes.map({ $0.openID != nil }) ?? true {
+        Section("Writing") {
+          LabeledContent("Words", value: model.statistics.words.formatted())
+          LabeledContent("Characters", value: model.statistics.characters.formatted())
+          LabeledContent("Reading time", value: "\(model.statistics.minutes) min")
+          LabeledContent("Headings", value: model.outline.count.formatted())
+        }
       }
       if let notes {
         Section("Note") {

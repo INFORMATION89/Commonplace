@@ -122,7 +122,11 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
       shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
     ])
     contentView = container
-    palette.resized = { [weak self] in self?.fit() }
+    palette.resized = { [weak self] in
+      self?.fit()
+      // The list is only built once there is something in it, so its backdrop is cleared again then.
+      DispatchQueue.main.async { if let self, let content = self.contentView { self.clearScrollBackgrounds(content) } }
+    }
   }
   override var canBecomeKey: Bool { true }
   /// How many times it has been opened (for the self-test, which cannot hold a panel in front on a locked screen).
