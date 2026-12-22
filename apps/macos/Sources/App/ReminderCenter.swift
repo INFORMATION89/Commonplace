@@ -298,9 +298,16 @@ import UserNotifications
       notes.notice = Notice(kind: .error, title: "The reminder was not snoozed", message: "Nothing was changed.")
     }
     NSApp.activate()
-    if let found { await notes.openTask(found) } else { await notes.openNote(cleanup.note(note, path: path)) }
-    // After opening, so that the note's own loading does not replace it.
-    if action == Self.completeAction, let told = AlertCleanup.notCompleted(answer) { notes.notice = told }
+    let target = found?.noteID ?? cleanup.note(note, path: path)
+    let before = notes.notice
+    if let found { await notes.openTask(found) } else { await notes.openNote(target) }
+    // After opening, so that the note's own loading does not replace it. A Complete that wrote has returned above.
+    if action == Self.completeAction,
+      let told = AlertCleanup.completeNotice(
+        found: found?.task, written: false, opened: notes.openID == target, before: before, after: notes.notice)
+    {
+      notes.notice = told
+    }
   }
 
   /// Snooze for a note that cannot be read: the same alert again later, and kept as a snooze for when it reads.

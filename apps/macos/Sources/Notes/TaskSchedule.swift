@@ -323,11 +323,24 @@ struct AlertCleanup {
     static let unreadableNotice = Notice(
         kind: .error, title: "That note can't be read right now", message: "Nothing was changed.")
 
-    /// What to say when Complete could only open the note, since its file cannot be proved; nothing otherwise.
-    static func notCompleted(_ answer: Answer) -> Notice? {
-        guard case .open(let task) = answer, task?.task.done != true else { return nil }
-        return Notice(
-            kind: .warning, title: "The task was not completed", message: "You can tick it in the note.")
+    /// What to say after Complete was asked for and the note was only opened; nil leaves the screen as it is.
+    /// `found` is the alert's task, `opened` whether its note is the one now open, `before` and `after` the message
+    /// on screen around the opening. A message the opening raised, or an error, is never replaced.
+    static func completeNotice(found: TaskLine?, written: Bool, opened: Bool, before: Notice?, after: Notice?)
+        -> Notice?
+    {
+        guard !written, found?.done != true else { return nil }
+        let title = "The task was not completed"
+        if let after, after != before || after.kind == .error {
+            guard !opened else { return nil }
+            let message = [after.message, title + "."].filter { !$0.isEmpty }.joined(separator: " ")
+            return Notice(
+                kind: after.kind, title: after.title, message: message, undo: after.undo, reveal: after.reveal)
+        }
+        let message =
+            !opened ? "Its note could not be opened."
+            : found == nil ? "It could not be found in the note." : "You can tick it in the note."
+        return Notice(kind: .warning, title: title, message: message)
     }
 
     static func unreadableSnooze(scheduled: Bool) -> Notice {

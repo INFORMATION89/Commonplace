@@ -410,15 +410,30 @@ struct ReminderCleanupTests {
         #expect(cleanup.note(made.note, path: made.path) == made.note)
     }
 
-    @Test func completeSaysSoWhenItOnlyOpensTheNote() throws {
-        let item = try #require(TaskLine("- [ ] Call ⏰ 2099-01-02 09:00", number: 0))
-        let open = NoteTask(noteID: "a", title: "A", path: "A.md", task: item)
-        var done = open
-        done.task.done = true
-        #expect(AlertCleanup.notCompleted(.open(open))?.title == "The task was not completed")
-        #expect(AlertCleanup.notCompleted(.open(nil))?.message == "You can tick it in the note.")
-        #expect(AlertCleanup.notCompleted(.open(done)) == nil)
-        #expect(AlertCleanup.notCompleted(.act(open)) == nil && AlertCleanup.notCompleted(.unreadable) == nil)
+    @Test func completeSaysWhatReallyHappened() throws {
+        let task = try #require(TaskLine("- [ ] Call ⏰ 2099-01-02 09:00", number: 0))
+        var done = task
+        done.done = true
+        func told(
+            _ found: TaskLine?, written: Bool = false, opened: Bool = true, before: Notice? = nil, after: Notice? = nil
+        ) -> Notice? {
+            AlertCleanup.completeNotice(found: found, written: written, opened: opened, before: before, after: after)
+        }
+        let failure = Notice(kind: .error, title: "Not saved", message: "Disk full.")
+        let info = Notice(kind: .info, title: "Old", message: "")
+        // Opened normally, which is also how an unchecked alert of its own file ends when it cannot be ticked.
+        #expect(told(task)?.message == "You can tick it in the note.")
+        #expect(told(task, before: info, after: info)?.message == "You can tick it in the note.")
+        #expect(told(nil)?.message == "It could not be found in the note.")
+        // Opening failed.
+        #expect(told(task, opened: false)?.message == "Its note could not be opened.")
+        let both = told(task, opened: false, after: failure)
+        #expect(both?.title == "Not saved" && both?.message == "Disk full. The task was not completed.")
+        #expect(told(task, opened: false, before: failure, after: failure)?.kind == .error)
+        // The line was not found, or a save failure stands: that message stays.
+        #expect(told(task, after: failure) == nil)
+        #expect(told(task, before: failure, after: failure) == nil)
+        #expect(told(done) == nil && told(task, written: true) == nil)
     }
 
     @Test func aRewrittenLineKeepsItsFileWithItsChoice() {
