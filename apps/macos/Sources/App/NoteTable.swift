@@ -147,6 +147,8 @@ struct NoteListView: NSViewRepresentable {
     if moved {
       remember()
       pending = nil
+      // A chosen place fades in; typing a query, filtering and refreshing never do.
+      if old?.place != new.place, let scroll = table?.enclosingScrollView { Motion.arrive(scroll) }
     }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
     let held = moved ? nil : anchor(staying: new.rows)
