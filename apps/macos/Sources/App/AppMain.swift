@@ -71,6 +71,8 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       let tasksNoteKey = AppConfig.tasksNoteKey + "." + ((try? AppPaths.evaluation())?.library.path(percentEncoded: false) ?? "")
       notes.tasksNoteID = { UserDefaults.standard.string(forKey: tasksNoteKey) }
       notes.rememberTasksNote = { UserDefaults.standard.set($0, forKey: tasksNoteKey) }
+      let folder = library.folder
+      notes.isNameTaken = { name in folder.map { NewTask.isTaken(name, in: $0) } ?? false }
       model.holdLooks = { await notes.holdLooks() }
       model.releaseLooks = { notes.releaseLooks() }
       controller.editor.onPageEvent = { request in

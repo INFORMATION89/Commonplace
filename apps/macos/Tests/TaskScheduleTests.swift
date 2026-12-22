@@ -231,3 +231,42 @@ private struct TaskFixtures: Decodable {
         return try JSONDecoder().decode(TaskFixtures.self, from: data).cases
     }
 }
+
+/// Dates changed in the note that is open, through the page fake that keeps the page's own rule (D-119).
+@MainActor
+struct OpenNoteScheduleTests {
+    private func open(_ line: String) async -> (Rig, NoteTask) {
+        let rig = Rig()
+        rig.note("a", body: line + "\nafter\n")
+        await rig.model.openNote("a")
+        return (rig, NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine(line, number: 3)!))
+    }
+
+    private func text(_ line: String) -> String { "---\nid: a\n---\n" + line + "\nafter\n" }
+
+    @Test(arguments: [
+        "- [ ] Call 📅 2099-01-02", "  > - [ ] Call ⏰ 2099-01-02 09:00 📅 2099-01-03 🔁 every week  ",
+    ])
+    func clearingTheLastDateKeepsTheTaskAndUndoRestoresTheLine(line: String) async throws {
+        let (rig, item) = await open(line)
+        let cleared = try #require(item.task.line(with: Schedule()))
+        #expect(await rig.model.schedule(item, Schedule()))
+        #expect(rig.store.notes["a"]?.text == text(cleared))
+        #expect(cleared.contains("Call #task"))
+        rig.model.notice = Notice(kind: .info, title: "t", message: "", undo: .task(note: "a", before: line, after: cleared))
+        await rig.model.undoLast()
+        #expect(rig.store.notes["a"]?.text == text(line))
+    }
+
+    @Test func clearingOneOfTwoDatesAddsNoTag() async {
+        let (rig, item) = await open("- [ ] Call ⏰ 2099-01-02 09:00 📅 2099-01-03")
+        #expect(await rig.model.schedule(item, Schedule(due: Day("2099-01-03"))))
+        #expect(rig.store.notes["a"]?.text == text("- [ ] Call 📅 2099-01-03"))
+    }
+
+    @Test func aTaggedLineGetsNoSecondTag() async {
+        let (rig, item) = await open("- [ ] Call #task 📅 2099-01-02")
+        #expect(await rig.model.schedule(item, Schedule()))
+        #expect(rig.store.notes["a"]?.text == text("- [ ] Call #task"))
+    }
+}

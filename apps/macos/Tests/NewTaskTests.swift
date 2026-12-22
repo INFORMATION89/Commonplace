@@ -134,10 +134,131 @@ struct NewTaskTests {
         }
         let files = { try FileManager.default.contentsOfDirectory(atPath: mac.paths.library.path(percentEncoded: false)).sorted() }
         let before = try files()
+        let library = mac.paths.library
+        mac.model.isNameTaken = { NewTask.isTaken($0, in: library) }
         for _ in 0..<2 {
             guard case .notAdded = await mac.model.addTask("one") else { return #expect(Bool(false)) }
         }
         #expect(try files().filter { !$0.hasPrefix(".") } == before.filter { !$0.hasPrefix(".") })
+        #expect(try NoteStore(paths: mac.paths).listDeleted().isEmpty)
+    }
+
+    /// The real store, with what this Mac remembers kept across relaunches.
+    private func wire(_ mac: Mac, _ remembered: Remembered) {
+        mac.model.tasksNoteID = { remembered.id }
+        mac.model.rememberTasksNote = { remembered.id = $0 }
+        let library = mac.paths.library
+        mac.model.isNameTaken = { NewTask.isTaken($0, in: library) }
+    }
+
+    private final class Remembered { var id: String? }
+
+    private func text(_ mac: Mac, _ path: String) throws -> String {
+        try String(contentsOf: mac.url(path), encoding: .utf8)
+    }
+
+    @Test(arguments: ["Tasks copy.md", "Backup/Tasks.md"])
+    func aDuplicateOfTasksNeverTakesTheTaskSilently(duplicate: String) async throws {
+        let mac = try Mac()
+        let remembered = Remembered()
+        wire(mac, remembered)
+        #expect(await mac.model.addTask("one") == .added)
+        let before = try text(mac, "Tasks.md")
+        try mac.write(duplicate, before)
+        for _ in 0..<4 {
+            try mac.relaunch()
+            wire(mac, remembered)
+            let result = await mac.model.addTask("two")
+            let copy = try text(mac, duplicate)
+            #expect(copy == before)
+            // Either Tasks.md kept the id, or the person is asked.
+            switch result {
+            case .added: return
+            case .choose(let named, let earlier):
+                #expect(named.path == "Tasks.md" && earlier.path == duplicate)
+                #expect(await mac.model.addTask("two", using: named.id) == .added)
+                #expect(try text(mac, "Tasks.md").contains("two #task"))
+                return
+            case .ask(let note):
+                #expect(await mac.model.addTask("two", using: note) == .added)
+                #expect(try text(mac, "Tasks.md").contains("two #task"))
+                return
+            default: return #expect(Bool(false), "\(result)")
+            }
+        }
+    }
+
+    @Test func anArchivedTasksNoteBesideANewOneIsAskedAbout() async {
+        let (rig, remembered) = rig(remembered: "old")
+        rig.store.add("old", title: "Tasks", in: "Archive", text: "a\n")
+        #expect(await rig.model.addTask("one") == .added)
+        let new = rig.note("new", "Tasks")
+        let named = NotesModel.TaskNote(id: "new", path: "Tasks.md")
+        let earlier = NotesModel.TaskNote(id: "old", path: "Archive/Tasks.md")
+        #expect(await rig.model.addTask("two") == .choose(named: named, earlier: earlier))
+        #expect(rig.store.notes["new"]!.text == new.text)
+        #expect(await rig.model.addTask("two", using: "new") == .added)
+        #expect(remembered() == "new" && rig.store.notes["new"]!.text.hasSuffix("two #task\n"))
+        #expect(await rig.model.addTask("three") == .added)
+    }
+
+    @Test(arguments: [
+        "Dinner at Nopa $$\n", "$$$\n", "Prices: $$$\n", "100%% sure\n", "Use <pre> for code\n",
+        "> ```\n> <div>\n> ```\n", "text\n\n    <div>\n", ">     <div>\n", "---\nnote: <!--\n---\n",
+        "$$x$$\n", "$$\nx = 1 $$\n", "<DIV>\n  <p>a</p>\n</DIV>\n", "Type `<!--` here\n",
+    ])
+    func anOrdinaryNoteTakesATask(note: String) {
+        #expect(NewTask.appending("- [ ] b #task", to: note) != nil, "\(note)")
+    }
+
+    @Test(arguments: [
+        "<DIV>\n", "<section>\n", "<table>\n<tr>\n", "<div\n class=\"x\">\n", "> <div>\n", "<div>\n<div></div>\n",
+        "%% note\n", "$$\n", "text <!-- open\n",
+    ])
+    func anOpenBlockRefusesATask(note: String) {
+        #expect(NewTask.appending("- [ ] b #task", to: note) == nil, "\(note)")
+    }
+
+    @Test func aTagInsideClosingMarksStillCounts() {
+        for words in [
+            "**Call Ana #task**", "*Call #task*", "~~Call #task~~", "==Call #task==", "Call #task…", "'a #task'",
+            "’a #task’", "Call #task<br>", "Change $20 #task to US$30",
+        ] {
+            #expect(TaskLine("- [ ] " + words, number: 0)!.listed, "\(words)")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func longRunsOfBackticksAreQuick() {
+        let ticks = "a " + String(repeating: "`", count: 100_000)
+        let start = Date()
+        #expect(NewTask.appending("- [ ] b #task", to: ticks + "a\n" + String(repeating: "` ", count: 20_000)) != nil)
+        #expect(Date().timeIntervalSince(start) < 2)
+    }
+
+    @Test func anUnansweredReloadSaysToOpenTheNoteAgain() async {
+        let (rig, _) = rig(remembered: "t")
+        rig.note("t", "Tasks")
+        await rig.model.openNote("t")
+        rig.store.duringSave = { rig.page.openLate = true }
+        #expect(await rig.model.addTask("one") == .added)
+        #expect(rig.model.openID == nil)
+        #expect(rig.model.notice?.message == "The editor did not answer. Open the note again to see it.")
+    }
+
+    @Test func aConflictRaisedWhileOpeningStaysAndIsAddedTo() async {
+        let rig = Rig()
+        let note = rig.note("a", "A")
+        rig.note("b", "B")
+        await rig.model.openNote("a")
+        rig.page.type("mine\n")
+        rig.store.changeOutside("a", text: note.text + "theirs\n")
+        let before = rig.model.notice
+        await rig.model.openNote("b")
+        let after = rig.model.notice
+        #expect(after != nil && after != before)
+        let told = AlertCleanup.completeNotice(
+            found: nil, written: false, opened: rig.model.openID == "b", before: before, after: after)
+        #expect(told?.title == after?.title && told?.message == (after?.message ?? "") + " The task was not completed.")
     }
 
     @Test func theCountLeavesPlainCheckboxesOut() async {

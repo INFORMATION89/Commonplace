@@ -6,6 +6,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 
 **Done.**
 - Window and tasks: system toolbar (D-117), no extra window motion on content changes, inspector popover when narrow, undated `#task` and New Task (D-119), reminder safety fixes.
+- Review fixes: snoozes and choices follow a renamed note; New Task asks which note when two could be meant; Complete says what really happened; clearing a last date in an open note keeps the task with `#task` (owner approved).
 - Library: folder move and rename, saved order, binder color (D-118), one Add menu.
 - Editor: link form and hover fixes.
 - Combined: one Add (+) menu (New Note, New Sticky, New Task) in the list header, Tasks view included, and in the toolbar while the list is hidden; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
@@ -15,8 +16,10 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 **Risks and not verified.**
 - Nothing in this combined branch was run on screen: Add menu (header and toolbar), New Task sheet, narrow inspector, fullscreen, Reduce Transparency, dark appearance, folder drag and menus, link form.
 - The self-test was type-checked, not run.
-- Not tested: how reminder alerts are wired to their notices, Snooze when a subfolder cannot be read, and macOS notification delivery.
-- A note with no `id:` in its file loses snoozes and device alert choices when it is renamed or moved, its binder or book included.
+- Not tested: how reminder alerts are wired to their notices, the New Task “which note” sheet, and macOS notification delivery.
+- Clearing a last date in an open note also needs the editor change on `mac/stab-editor`, not merged yet; until then the editor refuses it.
+- After New Task asks which note and the person picks the earlier one, it asks again each time while both exist.
+- A note with no `id:` in its file can still lose snoozes and device alert choices when it is renamed or moved outside the app, which gives it a new id.
 
 ## Batch 2 · ungated work · 2026-12-21 · Model: Claude Sonnet 5.6
 

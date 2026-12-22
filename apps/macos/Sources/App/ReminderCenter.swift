@@ -193,8 +193,9 @@ import UserNotifications
     if defaults.object(forKey: AppConfig.remindersKey.sound) as? Bool ?? true { content.sound = .default }
     let evening = Snooze.evening.date(after: alert.fire, calendar: calendar) != nil
     // Two lines that read alike get no buttons: a click only opens the note.
+    let complete = AlertCleanup.offersComplete(alert.item, written: notes?.tasksWritten[alert.item.path])
     content.categoryIdentifier =
-      alert.ambiguous ? Self.reviewCategory : Self.category(complete: alert.item.canCheck(), evening: evening)
+      alert.ambiguous ? Self.reviewCategory : Self.category(complete: complete, evening: evening)
     // Everything the request shows or does, so an unchanged one is recognised. The id already stands for the line.
     var info = TaskAlert.userInfo(
       note: alert.item.noteID, path: alert.item.path, written: notes?.tasksWritten[alert.item.path])
@@ -264,7 +265,8 @@ import UserNotifications
     let tasks = try? notes.allTasks()
     let cleanup = cleanup
     // Nothing could be read, a folder among it perhaps: the same as an unreadable note.
-    let answer = tasks.map { cleanup.answer($0, note: note, id: id, path: path) } ?? .unreadable
+    let answer =
+      tasks.map { cleanup.answer($0, note: note, id: id, path: path, written: shown.written) } ?? .unreadable
     let snooze = Snooze(rawValue: action)
     let date = snooze?.date(after: Date(), calendar: Day.calendar())
     let found: NoteTask?
@@ -291,20 +293,22 @@ import UserNotifications
       return sync()
     }
     if writes, let current, action == Self.completeAction, current.canCheck() {
-      await notes.setTask(current, done: true)
+      // A task that was not saved says why in the window, which may be behind other apps.
+      if !(await notes.saveTask(current, done: true)) { NSApp.activate() }
       return sync()
     }
     if snooze != nil {
       notes.notice = Notice(kind: .error, title: "The reminder was not snoozed", message: "Nothing was changed.")
     }
     NSApp.activate()
-    let target = found?.noteID ?? cleanup.note(note, path: path)
+    let target = found?.noteID ?? cleanup.note(note, path: path, written: shown.written)
     let before = notes.notice
     if let found { await notes.openTask(found) } else { await notes.openNote(target) }
     // After opening, so that the note's own loading does not replace it. A Complete that wrote has returned above.
     if action == Self.completeAction,
       let told = AlertCleanup.completeNotice(
-        found: found?.task, written: false, opened: notes.openID == target, before: before, after: notes.notice)
+        found: found?.task, written: false, located: cleanup.locates(note, path: path, written: shown.written),
+        opened: notes.openID == target, before: before, after: notes.notice)
     {
       notes.notice = told
     }

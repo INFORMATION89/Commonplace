@@ -473,7 +473,7 @@ struct FolderMoveTaskTests {
     }
 
     /// Snoozes and device choices are both stored under these keys, and both go through `following`.
-    @Test func snoozesAndChoicesFollowANoteWithAnIdAndNotOneWithout() async throws {
+    @Test func snoozesAndChoicesFollowTheirNotesWithAndWithoutAnId() async throws {
         let rig = Rig()
         rig.store.add("a", title: "With id", in: "Travel/Japan", text: "---\nid: a\n---\n" + line + "\n")
         rig.store.add("b", title: "Without", text: line + "\n", hasId: false)
@@ -499,8 +499,10 @@ struct FolderMoveTaskTests {
         let kept = after.applicable(after.following(snoozed, tasks: tasks), tasks: tasks)
         let chosen = after.applicable(after.following(choices, tasks: tasks), tasks: tasks)
         let withId = TaskAlert.id(note: "a", line: try #require(tasks.first { $0.noteID == "a" }).task.line)
-        #expect(kept == [withId: until])
-        #expect(chosen == [withId: false])
+        // Without an id a note is followed while it keeps the one it has now.
+        let without = TaskAlert.id(note: "b", line: try #require(tasks.first { $0.noteID == "b" }).task.line)
+        #expect(kept == [withId: until, without: until])
+        #expect(chosen == [withId: false, without: false])
     }
 
     @Test(arguments: [true, false]) func theRememberedTasksNoteIsStillUsed(hasId: Bool) async throws {

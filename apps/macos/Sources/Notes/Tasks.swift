@@ -247,14 +247,16 @@ enum TaskTag {
             return text.hasPrefix(written + " ") || text.hasSuffix(" " + written)
         }
         var plain = text
-        plain = plain.replacing(/(`+).*?\1/, with: "·")
+        plain = CodeSpans.removed(from: plain)
         plain = plain.replacing(/<!--.*?-->|%%.*?%%/, with: "·")
         plain = plain.replacing(/!?\[\[[^\]]*\]\]/, with: "·")
         plain = plain.replacing(/!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^)]*\)|\[[^\]]*\])/, with: "·")
         plain = plain.replacing(/\[[^\[\]]*\]/, with: "·")
-        plain = plain.replacing(/\$[^\s$](?:[^$]*[^\s$])?\$/, with: "·")
-        plain = plain.replacing(/<[^>\s][^>]*>/, with: "·")
-        return plain.firstMatch(of: /(?:^|\s)#task(?=$|\s|[.,;:!?)}"”])/) != nil
+        // A "$" before a digit is money, not the end of a formula.
+        plain = plain.replacing(/\$[^\s$](?:[^$]*[^\s$])?\$(?!\d)/, with: "·")
+        plain = plain.replacing(/<[^>\s][^>]*>/, with: " ")
+        // Marks that close bold, italic, strikethrough, highlight or a quotation may follow the tag.
+        return plain.firstMatch(of: /(?:^|\s)#task(?=$|\s|[.,;:!?)}"”…*~=]|['’](?![\p{L}\p{N}]))/) != nil
     }
 }
 
@@ -263,6 +265,12 @@ enum NewTask {
     /// The title and file of the note New Task writes to.
     static let noteTitle = "Tasks"
     static var noteFile: String { noteTitle + ".md" }
+
+    /// Whether a file, folder or link in `folder` has this name in any case.
+    static func isTaken(_ name: String, in folder: URL) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        return names.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
 
     /// The line for what was typed. Words that already make it a task get no tag; nil when there are no words.
     static func line(_ typed: String) -> String? {
@@ -282,16 +290,105 @@ enum NewTask {
         return after.count == before + 1 && after.last?.line == line && after.last?.listed == true ? next : nil
     }
 
+    private static let blocks = "address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|header|main|menu|nav|ol|pre|script|section|style|table|textarea|ul"
+
     /// Whether a comment, formula or HTML block is still open at the end, where an added line would not show.
+    /// Front matter, fenced code and indented code are left out, quoted or not.
     private static func leftOpen(_ text: String) -> Bool {
-        let plain = text.replacing(/(?m)^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/, with: "").replacing(/(`+).*?\1/, with: "")
-        func count(_ mark: String) -> Int { plain.components(separatedBy: mark).count - 1 }
-        if let open = plain.range(of: "<!--", options: .backwards),
-           plain.range(of: "-->", range: open.upperBound..<plain.endIndex) == nil { return true }
-        if count("%%") % 2 == 1 || count("$$") % 2 == 1 { return true }
-        return ["div", "details", "pre", "script", "style", "textarea"].contains {
-            count("<\($0)>") + count("<\($0) ") > count("</\($0)>")
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var start = 0
+        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { start = end + 1 }
+        let opening = try? Regex("<(?:\(blocks))(?=[\\s>]|$)").ignoresCase()
+        let closing = try? Regex("</(?:\(blocks))\\s*>").ignoresCase()
+        guard let opening, let closing else { return false }
+        var fence: (mark: Character, length: Int)?
+        var comment = false, formula = false, hidden = false, inList = false
+        var depth = 0
+        for line in lines[start...] {
+            var inner = Substring(line)
+            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) { inner = inner[quote.range.upperBound...] }
+            let trimmed = inner.drop { $0 == " " || $0 == "\t" }
+            let run = trimmed.prefix { $0 == trimmed.first }.count
+            if let open = fence {
+                if trimmed.first == open.mark, run >= open.length, trimmed.dropFirst(run).allSatisfy(\.isWhitespace) {
+                    fence = nil
+                }
+                continue
+            }
+            let open = comment || formula || hidden || depth > 0
+            if !comment, let mark = trimmed.first, mark == "`" || mark == "~", run >= 3,
+               mark == "~" || !trimmed.dropFirst(run).contains("`") {
+                fence = (mark, run)
+                continue
+            }
+            let indented = inner.hasPrefix("    ") || inner.hasPrefix("\t")
+            if !indented, !trimmed.isEmpty { inList = trimmed.prefixMatch(of: /(?:[-*+]|\d+[.)])\s/) != nil }
+            if indented, !inList, !open { continue }
+            // What is left of the line outside code spans and HTML comments.
+            var rest = Substring(CodeSpans.removed(from: String(trimmed)))
+            var shown = ""
+            while !rest.isEmpty {
+                if let found = rest.range(of: comment ? "-->" : "<!--") {
+                    if !comment { shown += rest[..<found.lowerBound] }
+                    comment.toggle()
+                    rest = rest[found.upperBound...]
+                } else {
+                    if !comment { shown += rest }
+                    break
+                }
+            }
+            // A formula or Obsidian comment opens at the start of a line and closes anywhere. "$$$" is neither.
+            for (mark, isOpen) in [("$$", \Blocks.formula), ("%%", \Blocks.hidden)] {
+                var state = Blocks(formula: formula, hidden: hidden)
+                let starts = shown.hasPrefix(mark) && !shown.hasPrefix(mark + String(mark.prefix(1)))
+                if state[keyPath: isOpen] || starts, (shown.components(separatedBy: mark).count - 1) % 2 == 1 {
+                    state[keyPath: isOpen].toggle()
+                }
+                (formula, hidden) = (state.formula, state.hidden)
+            }
+            // Tags count on a line that starts an HTML block and on those inside it, not where prose names one.
+            if !formula, !hidden, depth > 0 || shown.prefixMatch(of: opening) != nil {
+                depth = max(0, depth + shown.matches(of: opening).count - shown.matches(of: closing).count)
+            }
         }
+        return comment || formula || hidden || depth > 0
+    }
+
+    private struct Blocks {
+        var formula: Bool
+        var hidden: Bool
+    }
+}
+
+/// Inline code, found in one pass however many backticks a line holds.
+private enum CodeSpans {
+    /// The line with each span of code replaced by a dot. A run of backticks closes at the next run of its length.
+    static func removed(from line: String) -> String {
+        guard line.contains("`") else { return line }
+        let characters = Array(line)
+        var runs: [(start: Int, length: Int)] = []
+        var index = 0
+        while index < characters.count {
+            guard characters[index] == "`" else { index += 1; continue }
+            var end = index
+            while end < characters.count, characters[end] == "`" { end += 1 }
+            runs.append((index, end - index))
+            index = end
+        }
+        var closing: [Int: Int] = [:]
+        var next: [Int?] = Array(repeating: nil, count: runs.count)
+        for run in runs.indices.reversed() {
+            next[run] = closing[runs[run].length]
+            closing[runs[run].length] = run
+        }
+        var result = "", copied = 0, run = 0
+        while run < runs.count {
+            guard let close = next[run] else { run += 1; continue }
+            result += String(characters[copied..<runs[run].start]) + "·"
+            copied = runs[close].start + runs[close].length
+            run = close + 1
+        }
+        return result + String(characters[copied...])
     }
 }
 

@@ -119,6 +119,8 @@ struct NewTaskSheet: View {
   @State private var text = ""
   /// A note called "Tasks" that the app did not set up, waiting for the person's yes.
   @State private var existing: String?
+  /// The note used before and a newer Tasks.md, waiting for the person to pick one.
+  @State private var choice: (named: NotesModel.TaskNote, earlier: NotesModel.TaskNote)?
   @State private var failure: String?
   @State private var adding = false
   @FocusState private var typing: Bool
@@ -143,15 +145,27 @@ struct NewTaskSheet: View {
         Text("A note called “Tasks” already exists. Add new tasks to the end of it?")
           .font(.callout).fixedSize(horizontal: false, vertical: true)
       }
+      if let choice {
+        Text("Two notes could take this task: “\(choice.named.path)” and “\(choice.earlier.path)”, used before. Which one?")
+          .font(.callout).fixedSize(horizontal: false, vertical: true)
+      }
       if let failure {
         Text("The task was not added. " + failure).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       HStack {
         Spacer()
         Button("Cancel", role: .cancel) { close() }.keyboardShortcut(.cancelAction).disabled(adding)
-        Button(existing == nil ? "Add" : "Add to “Tasks”") { add() }
-          .keyboardShortcut(.defaultAction)
-          .disabled(adding || NewTask.line(text) == nil)
+        if let choice {
+          Button("Add to “\(choice.earlier.path)”") { add(using: choice.earlier.id) }
+            .disabled(adding || NewTask.line(text) == nil)
+          Button("Add to “\(choice.named.path)”") { add(using: choice.named.id) }
+            .keyboardShortcut(.defaultAction)
+            .disabled(adding || NewTask.line(text) == nil)
+        } else {
+          Button(existing == nil ? "Add" : "Add to “Tasks”") { add(using: existing) }
+            .keyboardShortcut(.defaultAction)
+            .disabled(adding || NewTask.line(text) == nil)
+        }
       }
     }
     .padding(Metric.gap + Metric.rowGap * 2)
@@ -159,15 +173,16 @@ struct NewTaskSheet: View {
     .onAppear { typing = true }
   }
 
-  private func add() {
+  private func add(using agreed: String?) {
     guard !adding else { return }
     (adding, failure) = (true, nil)
     Task {
-      let result = await notes.addTask(text, using: existing)
+      let result = await notes.addTask(text, using: agreed)
       adding = false
       switch result {
       case .added, .addedToCopy: close()
-      case .ask(let note): existing = note
+      case .ask(let note): (existing, choice) = (note, nil)
+      case .choose(let named, let earlier): (existing, choice) = (nil, (named, earlier))
       case .notAdded(let why): failure = why
       }
     }

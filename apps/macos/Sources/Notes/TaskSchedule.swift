@@ -324,22 +324,31 @@ struct AlertCleanup {
         kind: .error, title: "That note can't be read right now", message: "Nothing was changed.")
 
     /// What to say after Complete was asked for and the note was only opened; nil leaves the screen as it is.
-    /// `found` is the alert's task, `opened` whether its note is the one now open, `before` and `after` the message
-    /// on screen around the opening. A message the opening raised, or an error, is never replaced.
-    static func completeNotice(found: TaskLine?, written: Bool, opened: Bool, before: Notice?, after: Notice?)
-        -> Notice?
-    {
+    /// `found` is the alert's task, `located` whether its note was found, `opened` whether that note is now open,
+    /// `before` and `after` the message on screen around the opening. A message the opening raised, a warning or an
+    /// error is never replaced: it is added to.
+    static func completeNotice(
+        found: TaskLine?, written: Bool, located: Bool = true, opened: Bool, before: Notice?, after: Notice?
+    ) -> Notice? {
         guard !written, found?.done != true else { return nil }
         let title = "The task was not completed"
-        if let after, after != before || after.kind == .error {
-            guard !opened else { return nil }
-            let message = [after.message, title + "."].filter { !$0.isEmpty }.joined(separator: " ")
+        if let after, after != before || after.kind != .info {
+            // "Its line changed" already says the task was left alone.
+            let sentence = title + "."
+            guard after != NotesModel.taskNotFoundNotice, !after.message.contains(sentence) else { return nil }
+            let message = [after.message, sentence].filter { !$0.isEmpty }.joined(separator: " ")
             return Notice(
                 kind: after.kind, title: after.title, message: message, undo: after.undo, reveal: after.reveal)
         }
-        let message =
-            !opened ? "Its note could not be opened."
-            : found == nil ? "It could not be found in the note." : "You can tick it in the note."
+        let message: String
+        if !opened {
+            message = "Its note could not be opened."
+        } else if let found {
+            let stuck = found.line.marked("🔁") && found.advanced(now: Date(), calendar: Day.calendar()) == nil
+            message = stuck ? "Change its dates in the note." : "You can tick it in the note."
+        } else {
+            message = located ? "Its line changed or was already completed." : "Check it in its note."
+        }
         return Notice(kind: .warning, title: title, message: message)
     }
 
@@ -351,12 +360,14 @@ struct AlertCleanup {
                 : "The reminder was not snoozed.")
     }
 
-    /// `path` is the alert's digest; alerts from an earlier build have none.
-    func answer(_ tasks: [NoteTask], note: String, id: String, path: String?) -> Answer {
+    /// `path` is the alert's digest and `written` the id its file declared; alerts from an earlier build have no path.
+    func answer(_ tasks: [NoteTask], note: String, id: String, path: String?, written declared: String? = nil) -> Answer {
         let found = TaskAlert.match(tasks, note: note, id: id)
         guard let path else { return complete ? .open(found) : .unreadable }
         if read[path] == nil, isUnread(path) { return .unreadable }
-        guard let file = file(of: note, path: path), let current = read[file] else { return .open(nil) }
+        guard let file = file(of: note, path: path, declared: declared), let current = read[file] else {
+            return .open(nil)
+        }
         let prefix = "task:\(note):"
         guard id.hasPrefix(prefix) else { return .open(nil) }
         let inFile = tasks.filter { TaskAlert.digest(path: $0.path) == file }
@@ -365,17 +376,39 @@ struct AlertCleanup {
     }
 
     /// The read file an alert's note is in: its own while that is still the same note, otherwise the only one that
-    /// declares its id. A new file under an old name is not the same note.
-    private func file(of note: String, path: String) -> String? {
+    /// declares its id, or has it now when its own file is gone. A new file under an old name is not the same note.
+    private func file(of note: String, path: String, declared: String?) -> String? {
         let declaring = written.filter { $0.value == note }.map(\.key)
-        if read[path] != nil, written[path] == note || read[path] == note || (written[path] == nil && declaring.isEmpty) {
-            return path
+        if read[path] != nil {
+            // A copy, or a note whose id the core replaces, has a new id each launch and the same written one.
+            if declared != nil && written[path] == declared { return path }
+            if written[path] == note || read[path] == note || (written[path] == nil && declaring.isEmpty) { return path }
         }
-        return declaring.count == 1 ? declaring[0] : nil
+        if declaring.count == 1 { return declaring[0] }
+        return read[path] == nil ? only(note) : nil
+    }
+
+    /// The one read file that has this id now, once every note was read.
+    private func only(_ note: String) -> String? {
+        let found = read.filter { $0.value == note }.map(\.key)
+        return complete && found.count == 1 ? found[0] : nil
+    }
+
+    /// Whether the alert's note was found, so that a line missing from it really is missing.
+    func locates(_ note: String, path: String?, written declared: String?) -> Bool {
+        guard let path else { return read.values.contains(note) }
+        return file(of: note, path: path, declared: declared) != nil
     }
 
     /// The note to open for an alert: the one now in its file, or else the one it was made for.
-    func note(_ id: String, path: String?) -> String { path.flatMap { file(of: id, path: $0) }.flatMap { read[$0] } ?? id }
+    func note(_ id: String, path: String?, written declared: String? = nil) -> String {
+        path.flatMap { file(of: id, path: $0, declared: declared) }.flatMap { read[$0] } ?? id
+    }
+
+    /// Complete is offered only where it can work: the file declares the id the alert is made under.
+    static func offersComplete(_ item: NoteTask, written: String?) -> Bool {
+        written == item.noteID && item.canCheck()
+    }
 
     /// Whether the read file at an entry's path is still the one it was made in. A file without a written id is
     /// only the same while it has none, or while it keeps the id the entry names.
@@ -384,8 +417,9 @@ struct AlertCleanup {
         return written[file.path] == file.written || (file.written == nil && current == note)
     }
 
-    /// Stored snoozes and choices under the id their file has now. A renamed file is followed only when exactly one
-    /// read file declares its written id. `homes` is where an earlier build kept each line's file.
+    /// Stored snoozes and choices under the id their file has now. A renamed file is followed only once every note was
+    /// read, and only when exactly one file declares its written id or, its old path being gone, has its id now.
+    /// `homes` is where an earlier build kept each line's file. Of two that meet, the current one stays.
     func following<Value>(_ stored: [String: Value], tasks: [NoteTask], homes: [String: String] = [:]) -> [String: Value] {
         var kept: [String: Value] = [:], moved: [String: Value] = [:]
         for (key, value) in stored {
@@ -394,16 +428,23 @@ struct AlertCleanup {
                 let line = TaskAlert.lineID(alert)
                 let paths = Set(tasks.filter { TaskAlert.id(note: $0.noteID, line: $0.task.line) == line }
                     .map { TaskAlert.digest(path: $0.path) })
-                if let path = homes[line] ?? (paths.count == 1 ? paths.first : nil) { file = (path, written[path]) }
+                // Guessed from the lines only when no copy can be hiding among unread notes.
+                if let path = homes[line] ?? (complete && paths.count == 1 ? paths.first : nil) {
+                    file = (path, written[path])
+                }
             }
             var parts = alert.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
             guard var file, parts.count > 2 else {
                 kept[key] = value
                 continue
             }
-            if !isSame(parts[1], file), let id = file.written, read[file.path] != nil || !isUnread(file.path) {
-                let declaring = written.filter { $0.value == id }.map(\.key)
-                if declaring.count == 1 { file.path = declaring[0] }
+            if complete, !isSame(parts[1], file) {
+                let declaring = file.written.map { id in written.filter { $0.value == id }.map(\.key) } ?? []
+                if declaring.count == 1 {
+                    file.path = declaring[0]
+                } else if read[file.path] == nil, let path = only(parts[1]) {
+                    file = (path, written[path])
+                }
             }
             if isSame(parts[1], file), let current = read[file.path] {
                 parts[1] = current
@@ -413,7 +454,7 @@ struct AlertCleanup {
             let next = "\(alert)@\(file.path)@\(file.written ?? "")"
             if next == key { kept[next] = value } else { moved[next] = value }
         }
-        return kept.merging(moved) { _, new in new }
+        return kept.merging(moved) { current, _ in current }
     }
 
     /// Those that may be applied now, by alert id: each only to the file it was made in, and only once that was read.

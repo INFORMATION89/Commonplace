@@ -834,8 +834,8 @@ Model: Claude Sonnet 5.5
 ## D-119 — Undated tasks use `#task`; New Task writes to a "Tasks" note (2026-12-22, owner approval relayed by the coordinator)
 
 - **Which checkboxes are tasks.** A checkbox line with a due date, reminder or repeat, or the whole tag `#task` (not `#tasks`, `#task/x`, or inside code, a link or a comment). Every other checkbox stays in its note. Existing checklists are never tagged or rewritten.
-- **New Task** adds `- [ ] … #task` to the end of the loose note `Tasks.md`, made on first use. A note of that name the app did not set up is used only after the person agrees. Nothing is added while that note cannot be read or saved, or while Quick Sticky keeps it.
-- **Clearing** a task's last date, reminder or repeat adds `#task` to that line only; Undo restores the line.
+- **New Task** adds `- [ ] … #task` to the end of the loose note `Tasks.md`, made on first use. A note of that name the app did not set up is used only after the person agrees. If the note used before is no longer `Tasks.md` and there is a `Tasks.md` too, the person is asked which. Nothing is added while that note cannot be read or saved, or while Quick Sticky keeps it.
+- **Clearing** a task's last date, reminder or repeat adds `#task` to that line only, also when the note is open (the editor may add it, and take it off again on Undo; owner approval, 2026-12-22); Undo restores the line.
 - **Which note.** Remembered on this device only; nothing new is written to the library. Another device asks once.
 - **Limit.** An existing checkbox is not tagged from inside the editor: that needs a bridge change, which is not approved.
 

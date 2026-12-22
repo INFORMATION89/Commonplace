@@ -503,8 +503,10 @@ final class FakePage: EditorPage {
         var lines = taskLines
         guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
         else { return .refused }
-        // The page makes no edit of a line it would leave as it is.
-        guard replacement != wanted else { return .refused }
+        // The page makes no edit of a line it would leave as it is, or of one the app may not write.
+        guard replacement != wanted, undo ? allowed(replacement, wanted) : allowed(wanted, replacement) else {
+            return .refused
+        }
         lines[line] = replacement
         text = lines.joined(separator: "\n")
         revision += 1
@@ -512,6 +514,35 @@ final class FakePage: EditorPage {
         return .changed
     }
     private var taskLines: [String] { text.components(separatedBy: "\n") }
+
+    /// `allowed` in editor/src/tasks.mjs, kept small: only the box differs, or only the marker text at the end, where
+    /// taking the last marker away may also add " #task" after the words.
+    private func allowed(_ text: String, _ next: String) -> Bool {
+        let (old, new) = (Array(text), Array(next))
+        if let box = old.firstIndex(of: "[").map({ $0 + 1 }), old.count == new.count, box < old.count,
+            old[..<box] == new[..<box], old[(box + 1)...] == new[(box + 1)...]
+        {
+            let pair = String([old[box], new[box]].sorted())
+            return text != next && !text.contains("✅") && (text.contains("🔁") ? pair == " x" : " xX".contains(new[box]))
+        }
+        let marker = /\s*(?:\(due \d\d:\d\d\)|📅\s*\d{4}-\d\d-\d\d|⏰\s*\d{4}-\d\d-\d\d \d\d:\d\d|🔁\s*[A-Za-z0-9, !\-]+?)$/
+        func parts(_ line: String) -> (words: Substring, marked: Bool, done: Substring, trail: Substring) {
+            var words = Substring(line)
+            let trail = words.suffix(words.reversed().prefix(while: \.isWhitespace).count)
+            words = words.dropLast(trail.count)
+            var done: Substring = ""
+            if let found = words.firstMatch(of: /\s*✅\s*\d{4}-\d\d-\d\d$/) {
+                done = words[found.range]
+                words = words[..<found.range.lowerBound]
+            }
+            let whole = words.count
+            while let found = words.firstMatch(of: marker) { words = words[..<found.range.lowerBound] }
+            return (words, words.count < whole, done, trail)
+        }
+        let (was, now) = (parts(text), parts(next))
+        guard was.done == now.done, was.trail == now.trail else { return false }
+        return was.words == now.words || (was.marked && !now.marked && String(now.words) == was.words + " #task")
+    }
 
     func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
         calls.append("saved \(taken)")
