@@ -121,6 +121,7 @@ struct BookInfoSheet: View {
       }
       HStack {
         Spacer()
+        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
         Button("Done") {
           guard look != notes.details[path] else { return close() }
           saving = true

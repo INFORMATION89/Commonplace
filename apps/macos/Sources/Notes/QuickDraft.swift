@@ -90,15 +90,22 @@ struct QuickDraftStore {
             case .conflict(let copy):
                 // Someone else changed the note: theirs stays, and the capture carries on in the copy.
                 draft.noteID = copy.meta.id
+                draft.header = Self.header(of: copy.text)
                 draft.baseHash = copy.hash
             }
         } catch VaultError.NotFound {
-            // The note was removed: the next try makes a new one for the same text.
+            // The note was removed, or is in Recently Deleted: that one stays where it is, and the next try makes a new one for the same text.
             draft.noteID = nil
             try drafts.keep(draft)
             throw VaultError.NotFound
         }
         unsaved = false
         try drafts.remove(draft.key)
+    }
+
+    /// The front matter of a note, which holds its id: the copy's own, never the original's.
+    static func header(of text: String) -> String {
+        guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n") else { return "" }
+        return String(text[..<end.upperBound])
     }
 }

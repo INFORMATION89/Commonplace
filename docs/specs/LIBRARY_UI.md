@@ -160,6 +160,6 @@ Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-add
 5. Unsaved text is also written to a private file in the State folder (never the library, never logged) until the save succeeds, and offered again after a restart. Two drafts are listed separately; retry reuses the note already created.
 6. Clearing a saved body never deletes the note.
 
-Built in `Notes/QuickDraft.swift`, with tests: rules 1, 2, 5 (the draft files) and 6. Not built: the window, the shortcut, the File command, rules 3 and 4. Drafts are one file per capture in the private drafts folder the caller gives (the State folder). A crash between making the note and recording it in the draft can leave one empty note.
+Built in `Notes/QuickDraft.swift`, with tests: rules 1, 2, 5 (the draft files) and 6. Not built: the window, the shortcut, the File command, rules 3 and 4. Drafts are one file per capture in the private drafts folder the caller gives (the State folder). A crash between making the note and recording it in the draft leaves that first note empty and the retry makes a second holding the text: text is never lost. The core's create cannot take a chosen id, so the gap stays. A capture whose note was removed or moved to Recently Deleted makes a new note; the deleted one is left as it is, to be restored or not.
 
 This changes where recovery data lives, so it needs the independent safety review before building is called done.

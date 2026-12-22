@@ -49,6 +49,20 @@ import Testing
         #expect(TaskLine.all(in: note).map(\.number) == [3, 7])
     }
 
+    @Test func fencesCloseOnlyWithTheirOwnKindAndLength() {
+        for (open, close) in [("````", "````"), ("~~~~", "~~~~~~")] {
+            let note = "\(open)\n- [ ] no\n```\n~~~\n- [ ] no\n\(close)\n- [ ] yes"
+            #expect(TaskLine.all(in: note).map(\.text) == ["yes"])
+        }
+        #expect(TaskLine.all(in: "```swift\n- [ ] no\n```` \n- [ ] yes").map(\.text) == ["yes"])
+    }
+
+    @Test func indentedQuotedAndSubtaskBoxesAreRead() {
+        let note = "- [ ] parent 🔁 every week 📅 2026-12-25\n    - [ ] child\n\t- [x] other\n> - [ ] quoted\n> ```\n> - [ ] no\n> ```\n\ntext\n\n    - [ ] code"
+        #expect(TaskLine.all(in: note).map(\.text) == ["parent", "child", "other", "quoted"])
+        #expect(TaskLine("> - [ ] quoted", number: 0)?.checked(true) == "> - [x] quoted")
+    }
+
     @Test func repeatsKeepTheirDayThroughShortMonths() {
         let last = Repeat("every month on the last")!
         #expect(last.next(after: day("2026-01-31")) == day("2026-02-28"))

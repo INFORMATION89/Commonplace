@@ -26,10 +26,9 @@ import AppKit
     menu += section("Group By", ListGrouping.allCases.filter { !($0 == .book && inBook) }.map { group in
       choice(group.rawValue, checked: { state.grouping.effective(inBook: notes.scopeIsBook) == group }) { state.preferences.choose(grouping: group) }
     })
-    // Created is offered once some note has a creation date to sort by.
-    let hasCreated = state.sorting == .created || notes.notes.contains { $0.meta.createdMs != nil }
-    menu += section("Sort By", ListSorting.allCases.filter { $0 != .created || hasCreated }.map { sort in
-      choice(sort.rawValue, checked: { state.sorting == sort }) { state.preferences.choose(sorting: sort, inBook: notes.scopeIsBook) }
+    // Always offered: notes without a creation date are grouped under Unknown.
+    menu += section("Sort By", ListSorting.allCases.map { sort in
+      choice(sort == .created ? "Date Created" : sort.rawValue, checked: { state.sorting == sort }) { state.preferences.choose(sorting: sort, inBook: notes.scopeIsBook) }
     })
     menu.append(.separator())
     for (index, reversed) in [false, true].enumerated() {

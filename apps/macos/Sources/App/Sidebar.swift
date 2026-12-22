@@ -352,7 +352,7 @@ private struct BinderRows: View {
       }
     }
     .contextMenu {
-      Button("New Note Here") { Task { await notes.newNote(in: node.path) } }
+      Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
       // A book holds no books: from a book, the new one goes beside it.
       Button("New Book…") {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)

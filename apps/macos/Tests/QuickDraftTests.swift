@@ -35,6 +35,17 @@ import Testing
         #expect(store.notes.count == 1)
     }
 
+    /// The one gap: a crash after the note was made and before the draft recorded it. Nothing typed is lost; the
+    /// first, empty note stays.
+    @Test func aCrashWhileMakingTheNoteLeavesAtMostAnEmptyOne() throws {
+        let (store, drafts) = setup()
+        _ = try store.create(title: nil, folder: "")
+        try drafts.keep(QuickDraft(body: "Ask Emi"))
+        try QuickCapture(store: store, drafts: drafts, restoring: drafts.all().first).save()
+        #expect(store.notes.count == 2)
+        #expect(store.notes.values.filter { $0.text.hasSuffix("Ask Emi") }.count == 1)
+    }
+
     @Test func aChangeElsewhereIsNeverOverwritten() throws {
         let (store, drafts) = setup()
         let capture = QuickCapture(store: store, drafts: drafts)
@@ -46,7 +57,11 @@ import Testing
         try capture.save()
         #expect(store.notes[id]?.text == "theirs" && capture.draft.noteID != id)
         #expect(store.notes.count == 2)
-        store.removeOutside(try #require(capture.draft.noteID))
+        let copy = try #require(capture.draft.noteID)
+        try capture.type("mine again")
+        try capture.save()
+        #expect(store.notes[copy]?.text == "---\nid: \(copy)\n---\nmine again" && store.notes[id]?.text == "theirs")
+        store.removeOutside(copy)
         try capture.type("mine still")
         #expect(throws: (any Error).self) { try capture.save() }
         try capture.save()

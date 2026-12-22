@@ -1,10 +1,15 @@
 import AppKit
 
 /// The sticky commands for one note, the same in its row menu and in Note Options. A note with no id of its own yet
-/// cannot be marked, so none are offered for it.
+/// cannot be marked; the command is shown greyed with what to do (saving gives it an id).
 @MainActor enum StickyMenu {
   static func items(_ id: String, stable: Bool, _ notes: NotesModel) -> [NSMenuItem] {
-    guard stable else { return [] }
+    guard stable else {
+      let item = ActionItem("Make Sticky — Edit the Note First") {}
+      item.available = { false }
+      item.isEnabled = false
+      return [item]
+    }
     guard let sticky = notes.details.stickies[id] else {
       return [ActionItem("Make Sticky") { Task { await notes.setSticky(id, true) } }]
     }
