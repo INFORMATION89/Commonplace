@@ -75,8 +75,12 @@ export function dateFields(text) {
   const at = (day, clock) => {
     if (!day) return null;
     const [year, month, number] = day.split("-").map(Number), [hours, minutes] = (clock ?? "00:00").split(":").map(Number);
-    const value = new Date(year, month - 1, number, hours, minutes);
-    return value.getMonth() === month - 1 && value.getDate() === number ? { date: value, timed: !!clock } : undefined;
+    // A date without a time is read at noon, which no clock change skips.
+    const value = new Date(year, month - 1, number, clock ? hours : 12, minutes);
+    // What does not read back as written (a year before 100, a time the clocks skip) is left as Markdown.
+    const same = value.getFullYear() === year && value.getMonth() === month - 1 && value.getDate() === number
+      && (!clock || value.getHours() === hours && value.getMinutes() === minutes);
+    return same ? { date: value, timed: !!clock } : undefined;
   };
   const due = /📅\s*(\d{4}-\d{2}-\d{2})/u.exec(source), reminder = /⏰\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/u.exec(source);
   const read = { due: at(due?.[1], new RegExp(`\\(due (${time})\\)`, "u").exec(source)?.[1]), reminder: at(reminder?.[1], reminder?.[2]),

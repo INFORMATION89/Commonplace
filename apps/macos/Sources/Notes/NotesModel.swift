@@ -116,6 +116,8 @@ final class NotesModel {
     @ObservationIgnored var taskRewritten: ((_ old: String, _ new: String) -> Void)?
     /// False when the last read of every task could not read some note.
     @ObservationIgnored private(set) var tasksReadWasComplete = true
+    /// The notes that read did see, leaving out conflict copies, which can stand in under an unread note's id.
+    @ObservationIgnored private(set) var tasksReadNotes: Set<String> = []
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
     @ObservationIgnored private var tasksRead: [String: (at: Int64, tasks: [TaskLine])] = [:]
@@ -424,8 +426,16 @@ final class NotesModel {
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
         var complete = true
-        defer { tasksReadWasComplete = complete }
-        return try store.search("").flatMap { hit -> [NoteTask] in
+        var read: Set<String> = []
+        defer { (tasksReadWasComplete, tasksReadNotes) = (complete, read) }
+        let hits = try store.search("")
+        // The core leaves a note it cannot read out of the search without saying so.
+        if let files = try? store.noteFiles() {
+            complete = Set(files).isSubset(of: hits.map(\.meta.path))
+        } else {
+            complete = false
+        }
+        return hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
             var lines = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs ? $0.tasks : nil }
             if lines == nil {
@@ -436,6 +446,7 @@ final class NotesModel {
                     complete = false
                 }
             }
+            if lines != nil, !meta.path.contains(" (conflict ") { read.insert(meta.id) }
             return (lines ?? []).map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
     }

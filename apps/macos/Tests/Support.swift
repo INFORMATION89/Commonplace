@@ -146,6 +146,11 @@ final class FakeStore: NoteStoring {
         pins.removeAll { $0 == id }
     }
 
+    func noteFiles() throws -> [String] {
+        try check("noteFiles")
+        return notes.values.map(\.meta.path)
+    }
+
     func search(_ query: String) throws -> [NoteHit] {
         try check("search")
         listings += 1

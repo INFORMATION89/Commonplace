@@ -7,6 +7,8 @@ import Foundation
 protocol NoteStoring: AnyObject {
     /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
     func search(_ query: String) throws -> [NoteHit]
+    /// The path in the library of every file that is a note, whether or not it can be read.
+    func noteFiles() throws -> [String]
     /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
     func pinned() throws -> [String]
     func pin(_ id: String) throws
@@ -64,6 +66,27 @@ final class NoteStore: NoteStoring {
     }
 
     func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
+    func noteFiles() throws -> [String] { try Self.noteFiles(in: paths.library) }
+
+    /// The same files the core lists (`collect` in vault.rs): `.md` in any case, leaving out hidden names, links and
+    /// the attachments folder at the top. Search silently drops one it cannot read, so this is how that shows.
+    static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
+        let manager = FileManager.default
+        let directory = folder.isEmpty ? library : library.appending(path: folder)
+        return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap { name -> [String] in
+            guard !name.hasPrefix(".") else { return [] }
+            let path = folder.isEmpty ? name : "\(folder)/\(name)"
+            let kind = try manager.attributesOfItem(atPath: library.appending(path: path).path(percentEncoded: false))[.type]
+                as? FileAttributeType
+            if kind == .typeSymbolicLink { return [] }
+            if kind == .typeDirectory {
+                if folder.isEmpty && name.lowercased() == AppConfig.attachmentFolder { return [] }
+                return try noteFiles(in: library, folder: path)
+            }
+            return (name as NSString).pathExtension.lowercased() == "md" ? [path] : []
+        }
+    }
+
     func pinned() throws -> [String] { try vault.listPinned() }
     func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
     func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }

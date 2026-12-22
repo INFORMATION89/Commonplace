@@ -92,24 +92,23 @@ import UserNotifications
     let now = Date(), calendar = Day.calendar()
     let upcoming = TaskAlert.plan(
       tasks, allowed: allowed, overrides: overrides, snoozed: snoozed, now: now, calendar: calendar, limit: .max)
-    let permitted = permission == .authorized || permission == .provisional
-    let plan = permitted ? Array(upcoming.prefix(AppConfig.pendingAlerts)) : []
-    let planned = Set(plan.map(\.id))
     let open = Set(tasks.filter { !$0.task.done }.map { TaskAlert.id(note: $0.noteID, line: $0.task.line) })
-    // A note that could not be read is not a task that is gone: nothing is forgotten or cancelled on its account.
-    let complete = notes.tasksReadWasComplete
-    if complete {
-      snoozed = snoozed.filter { (open.contains($0.key) || rewritten.contains($0.key)) && $0.value > now }
-      overrides = TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten)
-    }
+    let cleanup = AlertCleanup(read: notes.tasksReadNotes, complete: notes.tasksReadWasComplete)
+    snoozed = cleanup.snoozed(snoozed, open: open, keeping: rewritten, now: now)
+    overrides = cleanup.overrides(overrides, tasks: tasks, keeping: rewritten)
+    let requests = await center.pendingNotificationRequests()
     let waiting = Dictionary(
-      await center.pendingNotificationRequests().map { ($0.identifier, $0.content.userInfo["stamp"] as? String) },
-      uniquingKeysWith: { first, _ in first })
-    if complete {
-      center.removePendingNotificationRequests(withIdentifiers: waiting.keys.filter { !planned.contains($0) })
-      let shown = await center.deliveredNotifications().map(\.request.identifier)
-      center.removeDeliveredNotifications(withIdentifiers: shown.filter { !open.contains(TaskAlert.lineID($0)) })
+      requests.map { ($0.identifier, $0.content.userInfo["stamp"] as? String) }, uniquingKeysWith: { first, _ in first })
+    let owners = Dictionary(
+      requests.map { ($0.identifier, $0.content.userInfo["note"] as? String) }, uniquingKeysWith: { first, _ in first })
+    let permitted = permission == .authorized || permission == .provisional
+    let plan = permitted ? Array(upcoming.prefix(max(AppConfig.pendingAlerts - cleanup.kept(owners), 0))) : []
+    center.removePendingNotificationRequests(withIdentifiers: cleanup.cancelled(owners, planned: Set(plan.map(\.id))))
+    let shown = await center.deliveredNotifications().map {
+      ($0.request.identifier, $0.request.content.userInfo["note"] as? String)
     }
+    center.removeDeliveredNotifications(
+      withIdentifiers: cleanup.removed(Dictionary(shown, uniquingKeysWith: { first, _ in first }), open: open))
     var accepted = 0
     for alert in plan {
       let next = request(alert, calendar: calendar)
@@ -120,7 +119,7 @@ import UserNotifications
         accepted += 1
       }
     }
-    (scheduled, total, unread) = (accepted, upcoming.count, !complete)
+    (scheduled, total, unread) = (accepted, upcoming.count, !cleanup.complete)
     refill?.cancel()
     if let first = plan.first, upcoming.count > plan.count {
       let wait = max(first.fire.timeIntervalSinceNow, 0) + 60

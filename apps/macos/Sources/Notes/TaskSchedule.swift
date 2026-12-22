@@ -232,6 +232,44 @@ struct TaskAlert: Equatable, Identifiable {
     }
 }
 
+/// What a rebuild may cancel or forget, decided per note: an alert's own note was read, or every note was. A note
+/// that could not be read is not a task that is gone.
+struct AlertCleanup {
+    var read: Set<String>
+    var complete: Bool
+
+    func settled(_ note: String?) -> Bool { complete || note.map(read.contains) == true }
+
+    /// The note an alert or line id names.
+    static func note(of id: String) -> String? {
+        let parts = id.split(separator: ":")
+        return parts.count > 2 ? String(parts[1]) : nil
+    }
+
+    /// Waiting alerts, by id and note, that stay only because their note was not read. They still take a place.
+    func kept(_ waiting: [String: String?]) -> Int { waiting.values.filter { !settled($0) }.count }
+
+    func cancelled(_ waiting: [String: String?], planned: Set<String>) -> [String] {
+        waiting.filter { !planned.contains($0.key) && settled($0.value) }.map(\.key)
+    }
+
+    /// Shown alerts whose line is no longer an open task.
+    func removed(_ shown: [String: String?], open: Set<String>) -> [String] {
+        shown.filter { !open.contains(TaskAlert.lineID($0.key)) && settled($0.value) }.map(\.key)
+    }
+
+    func snoozed(_ snoozed: [String: Date], open: Set<String>, keeping: Set<String>, now: Date) -> [String: Date] {
+        snoozed.filter {
+            !settled(Self.note(of: $0.key)) || (open.contains($0.key) || keeping.contains($0.key)) && $0.value > now
+        }
+    }
+
+    func overrides(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String>) -> [String: Bool] {
+        let pruned = TaskAlert.pruned(overrides, tasks: tasks, keeping: keeping)
+        return overrides.filter { pruned[$0.key] != nil || !settled(Self.note(of: $0.key)) }
+    }
+}
+
 /// "Alert on this device" for one reminder.
 enum Alerting: Hashable {
     case device, on, off
