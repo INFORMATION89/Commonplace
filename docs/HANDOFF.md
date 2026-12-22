@@ -8,7 +8,33 @@ Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp
 - **B, Writing.** E1–E14 and E18, within the current editor contract.
 - **Deferred: E19 (default link display).** The editor contract has no message that can carry a preference, and changing it needs owner approval. The whole preference waits.
 - **Out.** Books, stickies, tasks, Canvas, PSC, website icon retrieval, and recovery MR1–MR3 (paused).
-- **Not built.** No app build, full test run, walkthrough, push or PR in this batch. Those checks are deferred to the integration pass and stay required before merge.
+- **Not built.** No app build, app run, walkthrough, push or PR in this batch. Those checks are deferred to the integration pass and stay required before merge.
+
+### Result · Model: Claude Sonnet 5.6
+
+**Done.** A: L1–L3, L5, L6, L10, L12–L18, L21, L23–L26. B: E1, E2, E4–E6, E11, E12, E14, E18 (code paths). Partly: L22, E3, E7–E10, E13.
+
+**Limitations.**
+- L: no "New Binder" command, so an empty library offers New Note only; an empty book says "Move a note here with Move To."; no Created sort (notes carry no creation date); no Back button (no return history); the excerpt is only the core's preview (L22); no attachment label; error notices still time out; the Pinned header gap (L2) and the inspector field edge are unchanged and unchecked. L4, L7–L9, L11, L19, L20 are out of scope.
+- E3: a click outside the note (sidebar, list) does not dismiss the slash list.
+- E7: not checked whether WebKit selects the clicked word on a right-click.
+- E8: touch and Android keep the modifier click; the address tooltip is not suppressed while another surface is open.
+- E9, E13: no Clean Link (needs agreed removal rules); a site name repeated inside a clipboard title is not removed. The default in E11's menu is not marked, since E19 is deferred.
+- E10: the bridge sends on/enabled/mixed per command; nothing finer is shown for mixed or code selections.
+- Held or deferred: E15–E17, E19.
+
+**Contract gaps.** A preference message (E19). Creation date in note metadata. A New Binder command.
+
+**Tests written.** Ran: `npm test` (89 pass, includes the new link-label and slash tests) and `npm run lint`. Not run: `apps/macos/Tests` (`ListViewTests`, `ListChangeTests`, `NoticeTests`), type-checked only; no test was written for the paste chooser, click-to-open, tools placement or `LinkForm`, which need a browser or the app.
+
+**Deferred verification.**
+- [ ] App build, Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites.
+- [ ] L27 trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
+- [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
+- [ ] Selection bar and slash list at the first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion.
+- [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
+- [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
+- [ ] Checkbox fade and struck selection, light and dark; keyboard and VoiceOver throughout.
 
 ## Mac translucent editor toolbar · 2026-12-21 · Model: Claude Sonnet 5.5
 

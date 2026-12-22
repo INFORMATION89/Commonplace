@@ -103,6 +103,16 @@ One web view for the life of the window. The page keeps the editor state (undo, 
 place) of recently open notes, up to a configured number, and reuses it only if the hash
 from disk is the one it was left with. Otherwise it starts fresh. Undo never crosses notes.
 
+## Writing surfaces
+
+No message or field changed for these; the page decides them.
+
+- `tools` carries the part of the selection that is in view. The bar follows scrolling and is withdrawn only when the selection leaves the view.
+- `slash` follows the caret while scrolling, keeping its items and row. `rect` is null while the slash line is out of view: the app hides the list, and the page ignores list keys until it returns.
+- A dismissed slash list reopens when its line is typed in or deleted from at its end, never on a click, paste or Undo.
+- Pasting an address over selected words opens a chooser drawn in the page. The edit happens only after a choice, and only if the note, its text and the selection are unchanged. Android keeps its earlier paste behavior.
+- A plain click on a link in Live Preview sends `open` (desktop; touch and Android keep the modifier).
+
 ## Looks
 
 One file, `.commonplace/looks.json` in the library, written by the core atomically with the
