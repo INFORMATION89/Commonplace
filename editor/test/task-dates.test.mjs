@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateRange } from "../src/tasks.mjs";
+import { dateFields, dateRange } from "../src/tasks.mjs";
+import { taskDateDecorations } from "../src/markdown.mjs";
+import { TaskDates } from "../src/widgets.mjs";
+import { documentState } from "./support.mjs";
 
 const dates = text => { const range = dateRange(text); return range && text.slice(range.from, range.to); };
 
@@ -12,4 +15,35 @@ test("a task's date text is found without its task, its completion date or its t
   assert.equal(dates("- [ ] Call"), null);
   assert.equal(dates("- [ ] 📅 2027-01-02 then call"), null);
   assert.equal(dates("- [ ] Call 📅 2027-01-02 📅 2027-01-03"), null);
+});
+
+test("the words put the deadline and the reminder apart, and a date that does not exist stays as written", () => {
+  const line = "- [x] Call (due 10:00) ⏰ 2027-01-01 09:00 📅 2027-01-02 🔁 every week ✅ 2027-01-02  ";
+  const fields = dateFields(line);
+  assert.equal(line.slice(fields.from, fields.to), "(due 10:00) ⏰ 2027-01-01 09:00 📅 2027-01-02 🔁 every week ✅ 2027-01-02");
+  assert.deepEqual([fields.due.date.getHours(), fields.reminder.date.getDate(), fields.repeats, fields.completed.date.getDate()], [10, 1, "every week", 2]);
+  const words = new TaskDates(fields).text;
+  assert.ok(words.startsWith("Due ") && words.indexOf("Reminder ") > 0 && words.includes("Repeats every week") && words.includes("Completed "));
+  assert.equal(dateFields("- [ ] Call 📅 2027-02-30"), null);
+  assert.equal(dateFields("- [ ] Call 📅 2027-01-02 then"), null);
+  assert.equal(dateFields("- [ ] Call"), null);
+});
+
+const drawn = state => {
+  const found = [];
+  taskDateDecorations(state).between(0, state.doc.length, (from, to, value) => { found.push({ text: state.sliceDoc(from, to), words: value.spec.widget?.text ?? null }); });
+  return found;
+};
+
+test("dates are words off the line and the exact Markdown on it, and the text never changes", () => {
+  const doc = "- [ ] Call 📅 2027-01-02\nafter";
+  const off = documentState(doc, doc.length), on = documentState(doc, 8);
+  assert.equal(drawn(off)[0].text, "📅 2027-01-02");
+  assert.match(drawn(off)[0].words, /^Due /);
+  assert.deepEqual(drawn(on), [{ text: "📅 2027-01-02", words: null }]);
+  // A selection that reaches into the line shows it as written, so what is copied is what is seen.
+  assert.equal(drawn(documentState(doc, doc.length, 3))[0].words, null);
+  assert.equal(off.doc.toString(), doc);
+  assert.equal(on.doc.toString(), doc);
+  assert.equal(drawn(off.update({ selection: { anchor: 0 } }).state)[0].words, null);
 });

@@ -65,6 +65,25 @@ function parts(text) {
   if (/[📅⏰🔁✅]/u.test(body) || /\s\^[\w-]+$/.test(body)) return null;
   return { body, markers: whole.slice(body.length).replace(/^\s+/u, ""), done, trail };
 }
+// What a task line's date text says, for showing it in words, and where it stands with its completion date. Null when
+// there is none, when the markers cannot be told apart, or when a date does not exist: the text then stays as written.
+export function dateFields(text) {
+  const found = parts(text);
+  if (!found || !(found.markers || found.done)) return null;
+  const from = text.indexOf(found.markers || found.done.trim(), found.body.length);
+  const source = found.markers + found.done;
+  const at = (day, clock) => {
+    if (!day) return null;
+    const [year, month, number] = day.split("-").map(Number), [hours, minutes] = (clock ?? "00:00").split(":").map(Number);
+    const value = new Date(year, month - 1, number, hours, minutes);
+    return value.getMonth() === month - 1 && value.getDate() === number ? { date: value, timed: !!clock } : undefined;
+  };
+  const due = /📅\s*(\d{4}-\d{2}-\d{2})/u.exec(source), reminder = /⏰\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/u.exec(source);
+  const read = { due: at(due?.[1], new RegExp(`\\(due (${time})\\)`, "u").exec(source)?.[1]), reminder: at(reminder?.[1], reminder?.[2]),
+    completed: at(/✅\s*(\d{4}-\d{2}-\d{2})/u.exec(source)?.[1]) };
+  if (Object.values(read).includes(undefined)) return null;
+  return { from, to: text.length - found.trail.length, ...read, repeats: /🔁\s*([A-Za-z0-9, !-]+?)\s*(?=📅|⏰|✅|$)/u.exec(source)?.[1] ?? null };
+}
 // Where a task line's deadline, reminder and repeat text stands, or null when it has none that can be told apart.
 export function dateRange(text) {
   const found = parts(text);
