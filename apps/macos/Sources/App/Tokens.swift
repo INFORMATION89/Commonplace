@@ -75,7 +75,7 @@ enum Metric {
   /// The transparent room a floating panel keeps around its glass, so the glass's shadow fades out before the
   /// window's rectangular bounds cut it.
   static let glassShadow: CGFloat = 28
-  static let linkForm: CGFloat = 380
+  static let linkForm: CGFloat = 460
   static let shortcutField: CGFloat = 72
   /// The current row in a list that does not own the keyboard.
   static let currentRow = 0.2

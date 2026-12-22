@@ -494,8 +494,9 @@ struct LinkForm: View {
 
   var body: some View {
     Form {
-      HStack {
-        TextField("Text", text: Binding(get: { text }, set: { words in text = words; shown = .custom }))
+      TextField("Text", text: Binding(get: { text }, set: { words in text = words; shown = .custom }))
+      // Its own row, so the words and the address each have the whole width.
+      LabeledContent("Show") {
         Menu(shown.label) {
           ForEach(LinkText.allCases) { choice in
             let preview = choice.words(for: url)
