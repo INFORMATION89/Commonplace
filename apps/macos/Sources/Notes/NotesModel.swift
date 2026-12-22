@@ -92,6 +92,8 @@ final class NotesModel {
     private(set) var deleted: [DeletedNote] = []
     private(set) var showingDeleted = false
     private(set) var query = ""
+    /// A search looks in the place on screen until the person asks for every note.
+    private(set) var searchesEverywhere = false
     /// The last listing failed, so an empty list does not mean there are no notes.
     private(set) var listFailed = false
     /// Whether a binder's list includes the notes in the folders inside it.
@@ -134,7 +136,11 @@ final class NotesModel {
     var openID: String? { open?.meta.id }
     var openTitle: String { open?.meta.title ?? "" }
     /// Whether the list shows one book: grouping by book would repeat its title.
-    var scopeIsBook: Bool { if case .book = scope { true } else { false } }
+    var scopeIsBook: Bool { if case .book = scope { !searchesEverywhere } else { false } }
+    /// Whether to offer the choice between this place and every note: only while searching inside one.
+    var offersSearchScope: Bool { !showingDeleted && !query.isEmpty && scope != .all }
+    /// Where the list's results come from.
+    var searchPlaceTitle: String { searchesEverywhere && !query.isEmpty ? "All Notes" : placeTitle }
     /// The binder a new book would go under from where the person is now.
     var newBookParent: String {
         switch scope {
@@ -258,6 +264,7 @@ final class NotesModel {
                 // A new note is made in the library's root, so the whole library shows it.
                 self.scope = .all
                 self.query = ""
+                self.searchesEverywhere = false
                 try self.reloadList()
             }
             guard let made, await self.show(made, place: nil) else { return }
@@ -868,6 +875,7 @@ final class NotesModel {
         await enqueue {
             self.showingDeleted = false
             self.scope = next
+            self.searchesEverywhere = false
             self.attempt("Your notes could not be listed") { try self.reloadList() }
         }
     }
@@ -1080,11 +1088,20 @@ final class NotesModel {
     /// Shows the notes holding every word of `text`; an empty text shows all of them.
     func search(_ text: String) {
         query = text
+        if text.isEmpty { searchesEverywhere = false }
         searching?.cancel()
         searching = Task { [sleep] in
             if !text.isEmpty { try? await sleep(AppConfig.searchPause) }
             guard !Task.isCancelled else { return }
             await enqueue { self.attempt("Search failed") { try self.reloadList() } }
+        }
+    }
+
+    /// Switches a search between the place on screen and every note, keeping the words.
+    func searchEverywhere(_ everywhere: Bool) async {
+        await enqueue {
+            self.searchesEverywhere = everywhere
+            self.attempt("Search failed") { try self.reloadList() }
         }
     }
 
@@ -1175,7 +1192,7 @@ final class NotesModel {
         if query.isEmpty {
             binders = Array(Set(Self.folders(of: listed)).union(roles.paths)).sorted()
         }
-        notes = listed.filter(inScope)
+        notes = searchesEverywhere && !query.isEmpty ? listed : listed.filter(inScope)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         pinned = (try? store.pinned()) ?? []
@@ -1200,7 +1217,8 @@ final class NotesModel {
         case .binder(let path), .book(let path):
             // A binder or book holds its own notes and everything under it; a binder can be asked for its own only.
             let parts = path.split(separator: "/").map(String.init)
-            if case .binder = scope, !includesNested { return folders == parts }
+            // A search always reaches into the folders inside, whatever browsing shows.
+            if case .binder = scope, !includesNested, query.isEmpty { return folders == parts }
             return folders.count >= parts.count && Array(folders.prefix(parts.count)) == parts
         }
     }

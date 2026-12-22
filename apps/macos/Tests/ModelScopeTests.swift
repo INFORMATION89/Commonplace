@@ -75,3 +75,26 @@ struct ModelScopeTests {
         #expect(rig.model.notes.count == 5)
     }
 }
+
+extension ModelScopeTests {
+    @Test func aSearchStaysInItsPlaceUntilEveryNoteIsAskedFor() async {
+        let rig = Rig()
+        rig.store.add("japan", title: "Packing list", in: "Travel/Japan", text: "---\nid: japan\n---\ncharger\n")
+        rig.store.add("work", title: "Packing list", in: "Work/Japan", text: "---\nid: work\n---\ncharger\n")
+        await rig.model.start()
+        await rig.model.showScope(.binder("Travel"))
+        await rig.model.setIncludesNested(false)
+        #expect(!rig.model.offersSearchScope)
+        rig.model.search("charger")
+        await rig.model.refresh()
+        // Browsing shows Travel's own notes only; a search reaches inside.
+        #expect(rig.model.notes.map(\.meta.id) == ["japan"])
+        #expect(rig.model.offersSearchScope && rig.model.searchPlaceTitle == "Travel")
+        await rig.model.searchEverywhere(true)
+        #expect(rig.model.notes.map(\.meta.id).sorted() == ["japan", "work"])
+        #expect(rig.model.searchPlaceTitle == "All Notes" && rig.model.query == "charger")
+        rig.model.search("")
+        await rig.model.refresh()
+        #expect(!rig.model.searchesEverywhere && rig.model.notes.isEmpty)
+    }
+}

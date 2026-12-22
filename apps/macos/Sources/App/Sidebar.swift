@@ -366,7 +366,7 @@ struct Sidebar: View {
 
   private var empty: some View {
     let state = state, notes = notes
-    let content = EmptyList.list(scope: notes.scope, placeTitle: notes.placeTitle, query: notes.query, failed: notes.listFailed,
+    let content = EmptyList.list(scope: notes.scope, placeTitle: notes.searchPlaceTitle, query: notes.query, failed: notes.listFailed,
       nestedHidden: !notes.includesNested && notes.binders.contains { $0.hasPrefix(scopePath + "/") })
     return ContentUnavailableView {
       Text(content.title).font(.headline)
@@ -446,6 +446,18 @@ struct ListHeader: View {
           onCancel: { notes.search("") })
           .padding(.horizontal, inset)
           .padding(.vertical, Metric.gap)
+        if notes.offersSearchScope {
+          Picker("Search in", selection: Binding(get: { notes.searchesEverywhere },
+            set: { everywhere in Task { await notes.searchEverywhere(everywhere) } })) {
+            Text("In \(notes.placeTitle)").tag(false)
+            Text("All Notes").tag(true)
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .accessibilityIdentifier("searchScope")
+          .padding(.horizontal, inset)
+          .padding(.bottom, Metric.gap)
+        }
       } else {
         Spacer().frame(height: Metric.gap)
       }
