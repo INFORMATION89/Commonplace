@@ -902,6 +902,7 @@ struct Sidebar: View {
 }
 
 /// Where the list is, with how many notes it holds, and the search field under it (as Apple Notes shows its folder and count).
+/// View Options and Add are in the window's toolbar, not here.
 /// On macOS 26 it is the list column's top accessory, so the rows scroll under it; before, it is the top of the column.
 struct ListHeader: View {
   let notes: NotesModel
@@ -910,25 +911,12 @@ struct ListHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        // The actions share the title's line. A long title truncates; only when large text leaves it no room do they
-        // take a line of their own.
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: Metric.gap) {
-            backButton
-            bookMark
-            title
-            if !notes.showingDeleted { actions }
-          }
-          .frame(minHeight: Metric.barControl)
-          VStack(alignment: .trailing, spacing: Metric.rowGap) {
-            HStack(spacing: Metric.gap) {
-              backButton
-              bookMark
-              title
-            }
-            if !notes.showingDeleted { actions }
-          }
+        HStack(spacing: Metric.gap) {
+          backButton
+          bookMark
+          title
         }
+        .frame(minHeight: Metric.barControl)
         Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
       }
       .padding(.horizontal, inset)
@@ -1032,66 +1020,4 @@ struct ListHeader: View {
 
   /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
   private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
-
-  /// View Options and Add: two of the same system button, so weight, tint, hover and target match. At the
-  /// trailing edge, above the search field.
-  private var actions: some View {
-    HStack(spacing: Metric.rowGap * 2) {
-      ListActionButton(symbol: "slider.horizontal.3", label: "View Options", identifier: "listViewOptions", opensMenu: true) { button in
-        viewOptions().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
-      }
-      ListActionButton(symbol: "plus", label: AddMenu.title, identifier: "listAdd", help: AddMenu.help(notes), opensMenu: true) { button in
-        AddMenu.menu(notes, focusNote: state.focusNote).popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + Metric.rowGap * 2), in: button)
-      }
-    }
-    .fixedSize()
-  }
-
-  private func viewOptions() -> NSMenu {
-    let menu = NSMenu()
-    for item in ListViewMenu.items(state, notes) { menu.addItem(item) }
-    return menu
-  }
-}
-
-/// A symbol button of the list's header: the system's accessory-bar button, which lights on hover.
-private struct ListActionButton: NSViewRepresentable {
-  let symbol: String
-  let label: String
-  let identifier: String
-  var help: String?
-  var opensMenu = false
-  let action: (NSButton) -> Void
-
-  func makeCoordinator() -> Coordinator { Coordinator() }
-
-  final class Coordinator: NSObject {
-    var action: (NSButton) -> Void = { _ in }
-    @MainActor @objc func choose(_ sender: NSButton) { action(sender) }
-  }
-
-  func makeNSView(context: Context) -> NSButton {
-    let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
-      .withSymbolConfiguration(.init(pointSize: Metric.listActionSymbol, weight: .regular))
-    let button = NSButton(image: image ?? NSImage(), target: context.coordinator, action: #selector(Coordinator.choose(_:)))
-    button.bezelStyle = .accessoryBar
-    button.showsBorderOnlyWhileMouseInside = true
-    button.imagePosition = .imageOnly
-    button.contentTintColor = .secondaryLabelColor
-    button.toolTip = label
-    button.setAccessibilityLabel(label)
-    button.setAccessibilityIdentifier(identifier)
-    if opensMenu { button.setAccessibilityRole(.menuButton) }
-    return button
-  }
-
-  func updateNSView(_ button: NSButton, context: Context) {
-    context.coordinator.action = action
-    button.toolTip = help ?? label
-    button.setAccessibilityLabel(help ?? label)
-  }
-
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
-    CGSize(width: Metric.barControl, height: Metric.barControl)
-  }
 }
