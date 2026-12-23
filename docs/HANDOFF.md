@@ -1,5 +1,13 @@
 # Handoff
 
+## Mac repeat end day and known limits · 2026-12-23
+
+A repeating task's end day now changes only when the person changes it: moving the due date or choosing another rule keeps it. Due after it, the task stays open and completing it is final (same rule for Tasks, the note's checkbox and the notification). The date panel's end-day picker was not seen on screen.
+
+Known limits, all low:
+- Undoing a tick or date on one of two identical tasks closes the other one's open rename.
+- From 6f1732c: a paste in a very long, unusually laid out note can land among or just after a task's subtasks (Undo restores it); renumbering is skipped in lists of several MB; unfolding may need a second press; on a very slow machine, pasting right after a jump in a 1.2 MB note can still move the date to the next line.
+
 ## Mac Tasks list rework · 2026-12-23 · Model: Claude Sonnet 5.6
 
 - Done ([D-124](DECISIONS.md)): rows open in place with system menus; one-subject date panel; new tasks typed into the list; delayed row movement; Completed section. Replaces the New Task panel and Show Completed described below.

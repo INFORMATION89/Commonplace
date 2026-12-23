@@ -23,7 +23,7 @@ struct ScheduleSheet: View {
   @State private var reminder: Date
   @State private var repeats: String
   @State private var ends: Bool
-  @State private var end: Date
+  @State private var end: Day?
   /// The alert switch once it has been moved; until then nothing new is kept.
   @State private var alerting: Bool?
 
@@ -38,7 +38,7 @@ struct ScheduleSheet: View {
     _reminder = State(initialValue: (original.reminder?.day ?? dueDay).date(minutes: original.reminder?.minutes ?? preferred, calendar) ?? Date())
     _repeats = State(initialValue: original.rule)
     _ends = State(initialValue: original.until != nil)
-    _end = State(initialValue: (original.until ?? dueDay).date(minutes: 12 * 60, calendar) ?? Date())
+    _end = State(initialValue: original.until)
   }
 
   /// The panel for a task in a note.
@@ -115,7 +115,6 @@ struct ScheduleSheet: View {
     .fixedSize(horizontal: false, vertical: true)
     .onChange(of: dueDay) { _, day in
       repeats = Repeat.respelled(repeats, for: day)
-      if Day(end, Day.calendar()) < day { end = due }
     }
   }
 
@@ -135,8 +134,12 @@ struct ScheduleSheet: View {
           Text("On Date").tag(true)
         }
         if ends {
+          // The range takes in a last day already before the due day, which the picker would otherwise move.
           DatePicker(
-            "Last Day", selection: $end, in: (dueDay.date(Day.calendar()) ?? .distantPast)...,
+            "Last Day",
+            selection: Binding(
+              get: { lastDay.date(minutes: 12 * 60, Day.calendar()) ?? due }, set: { end = Day($0, Day.calendar()) }),
+            in: ([dueDay, lastDay, original.until].compactMap { $0 }.min()?.date(Day.calendar()) ?? .distantPast)...,
             displayedComponents: .date)
         }
       }
@@ -166,6 +169,8 @@ struct ScheduleSheet: View {
   }
 
   private var dueDay: Day { Day(due, Day.calendar()) }
+  /// The written or chosen last day; one not yet chosen follows the due day.
+  private var lastDay: Day { end ?? dueDay }
 
   /// A new or moved reminder needs a time still to come. One already written in the past can stay.
   private var pastNewReminder: Bool { focus == .reminder && reminder <= Date() && result.reminder != original.reminder }
@@ -173,7 +178,7 @@ struct ScheduleSheet: View {
   private var preview: String? {
     guard let rule = Repeat(repeats) else { return nil }
     let next = rule.next(after: dueDay)
-    if ends, next > Day(end, Day.calendar()) { return "This is the last occurrence." }
+    if ends, next > lastDay { return "This is the last occurrence." }
     return next.date(minutes: 12 * 60, Day.calendar()).map { "Next: " + $0.formatted(date: .complete, time: .omitted) }
   }
 
@@ -190,7 +195,7 @@ struct ScheduleSheet: View {
     case .due:
       return original.takingDate(from: Schedule(
         due: dueDay, dueMinutes: hasTime ? minutes(time) : nil,
-        repeats: repeats.isEmpty ? nil : Repeat.joined(repeats, until: ends && Repeat(repeats) != nil ? Day(end, calendar) : nil)))
+        repeats: repeats.isEmpty ? nil : Repeat.joined(repeats, until: ends && Repeat(repeats) != nil ? lastDay : nil)))
     }
   }
 

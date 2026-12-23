@@ -78,6 +78,8 @@ extension Schedule {
   var rule: String { repeats.map { Repeat.split($0)?.rule ?? $0 } ?? "" }
   var until: Day? { repeats.flatMap { Repeat.split($0)?.until } }
 
+  // The last day is only ever changed by the person: due after it, the task stays open and completing it is final.
+
   /// Due on another day, keeping the time. No day also takes away the time and the repeat, which need one.
   func due(on day: Day?) -> Schedule {
     var next = self
@@ -88,7 +90,7 @@ extension Schedule {
     }
     if day != due, repeats != nil {
       let spelled = Repeat.respelled(rule, for: day)
-      next.repeats = Repeat.joined(spelled, until: until.map { max($0, day) })
+      next.repeats = Repeat.joined(spelled, until: until)
     }
     return next
   }
@@ -109,7 +111,7 @@ extension Schedule {
     }
     let day = due ?? today
     next.due = day
-    next.repeats = Repeat.joined(chosen, until: until.map { max($0, day) })
+    next.repeats = Repeat.joined(chosen, until: until)
     return next
   }
 

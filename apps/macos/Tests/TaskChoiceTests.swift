@@ -58,9 +58,27 @@ struct TaskDateChoiceTests {
     let moment = Moment(day: day("2027-01-01"), minutes: 540)
     let old = Schedule(due: day("2027-01-31"), dueMinutes: 600, reminder: moment, repeats: "every month on the last until 2027-02-28")
     #expect(old.due(on: day("2027-03-15")) == Schedule(
-      due: day("2027-03-15"), dueMinutes: 600, reminder: moment, repeats: "every month until 2027-03-15"))
+      due: day("2027-03-15"), dueMinutes: 600, reminder: moment, repeats: "every month until 2027-02-28"))
     #expect(old.due(on: nil) == Schedule(reminder: moment))
     #expect(old.due(on: day("2027-01-31")) == old)
+  }
+
+  @Test(arguments: ["every week", "every month", "every year"])
+  func theLastDayStaysWhenTheDueDayPassesItAndCompletingIsFinal(rule: String) {
+    let old = Schedule(due: day("2027-01-10"), repeats: "\(rule) until 2027-02-01")
+    let past = old.due(on: day("2027-03-10"))
+    #expect(past.until == day("2027-02-01"))
+    let line = "- [ ] Water 📅 2027-03-10 🔁 \(past.repeats ?? "")"
+    let done = TaskLine(line, number: 1)?.completion(now: noon("2027-01-01"), calendar: calendar())
+    #expect(done == "- [x]" + line.dropFirst(5))
+    #expect(past.due(on: day("2027-01-20")) == Schedule(due: day("2027-01-20"), repeats: old.repeats))
+  }
+
+  @Test func choosingAnotherRuleKeepsAPassedLastDay() {
+    let past = Schedule(due: day("2027-03-10"), repeats: "every week until 2027-02-01")
+    #expect(past.repeating("every month", today: day("2027-01-01")).repeats == "every month until 2027-02-01")
+    let undated = Schedule(repeats: "every week until 2027-02-01").repeating("every day", today: day("2027-03-10"))
+    #expect(undated == Schedule(due: day("2027-03-10"), repeats: "every day until 2027-02-01"))
   }
 
   @Test func choosingARepeatWithNoDateMakesItDueToday() {
@@ -425,5 +443,13 @@ struct TaskHoldTests {
     }
     #expect(rig.model.openedTask == second)
     #expect(rig.model.taskRenames[second.id]?.typed == "Typed")
+  }
+
+  @Test func aTickInTasksPastTheLastDayChecksTheBoxAndAddsNothing() async {
+    let line = "- [ ] Water 📅 2099-03-10 🔁 every week until 2099-02-01"
+    let rig = await listed(line + "\n")
+    #expect(await rig.model.saveTask(rig.model.tasks[0], done: true))
+    #expect(text(rig).hasSuffix("- [x]" + line.dropFirst(5) + "\n"))
+    #expect(text(rig).components(separatedBy: "Water").count == 2)
   }
 }
