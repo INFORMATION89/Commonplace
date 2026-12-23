@@ -22,6 +22,9 @@ enum AppConfig {
         allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
         sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides",
         homes: "reminders.homes")
+    /// Trial: in a list across books (All Notes, a binder, a search), a note's title takes its book's cover color. Off, the
+    /// titles are plain; nothing else depends on it.
+    static let colorsTitlesByBook = true
     /// Whether the Completed section of Tasks is open.
     static let completedTasksKey = "tasks.completedExpanded"
     static let reminderDefaultMinutes = 9 * 60

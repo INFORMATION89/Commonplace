@@ -681,10 +681,20 @@ struct Sidebar: View {
 
   /// How far the toolbar and the header bar cover the top of the list, as the system reports it (macOS 26).
   @State private var topInset: CGFloat = 0
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  /// The list's own surface: the window's colour, or an open book's pale tint. Increase Contrast drops the tint (the card and
+  /// the name stay).
+  private var surface: NSColor? {
+    guard contrast == .standard, notes.scopeIsBook, !notes.showingDeleted, !notes.showingTasks, case .book(let path) = notes.scope else {
+      return state.paper
+    }
+    return notes.details[path].listTint ?? state.paper
+  }
 
   var body: some View {
     column
-    .background(Color(nsColor: state.paper ?? .windowBackgroundColor))
+    .background(Color(nsColor: surface ?? .windowBackgroundColor))
     .sheet(item: $state.moving) { request in
       MoveSheet(notes: notes, request: request) { state.moving = nil }
     }
@@ -783,7 +793,7 @@ struct Sidebar: View {
       folderCommands: { path, isBook in FolderCommand.all(path, isBook: isBook, notes: notes, state: state) },
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
-    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: state.paper, actions: actions,
+    return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: surface, coloredTitles: AppConfig.colorsTitlesByBook && !notes.scopeIsBook, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, topInset: topInset, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
@@ -997,7 +1007,7 @@ struct ListHeader: View {
 
   @ViewBuilder private var bookMark: some View {
     if case .book(let path) = notes.scope, !notes.showingDeleted, !notes.showingTasks {
-      BookIcon(look: notes.details[path]).accessibilityHidden(true)
+      BookIcon(look: notes.details[path], height: Metric.bookCard.header).accessibilityHidden(true)
     }
   }
 
@@ -1010,7 +1020,7 @@ struct ListHeader: View {
           Button("Book Info…") { state.info = SidebarState.InfoRequest(id: path) }
         }
       } label: {
-        Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
+        Text(notes.placeTitle).font(.title3.bold()).lineLimit(1).foregroundStyle(nameColor(path))
       }
       .menuStyle(.borderlessButton)
       .fixedSize(horizontal: false, vertical: true)
@@ -1020,6 +1030,11 @@ struct ListHeader: View {
     } else {
       plainTitle
     }
+  }
+
+  /// The open book's name in its color, on the list's tint; plain without a pair. Increase Contrast keeps it.
+  private func nameColor(_ path: String) -> Color {
+    notes.details[path].titleColor(paper: notes.details[path].listTint).map { Color(nsColor: $0) } ?? .primary
   }
 
   private var plainTitle: some View {

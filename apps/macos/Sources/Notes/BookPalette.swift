@@ -1,7 +1,7 @@
 import Foundation
 
 /// A color in sRGB, 0 to 1, with the arithmetic the book colors need: contrast, mixing and lightness.
-struct PaletteColor: Equatable {
+struct BookColor: Equatable {
     var red: Double
     var green: Double
     var blue: Double
@@ -23,14 +23,14 @@ struct PaletteColor: Equatable {
     }
 
     /// WCAG contrast ratio, 1 to 21.
-    func contrast(with other: PaletteColor) -> Double {
+    func contrast(with other: BookColor) -> Double {
         let a = luminance, b = other.luminance
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
     /// This color with `fraction` of `other` mixed in.
-    func mixed(with other: PaletteColor, _ fraction: Double) -> PaletteColor {
-        PaletteColor(
+    func mixed(with other: BookColor, _ fraction: Double) -> BookColor {
+        BookColor(
             red: red + (other.red - red) * fraction, green: green + (other.green - green) * fraction,
             blue: blue + (other.blue - blue) * fraction)
     }
@@ -69,15 +69,15 @@ struct PaletteColor: Equatable {
     }
 
     /// The same hue and saturation at another lightness.
-    func withLightness(_ lightness: Double) -> PaletteColor {
+    func withLightness(_ lightness: Double) -> BookColor {
         let c = hsl
-        return PaletteColor(hue: c.hue, saturation: c.saturation, lightness: min(1, max(0, lightness)))
+        return BookColor(hue: c.hue, saturation: c.saturation, lightness: min(1, max(0, lightness)))
     }
 
     /// This color, with only its lightness changed, until it reaches `ratio` against every one of `backgrounds`: darker on
     /// light backgrounds, lighter on dark ones. A color that already does is returned as it is.
-    func readable(on backgrounds: [PaletteColor], ratio: Double) -> PaletteColor {
-        func meets(_ color: PaletteColor) -> Bool { backgrounds.allSatisfy { color.contrast(with: $0) >= ratio } }
+    func readable(on backgrounds: [BookColor], ratio: Double) -> BookColor {
+        func meets(_ color: BookColor) -> Bool { backgrounds.allSatisfy { color.contrast(with: $0) >= ratio } }
         if meets(self) { return self }
         let towardsWhite = backgrounds.map(\.luminance).max() ?? 1 < 0.2
         let start = hsl.lightness
@@ -87,7 +87,7 @@ struct PaletteColor: Equatable {
             if meets(next) { return next }
             step += 1
         }
-        return towardsWhite ? PaletteColor(white: 1) : PaletteColor(white: 0)
+        return towardsWhite ? BookColor(white: 1) : BookColor(white: 0)
     }
 }
 
@@ -96,34 +96,34 @@ struct PaletteColor: Equatable {
 enum BookPalette {
     /// The surfaces the colors must read on, as grays: the sidebar's (what a card stands out from), the list's own
     /// paper (a neutral guess for tests; the app asks with the real paper) and a selected row that is not focused.
-    static let sidebar = (light: PaletteColor(white: 0.93), dark: PaletteColor(white: 0.18))
-    static let paper = (light: PaletteColor(hex: 0xfbf8f1), dark: PaletteColor(hex: 0x1b1a18))
-    static let unfocusedSelection = (light: PaletteColor(white: 0.86), dark: PaletteColor(white: 0.27))
+    static let sidebar = (light: BookColor(white: 0.93), dark: BookColor(white: 0.18))
+    static let paper = (light: BookColor(hex: 0xfbf8f1), dark: BookColor(hex: 0x1b1a18))
+    static let unfocusedSelection = (light: BookColor(white: 0.86), dark: BookColor(white: 0.27))
     /// What a symbol or card must stand out from a surface by, and what text must.
     static let symbolContrast = 3.0
     static let textContrast = 4.5
     /// The list under an open book, before the tint: a near-black in dark mode, as the design notes give.
-    static let darkList = PaletteColor(white: 0.11)
+    static let darkList = BookColor(white: 0.11)
 
     /// The solid card: the cover, moved in lightness only as far as it needs to stand out from the sidebar. In dark mode the
     /// darkest covers become lighter ones.
-    static func card(_ pair: BookAppearance.Pair, dark: Bool) -> PaletteColor {
-        PaletteColor(hex: pair.cover).readable(on: [dark ? sidebar.dark : sidebar.light], ratio: symbolContrast)
+    static func card(_ pair: BookAppearance.Pair, dark: Bool) -> BookColor {
+        BookColor(hex: pair.cover).readable(on: [dark ? sidebar.dark : sidebar.light], ratio: symbolContrast)
     }
 
     /// The name, and a title in All Notes: the cover's hue, until it reads on every surface in `surfaces`.
-    static func title(_ pair: BookAppearance.Pair, on surfaces: [PaletteColor]) -> PaletteColor {
-        PaletteColor(hex: pair.cover).readable(on: surfaces, ratio: textContrast)
+    static func title(_ pair: BookAppearance.Pair, on surfaces: [BookColor]) -> BookColor {
+        BookColor(hex: pair.cover).readable(on: surfaces, ratio: textContrast)
     }
 
     /// The pale tint of an open book's list. Light: a little of the pair's lighter color in white (less for a vivid one, so a
     /// yellow page is not a yellow wash). Dark: a little of its darker color in near-black.
-    static func tint(_ pair: BookAppearance.Pair, dark: Bool) -> PaletteColor {
-        let cover = PaletteColor(hex: pair.cover), band = PaletteColor(hex: pair.band)
+    static func tint(_ pair: BookAppearance.Pair, dark: Bool) -> BookColor {
+        let cover = BookColor(hex: pair.cover), band = BookColor(hex: pair.band)
         let lighter = cover.luminance >= band.luminance ? cover : band
         let darker = cover.luminance >= band.luminance ? band : cover
         if dark { return darkList.mixed(with: darker, 0.16) }
         let vivid = lighter.hsl.saturation >= 0.85 && (0.4...0.6).contains(lighter.hsl.lightness)
-        return PaletteColor(white: 1).mixed(with: lighter, vivid ? 0.08 : 0.2)
+        return BookColor(white: 1).mixed(with: lighter, vivid ? 0.08 : 0.2)
     }
 }

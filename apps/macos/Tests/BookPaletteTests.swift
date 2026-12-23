@@ -7,12 +7,12 @@ import Testing
 
 struct BookPaletteTests {
     @Test func contrastMatchesTheKnownRatios() {
-        #expect(abs(PaletteColor(white: 0).contrast(with: PaletteColor(white: 1)) - 21) < 0.001)
-        #expect(abs(PaletteColor(white: 0.5).contrast(with: PaletteColor(white: 0.5)) - 1) < 0.001)
+        #expect(abs(BookColor(white: 0).contrast(with: BookColor(white: 1)) - 21) < 0.001)
+        #expect(abs(BookColor(white: 0.5).contrast(with: BookColor(white: 0.5)) - 1) < 0.001)
     }
 
     @Test func lightnessChangesKeepTheHue() {
-        let blue = PaletteColor(hex: 0x1c4286)
+        let blue = BookColor(hex: 0x1c4286)
         let lighter = blue.withLightness(0.7)
         #expect(abs(lighter.hsl.hue - blue.hsl.hue) < 0.01)
         #expect(abs(lighter.hsl.lightness - 0.7) < 0.01)
@@ -24,7 +24,7 @@ struct BookPaletteTests {
                 let paper = dark ? BookPalette.paper.dark : BookPalette.paper.light
                 let selected = dark ? BookPalette.unfocusedSelection.dark : BookPalette.unfocusedSelection.light
                 let tint = BookPalette.tint(pair, dark: dark)
-                let sticky = paper.mixed(with: PaletteColor(hex: pair.cover), 0.1)
+                let sticky = paper.mixed(with: BookColor(hex: pair.cover), 0.1)
                 let surfaces = [paper, selected, tint, sticky]
                 let title = BookPalette.title(pair, on: surfaces)
                 for surface in surfaces {
@@ -43,14 +43,14 @@ struct BookPaletteTests {
 
     @Test func aCoverThatAlreadyStandsOutKeepsItsColor() {
         let blue = BookAppearance.pairs[0]
-        #expect(BookPalette.card(blue, dark: false) == PaletteColor(hex: blue.cover))
+        #expect(BookPalette.card(blue, dark: false) == BookColor(hex: blue.cover))
     }
 
     @Test func aDarkCoverBecomesALighterCardInDarkMode() {
         let green = BookAppearance.pairs[1]
         let dark = BookPalette.card(green, dark: true)
-        #expect(dark.hsl.lightness > PaletteColor(hex: green.cover).hsl.lightness)
-        #expect(abs(dark.hsl.hue - PaletteColor(hex: green.cover).hsl.hue) < 0.01)
+        #expect(dark.hsl.lightness > BookColor(hex: green.cover).hsl.lightness)
+        #expect(abs(dark.hsl.hue - BookColor(hex: green.cover).hsl.hue) < 0.01)
     }
 
     @Test func theTintIsPaleInLightAndNearBlackInDark() {
@@ -58,8 +58,8 @@ struct BookPaletteTests {
             #expect(BookPalette.tint(pair, dark: false).hsl.lightness > 0.9, "\(pair.name)")
             #expect(BookPalette.tint(pair, dark: true).hsl.lightness < 0.2, "\(pair.name)")
             // Ordinary text stays readable on it: black or white at the system's own strength.
-            #expect(BookPalette.tint(pair, dark: false).contrast(with: PaletteColor(white: 0.1)) >= 7, "\(pair.name)")
-            #expect(BookPalette.tint(pair, dark: true).contrast(with: PaletteColor(white: 0.9)) >= 7, "\(pair.name)")
+            #expect(BookPalette.tint(pair, dark: false).contrast(with: BookColor(white: 0.1)) >= 7, "\(pair.name)")
+            #expect(BookPalette.tint(pair, dark: true).contrast(with: BookColor(white: 0.9)) >= 7, "\(pair.name)")
         }
     }
 }
