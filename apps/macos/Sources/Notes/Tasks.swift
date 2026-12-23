@@ -494,11 +494,19 @@ enum TaskGroup: String, CaseIterable {
 
     /// The groups that hold something, in order, each sorted by deadline. A task appears once.
     static func sections(
-        _ tasks: [NoteTask], view: TaskView = .all, query: String = "", completed: Bool,
-        pastReminders: Bool, now: Date, calendar: Calendar
+        _ tasks: [NoteTask], view: TaskView = .all, query: String = "", completed: Bool = true,
+        pastReminders: Bool, holds: [TaskHold] = [], now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let today = Day(now, calendar)
-        let shown = tasks.filter { item in
+        // A row still waiting to move is filtered, grouped and sorted as it was before its tick.
+        let held = TaskHold.places(holds, in: tasks)
+        func placed(_ item: NoteTask) -> NoteTask {
+            var item = item
+            if let line = held[item.id] { item.task = line }
+            return item
+        }
+        let shown = tasks.filter { real in
+            let item = placed(real)
             if !item.task.listed { return false }
             // Past Reminders is its own list, over every task.
             if !pastReminders, !view.holds(item, today: today) { return false }
@@ -509,14 +517,14 @@ enum TaskGroup: String, CaseIterable {
                   let at = reminder.day.date(minutes: reminder.minutes, calendar) else { return false }
             return at < now
         }
-        let grouped = Dictionary(grouping: shown) { TaskGroup($0.task, now: now, calendar: calendar) }
+        let grouped = Dictionary(grouping: shown) { TaskGroup(placed($0).task, now: now, calendar: calendar) }
         return allCases.compactMap { group in
             guard let items = grouped[group] else { return nil }
             let far = Day(year: .max, month: 12, day: 31)
-            return (group, items.sorted {
-                ($0.task.due ?? far, $0.task.dueMinutes ?? 24 * 60, $0.title, $0.task.number)
-                    < ($1.task.due ?? far, $1.task.dueMinutes ?? 24 * 60, $1.title, $1.task.number)
-            })
+            return (group, items.map { (real: $0, at: placed($0)) }.sorted {
+                ($0.at.task.due ?? far, $0.at.task.dueMinutes ?? 24 * 60, $0.at.title, $0.at.task.number)
+                    < ($1.at.task.due ?? far, $1.at.task.dueMinutes ?? 24 * 60, $1.at.title, $1.at.task.number)
+            }.map(\.real))
         }
     }
 }

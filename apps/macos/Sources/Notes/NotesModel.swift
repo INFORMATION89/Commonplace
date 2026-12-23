@@ -137,6 +137,10 @@ final class NotesModel {
     /// The Tasks list on screen and its selected row, kept while the person is elsewhere.
     var taskView = TaskView.all
     var taskSelection: String?
+    /// The task being typed into the list, and a count that asks the list to put the caret in it.
+    var taskDraft: TaskDraft?
+    private(set) var draftFocus = 0
+    private(set) var draftAdding = false
     /// Told when a note has been saved or the library read again, so that reminders can follow.
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
     private(set) var tasks: [NoteTask] = []
@@ -473,6 +477,32 @@ final class NotesModel {
 
     func showTasks() async {
         await enqueue { self.performShowTasks() }
+    }
+
+    /// New Task from anywhere: Tasks in the list column with a row to type in. The open note stays.
+    func startTask(now: Date = Date()) async {
+        if !showingTasks { await showTasks() }
+        if taskDraft == nil { taskDraft = TaskDraft(view: taskView, today: Day(now, Day.calendar())) }
+        draftFocus += 1
+    }
+
+    /// Writes the row being typed. Nil when there was nothing to write, in which case an empty row goes away. The
+    /// words stay in the row until they are in a note; `using` answers the question of which note.
+    func addDraft(using agreed: String? = nil, now: Date = Date()) async -> TaskAdded? {
+        guard !draftAdding, let draft = taskDraft else { return nil }
+        guard draft.hasWords else {
+            taskDraft = nil
+            return nil
+        }
+        let calendar = Day.calendar()
+        if let reminder = draft.schedule.reminder, let at = reminder.day.date(minutes: reminder.minutes, calendar), at <= now {
+            return .notAdded("Choose a reminder time in the future.")
+        }
+        draftAdding = true
+        defer { draftAdding = false }
+        let result = await addTask(draft.text, schedule: draft.schedule, to: draft.target, using: agreed)
+        if result == .added || result == .addedToCopy, taskDraft == draft { taskDraft = nil }
+        return result
     }
 
     private func performShowTasks() {
@@ -1758,6 +1788,8 @@ final class NotesModel {
     /// own reason, when it has one.
     func prepareToQuit(quickSticky: Notice? = nil) async -> Bool {
         var allowed = true
+        // Words still in the new task row go into their note first.
+        if taskDraft?.hasWords == true { _ = await addDraft() }
         await enqueue {
             if quickSticky == nil { self.quickStickyWarned = false }
             let outcome = await self.performSave(forQuit: true)
@@ -1782,6 +1814,10 @@ final class NotesModel {
                             ? "The text is saved, but the looks you changed are not."
                             : "The looks you changed are not saved, and neither is the text.") + " Quit again to leave anyway."
                     )
+                } else if self.taskDraft?.hasWords == true {
+                    Notice(
+                        kind: .error, title: "The new task was not added",
+                        message: "What you typed is still in Tasks. Quit again to leave anyway.")
                 } else {
                     nil
                 }

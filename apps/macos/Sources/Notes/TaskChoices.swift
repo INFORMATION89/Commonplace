@@ -1,0 +1,178 @@
+import Foundation
+
+/// The choices behind the chips of a task, the row being typed and the rows waiting to move. Pure: nothing here writes
+/// a note.
+
+extension Day {
+  /// The calendar of the chips: the lines stay Gregorian, the weekend and the first day of the week are the person's.
+  static func choiceCalendar() -> Calendar {
+    var calendar = Day.calendar()
+    calendar.locale = .current
+    calendar.firstWeekday = Calendar.current.firstWeekday
+    return calendar
+  }
+}
+
+enum DueChoice: CaseIterable {
+  case today, tomorrow, weekend, nextWeek
+
+  var name: String {
+    switch self {
+    case .today: "Today"
+    case .tomorrow: "Tomorrow"
+    case .weekend: "This Weekend"
+    case .nextWeek: "Next Week"
+    }
+  }
+
+  func day(now: Date, calendar: Calendar) -> Day? {
+    let today = Day(now, calendar)
+    switch self {
+    case .today: return today
+    case .tomorrow: return today.adding(days: 1)
+    case .weekend:
+      return today.date(minutes: 12 * 60, calendar).flatMap { calendar.nextWeekend(startingAfter: $0) }
+        .map { Day($0.start, calendar) }
+    case .nextWeek:
+      return today.date(minutes: 12 * 60, calendar).flatMap { calendar.dateInterval(of: .weekOfYear, for: $0) }
+        .map { Day($0.end, calendar) }
+    }
+  }
+
+  /// What the Date menu lists. This Weekend is left out when Today or Tomorrow already says it.
+  static func offered(now: Date, calendar: Calendar) -> [(choice: DueChoice, day: Day)] {
+    let today = Day(now, calendar)
+    return allCases.compactMap { choice in
+      guard let day = choice.day(now: now, calendar: calendar) else { return nil }
+      if choice == .weekend, day == today || day == today.adding(days: 1) { return nil }
+      return (choice, day)
+    }
+  }
+}
+
+enum ReminderChoice {
+  /// Today, Tomorrow and Next Week at the usual reminder time, leaving out a moment that has gone by.
+  static func offered(minutes: Int, now: Date, calendar: Calendar) -> [(name: String, moment: Moment)] {
+    [DueChoice.today, .tomorrow, .nextWeek].compactMap { choice in
+      guard let day = choice.day(now: now, calendar: calendar),
+        let at = day.date(minutes: minutes, calendar), at > now else { return nil }
+      return (choice.name, Moment(day: day, minutes: minutes))
+    }
+  }
+}
+
+extension Repeat {
+  /// The Repeat menu for a task due on `due`. `current` is its rule without an end; one written by hand stays listed.
+  static func choices(current: String, due: Day) -> [(rule: String, name: String)] {
+    var list: [(rule: String, name: String)] = [
+      ("", "Never"), ("every day", "Daily"), ("every week", "Weekly"), (monthlyRule(for: due), "Monthly"),
+      (yearlyRule(for: due), "Yearly"),
+    ]
+    if !list.contains(where: { $0.rule == current }) { list.append((current, "As written: \(current)")) }
+    return list
+  }
+}
+
+extension Schedule {
+  /// The rule without its last day, or "" for none.
+  var rule: String { repeats.map { Repeat.split($0)?.rule ?? $0 } ?? "" }
+  var until: Day? { repeats.flatMap { Repeat.split($0)?.until } }
+
+  /// Due on another day, keeping the time. No day also takes away the time and the repeat, which need one.
+  func due(on day: Day?) -> Schedule {
+    var next = self
+    next.due = day
+    guard let day else {
+      (next.dueMinutes, next.repeats) = (nil, nil)
+      return next
+    }
+    if day != due, repeats != nil {
+      let spelled = Repeat.respelled(rule, for: day)
+      next.repeats = Repeat.joined(spelled, until: until.map { max($0, day) })
+    }
+    return next
+  }
+
+  func reminding(_ moment: Moment?) -> Schedule {
+    var next = self
+    next.reminder = moment
+    return next
+  }
+
+  /// Repeating by this rule, or not at all for "". A task with no due date is due today from then on.
+  func repeating(_ chosen: String, today: Day) -> Schedule {
+    var next = self
+    guard chosen != rule else { return next }
+    guard !chosen.isEmpty else {
+      next.repeats = nil
+      return next
+    }
+    let day = due ?? today
+    next.due = day
+    next.repeats = Repeat.joined(chosen, until: until.map { max($0, day) })
+    return next
+  }
+
+  /// What the Date panel saves: its own fields from `edited`, the reminder as it was.
+  func takingDate(from edited: Schedule) -> Schedule {
+    edited.reminding(reminder)
+  }
+}
+
+/// A task ticked a moment ago, whose row has not moved yet. It is followed by the exact line it left in the note.
+struct TaskHold: Equatable {
+  var noteID: String
+  var number: Int
+  /// The line before the tick: the row keeps the place this gives it.
+  var before: TaskLine
+  var after: String
+
+  /// Nil when completing the task does not tick its box, as for a repeat that moves on: that row moves at once.
+  init?(_ item: NoteTask, now: Date, calendar: Calendar) {
+    guard !item.task.done, let after = item.task.completion(now: now, calendar: calendar),
+      after == item.task.checked(true) else { return nil }
+    (noteID, number, before, self.after) = (item.noteID, item.task.number, item.task, after)
+  }
+
+  /// The line to place each held task by, keyed by the task's id now. A line that has changed again, or that can no
+  /// longer be told from its twins, is let go rather than given another task's place.
+  static func places(_ holds: [TaskHold], in tasks: [NoteTask]) -> [String: TaskLine] {
+    var places: [String: TaskLine] = [:]
+    for hold in holds {
+      let found = tasks.filter { $0.noteID == hold.noteID && $0.task.line == hold.after }
+      let item = found.first { $0.task.number == hold.number } ?? (found.count == 1 ? found.first : nil)
+      if let item { places[item.id] = hold.before }
+    }
+    return places
+  }
+}
+
+/// The task being typed into the list. It lives in the model, so leaving Tasks or closing the window keeps the words.
+struct TaskDraft: Equatable {
+  var text = ""
+  var schedule = Schedule()
+  /// The note picked for it; nil is the Tasks note.
+  var target: String?
+
+  init(view: TaskView, today: Day, target: String? = nil) {
+    switch view {
+    case .today: schedule.due = today
+    case .upcoming: schedule.due = today.adding(days: 1)
+    case .all: break
+    }
+    self.target = target
+  }
+
+  var hasWords: Bool { NewTask.line(text) != nil }
+}
+
+extension TaskView {
+  /// The list a task due on `day` went to when this one does not hold it.
+  func elsewhere(due day: Day?, today: Day) -> TaskView? {
+    switch self {
+    case .all: nil
+    case .today: day.map { $0 > today ? .upcoming : nil } ?? .all
+    case .upcoming: day.map { $0 > today ? nil : .today } ?? .all
+    }
+  }
+}
