@@ -129,6 +129,18 @@ import Testing
         #expect(await rig.model.addTask("Call", to: "gone") == .notAdded("That note is no longer there, so nothing was added."))
     }
 
+    @Test func aTickedTaskCanBeUndone() async {
+        let line = "- [ ] Call #task"
+        let rig = Rig()
+        rig.note("a", body: line)
+        await rig.model.start()
+        await rig.model.setTask(item("a", line), done: true)
+        #expect(rig.model.notice?.title == "Task completed")
+        await rig.model.undoLast()
+        #expect(rig.store.notes["a"]?.text == text(line))
+        #expect(rig.model.notice == nil)
+    }
+
     @Test func changedDatesCanBeUndone() async {
         let line = "- [ ] Call 📅 2099-01-02"
         let rig = Rig()

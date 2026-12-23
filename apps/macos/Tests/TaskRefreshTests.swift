@@ -104,7 +104,7 @@ import Testing
         await rig.model.setTask(lime, done: true)
         #expect(rig.model.notice == NotesModel.taskNoteChangedNotice)
         await rig.model.setTask(row(rig, "Theirs"), done: true)
-        #expect(rig.model.notice == nil)
+        #expect(rig.model.notice?.title == "Task completed")
     }
 
     @Test func aRenameShowsUnderItsTasks() async {

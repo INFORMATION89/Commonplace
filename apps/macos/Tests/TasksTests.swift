@@ -35,7 +35,8 @@ import Testing
         async let second: Void = rig.model.setTask(call, done: true)
         _ = await (first, second)
         #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [x] Call\n")
-        #expect(rig.model.notice == nil)
+        // Only the tick's own message: the dropped click says nothing.
+        #expect(rig.model.notice?.title == "Task completed")
     }
 
     @Test func aRepeatAdvancesOnceAndOnlyFromTheLineThatWasRead() async {

@@ -594,10 +594,12 @@ final class NotesModel {
             otherwise: repeating
                 ? "This repeat can’t be moved on automatically. Change its dates in the note."
                 : "This line can’t be checked from here.")
-        guard saved, repeating, let replacement else { return saved }
+        // A ticked task leaves the list, so the way back is offered here. Unticking needs no message.
+        guard saved, done, let replacement else { return saved }
         let last = TaskLine(replacement, number: item.task.number)?.done == true
+        let title = !repeating ? "Task completed" : last ? "Completed the last occurrence" : "Moved to the next date"
         notice = Notice(
-            kind: .info, title: last ? "Completed the last occurrence" : "Moved to the next date", message: "",
+            kind: .info, title: title, message: "",
             undo: .task(note: item.noteID, before: item.task.line, after: replacement))
         return true
     }
