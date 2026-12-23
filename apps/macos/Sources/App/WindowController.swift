@@ -170,6 +170,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     window.toolbar = toolbar
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
+    watchListItems()
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
     library?.sidebar.focusNote = { [weak self] in self?.editor.focus() }
@@ -198,23 +199,32 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// missing or a doubled button.
   private func refreshListItems() {
     guard let toolbar = window?.toolbar, !toolbar.customizationPaletteIsRunning else { return }
-    var wanted: [NSToolbarItem.Identifier] = []
-    if let notes = library?.notes, chromeBefore == nil {
-      if noteList?.isCollapsed ?? false { wanted = [.newNote] }
-      else if !notes.showingDeleted { wanted = [.flexibleSpace, .listViewOptions, notes.showingTasks ? .newTask : .newNote] }
-    }
-    let managed: Set<NSToolbarItem.Identifier> = [.newNote, .newTask, .listViewOptions, .flexibleSpace]
-    let ids = toolbar.items.map(\.itemIdentifier)
-    let start = (ids.firstIndex(of: .toggleSidebar) ?? -1) + 1
-    var run = start
-    while run < ids.count, managed.contains(ids[run]) { run += 1 }
-    if Array(ids[start..<run]) != wanted {
-      for index in stride(from: run - 1, through: start, by: -1) { toolbar.removeItem(at: index) }
-      for (offset, id) in wanted.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: start + offset) }
+    let situation = ListToolbar.Situation(hasLibrary: library != nil, focusMode: chromeBefore != nil, listHidden: noteList?.isCollapsed ?? false,
+      showingDeleted: library?.notes.showingDeleted ?? false, showingTasks: library?.notes.showingTasks ?? false)
+    let ids = toolbar.items.map(\.itemIdentifier.rawValue)
+    if let plan = ListToolbar.plan(current: ids, toggle: NSToolbarItem.Identifier.toggleSidebar.rawValue, wanted: ListToolbar.wanted(situation)) {
+      for index in plan.remove { toolbar.removeItem(at: index) }
+      for (offset, id) in plan.insert.enumerated() { toolbar.insertItem(withItemIdentifier: .init(id), at: plan.insertAt + offset) }
     }
     // Where a new note goes is in the tip, as it was in the header.
     if let notes = library?.notes, let add = toolbar.items.first(where: { $0.itemIdentifier == .newNote }), add.toolTip != AddMenu.help(notes) {
       add.toolTip = AddMenu.help(notes)
+    }
+  }
+
+  /// The toolbar follows the open list itself: Tasks, Recently Deleted and the binder or book Add names change with no new note
+  /// opened, so no other refresh is reached. Observation fires before the change lands, so the update waits a turn and re-arms.
+  private func watchListItems() {
+    guard let notes = library?.notes else { return }
+    withObservationTracking {
+      _ = notes.showingTasks
+      _ = notes.showingDeleted
+      _ = AddMenu.help(notes)
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        self?.refreshListItems()
+        self?.watchListItems()
+      }
     }
   }
 
@@ -688,7 +698,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The inspector button always stays, always last. So does the note's name, always first.
   func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState, .newNote, .newTask, .listViewOptions] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
-    itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
+    guard ListToolbar.allowsInsertion(of: itemIdentifier.rawValue, at: index, in: toolbar.items.map(\.itemIdentifier.rawValue),
+      toggle: NSToolbarItem.Identifier.toggleSidebar.rawValue, divider: NSToolbarItem.Identifier.listTrackingSeparator.rawValue) else { return false }
+    return itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     switch id {
