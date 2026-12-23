@@ -2184,15 +2184,16 @@ final class NotesModel {
     }
 
     /// Keeps a book's symbol and color. False when the library file could not take them.
-    @discardableResult func setAppearance(_ look: BookAppearance, book path: String) async -> Bool {
+    /// With `was`, the look the person started from, only what they changed is written.
+    @discardableResult func setAppearance(_ look: BookAppearance, was: BookAppearance? = nil, book path: String) async -> Bool {
         var saved = false
-        await enqueue { saved = self.performSetAppearance(look, book: path) }
+        await enqueue { saved = self.performSetAppearance(look, was: was, book: path) }
         return saved
     }
 
-    private func performSetAppearance(_ look: BookAppearance, book path: String) -> Bool {
+    private func performSetAppearance(_ look: BookAppearance, was: BookAppearance?, book path: String) -> Bool {
         writeDetails("The book’s symbol and color were not saved") {
-            try LibraryDetails.text($0, setting: look, book: path)
+            try LibraryDetails.text($0, setting: look, was: was, book: path)
         }
     }
 
