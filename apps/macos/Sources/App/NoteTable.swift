@@ -78,8 +78,8 @@ struct NoteListView: NSViewRepresentable {
   /// True from macOS 26: the list reaches the column's top and the system keeps its first row clear of the toolbar and the
   /// header accessory. Before that it starts below the header, with an empty room first.
   var reachesTop = false
-  /// The lines the table draws: the rows, led by the empty room under the header before macOS 26.
-  var lines: [ListRow] { reachesTop ? rows : ListRow.withLead(rows) }
+  /// The lines the table draws: the rows, led by the empty room under the header.
+  var lines: [ListRow] { ListRow.withLead(rows) }
   /// Told how many notes are selected.
   let selected: (Int) -> Void
 
@@ -117,7 +117,7 @@ struct NoteListView: NSViewRepresentable {
     table.menu = menu
     table.target = coordinator
     table.action = #selector(NoteListCoordinator.clicked)
-    let scroll = NSScrollView()
+    let scroll = ListScrollView()
     scroll.documentView = table
     scroll.hasVerticalScroller = true
     scroll.drawsBackground = false
@@ -134,6 +134,47 @@ struct NoteListView: NSViewRepresentable {
     coordinator.remember()
     coordinator.forgetSelection()
   }
+}
+
+/// The list's scroll view. When the system changes its top inset after the list was placed (the header above it is taller or
+/// shorter than the one it was placed under), a list that was at its top stays at its top.
+@MainActor final class ListScrollView: NSScrollView {
+  private var restedAtTop = true
+  private var inset: CGFloat = 0
+  nonisolated(unsafe) private var watch: NSObjectProtocol?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    contentView.postsBoundsChangedNotifications = true
+    watch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: contentView, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.noteScrolled() }
+    }
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+  deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+
+  private func noteScrolled() {
+    // The inset is compared first: a change of inset alone moves nothing, and a scroll to the top lands at it.
+    if abs(contentInsets.top - inset) < 0.5 { restedAtTop = ListTop.isAtTop(origin: contentView.bounds.origin.y, inset: inset) }
+  }
+
+  private func settle() {
+    let new = contentInsets.top
+    guard abs(new - inset) >= 0.5 else { return }
+    let clip = contentView
+    let y = ListTop.origin(clip.bounds.origin.y, wasAtTop: restedAtTop, newInset: new)
+    inset = new
+    guard abs(y - clip.bounds.origin.y) >= 0.5 else { return }
+    var bounds = clip.bounds
+    bounds.origin.y = y
+    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+    reflectScrolledClipView(clip)
+  }
+
+  override func tile() { super.tile(); settle() }
+  override func layout() { super.layout(); settle() }
 }
 
 @MainActor final class NoteListCoordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
@@ -376,7 +417,7 @@ struct NoteListView: NSViewRepresentable {
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
     guard rows.indices.contains(row) else { return Metric.listRow.heading }
-    if case .lead = rows[row] { return Metric.listLead }
+    if case .lead = rows[row] { return view?.reachesTop == true ? Metric.barLead : Metric.listLead }
     guard !rows[row].isHeading else { return Metric.listRow.heading }
     if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)

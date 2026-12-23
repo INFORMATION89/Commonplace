@@ -153,6 +153,26 @@ struct ListChangeTests {
     }
 }
 
+@Suite("The list's top when its header changes height")
+struct ListTopTests {
+    @Test func aListAtItsTopStaysThereWhenTheInsetGrowsOrShrinks() {
+        // Placed under a header 100 pt tall (origin -100), then the system settles on 119.
+        #expect(ListTop.isAtTop(origin: -100, inset: 100))
+        #expect(ListTop.origin(-100, wasAtTop: true, newInset: 119) == -119)
+        #expect(ListTop.origin(-119, wasAtTop: true, newInset: 100) == -100)
+        // Placed before the system had set any inset (origin 0, inset 0).
+        #expect(ListTop.isAtTop(origin: 0, inset: 0))
+        #expect(ListTop.origin(0, wasAtTop: true, newInset: 120) == -120)
+    }
+
+    @Test func aListFurtherDownKeepsItsPlace() {
+        #expect(!ListTop.isAtTop(origin: 40, inset: 100))
+        #expect(ListTop.origin(40, wasAtTop: false, newInset: 119) == 40)
+        // A little short of the top is not the top.
+        #expect(!ListTop.isAtTop(origin: -98, inset: 100))
+    }
+}
+
 @Suite("The room under the list header")
 struct ListLeadTests {
     @Test func aListStartsWithTheRoomAndAnEmptyOneHasNone() {

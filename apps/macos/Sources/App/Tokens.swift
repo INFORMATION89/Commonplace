@@ -42,6 +42,10 @@ enum Metric {
   /// From macOS 26, the room under the header bar's last control, the same above the note list, Tasks and Recently Deleted. The
   /// inset table and the Tasks list already leave their own space before the first line.
   static let barBottom: CGFloat = gap / 2
+  /// From macOS 26, the note list's first line is an empty row of this height. It scrolls away, so a pinned heading stays tight
+  /// under the bar, while at rest it keeps the first heading from being drawn as pinned. The inset table adds its own space
+  /// above the heading after it, so this stays small.
+  static let barLead: CGFloat = rowGap
   /// A row's title keeps at least this width: the date goes first.
   static let rowTitle: CGFloat = 90
   /// The list header's title would like this width; it gives way first to the count beside it (and to the back button).
