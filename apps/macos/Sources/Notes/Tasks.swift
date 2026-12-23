@@ -494,7 +494,7 @@ enum TaskGroup: String, CaseIterable {
 
     /// The groups that hold something, in order, each sorted by deadline. A task appears once.
     static func sections(
-        _ tasks: [NoteTask], view: TaskView = .all, query: String = "", completed: Bool = true,
+        _ tasks: [NoteTask], view: TaskView = .all, query: String = "",
         pastReminders: Bool, holds: [TaskHold] = [], now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let today = Day(now, calendar)
@@ -512,7 +512,7 @@ enum TaskGroup: String, CaseIterable {
             if !pastReminders, !view.holds(item, today: today) { return false }
             if !query.isEmpty, !item.task.text.localizedStandardContains(query),
                !item.title.localizedStandardContains(query) { return false }
-            if !pastReminders { return completed || !item.task.done }
+            if !pastReminders { return true }
             guard !item.task.done, let reminder = item.task.reminder,
                   let at = reminder.day.date(minutes: reminder.minutes, calendar) else { return false }
             return at < now

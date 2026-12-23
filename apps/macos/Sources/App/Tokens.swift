@@ -149,6 +149,9 @@ enum Surface {
     return still
   }
 
+  /// Task rows opening, moving and leaving, and the Completed section: the system's spring, none with Reduce Motion.
+  static var spring: Animation? { still ? nil : .snappy(duration: Timing.rowMove) }
+
   /// New content fades in: a deliberately chosen destination or panel, never typing, scrolling, filtering, selection or a
   /// refresh. The view itself stays, so it keeps its place; a new call replaces a fade still running.
   static func arrive(_ view: NSView) {
@@ -178,6 +181,9 @@ extension View {
 }
 
 enum Timing {
+  /// A ticked task stays where it is this long before its row moves.
+  static let settle = 2.0
+  static let rowMove = 0.25
   static let fade = 0.12
   /// Content that replaces other content fades in this long (`Motion.arrive`).
   static let arrive = 0.18

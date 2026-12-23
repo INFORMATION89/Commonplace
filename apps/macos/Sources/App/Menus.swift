@@ -184,7 +184,7 @@ import AppKit
     note.available = hasLibrary
     let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
     sticky.available = hasLibrary
-    let newTask = ActionItem("New Task…", key: "n", symbol: "checklist") { if let notes = window.library?.notes { NewTaskSheet.present(notes) } }
+    let newTask = ActionItem("New Task", key: "n", symbol: "checklist") { if let notes = window.library?.notes { Task { await notes.startTask() } } }
     newTask.keyEquivalentModifierMask = [.command, .option]
     newTask.available = hasLibrary
     // Two ways out of a folder move that could not be finished or decided: forgetting its record changes nothing else,

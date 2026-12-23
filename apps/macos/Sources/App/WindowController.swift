@@ -159,6 +159,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
 
     watchListItems()
+    watchNewTask()
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
     library?.sidebar.focusNote = { [weak self] in self?.editor.focus() }
@@ -212,6 +213,19 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       Task { @MainActor in
         self?.refreshListItems()
         self?.watchListItems()
+      }
+    }
+  }
+
+  /// A new task is typed into the list: a hidden list column comes back for it, however it was asked for.
+  private func watchNewTask() {
+    guard let notes = library?.notes else { return }
+    withObservationTracking {
+      _ = notes.draftFocus
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        if self?.noteList?.isCollapsed == true { self?.noteList?.isCollapsed = false }
+        self?.watchNewTask()
       }
     }
   }
@@ -706,7 +720,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .newNote: return menu(id, AddMenu.title, "plus")
     case .listViewOptions: return menu(id, "View Options", "line.3.horizontal.decrease")
     case .newTask:
-      return button(id, "New Task", "plus") { [weak self] in if let notes = self?.library?.notes { NewTaskSheet.present(notes) } }
+      return button(id, "New Task", "plus") { [weak self] in if let notes = self?.library?.notes { Task { await notes.startTask() } } }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }

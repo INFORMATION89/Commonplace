@@ -1,19 +1,37 @@
 import AppKit
 import SwiftUI
 
-/// The tasks of the whole library in four lists. Clicking a title renames it, clicking a date changes it, the box
-/// checks it, and the note's name opens the note at the task.
+/// The tasks of the whole library in three lists. A click opens a row in place: chips set its dates, the title renames
+/// on a double click and the box checks it. A new task is typed into the list itself.
 struct TaskList: View {
   @Bindable var notes: NotesModel
   let focusNote: () -> Void
   /// Chosen in View Options.
-  let completed: Bool
   let pastReminders: Bool
-  let showCompleted: () -> Void
+
+  private enum Field: Hashable { case rename, draft }
+  /// The date panel that is open, by the row it belongs to.
+  private struct Panel: Equatable {
+    var row: String
+    var focus: ScheduleSheet.Focus
+  }
+  private static let draftRow = "draft"
+
   /// The task being renamed, as it read when the rename began.
   @State private var renaming: NoteTask?
   @State private var typed = ""
-  @FocusState private var naming: Bool
+  @FocusState private var field: Field?
+  @State private var panel: Panel?
+  /// Ticked rows that have not moved yet, and the one wait that lets them all go.
+  @State private var holds: [TaskHold] = []
+  @State private var settle: Task<Void, Never>?
+  @AppStorage(AppConfig.completedTasksKey) private var showsCompleted = false
+  /// The notes a new task can go into.
+  @State private var targets: [(id: String, name: String)] = []
+  /// What adding the new task needs to ask or say, and whether another row follows the answer.
+  @State private var question: NotesModel.TaskAdded?
+  @State private var another = false
+  @State private var doubleClick = SecondClick()
 
   private var viewSwitch: some View {
     Picker("Task list", selection: $notes.taskView) {
@@ -25,9 +43,13 @@ struct TaskList: View {
   var body: some View {
     let calendar = Day.calendar()
     let sections = TaskGroup.sections(
-      notes.tasks, view: notes.taskView, query: notes.query, completed: completed,
-      pastReminders: pastReminders, now: Date(), calendar: calendar)
-    let shown = sections.flatMap(\.tasks)
+      notes.tasks, view: notes.taskView, query: notes.query, pastReminders: pastReminders, holds: holds,
+      now: Date(), calendar: calendar)
+    let open = sections.filter { $0.group != .completed }
+    let done = sections.first { $0.group == .completed }?.tasks ?? []
+    let shown = open.flatMap(\.tasks) + (showsCompleted ? done : [])
+    // Arrow keys move the open row at once; a click lets it unfold.
+    let byKeys = NSApp.currentEvent?.type == .keyDown
     VStack(spacing: 0) {
       // All three views stay visible while there is room; a narrow column or larger text gets the standard pop-up menu, which
       // shows the current view's full name. Same selection and label either way. ViewThatFits takes the first that fits:
@@ -45,21 +67,68 @@ struct TaskList: View {
       .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
         List(selection: $notes.taskSelection) {
-          ForEach(sections, id: \.group) { section in
-            Section(section.group.rawValue) {
+          ForEach(open, id: \.group) { section in
+            Section {
               ForEach(section.tasks) { item in row(item, calendar: calendar).tag(item.id) }
+            } header: {
+              Text(section.group.rawValue).foregroundStyle(section.group == .overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            }
+          }
+          if notes.taskDraft != nil {
+            draftRow(calendar: calendar).id(Self.draftRow).selectionDisabled()
+          } else if !pastReminders {
+            Button { newTask() } label: { Label("New Task", systemImage: "plus") }
+              .buttonStyle(.plain)
+              .foregroundStyle(.secondary)
+              .selectionDisabled()
+          }
+          if !done.isEmpty {
+            DisclosureGroup(isExpanded: $showsCompleted) {
+              ForEach(done) { item in row(item, calendar: calendar).tag(item.id) }
+            } label: {
+              Text("Completed (\(done.count))").font(.headline).foregroundStyle(.secondary)
             }
           }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
+        .animation(byKeys ? nil : Motion.spring, value: notes.taskSelection)
+        .animation(Motion.spring, value: notes.tasks)
+        .animation(Motion.spring, value: holds)
+        .animation(Motion.spring, value: notes.taskDraft == nil)
         .onKeyPress(keys: [.return, .space, "d", "r"]) { press in key(press, in: shown) }
         // The list is built again on coming back to Tasks: the chosen row is brought back into view.
         .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
+        .onChange(of: notes.draftFocus) {
+          scroll.scrollTo(Self.draftRow)
+          field = .draft
+        }
       }
       .overlay {
-        if sections.isEmpty { empty }
+        if open.isEmpty, notes.taskDraft == nil { empty }
       }
+    }
+    .onChange(of: field) { old, new in
+      if old == .rename, new != .rename { commit(keeping: false) }
+      // A panel takes the keyboard while it is open: that is not leaving the row.
+      if old == .draft, new != .draft, panel == nil, question == nil { addDraft(again: false) }
+    }
+    .onChange(of: panel) { _, open in if open == nil, notes.taskDraft != nil { field = .draft } }
+    .onChange(of: notes.taskView) { letGo() }
+    .onChange(of: notes.query) { letGo() }
+    .onChange(of: pastReminders) { letGo() }
+    .onAppear { doubleClick.watch() }
+    .onDisappear {
+      letGo()
+      doubleClick.stop()
+    }
+    .confirmationDialog(
+      "New Task", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
+      titleVisibility: .visible, presenting: question
+    ) { asked in
+      answers(asked)
+    } message: { asked in
+      Text(words(asked))
     }
   }
 
@@ -72,7 +141,7 @@ struct TaskList: View {
       switch notes.taskView {
       case .today: "Nothing due today"
       case .upcoming: "Nothing upcoming"
-      case .all: completed ? "No tasks" : "No open tasks"
+      case .all: "No open tasks"
       }
     }
     let explains = switch notes.taskView {
@@ -88,16 +157,13 @@ struct TaskList: View {
       if !notes.query.isEmpty {
         Button("Clear Search") { notes.search("") }
       } else if !pastReminders {
-        Button("New Task…") { NewTaskSheet.present(notes) }
-        if !completed, notes.tasks.contains(where: { $0.task.done && $0.task.listed }) {
-          Button("Show Completed", action: showCompleted)
-        }
+        Button("New Task") { newTask() }
       }
     }
   }
 
   private func key(_ press: KeyPress, in shown: [NoteTask]) -> KeyPress.Result {
-    guard renaming == nil, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
+    guard field == nil, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
     switch press.key {
     case .return: press.modifiers.contains(.command) ? open(item) : rename(item)
     case .space: check(item)
@@ -113,18 +179,55 @@ struct TaskList: View {
     Task { await notes.openTask(item); focusNote() }
   }
 
+  // MARK: Completing
+
+  /// The box is written at once; only the row waits before it moves.
   private func check(_ item: NoteTask) {
     guard item.canCheck() else { return }
-    notes.taskSelection = item.id
-    Task { await notes.setTask(item, done: !item.task.done) }
+    let done = !item.task.done
+    // Unticking keeps the hold until the line is back, so the row never leaves its place.
+    let hold = done ? TaskHold(item, now: Date(), calendar: Day.calendar()) : nil
+    if let hold {
+      holds.removeAll { $0.noteID == hold.noteID && $0.number == hold.number }
+      holds.append(hold)
+    }
+    if !holds.isEmpty { wait() }
+    Task {
+      if !(await notes.setTask(item, done: done)), let hold { holds.removeAll { $0 == hold } }
+    }
   }
+
+  private func wait() {
+    settle?.cancel()
+    settle = Task {
+      try? await Task.sleep(for: .seconds(Timing.settle))
+      if !Task.isCancelled { holds = [] }
+    }
+  }
+
+  private func letGo() {
+    settle?.cancel()
+    holds = []
+  }
+
+  // MARK: Dates and names
 
   private func canSchedule(_ item: NoteTask) -> Bool { !item.task.done && item.task.canSchedule }
 
   private func schedule(_ item: NoteTask, _ focus: ScheduleSheet.Focus) {
     guard canSchedule(item) else { return }
     notes.taskSelection = item.id
-    ScheduleSheet.present(item, notes: notes, focus: focus)
+    panel = Panel(row: item.id, focus: focus)
+  }
+
+  private func set(_ item: NoteTask, _ next: Schedule) {
+    guard canSchedule(item), next != item.task.schedule else { return }
+    let choice = next.reminder == nil ? nil : ReminderCenter.shared.choice(for: item)
+    ScheduleSheet.write(next, of: item, choice: choice, notes: notes)
+  }
+
+  private func presented(_ row: String) -> Binding<Bool> {
+    Binding(get: { panel?.row == row }, set: { if !$0, panel?.row == row { panel = nil } })
   }
 
   private func canRename(_ item: NoteTask) -> Bool { item.task.head != nil && !item.task.editableTitle.isEmpty }
@@ -134,7 +237,7 @@ struct TaskList: View {
     notes.taskSelection = item.id
     typed = item.task.editableTitle
     renaming = item
-    naming = true
+    field = .rename
   }
 
   /// A title that was refused stays in its field after Return, to be put right.
@@ -147,82 +250,102 @@ struct TaskList: View {
       if !(await notes.renameTask(item, to: words)), keeping, renaming == nil {
         typed = words
         renaming = item
-        naming = true
+        field = .rename
       }
     }
+  }
+
+  // MARK: Rows
+
+  private func row(_ item: NoteTask, calendar: Calendar) -> some View {
+    let opened = notes.taskSelection == item.id
+    let overdue = TaskGroup(item.task, now: Date(), calendar: calendar) == .overdue
+    return HStack(alignment: .firstTextBaseline) {
+      if item.canCheck() {
+        Button { check(item) } label: { box(done: item.task.done) }
+          .buttonStyle(.borderless)
+          .accessibilityLabel(item.task.done ? "Uncheck \(item.task.title)" : "Check \(item.task.title)")
+      } else if item.task.done {
+        Image(systemName: "checkmark").accessibilityLabel("Completed")
+      }
+      VStack(alignment: .leading, spacing: opened ? Metric.gap : Metric.rowGap) {
+        title(item)
+        if opened {
+          TaskChips(
+            schedule: item.task.schedule, enabled: canSchedule(item), set: { set(item, $0) },
+            custom: { schedule(item, $0) }
+          ) {
+            Button { open(item) } label: { Label(item.location, systemImage: "note.text").lineLimit(1) }
+              .help("Open in Note")
+          }
+          .transition(.opacity)
+        } else {
+          line(item, overdue: overdue, calendar: calendar)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .contentShape(Rectangle())
+    .popover(isPresented: presented(item.id), arrowEdge: .trailing) {
+      if let focus = panel?.focus {
+        ScheduleSheet.editing(item, notes: notes, focus: focus) { panel = nil }
+      }
+    }
+    .contextMenu { actions(item) }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(overdue ? "Overdue, \(item.task.title)" : item.task.title)
+    .accessibilityActions { actions(item) }
+  }
+
+  /// The editor's round check: a quiet ring, and an accent ring with a dot once done.
+  private func box(done: Bool) -> some View {
+    Image(systemName: done ? Metric.taskCheck.done : Metric.taskCheck.open)
+      .foregroundStyle(done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      .contentTransition(.symbolEffect(.replace))
   }
 
   @ViewBuilder private func title(_ item: NoteTask) -> some View {
     if renaming?.id == item.id {
       TextField("Task title", text: $typed)
         .textFieldStyle(.roundedBorder)
-        .focused($naming)
+        .focused($field, equals: .rename)
         .onSubmit { commit(keeping: true) }
         .onExitCommand { renaming = nil }
-        .onChange(of: naming) { _, focused in if !focused { commit(keeping: false) } }
     } else {
-      HStack(alignment: .firstTextBaseline) {
-        if item.task.done, !item.canCheck() { Image(systemName: "checkmark").accessibilityLabel("Completed") }
-        Button { rename(item) } label: { Text(item.task.title).multilineTextAlignment(.leading).lineLimit(2) }
-          .buttonStyle(.plain)
-          .help(canRename(item) ? "Rename" : "Open in Note")
-      }
+      Text(item.task.title)
+        .strikethrough(item.task.done)
+        .foregroundStyle(item.task.done ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        .multilineTextAlignment(.leading)
+        .lineLimit(2)
+        .help(canRename(item) ? "Double-click to rename" : "Double-click to open in the note")
+        // Alongside the list's own click, so selecting never waits for a second one.
+        .simultaneousGesture(TapGesture().onEnded { notes.taskSelection = item.id })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { rename(item) })
     }
   }
 
-  private func date(_ words: String, _ item: NoteTask, _ focus: ScheduleSheet.Focus, overdue: Bool = false) -> some View {
-    Button { schedule(item, focus) } label: {
-      if overdue {
-        Label("Overdue · " + words, systemImage: "exclamationmark.circle").foregroundStyle(.red)
-      } else if focus == .reminder {
-        Label(words, systemImage: "bell")
-      } else {
-        Text(words)
+  /// Date and source note, with a bell or repeat mark when set.
+  private func line(_ item: NoteTask, overdue: Bool, calendar: Calendar) -> some View {
+    let task = item.task
+    let date = task.due.map { TaskDates.text($0, minutes: task.dueMinutes, calendar: calendar) }
+      ?? (pastReminders ? task.reminder.map { TaskDates.text($0.day, minutes: $0.minutes, calendar: calendar) } : nil)
+    return HStack(spacing: Metric.gap / 2) {
+      if let date {
+        Text(date)
+          .foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+          .simultaneousGesture(TapGesture().onEnded {
+            notes.taskSelection = item.id
+            // The row opens under the pointer, so the second click of a double click is caught for the date.
+            doubleClick.arm { schedule(item, .due) }
+          })
+        Text("·").accessibilityHidden(true)
       }
+      Text(item.location).lineLimit(1)
+      if task.reminder != nil { Image(systemName: "bell").accessibilityLabel("Reminder set") }
+      if task.repeats != nil { Image(systemName: "repeat").accessibilityLabel("Repeats") }
     }
-    .buttonStyle(.plain)
     .font(.caption)
-    .disabled(!canSchedule(item))
-  }
-
-  private func row(_ item: NoteTask, calendar: Calendar) -> some View {
-    let due = item.task.due.flatMap { day in
-      day.date(minutes: item.task.dueMinutes ?? 0, calendar).map {
-        "Due " + $0.formatted(date: .abbreviated, time: item.task.dueMinutes == nil ? .omitted : .shortened)
-      }
-    }
-    let reminder = item.task.reminder.flatMap { moment in
-      moment.day.date(minutes: moment.minutes, calendar).map { "Reminder " + $0.formatted(date: .abbreviated, time: .shortened) }
-    }
-    let overdue = TaskGroup(item.task, now: Date(), calendar: calendar) == .overdue
-    return HStack(alignment: .firstTextBaseline) {
-      if item.canCheck() {
-        Button { check(item) } label: {
-          // The editor's round check: a quiet ring, and an accent ring with a dot once done.
-          Image(systemName: item.task.done ? Metric.taskCheck.done : Metric.taskCheck.open)
-            .foregroundStyle(item.task.done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(item.task.done ? "Uncheck \(item.task.title)" : "Check \(item.task.title)")
-      }
-      VStack(alignment: .leading, spacing: Metric.rowGap) {
-        title(item)
-        if let due { date(due, item, .due, overdue: overdue) }
-        if let reminder { date(reminder, item, .reminder) }
-        if let repeats = item.task.repeats { Text("Repeats " + repeats).font(.caption) }
-        Button { open(item) } label: {
-          Label(item.location, systemImage: "arrow.up.forward.square").lineLimit(1)
-        }
-        .buttonStyle(.plain)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .help("Open in Note")
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .contextMenu { actions(item) }
-    .accessibilityElement(children: .contain)
-    .accessibilityActions { actions(item) }
+    .foregroundStyle(.secondary)
   }
 
   @ViewBuilder private func actions(_ item: NoteTask) -> some View {
@@ -234,152 +357,73 @@ struct TaskList: View {
       Button("Set Reminder…") { schedule(item, .reminder) }
     }
   }
-}
 
-/// New Task, a floating panel. Only the title is needed. What was typed stays until it is in a note.
-struct NewTaskSheet: View {
-  let notes: NotesModel
-  let close: () -> Void
-  @State private var text = ""
-  @State private var hasDue: Bool
-  @State private var due: Date
-  @State private var hasTime = false
-  @State private var time: Date
-  @State private var hasReminder = false
-  @State private var reminder: Date
-  /// The note picked for the task; nil is the Tasks note.
-  @State private var target: String?
-  @State private var targets: [(id: String, name: String)] = []
-  /// A note called "Tasks" that the app did not set up, waiting for the person's yes.
-  @State private var existing: String?
-  /// The note used before and a newer Tasks.md, waiting for the person to pick one.
-  @State private var choice: (named: NotesModel.TaskNote, earlier: NotesModel.TaskNote)?
-  /// Whether the answer to either question keeps the panel open.
-  @State private var keeping = false
-  @State private var failure: String?
-  @State private var added: String?
-  @State private var adding = false
-  @FocusState private var typing: Bool
+  // MARK: The new task
 
-  private static weak var shown: NewTaskPanel?
+  private func newTask() { Task { await notes.startTask() } }
 
-  /// Opens New Task over the main window, with today's date when Today is the list on screen.
-  static func present(_ notes: NotesModel) {
-    guard let window = NSApp.mainWindow else { return }
-    if let shown, shown.isVisible, !shown.closing {
-      if shown.notes === notes, shown.parent === window { return shown.makeKeyAndOrderFront(nil) }
-      shown.finish()
-    }
-    let today = notes.showingTasks && notes.taskView == .today
-    let panel = NewTaskPanel(notes: notes, today: today)
-    shown = panel
-    panel.open(over: window)
+  private var draftText: Binding<String> {
+    Binding(get: { notes.taskDraft?.text ?? "" }, set: { notes.taskDraft?.text = $0 })
   }
 
-  init(notes: NotesModel, today: Bool, close: @escaping () -> Void) {
-    (self.notes, self.close) = (notes, close)
-    let calendar = Day.calendar()
-    let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
-    let start = Day(Date(), calendar).date(minutes: preferred, calendar) ?? Date()
-    _hasDue = State(initialValue: today)
-    _due = State(initialValue: start)
-    _time = State(initialValue: start)
-    // The usual reminder time, today if it is still ahead and otherwise tomorrow.
-    let next = start > Date() ? start : Day(Date(), calendar).adding(days: 1).date(minutes: preferred, calendar) ?? start
-    _reminder = State(initialValue: next)
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Metric.gap) {
-      Text("New Task").font(.headline).accessibilityAddTraits(.isHeader)
-      TextField("Title", text: $text).textFieldStyle(.roundedBorder).focused($typing).disabled(adding)
-      Toggle("Due date", isOn: $hasDue)
-      if hasDue {
-        DatePicker("Date", selection: $due, displayedComponents: .date)
-        QuickDates(date: $due)
-        Toggle("Add time", isOn: $hasTime)
-        if hasTime { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
-      }
-      Toggle("Reminder", isOn: $hasReminder)
-      if hasReminder {
-        DatePicker("Alert", selection: $reminder)
-        QuickDates(date: $reminder)
-        if past { Text("Choose a time in the future.").font(.caption) }
-      }
-      Picker("Note", selection: $target) {
-        Text(NewTask.noteTitle).tag(String?.none)
-        ForEach(targets, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-      }
-      .onChange(of: target) { (existing, choice, failure) = (nil, nil, nil) }
-      if existing != nil {
-        message("A note called “Tasks” already exists. Add new tasks to the end of it?")
-      }
-      if let choice {
-        message("Two notes could take this task: “\(choice.named.path)” and “\(choice.earlier.path)”, used before. Which one?")
-      }
-      if let failure { message("The task was not added. " + failure) }
-      if let added { message("Added “\(added)”.") }
-      HStack {
-        Button("Cancel", role: .cancel) { close() }.keyboardShortcut(.cancelAction).disabled(adding)
-        Spacer()
-        if let choice {
-          Button("Add to “\(choice.earlier.path)”") { add(using: choice.earlier.id, keep: keeping) }.disabled(!ready)
-          Button("Add to “\(choice.named.path)”") { add(using: choice.named.id, keep: keeping) }
-            .keyboardShortcut(.defaultAction)
-            .disabled(!ready)
-        } else {
-          Button("Add and New") { add(using: existing, keep: true) }
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!ready)
-          Button(existing == nil ? "Add" : "Add to “Tasks”") { add(using: existing, keep: existing != nil && keeping) }
-            .keyboardShortcut(.defaultAction)
-            .disabled(!ready)
+  private func draftRow(calendar: Calendar) -> some View {
+    let draft = notes.taskDraft
+    let note = targets.first { $0.id == draft?.target }?.name ?? NewTask.noteTitle
+    return HStack(alignment: .firstTextBaseline) {
+      box(done: false).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: Metric.gap) {
+        TextField("New task", text: draftText)
+          .textFieldStyle(.plain)
+          .focused($field, equals: .draft)
+          .disabled(notes.draftAdding)
+          .onSubmit { addDraft(again: true) }
+          .onExitCommand { notes.taskDraft = nil }
+        TaskChips(
+          schedule: draft?.schedule ?? Schedule(), enabled: true, set: { notes.taskDraft?.schedule = $0 },
+          custom: { panel = Panel(row: Self.draftRow, focus: $0) }
+        ) {
+          Menu {
+            Toggle(NewTask.noteTitle, isOn: picked(nil))
+            ForEach(targets, id: \.id) { target in Toggle(target.name, isOn: picked(target.id)) }
+          } label: {
+            Label(note, systemImage: "note.text").lineLimit(1)
+          }
+          .accessibilityLabel("Note, \(note)")
         }
       }
-      Text("⌘Return adds and keeps this open for another task.").font(.caption).foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(Metric.gap * 2)
-    .frame(width: Metric.scheduleWidth)
-    .fixedSize(horizontal: false, vertical: true)
+    .popover(isPresented: presented(Self.draftRow), arrowEdge: .trailing) {
+      if let focus = panel?.focus, let schedule = notes.taskDraft?.schedule {
+        ScheduleSheet(original: schedule, focus: focus, alert: nil, close: { panel = nil }) { next, _ in
+          notes.taskDraft?.schedule = next
+        }
+      }
+    }
     .onAppear {
-      typing = true
       targets = notes.taskTargets().map { meta in
         let place = NoteFolders(path: meta.path).line
         let name = meta.title.isEmpty ? AppConfig.untitledName : meta.title
         return (meta.id, place.isEmpty ? name : "\(name) — \(place)")
       }
+      // A turn later: the field is not in the window yet.
+      Task { field = .draft }
     }
   }
 
-  private func message(_ words: String) -> some View {
-    Text(words).font(.callout).fixedSize(horizontal: false, vertical: true)
+  private func picked(_ id: String?) -> Binding<Bool> {
+    Binding(get: { notes.taskDraft?.target == id }, set: { _ in notes.taskDraft?.target = id })
   }
 
-  private var past: Bool { hasReminder && reminder <= Date() }
-  private var ready: Bool { !adding && !past && NewTask.line(text) != nil }
-
-  private var schedule: Schedule {
-    let calendar = Day.calendar()
-    func minutes(_ date: Date) -> Int {
-      let parts = calendar.dateComponents([.hour, .minute], from: date)
-      return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-    }
-    return Schedule(
-      due: hasDue ? Day(due, calendar) : nil, dueMinutes: hasDue && hasTime ? minutes(time) : nil,
-      reminder: hasReminder ? Moment(day: Day(reminder, calendar), minutes: minutes(reminder)) : nil)
-  }
-
-  private func add(using agreed: String?, keep: Bool) {
-    guard ready else { return }
-    (adding, failure, added, keeping) = (true, nil, nil, keep)
-    let words = text, dates = schedule, picked = target
+  /// Writes the typed task. `again` starts the next row for the same note.
+  private func addDraft(again: Bool, using agreed: String? = nil) {
+    guard let draft = notes.taskDraft else { return }
+    let view = notes.taskView
     Task {
-      let result = await notes.addTask(words, schedule: dates, to: picked, using: agreed)
-      adding = false
+      guard let result = await notes.addDraft(using: agreed) else { return }
       switch result {
       case .added, .addedToCopy:
-        (existing, choice) = (nil, nil)
-        if dates.reminder != nil {
+        if draft.schedule.reminder != nil {
           if UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed) {
             await ReminderCenter.shared.askPermission()
           } else {
@@ -387,59 +431,77 @@ struct NewTaskSheet: View {
           }
         }
         // A copy made on the side has its own message in the window.
-        guard keep, result == .added else { return close() }
-        // The date and note stay for the next one; a reminder is chosen for each task.
-        (text, added, hasReminder) = ("", words, false)
-        typing = true
-      case .ask(let note): (existing, choice) = (note, nil)
-      case .choose(let named, let earlier): (existing, choice) = (nil, (named, earlier))
-      case .notAdded(let why): failure = why
+        guard result == .added else { return }
+        if let other = view.elsewhere(due: draft.schedule.due, today: Day(Date(), Day.calendar())) {
+          notes.notice = Notice(kind: .info, title: "Task added", message: "It is in \(other.rawValue).")
+        }
+        if again {
+          await notes.startTask()
+          notes.taskDraft?.target = draft.target
+        }
+      case .ask, .choose, .notAdded:
+        another = again
+        question = result
       }
+    }
+  }
+
+  @ViewBuilder private func answers(_ asked: NotesModel.TaskAdded) -> some View {
+    switch asked {
+    case .ask(let note):
+      Button("Add to “Tasks”") { addDraft(again: another, using: note) }
+    case .choose(let named, let earlier):
+      Button("Add to “\(named.path)”") { addDraft(again: another, using: named.id) }
+      Button("Add to “\(earlier.path)”") { addDraft(again: another, using: earlier.id) }
+    case .added, .addedToCopy, .notAdded:
+      EmptyView()
+    }
+    if case .notAdded = asked {
+      Button("OK", role: .cancel) { field = .draft }
+    } else {
+      Button("Cancel", role: .cancel) { field = .draft }
+    }
+  }
+
+  private func words(_ asked: NotesModel.TaskAdded) -> String {
+    switch asked {
+    case .ask: "A note called “Tasks” already exists. Add new tasks to the end of it?"
+    case .choose(let named, let earlier):
+      "Two notes could take this task: “\(named.path)” and “\(earlier.path)”, used before. Which one?"
+    case .notAdded(let why): "The task was not added. " + why
+    case .added, .addedToCopy: ""
     }
   }
 }
 
-/// The floating window New Task is in. It grows and shrinks with what it holds, its top edge staying put.
-private final class NewTaskPanel: GlassPanel {
-  let notes: NotesModel
-  private var top: CGFloat = 0
+/// Catches the second click of a double click on something the first click replaced.
+@MainActor private final class SecondClick {
+  private var run: (() -> Void)?
+  private var until = Date.distantPast
+  private var monitor: Any?
 
-  init(notes: NotesModel, today: Bool) {
-    self.notes = notes
-    let host = NSHostingView(rootView: AnyView(EmptyView()))
-    host.sizingOptions = []
-    super.init(content: host, size: NSSize(width: Metric.scheduleWidth, height: Metric.scheduleWidth), corner: Metric.palette.corner)
-    title = "New Task"
-    host.rootView = AnyView(
-      NewTaskSheet(notes: notes, today: today) { [weak self] in self?.finish() }
-        .onGeometryChange(for: CGSize.self, of: \.size) { [weak self] in self?.fit($0) }
-        .frame(maxHeight: .infinity, alignment: .top))
-    measure = { NSHostingController(rootView: NewTaskSheet(notes: notes, today: today) {}).sizeThatFits(in: NSSize(width: Metric.scheduleWidth, height: .greatestFiniteMagnitude)) }
+  func arm(_ run: @escaping () -> Void) {
+    self.run = run
+    until = Date().addingTimeInterval(NSEvent.doubleClickInterval)
   }
 
-  private var measure: () -> CGSize = { .zero }
-
-  func open(over window: NSWindow) {
-    dress(like: window)
-    let size = measure()
-    top = Self.top(over: window, field: size.height)
-    setFrame(place(glass: size, over: window, top: top), display: false)
-    window.addChildWindow(self, ordered: .above)
-    makeKeyAndOrderFront(nil)
-    comeIn()
+  func watch() {
+    guard monitor == nil else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+      let taken = MainActor.assumeIsolated { self?.take(clicks: event.clickCount) ?? false }
+      return taken ? nil : event
+    }
   }
 
-  private func fit(_ size: CGSize) {
-    guard let parent, size.height > 0 else { return }
-    guard !closing else { return }
-    resize(to: place(glass: size, over: parent, top: top))
+  private func take(clicks: Int) -> Bool {
+    defer { run = nil }
+    guard clicks == 2, Date() <= until, let run else { return false }
+    run()
+    return true
   }
 
-  func finish() {
-    let owner = parent
-    owner?.removeChildWindow(self)
-    owner?.makeKey()
-    // Lets go of the view and what it holds once it has gone.
-    leave { [weak self] in self?.contentView = nil }
+  func stop() {
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    (monitor, run) = (nil, nil)
   }
 }

@@ -99,17 +99,17 @@ import Testing
             item("o", "- [x] Done today 📅 2026-12-22", 5),
             item("o", "- [ ] Plain checkbox", 6),
         ]
-        func shown(_ view: TaskView, completed: Bool = false) -> Set<String> {
+        func shown(_ view: TaskView) -> Set<String> {
             Set(TaskGroup.sections(
-                tasks, view: view, completed: completed, pastReminders: false, now: now, calendar: calendar
+                tasks, view: view, pastReminders: false, now: now, calendar: calendar
             ).flatMap(\.tasks).map(\.task.title))
         }
         // Undated tasks are in All, under No Deadline.
         #expect(shown(.all).isSuperset(of: ["Loose", "Remembered"]))
-        #expect(shown(.today) == ["Late", "Now"])
-        #expect(shown(.today, completed: true) == ["Late", "Now", "Done today"])
+        // Completed tasks are always there: the list keeps them in their own section.
+        #expect(shown(.today) == ["Late", "Now", "Done today"])
         #expect(shown(.upcoming) == ["Later"])
-        #expect(shown(.all) == ["Loose", "Remembered", "Elsewhere", "Late", "Now", "Later"])
+        #expect(shown(.all) == ["Loose", "Remembered", "Elsewhere", "Late", "Now", "Later", "Done before", "Done today"])
     }
 
     @Test func aDatedNewTaskNeedsNoTag() async {

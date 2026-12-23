@@ -21,7 +21,7 @@ import AppKit
     return [
       ActionItem("New Note" + here, symbol: "square.and.pencil") { Task { await notes.newNote() } },
       ActionItem("New Sticky" + here, symbol: "note") { Task { await notes.newSticky(); focusNote() } },
-      ActionItem("New Task…", symbol: "checklist") { NewTaskSheet.present(notes) },
+      ActionItem("New Task", symbol: "checklist") { Task { await notes.startTask() } },
     ]
   }
 }

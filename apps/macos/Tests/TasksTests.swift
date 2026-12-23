@@ -250,10 +250,10 @@ import Testing
         let tasks = lines.enumerated().map {
             NoteTask(noteID: "n", title: "Trip", path: "Trip.md", task: TaskLine("- [ ] " + $0.element, number: $0.offset)!)
         }
-        let all = TaskGroup.sections(tasks, completed: false, pastReminders: false, now: now, calendar: calendar)
+        let all = TaskGroup.sections(tasks, pastReminders: false, now: now, calendar: calendar)
         #expect(all.map(\.group) == [.overdue, .today, .upcoming, .noDeadline])
         #expect(all.map { $0.tasks.map(\.task.text) } == [["late", "this morning"], ["all day"], ["soon"], ["someday"]])
-        let past = TaskGroup.sections(tasks, completed: true, pastReminders: true, now: now, calendar: calendar)
+        let past = TaskGroup.sections(tasks, pastReminders: true, now: now, calendar: calendar)
         #expect(past.flatMap { $0.tasks.map(\.task.text) } == ["soon"])
     }
 
@@ -267,12 +267,12 @@ import Testing
         let tasks = lines.enumerated().map {
             NoteTask(noteID: "n", title: "Trip", path: "Trip.md", task: TaskLine($0.element, number: $0.offset)!)
         }
-        let listed = TaskGroup.sections(tasks, completed: true, pastReminders: false, now: now, calendar: calendar)
+        let listed = TaskGroup.sections(tasks, pastReminders: false, now: now, calendar: calendar)
             .flatMap { $0.tasks.map(\.task.number) }
         #expect(listed.sorted() == [3, 4, 5, 6, 7])
         // Search does not bring a plain checkbox back.
-        #expect(TaskGroup.sections(tasks, query: "plain", completed: true, pastReminders: false, now: now, calendar: calendar).isEmpty)
-        #expect(TaskGroup.sections(tasks, query: "remind", completed: false, pastReminders: false, now: now, calendar: calendar)
+        #expect(TaskGroup.sections(tasks, query: "plain", pastReminders: false, now: now, calendar: calendar).isEmpty)
+        #expect(TaskGroup.sections(tasks, query: "remind", pastReminders: false, now: now, calendar: calendar)
             .flatMap { $0.tasks.map(\.task.number) } == [5])
         // The lines themselves are only read.
         #expect(tasks.map(\.task.line) == lines)

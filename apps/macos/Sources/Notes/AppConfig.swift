@@ -22,6 +22,8 @@ enum AppConfig {
         allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
         sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides",
         homes: "reminders.homes")
+    /// Whether the Completed section of Tasks is open.
+    static let completedTasksKey = "tasks.completedExpanded"
     static let reminderDefaultMinutes = 9 * 60
     static let snoozeHours = (evening: 18, morning: 9)
     /// macOS keeps no more than this many waiting notifications for an app.

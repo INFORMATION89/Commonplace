@@ -4,8 +4,7 @@ import UniformTypeIdentifiers
 
 /// What the note list remembers between redraws.
 @Observable @MainActor final class SidebarState {
-  /// What the Tasks list shows beyond open tasks.
-  var showsCompletedTasks = false
+  /// Tasks lists the reminders that have gone by instead of its views.
   var showsPastReminders = false
   /// Raised to move focus into the search field.
   var searchFocus = 0
@@ -685,8 +684,7 @@ struct Sidebar: View {
       ListHeader(notes: notes, state: state)
       if notes.showingDeleted { deleted }
       else if notes.showingTasks {
-        TaskList(notes: notes, focusNote: { library?.focusNote() }, completed: state.showsCompletedTasks,
-          pastReminders: state.showsPastReminders, showCompleted: { state.showsCompletedTasks = true })
+        TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders)
       }
       else { list }
     }
