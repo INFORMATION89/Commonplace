@@ -120,9 +120,9 @@ enum AppConfig {
 
     /// How long a message of this kind stays.
     static func messageTime(_ notice: Notice) -> Duration {
-        // A message with something to press stays long enough to reach it.
-        if notice.undo != nil || notice.reveal != nil { return undoMessage }
-        return notice.kind == .info ? briefMessage : problemMessage
+        // A problem stays its full time; anything with something to press stays long enough to reach it.
+        if notice.kind != .info { return problemMessage }
+        return notice.undo != nil || notice.reveal != nil ? undoMessage : briefMessage
     }
 
     /// The right-click menu inside a table, group by group (the page's `table.*` commands; a group the page lacks is left out).

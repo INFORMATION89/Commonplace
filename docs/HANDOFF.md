@@ -19,6 +19,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 - New Task is a floating panel (title, due date and time, reminder, note). Tasks has Inbox, Today, Upcoming and All. Titles and dates are editable from the list; ticking offers Undo. The command palette and New Task share one motion.
 - View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. Recently Deleted has neither. With the list hidden only Add stays. This replaces the header placement in the section below.
 - List headings are small and quiet, and draw no background unless pinned.
+- The "/" command list is a rounded glass panel under the start of the typed text (D-122), not an arrowed popover: taller rows, a neutral gray highlight, shortcut at the trailing edge. It may run past the window's bottom to the screen's edge, keeps the side it opened on, and shows fewer rows when short. Known limit: with room for not even one row it hides while the page still offers the list.
 - Mac Everyday note page: Archivo, warm paper in light and dark, still grain. Android unchanged. Left out: the 12 pt paragraph gap (it would make the typed line jump) and warm paper on custom looks saved from Everyday (it needs a new saved field and owner approval).
 - Fixes: title letters typed while the `id:` line changes are kept; a pin that cannot move to a new id is retried and its message stays.
 
@@ -36,7 +37,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 - The alert choice Undo restores is kept in memory only.
 - Keeping a refused title in its field while another is being renamed has no automated test (view code).
 
-Nothing in this batch has been checked on screen. The independent safety review found the task edits not ready; its points are fixed with logic tests, and a re-review is pending.
+Nothing in this batch has been checked on screen. The independent safety re-check of a70cb2f is READY; its three Low points are fixed after it, with logic tests.
 
 ### Checklist: stabilization and tasks
 
@@ -60,6 +61,7 @@ Nothing in this batch has been checked on screen. The independent safety review 
 | Native toolbar material (D-117) | Implemented, awaiting visual verification |
 | View Options and Add in the toolbar (D-120) | Implemented, awaiting visual verification (placement rule has logic tests) |
 | Small, quiet list headings; Tasks headings match | Implemented, awaiting visual verification |
+| "/" list as glass panel (D-122): placement under the "/" (past the window's bottom to the screen edge, above when no room, side kept while typing, fewer rows when neither side fits, never over the typed line), height follows matches, neutral highlight, Increase Contrast highlight, hover moves the highlight in the non-key panel, first click chooses, closes on scroll, window blur, close and note change; light, dark, Reduce Motion and Quick Sticky at its smallest size | Implemented, awaiting visual verification (no automated test of placement) |
 | Window: Saved icon spacing, word count, palette shadow, clipping and resize | Implemented, awaiting visual verification |
 | A notice that never leaves | Outstanding: not reproduced, left unchanged |
 | Section and pane motion; palette and New Task motion; Reduce Motion | Implemented, awaiting visual verification |

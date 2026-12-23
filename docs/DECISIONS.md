@@ -864,6 +864,18 @@ Model: Claude Sonnet 5.6
 
 Model: Claude Sonnet 5.6
 
+## D-122 — The "/" command list is a glass panel (2026-12-23, owner request relayed by the coordinator; replaces D-097 and D-102 for this list only)
+
+The owner asked, as relayed by the coordinator: "could we also rework the / menu? Something more like this, maybe not with the subtitle but in that shape, using swift ui liquid glass and done properly please". Their picture shows a rounded panel with no arrow, opening under the typed text, with roomy rows and a soft gray rounded highlight inset from the panel edge.
+
+- It is the app's `FloatingPanel` with the system's own glass (a material with an edge before macOS 26). It never takes the keyboard, so the note keeps the caret and typing, as D-097 required. The arrowed popover is gone.
+- Rows are a symbol and the name, no subtitle, with the shortcut at the trailing edge in secondary text. The highlight is a neutral system fill, inset from the panel edge with its corner concentric with the panel's; with Increase Contrast it is the system's strong selection colour.
+- It lines up with the start of the "/" text and sits below it, or above when there is no room below. Like a menu it may run past the window's bottom and sides, to the screen's visible edge; its top stays at the top of the visible text, so it never covers the toolbar. The side is chosen when it opens and kept until it closes, so it does not slide across the typed line while the matches narrow; it crosses only when its side cannot hold one row. When neither side holds every match it shows fewer rows and scrolls. Only when not even one row fits is it hidden, which the page does not know (a known limit). It never covers the line being typed. Its height follows the matches with the app's short ease (none with Reduce Motion).
+- Kept from D-097 and D-102: scrolling the note closes it, and the commands and their order. It also closes when the window loses focus, closes or shows another note.
+- Not changed: the editor, the bridge and the core. The Task and Mention rows in the picture are a later batch.
+
+Model: Claude Sonnet 5.5
+
 ## D-123 — Starting a Task in a note, and Add to Tasks (2026-12-23, owner approval relayed by the coordinator)
 
 The coordinator asked the owner: "Do you approve step 1, including that small connection between the editor and the app?" The owner typed "yes aprove!". Step 1: "Task in the `/` menu: this starts a task inside a note that also shows in Tasks. You could also add an existing checkbox to Tasks, or take it out." This replaces D-119's limit (an existing checkbox could not be tagged from inside the editor) for this command only. No file format change.

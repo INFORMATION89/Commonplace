@@ -76,6 +76,14 @@ import UserNotifications
       written: notes?.tasksWritten[item.path])
   }
 
+  /// The choice from before a change that was undone, for the file the note is in now.
+  func restore(_ choice: Bool?, for item: NoteTask, at path: String) {
+    overrides = TaskAlert.restoring(
+      choice, in: overrides, id: TaskAlert.id(note: item.noteID, line: item.task.line), from: item.path, to: path,
+      written: notes?.tasksWritten[path] ?? notes?.tasksWritten[item.path])
+    sync()
+  }
+
   private var cleanup: AlertCleanup {
     guard let notes else { return AlertCleanup(unread: nil) }
     return AlertCleanup(unread: notes.tasksUnread, read: notes.tasksNotes, written: notes.tasksWritten)

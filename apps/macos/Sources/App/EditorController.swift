@@ -63,12 +63,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     panel.fadesOut = true
     return panel
   }()
-  private(set) lazy var slashPanel: ListPopover = {
-    let list = ListPopover(SlashList(model: model, slash: slash))
-    // A click on a row may have made the popover the key window: the keyboard goes back to the note.
-    list.closed = { [weak self] in self?.takeBackKeyboard() }
-    return list
+  /// The "/" command list: real glass in a panel that never takes the keyboard, so the note keeps the caret and the typing.
+  private(set) lazy var slashPanel: FloatingPanel = {
+    let panel = FloatingPanel(SlashList(model: model, slash: slash), shape: RoundedRectangle(cornerRadius: Metric.slash.corner, style: .continuous))
+    panel.easesResize = true
+    return panel
   }()
+  /// Leaving the window (another window or app in front) takes the list away.
+  private var slashWatch: NSObjectProtocol?
   private(set) var linkPopover: NSPopover?
   /// Every transient message of the app, drawn over the writing area so it shows with the note list hidden or in focus mode.
   var messages = MessageCenter() { didSet { installNotices() } }
@@ -220,6 +222,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     }
   }
   func load() {
+    slashPanel.hide()
     guard let page else { return fail() }
     web.loadFileURL(page, allowingReadAccessTo: page)
   }
@@ -239,19 +242,36 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
-  /// Below the caret, or above it, and never over the toolbar: a list that
-  /// fits neither side shows fewer rows and scrolls.
+  /// Under the start of the "/" text, or above it when there is no room below, and never over the line being typed or the
+  /// toolbar. When neither side holds every match it shows fewer rows and scrolls; with room for none it is hidden (the
+  /// page still offers the rows then, which is why `SlashPlacement` gives up only when not even one row fits).
   private func placeSlash(at caret: NSRect) {
-    var edge = NSRectEdge.maxY
-    if !slashPanel.isShown, let bottom = view.window?.screen?.visibleFrame.minY {
-      let line = screen(caret), below = line.minY - bottom, above = visibleText.maxY - line.maxY
-      let wanted = CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row + Metric.popoverChrome
-      if below < wanted, above > below { edge = .minY }
-      let room = max(below, above) - Metric.popoverChrome
-      slash.rows = below >= wanted ? Metric.slash.rows : min(Metric.slash.rows, max(1, Int(room / Metric.slash.row)))
+    guard let window = view.window else { return slashPanel.hide() }
+    if slashWatch == nil {
+      slashWatch = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.slashPanel.hide() }
+      }
     }
-    slashPanel.show(at: caret, of: web, edge: edge)
+    let line = screen(caret)
+    // The list may run past the window's bottom and sides, as a menu does, but not above the visible text: the toolbar stays clear.
+    var area = visibleText
+    if let screenArea = window.screen?.visibleFrame {
+      let top = min(area.maxY, screenArea.maxY)
+      area = NSRect(x: screenArea.minX, y: screenArea.minY, width: screenArea.width, height: top - screenArea.minY)
+    }
+    guard area.height > 0 else { return slashPanel.hide() }
+    // The side is chosen when the list opens and kept while it is open, so it never slides across the line being typed.
+    guard let choice = SlashPlacement.choose(below: line.minY - Metric.gap - area.minY, above: area.maxY - line.maxY - Metric.gap,
+      matches: slash.items.count, maxRows: Metric.slash.rows, row: Metric.slash.row, chrome: 2 * Metric.slash.inset,
+      keptAbove: slashPanel.isShown ? slashAbove : nil)
+    else { return slashPanel.hide() }
+    slashAbove = choice.above
+    slash.rows = choice.rows
+    slashPanel.show(beside: line, within: area, above: choice.above, leading: true, over: window,
+      glass: SlashList.glassSize(rows: min(slash.items.count, slash.rows)), eases: !choice.moved)
   }
+  /// The side the open "/" list is on.
+  private var slashAbove: Bool?
   private var visibleText: NSRect {
     var area = web.bounds
     area.origin.y += inset
