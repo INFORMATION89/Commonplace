@@ -822,6 +822,10 @@ Model: Claude Sonnet 5.6
 
 Model: Claude Sonnet 5.6
 
+**Addendum (2026-12-23): the end day is the person's.** Owner's words: "For tasks copy what other apps do instead." Completing never creates an occurrence after the end day. A person may move a task past it; such a task stays open, and completing it is final. The end day changes only when the person changes it.
+
+Model: Claude Sonnet 5.6
+
 ## D-117 — The toolbar is the system's own (2026-12-22, owner decision)
 
 The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.

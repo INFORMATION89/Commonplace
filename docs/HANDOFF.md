@@ -1,8 +1,18 @@
 # Handoff
 
+## Mac list header · 2026-12-23
+
+- On macOS 26 the note list, Tasks and Recently Deleted reach the window's top, and the place, count and search are a `safeAreaBar` over them (`safeAreaInset` before 26). The table's top inset follows the bar.
+- An empty first line (`Metric.listLead`, 16 pt) scrolls with the list, cannot be selected, and is not carried by a pinned heading. Tasks headings use `HeadingCount`.
+- Status: Implemented, awaiting visual verification (one even surface light and dark, scrolling, pinned heading, gap, scroll memory, empty states, focus mode; macOS 14 and 15 not run).
+
 ## Mac repeat end day and known limits · 2026-12-23
 
 A repeating task's end day now changes only when the person changes it: moving the due date or choosing another rule keeps it. Due after it, the task stays open and completing it is final (same rule for Tasks, the note's checkbox and the notification). The date panel's end-day picker was not seen on screen.
+
+- The panel's "follows the due day until chosen" logic has no test.
+- To check on screen: open a task already past its end day, move its due date both ways and save.
+- Older behaviour: saving the date panel on a repeat with no due date makes it due today.
 
 Known limits, all low:
 - Undoing a tick or date on one of two identical tasks closes the other one's open rename.
