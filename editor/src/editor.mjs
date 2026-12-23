@@ -21,7 +21,8 @@ import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } fr
 import { dragField, slide, still } from "./dropslot.mjs";
 import { LinkHover } from "./hover.mjs";
 import { BlockDrag } from "./dragging.mjs";
-import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
+import { Places } from "./places.mjs";
+import { linkFrom, linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
 import { symbolOf } from "./site-icons.mjs";
 import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
@@ -94,7 +95,7 @@ export class Writing {
       tableLine: (...args) => this.cells.line(...args),
       // The person clicked what they are looking at: the page stays, wherever the caret is.
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)], false),
-      chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (code) this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
+      chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (!code) return; this.hold("code", code.from, view.state.doc.lineAt(code.from).to); this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
       preview: source => this.host.preview(this.app?.attachment(source) ?? source),
       sizes: (view, pos) => this.run("imageSize", { position: pos }),
@@ -242,7 +243,10 @@ export class Writing {
     this.chooser?.close();
     this.rename(this.app && next.title === libraryLimits.untitled ? "" : next.title);
     this.styles.apply(next);
-    if (this.view.state !== next.state) this.view.setState(next.state ?? this.createState(next));
+    if (this.view.state !== next.state) {
+      this.places.leave();
+      this.view.setState(next.state ?? this.createState(next));
+    }
     this.view.dispatch({ effects: [
       this.presentation.reconfigure(this.flags.source ? [] : visual), this.cursor.reconfigure(this.cursorExtension()),
       this.keys.reconfigure(keymap.of(this.bound())), ...this.focusing.effects(this.flags), rerender.of(null),
@@ -282,8 +286,18 @@ export class Writing {
   // Inline formatting works inside the open table cell.
   get target() { return this.cells.view ?? this.view; }
   get text() { return markdownText(this.view.state); }
+  // A span the app is about to be told of, by where it starts or by another position in it.
+  places = new Places();
+  hold(kind, from, to, at = from, draft) { this.places.hold(kind, at, from, to, this.view.state.doc, draft); }
+  holdLine(kind, position) { this.hold(kind, position, this.view.state.doc.lineAt(position).to); }
+  // Where a position the app sends back now is; -1, which holds nothing, when its text is gone.
+  placed(kinds, position) {
+    const found = this.places.find(kinds, position, this.view.state.doc);
+    return found === undefined ? position : found?.from ?? -1;
+  }
   // The picture, or picture shown as a file, on the line of a position.
   pictureAt(pos = this.view.state.selection.main.head) {
+    if (pos < 0) return null;
     const line = this.view.state.doc.lineAt(Math.min(pos, this.view.state.doc.length));
     const found = this.view.state.field(visual, false)?.images.find(image => image.solo && image.from >= line.from && image.from <= line.to);
     if (!found) return null;
@@ -301,11 +315,13 @@ export class Writing {
     const picture = this.pictureAt(position);
     if (!picture || picture.file) return false;
     const rect = this.view.coordsAtPos(picture.from);
+    this.holdLine("picture", picture.from);
     this.host.sizes({ position: picture.from, width: this.view.state.field(imageSizes).get(picture.source) ?? null,
       choices: [{ label: "Automatic", width: null }, ...assetLimits.sizes], rect: rect && box(rect) });
     return true;
   }
   setImageWidth({ position, width }) {
+    position = this.placed(["picture"], position);
     const picture = this.pictureAt(position);
     if (!picture || (width !== null && !Number.isFinite(width))) return false;
     const { widthStep: step, minWidth: least } = assetLimits;
@@ -376,7 +392,7 @@ export class Writing {
     switch (id) {
       case "undo": return undo(view);
       case "redo": return redo(view);
-      case "link": { const draft = linkDraft(view.state); if (draft) this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); return !!draft; }
+      case "link": { const draft = linkDraft(view.state); if (draft) { this.hold("link", draft.from, draft.to, draft.from, draft); this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); } return !!draft; }
       case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
       case "indent": case "outdent": return this.indent(id === "indent");
       case "moveUp": case "moveDown": return this.move(id === "moveUp");
@@ -566,7 +582,7 @@ export class Writing {
     return true;
   }
   setLanguage({ position, language: name }) {
-    const code = this.codeAt(position);
+    const code = this.codeAt(this.placed(["code"], position));
     if (!code || !/^[\w#+.-]*$/.test(name)) return false;
     this.dispatch(this.view, { changes: { from: code.info.from, to: code.info.to, insert: name } });
     return true;
@@ -595,6 +611,9 @@ export class Writing {
     return source;
   }
   async addFiles(files) {
+    const note = this.note;
+    // Never into another note, or one loaded again, while a file is being read.
+    const moved = () => this.note !== note && (this.host.notice("The note changed, so the files were not added."), true);
     for (const file of files) {
       // Size and kind are checked before a byte is read.
       const refused = refusal(file.name, file.size);
@@ -606,7 +625,9 @@ export class Writing {
         continue;
       }
       const broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
+      if (moved()) break;
       const source = this.app ? await this.app.keep({ name: file.name, type: file.type, bytes }) : this.addAsset({ name: file.name, type: file.type, bytes, broken });
+      if (moved()) break;
       if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
     }
     this.publish();
@@ -650,24 +671,28 @@ export class Writing {
     else this.insertTable(rows);
     return true;
   }
-  // A link pasted over words: ask before anything changes, and act only if the
-  // same note still has the same text and selection.
+  // A link pasted over words: ask before anything changes, and act only where
+  // those words still stand in the same note.
   offerLink(data, url, draft) {
-    const { view } = this, note = this.note, { doc, selection } = view.state, short = readableLabel(url, pastedTitle(data, url), this.linkDisplay);
+    const { view } = this, note = this.note, short = readableLabel(url, pastedTitle(data, url), this.linkDisplay);
     this.chooser?.close();
     this.host.hideTools?.();
+    this.hold("paste", draft.from, draft.to);
+    const place = () => this.places.find(["paste"], draft.from, view.state.doc);
     this.chooser = pasteChooser({
-      rect: () => this.rect(draft.from, draft.to),
+      rect: () => { const { from, to } = place() ?? draft; return this.rect(from, to); },
       choices: [{ id: "keep", title: "Link Selected Text", preview: draft.text }, { id: "replace", title: "Replace with Link", preview: short }],
       url,
       done: (choice, refocus) => {
         this.chooser = null;
         if (refocus) view.focus();
-        if (!choice || this.note !== note || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
-        const change = linkChange(view.state, draft, choice === "keep" ? draft.text : short, url);
+        const found = choice && this.note === note && place();
+        if (!found) return;
+        const moved = { ...draft, from: found.from, to: found.to };
+        const change = linkChange(view.state, moved, choice === "keep" ? draft.text : short, url);
         // The linked words stay selected.
         const insert = change.changes.insert;
-        this.dispatch(view, { changes: change.changes, selection: { anchor: draft.from + 1, head: draft.from + insert.lastIndexOf("](") } }, "input.paste");
+        this.dispatch(view, { changes: change.changes, selection: { anchor: moved.from + 1, head: moved.from + insert.lastIndexOf("](") } }, "input.paste");
       },
     });
   }
@@ -703,8 +728,11 @@ export class Writing {
     });
   }
 
-  applyLink({ text, url, from, to }) {
-    const { view } = this, draft = linkAt(view.state, from) ? linkDraftAt(view.state, from) : { from, to, text: view.state.sliceDoc(from, to), existing: false };
+  applyLink({ text, url, from: asked }) {
+    // Only the place the form was opened for, wherever it has moved to.
+    const { view } = this, place = this.places.find(["link"], asked, view.state.doc);
+    if (!place) { this.host.notice("The text this link was for has changed. Nothing was added."); return false; }
+    const draft = { ...place.draft, from: place.from, to: place.to };
     const change = linkChange(view.state, draft, text, url);
     if (!change) return false;
     this.dispatch(view, change);
@@ -712,7 +740,13 @@ export class Writing {
     return true;
   }
   linkAction({ action, position }) {
-    const { view } = this, link = linkAt(view.state, position ?? view.state.selection.main.head);
+    const at = position === undefined ? undefined : this.placed(["link", "contextLink"], position);
+    if (at < 0) this.host.notice(action === "remove" ? "The link has changed. Nothing was removed." : "The link has changed. Nothing was done.");
+    return this.actOnLink(action, at);
+  }
+  actOnLink(action, position) {
+    if (position < 0) return false;
+    const { view } = this, link = (position === undefined ? null : linkFrom(view.state, position)) ?? linkAt(view.state, position ?? view.state.selection.main.head);
     if (!link) return false;
     if (action === "open") { const url = safeUrl(link.url); if (url) this.host.open(url); else this.host.notice("Only web and email links can be opened."); }
     if (action === "copy") this.host.copy(link.url);
@@ -728,7 +762,7 @@ export class Writing {
     if (!modified && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
       || !this.view.state.selection.main.empty || !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) > dragging.threshold)) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
-    return pos !== null && !!event.target.closest(".link") && this.linkAction({ action: "open", position: pos });
+    return pos !== null && !!event.target.closest(".link") && this.actOnLink("open", pos);
   }
   // A triple click selects a line and its break, so the caret lands at the next
   // line's start. A heading is one line: keep its selection and caret on it.
@@ -1140,6 +1174,7 @@ export class Writing {
     view.dom.classList.toggle("picture-picked", picked);
   }
   updated(update) {
+    if (update.docChanged) this.places.changed(update.changes);
     // A long jump can pass the part that is already parsed. Style it before
     // the next frame instead of showing its Markdown for a moment.
     if (update.viewportChanged && !this.flags.source && !syntaxTreeAvailable(update.state, update.view.viewport.to)) {
@@ -1153,7 +1188,8 @@ export class Writing {
       this.painted = this.flight = null;
     }
     if (update.docChanged || update.selectionSet) {
-      this.chooser?.close();
+      // The app's own changes (a first save's header) leave the question standing; anything the person does ends it.
+      if (update.selectionSet || !update.transactions.every(tr => !tr.docChanged || tr.annotation(trusted))) this.chooser?.close();
       this.hover?.hide();
     }
     // The keyboard moving the caret into a link shows where it goes, as resting the pointer there does.
@@ -1282,4 +1318,3 @@ export class Writing {
 
 const box = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
 const localStylesExtension = styles => [localStyles, styles.decorations()];
-const linkDraftAt = (state, pos) => linkDraft(state.update({ selection: EditorSelection.cursor(pos) }).state);

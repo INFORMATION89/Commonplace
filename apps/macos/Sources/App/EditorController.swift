@@ -78,6 +78,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   var reveal: (String) async -> Void = { _ in }
   var showPlaceTitle: (String) -> String = { _ in "Show" }
   private var noticeHost: NSView?
+  /// How many messages the page has sent, so a caller can tell whether it explained a refusal.
+  private var notices = 0
   /// The page's own colour, for everything drawn to match it.
   var paper: NSColor? {
     didSet { if let paper { web.underPageBackgroundColor = paper; (view as? PageView)?.paper = paper } }
@@ -296,7 +298,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .stored(let source, let data): files.store(source, data)
     case .asset(let extensions, let limit): chooseFiles(extensions, limit)
     case .open(let url): if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
-    case .notice(let text): say(text)
+    case .notice(let text): notices += 1; say(text)
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
     case .leave: onPageEvent(request)
@@ -325,8 +327,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       guard let self else { return false }
       switch action {
       case .save(let text, let url):
+        let said = notices
         let saved = await model.call("link", ["text": text, "url": url, "from": draft.from, "to": draft.to]) as? Bool == true
-        if !saved { return false }
+        // A refusal the page explained itself needs no second message; a silent one is the address.
+        if !saved { return notices != said }
       // The same route as a click on a link in the note. The form stays, with nothing saved.
       case .open(let url):
         model.received(.open(url))

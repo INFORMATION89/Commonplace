@@ -107,9 +107,14 @@ export function addressParts(url) {
 export function linkAt(state, pos) {
   return state.field(visual, false)?.links.find(link => link.from <= pos && pos <= link.to) ?? null;
 }
+// The link that begins exactly here: linkAt() also answers with one that merely ends here.
+export const linkFrom = (state, from) => state.field(visual, false)?.links.find(link => link.from === from) ?? null;
 // What ⌘K starts with: the link under the caret, or the selected words.
 export function linkDraft(state) {
-  const range = state.selection.main, link = linkAt(state, range.head);
+  const range = state.selection.main;
+  // Selected words beside a link are not that link.
+  let link = linkAt(state, range.head);
+  if (link && !range.empty && (range.to <= link.from || range.from >= link.to)) link = null;
   if (link) return { from: link.from, to: link.to, text: unlabel(state.sliceDoc(link.labelFrom, link.labelTo)), url: link.url, existing: true, auto: !!link.auto };
   // Leave block markers and half-selected styles outside the link.
   const { from, to } = range.empty ? range : formatting(state).selection, text = state.sliceDoc(from, to);
@@ -119,7 +124,7 @@ export function linkDraft(state) {
 export function linkChange(state, draft, text, address) {
   const url = safeUrl(address);
   if (!url) return null;
-  const { from, to } = draft, link = draft.existing && linkAt(state, from);
+  const { from, to } = draft, link = draft.existing && linkFrom(state, from);
   const current = state.sliceDoc(from, to);
   const shown = text.trim() || url;
   // Replace only what changed, so formatting inside the label survives.
