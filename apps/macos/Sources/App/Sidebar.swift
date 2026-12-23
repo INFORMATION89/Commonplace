@@ -8,6 +8,11 @@ import UniformTypeIdentifiers
   var showsPastReminders = false
   /// Raised to move focus into the search field.
   var searchFocus = 0
+  /// How far the system sets the header bar in from the column's edge when the bar is a split-view accessory (macOS 26).
+  /// Measured by the accessory; the bar takes it off its own side margin so its text lines up with the rows'.
+  var accessoryMargin: CGFloat = 0
+  /// The header's side margin: the column's one margin, less what the accessory already leaves.
+  var barInset: CGFloat { max(0, Metric.listInset - accessoryMargin) }
   /// View Options, remembered: density and dates on this Mac, the order with the library.
   var preferences: ListPreferences { didSet { if preferences != oldValue { preferences.save(to: defaults, library: libraryKey) } } }
   var grouping: ListGrouping {
@@ -678,9 +683,9 @@ struct Sidebar: View {
   let notes: NotesModel
   let library: Library?
   @Bindable var state: SidebarState
-
-  /// How far the toolbar and the header bar cover the top of the list, as the system reports it (macOS 26).
-  @State private var topInset: CGFloat = 0
+  /// True when the header is a bar above the list (macOS 14 and 15). On macOS 26 it is an accessory of the list's split item
+  /// and the lists reach the column's top under it.
+  var barAbove = true
   @Environment(\.colorSchemeContrast) private var contrast
 
   /// The list's own surface: the window's colour, or an open book's pale tint. Increase Contrast drops the tint (the card and
@@ -731,26 +736,17 @@ struct Sidebar: View {
   /// The list fills the column up to the window's top and the header is a bar over it, so toolbar, title, count and search are
   /// one surface that ends where the notes begin. Older systems put the header above the list.
   @ViewBuilder private var column: some View {
-    if #available(macOS 26, *) {
-      content.safeAreaBar(edge: .top, spacing: 0) { bar }
+    if barAbove {
+      content.safeAreaInset(edge: .top, spacing: 0) { SidebarBar(notes: notes, state: state, bottom: 0) }
     } else {
-      content.safeAreaInset(edge: .top, spacing: 0) { bar }
+      content
     }
   }
 
   @ViewBuilder private var content: some View {
     if notes.showingDeleted { deleted }
-    else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders) }
+    else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders, leads: barAbove) }
     else { list }
-  }
-
-  /// What stays above every list: the place, its count and the search, then what belongs to the list itself.
-  private var bar: some View {
-    VStack(spacing: 0) {
-      ListHeader(notes: notes, state: state)
-      if notes.showingDeleted { deletedActions }
-      else if notes.showingTasks { TaskViewSwitch(notes: notes, pastReminders: state.showsPastReminders) }
-    }
   }
 
   private var list: some View {
@@ -794,11 +790,11 @@ struct Sidebar: View {
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: surface, coloredTitles: AppConfig.colorsTitlesByBook && !notes.scopeIsBook, actions: actions,
-      place: "\(notes.scope)", query: notes.query, memory: state.memory, topInset: topInset, selected: { count in
+      place: "\(notes.scope)", query: notes.query, memory: state.memory, reachesTop: !barAbove, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })
-      .modifier(ReachesTop(inset: $topInset))
+      .ignoresSafeArea(.container, edges: barAbove ? [] : .top)
       .overlay {
         if notes.notes.isEmpty && notes.containers.isEmpty { empty }
       }
@@ -846,48 +842,15 @@ struct Sidebar: View {
     }
   }
 
-  /// The deleted entry the shared actions and keys apply to, found again by its identity.
-  private var deletedSelection: DeletedNote? { notes.deleted.first { $0.deletionId == state.deletedSelection } }
-
-  private func restoreDeleted(_ id: String) {
-    // The identity is taken now: a selection that changes later never redirects the restore.
-    guard notes.deleted.contains(where: { $0.deletionId == id }) else { return }
-    Task { await notes.restore(id, thenOpen: false) }
-  }
-
-  private func askPurge(_ id: String) {
-    guard let note = notes.deleted.first(where: { $0.deletionId == id }) else { return }
-    state.purging = note
-  }
-
-  /// Always there, so selecting a row moves nothing: it only enables the actions.
-  private var deletedActions: some View {
-    HStack(spacing: Metric.gap) {
-      Button("Restore") { if let id = state.deletedSelection { restoreDeleted(id) } }
-        .accessibilityIdentifier("deletedRestore")
-      Menu {
-        Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { askPurge(id) } }
-      } label: {
-        Image(systemName: "ellipsis.circle")
-      }
-      .menuStyle(.borderlessButton)
-      .menuIndicator(.hidden)
-      .fixedSize()
-      .help("More")
-      .accessibilityLabel("More")
-      .accessibilityIdentifier("deletedMore")
-      Spacer(minLength: 0)
-    }
-    .disabled(deletedSelection == nil)
-    .frame(minHeight: Metric.barControl)
-    .padding(.horizontal, Metric.listInset)
-  }
+  private var deletedCommands: DeletedCommands { DeletedCommands(notes: notes, state: state) }
+  private func restoreDeleted(_ id: String) { deletedCommands.restore(id) }
+  private func askPurge(_ id: String) { deletedCommands.askPurge(id) }
 
   private var deleted: some View {
     // The place and count above already say "Recently Deleted": no second heading.
     VStack(spacing: 0) {
       List(selection: $state.deletedSelection) {
-        LeadRoom()
+        if barAbove { LeadRoom() }
         ForEach(notes.deleted, id: \.deletionId) { note in
           VStack(alignment: .leading, spacing: Metric.rowGap) {
             Text(note.title.isEmpty ? AppConfig.untitledName : note.title).lineLimit(1)
@@ -928,6 +891,72 @@ struct Sidebar: View {
         }
       }
     }
+  }
+}
+
+/// Restoring and purging a deleted entry, for the list's rows and the bar's buttons alike.
+@MainActor struct DeletedCommands {
+  let notes: NotesModel
+  let state: SidebarState
+
+  func restore(_ id: String) {
+    // The identity is taken now: a selection that changes later never redirects the restore.
+    guard notes.deleted.contains(where: { $0.deletionId == id }) else { return }
+    Task { await notes.restore(id, thenOpen: false) }
+  }
+
+  func askPurge(_ id: String) {
+    guard let note = notes.deleted.first(where: { $0.deletionId == id }) else { return }
+    state.purging = note
+  }
+}
+
+/// What stays above every list: the place, its count and the search, then what belongs to the list itself. It is a bar over the
+/// list before macOS 26 and the content of the list column's top accessory from macOS 26. It shows no sheet or dialog: the list
+/// column, the one other view of the same state, presents them.
+struct SidebarBar: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+  /// Room under the search field and what follows it, before the first line of the list.
+  let bottom: CGFloat
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ListHeader(notes: notes, state: state)
+      if notes.showingDeleted { DeletedActions(notes: notes, state: state) }
+      else if notes.showingTasks { TaskViewSwitch(notes: notes, pastReminders: state.showsPastReminders, inset: state.barInset) }
+    }
+    .padding(.bottom, bottom)
+  }
+}
+
+/// Always there, so selecting a row moves nothing: it only enables the actions.
+private struct DeletedActions: View {
+  let notes: NotesModel
+  @Bindable var state: SidebarState
+
+  private var selected: DeletedNote? { notes.deleted.first { $0.deletionId == state.deletedSelection } }
+
+  var body: some View {
+    HStack(spacing: Metric.gap) {
+      Button("Restore") { if let id = state.deletedSelection { DeletedCommands(notes: notes, state: state).restore(id) } }
+        .accessibilityIdentifier("deletedRestore")
+      Menu {
+        Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { DeletedCommands(notes: notes, state: state).askPurge(id) } }
+      } label: {
+        Image(systemName: "ellipsis.circle")
+      }
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .help("More")
+      .accessibilityLabel("More")
+      .accessibilityIdentifier("deletedMore")
+      Spacer(minLength: 0)
+    }
+    .disabled(selected == nil)
+    .frame(minHeight: Metric.barControl)
+    .padding(.horizontal, state.barInset)
   }
 }
 
@@ -1049,10 +1078,11 @@ struct ListHeader: View {
     state.selectedCount > 1 && !notes.showingDeleted ? "\(state.selectedCount) selected" : notes.countText
   }
 
-  private var inset: CGFloat { Metric.listInset }
+  private var inset: CGFloat { state.barInset }
 }
 
-/// The empty room under the header at the head of a SwiftUI list: the same distance as the note list's, and part of what scrolls.
+/// The empty room under the header bar at the head of a SwiftUI list before macOS 26, part of what scrolls. From macOS 26 the
+/// bar's own bottom padding gives it.
 struct LeadRoom: View {
   var body: some View {
     Color.clear.frame(height: Metric.listLead)
@@ -1061,20 +1091,5 @@ struct LeadRoom: View {
       .listRowBackground(Color.clear)
       .selectionDisabled()
       .accessibilityHidden(true)
-  }
-}
-
-/// On macOS 26 the note list reaches the window's top and learns how far the toolbar and header bar cover it. Before that the
-/// header sits above the list and nothing covers it.
-private struct ReachesTop: ViewModifier {
-  @Binding var inset: CGFloat
-  func body(content: Content) -> some View {
-    if #available(macOS 26, *) {
-      content
-        .ignoresSafeArea(.container, edges: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if inset != $0 { inset = $0 } }
-    } else {
-      content
-    }
   }
 }

@@ -19,6 +19,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private(set) var sidebar: NSSplitViewItem?
   /// The list of notes, between the sidebar and the note.
   private(set) var noteList: NSSplitViewItem?
+  /// The list's header, hosted in the list item's top accessory (macOS 26 and later).
+  private(set) var listBar: NSView?
   private var collapseWatch: [NSKeyValueObservation] = []
   /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
   /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
@@ -99,9 +101,17 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       item.maximumThickness = Metric.sidebar.maximum
       item.canCollapse = true
       sidebar = item
-      let notesList = NSHostingController(rootView: Sidebar(notes: library.notes, library: library, state: library.sidebar))
+      // From macOS 26 the header is the list item's top accessory and the lists reach the column's top under it.
+      var barAbove = true
+      if #available(macOS 26, *) { barAbove = false }
+      let notesList = NSHostingController(rootView: Sidebar(notes: library.notes, library: library, state: library.sidebar, barAbove: barAbove))
       notesList.sizingOptions = []
       let listItem = NSSplitViewItem(viewController: notesList)
+      if #available(macOS 26, *) {
+        let bar = ListBarAccessory(notes: library.notes, state: library.sidebar, column: { [weak notesList] in notesList?.viewIfLoaded })
+        listItem.addTopAlignedAccessoryViewController(bar)
+        listBar = bar.hostView
+      }
       listItem.minimumThickness = Metric.noteList.minimum
       listItem.maximumThickness = Metric.noteList.maximum
       listItem.canCollapse = true
@@ -959,7 +969,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// True when the keyboard is in the list of notes (its search field or its rows), never decided by the pointer.
   var focusIsInList: Bool {
     guard let list = noteList?.viewController.view, let field = window?.firstResponder as? NSView else { return false }
-    return field.isDescendant(of: list)
+    // The search field is in the header, which on macOS 26 is the list item's accessory, not inside its view.
+    return field.isDescendant(of: list) || listBar.map(field.isDescendant(of:)) == true
   }
   /// The notes selected in the list, when the keyboard is in it (and never from the pointer alone).
   var selectedNoteIDs: [String] {
