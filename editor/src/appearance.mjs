@@ -51,11 +51,11 @@ export const optionFor = (name, id) => choices[name].options.find(entry => entry
 // The option nearest a stored value.
 export const choiceOf = (name, value) => choices[name].options.reduce((a, b) => Math.abs(b.value - (value ?? 0)) < Math.abs(a.value - (value ?? 0)) ? b : a).id;
 
-// Bundled families are listed with their true weights. System families use
-// whatever the platform provides and double as the fallback.
 // The Everyday page (D-109 addendum). Android keeps the earlier Everyday until its own pass, and ships no Archivo.
 export const everydayPage = typeof __COMMONPLACE_ANDROID__ === "undefined" || !__COMMONPLACE_ANDROID__;
 
+// Bundled families are listed with their true weights. System families use
+// whatever the platform provides and double as the fallback.
 export const families = Object.freeze([
   { id: "system", label: "System", css: "system-ui, sans-serif" },
   { id: "systemSerif", label: "System Serif", css: "ui-serif, Georgia, serif" },
