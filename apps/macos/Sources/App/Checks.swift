@@ -83,7 +83,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "web links show", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "a book's list tint", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -1878,6 +1878,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.editor.focus()
         await pause(400)
         await shoot(scheme + "-D-list-unfocused")
+      }),
+      ("a book's list tint is one color per pair, so the list does not reload for nothing", {
+        let a = BookAppearance(color: "pair-orange"), b = BookAppearance(symbol: "leaf", color: "pair-orange")
+        expect(a.listTint != nil && a.listTint === b.listTint, "the same pair gave two tint objects")
+        expect(BookAppearance(color: "pair-orange").listTint !== BookAppearance(color: "pair-brick-red").listTint, "two pairs share a tint")
+        expect(BookAppearance(color: "wada-carmine").listTint == nil, "an earlier ink has a tint")
       }),
       ("the palette in pictures: note open, then the list focused", {
         guard window.library != nil else { return }

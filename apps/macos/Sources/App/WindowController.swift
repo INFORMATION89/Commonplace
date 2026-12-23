@@ -249,8 +249,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }) {
       // Color Use tints the note's page only: the window, list and toolbar keep the plain page colour (Accent Only) or the
       // system's own, never a tint.
-      let tinted = (model.appearance.settings["treatment"]?.value.string ?? "accent") != "accent"
-        || library?.notes.openPaper != nil
+      // A page colored by its notebook reports a tinted paper; that tint is the page's alone, so the window then keeps the plain
+      // colour too. The page takes the notebook's colors only while nothing else is chosen, so a chosen paper or look is as before.
+      let accent = (model.appearance.settings["treatment"]?.value.string ?? "accent") == "accent"
+      let automatic = (model.appearance.settings["palette"]?.value.string ?? "auto") == "auto"
+      let tinted = !accent || library?.notes.openPaper != nil || (library?.notes.openNotebook != nil && automatic)
       let chrome = tinted ? NSColor.textBackgroundColor : paper
       if window.backgroundColor != chrome { window.backgroundColor = chrome }
       if editor.paper != paper { editor.paper = paper }

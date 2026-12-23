@@ -51,7 +51,7 @@ extension BookAppearance {
 
   /// The name's color in a list tinted for this book, and a title's in All Notes: nil without a pair. It follows the
   /// appearance, and reads on `surface` (the list's own paper) and on a selected row that is not focused.
-  func titleColor(paper: NSColor?) -> NSColor? {
+  @MainActor func titleColor(paper: NSColor?) -> NSColor? {
     guard let pair else { return nil }
     return NSColor(name: nil) { appearance in
       let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -61,13 +61,19 @@ extension BookAppearance {
     }
   }
 
-  /// The tint of an open book's list: a pale wash over the whole list, nil without a pair.
-  var listTint: NSColor? {
+  /// The tint of an open book's list: a pale wash over the whole list, nil without a pair. One color per pair, so the same
+  /// pair is always the same object: the list compares its paper to see whether anything changed.
+  @MainActor var listTint: NSColor? {
     guard let pair else { return nil }
-    return NSColor(name: nil) { appearance in
+    if let known = Self.tints[pair.id] { return known }
+    let tint = NSColor(name: nil) { appearance in
       NSColor(BookPalette.tint(pair, dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua))
     }
+    Self.tints[pair.id] = tint
+    return tint
   }
+
+  @MainActor private static var tints: [String: NSColor] = [:]
 
   /// The ink, lightened or darkened until it reads on the current background. Nil for Automatic.
   var nsColor: NSColor? { ink.map(Self.color(of:)) }

@@ -42,10 +42,15 @@ final class NotesModel {
         let session: String
         /// What the page shows as this sticky's paper.
         var paper: String?
+        /// The colors of the notebook the page shows this note in; nil outside one.
+        var notebook: NotebookColors?
     }
 
     private var open: Open? {
-        didSet { changed() }
+        didSet {
+            changed()
+            refreshNotebook()
+        }
     }
     /// Called whenever the open note changes, for the window's title.
     @ObservationIgnored var changed: () -> Void = {}
@@ -207,9 +212,13 @@ final class NotesModel {
     /// The binders, then the books, directly inside the binder being browsed. A search shows notes only.
     private(set) var containers: [ContainerRow] = []
     /// Explicit binder/book roles, kept in the library beside the looks (D-010 addendum).
-    private(set) var roles = LibraryRoles()
+    private(set) var roles = LibraryRoles() {
+        didSet { refreshNotebook() }
+    }
     /// Book symbols and colors, from the library file.
-    private(set) var details = LibraryDetails()
+    private(set) var details = LibraryDetails() {
+        didSet { refreshNotebook() }
+    }
     private var detailsUnreadable = false
     /// The lines that name each sticky in the list, with the file time they were read at.
     private(set) var stickyLines: [String: StickyLines] = [:]
@@ -1290,9 +1299,10 @@ final class NotesModel {
             // Looks may have changed since the list was read.
             inheritPapers()
             request.paper = details.stickies[note.meta.id]?.css
+            request.notebook = notebookColors(of: note.meta)
             // Set before the page answers, so nothing it reports about this session can arrive first.
             reset()
-            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper)
+            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper, notebook: request.notebook)
             switch await page.open(request) {
             case .ready:
                 // The page now shows the file's looks, so what it hands over is no preview any more.
@@ -1713,7 +1723,7 @@ final class NotesModel {
                 tasksSaved(note, was: current.meta.id)
                 return .saved
             case .conflict(let copy):
-                open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)
+                open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session, notebook: current.notebook)
                 clean = taken.revision
                 if unsavedCopy?.session == current.session { unsavedCopy = nil }
                 await page.adopt(
@@ -3077,8 +3087,32 @@ final class NotesModel {
         Task { await self.page.setPaper(session: current.session, paper: paper, strong: false) }
     }
 
+    /// The colors of the book a note is directly in, for the page; nil outside a book, and for a color that gives the page
+    /// none (Automatic, an earlier ink, a name this version does not know).
+    private func notebookColors(of meta: NoteMeta) -> NotebookColors? {
+        let folder = NoteFolders(path: meta.path).names.joined(separator: "/")
+        guard !folder.isEmpty, roles.isBook(folder), let colors = details[folder].pageColors else { return nil }
+        return NotebookColors(cover: colors.cover, band: colors.band)
+    }
+
+    /// Tells the open page when its note's notebook colors are not the ones it shows: the note moved, the book was moved,
+    /// renamed or stopped being one, or its color changed. Nothing is sent when nothing changed, and only to the open session.
+    private func refreshNotebook() {
+        guard let current = open else { return }
+        let notebook = notebookColors(of: current.meta)
+        guard notebook != current.notebook else { return }
+        open?.notebook = notebook
+        Task {
+            guard self.open?.session == current.session else { return }
+            await self.page.setNotebook(session: current.session, notebook: notebook)
+        }
+    }
+
     /// The open sticky's paper, so the window around the page keeps the plain colour.
     var openPaper: String? { open?.paper }
+
+    /// The notebook colors the open page shows, nil outside a notebook.
+    var openNotebook: NotebookColors? { open?.notebook }
 
     /// Reads the text of each listed sticky that is new or has changed, for the lines that name it.
     private func refreshStickyLines() {
