@@ -1,5 +1,19 @@
 # Handoff
 
+## Mac Tasks list rework · 2026-12-23 · Model: Claude Sonnet 5.6
+
+- Done ([D-124](DECISIONS.md)): rows open in place with system menus; one-subject date panel; new tasks typed into the list; delayed row movement; Completed section. Replaces the New Task panel and Show Completed described below.
+- Known limits: a new task has no per-Mac alert switch; words typed but not added survive an ordinary quit (held once), not a forced one.
+- Next: independent review of 1fe4865, then the screen checks.
+- Not verified on screen:
+  - [ ] One click opens a row with no delay, pointer stays an arrow, no gray card behind the chips beyond the list's selection.
+  - [ ] Double-click on a title renames; on a closed row's date opens the date panel.
+  - [ ] Chip menus, checkmarks and narrow-column wrapping.
+  - [ ] Date panel: calendar, footer, position at the row and from the menu bar.
+  - [ ] New row: focus, Return, click away, Escape, the two questions; hidden list column comes back.
+  - [ ] Tick, wait, glide; Completed opens by keyboard and VoiceOver says expanded or collapsed.
+  - [ ] Arrow keys, Space, D, R; Reduce Motion; VoiceOver labels.
+
 ## Task command and Add to Tasks · 2026-12-23 · Model: Claude Sonnet 5.6
 
 - Done (D-123): Task in "/", Insert and Command-K; Add to / Remove from Tasks in the menu bar and the right-click menu; Tasks symbol on undated lines; Mac symbols (Task `checklist`, Checklist `checkmark.square`). Messages: [EDITOR_HOST](specs/EDITOR_HOST.md).

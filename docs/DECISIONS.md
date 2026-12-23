@@ -891,3 +891,15 @@ The coordinator asked the owner: "Do you approve step 1, including that small co
 - **Hosts.** Both commands and the symbol need `tasks: true`, sent only by the Mac.
 
 Model: Claude Sonnet 5.6
+
+## D-124 — Mac Tasks list: rows that open in place (2026-12-23, owner approval relayed by the coordinator)
+
+The owner approved a mockup with changes, and asked for the date panel to be improved. Replaces the New Task panel, View Options > Show Completed, and on the Mac the quick dates at the top of the Schedule popover (Option C in DESIGN_DIRECTION).
+
+- One click opens a row: title, then Date, Reminder, Repeat and Note as standard buttons with system menus. No extra card behind it. The title renames on a double click or Return.
+- The date panel has one subject (date and repeat, or reminder), a month calendar, and Cancel and Save below. Saving one subject leaves the other as written.
+- "Alert on This Mac" is a switch showing what will happen. Untouched, nothing new is stored.
+- A new task is typed into the list. Words are kept until added or discarded with Escape.
+- A tick is written at once; the row moves about 2 seconds later. Completed is a section at the bottom, closed by default.
+
+Model: Claude Sonnet 5.6
