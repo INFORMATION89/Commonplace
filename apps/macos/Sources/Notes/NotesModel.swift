@@ -157,6 +157,8 @@ final class NotesModel {
     @ObservationIgnored var isNameTaken: (String) -> Bool = { _ in false }
     /// Pins still to be written under a note's new id.
     @ObservationIgnored private var owedPins: Set<String> = []
+    /// This device's alert choice from before the last date change, for its Undo. Kept only in memory.
+    @ObservationIgnored private var alertBeforeChange: (undo: Notice.Undo, restore: () -> Void)?
     @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
@@ -589,6 +591,7 @@ final class NotesModel {
         guard item.canCheck() else { return false }
         let repeating = done && item.task.line.marked("🔁")
         let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
+        let mark = messages.showing
         let saved = await replaceLine(
             item, with: replacement, request: request,
             otherwise: repeating
@@ -598,9 +601,11 @@ final class NotesModel {
         guard saved, done, let replacement else { return saved }
         let last = TaskLine(replacement, number: item.task.number)?.done == true
         let title = !repeating ? "Task completed" : last ? "Completed the last occurrence" : "Moved to the next date"
-        notice = Notice(
-            kind: .info, title: title, message: "",
-            undo: .task(note: item.noteID, before: item.task.line, after: replacement))
+        tell(
+            Notice(
+                kind: .info, title: title, message: "",
+                undo: undoOffer(item.noteID, before: item.task.line, after: replacement)),
+            since: mark)
         return true
     }
 
@@ -653,7 +658,7 @@ final class NotesModel {
         if let copy = open?.meta, copy.id != id {
             notice = Notice(
                 kind: .warning, title: title,
-                message: "You typed while it was being added, so what was open was saved as a separate note, "
+                message: "You typed while the note was being written, so what was open was saved as a separate note, "
                     + "“\(copy.title)” (file \(copy.path)), without \(missing).")
         } else if open == nil {
             // The editor did not answer, and the note was closed.
@@ -780,27 +785,50 @@ final class NotesModel {
 
     /// Puts a completed repeat back. The line is found by exactly what was left there, never by position.
     private func undoTask(_ note: String, before: String, after: String) async {
+        let mark = messages.showing
         await openNote(note)
         await enqueue { _ = await self.performSave() }
         guard let current = open, current.meta.id == note, let text = try? store.read(note).text else {
-            return taskNotFound()
+            return tell(Self.taskNotFoundNotice, since: mark)
         }
         let found = TaskLine.all(in: text).filter { $0.line == after }
-        guard found.count == 1 else { return taskNotFound() }
+        guard found.count == 1 else { return tell(Self.taskNotFoundNotice, since: mark) }
         let item = NoteTask(noteID: note, title: current.meta.title, path: current.meta.path, task: found[0])
         guard await replaceLine(item, with: before, undo: true, otherwise: "") else { return }
         taskRewritten?(TaskAlert.id(note: note, line: after), TaskAlert.id(note: note, line: before))
+        // Last, so what it puts back is not carried over by the line's move above.
+        if let kept = alertBeforeChange, kept.undo == .task(note: note, before: before, after: after) { kept.restore() }
+    }
+
+    /// Offers a tick or date change back, unless another line reads like the new one and Undo could not tell them apart.
+    private func undoOffer(_ note: String, before: String, after: String) -> Notice.Undo? {
+        guard let text = try? store.read(note).text, TaskLine.all(in: text).filter({ $0.line == after }).count == 1
+        else { return nil }
+        return .task(note: note, before: before, after: after)
+    }
+
+    /// Shows how an action ended without hiding a warning raised while it ran: the warning stays, takes the Undo,
+    /// and adds what was not done. A message left from before is replaced as usual.
+    private func tell(_ next: Notice, since mark: Int) {
+        guard messages.showing > mark, let raised = notice, raised.kind != .info, raised != next else {
+            return notice = next
+        }
+        notice = Notice(
+            kind: raised.kind, title: raised.title,
+            message: next.kind == .info ? raised.message : raised.message + " " + next.title + ".",
+            undo: next.undo ?? raised.undo, reveal: raised.reveal)
     }
 
     /// Writes a task's dates, and offers them back.
     @discardableResult
-    func schedule(_ item: NoteTask, _ next: Schedule) async -> Bool {
+    func schedule(_ item: NoteTask, _ next: Schedule, restoringAlert restore: (() -> Void)? = nil) async -> Bool {
+        let mark = messages.showing
         let replacement = item.task.line(with: next)
         let saved = await replaceLine(item, with: replacement, otherwise: "These dates can’t be written to this line.")
         if saved, let replacement, !replacement.utf8.elementsEqual(item.task.line.utf8) {
-            notice = Notice(
-                kind: .info, title: "Task dates changed", message: "",
-                undo: .task(note: item.noteID, before: item.task.line, after: replacement))
+            let undo = undoOffer(item.noteID, before: item.task.line, after: replacement)
+            alertBeforeChange = undo.flatMap { offered in restore.map { (offered, $0) } }
+            tell(Notice(kind: .info, title: "Task dates changed", message: "", undo: undo), since: mark)
         }
         return saved
     }
@@ -827,20 +855,24 @@ final class NotesModel {
         }
         if replacement.utf8.elementsEqual(item.task.line.utf8) { return true }
         var saved = false
+        var mark = 0
         await enqueue {
+            mark = self.messages.showing
             saved = await self.performRewrite(item.noteID, line: item.task.number, from: item.task.line, to: replacement)
         }
         if saved {
-            notice = Notice(
-                kind: .info, title: "Task renamed", message: "",
-                undo: .taskTitle(note: item.noteID, line: item.task.number, before: item.task.line, after: replacement))
+            let undo = Notice.Undo.taskTitle(
+                note: item.noteID, line: item.task.number, before: item.task.line, after: replacement)
+            tell(Notice(kind: .info, title: "Task renamed", message: "", undo: undo), since: mark)
         }
         return saved
     }
 
     /// Writes one task line to its file. Whatever is typed in an open note is saved first, and anything that leaves
     /// the line in doubt writes nothing.
-    private func performRewrite(_ id: String, line number: Int, from old: String, to new: String) async -> Bool {
+    private func performRewrite(
+        _ id: String, line number: Int, from old: String, to new: String, undoing: Bool = false
+    ) async -> Bool {
         if let refusal = await claim(id) {
             notice = refusal
             return false
@@ -860,8 +892,20 @@ final class NotesModel {
             tasksChanged(id)
             return false
         }
+        let refused = undoing ? "The rename was not undone" : "That title can’t be used"
+        let lines = TaskLine.all(in: note.text)
+        let found = lines.filter { $0.line.utf8.elementsEqual(old.utf8) }.map(\.number) == [number]
+        // Two lines that read alike could not be told apart again, and would share one alert choice.
+        if found, lines.contains(where: { $0.number != number && $0.line.utf8.elementsEqual(new.utf8) }) {
+            notice = Notice(
+                kind: .error, title: refused,
+                message: "Another task in this note reads the same, so nothing was changed.")
+            return false
+        }
         guard let next = NewTask.replacing(old, at: number, with: new, in: note.text) else {
-            notice = Self.taskNotFoundNotice
+            notice = !found ? Self.taskNotFoundNotice : Notice(
+                kind: .error, title: refused,
+                message: "With these words the rest of the note would read differently, so nothing was changed.")
             tasksChanged(id)
             return false
         }
@@ -879,7 +923,9 @@ final class NotesModel {
                 saved = true
                 taskRewritten?(TaskAlert.id(note: id, line: old), TaskAlert.id(note: id, line: new))
                 if isOpen, open?.meta.id == id {
-                    await showWritten(id, saying: "The task was renamed", without: "the new name")
+                    await showWritten(
+                        id, saying: undoing ? "The rename was undone" : "The task was renamed",
+                        without: undoing ? "the old name" : "the new name")
                 }
             }
             attempt("Your notes could not be listed") {
@@ -896,7 +942,7 @@ final class NotesModel {
 
     /// Puts a renamed task's old words back, when its line still reads as it was left.
     private func undoRename(_ note: String, line: Int, before: String, after: String) async {
-        await enqueue { _ = await self.performRewrite(note, line: line, from: after, to: before) }
+        await enqueue { _ = await self.performRewrite(note, line: line, from: after, to: before, undoing: true) }
     }
 
     /// Replaces one task line through the editor, so it can be undone there, then saves.
@@ -909,6 +955,7 @@ final class NotesModel {
         let key = "\(item.noteID):\(item.task.number)"
         guard changingTasks.insert(key).inserted else { return false }
         defer { changingTasks.remove(key) }
+        let mark = messages.showing
         await openNote(item.noteID)
         var saved = false
         var changedOutside = false
@@ -938,7 +985,7 @@ final class NotesModel {
             case .changed: break
             case .expired: return self.taskExpired()
             case .refused:
-                self.taskNotFound()
+                self.tell(Self.taskNotFoundNotice, since: mark)
                 return self.tasksChanged(item.noteID)
             case .unanswered: return self.taskUnanswered()
             }
@@ -992,6 +1039,8 @@ final class NotesModel {
             kind: .error, title: "Check this task in its note",
             message: "The editor did not answer, so the change may or may not have been made.")
     }
+
+    private static let pinNotMoved = "The note was not pinned again"
 
     nonisolated static let taskNotFoundNotice = Notice(
         kind: .error, title: "Check this task in its note",
@@ -1488,7 +1537,7 @@ final class NotesModel {
         attempt("Your notes could not be listed") { try reloadList() }
         // Said last: a list that also failed shows that itself, and must not hide that the pin was not moved.
         if let unpinned {
-            notice = Notice(kind: .error, title: "The note was not pinned again", message: describe(unpinned))
+            notice = Notice(kind: .error, title: Self.pinNotMoved, message: describe(unpinned))
         }
     }
 
@@ -2827,7 +2876,10 @@ final class NotesModel {
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
         // A pin that could not be moved to a note's new id is tried again, quietly: it was told when it failed.
-        for id in owedPins where (try? store.pin(id)) != nil { owedPins.remove(id) }
+        for id in owedPins where (try? store.pin(id)) != nil {
+            owedPins.remove(id)
+            if owedPins.isEmpty, notice?.title == Self.pinNotMoved { notice = nil }
+        }
         pinned = (try? store.pinned()) ?? []
         refreshStickyLines()
     }

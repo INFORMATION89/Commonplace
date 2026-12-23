@@ -100,11 +100,13 @@ import Testing
     @Test func aRetryThatWorksTakesTheRefusalDown() async {
         let rig = await shown()
         let lime = row(rig, "Lime")
-        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] Theirs #task\n")
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [x] Theirs #task\n")
         await rig.model.setTask(lime, done: true)
         #expect(rig.model.notice == NotesModel.taskNoteChangedNotice)
-        await rig.model.setTask(row(rig, "Theirs"), done: true)
-        #expect(rig.model.notice?.title == "Task completed")
+        // An untick has no message of its own, so only the retry can take the refusal down.
+        await rig.model.setTask(row(rig, "Theirs"), done: false)
+        #expect(rig.store.notes["a"]?.text.contains("- [ ] Theirs") == true)
+        #expect(rig.model.notice == nil)
     }
 
     @Test func aRenameShowsUnderItsTasks() async {

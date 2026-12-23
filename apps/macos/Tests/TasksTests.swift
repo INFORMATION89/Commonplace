@@ -31,11 +31,13 @@ import Testing
         rig.note("a", body: "- [ ] Call\n")
         await rig.model.start()
         let call = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: TaskLine("- [ ] Call", number: 3)!)
+        let shown = rig.model.messages.showing
         async let first: Void = rig.model.setTask(call, done: true)
         async let second: Void = rig.model.setTask(call, done: true)
         _ = await (first, second)
         #expect(rig.store.notes["a"]?.text == "---\nid: a\n---\n- [x] Call\n")
-        // Only the tick's own message: the dropped click says nothing.
+        // One message in all, the tick's own: the dropped click raises none, not even one replaced since.
+        #expect(rig.model.messages.showing == shown + 1)
         #expect(rig.model.notice?.title == "Task completed")
     }
 

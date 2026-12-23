@@ -61,7 +61,8 @@ enum SaveState: Equatable {
 @MainActor @Observable final class MessageCenter {
     private(set) var current: Notice?
     /// Which showing `current` is: two messages with the same words are still two, each with its own time.
-    @ObservationIgnored private var showing = 0
+    /// It only grows, so an action can tell whether a message was raised while it ran.
+    @ObservationIgnored private(set) var showing = 0
     @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var dismissing: Task<Void, Never>?
     /// Whether the pointer really is over the message now. The view's "pointer left" is not always sent (the message

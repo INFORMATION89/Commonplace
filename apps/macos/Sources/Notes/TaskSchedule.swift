@@ -260,6 +260,19 @@ struct TaskAlert: Equatable, Identifiable {
         return next
     }
 
+    /// The device's choice for one line, set or, with nil, taken away. An entry made in another file is left.
+    static func choosing(
+        _ choice: Bool?, in overrides: [String: Bool], id: String, path: String, written: String?
+    ) -> [String: Bool] {
+        let file = digest(path: path)
+        var next = overrides.filter {
+            let (alert, other) = parts($0.key)
+            return alert != id || (other.map { $0.path != file } ?? false)
+        }
+        next[key(id, path: path, written: written)] = choice
+        return next
+    }
+
     /// Choices whose task is gone, keeping those an Undo could bring back. Only for a complete read of the library.
     static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String: Bool] {
         let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) }).union(keeping)

@@ -92,6 +92,7 @@ import Testing
         rig.store.broken = []
         await rig.model.showScope(.all)
         #expect(rig.model.pinned == ["z"])
+        #expect(rig.model.notice == nil)
     }
 
     @Test func anOrdinarySaveListsAndReadsNothing() async {

@@ -132,7 +132,9 @@ struct TaskList: View {
     let words = typed
     renaming = nil
     Task {
-      if !(await notes.renameTask(item, to: words)), keeping {
+      // Not while another title is being typed: that field holds another task's words.
+      if !(await notes.renameTask(item, to: words)), keeping, renaming == nil {
+        typed = words
         renaming = item
         naming = true
       }

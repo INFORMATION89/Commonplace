@@ -71,14 +71,9 @@ import UserNotifications
 
   /// Sets that choice, remembered with the file it was made in.
   func choose(_ choice: Bool?, for item: NoteTask, line: String) {
-    let id = TaskAlert.id(note: item.noteID, line: line)
-    let path = TaskAlert.digest(path: item.path)
-    var next = overrides.filter {
-      let (alert, file) = TaskAlert.parts($0.key)
-      return alert != id || (file.map { $0.path != path } ?? false)
-    }
-    next[TaskAlert.key(id, path: item.path, written: notes?.tasksWritten[item.path])] = choice
-    overrides = next
+    overrides = TaskAlert.choosing(
+      choice, in: overrides, id: TaskAlert.id(note: item.noteID, line: line), path: item.path,
+      written: notes?.tasksWritten[item.path])
   }
 
   private var cleanup: AlertCleanup {

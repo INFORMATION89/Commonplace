@@ -174,7 +174,13 @@ struct ScheduleSheet: View {
       var line = item.task.line
       if next != item.task.schedule {
         // The choice is kept only for a line that was saved.
-        guard await notes.schedule(item, next) else { return }
+        // Read before the change carries it to the new line.
+        let earlier = ReminderCenter.shared.choice(for: item)
+        let restore: (() -> Void)? = shared ? nil : {
+          ReminderCenter.shared.choose(earlier, for: item, line: item.task.line)
+          ReminderCenter.shared.sync()
+        }
+        guard await notes.schedule(item, next, restoringAlert: restore) else { return }
         line = item.task.line(with: next) ?? line
       }
       if !shared { ReminderCenter.shared.choose(choice, for: item, line: line) }
