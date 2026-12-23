@@ -30,7 +30,7 @@ The table includes later owner decisions. The original W1 delivery instructions 
 ### Session 13 — approved planning contracts
 
 - Markdown content remains authoritative and separate from appearance metadata, managed attachments and application preferences. Appearance-only changes must not rewrite Markdown. Preserve unknown metadata, unsupported syntax, encoding and line endings.
-- Property-level appearance inheritance: application → binder → notebook → page → heading-defined section → paragraph; explicit overrides and reset to inherited. Preserve section styling when content moves. Stable anchor, nested boundary, split/merge, duplication and external-edit behavior require a proposed contract and review before persistent representation.
+- Property-level appearance inheritance: application → section → notebook → page → text under a heading → paragraph; explicit overrides and reset to inherited. Preserve that styling when content moves. Stable anchor, nested boundary, split/merge, duplication and external-edit behavior require a proposed contract and review before persistent representation.
 - Managed local attachment copies; preserve originals during resize, stable references on rename, safe removal, missing-file placeholders and system previews. Relative portable references, vault bounds, import validation, limits, recovery, cleanup, deduplication and PSC sync require a reviewed contract; no silent permanent deletion or overwrite. Synthetic fixtures only before real-note gate.
 - Synchronize appearance preferences through PSC as approved product goal: presets, palettes, document appearance and section/paragraph styles. Toolbar and shortcut preferences are platform-specific (do not apply another platform's bindings); device-local inspector geometry and last editing position initially. Sync font intent, not font binaries by default. OS accessibility remains local. Whether platform-specific preference sets sync between same-platform devices is still open; no PSC change or new schema approved. The [initial PSC scope](DECISIONS.md#d-014-addendum--whole-library-sync-owner-decision) covers Markdown notes only.
 - One consolidated independent Codex assignment, with ordered internal checkpoints, and separate safety gate for real-note integration. This is approval of planning directions only, not authorization to implement a new batch.
@@ -69,7 +69,7 @@ This is the original sessions 01–07 baseline, retained for history and existin
 | Typing | Contextual structural/inline transformation, formatting continuation and smart Enter/Backspace. Preserve literal Markdown, source fidelity and undo. | D-038 |
 | Motion | Smooth nearby caret movement, immediate distant repositioning, subtle coordinated controls, reduced-motion fallback. Actual input never waits for animation. | D-038–D-039 |
 | Formatting controls | Desktop contextual toolbar plus manual access; adaptive actions with stable common positions; mobile floating or keyboard-adjacent placement configurable. Slash commands at empty paragraph start or explicit invocation. | D-039 |
-| Typography | Editable reusable presets, semantic-role typography, application/binder/notebook/page inheritance, section and paragraph overrides. Curated offline fonts, system fonts and optional local imports. Quick plus advanced controls. | D-040 |
+| Typography | Editable reusable presets, semantic-role typography, application/section/notebook/page inheritance, text-under-a-heading and paragraph overrides. Curated offline fonts, system fonts and optional local imports. Quick plus advanced controls. | D-040 |
 | Layout | Adaptive centered column, automatic margins, editable density presets, collapsing title, contextual wide content. Optional metadata; explore collapsing breadcrumbs and save/sync information. | D-041 |
 | Visual identity | Curated Wada plus custom palettes, accent/tinted/expressive treatments, independent app/document palettes with optional inheritance; derived dark appearance with manual refinement; optional decoration. | D-042 |
 | Automatic palettes | Diverse default note appearances; stable document identity with regenerate/manual override, informed by inferred title. Exact mechanism remains open. | D-043 |
@@ -385,6 +385,73 @@ The [editor contract](specs/EDITOR_HOST.md#attachments) already requires a durab
 
 **Proposed walkthrough, not run.** Use invented station photos, a PDF, a table and a code sample. Try keyboard and touch insertion, screen reader labels, a nested folder move, Undo, removal from a board and offline reopening after interrupted transfer. Include one unrelated image and one attached Markdown file. Check the remote contents and correct image references after a filename collision. Open an exported copy elsewhere with the original library unavailable. Verify text, alt text, links, attachments and code survive.
 
+### Small destination icons on links
+
+Model: GPT-6.2 Sol · Owner-requested design proposal. In Live Preview, display a small icon before the linked words. Keep the words and destination as ordinary Markdown. Preserve a person’s hyperlink label, such as “Check the train schedule.” For a pasted URL with no custom label, suggest the page title when it is available and let the person edit it. Fall back to the domain when the title is unknown, with the full address still available for inspection and copying.
+
+| Destination | Proposed icon |
+|---|---|
+| Website | A bundled monochrome symbol for a recognized destination, otherwise a globe. |
+| Commonplace note or notebook | The matching note or open-notebook icon |
+| Local attachment | Its file type icon. The existing attachment card keeps its own preview. |
+| Email address | An envelope |
+
+Keep the icon small enough to sit within a line without changing its height. Follow the current interactions for editing and opening links. Include the destination in the edit control and accessible link information. Show the domain on hover or keyboard focus and in the link actions on touch. Keep the actual destination visible there even when the label is a page title.
+
+Use the [approved offline collection](#link-display-and-offline-icons) across notes and libraries.
+
+## Inline menus and editing follow-up
+
+Model: GPT-6.3 Astra · Pending owner release. Source review of Mac integration `ed3b08e` and the owner’s screenshot. The menu crosses the note-list divider and covers part of Saved. The editor closes slash suggestions on scroll or resize and attempts to reopen them after 150 ms. The selection toolbar skips small positional updates, then hides after a scroll threshold. The screenshot alone cannot identify the triggering event.
+
+- [ ] **E1 · Shared placement and movement.** The formatting bar follows the visible selection and slash suggestions follow the caret. Share visibility, placement, dismissal and motion rules. Keep one active menu. Reposition the existing surface during scrolling, resizing, inspector changes and text reflow. While its anchor is visible keep opacity steady. For a long selection use its visible portion. On scroll hide once when the anchor leaves the unobscured editor. Restore once on return only while the original interaction is active. Preserve keyboard highlight and query. Cancel pending appearances on dismissal, focus change or note switch.
+- [ ] **E2 · Edges.** Prefer below the slash caret and above a selection. Flip when needed, inset horizontally within the writing pane and scroll the command list internally when height is limited. Keep the active line readable. Exclude the top toolbar, sidebar, note list and inspector from usable bounds. Avoid repeated flipping near an edge. Reproduce at the first visible line with both side columns open, then test the last line, narrow windows, short trackpad nudges, momentum, Reduce Motion and keyboard navigation.
+- [ ] **E3 · Slash intent.** Proposed default. Clicking elsewhere or pressing Escape dismisses suggestions and keeps literal text. Clicking back alone stays quiet. Typing another query character at the end of that same eligible slash line reopens suggestions. Retyping a fresh slash on an empty line also works. Avoid reopening on mere focus, paste, Undo, ordinary paths or code. A click inside a menu runs its command once. Scrolling away and back differs from deliberate dismissal.
+- [ ] **E4 · Paste a web address.** In Live Preview a single HTTP(S) URL over selected words opens a small choice anchored to the selection. **Link Selected Text** (Return) keeps the words. **Replace with Link** replaces them with the linked title or short label. Show a preview of each outcome. Escape or clicking away cancels before any edit. Recheck the note and selection before applying. One Undo restores the original selection and text. At an empty caret insert the compact link directly. Avoid nesting links. Preserve ordinary paste for mixed text, code, Markdown Source and unsupported schemes.
+- [ ] **E4a · Paste a domain without a scheme.** Pasting `google.com` on its own in Live Preview should create a link to `https://google.com`. Use the same paste flow and label preference as for a full URL, including the paste choices over selected words. Recognize clear public web addresses with optional paths, queries and fragments. Keep filenames, ordinary text, mixed content, code and Markdown Source on the normal paste path. Verify no accidental conversion of examples like `notes.md`, Undo restores the original content in one step and no network requests are made during paste. Model: GPT-6.2 Sol.
+- [ ] **E5 · Checkbox.** Proposed interpretation of the fade request. Keep the outline still and fade the inner mark in on completion and out on reopening. Remove the current scale pop. Update checked state immediately. Repeated toggles reverse cleanly. No line shift, replay on scroll or extra animation during load. Respect Reduce Motion. Verify pointer, keyboard, Undo and saved Markdown.
+- [ ] **E5a · Keep the clicked checkbox in place.** Owner reports a jump almost to the end of the note. In Batch 2 at f2d1d43, ordinary inline clicks use toggleTasks with the default scrollIntoView request while leaving the caret at its previous position. Suspected cause, pending live confirmation. In a long synthetic note leave the caret near the end, scroll to the top without clicking text, then check and uncheck a box. Repeat with the caret above the viewport and with a repeating task. Keep the clicked line at the same visible height and preserve the selection. Suppress caret following for inline checkbox clicks only. Verify keyboard toggles, Undo and intentional navigation from Tasks still work. Model: GPT-6.
+
+- [ ] **E6 · Selected strikethrough color.** Owner screenshot shows dark selected letters in a pink Heading 2 with a pink line still crossing them. In `writing.css` selection changes the foreground to the writing ink while the strike uses the original text decoration. Make the line follow the visible foreground over just the selected characters. Select the middle of a struck heading, extend across plain and colored text, then clear selection. Verify both unselected ends retain their original color, no doubled stroke, and the original line returns throughout. Check light and dark palettes, active and inactive selection and the Mac editor. Keep the formatting button’s active state independent.
+
+### Link actions and selection priorities
+
+Model: GPT-6.3 Astra · Pending design for E4 and E7–E10 under D-039. Mac integration `47f79b0` already supports Remove Link, including the context menu. Preserve this action. The current paste handler immediately links selected text. Opening currently requires Command-click. The editor provides an address tooltip, and production notes use a globe because only the practice editor supplies a site image.
+
+- [ ] **E7 · One menu at a time.** A right-click on a link targets the clicked link and temporarily replaces the selection bar with the native menu. Lead with Open Link, Copy Link, Edit Link… and Remove Link, then applicable native text actions. Dismissal leaves the bar hidden until a new selection or explicit request. Never move an unrelated selection or open the site on secondary click. Edit Link replaces both surfaces. Use Text and Address fields with a trailing Copy Address icon and accessible label. Put Remove Link at lower left and Cancel and Save at right. Allow wrapping at narrow widths. Keep Open in the context menu. Verify full labels, long addresses, keyboard navigation and the screenshot case with a link inside a bullet.
+- [ ] **E8 · Follow and inspect.** In Live Preview a completed primary click on a web link opens the validated destination once in the default browser. Dragging to select, right-clicking and interacting with the editor popover must never navigate. Preserve Command-click and provide an explicit editing route with Shift-Command-K. Hover or keyboard inspection reveals the actual destination, with the host visible first and full address available to inspect and copy. Suppress the tooltip while another surface owns the interaction.
+- [ ] **E8a · Link hover preview.** Replace the tiny system tooltip with one readable, compact glass pill near the link on Mac. Use a brief delay to avoid flashing while passing over links. Lead with the real destination host, show a shortened address when needed and keep the full address available through keyboard inspection and link actions. Keep the pill inside the writing pane. Dismiss on pointer exit, scroll, Escape or when another editor menu opens. Preserve the current selection and click behavior. Compare light, dark, Reduce Transparency, narrow layouts and wrapped links. Model: GPT-6.2 Sol.
+- [ ] **E9 · Compact labels and site identity.** Preserve custom labels. For a bare paste prefer a trustworthy title already on the clipboard or available locally, then a readable final path segment with the host, then the host alone. Omit query strings from generated labels. Keep the original address for navigation, editing and copying. Offer an explicit Clean Link preview for recognized tracking parameters only after agreement on the rules. Skip signed, ambiguous and access-bearing URLs. Never silently change a destination. Use a local monochrome site icon when available, otherwise a globe. Remote title retrieval requires a separate privacy decision. Test offline and verify paste and hover generate no requests.
+- [ ] **E10 · Contextual formatting.** Keep common controls in predictable positions. Change the leading group according to the most specific selection. A link inside a heading, quote or list takes precedence. Mixed selections offer only actions valid throughout. Keep other applicable formatting one step away. Test mouse, keyboard, VoiceOver, narrow width and rapid selection changes with E1–E3.
+
+| Selection | First controls | Secondary controls |
+|---|---|---|
+| Body text | Body menu, Bold, Italic | Strike, Code, Link |
+| Single link | Edit Link, Copy Link, Open | More with Remove Link and text formatting |
+| Heading | Heading level, Convert to Body | Inline formatting and Link |
+| Quote | Quote options, Convert to Body | Inline formatting and Link |
+| List item | List type, Indent, Outdent | Inline formatting and Link |
+
+### Link display and offline icons
+
+**Batch boundary · Model: GPT-6.** Recommend starting with Title for new automatic labels, applying the global display preference prospectively and preserving custom text. Keep the actual destination unchanged. Include local label generation, globe fallback and existing icon rendering in the editor trial. Hold Clean Link and remote titles. Use only bundled icons.
+
+**Curated icons · Model: GPT-6.** Prioritize GitHub project links. Compare github.com, www.github.com and an unknown site on a clean offline install. Use one small mark before the first visible word, a narrow gap and no badge. Start around 0.85 em and compare against the globe at reading size. Keep the mark legible in colored headings and selected text. Match link ink where permitted. For restricted palettes use an allowed monochrome variant or the globe. Do not distort a mark to equalize weight.
+
+[GitHub’s brand guide](https://brand.github.com/foundations/logo) describes project and profile links and limits logo colors. Check the specific inline use before inclusion. [Simple Icons](https://raw.githubusercontent.com/simple-icons/simple-icons/develop/DISCLAIMER.md) is a candidate source with individual brand terms. Next review GitLab, YouTube, Wikipedia, Reddit, Figma and Stack Overflow. Keep a record of source, version, allowed treatment and required notices for each included asset. There is no minimum count.
+
+Model: GPT-6.3 Astra · E9 detail under the [D-039 addendum](DECISIONS.md#d-039-addendum--link-labels-and-offline-site-icons). The following controls and defaults are proposals. Keep the existing E4 paste choice quick.
+
+- [ ] **E11 · Choose a label.** In Add Link and Edit Link, place a compact display menu beside Text. Preview **Title** (iPhone 18), **Site / Title** (Apple / iPhone 18), **Simplified Address** (apple.com/iphone-18) and **Custom** using the actual link. Show which format is the default. Start on Custom for existing words. Picking a format previews the result in Text. Cancel restores the original. A single Save is one edit.
+- [ ] **E19 · Global link display.** Owner approved the global choice. Recommend Settings → Writing → Links → Default Display with Title initially selected and a live example for each automatic format. Simplified Address shows the host and readable path, omitting the scheme, query and fragment visually. Keep the full destination available on hover, edit and copy. Apply the preference to newly generated labels, including Replace with Link. Link Selected Text keeps the selection. Test two notes, an individual override, changing the default and relaunch. Recommend leaving saved labels intact because existing Markdown cannot reliably distinguish authored words from generated labels.
+- [ ] **E12 · Preserve the person's wording.** Link Selected Text always keeps the selection. Offer E11 for Replace with Link through Edit Link. Recommend saving the chosen visible words as ordinary Markdown link text. Reopen in Source, copy into another editor and undo. Fetching an icon or a title later must never silently relabel existing links.
+- [ ] **E13 · Make labels readable offline.** Prefer an available page title, then a readable final path component, then the host. Avoid repeated site names, opaque IDs and noisy parameters. Use the actual hostname when the site name is uncertain. Test a home page, international text, long paths, duplicated site suffix and a link with a fragment. Keep the true destination available on hover and by keyboard.
+- [ ] **E14 · Keep destination and label independent.** Check that simplification preserves query parameters, signed URLs and anchors for opening and copying. A separate Clean Link action requires approved removal rules and a before/after preview. Exclude it from ordinary paste.
+- [ ] **E15 · Match the destination.** Use one shared registry keyed by normalized HTTP(S) hostname. Accept only exact hosts and listed aliases. Test uppercase, optional www alias, a renamed link, github.com.example.org, github.com@other.example and a github.com string in a query. Unsupported hosts get a globe. Never infer a logo from link text.
+- [ ] **E16 · Bundle the marks.** Use reviewed local artwork and existing rendering. Keep fixture icons confined to tests. No web requests, third-party runtime package, persistent cache, new settings, PSC data or editor bridge extension. Check the packaged editor can locate assets on a fresh offline launch during the combined evaluation.
+- [ ] **E17 · Inline behavior.** Check raw addresses and custom labels in prose, lists and headings. Show one decorative mark per link, including wrapped links. Preserve line height, selection, caret, Undo, copied text and Markdown Source. Announce the link once. Verify the globe fallback for a missing asset and keep the destination available on hover and keyboard focus.
+- [ ] **E18 · Exercise the whole flow.** Paste over a selected phrase in a bulleted item, try both choices, change the display, right-click, edit and undo. Only one editor surface appears. A delayed result after switching notes must never change the new note. Repeat offline with a bundled mark and an unknown host. Include mixed-direction text, narrow windows and VoiceOver.
+
 ## How writing should feel
 
 Open a page and start typing. Markdown formatting appears as you write, without making the document look like code. Completed formatting stays visually stable as the caret moves through it. When you need raw Markdown, open it through a secondary document action and return without losing your place. Select text for a small formatting toolbar or use a slash command to insert something. A clean writing surface should be comfortable to read without a separate reading mode.
@@ -407,7 +474,60 @@ Open a page and start typing. Markdown formatting appears as you write, without 
 | Research note | Serif title, sans body, serif quotations, monospaced code. | Make a personal reflection section literary while technical observations stay in the normal body font. |
 | Everyday page | Use a readable default combination without touching settings. | Change the appearance of a paragraph or heading-defined section when needed. |
 
-A preset is a starting point, not a restriction. D-040 approves editable reusable presets, application/binder/notebook/page inheritance and both heading-defined section and individual paragraph overrides. Reset restores inherited settings. Individual heading-level controls and exact nested scope boundaries remain open; captions do not imply new Markdown syntax.
+A preset is a starting point, not a restriction. D-040 approves editable reusable presets, application/section/notebook/page inheritance and both text-under-a-heading and individual paragraph overrides. Reset restores inherited settings. Individual heading-level controls and exact nested scope boundaries remain open; captions do not imply new Markdown syntax.
+
+### Stronger default typography
+
+#### Everyday first visual pass
+
+**Archivo selected for the first pass · Owner direction · Model: GPT-6.2 Sol.** Use the [Archivo family](https://www.omnibus-type.com/fonts/archivo/) at normal width across Mac, Windows and Android. Use 800 for the Everyday title, 700 for notebook and sticky titles, and 400 for Everyday body. Preserve explicit font choices and language fallback. Keep platform menus and small controls native. Earlier font comparisons below are research. This selects the design face; app integration and accessibility checks remain pending.
+
+**Shared typeface comparison · Proposed · Model: GPT-6.2 Sol.** Use the Kyoto note, Japan notebook and sticky in the same light and dark composition to compare [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque), [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans), and [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk). Keep paper, spacing and sample text fixed. Start with Bricolage at 800 for the Everyday title and 700 for notebook and sticky titles. Compare a version using the same family at 400 for Everyday body text against the platform body baseline. Keep menus and small controls native. If adopted, share the chosen family across Mac, Windows and Android for these roles. Editorial, Journal and Technical keep distinct faces. Check a long title, punctuation, Japanese and Arabic fallback, and small or enlarged text before approval. No font or dependency is selected by this proposal.
+
+Model: GPT-6.2 Sol · Proposed preview values at 100% text size. Compare against the current Everyday on the same note. Keep D-109’s Regular width, line spacing and paragraph spacing selections and the existing manual overrides.
+
+| Role | Preview target |
+|---|---|
+| Note title | Archivo ExtraBold, 2× body size, 1.1 line height. Align to the prose edge. Start 32 pt below the usable editor top on a roomy Mac pane and 20 pt when compact. Leave 20 pt from the title box to the first body block. Let long titles wrap without clipping or an added title rule. |
+| Body | Archivo Regular, 17 pt at the preview baseline with about 27 pt line height. Follow the existing Regular column and responsive gutters. Use 12 pt between prose paragraphs. A blank title and the first keystroke should preserve the baseline and writing position. |
+| Headings | Archivo Bold (700), owner decision 22 December 2026, Model: Claude Opus 5.5. Use about 24, 20 and 18 pt for the first three levels. Leave more room above than below, starting at 24 pt above and 8 pt below the first level. Keep the note title visually dominant and use the existing hierarchy for deeper levels. |
+| Quotes, lists and images | Give quotes one slim accent rule and 12 pt inset. Keep the text readable in the page ink. Use regular prose leading inside lists and images aligned to the writing column. Preserve existing large-table and code overflow behavior. |
+
+Use the effective paper and ink in both appearances. Keep ordinary pages plain apart from the [approved grain](#everyday-paper-and-grain), with the Wada accent available for meaningful details such as quotes and links. Use named existing or shared tokens for preview values. Scale type with Text Size and verify explicit overrides and narrow wrapping before adopting them as defaults.
+
+##### Everyday paper and grain
+
+**Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** [D-109 addendum](DECISIONS.md#d-109-addendum--built-in-typography-updates). The owner chose Quiet paper over the poster and ink looks, with a subtle grain at the middle of three strengths. Everyday and notebook pages both carry it, in light and dark. Drawn in the last Everyday row of the [visual identity canvas](https://claude.ai/artifact/Ne1XDubkKug392cqmAwiun).
+
+- **Where it goes.** On the writing page, behind the text. The toolbar, note list and sidebar stay flat, and [stickies](LIST_AND_CANVAS.md#sticky-paper) have no grain.
+- **What it is.** Fine, still specks drawn by code. No photograph or generated art.
+
+**Proposed values.** These come from the boards. Tune them in a real window and keep them in one token place per component.
+
+| | Light | Dark |
+|---|---|---|
+| Paper | `#fbf8f1` | `#1b1a18` |
+| Ink | `#1f1d1a` | `#ebe5d8` |
+| Secondary text | `#6c6862` | `#a19d96` |
+| Links and quote rule | `#064f6e` | `#86bfd6` |
+| Grain color | `#544224` | `#fff4de` |
+| Strongest speck | 11% | 8% |
+
+The preview grain repeats every 128 pt. Secondary text averages 5.1:1 over it in light and 6.3:1 in dark. The darkest specks in light lower that to 4.4:1 at single points.
+
+**Still open.** Check the grain on a non-Retina display, where it looks coarser, and while scrolling a long note. Removing it under Increase Contrast and in print and export is proposed. Whether it appears under a person’s own paper color, or in Editorial, Journal and Technical, is undecided.
+
+Model: GPT-6.2 Sol · Owner-requested design exploration. [Current presets](../editor/src/appearance.mjs) use the system family for both the Everyday title and body, with a title weight of 700. The title already has a bold weight. Compare a more distinctive face and clearer hierarchy before increasing weight everywhere.
+
+| Surface | First comparison |
+|---|---|
+| **App interface** | Keep platform fonts. Give the selected section or notebook title and the list heading more presence. Keep note titles semibold and dates, paths and previews quieter but legible. Leave the toolbar and Settings controls at their native weights. |
+| **Everyday** | Try a bold IBM Plex Sans title with the current system body. Compare it against the current bold system title on the same page. |
+| **Editorial** | Try a stronger Source Serif 4 title with its current serif body. Check long titles before increasing size. |
+| **Journal** | Try a semibold IBM Plex Serif title with IBM Plex Sans body. Keep the open paragraph spacing that gives Journal its pace. |
+| **Technical** | Try a bolder IBM Plex Sans title over the current monospaced body. Preserve clear code and table typography. |
+
+Compare with families already in the app first. Set the same short note, long two-line title and dense reference note in all four styles. Check contrast and reading comfort in light and dark, narrow phone width and large text. Preview a real title and one body line in the style chooser so differences are visible before selection. Keep D-109’s layout defaults and manual choices in the comparison. The owner approved applying revised built-in typography to existing notes that inherit it. Check one note that follows the preset and one with an explicit override matching the old default. [Decision record](DECISIONS.md#d-109-addendum--built-in-typography-updates).
 
 ### Font ideas (not a final library)
 
@@ -494,7 +614,7 @@ The previously selected A + B direction (semantic-role typography plus section o
 | Area | Decision |
 | --- | --- |
 | Presets | Curated, fully editable and reusable. |
-| Inheritance | Application, binder, notebook, page; reset to inherited values. |
+| Inheritance | Application, section, notebook, page; reset to inherited values. |
 | Local overrides | Both heading-defined sections and individual paragraphs; semantic-role defaults retained. |
 | Font sources | Curated offline catalog, installed system fonts where accessible and optional local imports after review. |
 | Controls | Quick settings and advanced typography controls. |
@@ -521,7 +641,7 @@ Treat last successful local save and remote synchronization as separate states. 
 
 ### Quiet — product reference (2026-12-13)
 
-[Quiet website](https://quiet.md/) · [official README and release history](https://github.com/s1dashu/quiet-md/blob/main/README.md). Website unavailable through research browser; official repository reviewed, not hands-on tested. The README reports native Rust/GPUI rendering, in-place Markdown files alongside DocxXML rich documents, visual Markdown shortcuts, slash commands, folder stacks, boards, theme and font selection, version snapshots, focus/typewriter/paragraph focus. Its 0.2.4–0.2.7 notes (Dec 9–11) describe document info row, tabs/split panes, default page width and sync/conflict refinements. Useful precedents for Commonplace's editor, collapsing metadata, binders and future recovery UI. Keep Commonplace's existing native shells, Markdown-first format, PSC boundary and approved organization. Do not equate self-reported benchmarks with measured Commonplace performance; do not copy proprietary Nucleo assets or other third-party resources. Code MIT; inspect third-party notices before any reuse. No architecture changes or feature scope expansion approved.
+[Quiet website](https://quiet.md/) · [official README and release history](https://github.com/s1dashu/quiet-md/blob/main/README.md). Website unavailable through research browser; official repository reviewed, not hands-on tested. The README reports native Rust/GPUI rendering, in-place Markdown files alongside DocxXML rich documents, visual Markdown shortcuts, slash commands, folder stacks, boards, theme and font selection, version snapshots, focus/typewriter/paragraph focus. Its 0.2.4–0.2.7 notes (Dec 9–11) describe document info row, tabs/split panes, default page width and sync/conflict refinements. Useful precedents for Commonplace's editor, collapsing metadata, sections and future recovery UI. Keep Commonplace's existing native shells, Markdown-first format, PSC boundary and approved organization. Do not equate self-reported benchmarks with measured Commonplace performance; do not copy proprietary Nucleo assets or other third-party resources. Code MIT; inspect third-party notices before any reuse. No architecture changes or feature scope expansion approved.
 
 ## Session 06 — approved visual identity and focus (2026-12-13)
 

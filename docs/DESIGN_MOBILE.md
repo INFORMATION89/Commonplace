@@ -30,9 +30,9 @@ See [Android research](ANDROID_RESEARCH.md) for design alternatives, [Home](ANDR
 
 ## Home on a phone (proposal)
 
-- **Open on a readable region**, not the whole desk. Offer **Fit desk** and named jumps (groups, binders, placed objects) through a native destination sheet. Keep the last useful location per device.
+- **Open on a readable region**, not the whole desk. Offer **Fit desk** and named jumps (groups, sections, placed objects) through a native destination sheet. Keep the last useful location per device.
 - **Panning is safe.** Dragging background pans. Holding an item then dragging moves it, with preview, one commit on release and Undo. A normal pan never changes placement.
-- **Zoom by detail, not by shrinking everything.** Overview shows named regions and binder shapes; the working area shows titles; close view adds previews. Controls and labels keep accessible sizes.
+- **Zoom by detail, not by shrinking everything.** Overview shows named regions and section shapes; the working area shows titles; close view adds previews. Controls and labels keep accessible sizes.
 - **Return to previous view** after Fit or a jump. Ordinary pans do not build a Back history.
 - **Capture without disturbing the arrangement.** New note writes immediately to the library, then offers an explicit **Place on desk**. An unplaced note is still in All Notes. Automatic placement is an open owner decision; the recommendation is explicit placement.
 - **TalkBack path.** Destination list and named directional adjustments must let someone open, locate and reposition without pinch or drag.
@@ -43,6 +43,10 @@ See [Android research](ANDROID_RESEARCH.md) for design alternatives, [Home](ANDR
 - **Keyboard never covers the caret.** Compose sizes the editing area and moves the toolbar with animated keyboard insets. Avoid keyboard-height polling or a second animation timer.
 - **One writing surface, one title.** The shared editor owns the body; the native app bar holds navigation, save status and overflow. Never create a second editable title with its own pending name.
 - **Formatting row.** The current writing preview offers Bold, Italic, Checklist, Undo and Redo while the keyboard is visible. Source uses Undo and Redo. Docked is the default with a floating option. Keep native selection and clipboard controls. More is an earlier proposal. Review access with a hardware keyboard.
+- **Writing panel · Concept, on hold · 22 December 2026 · Model: Claude Opus 5.6.** The owner paused the phone work to focus on the Mac. Keep the “Phone · writing” row on the visual identity canvas as a reference, not a plan.
+  - **Owner direction:** do not copy the part of [Obsidian 1.16](https://x.com/obsdmd/status/2135502483074281720) where a panel replaces the keyboard. Learn from how its interface is laid out.
+  - **Layout ideas to revisit:** a small group of common tools with one separate button beside it, tools that change with a selection or a table, and named groups for the rest.
+  - **Known limits:** moving, duplicating and deleting a line need new editor commands. The editor has no format for highlighting. Nothing was tried on a device.
 - **Back order:** dismiss an active command surface, let Android hide the keyboard, then leave only on a committed request. Leaving waits for a confirmed save and close. A cancelled predictive Back gesture keeps the session intact.
 - **Slash stays literal in A2.** D-107 defers the command menu until dismissal can reliably clear the request. Do not teach a shortcut that could leave Enter acting on a hidden command.
 - **Resize and rotation.** Keep the active page, selection, reading position and toolbar preference. Preserve readable labels and touch targets when space is tight.
