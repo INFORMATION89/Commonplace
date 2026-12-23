@@ -201,3 +201,49 @@ import Testing
         #expect(LibraryDetails(text: again)["Travel/Japan"] == BookAppearance(symbol: "leaf", color: "wada-carmine"))
     }
 }
+
+@MainActor struct BookPageColorTests {
+    private func rig() async throws -> Rig {
+        let rig = Rig()
+        rig.note("root")
+        rig.store.add("trip", title: "Packing list", in: "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book]).text()
+        await rig.model.start()
+        return rig
+    }
+
+    @Test func theOpenPageGetsItsBooksPairAndFollowsChangesOnce() async throws {
+        let rig = try await rig()
+        _ = await rig.model.setAppearance(BookAppearance(color: "pair-orange"), book: "Travel/Japan")
+        await rig.model.openNote("trip")
+        #expect(rig.page.openRequests.last?.notebook == NotebookColors(cover: "#f37420", band: "#12354e"))
+        #expect(!rig.page.calls.contains { $0.hasPrefix("notebook") })
+
+        // Another pair reaches the open page; the same one again does not.
+        _ = await rig.model.setAppearance(BookAppearance(color: "pair-brick-red"), book: "Travel/Japan")
+        await Task.yield()
+        #expect(rig.page.notebook == NotebookColors(cover: "#a84222", band: "#f5ecc2"))
+        let sent = rig.page.calls.filter { $0.hasPrefix("notebook") }.count
+        _ = await rig.model.setAppearance(BookAppearance(symbol: "leaf", color: "pair-brick-red"), book: "Travel/Japan")
+        await Task.yield()
+        #expect(rig.page.calls.filter { $0.hasPrefix("notebook") }.count == sent)
+
+        // An earlier ink gives the page no notebook color.
+        _ = await rig.model.setAppearance(BookAppearance(color: "wada-carmine"), book: "Travel/Japan")
+        await Task.yield()
+        #expect(rig.page.notebook == nil && rig.model.openNotebook == nil)
+    }
+
+    @Test func aNoteOutsideABookAndANoteMovedOutOfOneShowNoNotebook() async throws {
+        let rig = try await rig()
+        _ = await rig.model.setAppearance(BookAppearance(color: "pair-orange"), book: "Travel/Japan")
+        await rig.model.openNote("root")
+        #expect(rig.page.openRequests.last?.notebook == nil)
+        await rig.model.openNote("trip")
+        #expect(rig.model.openNotebook != nil)
+        await rig.model.moveNote("trip", to: "")
+        await Task.yield()
+        #expect(rig.model.openNotebook == nil && rig.page.notebook == nil)
+        #expect(rig.page.calls.contains("notebook none"))
+    }
+}

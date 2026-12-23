@@ -474,6 +474,7 @@ final class FakePage: EditorPage {
         title = request.title
         text = request.text
         paper = request.paper
+        notebook = request.notebook
         revision = 0
         sentLooks = nil
         fileLooks = request.looks
