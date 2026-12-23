@@ -1,4 +1,4 @@
-import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
+import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak, Text, Transaction } from "@codemirror/state";
 import { Decoration, Direction, EditorView, keymap } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
@@ -333,21 +333,49 @@ function outOfDates(tr, head) {
     !tr.effects.some(effect => effect.is(openDates)) ? entry.home : head;
 }
 // A deletion never takes part of what is not shown: it shows it and removes nothing. Selecting it, or removing the
-// whole line, is ordinary deletion.
+// whole line, is ordinary deletion. One that starts in the title, such as to the end of the line, stops at the title's
+// end. Swapping characters across that end does nothing, and dropped text lands clear of the words.
 function keepHidden(tr) {
   const state = tr.startState;
-  if (!tr.docChanged || !tr.isUserEvent("delete") || !state.selection.main.empty) return tr;
-  let hit = null;
-  tr.changes.iterChanges((from, to) => {
+  if (!tr.docChanged) return tr;
+  const shut = state.field(visual).taskDates.filter(entry => entry.edge !== undefined && state.field(opened) !== entry.lineFrom);
+  if (!shut.length) return tr;
+  if (tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop")) return clearOfWords(tr, shut);
+  const changes = [];
+  tr.changes.iterChanges((from, to, _a, _b, inserted) => changes.push({ from, to, inserted }));
+  if (tr.isUserEvent("move.character")) return changes.some(({ from, to }) => shut.some(entry => to > entry.home && from <= entry.lineTo)) ? [] : tr;
+  // A deletion the browser makes by itself arrives as typing that inserts nothing.
+  const native = tr.isUserEvent("input.type") && !tr.isUserEvent("input.type.compose") && changes.every(change => !change.inserted.length);
+  if (!(tr.isUserEvent("delete") || native) || !state.selection.main.empty) return tr;
+  let hit = null, reach = null;
+  for (const { from, to } of changes) {
     // Joining a line that has text onto the words would write it onto what they stand for.
-    hit ??= state.field(visual).taskDates.find(entry => entry.edge !== undefined && to > entry.edge &&
-      (from < entry.lineTo || from === entry.lineTo && state.doc.lineAt(to).length > 0) &&
-      state.field(opened) !== entry.lineFrom && !(from < entry.text && to >= entry.lineTo)) ?? null;
-  });
+    hit = shut.find(entry => to > entry.edge && (from < entry.lineTo || from === entry.lineTo && state.doc.lineAt(to).length > 0) &&
+      !(from < entry.text && to >= entry.lineTo));
+    if (hit) { reach = from; break; }
+  }
   if (!hit) return tr;
   const { head } = state.selection.main;
+  if (changes.length === 1 && reach === head && head < hit.home) return { changes: { from: head, to: hit.home }, selection: { anchor: head },
+    userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
   return { selection: { anchor: Math.min(Math.max(head, hit.edge), hit.lineTo) }, effects: openDates.of(null), scrollIntoView: true };
 }
+// Text dropped on the words goes to the end of the title, or, when it is several lines, after the task.
+function clearOfWords(tr, shut) {
+  const changes = [];
+  let landed = null;
+  tr.changes.iterChanges((from, to, _a, _b, inserted) => {
+    const entry = from === to && inserted.length && shut.find(entry => from >= entry.edge && from > entry.home && from <= entry.lineTo);
+    if (!entry) return changes.push({ from, to, insert: inserted });
+    const several = inserted.lines > 1, text = several ? Text.of(["", ""]).append(inserted) : inserted;
+    landed = { at: several ? entry.lineTo : entry.home, length: text.length };
+    changes.push({ from: landed.at, insert: text });
+  });
+  if (!landed) return tr;
+  const set = tr.startState.changes(changes), end = set.mapPos(landed.at, -1) + landed.length;
+  return { changes: set, selection: { anchor: end - landed.length, head: end }, userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
+}
+
 // Left and Right, by character or word, go into the words.
 const step = (right, move) => view => {
   const range = view.state.selection.main;

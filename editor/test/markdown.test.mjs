@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Compartment } from "@codemirror/state";
 import { undo, redo } from "@codemirror/commands";
 import { visual, boundaryDelete, markdownText, protectedAt } from "../src/markdown.mjs";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { documentState } from "./support.mjs";
 
 test("BOM, unknown metadata, mixed endings, selection and undo across source", () => {
@@ -10,6 +11,9 @@ test("BOM, unknown metadata, mixed endings, selection and undo across source", (
   const mode = new Compartment();
   let state = documentState(doc, 4, 2, mode);
   const dispatch = tr => {state = tr.state;};
+  // The parser stops at a time limit on a busy machine: let it finish before looking at what it found.
+  ensureSyntaxTree(state, state.doc.length, 5000);
+  state = state.update({}).state;
   assert.equal(markdownText(state),doc);
   assert.equal(state.field(visual).spans.length,1);
   const selection = state.selection;

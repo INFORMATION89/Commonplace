@@ -36,6 +36,8 @@ import { caretMotion } from "./interaction.mjs";
 import { assets as assetLimits, reading, library as libraryLimits, motion, dragging } from "./config.mjs";
 import { dialect } from "./inline.mjs";
 
+// What may stand between the caret and the end of a title: closing marks of bold, code, a link and the like.
+const closingMarks = /^(\*|_|~|=|`|\]\([^)]*\)|\]\[[^\]]*\]|\]|<\/\w+>)*$/;
 export const apple = /Mac|iPhone|iPad/.test(navigator.platform);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const touch = matchMedia("(any-pointer: coarse)");
@@ -510,8 +512,8 @@ export class Writing {
     const block = tr.startState.field(visual).blocks.get(line.from);
     if (block?.task == null) return tr;
     if (!paste) {
-      const empty = to <= line.to && taskLineEnd(line.text)?.title === "";
-      return empty && /\]\s\s+#task/.test(line.text) && /\]\s?#task\s*$/.test(tr.newDoc.lineAt(at).text) ? [] : tr;
+      const tail = tailStart(line.text), empty = to <= line.to && tail !== null && tail <= block.raw.length;
+      return empty && /\]\s\s/.test(line.text) && /\]\s?(?:#task|📅|⏰|\()/u.test(tr.newDoc.lineAt(at).text) ? [] : tr;
     }
     const tail = tailStart(line.text);
     if (tail === null) return tr;
@@ -566,7 +568,8 @@ export class Writing {
     const fields = dateFields(line.text);
     if (fields) {
       const tail = line.from + Math.max(tailStart(line.text) ?? fields.from, block.raw.length);
-      if (range.head < tail - 1 || range.head >= line.from + fields.from) return false;
+      if (range.head < line.from + block.raw.length || range.head >= line.from + fields.from
+        || range.head < tail && !closingMarks.test(state.sliceDoc(range.head, tail))) return false;
       let made = null;
       if (!enterList({ state: state.update({ selection: { anchor: line.to }, filter: false }).state, dispatch: tr => { made = tr; } })) return false;
       view.dispatch({ changes: made.changes, selection: made.newSelection, annotations: full, userEvent: "input.type", scrollIntoView: true });
@@ -577,7 +580,7 @@ export class Writing {
     if (!end || range.head < start) return false;
     // The end of a title in bold, code or a link is before its closing marks.
     const tagFrom = line.from + end.from;
-    if (end.title && range.head < tagFrom && !/^(\*|_|~|=|`|\]\([^)]*\)|\]\[[^\]]*\]|\]|<\/\w+>)*$/.test(state.sliceDoc(range.head, tagFrom))) return false;
+    if (end.title && range.head < tagFrom && !closingMarks.test(state.sliceDoc(range.head, tagFrom))) return false;
     let next = null;
     const take = tr => { next = tr; };
     if (end.title) {

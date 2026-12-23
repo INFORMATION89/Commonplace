@@ -832,6 +832,39 @@ suite({
     await run("undo"); assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
   },
 
+  async "Return near the end of a dated title splits inside it and leaves the dates after closing marks"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const dates = " 📅 2027-01-05", end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    await start("- [ ] abc" + dates); await key(end); await key("ArrowLeft"); await key("Enter");
+    assert.equal(await text(), "- [ ] ab\n- [ ] c" + dates);
+    for (const [title, lefts] of [["a **bc**", 0], ["a [bc](u)", 0], ["a **bc** #task", 0]]) {
+      await start("- [ ] " + title + dates); await key(end);
+      for (let i = 0; i < lefts; i++) await key("ArrowLeft");
+      await key("Enter"); await type("n");
+      assert.equal(await text(), "- [ ] " + title + dates + "\n- [ ] n", title);
+    }
+  },
+
+  async "Keys that delete or swap near the words remove nothing hidden"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const end = process.platform === "darwin" ? "Meta+ArrowRight" : "End", dates = " #task 📅 2027-01-05";
+    await start("- [ ] abc def" + dates); await key(end);
+    for (let i = 0; i < 3; i++) await key("ArrowLeft");
+    if (process.platform === "darwin") {
+      await key("Control+k"); await type("x");
+      assert.equal(await text(), "- [ ] abc x" + dates);
+      await key("Control+t");
+      assert.equal(await text(), "- [ ] abc x" + dates);
+    }
+    await start("- [ ]  #task 📅 2027-01-05"); await key(end); await key("Delete"); await type("m");
+    assert.equal(await text(), "- [ ] m #task 📅 2027-01-05");
+    await start("- [ ]  📅 2027-01-05"); await key(end); await key("Delete"); await type("m");
+    assert.equal(await text(), "- [ ] m 📅 2027-01-05");
+    await start("- [ ] ab 📅 2027-01-05"); await key(end);
+    await page.evaluate(() => document.execCommand("forwardDelete")); await settle();
+    assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
+  },
+
   async "What is typed in an empty dated Task stays apart from its date"({ call, run, page, type, settle, message }) {
     const { text, start } = tasked({ call, run, page, settle, message });
     await start("- [ ]  📅 2027-01-05");

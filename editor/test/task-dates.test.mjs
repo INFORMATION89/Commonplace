@@ -65,3 +65,16 @@ test("a year or a time that would be worded as another stays as written", () => 
     if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
   }
 });
+
+test("dropped text, a browser's own deletion, a swap and a line-end deletion keep clear of the words", () => {
+  const doc = "- [ ] abc def #task 📅 2027-01-05", title = doc.indexOf(" #task"), date = doc.indexOf("📅");
+  const after = (spec, caret = title) => documentState(doc, caret).update(spec).state.doc.toString();
+  assert.equal(after({ changes: { from: doc.length, insert: "Z" }, userEvent: "input.drop" }), doc.replace(" #task", "Z #task"));
+  assert.equal(after({ changes: { from: date, insert: "Z" }, userEvent: "input.drop" }), doc.replace(" #task", "Z #task"));
+  assert.equal(after({ changes: { from: doc.length, insert: "x\ny" }, userEvent: "input.drop" }), doc + "\nx\ny");
+  assert.equal(after({ changes: { from: date - 1, to: date }, userEvent: "input.type" }, date - 1), doc);
+  assert.equal(after({ changes: { from: title - 1, to: title + 1, insert: " f" }, userEvent: "move.character" }), doc);
+  const middle = doc.indexOf("def");
+  const cut = documentState(doc, middle).update({ changes: { from: middle, to: doc.length }, userEvent: "delete.forward" }).state;
+  assert.deepEqual([cut.doc.toString(), cut.selection.main.head], [doc.replace("def", ""), middle]);
+});
