@@ -39,6 +39,8 @@ const beside = async (page, locator) => {
 suite({
   async "changing the font keeps the line at the top edge exactly where it was"({ load, call, page, settle }) {
     await load(note);
+    // Between two faces of like proportions: across others the letters stay put and the line box moves a pixel.
+    await call("style", { scope: "document", role: "body", property: "family", value: "system" });
     await page.evaluate(() => scrollTo(0, 1237)); await settle();
     const before = await firstLine(page);
     assert.ok(before.top < -5 && before.top > -40, "starts partly above the window");

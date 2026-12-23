@@ -256,6 +256,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     /// How far, out of 255, the top band of the page is from the paper colour.
     private static func bandOff() async -> [CGFloat]? {
+      // The paper grain is specks over that colour, so it is put aside for the comparison.
+      _ = await js("document.documentElement.removeAttribute('data-grain')")
       let configuration = WKSnapshotConfiguration()
       configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
       configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
