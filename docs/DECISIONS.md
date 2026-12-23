@@ -917,4 +917,16 @@ The owner's choice: "Ask me, like Things". Changing the due date of a weekly, mo
 
 Approved addition to the task line format: `every week on Monday`, and `every March on the 3rd` (the February 29th form, for any day). The end day is unaffected. Android and the editor read the words but do not act on them.
 
+A move that keeps the rule's days (the 5th of one month to the 5th of a later one) keeps the rule as written. A reminder moves with the date and keeps its distance from it.
+
+**Moved earlier (owner decision the same day, relayed by the coordinator).** The line remembers the original day while the task is moved, and completion removes it: `🔁 every month on the 15th, moved from 2027-01-15`, after any `until`. The owner was shown that older versions and the phone cannot move such a task on until updated. Written only for Only This One moved earlier; the first original day is kept until the date reaches it, or All Future, another repeat or no repeat removes it. Completing goes to the first rule day after the original day, the date and today.
+
+Open: when that completion passes the end day, the box is ticked and the clause stays, because removing it in the same edit needs an editor change.
+
+Model: Claude Sonnet 5.6
+
+## Book colors addendum (2026-12-23, relayed by the coordinator)
+
+Pair names are `pair-<cover name>`; derived colors come only from `BookPalette`; the card keeps 3:1 against the sidebar in both modes by lightness only; Automatic stays uncolored. An open note's page takes its notebook's pair, on screen only; a sticky's paper and chosen looks win; Increase Contrast removes the tint.
+
 Model: Claude Sonnet 5.6

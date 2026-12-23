@@ -6,8 +6,13 @@ Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)),
 
 - To check on screen: the dialog after the date panel closes, Cancel, both answers, and Undo.
 - After Only This One the row and menu say Weekly (or Monthly, Yearly) while the date is off that day.
-- Moved earlier than the previous occurrence, Only This One brings that day up again, even if already done.
+- A reminder moves with the date. An occurrence moved earlier carries `moved from` its original day; rows and the panel do not show it, and the note shows it as written.
+- Open: the last occurrence, moved earlier, keeps the clause when ticked (removing it needs an editor change). A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
 - Android ticks a repeating box like any other and never reads or rewrites the rule.
+
+## Mac notebook colors · 2026-12-23
+
+Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesByBook`) and the page: implemented, awaiting visual verification. Sending the open note's colors to the page is in progress with session A.
 
 ## Mac list header · 2026-12-23
 
