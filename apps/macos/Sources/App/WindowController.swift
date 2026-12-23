@@ -265,11 +265,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
     if let notes = library?.notes {
       editor.isEmpty = notes.openID == nil
+      // Another note: the command list belonged to the one that was open.
+      if notes.openID != listedNote { listedNote = notes.openID; editor.slashPanel.hide() }
       if let id = notes.openID { recents.opened(id) }
       if library?.sidebar.paper != window.backgroundColor { library?.sidebar.paper = window.backgroundColor }
     }
   }
 
+  /// The note the "/" list was last known to belong to.
+  private var listedNote: String?
   /// The saved state last drawn in the subtitle.
   private var shownState = ""
 

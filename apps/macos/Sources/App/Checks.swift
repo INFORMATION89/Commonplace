@@ -467,10 +467,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await type("/head")
         await until("the command list opens again") { window.editor.slashPanel.isVisible }
         await pause(400)
-        guard let list = window.editor.slashPanel.contentView, let popover = list.window,
+        guard let list = window.editor.slashPanel.contentView, let panel = list.window,
           let rows = views(NSScrollView.self, in: list).first else { fail("no slash list") }
         let area = rows.convert(rows.bounds, to: nil)
-        await press(at: NSPoint(x: area.midX, y: area.maxY - Metric.slash.row * 1.5), in: popover)
+        await press(at: NSPoint(x: area.midX, y: area.maxY - Metric.slash.row * 1.5), in: panel)
         await until("a click on a row closes the list") { !window.editor.slashPanel.isVisible }
         expect(window.window!.isKeyWindow && window.editor.hasFocus, "clicking a row took the keyboard from the note")
         await type("Clicked")
