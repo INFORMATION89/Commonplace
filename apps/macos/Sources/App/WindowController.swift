@@ -157,7 +157,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       let accessory = NSSplitViewItemAccessoryViewController()
       accessory.view = header.view
       accessory.addChild(header)
-      if #available(macOS 26.1, *) { accessory.preferredScrollEdgeEffectStyle = .soft }
       listItem.addTopAlignedAccessoryViewController(accessory)
       library.sidebar.headerInAccessory = true
     }

@@ -27,7 +27,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 **Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
 
 **Known limits.**
-- The gray band at the top of the list is unresolved and needs the screen. First thing to try: compare without `preferredScrollEdgeEffectStyle = .soft` in `WindowController`.
+- The gray band at the top of the list: the owner chose to try the smallest option, so `preferredScrollEdgeEffectStyle = .soft` was removed from the header accessory in `WindowController` and the system's default applies. Awaiting a look on screen (All Notes and Tasks, light and dark); not known to be fixed. Its commit can be reverted alone.
 - If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
 - A pin still owed to a new id is kept in memory only.
 - A save landing between a rename's read and write makes a conflict copy.
@@ -74,7 +74,7 @@ Nothing in this batch has been checked on screen. The independent safety re-chec
 | Add menu, binder and book menus, folder drag, location in search rows | Implemented, awaiting visual verification |
 | Everyday page: Archivo, warm paper, grain | Implemented, awaiting visual verification |
 | Fullscreen, dark, Increase Contrast, Reduce Transparency, large text | Implemented, awaiting visual verification |
-| Gray band at the top of the list | Outstanding |
+| Gray band at the top of the list | Tried without `.soft` edge style, awaiting visual verification |
 | Alert wiring to notices, New Task “which note” sheet, macOS notification delivery | Outstanding: not tested |
 | 12 pt paragraph gap on Everyday | Blocked by a specific decision: a way that does not move the typed line |
 | Warm paper on custom looks saved from Everyday | Blocked by a specific decision: a new saved field needs owner approval |
