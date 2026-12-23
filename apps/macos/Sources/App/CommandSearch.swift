@@ -73,7 +73,7 @@ import SwiftUI
 
 /// The command palette (⌘K): a floating glass panel in the system's Spotlight style. A native search field, then the notes
 /// opened last and suggestions, or what matches. Its commands are the menu bar's own items.
-final class CommandSearchPanel: NSPanel, NSWindowDelegate {
+final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
   private let notes: NotesModel?
   private let recents: () -> [NoteHit]
   let palette = PaletteModel()
@@ -90,45 +90,22 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
   private var top: CGFloat = 0
   /// The window the palette sits over, so a later result can refit within its current size.
   private weak var host: NSWindow?
-  /// The glass surface, so its appearance and tint can follow the app's own Light/Dark choice.
-  private var shell: NSView?
-
   init(model: EditorModel, notes: NotesModel?, recents: @escaping () -> [NoteHit]) {
     self.notes = notes
     self.recents = recents
-    super.init(contentRect: NSRect(origin: .zero, size: NSSize(width: Metric.palette.width, height: Metric.palette.field)), styleMask: [.borderless], backing: .buffered, defer: true)
+    let host = NSHostingView(rootView: AnyView(EmptyView()))
+    host.sizingOptions = []
+    super.init(content: host, size: NSSize(width: Metric.palette.width, height: Metric.palette.field), corner: Metric.palette.corner)
     title = "Command Palette"
-    isOpaque = false
-    backgroundColor = .clear
-    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
-    isReleasedWhenClosed = false
-    isMovable = false
-    animationBehavior = .none
     delegate = self
     NotificationCenter.default.addObserver(self, selector: #selector(hostResized(_:)), name: NSWindow.didResizeNotification, object: nil)
-    let host = NSHostingView(rootView: PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
-    host.sizingOptions = []
-    // The glass sits inside a transparent margin: its rounded shadow needs room to draw, or the window's
-    // rectangular bounds cut it into a square edge around the corners.
-    let shell = Glass.shell(around: host, corner: Metric.palette.corner, fitsContent: false, tint: Metric.paletteTint)
-    self.shell = shell
-    let container = NSView()
-    shell.translatesAutoresizingMaskIntoConstraints = false
-    container.addSubview(shell)
-    NSLayoutConstraint.activate([
-      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.glassShadow),
-      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.glassShadow),
-      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.glassShadow),
-      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
-    ])
-    contentView = container
+    host.rootView = AnyView(PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     palette.resized = { [weak self] in
       self?.fit()
       // The list is only built once there is something in it, so its backdrop is cleared again then.
       DispatchQueue.main.async { if let self, let content = self.contentView { self.clearScrollBackgrounds(content) } }
     }
   }
-  override var canBecomeKey: Bool { true }
   /// How many times it has been opened (for the self-test, which cannot hold a panel in front on a locked screen).
   private(set) var openings = 0
 
@@ -139,18 +116,12 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
     openings += 1
     previous = window.firstResponder
     target = captureTarget()
-    // The palette follows the app's own Light/Dark/System choice, not the system's alone.
-    let look = window.effectiveAppearance
-    appearance = look
-    if #available(macOS 26, *), let glass = shell as? NSGlassEffectView {
-      glass.appearance = look
-      glass.tintColor = Self.glassTint(for: look)
-    }
+    dress(like: window)
     // Read the menus first: once the palette is the key window they would be checked against it.
     let entries = MenuBuilder.paletteCommands(NSApp.mainMenu)
     menuItems = Dictionary(entries.map { ($0.command.id, $0.item) }, uniquingKeysWith: { first, _ in first })
     palette.open(commands: entries, recent: recents, find: { [weak self] in self?.notes?.findNotes($0) ?? [] })
-    top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
+    top = Self.top(over: window, field: Metric.palette.field)
     fit(centeredOn: window)
     window.addChildWindow(self, ordered: .above)
     closing = false
@@ -161,16 +132,6 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
       guard let self, let content = self.contentView else { return }
       self.clearScrollBackgrounds(content)
     }
-  }
-
-  /// The tint resolved for the appearance the palette draws in. `windowBackgroundColor` is dynamic, and left alone
-  /// it resolves against the system's appearance instead of the app's own Light/Dark choice.
-  private static func glassTint(for appearance: NSAppearance) -> NSColor {
-    var color = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
-    appearance.performAsCurrentDrawingAppearance {
-      color = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint).usingColorSpace(.sRGB) ?? color
-    }
-    return color
   }
 
   private func clearScrollBackgrounds(_ view: NSView) {
@@ -199,7 +160,7 @@ final class CommandSearchPanel: NSPanel, NSWindowDelegate {
 
   @objc private func hostResized(_ notification: Notification) {
     guard let window = notification.object as? NSWindow, window === host, isVisible else { return }
-    top = max(window.frame.minY + Metric.palette.field, window.frame.maxY - 0.16 * window.frame.height)
+    top = Self.top(over: window, field: Metric.palette.field)
     fit()
   }
 

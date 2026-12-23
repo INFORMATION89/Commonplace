@@ -53,6 +53,7 @@ enum Metric {
   /// inset, the gap after a row's icon, the list's inset, the corner of the chosen row, and the width kept for an icon.
   static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))
   /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
+  static let panelDrop: CGFloat = 0.16
   static let paletteTint: CGFloat = 0.55
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)

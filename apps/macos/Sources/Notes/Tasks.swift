@@ -138,6 +138,28 @@ struct TaskLine: Equatable {
         return shown.isEmpty ? text : shown
     }
 
+    /// The words a rename changes: the title without a block id, which stays where it is.
+    var editableTitle: String {
+        String(text.replacing(/\s+\^[\w-]+$/, with: "").replacing(/\s+#task$/, with: ""))
+    }
+
+    /// The line with only its words changed: the box, indentation, tag, dates, reminder, repeat and block id stay
+    /// byte for byte. Nil when the line cannot be told apart, or the new words would not be read back as words.
+    func renamed(to typed: String) -> String? {
+        guard let head else { return nil }
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let old = editableTitle
+        guard !words.isEmpty, !old.isEmpty, !["📅", "⏰", "🔁", "✅"].contains(where: { words.marked($0) }) else { return nil }
+        let start = head.utf8.count - text.utf8.count
+        guard start >= 0, line.utf8.dropFirst(start).starts(with: old.utf8) else { return nil }
+        let next = String(decoding: line.utf8.prefix(start), as: UTF8.self) + words
+            + String(decoding: line.utf8.dropFirst(start + old.utf8.count), as: UTF8.self)
+        guard let read = TaskLine(next, number: number), read.head != nil, read.editableTitle.utf8.elementsEqual(words.utf8),
+              read.done == done, read.due == due, read.dueMinutes == dueMinutes, read.reminder == reminder,
+              read.repeats == repeats, read.listed == listed else { return nil }
+        return next
+    }
+
     static func minutes(_ text: some StringProtocol) -> Int? {
         let parts = text.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
@@ -280,6 +302,37 @@ enum NewTask {
         return TaskLine(line, number: 0)?.listed == true ? line : line + " " + TaskTag.written
     }
 
+    /// The line with dates, or the plain line when there are none. A dated task needs no tag. Nil when there are no
+    /// words, or the words hold markers that would be mixed up with the chosen dates.
+    static func line(_ typed: String, _ schedule: Schedule) -> String? {
+        guard schedule != Schedule() else { return line(typed) }
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty, let bare = TaskLine("- [ ] " + words, number: 0), bare.due == nil, bare.reminder == nil,
+              bare.repeats == nil, bare.text == words else { return nil }
+        return bare.line(with: schedule)
+    }
+
+    /// The note with one task line replaced and every other byte kept. The line must be where it was read and be the
+    /// only one that reads so. Nil when it is not, or when the change would alter how anything else is read.
+    static func replacing(_ old: String, at number: Int, with new: String, in text: String) -> String? {
+        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+        func body(_ line: String) -> String {
+            line.unicodeScalars.last == "\r" ? String(line.unicodeScalars.dropLast()) : line
+        }
+        guard !new.unicodeScalars.contains(where: CharacterSet.newlines.contains), lines.indices.contains(number),
+              body(lines[number]).utf8.elementsEqual(old.utf8),
+              lines.filter({ body($0).utf8.elementsEqual(old.utf8) }).count == 1 else { return nil }
+        let before = TaskLine.all(in: text)
+        guard before.contains(where: { $0.number == number }) else { return nil }
+        lines[number] = new + (lines[number].unicodeScalars.last == "\r" ? "\r" : "")
+        let next = lines.joined(separator: "\n")
+        let after = TaskLine.all(in: next)
+        guard leftOpen(next) == leftOpen(text), after.count == before.count,
+              zip(before, after).allSatisfy({ $0.number == number ? $1.line.utf8.elementsEqual(new.utf8) : $0 == $1 })
+        else { return nil }
+        return next
+    }
+
     /// The note with the line added after everything in it, keeping its own line ending. Nil when the line would
     /// not be read as a task there, such as after a code block left open.
     static func appending(_ line: String, to text: String) -> String? {
@@ -411,6 +464,24 @@ struct NoteTask: Identifiable, Equatable {
     }
 }
 
+/// The four lists of Tasks.
+enum TaskView: String, CaseIterable {
+    case inbox = "Inbox", today = "Today", upcoming = "Upcoming", all = "All"
+
+    /// Inbox holds the undated tasks of the Tasks note, Today what is due today or earlier and still open, Upcoming
+    /// what is due later, and All every task. A completed task shows in Today only when it was due today.
+    func holds(_ item: NoteTask, inbox note: String?, today: Day) -> Bool {
+        switch self {
+        case .all: true
+        case .inbox:
+            item.task.due == nil
+                && (item.noteID == note || item.path.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame)
+        case .today: item.task.due.map { item.task.done ? $0 == today : !($0 > today) } ?? false
+        case .upcoming: item.task.due.map { $0 > today } ?? false
+        }
+    }
+}
+
 enum TaskGroup: String, CaseIterable {
     case overdue = "Overdue", today = "Today", upcoming = "Upcoming", noDeadline = "No Deadline", completed = "Completed"
 
@@ -426,10 +497,14 @@ enum TaskGroup: String, CaseIterable {
 
     /// The groups that hold something, in order, each sorted by deadline. A task appears once.
     static func sections(
-        _ tasks: [NoteTask], query: String = "", completed: Bool, pastReminders: Bool, now: Date, calendar: Calendar
+        _ tasks: [NoteTask], view: TaskView = .all, inbox: String? = nil, query: String = "", completed: Bool,
+        pastReminders: Bool, now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
+        let today = Day(now, calendar)
         let shown = tasks.filter { item in
             if !item.task.listed { return false }
+            // Past Reminders is its own list, over every task.
+            if !pastReminders, !view.holds(item, inbox: inbox, today: today) { return false }
             if !query.isEmpty, !item.task.text.localizedStandardContains(query),
                !item.title.localizedStandardContains(query) { return false }
             if !pastReminders { return completed || !item.task.done }

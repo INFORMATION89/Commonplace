@@ -134,6 +134,9 @@ final class NotesModel {
     private(set) var showingDeleted = false
     /// The list shows the tasks of the whole library. Opening a note from it leaves it on screen.
     private(set) var showingTasks = false
+    /// The Tasks list on screen and its selected row, kept while the person is elsewhere.
+    var taskView = TaskView.all
+    var taskSelection: String?
     /// Told when a note has been saved or the library read again, so that reminders can follow.
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
     private(set) var tasks: [NoteTask] = []
@@ -619,31 +622,37 @@ final class NotesModel {
 
     /// Adds an undated task to the end of the Tasks note, making the note the first time (D-119).
     /// `using` is the id of a note the person has agreed to or chosen.
-    func addTask(_ typed: String, using agreed: String? = nil) async -> TaskAdded {
-        guard let line = NewTask.line(typed) else { return .notAdded("Type what the task is.") }
+    /// `to` is the id of another note picked for this task, in place of the Tasks note.
+    func addTask(
+        _ typed: String, schedule: Schedule = Schedule(), to target: String? = nil, using agreed: String? = nil
+    ) async -> TaskAdded {
+        guard NewTask.line(typed) != nil else { return .notAdded("Type what the task is.") }
+        guard let line = NewTask.line(typed, schedule) else {
+            return .notAdded("Take the date or reminder markers out of the title, then choose them here.")
+        }
         // A second click while the first is still being written adds nothing.
         guard !addingTask else { return .notAdded("This task is already being added.") }
         addingTask = true
         defer { addingTask = false }
         var result = TaskAdded.notAdded("The task could not be added.")
-        await enqueue { result = await self.performAddTask(line, using: agreed) }
+        await enqueue { result = await self.performAddTask(line, to: target, using: agreed) }
         return result
     }
 
     private static let rememberedPath = "path:"
 
-    /// Loads the new line into the open Tasks note. The task is saved by now: nothing here may report that it was
-    /// not added. If the page keeps the older text, its older base hash stops a later save from replacing the line.
-    private func showAdded(_ id: String, title name: String) async {
+    /// Loads what was written into the open note. It is saved by now: nothing here may report that it was
+    /// not. If the page keeps the older text, its older base hash stops a later save from replacing the line.
+    private func showWritten(_ id: String, saying done: String, to place: String = "", without missing: String) async {
         var fresh: NoteContent?
-        attempt("The task was added, but the note could not be shown again") { fresh = try store.read(id) }
+        attempt("\(done), but the note could not be shown again") { fresh = try store.read(id) }
         guard let fresh, !(await show(fresh, place: places.load()?.place, replacing: true)) else { return }
-        let title = "The task was added to “\(name)”"
+        let title = done + place
         if let copy = open?.meta, copy.id != id {
             notice = Notice(
                 kind: .warning, title: title,
                 message: "You typed while it was being added, so what was open was saved as a separate note, "
-                    + "“\(copy.title)” (file \(copy.path)), without the new task.")
+                    + "“\(copy.title)” (file \(copy.path)), without \(missing).")
         } else if open == nil {
             // The editor did not answer, and the note was closed.
             notice = Notice(
@@ -654,7 +663,7 @@ final class NotesModel {
         }
     }
 
-    private func performAddTask(_ line: String, using agreed: String?) async -> TaskAdded {
+    private func performAddTask(_ line: String, to target: String?, using agreed: String?) async -> TaskAdded {
         do {
             let remembered = tasksNoteID()
             let file = try store.noteFiles().first { $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame }
@@ -666,7 +675,12 @@ final class NotesModel {
             // The note New Task wrote to before, wherever it was renamed or moved to. A copy of Tasks.md can
             // take its id, so it is used without asking only while there is no Tasks.md.
             let meta: NoteMeta
-            if let own = notes.first(where: { $0.id == remembered && $0.hasStableId }) {
+            if let target {
+                guard let picked = notes.first(where: { $0.id == target }) else {
+                    return .notAdded("That note is no longer there, so nothing was added.")
+                }
+                meta = picked
+            } else if let own = notes.first(where: { $0.id == remembered && $0.hasStableId }) {
                 if let atName, atName.id != own.id {
                     if agreed == own.id {
                         meta = own
@@ -727,8 +741,8 @@ final class NotesModel {
                     message: "The whole note with your new task was saved as a separate note, “\(copy.meta.title)” "
                         + "(file \(copy.meta.path)). “\(meta.title)” was left as it is.")
             case .saved(let written):
-                rememberTasksNote(written.meta.hasStableId ? id : Self.rememberedPath + written.meta.path)
-                if isOpen, open?.meta.id == id { await showAdded(id, title: meta.title) }
+                if target == nil { rememberTasksNote(written.meta.hasStableId ? id : Self.rememberedPath + written.meta.path) }
+                if isOpen, open?.meta.id == id { await showWritten(id, saying: "The task was added", to: " to “\(meta.title)”", without: "the new task") }
             }
             attempt("Your notes could not be listed") {
                 try reloadList()
@@ -776,10 +790,111 @@ final class NotesModel {
         taskRewritten?(TaskAlert.id(note: note, line: after), TaskAlert.id(note: note, line: before))
     }
 
-    /// Writes a task's dates.
+    /// Writes a task's dates, and offers them back.
     @discardableResult
     func schedule(_ item: NoteTask, _ next: Schedule) async -> Bool {
-        return await replaceLine(item, with: item.task.line(with: next), otherwise: "These dates can’t be written to this line.")
+        let replacement = item.task.line(with: next)
+        let saved = await replaceLine(item, with: replacement, otherwise: "These dates can’t be written to this line.")
+        if saved, let replacement, !replacement.utf8.elementsEqual(item.task.line.utf8) {
+            notice = Notice(
+                kind: .info, title: "Task dates changed", message: "",
+                undo: .task(note: item.noteID, before: item.task.line, after: replacement))
+        }
+        return saved
+    }
+
+    /// The remembered Tasks note, whose undated tasks make up Inbox.
+    var inboxNote: String? { tasksNoteID() }
+
+    /// The notes New Task can write to besides the Tasks note.
+    func taskTargets() -> [NoteMeta] {
+        findNotes("").map(\.meta).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Changes the words of a task, and nothing else in its note. The editor's own line edit does not allow words
+    /// to change, so the file is written and an open note loads it again, as for New Task.
+    @discardableResult
+    func renameTask(_ item: NoteTask, to typed: String) async -> Bool {
+        if typed.utf8.elementsEqual(item.task.editableTitle.utf8) { return true }
+        guard let replacement = item.task.renamed(to: typed) else {
+            notice = Notice(
+                kind: .error, title: "That title can’t be used",
+                message: "Nothing was changed. A title needs words, and can’t hold task markers such as 📅 or ⏰, "
+                    + "or text that would be read as a tag, a time or a block link.")
+            return false
+        }
+        if replacement.utf8.elementsEqual(item.task.line.utf8) { return true }
+        var saved = false
+        await enqueue {
+            saved = await self.performRewrite(item.noteID, line: item.task.number, from: item.task.line, to: replacement)
+        }
+        if saved {
+            notice = Notice(
+                kind: .info, title: "Task renamed", message: "",
+                undo: .taskTitle(note: item.noteID, line: item.task.number, before: item.task.line, after: replacement))
+        }
+        return saved
+    }
+
+    /// Writes one task line to its file. Whatever is typed in an open note is saved first, and anything that leaves
+    /// the line in doubt writes nothing.
+    private func performRewrite(_ id: String, line number: Int, from old: String, to new: String) async -> Bool {
+        if let refusal = await claim(id) {
+            notice = refusal
+            return false
+        }
+        let isOpen = open?.meta.id == id
+        if isOpen {
+            let outcome = await performSave()
+            guard outcome == .saved || outcome == .clean, open?.meta.id == id else {
+                notice = Notice(
+                    kind: .error, title: "That task was not changed",
+                    message: "Its note has changes that aren’t saved yet, so nothing was changed.")
+                return false
+            }
+        }
+        guard let note = try? store.read(id), !isOpen || note.hash == open?.hash else {
+            notice = Self.taskNoteChangedNotice
+            tasksChanged(id)
+            return false
+        }
+        guard let next = NewTask.replacing(old, at: number, with: new, in: note.text) else {
+            notice = Self.taskNotFoundNotice
+            tasksChanged(id)
+            return false
+        }
+        do {
+            let outcome = try store.save(id, text: next, baseHash: note.hash)
+            tasksRead[id] = nil
+            var saved = false
+            switch outcome {
+            case .conflict(let copy):
+                notice = Notice(
+                    kind: .warning, title: "“\(note.meta.title)” changed outside the app",
+                    message: "The changed note was saved as a separate note, “\(copy.meta.title)” "
+                        + "(file \(copy.meta.path)). “\(note.meta.title)” was left as it is.")
+            case .saved:
+                saved = true
+                taskRewritten?(TaskAlert.id(note: id, line: old), TaskAlert.id(note: id, line: new))
+                if isOpen, open?.meta.id == id {
+                    await showWritten(id, saying: "The task was renamed", without: "the new name")
+                }
+            }
+            attempt("Your notes could not be listed") {
+                try reloadList()
+                if showingTasks { try reloadTasks() }
+            }
+            tasksMayHaveChanged?()
+            return saved
+        } catch {
+            notice = Notice(kind: .error, title: "That task was not changed", message: describe(error))
+            return false
+        }
+    }
+
+    /// Puts a renamed task's old words back, when its line still reads as it was left.
+    private func undoRename(_ note: String, line: Int, before: String, after: String) async {
+        await enqueue { _ = await self.performRewrite(note, line: line, from: after, to: before) }
     }
 
     /// Replaces one task line through the editor, so it can be undone there, then saves.
@@ -2572,6 +2687,9 @@ final class NotesModel {
                     self.attempt("Your notes could not be listed") { try self.reloadList() }
                 }
             }
+        case .taskTitle(let note, let line, let before, let after):
+            notice = nil
+            await undoRename(note, line: line, before: before, after: after)
         case .task(let note, let before, let after):
             notice = nil
             await undoTask(note, before: before, after: after)

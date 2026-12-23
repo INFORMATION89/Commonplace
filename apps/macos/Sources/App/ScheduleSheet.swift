@@ -78,7 +78,7 @@ struct ScheduleSheet: View {
         if hasDue {
           DatePicker("Date", selection: $due, displayedComponents: .date)
             .focused($focused, equals: .due)
-          quickDates($due)
+          QuickDates(date: $due)
           Toggle("Add time", isOn: $hasTime)
           if hasTime { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
           Picker("Repeat", selection: $repeats) {
@@ -103,7 +103,7 @@ struct ScheduleSheet: View {
         if hasReminder {
           DatePicker("Alert", selection: $reminder)
             .focused($focused, equals: .reminder)
-          quickDates($reminder)
+          QuickDates(date: $reminder)
           if reminder <= Date() { Text(pastNewReminder ? "Choose a time in the future." : "This time has passed, so no alert will be sent.").font(.caption) }
           Picker("Alert on this device", selection: $alerting) {
             Text("Use Device Default (\(UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed) ? "On" : "Off"))").tag(Alerting.device)
@@ -129,20 +129,6 @@ struct ScheduleSheet: View {
       repeats = Repeat.respelled(repeats, for: day)
       if Day(end, Day.calendar()) < day { end = due }
     }
-  }
-
-  private func quickDates(_ date: Binding<Date>) -> some View {
-    let calendar = Day.calendar(), today = Day(Date(), calendar)
-    return HStack {
-      ForEach([("Today", 0), ("Tomorrow", 1), ("Next Week", 7)], id: \.0) { name, days in
-        Button(name) {
-          let parts = calendar.dateComponents([.hour, .minute], from: date.wrappedValue)
-          let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-          date.wrappedValue = today.adding(days: days).date(minutes: minutes, calendar) ?? date.wrappedValue
-        }
-      }
-    }
-    .controlSize(.small)
   }
 
   private var dueDay: Day { Day(due, Day.calendar()) }
@@ -194,5 +180,24 @@ struct ScheduleSheet: View {
       if !shared { ReminderCenter.shared.choose(choice, for: item, line: line) }
       if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
     }
+  }
+}
+
+/// Today, Tomorrow and Next Week for a date picker, keeping the time it holds.
+struct QuickDates: View {
+  @Binding var date: Date
+
+  var body: some View {
+    let calendar = Day.calendar(), today = Day(Date(), calendar)
+    HStack {
+      ForEach([("Today", 0), ("Tomorrow", 1), ("Next Week", 7)], id: \.0) { name, days in
+        Button(name) {
+          let parts = calendar.dateComponents([.hour, .minute], from: date)
+          let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+          date = today.adding(days: days).date(minutes: minutes, calendar) ?? date
+        }
+      }
+    }
+    .controlSize(.small)
   }
 }

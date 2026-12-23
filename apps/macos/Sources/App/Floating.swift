@@ -290,3 +290,62 @@ struct SlashList: View {
     .accessibilityLabel("Insert")
   }
 }
+
+/// A borderless panel of the shared glass that takes the keyboard: the command palette and New Task.
+class GlassPanel: NSPanel {
+  /// The glass surface, so its appearance and tint can follow the app's own Light/Dark choice.
+  private let shell: NSView
+
+  init(content: NSView, size: NSSize, corner: CGFloat) {
+    shell = Glass.shell(around: content, corner: corner, fitsContent: false, tint: Metric.paletteTint)
+    super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+    isOpaque = false
+    backgroundColor = .clear
+    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
+    isReleasedWhenClosed = false
+    isMovable = false
+    animationBehavior = .none
+    // The glass sits inside a transparent margin: its rounded shadow needs room to draw, or the window's
+    // rectangular bounds cut it into a square edge around the corners.
+    let container = NSView()
+    shell.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(shell)
+    NSLayoutConstraint.activate([
+      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.glassShadow),
+      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.glassShadow),
+      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.glassShadow),
+      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
+    ])
+    contentView = container
+  }
+
+  override var canBecomeKey: Bool { true }
+
+  /// The panel follows the app's own Light/Dark/System choice, not the system's alone.
+  func dress(like window: NSWindow) {
+    let look = window.effectiveAppearance
+    appearance = look
+    if #available(macOS 26, *), let glass = shell as? NSGlassEffectView {
+      glass.appearance = look
+      // `windowBackgroundColor` is dynamic, and left alone resolves against the system's appearance.
+      var tint = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
+      look.performAsCurrentDrawingAppearance {
+        tint = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint).usingColorSpace(.sRGB) ?? tint
+      }
+      glass.tintColor = tint
+    }
+  }
+
+  /// Where the glass sits for a panel of this size over `window`, its top a little below the window's.
+  func place(glass size: NSSize, over window: NSWindow, top: CGFloat? = nil) -> NSRect {
+    let margin = Metric.glassShadow
+    let top = top ?? Self.top(over: window, field: size.height)
+    return NSRect(
+      x: window.frame.midX - size.width / 2 - margin, y: top - size.height - margin,
+      width: size.width + 2 * margin, height: size.height + 2 * margin)
+  }
+
+  static func top(over window: NSWindow, field: CGFloat) -> CGFloat {
+    max(window.frame.minY + field, window.frame.maxY - Metric.panelDrop * window.frame.height)
+  }
+}
