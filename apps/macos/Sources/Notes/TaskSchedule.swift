@@ -273,6 +273,15 @@ struct TaskAlert: Equatable, Identifiable {
         return next
     }
 
+    /// Puts an earlier choice back on a line whose note may have been renamed since: nothing made under the old
+    /// path may outlive it, or the reminders would bring that back under the new one.
+    static func restoring(
+        _ choice: Bool?, in overrides: [String: Bool], id: String, from old: String, to path: String, written: String?
+    ) -> [String: Bool] {
+        let cleared = choosing(nil, in: overrides, id: id, path: old, written: nil)
+        return choosing(choice, in: cleared, id: id, path: path, written: written)
+    }
+
     /// Choices whose task is gone, keeping those an Undo could bring back. Only for a complete read of the library.
     static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String: Bool] {
         let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) }).union(keeping)

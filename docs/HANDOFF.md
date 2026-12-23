@@ -25,7 +25,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 - The alert choice Undo restores is kept in memory only.
 - Keeping a refused title in its field while another is being renamed has no automated test (view code).
 
-Nothing in this batch has been checked on screen. The independent safety review found the task edits not ready; its points are fixed with logic tests, and a re-review is pending.
+Nothing in this batch has been checked on screen. The independent safety re-check of a70cb2f is READY; its three Low points are fixed after it, with logic tests.
 
 ### Checklist: stabilization and tasks
 

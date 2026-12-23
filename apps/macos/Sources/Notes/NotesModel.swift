@@ -158,7 +158,7 @@ final class NotesModel {
     /// Pins still to be written under a note's new id.
     @ObservationIgnored private var owedPins: Set<String> = []
     /// This device's alert choice from before the last date change, for its Undo. Kept only in memory.
-    @ObservationIgnored private var alertBeforeChange: (undo: Notice.Undo, restore: () -> Void)?
+    @ObservationIgnored private var alertBeforeChange: (undo: Notice.Undo, restore: (_ path: String) -> Void)?
     @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
@@ -796,8 +796,8 @@ final class NotesModel {
         let item = NoteTask(noteID: note, title: current.meta.title, path: current.meta.path, task: found[0])
         guard await replaceLine(item, with: before, undo: true, otherwise: "") else { return }
         taskRewritten?(TaskAlert.id(note: note, line: after), TaskAlert.id(note: note, line: before))
-        // Last, so what it puts back is not carried over by the line's move above.
-        if let kept = alertBeforeChange, kept.undo == .task(note: note, before: before, after: after) { kept.restore() }
+        // Under the note's path now, since its title may have changed. Last, so what it puts back is not carried over by the line's move above.
+        if let kept = alertBeforeChange, kept.undo == .task(note: note, before: before, after: after) { kept.restore(current.meta.path) }
     }
 
     /// Offers a tick or date change back, unless another line reads like the new one and Undo could not tell them apart.
@@ -821,7 +821,7 @@ final class NotesModel {
 
     /// Writes a task's dates, and offers them back.
     @discardableResult
-    func schedule(_ item: NoteTask, _ next: Schedule, restoringAlert restore: (() -> Void)? = nil) async -> Bool {
+    func schedule(_ item: NoteTask, _ next: Schedule, restoringAlert restore: ((_ path: String) -> Void)? = nil) async -> Bool {
         let mark = messages.showing
         let replacement = item.task.line(with: next)
         let saved = await replaceLine(item, with: replacement, otherwise: "These dates can’t be written to this line.")
@@ -983,11 +983,11 @@ final class NotesModel {
                 replacement: replacement, undo: undo, request: request)
             {
             case .changed: break
-            case .expired: return self.taskExpired()
+            case .expired: return self.tell(Self.taskExpiredNotice, since: mark)
             case .refused:
                 self.tell(Self.taskNotFoundNotice, since: mark)
                 return self.tasksChanged(item.noteID)
-            case .unanswered: return self.taskUnanswered()
+            case .unanswered: return self.tell(Self.taskUnansweredNotice, since: mark)
             }
             let outcome = await self.performSave()
             saved = outcome == .saved || outcome == .clean
@@ -1028,17 +1028,13 @@ final class NotesModel {
         kind: .error, title: "That task was not changed",
         message: "Its note changed or was removed outside the app, so nothing was changed.")
 
-    private func taskExpired() {
-        notice = Notice(
-            kind: .error, title: "That task was not completed",
-            message: "The request waited too long, so nothing was changed. Check its box again.")
-    }
+    private static let taskExpiredNotice = Notice(
+        kind: .error, title: "That task was not completed",
+        message: "The request waited too long, so nothing was changed. Check its box again.")
 
-    private func taskUnanswered() {
-        notice = Notice(
-            kind: .error, title: "Check this task in its note",
-            message: "The editor did not answer, so the change may or may not have been made.")
-    }
+    private static let taskUnansweredNotice = Notice(
+        kind: .error, title: "Check this task in its note",
+        message: "The editor did not answer, so the change may or may not have been made.")
 
     private static let pinNotMoved = "The note was not pinned again"
 
