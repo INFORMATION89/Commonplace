@@ -27,7 +27,7 @@ final class FloatingPanel: NSPanel {
   /// it would have to cover the text it belongs to.
   /// `glass` is the visible glass's size when the caller knows it (a list whose height follows its matches); otherwise the
   /// content's own fitting size, which can lag a change made in the same turn.
-  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow, glass: NSSize? = nil) {
+  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow, glass: NSSize? = nil, eases: Bool = true) {
     host.layoutSubtreeIfNeeded()
     // Placed by the visible glass, not by the window around it.
     let fitting = host.fittingSize
@@ -41,7 +41,7 @@ final class FloatingPanel: NSPanel {
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
     let frame = NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full)
-    if easesResize, isVisible, !Motion.still, frame != self.frame {
+    if easesResize, eases, isVisible, !Motion.still, frame != self.frame {
       NSAnimationContext.runAnimationGroup { context in
         context.duration = Timing.panelResize
         context.timingFunction = CAMediaTimingFunction(name: .easeOut)

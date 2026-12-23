@@ -243,7 +243,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
   /// Under the start of the "/" text, or above it when there is no room below, and never over the line being typed or the
-  /// toolbar. When neither side holds every match it shows fewer rows and scrolls; with room for none it is hidden.
+  /// toolbar. When neither side holds every match it shows fewer rows and scrolls; with room for none it is hidden (the
+  /// page still offers the rows then, which is why `SlashPlacement` gives up only when not even one row fits).
   private func placeSlash(at caret: NSRect) {
     guard let window = view.window else { return slashPanel.hide() }
     if slashWatch == nil {
@@ -252,19 +253,25 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
     }
     let line = screen(caret)
+    // The list may run past the window's bottom and sides, as a menu does, but not above the visible text: the toolbar stays clear.
     var area = visibleText
-    if let screenArea = window.screen?.visibleFrame { area = area.intersection(screenArea) }
-    guard !area.isNull else { return slashPanel.hide() }
-    let chrome = 2 * Metric.slash.inset
-    let below = line.minY - Metric.gap - area.minY, above = area.maxY - line.maxY - Metric.gap
-    let wanted = min(slash.items.count, Metric.slash.rows)
-    let all = CGFloat(wanted) * Metric.slash.row + chrome
-    let goesAbove = below < all && above > below
-    let room = (goesAbove ? above : below) - chrome
-    slash.rows = max(1, min(wanted, Int(room / Metric.slash.row)))
-    slashPanel.show(beside: line, within: area, above: goesAbove, leading: true, over: window,
-      glass: SlashList.glassSize(rows: min(slash.items.count, slash.rows)))
+    if let screenArea = window.screen?.visibleFrame {
+      let top = min(area.maxY, screenArea.maxY)
+      area = NSRect(x: screenArea.minX, y: screenArea.minY, width: screenArea.width, height: top - screenArea.minY)
+    }
+    guard area.height > 0 else { return slashPanel.hide() }
+    // The side is chosen when the list opens and kept while it is open, so it never slides across the line being typed.
+    guard let choice = SlashPlacement.choose(below: line.minY - Metric.gap - area.minY, above: area.maxY - line.maxY - Metric.gap,
+      matches: slash.items.count, maxRows: Metric.slash.rows, row: Metric.slash.row, chrome: 2 * Metric.slash.inset,
+      keptAbove: slashPanel.isShown ? slashAbove : nil)
+    else { return slashPanel.hide() }
+    slashAbove = choice.above
+    slash.rows = choice.rows
+    slashPanel.show(beside: line, within: area, above: choice.above, leading: true, over: window,
+      glass: SlashList.glassSize(rows: min(slash.items.count, slash.rows)), eases: !choice.moved)
   }
+  /// The side the open "/" list is on.
+  private var slashAbove: Bool?
   private var visibleText: NSRect {
     var area = web.bounds
     area.origin.y += inset
