@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// What can hold the keyboard in the list. All but `rename` belong to the new task's row.
+enum TaskField: Hashable {
+  case rename, draft, chip(Int)
+  var inDraft: Bool { self != .rename }
+}
+
 /// The tasks of the whole library in three lists. A click opens a row in place: chips set its dates, the title renames
 /// on a double click and the box checks it. A new task is typed into the list itself.
 struct TaskList: View {
@@ -9,7 +15,6 @@ struct TaskList: View {
   /// Chosen in View Options.
   let pastReminders: Bool
 
-  private enum Field: Hashable { case rename, draft }
   /// The date panel that is open, by the row it belongs to.
   private struct Panel: Equatable {
     var row: String
@@ -20,7 +25,7 @@ struct TaskList: View {
   /// The task being renamed, as it read when the rename began.
   @State private var renaming: NoteTask?
   @State private var typed = ""
-  @FocusState private var field: Field?
+  @FocusState private var field: TaskField?
   @State private var panel: Panel?
   /// Ticked rows that have not moved yet, and the one wait that lets them all go.
   @State private var holds: [TaskHold] = []
@@ -111,8 +116,11 @@ struct TaskList: View {
     }
     .onChange(of: field) { old, new in
       if old == .rename, new != .rename { commit(keeping: false) }
-      // A panel takes the keyboard while it is open: that is not leaving the row.
-      if old == .draft, new != .draft, panel == nil, question == nil { addDraft(again: false) }
+      // Tab moves between the text and the chips: only leaving them all is leaving the row. Looked at a turn later,
+      // so a move from one to another is not read as leaving. A panel or question holding the keyboard is not either.
+      if old?.inDraft == true, new?.inDraft != true {
+        Task { if field?.inDraft != true, panel == nil, question == nil { addDraft(again: false) } }
+      }
     }
     .onChange(of: panel) { _, open in if open == nil, notes.taskDraft != nil { field = .draft } }
     .onChange(of: notes.taskView) { letGo() }
@@ -387,10 +395,9 @@ struct TaskList: View {
           .focused($field, equals: .draft)
           .disabled(notes.draftAdding)
           .onSubmit { addDraft(again: true) }
-          .onExitCommand { notes.taskDraft = nil }
         TaskChips(
           schedule: draft?.schedule ?? Schedule(), enabled: true, set: { notes.taskDraft?.schedule = $0 },
-          custom: { panel = Panel(row: Self.draftRow, focus: $0) }
+          custom: { panel = Panel(row: Self.draftRow, focus: $0) }, focus: $field
         ) {
           Menu {
             Toggle(NewTask.noteTitle, isOn: picked(nil))
@@ -399,10 +406,12 @@ struct TaskList: View {
             Label(note, systemImage: "note.text").lineLimit(1)
           }
           .accessibilityLabel("Note, \(note)")
+          .focused($field, equals: .chip(3))
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .onExitCommand { notes.taskDraft = nil }
     .popover(isPresented: presented(Self.draftRow), arrowEdge: .trailing) {
       if let focus = panel?.focus, let schedule = notes.taskDraft?.schedule {
         ScheduleSheet(original: schedule, focus: focus, alert: nil, close: { panel = nil }) { next, _ in

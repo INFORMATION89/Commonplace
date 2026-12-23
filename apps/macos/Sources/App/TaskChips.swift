@@ -20,17 +20,30 @@ struct TaskChips<Note: View>: View {
   let enabled: Bool
   let set: (Schedule) -> Void
   let custom: (ScheduleSheet.Focus) -> Void
+  /// For the new task's row, which must know the keyboard is still in it.
+  var focus: FocusState<TaskField?>.Binding?
   @ViewBuilder let note: () -> Note
+
+  init(
+    schedule: Schedule, enabled: Bool, set: @escaping (Schedule) -> Void, custom: @escaping (ScheduleSheet.Focus) -> Void,
+    focus: FocusState<TaskField?>.Binding? = nil, @ViewBuilder note: @escaping () -> Note
+  ) {
+    (self.schedule, self.enabled, self.set, self.custom, self.focus, self.note) = (schedule, enabled, set, custom, focus, note)
+  }
+
+  @ViewBuilder private func tracked(_ content: some View, _ index: Int) -> some View {
+    if let focus { content.focused(focus, equals: .chip(index)) } else { content }
+  }
 
   var body: some View {
     // One line while there is room, then two, then one each.
     ViewThatFits(in: .horizontal) {
-      HStack { date; reminder; repetition; chipped(note()) }
+      HStack { tracked(date, 0); tracked(reminder, 1); tracked(repetition, 2); chipped(note()) }
       VStack(alignment: .leading) {
-        HStack { date; reminder }
-        HStack { repetition; chipped(note()) }
+        HStack { tracked(date, 0); tracked(reminder, 1) }
+        HStack { tracked(repetition, 2); chipped(note()) }
       }
-      VStack(alignment: .leading) { date; reminder; repetition; chipped(note()) }
+      VStack(alignment: .leading) { tracked(date, 0); tracked(reminder, 1); tracked(repetition, 2); chipped(note()) }
     }
     .controlSize(.small)
   }

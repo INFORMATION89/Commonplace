@@ -55,7 +55,7 @@ enum Metric {
   static let paletteInsets = (text: CGFloat(16), row: CGFloat(10), icon: CGFloat(12), list: CGFloat(4), chosenCorner: CGFloat(16), iconWidth: CGFloat(25))
   /// How much of the window's colour the palette's glass is tinted with, so the note behind it cannot compete with the typing.
   static let paletteTint: CGFloat = 0.55
-  /// How far down the window the top of the palette and New Task sits, as a share of its height.
+  /// How far down the window the top of the palette sits, as a share of its height.
   static let panelDrop: CGFloat = 0.16
   /// Below this window width the inspector opens as a popover instead.
   /// (The note list takes room on the left too.)
@@ -191,7 +191,7 @@ enum Timing {
   static let toolbarFade = 0.25
   /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
   static let capsule = 0.2
-  /// A message fades in (and rises a little) and fades out. The palette and New Task fade in, springing up from
+  /// A message fades in (and rises a little) and fades out. The palette fades in, springing up from
   /// `paletteScale`, leave faster towards `paletteLeaveScale`, and change height in `panelResize`.
   static let messageIn = 0.2
   static let messageOut = 0.15
