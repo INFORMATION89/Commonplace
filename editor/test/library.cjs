@@ -732,4 +732,44 @@ suite({
     assert.equal(await run("newTask"), false);
     assert.equal(await run("tasksTag"), false);
   },
+  async "Typing after Redo of a Task goes in its title, not its tag"({ call, run, page, key, type, clipboard, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const redone = async (action, after) => {
+      await action(); await run("undo"); await run("redo"); await type("m");
+      assert.equal(await text(), after);
+    };
+    for (const id of ["newTask", "tasksTag"]) { await start("- [ ] "); await redone(() => run(id), "- [ ] m #task"); }
+    await start("x\n\n");
+    await type("/task");
+    await redone(() => key("Enter"), "x\n\n- [ ] m #task");
+    await start("- [ ] ab #task");
+    await redone(() => key("Enter"), "- [ ] ab #task\n- [ ] m #task");
+  },
+  async "Return twice leaves a nested Task list, numbered too"({ call, run, page, key, settle, message }) {
+    const { text, start, step } = tasked({ call, run, page, settle, message });
+    for (const [body, after] of [["- [ ] a #task\n  - [ ] b #task", "- [ ] a #task\n  - [ ] b #task\n- [ ] "],
+      ["1. [ ] a #task\n   1. [ ] b #task", "1. [ ] a #task\n   1. [ ] b #task\n2. [ ] "],
+      ["> 1. [ ] a #task\n>    1. [ ] b #task", "> 1. [ ] a #task\n>    1. [ ] b #task\n> 2. [ ] "]]) {
+      await start(body);
+      await key("Enter");
+      await step(() => key("Enter"), after);
+      assert.equal(await text(), after);
+    }
+  },
+  async "Lines pasted into a dated Task leave its tag and date on it"({ call, run, page, key, clipboard, settle, message }) {
+    const { text, start, step } = tasked({ call, run, page, settle, message });
+    for (const tail of [" #task 📅 2026-01-01", " 📅 2026-01-01"]) {
+      await start("- [ ] ab" + tail);
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 2; i++) await key("ArrowRight");
+      await step(async () => { await clipboard("paste", "X\nY"); await settle(); }, "- [ ] abX" + tail + "\nY");
+    }
+  },
+  async "Deleting a whole empty Task line above another Task removes it"({ call, run, page, key, settle, message }) {
+    const { start, step } = tasked({ call, run, page, settle, message });
+    await start("- [ ]  #task\n- [ ] #task");
+    await page.keyboard.press("ControlOrMeta+Home");
+    await key("Shift+ArrowDown");
+    await step(() => key("Backspace"), "- [ ] #task");
+  },
 }, { library: true });

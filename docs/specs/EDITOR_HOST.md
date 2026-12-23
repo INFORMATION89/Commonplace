@@ -193,4 +193,4 @@ Saving stays the ordinary save, started by the usual `changed`. `task` is report
 
 No other line change is accepted from either message.
 
-One difference reaches every host, with or without `tasks`: where a checkbox is followed by two or more spaces and then only `#task`, the list marker takes one of those spaces and the others are text, so the caret can sit between them.
+One difference reaches every host, with or without `tasks`: where a checkbox is followed by two or more spaces or tabs and then only `#task`, the list marker takes one of them and the others are text, so the caret can sit between them.

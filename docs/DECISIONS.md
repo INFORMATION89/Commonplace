@@ -884,10 +884,10 @@ The coordinator asked the owner: "Do you approve step 1, including that small co
 
 - **Task** (`newTask`) writes D-119's line, `- [ ] … #task`. It is beside Checklist in "/", Insert and Command-K, and "task" finds it first. Checklist is unchanged. No default shortcut.
 - **Return** at the end of a Task's title starts the next Task. On an empty Task it leaves the list (one level out when nested) and removes the tag. Backspace on an empty Task takes the tag with the box. In a numbered Task, the next one gets a checkbox too; plain numbered checklists behave as before.
-- **Keeping the tag with its box.** Forward Delete cannot remove the space before an empty Task's title, and lines pasted into a title go after the Task's line.
+- **Keeping the tag with its box.** Forward Delete cannot remove the space before an empty Task's title, and lines pasted into a title go after the Task's line, which keeps its tag and dates (a line whose markers cannot be told apart, or that ends in a block id, is pasted into as ordinary text). Only a deletion inside one line is ever held back.
 - **Add to Tasks / Remove from Tasks** (`tasksTag`) changes the tag only. Dates are never removed; a line in Tasks by its date alone, or an ambiguous line is left alone. In front of a block id the tag can be removed, with the id kept last and as written, but is never added; Task over several lines skips such lines. A right-click command runs only while the line still matches what its menu named. The tag goes before a completion date.
 - **Symbol.** An undated checkbox line shows a Tasks symbol in place of `#task`, except while the caret is on it. A dated line shows its date and keeps `#task` written.
-- **Empty Task.** The line is `- [ ]  #task` (two spaces) until a title is typed, so the box leaves the second space to the text. This part is not limited to the Mac: on every host, a box followed by two or more spaces and then only `#task` takes one space, and the rest is text.
+- **Empty Task.** The line is `- [ ]  #task` (two spaces) until a title is typed, so the box leaves the second space to the text. This part is not limited to the Mac: on every host, a box followed by two or more spaces or tabs and then only `#task` takes one of them, and the rest is text.
 - **Hosts.** Both commands and the symbol need `tasks: true`, sent only by the Mac.
 
 Model: Claude Sonnet 5.6

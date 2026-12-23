@@ -246,6 +246,13 @@ export function tagAt(state, pos) {
   const found = tagChange(line.text);
   return found && { remove: found.remove, caret: found.caret === undefined ? undefined : line.from + found.caret, changes: found.changes.map(({ from, to, insert }) => ({ from: line.from + from, to: line.from + to, insert })) };
 }
+// Where the tag and dates that close a task line start (with their space), or null: none, or they cannot be told apart.
+export function tailStart(text) {
+  const found = parts(text);
+  if (!found) return null;
+  const tagged = /\s+#task$/.exec(found.body);
+  return tagged ? tagged.index : found.markers || found.done ? found.body.length : null;
+}
 // A Task line with no date whose tag closes its text: where the tag starts (with its space) and the title before it.
 export function taskLineEnd(text) {
   const box = checkbox.exec(text + " "), found = /(^|\s+)#task\s*$/.exec(text);

@@ -28,7 +28,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
-import { holdPlace, tagAt, tagChange, taskLineEnd } from "./tasks.mjs";
+import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
@@ -339,6 +339,10 @@ export class Writing {
     view.dispatch({ ...spec, annotations: [...[spec.annotations ?? []].flat(), full], userEvent: event, scrollIntoView: follow });
   }
 
+  // Redo would put the caret after everything the edit added, inside the tag. A selection step after the edit
+  // makes history keep the caret where the edit left it.
+  keepCaret() { this.view.dispatch({ selection: this.view.state.selection }); }
+
   status(id, at) {
     const command = byId.get(id), { state } = this.view, cell = !!this.cells.active;
     if (!command) return { enabled: false, active: false };
@@ -406,7 +410,10 @@ export class Writing {
         const here = args.position === undefined, found = this.tagFor(args.position), range = view.state.selection.main;
         // An empty box keeps the caret where its title goes.
         const stays = found?.caret !== undefined && range.empty && view.state.doc.lineAt(range.head).from === view.state.doc.lineAt(found.changes[0].from).from;
-        if (found) this.dispatch(view, { changes: found.changes, ...(stays ? { selection: { anchor: found.caret } } : {}) }, "input", here);
+        if (found) {
+          this.dispatch(view, { changes: found.changes, ...(stays ? { selection: { anchor: found.caret } } : {}) }, "input", here);
+          this.keepCaret();
+        }
         return !!found;
       }
       case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
@@ -492,7 +499,7 @@ export class Writing {
     this.hold("tag", line.from, line.to, position, tagAt(this.view.state, position)?.remove);
   }
   // Two edits that would part an empty Task from its box are changed: deleting the space kept for its title does
-  // nothing, and lines pasted into a Task's title go after the line, which keeps its tag.
+  // nothing, and lines pasted into a Task's title go after the line, which keeps its tag and dates.
   keepTask(tr) {
     const paste = tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop");
     if (!this.app?.tasks || !tr.docChanged || !(paste || tr.isUserEvent("delete")) || !tr.startState.field(visual, false)) return tr;
@@ -500,10 +507,15 @@ export class Writing {
     tr.changes.iterChanges((from, to, at, end, text) => changes.push({ from, to, at, text }));
     if (changes.length !== 1) return tr;
     const [{ from, to, at, text }] = changes, line = tr.startState.doc.lineAt(from);
-    const block = tr.startState.field(visual).blocks.get(line.from), task = block?.task != null && taskLineEnd(line.text);
-    if (!task) return tr;
-    if (!paste) return !task.title && /\]\s\s+#task/.test(line.text) && /\]\s?#task\s*$/.test(tr.newDoc.lineAt(at).text) ? [] : tr;
-    const start = line.from + block.raw.length, tagFrom = line.from + Math.max(task.from, block.raw.length);
+    const block = tr.startState.field(visual).blocks.get(line.from);
+    if (block?.task == null) return tr;
+    if (!paste) {
+      const empty = to <= line.to && taskLineEnd(line.text)?.title === false;
+      return empty && /\]\s\s+#task/.test(line.text) && /\]\s?#task\s*$/.test(tr.newDoc.lineAt(at).text) ? [] : tr;
+    }
+    const tail = tailStart(line.text);
+    if (tail === null) return tr;
+    const start = line.from + block.raw.length, tagFrom = line.from + Math.max(tail, block.raw.length);
     if (text.lines < 2 || from < start || to > tagFrom) return tr;
     const first = text.line(1).text, rest = text.sliceString(text.line(2).from);
     return { changes: [{ from, to, insert: first }, { from: line.to, insert: "\n" + rest }],
@@ -542,6 +554,7 @@ export class Writing {
     if (all.empty) return false;
     const head = lines.length === 1 && title !== null ? title : tags.mapPos(set.mapPos(range.head, 1), -1);
     this.dispatch(view, { changes: all, selection: range.empty ? { anchor: head } : { anchor: own.mapPos(range.anchor), head: own.mapPos(range.head) } });
+    this.keepCaret();
     return true;
   }
   // Return on a Task line with no date (D-123): at the end of its title it starts the next Task, and on an empty one
@@ -565,6 +578,7 @@ export class Writing {
       if (!boxed) made += box.length;
       view.dispatch({ changes: next.changes.compose(tags), selection: { anchor: made },
         annotations: full, userEvent: "input.type", scrollIntoView: true });
+      this.keepCaret();
       return true;
     }
     if (block.depth < 2) {
@@ -572,9 +586,15 @@ export class Writing {
       this.dispatch(view, { changes: change, selection: { anchor: change.from + change.insert.length } }, "input.type");
       return true;
     }
-    const clear = state.changes({ from: start, to: line.to });
-    if (!enterList({ state: state.update({ changes: clear, selection: { anchor: start } }).state, dispatch: take })) return false;
-    view.dispatch({ changes: clear.compose(next.changes), selection: next.newSelection, annotations: full, userEvent: "input.type", scrollIntoView: true });
+    // The box goes too while the level changes: a numbered item still holding one is not empty to Markdown.
+    const marked = line.from + /^(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+/.exec(line.text)[0].length;
+    const clear = state.changes({ from: marked, to: line.to });
+    if (!enterList({ state: state.update({ changes: clear, selection: { anchor: marked } }).state, dispatch: take })) return false;
+    const made = next.state.selection.main.head, box = "[ ] ";
+    const boxed = next.state.changes(/\[ \]\s*$/.test(next.state.doc.lineAt(made).text) ? [] : { from: made, insert: box });
+    view.dispatch({ changes: clear.compose(next.changes).compose(boxed), selection: { anchor: boxed.mapPos(made, 1) },
+      annotations: full, userEvent: "input.type", scrollIntoView: true });
+    this.keepCaret();
     return true;
   }
   toggleTasks(view, lines, follow = true) {
