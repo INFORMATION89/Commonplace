@@ -27,7 +27,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 **Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
 
 **Known limits.**
-- The gray band at the top of the list (option B): the header (place, count, search) is no longer the column's top accessory; it is the top of the column on every macOS version, so header, list and Tasks share one background. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Its commit can be reverted alone; tag `checkpoint/before-list-rebuild` marks the state before.
+- The gray band at the top of the list (option B): the header (place, count, search) is no longer the column's top accessory; it is the top of the column on every macOS version, so header, list and Tasks share one background. Seen on screen: the place, search, switch and list now share one colour, but the toolbar strip above the list column is still lighter with a hard edge at the toolbar's bottom (dark, All Notes and Tasks); its cause is open. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Its commit can be reverted alone; tag `checkpoint/before-list-rebuild` marks the state before.
 - If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
 - A pin still owed to a new id is kept in memory only.
 - A save landing between a rename's read and write makes a conflict copy.
