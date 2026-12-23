@@ -144,6 +144,11 @@ final class NotesModel {
     var taskSelection: String? { openedTask?.id }
     /// Titles being typed, by row. A refused one stays here with its words.
     var taskRenames: [String: TaskRename] = [:]
+    /// The rows of notes that could not be read, so a rename or the open row is found again when they can.
+    @ObservationIgnored private var unreadRows: [NoteTask] = []
+    /// Titles a running quit dropped, until it has said so.
+    @ObservationIgnored private var lostAtQuit: [String] = []
+    @ObservationIgnored private var collectingLost = false
     @ObservationIgnored private var committingRenames: [String: Task<Bool, Never>] = [:]
     /// The line the app is writing over each row, so that the row can be followed to it.
     @ObservationIgnored private var rewrites: [String: String] = [:]
@@ -545,22 +550,41 @@ final class NotesModel {
         return await commit.value
     }
 
+    /// Moves the open row and the titles being typed to where their lines are now. A note that could not be read
+    /// says nothing about its lines, so they wait for it.
     private func followTasks(from before: [NoteTask]) {
-        if let open = openedTask {
-            openedTask = open.followed(from: before, to: tasks, written: rewrites[open.id])
+        let rows = before + unreadRows.filter { row in !before.contains { $0.noteID == row.noteID } }
+        func unread(_ item: NoteTask) -> Bool {
+            !tasksNotes.values.contains(item.noteID) && tasksUnread?.contains(item.path) != false
+        }
+        if let open = openedTask, !unread(open) {
+            let found = open.followed(from: rows, to: tasks, written: rewrites[open.id])
+            if found != open { openedTask = found }
         }
         var next: [String: TaskRename] = [:]
-        for (id, var rename) in taskRenames {
-            if let item = rename.item.followed(from: before, to: tasks, written: rewrites[id]) {
+        var lost: [String] = []
+        for (id, var rename) in taskRenames.sorted(by: { $0.key < $1.key }) {
+            if unread(rename.item) {
+                next[id] = rename
+            } else if let item = rename.item.followed(from: rows, to: tasks, written: rewrites[id]) {
                 rename.item = item
                 next[item.id] = rename
             } else {
-                notice = Notice(
-                    kind: .error, title: "A task title was not saved",
-                    message: "Its task changed or moved. You had typed “\(rename.typed)”.")
+                lost.append(rename.typed)
             }
         }
+        unreadRows = rows.filter(unread)
         if next != taskRenames { taskRenames = next }
+        guard !lost.isEmpty else { return }
+        if collectingLost { lostAtQuit += lost }
+        notice = Self.lostTitles(lost)
+    }
+
+    private static func lostTitles(_ typed: [String], then: String = "") -> Notice {
+        Notice(
+            kind: .error, title: "A task title was not saved",
+            message: "Its task changed or moved. You had typed "
+                + typed.map { "“\($0)”" }.joined(separator: " and ") + "." + then)
     }
 
     /// Whether a tick is dropped: one is being written for this row, or has only just moved this line on.
@@ -578,8 +602,8 @@ final class NotesModel {
 
     private func reloadTasks() throws {
         let next = try allTasks()
-        // An unchanged list is left alone, so typing in a note does not redraw it.
-        if next != tasks { tasks = next }
+        // An unchanged list is left alone, so typing in a note does not redraw it. What could be read may differ.
+        if next != tasks { tasks = next } else { followTasks(from: tasks) }
     }
 
     /// Notes were written here: the Tasks list, when shown, reads them again. A list that cannot be read stays as it
@@ -604,6 +628,7 @@ final class NotesModel {
         let ids = [meta.id, saved ?? meta.id]
         if let saved, saved != meta.id { tasksRead[saved] = nil }
         let lines = TaskLine.all(in: note.text)
+        tasksUnread?.remove(meta.path)
         tasksRead[meta.id] = (
             meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text))
         if showingTasks {
@@ -1866,6 +1891,8 @@ final class NotesModel {
         // Words still in the new task row or in a title field go into their notes first.
         _ = await addingDraft?.value
         if taskDraft?.hasWords == true { _ = await addDraft() }
+        collectingLost = true
+        defer { collectingLost = false }
         for id in Array(taskRenames.keys) { await commitRename(id) }
         await enqueue {
             if quickSticky == nil { self.quickStickyWarned = false }
@@ -1900,6 +1927,8 @@ final class NotesModel {
                     Notice(
                         kind: .error, title: "The new task was not added",
                         message: "What you typed is still in Tasks. Quit again to leave anyway.")
+                } else if !self.lostAtQuit.isEmpty {
+                    Self.lostTitles(self.lostAtQuit, then: " Quit again to leave anyway.")
                 } else if !self.taskRenames.isEmpty, self.warnedRenames != self.taskRenames {
                     Notice(
                         kind: .error, title: "A task title was not saved",
@@ -1915,6 +1944,8 @@ final class NotesModel {
             } else if let words {
                 if self.taskDraft?.hasWords == true, self.warnedDraft != self.taskDraft {
                     self.warnedDraft = self.taskDraft
+                } else if !self.lostAtQuit.isEmpty {
+                    self.lostAtQuit = []
                 } else {
                     self.warnedRenames = self.taskRenames
                 }

@@ -330,4 +330,62 @@ struct TaskHoldTests {
     #expect(rig.model.taskDraft == nil)
     #expect(text(rig).components(separatedBy: "Call").count == 2)
   }
+
+  @Test(arguments: [false, true]) func aRenameDroppedByTheQuitHoldsItOnceWithItsWords(noteOpen: Bool) async {
+    let rig = await listed("- [ ] A #task\n")
+    if noteOpen {
+      await rig.model.openNote("a")
+      await rig.model.showTasks()
+    }
+    let a = rig.model.tasks[0]
+    rig.model.beginRename(a)
+    rig.model.taskRenames[a.id]?.typed = "Typed words"
+    rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] A2 #task\n")
+    #expect(await rig.model.prepareToQuit() == false)
+    #expect(rig.model.notice?.message.contains("Typed words") == true)
+    #expect(await rig.model.prepareToQuit())
+  }
+
+  @Test func aNoteThatCouldNotBeReadKeepsItsRenameAndOpenRow() async {
+    let rig = await listed("- [ ] A #task\n- [ ] A #task\n")
+    let second = rig.model.tasks[1]
+    rig.model.openedTask = second
+    rig.model.beginRename(second)
+    rig.model.taskRenames[second.id]?.typed = "Typed"
+    rig.store.changeOutside("a", text: text(rig))
+    rig.store.broken = ["read"]
+    await rig.model.refresh()
+    #expect(rig.model.tasks.isEmpty)
+    #expect(rig.model.taskRenames[second.id]?.typed == "Typed")
+    rig.store.broken = []
+    await rig.model.refresh()
+    #expect(rig.model.tasks.count == 2)
+    #expect(rig.model.taskRenames[second.id]?.typed == "Typed")
+    #expect(rig.model.openedTask == second)
+  }
+
+  @Test func renamesThatCannotBeToldApartAreDroppedWithEveryWord() async {
+    let rig = await listed("- [ ] A #task\n- [ ] A #task\n")
+    for (item, words) in zip(rig.model.tasks, ["First", "Second"]) {
+      rig.model.beginRename(item)
+      rig.model.taskRenames[item.id]?.typed = words
+    }
+    rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] A #task\n")
+    await rig.model.refresh()
+    #expect(rig.model.taskRenames.isEmpty)
+    #expect(rig.model.notice?.message.contains("“First”") == true)
+    #expect(rig.model.notice?.message.contains("“Second”") == true)
+  }
+
+  @Test func twoTasksGoneAtOnceAreBothQuoted() async {
+    let rig = await listed("- [ ] A #task\n- [ ] B #task\n")
+    for (item, words) in zip(rig.model.tasks, ["First", "Second"]) {
+      rig.model.beginRename(item)
+      rig.model.taskRenames[item.id]?.typed = words
+    }
+    rig.store.changeOutside("a", text: "---\nid: a\n---\nWords\n")
+    await rig.model.refresh()
+    #expect(rig.model.notice?.message.contains("“First”") == true)
+    #expect(rig.model.notice?.message.contains("“Second”") == true)
+  }
 }

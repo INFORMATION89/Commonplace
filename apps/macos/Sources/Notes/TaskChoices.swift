@@ -162,8 +162,10 @@ extension NoteTask {
     }
     if let written, let found = after.first(where: { $0.id == id && reads($0, written) }) { return found }
     let same = after.filter { reads($0, task.line) }
-    if same.count == 1 { return same[0] }
-    guard before.filter({ reads($0, task.line) }).map(\.id) == same.map(\.id) else { return nil }
+    let was = before.filter { reads($0, task.line) }
+    // Once one of two twins is gone, nothing says which is left.
+    if same.count == 1, was.count <= 1 { return same[0] }
+    guard was.map(\.id) == same.map(\.id) else { return nil }
     return same.first { $0.id == id }
   }
 }
