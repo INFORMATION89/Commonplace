@@ -395,7 +395,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       guard chromeBefore == nil else { return }
       chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
         toolbar: window.toolbar?.isVisible ?? true)
-      editor.holdWidth()
       showFocusToolbar(true, was: chromeBefore?.toolbar ?? true)
       collapseForFocus(sidebar: true, list: true, inspector: true)
     } else if let before = chromeBefore {
@@ -443,15 +442,13 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     return toolbar.isVisible
   }
   /// Changes the columns for focus mode. That is not the person's own choice of hidden columns, so it is not remembered.
-  /// The columns move with the split view's own collapse; the page keeps its width until they are back.
+  /// The columns move with the split view's own collapse; the page holds its own text width meanwhile.
   private func collapseForFocus(sidebar hideSidebar: Bool, list hideList: Bool, inspector hideInspector: Bool) {
     adaptation.on = true
     NSAnimationContext.runAnimationGroup({ _ in
       setCollapsed(sidebar, hideSidebar)
       setCollapsed(noteList, hideList)
       setInspector(!hideInspector)
-    }, completionHandler: { [weak self] in
-      MainActor.assumeIsolated { if let self, !self.chromeHidden { self.editor.releaseWidth() } }
     })
     DispatchQueue.main.async { [adaptation] in adaptation.on = false }
   }

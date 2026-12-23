@@ -143,7 +143,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
     ])
-    // As wide as the pane, weakly: the page never sizes the pane, and a held width wins.
+    // As wide as the pane, weakly: the page never sizes the pane.
     let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)
     fill.priority = .fittingSizeCompression
     fill.isActive = true
@@ -153,18 +153,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     model.received = { [weak self] in self?.handle($0) }
     load()
   }
-  /// Keeps the page at the width it has now, centred, so the columns leaving or returning only slide it: no re-wrap.
-  func holdWidth() {
-    guard isViewLoaded, held == nil, web.frame.width > 0 else { return }
-    held = web.widthAnchor.constraint(lessThanOrEqualToConstant: web.frame.width)
-    held?.isActive = true
-  }
-  func releaseWidth() {
-    held?.isActive = false
-    held = nil
-  }
-  private var held: NSLayoutConstraint?
-
   private func installNotices() {
     noticeHost?.removeFromSuperview()
     noticeHost = nil
