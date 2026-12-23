@@ -381,7 +381,8 @@ export class Writing {
       case "copyMarkdown": case "upperCase": case "lowerCase": case "capitalize": case "findSelection": return on(!this.target.state.selection.main.empty);
       case "findNext": case "findPrevious": return on(this.results.hits.length > 0);
       case "moveUp": case "moveDown": return on(!cell);
-      case "selectBlock": return on(!cell && !this.raw && !!carried(this.view.state, this.view.state.selection.main.head));
+      case "selectBlock": // Unread to the end: offered, and the command itself reads on.
+        return on(!cell && !this.raw && (!syntaxTreeAvailable(this.view.state) || !!carried(this.view.state, this.view.state.selection.main.head)));
       default: return on(command.category !== "Insert" || !cell);
     }
   }
@@ -645,7 +646,7 @@ export class Writing {
     return effects;
   }
   // Drag and drop: where a block may land, and the move itself.
-  dropPoints(pos) { return this.raw ? null : dropPoints(this.view.state, pos); }
+  dropPoints(pos, ms) { return this.raw ? null : dropPoints(this.view.state, pos, ms); }
   // Select what the handle at pos carries; with extend, grow the selection to include it.
   selectBlock(pos, extend = false) {
     const { view } = this, run = this.raw ? null : carried(view.state, pos);
@@ -1156,7 +1157,10 @@ export class Writing {
     return true;
   }
   fold(position = this.view.state.selection.main.head) {
-    const { view } = this, { state } = view;
+    const { view } = this;
+    // A section read only in part would fold in part.
+    if (!forceParsing(view, view.state.doc.length, reading.wholeParseMs)) return false;
+    const { state } = view;
     let heading = null;
     for (const entry of state.field(visual).headings) if (entry.from <= position) heading = entry; else break;
     if (!heading) return false;
@@ -1170,7 +1174,9 @@ export class Writing {
     return true;
   }
   foldEvery(close) {
-    const { view } = this, { state } = view, effects = [];
+    const { view } = this, effects = [];
+    if (close && !forceParsing(view, view.state.doc.length, reading.wholeParseMs)) return false;
+    const { state } = view;
     if (close) for (const { from } of state.field(visual).headings) { const range = foldable(state, from, state.doc.lineAt(from).to); if (range) effects.push(foldEffect.of(range)); }
     else foldedRanges(state).between(0, state.doc.length, (from, to) => { effects.push(unfoldEffect.of({ from, to })); });
     if (!effects.length) return false;

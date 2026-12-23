@@ -43,6 +43,13 @@ suite({
     await run("unfoldAll");
     assert.ok((await state()).outline.every(heading => !heading.folded));
   },
+  async "folding a section longer than the view folds all of it"({ load, run, page }) {
+    await load(`# A\n\n${`${"words ".repeat(300)}\n\n`.repeat(1500)}end of A\n\n# B\n\nb`);
+    assert.equal(await run("foldAll"), true);
+    assert.equal(await page.getByText("end of A").count(), 0);
+    assert.equal(await page.locator(".cm-line", { hasText: "words words" }).count(), 0);
+    assert.equal(await page.getByText("B", { exact: true }).count(), 1);
+  },
   async "statistics count visible words after a pause"({ load, page, state }) {
     await load("**one** two [three](https://example.com)");
     await page.waitForTimeout(400);

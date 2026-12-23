@@ -56,6 +56,7 @@ export const reading = Object.freeze({
   wordsPerMinute: 238,
   flashMs: 1600, countAfterMs: 250,
   parseMs: 50, // longest wait to style text before it is shown
+  wholeParseMs: 500, // longest a command waits to read a long note to its end before doing nothing
   restorePasses: 5, // most corrections when returning to a place in the text
 });
 export const assets = Object.freeze({

@@ -1,4 +1,4 @@
-import { dragging, motion, pictureRing } from "./config.mjs";
+import { dragging, motion, pictureRing, reading } from "./config.mjs";
 import { setDrag, dragField, landingTop, makeCard, moveCard, slide, still, holdReading } from "./dropslot.mjs";
 
 // The handle in the left margin: hover to show it, click to select what it
@@ -72,7 +72,7 @@ export class BlockDrag {
   place(pos, pointer) {
     const { writing } = this, { view } = writing, box = view.contentDOM.getBoundingClientRect();
     if (writing.raw || view.composing) return this.hide();
-    const found = pos === null ? null : writing.dropPoints(pos);
+    const found = pos === null ? null : writing.dropPoints(pos, reading.parseMs);
     if (!found) return this.hide();
     // A block drawn as a widget (a table, a code block's header) has no text position: its own box stands in.
     const block = view.lineBlockAt(found.own.from), top = view.documentTop + block.top;
