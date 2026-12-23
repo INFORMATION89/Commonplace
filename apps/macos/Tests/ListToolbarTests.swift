@@ -85,6 +85,27 @@ struct ListToolbarTests {
         #expect(result == [toggle, space, options, add, divider, "state", space, "format"])
     }
 
+    @Test func withoutAToggleAndNothingWantedNoSpaceIsTouched() {
+        let bare = [space, "format", "task", "inspectorSeparator", space, "inspector"]
+        #expect(ListToolbar.plan(current: bare, toggle: toggle, wanted: []) == nil)
+        // A button left over is the only thing that goes.
+        #expect(apply([space, "format", task], wanted: []) == [space, "format"])
+    }
+
+    @Test func withoutAToggleButAListOpenTheButtonsStillAppearAndStayPut() {
+        let wanted = [space, options, add]
+        let result = apply([space, "format", "inspector"], wanted: wanted)
+        #expect(result.filter { $0 == options }.count == 1 && result.filter { $0 == add }.count == 1)
+        #expect(result.filter { $0 == space }.count == 2)
+        #expect(ListToolbar.plan(current: result, toggle: toggle, wanted: wanted) == nil)
+        // List hidden: Add alone, and a space that is not ours stays through repeated refreshes.
+        let hidden = apply([space, "format"], wanted: [add])
+        #expect(hidden.contains(space) && hidden.filter { $0 == add }.count == 1)
+        #expect(ListToolbar.plan(current: hidden, toggle: toggle, wanted: [add]) == nil)
+        // Moving to Tasks swaps the last button and leaves the rest.
+        #expect(apply(result, wanted: [space, options, task]).filter { $0 == space }.count == 2)
+    }
+
     @Test func nothingMayBeDroppedInsideTheListsPlace() {
         let current = [toggle, space, options, add, divider, "state"]
         func allowed(_ id: String, at index: Int) -> Bool {

@@ -34,9 +34,23 @@ enum ListToolbar {
     /// run of our items right after the toggle and any of our buttons found elsewhere go, and `wanted` is put after the
     /// toggle. Flexible spaces and other items the person placed elsewhere stay.
     static func plan(current: [String], toggle: String, wanted: [String]) -> Plan? {
-        let start = (current.firstIndex(of: toggle) ?? -1) + 1
-        var end = start
-        while end < current.count, owned.contains(current[end]) || current[end] == flexibleSpace { end += 1 }
+        let start: Int
+        var end: Int
+        if let toggleAt = current.firstIndex(of: toggle) {
+            start = toggleAt + 1
+            end = start
+            while end < current.count, owned.contains(current[end]) || current[end] == flexibleSpace { end += 1 }
+        } else if let first = current.firstIndex(where: { owned.contains($0) }) {
+            // No toggle (none at all, or customization took it out): the run starts at our first button, with the flexible
+            // space before it only if we put one there. A space beyond the buttons is never ours.
+            start = wanted.first == flexibleSpace && first > 0 && current[first - 1] == flexibleSpace ? first - 1 : first
+            end = start
+            if end < current.count, current[end] == flexibleSpace { end += 1 }
+            while end < current.count, owned.contains(current[end]) { end += 1 }
+        } else {
+            start = 0
+            end = 0
+        }
         let strays = current.indices.filter { ($0 < start || $0 >= end) && owned.contains(current[$0]) }
         if Array(current[start..<end]) == wanted, strays.isEmpty { return nil }
         let remove = (Array(start..<end) + strays).sorted(by: >)
