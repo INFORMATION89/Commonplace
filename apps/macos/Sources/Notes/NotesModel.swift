@@ -833,8 +833,6 @@ final class NotesModel {
         return saved
     }
 
-    /// The remembered Tasks note, whose undated tasks make up Inbox.
-    var inboxNote: String? { tasksNoteID() }
 
     /// The notes New Task can write to besides the Tasks note.
     func taskTargets() -> [NoteMeta] {

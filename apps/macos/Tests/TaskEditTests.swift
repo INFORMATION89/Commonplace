@@ -101,10 +101,11 @@ import Testing
         ]
         func shown(_ view: TaskView, completed: Bool = false) -> Set<String> {
             Set(TaskGroup.sections(
-                tasks, view: view, inbox: "r", completed: completed, pastReminders: false, now: now, calendar: calendar
+                tasks, view: view, completed: completed, pastReminders: false, now: now, calendar: calendar
             ).flatMap(\.tasks).map(\.task.title))
         }
-        #expect(shown(.inbox) == ["Loose", "Remembered"])
+        // Undated tasks are in All, under No Deadline.
+        #expect(shown(.all).isSuperset(of: ["Loose", "Remembered"]))
         #expect(shown(.today) == ["Late", "Now"])
         #expect(shown(.today, completed: true) == ["Late", "Now", "Done today"])
         #expect(shown(.upcoming) == ["Later"])

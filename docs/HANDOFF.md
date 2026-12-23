@@ -17,7 +17,7 @@
 Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.
 
 **Done.**
-- New Task is a floating panel (title, due date and time, reminder, note). Tasks has Inbox, Today, Upcoming and All. Titles and dates are editable from the list; ticking offers Undo. The command palette and New Task share one motion.
+- New Task is a floating panel (title, due date and time, reminder, note). Tasks has Today, Upcoming and All (Inbox was removed: the owner could not tell what it was for); the task check is the editor's round check. Titles and dates are editable from the list; ticking offers Undo. The command palette and New Task share one motion.
 - View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. Recently Deleted has neither. With the list hidden only Add stays. This replaces the header placement in the section below.
 - List headings are small and quiet, and draw no background unless pinned.
 - The "/" command list is a rounded glass panel under the start of the typed text (D-122), not an arrowed popover: taller rows, a neutral gray highlight, shortcut at the trailing edge. It may run past the window's bottom to the screen's edge, keeps the side it opened on, and shows fewer rows when short. Known limit: with room for not even one row it hides while the page still offers the list.
@@ -32,7 +32,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 - A pin still owed to a new id is kept in memory only.
 - A save landing between a rename's read and write makes a conflict copy.
 - Renaming from the list resets the open note's editor undo history.
-- Tasks opens on All. Inbox is the remembered Tasks note, otherwise `Tasks.md`.
+- Tasks opens on All. A new task without a date is saved to the remembered Tasks note, otherwise `Tasks.md`; undated tasks show in All under No Deadline.
 - The core's check that an id is held elsewhere looks only at ids already in memory.
 - Undo matches a line's text: if the ticked line is deleted and an identical completed line appears elsewhere in that note, Undo would reopen that one. No Undo is offered when the twin is already there.
 - The alert choice Undo restores is kept in memory only.

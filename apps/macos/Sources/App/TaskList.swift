@@ -25,11 +25,11 @@ struct TaskList: View {
   var body: some View {
     let calendar = Day.calendar()
     let sections = TaskGroup.sections(
-      notes.tasks, view: notes.taskView, inbox: notes.inboxNote, query: notes.query, completed: completed,
+      notes.tasks, view: notes.taskView, query: notes.query, completed: completed,
       pastReminders: pastReminders, now: Date(), calendar: calendar)
     let shown = sections.flatMap(\.tasks)
     VStack(spacing: 0) {
-      // All four views stay visible while there is room; a narrow column or larger text gets the standard pop-up menu, which
+      // All three views stay visible while there is room; a narrow column or larger text gets the standard pop-up menu, which
       // shows the current view's full name. Same selection and label either way. ViewThatFits takes the first that fits:
       // the glass switch reports its real least width.
       ViewThatFits(in: .horizontal) {
@@ -70,14 +70,12 @@ struct TaskList: View {
       "No past reminders"
     } else {
       switch notes.taskView {
-      case .inbox: "Inbox is empty"
       case .today: "Nothing due today"
       case .upcoming: "Nothing upcoming"
       case .all: completed ? "No tasks" : "No open tasks"
       }
     }
     let explains = switch notes.taskView {
-    case .inbox: "Tasks without a date in your “Tasks” note appear here."
     case .today: "Tasks due today or overdue appear here."
     case .upcoming: "Tasks due after today appear here."
     case .all: "Checkboxes with a due date, reminder, repeat or #task appear here."
@@ -200,7 +198,9 @@ struct TaskList: View {
     return HStack(alignment: .firstTextBaseline) {
       if item.canCheck() {
         Button { check(item) } label: {
-          Image(systemName: item.task.done ? "checkmark.square" : "square")
+          // The editor's round check: a quiet ring, and an accent ring with a dot once done.
+          Image(systemName: item.task.done ? Metric.taskCheck.done : Metric.taskCheck.open)
+            .foregroundStyle(item.task.done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(item.task.done ? "Uncheck \(item.task.title)" : "Check \(item.task.title)")

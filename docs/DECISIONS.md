@@ -860,7 +860,7 @@ Model: Claude Sonnet 5.6
 
 ## D-121 — Mac Tasks views and Undo (2026-12-23, relayed by the coordinator)
 
-- Inbox is undated tasks in the Tasks note. Today includes overdue. Upcoming is after today. All is every explicit task.
+- Tasks views are Today, Upcoming and All (default). Today includes overdue. Upcoming is after today. All is every explicit task; undated ones are under No Deadline. The Inbox view (undated tasks in the Tasks note) was removed on 2026-12-23: the owner could not tell what Inbox was for. A new task without a date still saves to the Tasks note.
 - A rename from the list changes only the words of one line, and writes nothing when the line cannot be proved to be the same task.
 - Ticking a task always offers Undo.
 

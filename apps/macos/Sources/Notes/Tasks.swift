@@ -464,18 +464,15 @@ struct NoteTask: Identifiable, Equatable {
     }
 }
 
-/// The four lists of Tasks.
+/// The three lists of Tasks.
 enum TaskView: String, CaseIterable {
-    case inbox = "Inbox", today = "Today", upcoming = "Upcoming", all = "All"
+    case today = "Today", upcoming = "Upcoming", all = "All"
 
-    /// Inbox holds the undated tasks of the Tasks note, Today what is due today or earlier and still open, Upcoming
-    /// what is due later, and All every task. A completed task shows in Today only when it was due today.
-    func holds(_ item: NoteTask, inbox note: String?, today: Day) -> Bool {
+    /// Today holds what is due today or earlier and still open, Upcoming what is due later, and All every task (undated
+    /// ones under No Deadline). A completed task shows in Today only when it was due today.
+    func holds(_ item: NoteTask, today: Day) -> Bool {
         switch self {
         case .all: true
-        case .inbox:
-            item.task.due == nil
-                && (item.noteID == note || item.path.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame)
         case .today: item.task.due.map { item.task.done ? $0 == today : !($0 > today) } ?? false
         case .upcoming: item.task.due.map { $0 > today } ?? false
         }
@@ -497,14 +494,14 @@ enum TaskGroup: String, CaseIterable {
 
     /// The groups that hold something, in order, each sorted by deadline. A task appears once.
     static func sections(
-        _ tasks: [NoteTask], view: TaskView = .all, inbox: String? = nil, query: String = "", completed: Bool,
+        _ tasks: [NoteTask], view: TaskView = .all, query: String = "", completed: Bool,
         pastReminders: Bool, now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let today = Day(now, calendar)
         let shown = tasks.filter { item in
             if !item.task.listed { return false }
             // Past Reminders is its own list, over every task.
-            if !pastReminders, !view.holds(item, inbox: inbox, today: today) { return false }
+            if !pastReminders, !view.holds(item, today: today) { return false }
             if !query.isEmpty, !item.task.text.localizedStandardContains(query),
                !item.title.localizedStandardContains(query) { return false }
             if !pastReminders { return completed || !item.task.done }
