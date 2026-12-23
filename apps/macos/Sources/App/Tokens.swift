@@ -61,7 +61,9 @@ enum Metric {
   static let popover = CGSize(width: 320, height: 460)
   /// The destination list in the Move sheet.
   static let moveSheet = (width: CGFloat(360), height: CGFloat(260))
-  static let slash = (width: CGFloat(270), rows: 8, row: CGFloat(28))
+  /// The "/" command list: a rounded glass panel under the typed text. `inset` is the space between the panel's edge and a
+  /// row's highlight, so the highlight's corner (`corner - inset`) is concentric with the panel's.
+  static let slash = (width: CGFloat(300), rows: 8, row: CGFloat(36), corner: CGFloat(18), inset: CGFloat(6))
   static let gap: CGFloat = 8
   /// Below this window width the toolbar status keeps the save word but drops the optional word count.
   static let statusCountMinimum: CGFloat = 900
@@ -71,7 +73,6 @@ enum Metric {
   /// and the padding between the glass and what it holds.
   static let panelMargin: CGFloat = 12, panelPadding: CGFloat = 4
   /// What a popover adds around its content: the arrow and the padding.
-  static let popoverChrome: CGFloat = 24
   /// The transparent room a floating panel keeps around its glass, so the glass's shadow fades out before the
   /// window's rectangular bounds cut it.
   static let glassShadow: CGFloat = 28

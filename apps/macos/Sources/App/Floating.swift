@@ -25,10 +25,14 @@ final class FloatingPanel: NSPanel {
 
   /// Place beside `rect` (screen coordinates) inside `bounds`, or hide when
   /// it would have to cover the text it belongs to.
-  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow) {
+  /// `glass` is the visible glass's size when the caller knows it (a list whose height follows its matches); otherwise the
+  /// content's own fitting size, which can lag a change made in the same turn.
+  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow, glass: NSSize? = nil) {
     host.layoutSubtreeIfNeeded()
     // Placed by the visible glass, not by the window around it.
-    let full = host.fittingSize, size = NSSize(width: full.width - 2 * margin, height: full.height - 2 * margin)
+    let fitting = host.fittingSize
+    let size = glass ?? NSSize(width: fitting.width - 2 * margin, height: fitting.height - 2 * margin)
+    let full = NSSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
     let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
     let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
     // A selection taller than the room left has nowhere clear: the panel sits at the top of the visible text.
@@ -36,7 +40,16 @@ final class FloatingPanel: NSPanel {
     guard let y = fits ?? inside, rect.intersects(bounds) else { return hide() }
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
-    setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
+    let frame = NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full)
+    if easesResize, isVisible, !Motion.still, frame != self.frame {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = Timing.panelResize
+        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animator().setFrame(frame, display: true)
+      }
+    } else {
+      setFrame(frame, display: true)
+    }
     hiding += 1
     fading = false
     // Shown again while fading out: back to full, not hidden and shown anew.
@@ -49,6 +62,8 @@ final class FloatingPanel: NSPanel {
       animator().alphaValue = 1
     }
   }
+  /// A panel already on screen eases to its new frame (never with Reduce Motion), so a list that grows or shrinks with its matches does not jump.
+  var easesResize = false
   /// Fades out when `fadesOut` (never with Reduce Motion); a new `show` or `hide` in the meantime takes over.
   var fadesOut = false
   private var hiding = 0
@@ -78,43 +93,6 @@ final class FloatingPanel: NSPanel {
 
 private final class FirstClickHost: NSHostingView<AnyView> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-/// The command list that opens under the caret when typing "/": a standard popover (the material a menu has), shown without
-/// taking the keyboard from the note. A real `NSMenu` would take the typing away from the note.
-@MainActor final class ListPopover: NSObject, NSPopoverDelegate {
-  private let popover = NSPopover()
-  private let host: NSHostingController<AnyView>
-  /// Called when the popover closes by itself, so the keyboard goes back to the note.
-  var closed: () -> Void = {}
-
-  init<Content: View>(_ content: Content) {
-    host = NSHostingController(rootView: AnyView(content.padding(Metric.panelPadding).environment(\.controlActiveState, .key)))
-    host.sizingOptions = [.preferredContentSize]
-    super.init()
-    popover.behavior = .applicationDefined
-    popover.animates = !Motion.still
-    popover.contentViewController = host
-    popover.delegate = self
-  }
-  var isVisible: Bool { popover.isShown }
-  var isShown: Bool { popover.isShown }
-  var contentView: NSView? { host.view }
-  var frame: NSRect { host.view.window?.frame ?? .zero }
-
-  /// Opens under `rect` (in the view's coordinates), or moves there when open.
-  func show(at rect: NSRect, of view: NSView, edge: NSRectEdge = .maxY) {
-    if popover.isShown {
-      popover.positioningRect = rect
-    } else {
-      popover.show(relativeTo: rect, of: view, preferredEdge: edge)
-      // A click on a row must not make the popover key: the page would lose focus
-      // and close the list before the row's choice reached it.
-      (host.view.window as? NSPanel)?.becomesKeyOnlyIfNeeded = true
-    }
-  }
-  func hide() { if popover.isShown { popover.performClose(nil) } }
-  func popoverDidClose(_ notification: Notification) { closed() }
 }
 
 /// A named surface: the system's glass from macOS 26, a material with an edge before.
@@ -246,6 +224,14 @@ struct SlashList: View {
   let model: EditorModel
   let slash: SlashModel
   @State private var pointer = NSEvent.mouseLocation
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  /// The visible glass for `rows` rows: the rows and the inset around them, with room for a scroll bar that takes a column.
+  @MainActor static func glassSize(rows: Int) -> NSSize {
+    let legacy = NSScroller.preferredScrollerStyle == .legacy
+    let bar = legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    return NSSize(width: Metric.slash.width + bar + 2 * Metric.slash.inset, height: CGFloat(rows) * Metric.slash.row + 2 * Metric.slash.inset)
+  }
 
   var body: some View {
     // Room for the scroll bar only when the list scrolls: inside the rows when
@@ -259,16 +245,18 @@ struct SlashList: View {
             Button { model.send("slashChoose", ["index": index]) } label: {
               HStack {
                 Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
-                Text(command.name).lineLimit(1).truncationMode(.tail)
+                Text(command.name).lineLimit(1).truncationMode(.tail).padding(.leading, Metric.rowGap * 2)
                 Spacer(minLength: Metric.gap)
-                Text(model.shortcut(command.id)).foregroundStyle(.secondary).fixedSize()
+                Text(model.shortcut(command.id)).foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary)).fixedSize()
               }
-              .padding(.horizontal, Metric.gap)
+              .padding(.horizontal, Metric.gap + Metric.rowGap)
               // Inside the row, so the highlight runs the full width under a floating bar.
               .padding(.trailing, style == .overlay ? bar : 0)
               .frame(height: Metric.slash.row)
-              .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.corner))
+              // A neutral system fill; with Increase Contrast the system's own strong selection, which cannot be missed.
+              .foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+              .background(index == slash.index ? Color(nsColor: contrast == .increased ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear,
+                in: .rect(cornerRadius: Metric.slash.corner - Metric.slash.inset))
               .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -284,6 +272,8 @@ struct SlashList: View {
         }
       }
       .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, slash.rows)) * Metric.slash.row)
+      // The panel already pads by `panelPadding`.
+      .padding(Metric.slash.inset - Metric.panelPadding)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
     }
     .accessibilityElement(children: .contain)
