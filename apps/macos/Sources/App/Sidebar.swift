@@ -929,14 +929,9 @@ struct ListHeader: View {
           .padding(.horizontal, inset)
           .padding(.vertical, Metric.gap)
         if notes.offersSearchScope {
-          Picker("Search in", selection: Binding(get: { notes.searchesEverywhere },
-            set: { everywhere in Task { await notes.searchEverywhere(everywhere) } })) {
-            Text("In \(notes.placeTitle)").tag(false)
-            Text("All Notes").tag(true)
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .accessibilityIdentifier("searchScope")
+          // A long place name is cut with an ellipsis; its full name is the tooltip and what VoiceOver says.
+          GlassSwitch(label: "Search in", options: [GlassSwitchOption(value: false, name: "In \(notes.placeTitle)"), GlassSwitchOption(value: true, name: "All Notes")],
+            selection: notes.searchesEverywhere, truncates: true, identifier: "searchScope") { everywhere in await notes.searchEverywhere(everywhere) }
           .padding(.horizontal, inset)
           .padding(.bottom, Metric.gap)
         }

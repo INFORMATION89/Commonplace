@@ -61,6 +61,10 @@ enum Metric {
   static let popover = CGSize(width: 320, height: 460)
   /// The destination list in the Move sheet.
   static let moveSheet = (width: CGFloat(360), height: CGFloat(260))
+  /// The sliding glass switch (inspector tabs, Tasks views, search scope and matching): the space between the track and the glass,
+  /// the heights of its three sizes, a text segment's side padding, the narrowest a segment that may be cut short can be, and
+  /// how far a press must move before it is a drag.
+  static let glassSwitch = (inset: CGFloat(3), tall: CGFloat(44), regular: CGFloat(34), compact: CGFloat(28), padding: CGFloat(12), shortest: CGFloat(64), dragStart: CGFloat(3))
   /// The "/" command list: a rounded glass panel under the typed text. `inset` is the space between the panel's edge and a
   /// row's highlight, so the highlight's corner (`corner - inset`) is concentric with the panel's.
   static let slash = (width: CGFloat(300), rows: 8, row: CGFloat(36), corner: CGFloat(18), inset: CGFloat(6))
@@ -189,6 +193,9 @@ enum Timing {
   static let paletteLeaveScale: CGFloat = 0.98
   static let paletteBounce = 0.15
   static let panelResize = 0.12
+  /// The glass of the sliding switch springs to its tab in this long, with this bounce (none with Reduce Motion).
+  static let switchDuration = 0.38
+  static let switchBounce = 0.22
   /// How long the toolbar's focus button takes to leave; the columns use the system's own motion; columns shown or hidden by hand use `columns`.
   static let focus = 0.25
   static let columns = 0.25

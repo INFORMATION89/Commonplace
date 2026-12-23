@@ -28,20 +28,11 @@ struct Inspector: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
   }
 
-  /// From macOS 26 the system's larger capsule segmented control, evenly filling the width; before, today's control.
-  @ViewBuilder private var tabs: some View {
-    if #available(macOS 26, *) {
-      InspectorTabs(panes: Self.panes, selection: model.pane) { pane in show(pane) }
-    } else {
-      // Keep the explicit closure: Swift 6.3 (CI's Xcode) crashes compiling `set: show`.
-      Picker("Panel", selection: Binding(get: { model.pane }, set: { show($0) })) {
-        ForEach(Self.panes) { pane in
-          Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
-        }
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-    }
+  /// The four tabs: the shared sliding glass switch (the plain segmented picker before macOS 26). Search goes through
+  /// `searchInInspector`, which also opens the inspector and takes the keyboard; choosing Search again takes it once more.
+  private var tabs: some View {
+    GlassSwitch(label: "Panel", options: Self.panes.map { GlassSwitchOption(value: $0, name: $0.label, symbol: $0.symbol) },
+      selection: model.pane, size: .tall, again: { pane in if pane == .find { window?.searchInInspector() } }) { pane in show(pane) }
   }
   private static let panes: [Pane] = [.info, .outline, .appearance, .find]
 
@@ -85,11 +76,8 @@ struct SearchPane: View {
         Button("Done", action: close)
       }
       HStack {
-        Picker("Matching", selection: option("fuzzy", \.fuzzy)) {
-          Text("Similar").tag(true)
-          Text("Exact").tag(false)
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        GlassSwitch(label: "Matching", options: [GlassSwitchOption(value: true, name: "Similar"), GlassSwitchOption(value: false, name: "Exact")],
+          selection: search.query.fuzzy, size: .compact, fills: false) { fuzzy in model.send("search", ["fuzzy": fuzzy, "text": text]) }
         Menu {
           Toggle("Match Case", isOn: option("matchCase", \.matchCase))
           Toggle("Match Accents", isOn: option("matchAccents", \.matchAccents))
@@ -276,55 +264,5 @@ struct InfoPane: View {
     if !notes.stateText.isEmpty { return notes.stateText }
     if notes.openID == nil { return "No note open" }
     return notes.hasUnsavedChanges ? "Not yet saved" : "Saved"
-  }
-}
-
-/// The inspector's four tabs as the system's own segmented control: capsule border, the large control size and equal
-/// segments filling the width. The system draws the track and the glass on the selected segment while it is pressed or
-/// dragged; nothing here draws or tracks. Icons only, each with its name for VoiceOver and its tooltip.
-@available(macOS 26, *)
-private struct InspectorTabs: NSViewRepresentable {
-  let panes: [Pane]
-  let selection: Pane
-  let choose: (Pane) -> Void
-
-  func makeCoordinator() -> Coordinator { Coordinator() }
-
-  final class Coordinator: NSObject {
-    var panes: [Pane] = []
-    var choose: (Pane) -> Void = { _ in }
-    @MainActor @objc func changed(_ sender: NSSegmentedControl) {
-      guard panes.indices.contains(sender.selectedSegment) else { return }
-      choose(panes[sender.selectedSegment])
-    }
-  }
-
-  func makeNSView(context: Context) -> NSSegmentedControl {
-    let control = NSSegmentedControl()
-    control.segmentCount = panes.count
-    control.trackingMode = .selectOne
-    control.segmentStyle = .automatic
-    control.borderShape = .capsule
-    control.controlSize = .extraLarge
-    control.segmentDistribution = .fillEqually
-    for (index, pane) in panes.enumerated() {
-      control.setImage(NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.label), forSegment: index)
-      control.setToolTip(pane.label, forSegment: index)
-    }
-    control.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    control.setAccessibilityLabel("Panel")
-    control.target = context.coordinator
-    control.action = #selector(Coordinator.changed(_:))
-    return control
-  }
-
-  func updateNSView(_ control: NSSegmentedControl, context: Context) {
-    context.coordinator.panes = panes
-    context.coordinator.choose = choose
-    if let index = panes.firstIndex(of: selection), control.selectedSegment != index { control.selectedSegment = index }
-  }
-
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-    CGSize(width: proposal.width ?? nsView.intrinsicContentSize.width, height: nsView.intrinsicContentSize.height)
   }
 }
