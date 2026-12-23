@@ -1,11 +1,11 @@
 import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak, Text, Transaction } from "@codemirror/state";
 import { Decoration, Direction, EditorView, keymap } from "@codemirror/view";
-import { invertedEffects } from "@codemirror/commands";
+import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags, subtreeEnd } from "./tasks.mjs";
+import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -338,9 +338,9 @@ function outOfDates(tr, head) {
 function keepHidden(tr) {
   const state = tr.startState;
   if (!tr.docChanged) return tr;
+  if (tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop")) return placeInTask(tr);
   const shut = state.field(visual).taskDates.filter(entry => entry.edge !== undefined && state.field(opened) !== entry.lineFrom);
   if (!shut.length) return tr;
-  if (tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop")) return clearOfWords(tr, shut);
   const changes = [];
   tr.changes.iterChanges((from, to, _a, _b, inserted) => changes.push({ from, to, inserted }));
   if (tr.isUserEvent("move.character")) return changes.some(({ from, to }) => shut.some(entry => to > entry.home && from <= entry.lineTo)) ? [] : tr;
@@ -378,22 +378,43 @@ function toTitleEnd(state, head, end) {
   // Not one of the names the marker repair answers to: the marks are already balanced.
   return { changes, selection: { anchor: from }, userEvent: "delete.title", scrollIntoView: true };
 }
-// Text dropped on the words goes to the end of the title, or, when it is several lines, after the task.
-function clearOfWords(tr, shut) {
-  const changes = [];
-  let landed = null;
-  tr.changes.iterChanges((from, to, _a, _b, inserted) => {
-    // Lines that already bring their own break are placed: they were put after the task.
-    const entry = from === to && inserted.length && !(inserted.lines > 1 && !inserted.line(1).length) &&
-      shut.find(entry => from >= entry.edge && from > entry.home && from <= entry.lineTo);
-    if (!entry) return changes.push({ from, to, insert: inserted });
-    const several = inserted.lines > 1, text = several ? Text.of(["", ""]).append(inserted) : inserted;
-    landed = { at: several ? subtreeEnd(tr.startState.doc, tr.startState.doc.lineAt(entry.lineTo)) : entry.home, length: text.length, lead: several ? 1 : 0 };
-    changes.push({ from: landed.at, insert: text });
-  });
-  if (!landed) return tr;
-  const set = tr.startState.changes(changes), end = set.mapPos(landed.at, -1) + landed.length;
-  return { changes: set, selection: { anchor: end - landed.length + landed.lead, head: end }, userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
+// Where text dropped or pasted into a task goes; this is the only place that decides it. The words take none: one
+// line lands at the title's end, and several go after the task and all that belongs to it. Several lines put into a
+// title leave their first one there and follow the same way. The caret ends after what was placed, never beside a
+// break next to the dates. A move's removal is applied first, so the text leaves its old place once.
+function placeInTask(tr) {
+  const state = tr.startState, inserts = [], removals = [];
+  tr.changes.iterChanges((from, to, _a, _b, text) => (text.length ? inserts : removals).push({ from, to, insert: text }));
+  if (inserts.length !== 1) return tr;
+  const [{ from, to, insert }] = inserts, line = state.doc.lineAt(from), value = state.field(visual);
+  const block = value.blocks.get(line.from);
+  if (block?.task == null) return tr;
+  const removal = state.changes(removals), doc = removal.apply(state.doc);
+  const a = removal.mapPos(from), b = removal.mapPos(to), now = doc.lineAt(a), tail = tailStart(now.text);
+  if (tail === null || !now.text.startsWith(block.raw)) return tr;
+  const start = now.from + block.raw.length, end = now.from + Math.max(tail, block.raw.length);
+  const several = insert.lines > 1, inTitle = a >= start && b <= end;
+  const onWords = a === b && a > end && a <= now.to && state.field(opened) !== line.from &&
+    value.taskDates.some(entry => entry.lineFrom === line.from);
+  if (!(onWords || inTitle && several && state.facet(environment).tasks?.())) return tr;
+  let changes, caret;
+  if (several) {
+    let next = inTitle ? 2 : 1;
+    if (onWords && !insert.line(1).length) next = 2;
+    const first = inTitle ? insert.line(1).text : "", rest = insert.sliceString(insert.line(next).from);
+    // The parsed list item ends after its subtasks, in a quote and under tabs too; blank lines at its end stay after.
+    let item = syntaxTree(state).resolveInner(line.to, -1);
+    while (item && !(item.name === "ListItem" && item.from >= line.from)) item = item.parent;
+    let after = doc.lineAt(removal.mapPos(item?.to ?? line.to, -1));
+    while (after.number > now.number && !after.text.trim()) after = doc.line(after.number - 1);
+    changes = [{ from: a, to: b, insert: first }, { from: after.to, insert: "\n" + rest }];
+    caret = after.to - (b - a) + first.length + 1 + rest.length;
+  } else {
+    changes = [{ from: end, insert }];
+    caret = end + insert.length;
+  }
+  return { changes: removal.compose(ChangeSet.of(changes, doc.length)), selection: { anchor: caret },
+    userEvent: tr.annotation(Transaction.userEvent), annotations: isolateHistory.of("full"), scrollIntoView: true };
 }
 
 // Left and Right, by character or word, go into the words.

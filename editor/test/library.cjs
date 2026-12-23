@@ -865,29 +865,45 @@ suite({
     assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
   },
 
-  async "Several lines dropped into a task go after it and its subtasks, with one line break"({ call, run, page, key, type, settle, message }) {
+  async "Several lines dropped or dragged into a task go after it and its subtasks, with one line break"({ call, run, page, key, type, settle, message }) {
     const { text, start } = tasked({ call, run, page, settle, message });
-    const drop = async (x, y) => { await page.evaluate(([clientX, clientY]) => {
-      const dataTransfer = new DataTransfer(); dataTransfer.setData("text/plain", "Z\nY");
-      document.querySelector(".cm-content").dispatchEvent(new DragEvent("drop", { clientX, clientY, dataTransfer, bubbles: true, cancelable: true }));
-    }, [x, y]); await settle(); };
-    for (const tail of [" 📅 2027-01-05", " #task"]) for (const sub of ["", "\n  - [ ] sub"]) for (const where of ["title", "words"]) {
-      const doc = "- [ ] abc def" + tail + sub;
+    const [edge, top, bottom] = ["ArrowLeft", "ArrowUp", "ArrowDown"].map(arrow => "Meta+" + arrow);
+    if (process.platform !== "darwin") return;
+    // Each source: the note around the task line, the keys that select what is dragged, and the note expected.
+    const sources = {
+      outside: { doc: line => line, moved: "Z\nY", want: (line, rest) => line + "\n" + rest },
+      above: { doc: line => "qq\nrr\n\n" + line, moved: "qq\nrr", keys: [top, "Shift+ArrowDown", "Shift+Meta+ArrowRight"], want: (line, rest) => "\n\n" + line + "\n" + rest },
+      below: { doc: line => line + "\n\nqq\nrr", moved: "qq\nrr", keys: [bottom, "Shift+ArrowUp", "Shift+" + edge], want: (line, rest) => line + "\n" + rest + "\n\n" },
+      subtasks: { doc: line => line + "\n  - [ ] k\n  - [ ] j", moved: "  - [ ] k\n  - [ ] j", keys: [bottom, "Shift+ArrowUp", "Shift+" + edge, "Shift+" + edge], want: (line, rest) => line + "\n" + rest + "\n" },
+      lineEnd: { doc: line => line + "\n\nqq\nrr", moved: "\nrr", keys: [bottom, "ArrowUp", "Meta+ArrowRight", "Shift+ArrowDown"], want: (line, rest) => line + "\n" + rest + "\n\nqq" },
+    };
+    for (const [name, source] of Object.entries(sources)) for (const tail of [" 📅 2027-01-05", " #task"]) for (const where of ["title", "words"]) {
+      const label = name + " " + where + tail, line = "- [ ] abc def" + tail, doc = source.doc(line);
       await start(doc);
-      const at = await page.evaluate(inTitle => {
-        const line = document.querySelector(".cm-line");
-        if (!inTitle) { const box = [...line.querySelectorAll("[contenteditable=false]")].at(-1).getBoundingClientRect(); return [box.right - 2, box.y + box.height / 2]; }
-        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange();
-        for (let node; (node = walk.nextNode());) if (node.data.includes("def")) { range.setStart(node, node.data.indexOf("def")); break; }
-        const box = range.getBoundingClientRect(); return [box.x, box.y + box.height / 2];
-      }, where === "title");
-      await drop(...at);
-      const dropped = where === "title" ? "- [ ] abc Zdef" + tail + sub + "\nY" : doc + "\nZ\nY";
-      assert.equal(await text(), dropped, where + tail + sub);
-      await type("q");
-      assert.equal(await text(), where === "title" ? dropped + "q" : doc + "\nq", where + tail + sub);
+      for (const press of source.keys ?? []) await key(press);
+      await page.evaluate(([inTitle, outside]) => {
+        const content = document.querySelector(".cm-content"), dataTransfer = new DataTransfer();
+        const row = [...content.querySelectorAll(".cm-line")].find(line => line.textContent.includes("abc"));
+        if (outside) dataTransfer.setData("text/plain", outside);
+        else content.dispatchEvent(new DragEvent("dragstart", { dataTransfer, bubbles: true, cancelable: true }));
+        let box, x;
+        if (inTitle) {
+          const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT), range = document.createRange();
+          for (let node; (node = walk.nextNode());) if (node.data.includes("def")) { range.setStart(node, node.data.indexOf("def")); break; }
+          box = range.getBoundingClientRect(); x = box.x;
+        } else { box = [...row.querySelectorAll("[contenteditable=false]")].at(-1).getBoundingClientRect(); x = box.right - 2; }
+        content.dispatchEvent(new DragEvent("drop", { clientX: x, clientY: box.y + box.height / 2, dataTransfer, bubbles: true, cancelable: true }));
+      }, [where === "title", name === "outside" ? source.moved : null]);
+      await settle();
+      const lines = source.moved.split("\n"), first = where === "title" ? lines.shift() : "";
+      if (where === "words" && !lines[0]) lines.shift();
+      const want = source.want("- [ ] abc " + first + "def" + tail, lines.join("\n"));
+      assert.equal(await text(), want, label);
+      const at = want.indexOf(lines.join("\n")) + lines.join("\n").length;
+      await type("x");
+      assert.equal(await text(), want.slice(0, at) + "x" + want.slice(at), "typing " + label);
       for (let i = 0; i < 3 && await text() !== doc; i++) await key("ControlOrMeta+z");
-      assert.equal(await text(), doc, "Undo " + where + tail + sub);
+      assert.equal(await text(), doc, "Undo " + label);
     }
   },
 
