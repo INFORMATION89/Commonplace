@@ -6,6 +6,8 @@ import SwiftUI
 struct TaskList: View {
   @Bindable var notes: NotesModel
   let focusNote: () -> Void
+  /// The column's side margin, the header's own.
+  let inset: CGFloat
   /// Chosen in View Options.
   let completed: Bool
   let pastReminders: Bool
@@ -15,6 +17,13 @@ struct TaskList: View {
   @State private var typed = ""
   @FocusState private var naming: Bool
 
+  private var viewSwitch: some View {
+    Picker("Task list", selection: $notes.taskView) {
+      ForEach(TaskView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+    }
+    .labelsHidden()
+  }
+
   var body: some View {
     let calendar = Day.calendar()
     let sections = TaskGroup.sections(
@@ -22,13 +31,18 @@ struct TaskList: View {
       pastReminders: pastReminders, now: Date(), calendar: calendar)
     let shown = sections.flatMap(\.tasks)
     VStack(spacing: 0) {
-      Picker("Task list", selection: $notes.taskView) {
-        ForEach(TaskView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      // All four views stay visible while there is room; a narrow column or larger text gets the standard pop-up menu, which
+      // shows the current view's full name. Same selection and label either way. ViewThatFits takes the first that fits, and
+      // `LeastWidth` makes "fits" mean the segmented control's real minimum, not its roomier ideal width.
+      ViewThatFits(in: .horizontal) {
+        LeastWidth { viewSwitch.pickerStyle(.segmented) }
+        HStack(spacing: 0) {
+          viewSwitch.pickerStyle(.menu).fixedSize()
+          Spacer(minLength: 0)
+        }
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
       .disabled(pastReminders)
-      .padding(.horizontal, Metric.gap)
+      .padding(.horizontal, inset)
       .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
         List(selection: $notes.taskSelection) {
@@ -428,5 +442,19 @@ private final class NewTaskPanel: GlassPanel {
     owner?.makeKey()
     // Lets go of the view and what it holds once it has gone.
     leave { [weak self] in self?.contentView = nil }
+  }
+}
+
+/// Reports its one child's smallest width as the width it would like, so `ViewThatFits` chooses it whenever the child can be
+/// shown at its real minimum. Asked for a width, it gives the child that width (never less than its minimum).
+private struct LeastWidth: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let view = subviews.first else { return .zero }
+    let least = view.sizeThatFits(ProposedViewSize(width: 0, height: proposal.height))
+    guard let width = proposal.width else { return least }
+    return view.sizeThatFits(ProposedViewSize(width: max(width, least.width), height: proposal.height))
+  }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
   }
 }
