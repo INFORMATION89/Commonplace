@@ -679,15 +679,11 @@ struct Sidebar: View {
   let library: Library?
   @Bindable var state: SidebarState
 
+  /// How far the toolbar and the header bar cover the top of the list, as the system reports it (macOS 26).
+  @State private var topInset: CGFloat = 0
+
   var body: some View {
-    VStack(spacing: 0) {
-      ListHeader(notes: notes, state: state)
-      if notes.showingDeleted { deleted }
-      else if notes.showingTasks {
-        TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders)
-      }
-      else { list }
-    }
+    column
     .background(Color(nsColor: state.paper ?? .windowBackgroundColor))
     .sheet(item: $state.moving) { request in
       MoveSheet(notes: notes, request: request) { state.moving = nil }
@@ -719,6 +715,31 @@ struct Sidebar: View {
       }
     } message: { _ in
       Text("This cannot be undone.")
+    }
+  }
+
+  /// The list fills the column up to the window's top and the header is a bar over it, so toolbar, title, count and search are
+  /// one surface that ends where the notes begin. Older systems put the header above the list.
+  @ViewBuilder private var column: some View {
+    if #available(macOS 26, *) {
+      content.safeAreaBar(edge: .top, spacing: 0) { bar }
+    } else {
+      content.safeAreaInset(edge: .top, spacing: 0) { bar }
+    }
+  }
+
+  @ViewBuilder private var content: some View {
+    if notes.showingDeleted { deleted }
+    else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders) }
+    else { list }
+  }
+
+  /// What stays above every list: the place, its count and the search, then what belongs to the list itself.
+  private var bar: some View {
+    VStack(spacing: 0) {
+      ListHeader(notes: notes, state: state)
+      if notes.showingDeleted { deletedActions }
+      else if notes.showingTasks { TaskViewSwitch(notes: notes, pastReminders: state.showsPastReminders) }
     }
   }
 
@@ -763,10 +784,11 @@ struct Sidebar: View {
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: state.paper, actions: actions,
-      place: "\(notes.scope)", query: notes.query, memory: state.memory, selected: { count in
+      place: "\(notes.scope)", query: notes.query, memory: state.memory, topInset: topInset, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })
+      .modifier(ReachesTop(inset: $topInset))
       .overlay {
         if notes.notes.isEmpty && notes.containers.isEmpty { empty }
       }
@@ -828,30 +850,34 @@ struct Sidebar: View {
     state.purging = note
   }
 
+  /// Always there, so selecting a row moves nothing: it only enables the actions.
+  private var deletedActions: some View {
+    HStack(spacing: Metric.gap) {
+      Button("Restore") { if let id = state.deletedSelection { restoreDeleted(id) } }
+        .accessibilityIdentifier("deletedRestore")
+      Menu {
+        Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { askPurge(id) } }
+      } label: {
+        Image(systemName: "ellipsis.circle")
+      }
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .help("More")
+      .accessibilityLabel("More")
+      .accessibilityIdentifier("deletedMore")
+      Spacer(minLength: 0)
+    }
+    .disabled(deletedSelection == nil)
+    .frame(minHeight: Metric.barControl)
+    .padding(.horizontal, Metric.listInset)
+  }
+
   private var deleted: some View {
     // The place and count above already say "Recently Deleted": no second heading.
     VStack(spacing: 0) {
-      // Always there, so selecting a row moves nothing: it only enables the actions.
-      HStack(spacing: Metric.gap) {
-        Button("Restore") { if let id = state.deletedSelection { restoreDeleted(id) } }
-          .accessibilityIdentifier("deletedRestore")
-        Menu {
-          Button("Delete Permanently…", role: .destructive) { if let id = state.deletedSelection { askPurge(id) } }
-        } label: {
-          Image(systemName: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("deletedMore")
-        Spacer(minLength: 0)
-      }
-      .disabled(deletedSelection == nil)
-      .frame(minHeight: Metric.barControl)
-      .padding(.horizontal, Metric.listInset)
       List(selection: $state.deletedSelection) {
+        LeadRoom()
         ForEach(notes.deleted, id: \.deletionId) { note in
           VStack(alignment: .leading, spacing: Metric.rowGap) {
             Text(note.title.isEmpty ? AppConfig.untitledName : note.title).lineLimit(1)
@@ -1009,4 +1035,31 @@ struct ListHeader: View {
   }
 
   private var inset: CGFloat { Metric.listInset }
+}
+
+/// The empty room under the header at the head of a SwiftUI list: the same distance as the note list's, and part of what scrolls.
+struct LeadRoom: View {
+  var body: some View {
+    Color.clear.frame(height: Metric.listLead)
+      .listRowInsets(EdgeInsets())
+      .listRowSeparator(.hidden)
+      .listRowBackground(Color.clear)
+      .selectionDisabled()
+      .accessibilityHidden(true)
+  }
+}
+
+/// On macOS 26 the note list reaches the window's top and learns how far the toolbar and header bar cover it. Before that the
+/// header sits above the list and nothing covers it.
+private struct ReachesTop: ViewModifier {
+  @Binding var inset: CGFloat
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      content
+        .ignoresSafeArea(.container, edges: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if inset != $0 { inset = $0 } }
+    } else {
+      content
+    }
+  }
 }

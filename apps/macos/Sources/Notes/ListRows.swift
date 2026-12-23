@@ -68,6 +68,9 @@ enum ListRow: Equatable {
     case heading(id: String, title: String, count: Int = 0)
     case container(ContainerRow)
     case note(NoteHit)
+    /// Empty room above the list's first line, so the header does not crowd the first heading. It is part of the scrolling
+    /// content (a pinned heading never carries it), and `withLead` is the only place that adds it.
+    case lead
 
     /// What stays the same when the line's words change: the table keeps and moves a row by this.
     var id: String {
@@ -75,6 +78,7 @@ enum ListRow: Equatable {
         case .heading(let id, _, _): "h-" + id
         case .note(let hit): "n-" + hit.meta.id
         case .container(let row): "c-" + row.path
+        case .lead: "lead"
         }
     }
 
@@ -167,6 +171,9 @@ enum ListRow: Equatable {
         return withCounts(lines)
     }
 
+    /// The lines with the lead room first; an empty list stays empty, so its message has the whole column.
+    static func withLead(_ lines: [ListRow]) -> [ListRow] { lines.isEmpty ? [] : [.lead] + lines }
+
     /// Each heading gets the number of notes under it, up to the next heading.
     private static func withCounts(_ lines: [ListRow]) -> [ListRow] {
         var result = lines
@@ -178,7 +185,7 @@ enum ListRow: Equatable {
                 result[index] = .heading(id: id, title: title, count: 0)
             case .note:
                 if let open, case .heading(let id, let title, let count) = result[open] { result[open] = .heading(id: id, title: title, count: count + 1) }
-            case .container: break
+            case .container, .lead: break
             }
         }
         return result
