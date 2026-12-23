@@ -185,12 +185,13 @@ Model: Claude Sonnet 5.6. The owner approved these; the coordinator session rela
 
 Saving stays the ordinary save, started by the usual `changed`. `task` is reported only from text the editor has already parsed. No answer to `setTaskLine` means the edit may or may not have happened, and the app says so. No message or log carries note text beyond the one line named. The Mac uses `task` for Set Due Date and Set Reminder in the menu bar. Quick Sticky needs no new message.
 
-**Task, and Add to or Remove from Tasks (D-123).** `open` carries `tasks: true` when the host has a Tasks view (the Mac). Without it the page offers neither command, keeps Return as before and shows no symbol; Android sends nothing and shows nothing new. Messages:
+**Task, and Add to or Remove from Tasks (D-123).** `open` carries `tasks: true` when the host has a Tasks view (the Mac). Without it the page offers neither command, shows no symbol and keeps Return on undated Tasks as before; Android sends nothing. Dated lines do not depend on it: Android also keeps their dates in words while the caret is in the title, and Return at its end leaves them on their line (D-123). Messages:
 
 - App to page: `run {"id": "newTask"}` makes the caret's line, or selected lines, `- [ ] … #task` in one Undo step. `run {"id": "tasksTag"}` adds or takes off the tag on the caret's checkbox line; `run {"id": "tasksTag", "args": {"position": n}}` does it on the line a `context` named, or answers `false` if that line has changed or its tag state no longer matches the `tagged` that was reported.
+- Display only, with no message: a task's dates show in words, and, only with `tasks: true`, an undated task's `#task` as a symbol, while the caret is in its title; the Markdown shows when the person goes into them or selects them (D-123). `revealTask` leaves them in words.
 - Page to app: the existing command `state` carries `newTask` and `tasksTag`. `tasksTag.active` is true when the line is tagged (the title is "Remove from Tasks"), and `enabled` false when there is nothing that may change.
 - Page to app: `context` gains `task` (the clicked position) and `tagged` (boolean) when the clicked line has a command.
 
 No other line change is accepted from either message.
 
-One difference reaches every host, with or without `tasks`: where a checkbox is followed by two or more spaces and then only `#task`, the list marker takes one of those spaces and the others are text, so the caret can sit between them.
+One difference reaches every host, with or without `tasks`: where a checkbox is followed by two or more spaces or tabs and then only `#task`, the list marker takes one of them and the others are text, so the caret can sit between them.

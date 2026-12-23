@@ -35,6 +35,8 @@
 html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
 body { margin: 0; font: var(--ui); }
 main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; }
+/* Never shown: read to find the room for text inside the gutters. */
+.roomprobe { width: calc(100cqi - 2 * var(--gutter)); }
 [hidden] { display: none !important; }
 
 /* Title. The hidden copy gives the field its natural height. */

@@ -182,7 +182,8 @@ export function typographyVariables(cascade, only = null) {
 // A share of the available width, kept readable at both ends.
 function measureValue({ value, ceiling }, size) {
   // Against the writing area, not the box it lands in, so text and tables agree.
-  const room = "(100cqi - 2 * var(--gutter))", share = `calc(${room} * ${value / 100})`;
+  // --held-room is focus mode's cap (focus.mjs).
+  const room = "(min(100cqi - 2 * var(--gutter), var(--held-room, 100cqi)))", share = `calc(${room} * ${value / 100})`;
   return `clamp(min(calc${room}, ${leastColumnEm * size}px), ${ceiling ? `min(${share}, ${ceiling * size}px)` : share}, calc${room})`;
 }
 // quiet: the Everyday page's own paper. chosen: a person picked the palette, so its accent stays.

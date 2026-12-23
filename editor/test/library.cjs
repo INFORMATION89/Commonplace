@@ -732,4 +732,211 @@ suite({
     assert.equal(await run("newTask"), false);
     assert.equal(await run("tasksTag"), false);
   },
+  async "Typing after Redo of a Task goes in its title, not its tag"({ call, run, page, key, type, clipboard, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const redone = async (action, after) => {
+      await action(); await run("undo"); await run("redo"); await type("m");
+      assert.equal(await text(), after);
+    };
+    for (const id of ["newTask", "tasksTag"]) { await start("- [ ] "); await redone(() => run(id), "- [ ] m #task"); }
+    await start("x\n\n");
+    await type("/task");
+    await redone(() => key("Enter"), "x\n\n- [ ] m #task");
+    await start("- [ ] ab #task");
+    await redone(() => key("Enter"), "- [ ] ab #task\n- [ ] m #task");
+  },
+  async "Return twice leaves a nested Task list, numbered too"({ call, run, page, key, settle, message }) {
+    const { text, start, step } = tasked({ call, run, page, settle, message });
+    for (const [body, after] of [["- [ ] a #task\n  - [ ] b #task", "- [ ] a #task\n  - [ ] b #task\n- [ ] "],
+      ["1. [ ] a #task\n   1. [ ] b #task", "1. [ ] a #task\n   1. [ ] b #task\n2. [ ] "],
+      ["> 1. [ ] a #task\n>    1. [ ] b #task", "> 1. [ ] a #task\n>    1. [ ] b #task\n> 2. [ ] "]]) {
+      await start(body);
+      await key("Enter");
+      await step(() => key("Enter"), after);
+      assert.equal(await text(), after);
+    }
+  },
+  async "Lines pasted into a dated Task leave its tag and date on it"({ call, run, page, key, clipboard, settle, message }) {
+    const { text, start, step } = tasked({ call, run, page, settle, message });
+    for (const tail of [" #task 📅 2026-01-01", " 📅 2026-01-01"]) {
+      await start("- [ ] ab" + tail);
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 2; i++) await key("ArrowRight");
+      await step(async () => { await clipboard("paste", "X\nY"); await settle(); }, "- [ ] abX" + tail + "\nY");
+    }
+  },
+  async "Deleting a whole empty Task line above another Task removes it"({ call, run, page, key, settle, message }) {
+    const { start, step } = tasked({ call, run, page, settle, message });
+    await start("- [ ]  #task\n- [ ] #task");
+    await page.keyboard.press("ControlOrMeta+Home");
+    await key("Shift+ArrowDown");
+    await step(() => key("Backspace"), "- [ ] #task");
+  },
+
+  async "A task's dates stay in words while the caret is in its title, however it gets there"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false]").count();
+    const end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    const title = "- [ ] ab", dates = " ⏰ 2027-01-04 17:00 📅 2027-01-05", below = "\na longer line below the task";
+    const height = () => page.locator(".cm-line").first().evaluate(line => line.getBoundingClientRect().height);
+    await start(title + dates + below);
+    const tall = await height();
+    await page.keyboard.press("ControlOrMeta+Home"); await settle();
+    for (const way of [end, "ArrowDown", "ArrowUp"]) { await key(way); assert.equal(await words(), 1, way); }
+    await key(end); assert.equal(await height(), tall);
+    await type("c d"); assert.equal(await text(), title + "c d" + dates + below); assert.equal(await words(), 1);
+    const box = await page.locator(".cm-line").first().boundingBox();
+    await page.mouse.click(box.x + box.width - 5, box.y + 8); await settle(); await type("e");
+    assert.equal(await text(), title + "c de" + dates + below);
+    await key("Enter");
+    assert.equal(await text(), title + "c de" + dates + "\n- [ ] " + below, "Return leaves the dates where they are");
+  },
+
+  async "Going into a task's dates shows the Markdown, and leaving them brings the words back"({ call, run, page, key, settle, message, clipboard }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false]").count();
+    const body = "- [ ] ab 📅 2027-01-05";
+    await start(body);
+    await key("ArrowRight"); assert.equal(await words(), 0);
+    await key("ArrowLeft"); assert.equal(await words(), 1);
+    await page.locator(".cm-content span.task-dates").click(); await settle();
+    assert.equal(await words(), 0);
+    await key("Backspace"); assert.equal(await text(), body.slice(0, -1));
+    await run("undo"); assert.equal(await text(), body);
+    await key("Backspace"); assert.equal(await text(), body.slice(0, -1), "the caret came back with the text");
+    await run("undo"); await run("redo"); assert.equal(await text(), body.slice(0, -1));
+    // Copying the line gives the Markdown, not the words.
+    await start(body);
+    await page.keyboard.press("ControlOrMeta+a"); await settle();
+    assert.equal(await clipboard("copy"), body.slice("- [ ] ".length));
+  },
+
+  async "A deletion never takes part of what words stand for, from either side"({ call, run, page, key, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false], .cm-content .task-symbol").count();
+    const word = process.platform === "darwin" ? "Alt+Delete" : "Control+Delete";
+    for (const [body, press] of [["- [ ] ab 📅 2027-01-05", "Delete"], ["- [ ] ab 📅 2027-01-05", word], ["- [ ] ab #task", "Delete"]]) {
+      await start(body); assert.equal(await words(), 1);
+      await key(press);
+      assert.equal(await text(), body, press); assert.equal(await words(), 0, "shown first");
+    }
+    // From the other side: joining the next line would write it onto the date.
+    const body = "- [ ] ab 📅 2027-01-05\nq";
+    await start(body);
+    await key("Home"); await key("Backspace");
+    assert.equal(await text(), body); assert.equal(await words(), 0);
+    // A selection over all of them deletes them whole.
+    await start("- [ ] ab 📅 2027-01-05");
+    await key("Home"); await key("Shift+End"); await key("Backspace");
+    assert.equal(await text(), "- [ ] ");
+    await run("undo"); assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
+  },
+
+  async "Return near the end of a dated title splits inside it and leaves the dates after closing marks"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const dates = " 📅 2027-01-05", end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    await start("- [ ] abc" + dates); await key(end); await key("ArrowLeft"); await key("Enter");
+    assert.equal(await text(), "- [ ] ab\n- [ ] c" + dates);
+    for (const [title, lefts] of [["a **bc**", 0], ["a [bc](u)", 0], ["a **bc** #task", 0]]) {
+      await start("- [ ] " + title + dates); await key(end);
+      for (let i = 0; i < lefts; i++) await key("ArrowLeft");
+      await key("Enter"); await type("n");
+      assert.equal(await text(), "- [ ] " + title + dates + "\n- [ ] n", title);
+    }
+  },
+
+  async "Keys that delete or swap near the words remove nothing hidden"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const end = process.platform === "darwin" ? "Meta+ArrowRight" : "End", dates = " #task 📅 2027-01-05";
+    await start("- [ ] abc def" + dates); await key(end);
+    for (let i = 0; i < 3; i++) await key("ArrowLeft");
+    if (process.platform === "darwin") {
+      await key("Control+k"); await type("x");
+      assert.equal(await text(), "- [ ] abc x" + dates);
+      await key("Control+t");
+      assert.equal(await text(), "- [ ] abc x" + dates);
+    }
+    await start("- [ ]  #task 📅 2027-01-05"); await key(end); await key("Delete"); await type("m");
+    assert.equal(await text(), "- [ ] m #task 📅 2027-01-05");
+    await start("- [ ]  📅 2027-01-05"); await key(end); await key("Delete"); await type("m");
+    assert.equal(await text(), "- [ ] m 📅 2027-01-05");
+    await start("- [ ] ab 📅 2027-01-05"); await key(end);
+    await page.evaluate(() => document.execCommand("forwardDelete")); await settle();
+    assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
+  },
+
+  async "Several lines dropped or dragged into a task go after it and its subtasks, with one line break"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const [edge, top, bottom] = ["ArrowLeft", "ArrowUp", "ArrowDown"].map(arrow => "Meta+" + arrow);
+    if (process.platform !== "darwin") return;
+    // Each source: the note around the task line, the keys that select what is dragged, and the note expected.
+    const sources = {
+      outside: { doc: line => line, moved: "Z\nY", want: (line, rest) => line + "\n" + rest },
+      above: { doc: line => "qq\nrr\n\n" + line, moved: "qq\nrr", keys: [top, "Shift+ArrowDown", "Shift+Meta+ArrowRight"], want: (line, rest) => "\n\n" + line + "\n" + rest },
+      below: { doc: line => line + "\n\nqq\nrr", moved: "qq\nrr", keys: [bottom, "Shift+ArrowUp", "Shift+" + edge], want: (line, rest) => line + "\n" + rest + "\n\n" },
+      subtasks: { doc: line => line + "\n  - [ ] k\n  - [ ] j", moved: "  - [ ] k\n  - [ ] j", keys: [bottom, "Shift+ArrowUp", "Shift+" + edge, "Shift+" + edge], want: (line, rest) => line + "\n" + rest + "\n" },
+      lineEnd: { doc: line => line + "\n\nqq\nrr", moved: "\nrr", keys: [bottom, "ArrowUp", "Meta+ArrowRight", "Shift+ArrowDown"], want: (line, rest) => line + "\n" + rest + "\n\nqq" },
+    };
+    for (const [name, source] of Object.entries(sources)) for (const tail of [" 📅 2027-01-05", " #task"]) for (const where of ["title", "words"]) {
+      const label = name + " " + where + tail, line = "- [ ] abc def" + tail, doc = source.doc(line);
+      await start(doc);
+      for (const press of source.keys ?? []) await key(press);
+      await page.evaluate(([inTitle, outside]) => {
+        const content = document.querySelector(".cm-content"), dataTransfer = new DataTransfer();
+        const row = [...content.querySelectorAll(".cm-line")].find(line => line.textContent.includes("abc"));
+        if (outside) dataTransfer.setData("text/plain", outside);
+        else content.dispatchEvent(new DragEvent("dragstart", { dataTransfer, bubbles: true, cancelable: true }));
+        let box, x;
+        if (inTitle) {
+          const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT), range = document.createRange();
+          for (let node; (node = walk.nextNode());) if (node.data.includes("def")) { range.setStart(node, node.data.indexOf("def")); break; }
+          box = range.getBoundingClientRect(); x = box.x;
+        } else { box = [...row.querySelectorAll("[contenteditable=false]")].at(-1).getBoundingClientRect(); x = box.right - 2; }
+        content.dispatchEvent(new DragEvent("drop", { clientX: x, clientY: box.y + box.height / 2, dataTransfer, bubbles: true, cancelable: true }));
+      }, [where === "title", name === "outside" ? source.moved : null]);
+      await settle();
+      const lines = source.moved.split("\n"), first = where === "title" ? lines.shift() : "";
+      if (where === "words" && !lines[0]) lines.shift();
+      const want = source.want("- [ ] abc " + first + "def" + tail, lines.join("\n"));
+      assert.equal(await text(), want, label);
+      const at = want.indexOf(lines.join("\n")) + lines.join("\n").length;
+      await type("x");
+      assert.equal(await text(), want.slice(0, at) + "x" + want.slice(at), "typing " + label);
+      for (let i = 0; i < 3 && await text() !== doc; i++) await key("ControlOrMeta+z");
+      assert.equal(await text(), doc, "Undo " + label);
+    }
+  },
+
+  async "Deleting to the end of the line inside formatting keeps the marks balanced"({ call, run, page, key, type, settle, message }) {
+    if (process.platform !== "darwin") return;
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const end = "Meta+ArrowRight";
+    for (const tail of [" 📅 2027-01-05", " #task"])
+      for (const [title, lefts, left] of [["a **bcd**", 1, "a **bc**"], ["a [bcd](u)", 1, "a [bc](u)"], ["a `bcd`", 1, "a `bc`"], ["**bcd** efg", 5, "**bc**"], ["a **b cd**", 2, "a **b**"]])
+        for (const press of ["Control+k", "Meta+Delete"]) {
+          await start("- [ ] " + title + tail); await key(end);
+          for (let i = 0; i < lefts; i++) await key("ArrowLeft");
+          await key(press);
+          assert.equal(await text(), "- [ ] " + left + tail, press + " " + title + tail);
+        }
+  },
+
+  async "Forward deletion in an empty Task with a tag and a date keeps both apart from new text"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const doc = "- [ ]  #task 📅 2027-01-05", end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    for (const press of [process.platform === "darwin" ? "Alt+Delete" : "Control+Delete", null]) {
+      await start(doc); await key(end);
+      if (press) await key(press); else { await page.evaluate(() => document.execCommand("forwardDelete")); await settle(); }
+      await type("m");
+      assert.equal(await text(), "- [ ] m #task 📅 2027-01-05", press ?? "browser");
+    }
+  },
+
+  async "What is typed in an empty dated Task stays apart from its date"({ call, run, page, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    await start("- [ ]  📅 2027-01-05");
+    await type("m");
+    assert.equal(await text(), "- [ ] m 📅 2027-01-05");
+  },
+
 }, { library: true });

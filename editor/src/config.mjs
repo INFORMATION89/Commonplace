@@ -11,6 +11,7 @@ export const motion = Object.freeze({
   appearMs: 160, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
+  columnSettleMs: 400, // after focus mode: a resized page this still is done, so the held text width is let go
   easing: "cubic-bezier(.2,0,.2,1)",
   hoverMs: 250, // the pointer rests this long on a link before its address shows
   checkMs: 200, // a checkbox's mark popping in or drawing back; instant with Reduce Motion

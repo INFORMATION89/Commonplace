@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Compartment } from "@codemirror/state";
 import { undo, redo } from "@codemirror/commands";
 import { visual, boundaryDelete, markdownText, protectedAt } from "../src/markdown.mjs";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { documentState } from "./support.mjs";
 
 test("BOM, unknown metadata, mixed endings, selection and undo across source", () => {
@@ -10,6 +11,9 @@ test("BOM, unknown metadata, mixed endings, selection and undo across source", (
   const mode = new Compartment();
   let state = documentState(doc, 4, 2, mode);
   const dispatch = tr => {state = tr.state;};
+  // The parser stops at a time limit on a busy machine: let it finish before looking at what it found.
+  ensureSyntaxTree(state, state.doc.length, 5000);
+  state = state.update({}).state;
   assert.equal(markdownText(state),doc);
   assert.equal(state.field(visual).spans.length,1);
   const selection = state.selection;
@@ -28,6 +32,7 @@ test("BOM, unknown metadata, mixed endings, selection and undo across source", (
 test("syntax protection and stable decoration through caret navigation", () => {
   const doc = "\\*literal\\*\n\n```\n# hi\n**abc**\n```\n\n*word*";
   let state = documentState(doc);
+  ensureSyntaxTree(state, state.doc.length, 5000); state = state.update({}).state;
   const rendered = state.field(visual);
   assert.equal(rendered.spans.length,1);
   assert.equal(rendered.blocks.size,0);
@@ -102,7 +107,7 @@ test("word deletion moves stranded whitespace outside emphasis without losing it
 });
 
 test("only supported syntax is interpreted", () => {
-  const read = text => documentState(text).field(visual);
+  const read = text => { const state = documentState(text); ensureSyntaxTree(state, state.doc.length, 5000); return state.update({}).state.field(visual); };
   for (const literal of ["H~2~O", "x^2^", ":smile:", "==mark==", "[^1]: note", "$x$"]) assert.equal(read(literal).spans.length, 0, literal);
   const all = read("# a\n\n~~b~~ [c](https://d.e)\n\n| x |\n| - |\n\n---\n\n```js\n1\n```\n\n![p](assets/p.png)\n\n- [x] t\n");
   assert.deepEqual([all.headings.length, all.spans.length, all.links.length, all.tables.length, all.codes[0].language, all.images.length], [1, 2, 1, 1, "js", 1]);

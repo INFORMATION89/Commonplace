@@ -134,6 +134,46 @@ suite({
     await run("focus.off");
     assert.equal(await page.locator(".dim").count(), 0);
   },
+  async "focus mode holds the text width while the page widens, and lets go afterwards"({ load, call, page, run }) {
+    await load("A paragraph long enough to fill the whole column of the note, twice over if it has to, so its width is the column's.\n\n| a | b |\n| - | - |\n| 1 | 2 |");
+    const sizes = () => page.evaluate(() => {
+      const line = document.querySelector(".cm-content > .cm-line"), style = getComputedStyle(line);
+      return [line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), document.querySelector(".tablewrap table").getBoundingClientRect().width].map(Math.round);
+    });
+    const resize = async width => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction(() => !document.documentElement.classList.contains("column-moving"));
+    };
+    const held = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--held-room"));
+    const column = async value => { await call("style", { scope: "document", property: "column", value }); await resize(page.viewportSize().width); };
+    await resize(700);
+    const before = await sizes();
+    await run("focus.chrome"); await resize(1400);
+    assert.deepEqual(await sizes(), before, "nothing re-wraps as the page widens");
+    await column("narrow");
+    const narrow = await sizes();
+    assert.ok(narrow[0] < before[0], "a narrower column applies while held: " + narrow);
+    await column("wide");
+    const wide = await sizes();
+    assert.ok(wide[0] > narrow[0] && wide[0] <= 700, "a wider one stays inside the held room: " + wide);
+    await resize(400);
+    assert.ok((await sizes())[0] < wide[0], "a narrower window still narrows the text");
+    await resize(1400); await column(null);
+    await run("focus.chrome");
+    assert.deepEqual(await sizes(), before, "leaving does not jump wide");
+    assert.ok(await held());
+    await resize(700);
+    // Sooner than the settling time: the narrow page itself lets go.
+    await page.waitForFunction(() => !document.documentElement.style.getPropertyValue("--held-room"), null, { timeout: 200 });
+    assert.deepEqual(await sizes(), before);
+    // A window enlarged during focus mode never gets that narrow again.
+    await run("focus.chrome"); await resize(1400); await run("focus.chrome"); await resize(1100);
+    await page.waitForFunction(() => !document.documentElement.style.getPropertyValue("--held-room"));
+    assert.ok((await sizes())[0] > before[0]);
+    // Where the width never changes (Android), leaving lets go at once.
+    await run("focus.chrome"); await run("focus.chrome");
+    assert.equal(await held(), "");
+  },
   async "source switch and resizing hold the place and selection"({ load, page, run, settle }) {
     await load(Array.from({ length: 90 }, (_, i) => "Paragraph " + i + " — **a sheltered bay** in the morning sunlight.").join("\n\n"));
     const target = page.getByText("Paragraph 44 —", { exact: false }).last();
