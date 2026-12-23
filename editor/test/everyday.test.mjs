@@ -10,7 +10,7 @@ const { Styles } = await import("../src/styles.mjs");
 
 function page({ document = {}, sticky = null, contrasted = false } = {}) {
   const values = {}, attributes = new Set();
-  const root = { dataset: {}, style: { setProperty: (name, value) => { values[name] = value; } },
+  const root = { dataset: {}, style: { setProperty: (name, value) => { values[name] = value; }, removeProperty: name => { delete values[name]; } },
     toggleAttribute: (name, on) => { on ? attributes.add(name) : attributes.delete(name); }, removeAttribute: name => attributes.delete(name) };
   const styles = new Styles(root);
   styles.sticky = sticky;

@@ -624,6 +624,14 @@ final class FakePage: EditorPage {
         self.paper = paper
     }
 
+    /// The notebook colors the open note shows, as of the last `setNotebook`.
+    var notebook: NotebookColors?
+    func setNotebook(session: String, notebook: NotebookColors?) async {
+        guard session == self.session else { return }
+        calls.append("notebook \(notebook?.cover ?? "none")")
+        self.notebook = notebook
+    }
+
     func close(session: String, leaving: Leaving?) async -> PageAnswer {
         calls.append("close")
         guard answers, session == self.session else { return .silent }

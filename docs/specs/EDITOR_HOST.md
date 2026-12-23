@@ -51,6 +51,14 @@ tints the writing surface, has its own dark adjustment, weakens or drops the tin
 contrast (and under Increase Contrast), and shows the folded-paper mark above the title. It changes no text, revision,
 caret, scroll or Undo, and the looks file never stores it.
 
+**Open notebook colors.** `open` carries `notebook`: `{cover, band}`, each `#rrggbb`, or null. `notebook
+{session, notebook}` (app to page, answers `true`) changes it while the note is open. Anything else counts as
+null, and a host that never sends it gets the page as before. The page tints itself with the lighter color (the
+darker one in dark mode) and prints the title, headings, links and quotes in the other. A sticky's paper, a
+chosen palette or a tinted page come first; automatic colors do not. The tint weakens or drops wherever text would
+miss its contrast, and Increase Contrast removes it. Nothing is printed in these colors. Like `paper`, it changes
+no text, revision, caret, scroll or Undo, and the looks file never stores it. `colors` reports the page as shown.
+
 Page to app:
 
 | Message | Meaning |

@@ -44,6 +44,40 @@ suite({
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains("empty")));
   },
 
+  async "a notebook's colors tint the open note on screen only, and anything invalid counts as none"({ call, page, settle }) {
+    const pair = { cover: "#1c4286", band: "#ebd3a2" };
+    const look = () => page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return { paper: style.getPropertyValue("--paper").trim(), accent: style.getPropertyValue("--accent").trim(), background: style.backgroundColor,
+        title: getComputedStyle(document.getElementById("title")).color, marked: document.documentElement.hasAttribute("data-notebook") };
+    });
+    await open(call);
+    const plain = await look();
+    await open(call, { session: "s2", notebook: pair });
+    const tinted = await look();
+    assert.ok(tinted.marked);
+    assert.notEqual(tinted.background, plain.background);
+    assert.equal(tinted.accent, "#1c4286");
+    assert.equal(tinted.title, "rgb(28, 66, 134)");
+    await page.emulateMedia({ media: "print" });
+    assert.equal((await look()).paper, plain.paper);
+    assert.equal((await look()).title, plain.title);
+    await page.emulateMedia({ media: "screen" });
+    assert.equal(await call("notebook", { session: "other", notebook: null }), null);
+    assert.ok((await look()).marked);
+    for (const notebook of [null, "#1c4286", { cover: "#1c4286" }, { cover: "blue", band: "#ebd3a2" }]) {
+      assert.equal(await call("notebook", { session: "s2", notebook: pair }), true);
+      assert.equal(await call("notebook", { session: "s2", notebook }), true);
+      await settle();
+      assert.deepEqual(await look(), plain, JSON.stringify(notebook));
+    }
+    assert.equal(await call("notebook", { session: "s2", notebook: pair }), true);
+    const taken = await take(call, "s2");
+    assert.equal(taken.text, front(ID) + "Body text\n");
+    assert.equal(taken.revision, 0);
+    assert.doesNotMatch(String(taken.looks), /#1c4286|#ebd3a2/);
+  },
+
   async "opening a note replies with revision 0 and changes nothing: the first take is the exact text"({ call }) {
     const text = front(ID) + "One\r\nTwo\nThree\rFour\r\n";
     assert.deepEqual(await open(call, { text }), { session: "s1", revision: 0 });

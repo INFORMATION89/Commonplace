@@ -1,4 +1,4 @@
-import { colorRoles, quietRoles, stickyRoles } from "./palettes.mjs";
+import { colorRoles, quietRoles, stickyRoles, notebookRoles } from "./palettes.mjs";
 
 // Semantic typography. A role inherits anything it does not set from its
 // parent role, so "Body" reaches lists, quotes and tables.
@@ -191,4 +191,10 @@ export function colorVariables(palette, treatment, scheme, sticky = null, plain 
   const colors = sticky ? stickyRoles(palette, treatment, scheme, palette.manual, sticky, plain)
     : quiet ? quietRoles(palette, scheme, chosen) : colorRoles(palette, treatment, scheme, palette.manual);
   return Object.fromEntries(Object.entries(colors).map(([name, value]) => ["--" + name, value]));
+}
+// The notebook's colors for that page, under their own names: writing.css puts them in place on screen only.
+// Anything the person chose for the note comes first: a sticky's paper, a palette or a tinted page.
+export function notebookVariables(colors, notebook, scheme, plain = false) {
+  const roles = Object.fromEntries(["paper", "ink", "quiet"].map(name => [name, colors["--" + name]]));
+  return Object.fromEntries(Object.entries(notebookRoles(roles, scheme, notebook, plain)).map(([name, value]) => ["--notebook-" + name, value]));
 }
