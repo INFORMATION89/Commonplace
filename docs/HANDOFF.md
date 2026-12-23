@@ -15,7 +15,7 @@
   - [ ] New row: focus, Return, click away, Escape, the two questions; hidden list column comes back.
   - [ ] Tick, wait, glide; Completed opens by keyboard and VoiceOver says expanded or collapsed.
   - [ ] After a click: Up, Down (scrolls, stops at the ends), Return, Space, D, R, Escape; also after a tick and after closing a panel.
-  - [ ] Tab reaches the list (no ring, no cue until a row opens); chips and fields keep their focus rings.
+  - [ ] Tab reaches the list (ring round it only while no row is open); chips and fields keep their focus rings.
   - [ ] Right-click acts on the row under the pointer; VoiceOver says the open row is selected and can open a row.
   - [ ] Reduce Motion; VoiceOver labels.
 

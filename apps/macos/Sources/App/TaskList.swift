@@ -108,10 +108,11 @@ struct TaskList: View {
         .animation(Motion.spring, value: notes.tasks)
         .animation(Motion.spring, value: holds)
         .animation(Motion.spring, value: notes.taskDraft == nil)
-        // The list holds the keyboard itself. No ring round the column: the open row shows where the person is.
+        // The list holds the keyboard itself. With a row open, that row shows where the person is; with none, the system
+        // ring round the list does.
         .focusable()
         .focused($field, equals: .list)
-        .focusEffectDisabled()
+        .focusEffectDisabled(notes.taskSelection != nil)
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
           step(press.key == .upArrow ? -1 : 1, in: shown, scroll: scroll)
         }
@@ -337,7 +338,7 @@ struct TaskList: View {
     }
     .contentShape(Rectangle())
     .onTapGesture { choose(item) }
-    // The list's own ring is off; the controls in a row keep theirs.
+    // The list's own ring is off while a row is open; the controls in a row keep theirs.
     .focusEffectDisabled(false)
     .popover(isPresented: presented(item.id), arrowEdge: .trailing) {
       if let focus = panel?.focus {
