@@ -73,7 +73,8 @@ import Testing
         await edit(rig) { $0.replacingOccurrences(of: "id: a\n", with: "id: z\n") }
         #expect(rig.model.tasks.map(\.noteID).sorted() == ["b", "z", "z"])
         #expect(open(rig) == ["Lime", "Other", "Sand"])
-        #expect(rig.store.reads == reads && rig.store.listings == listings)
+        // The one listing is for the note list, which would keep the row under the old id.
+        #expect(rig.store.reads == reads && rig.store.listings == listings + 1)
     }
 
     /// Note "a" changed outside while the page holds typing that is not saved yet.

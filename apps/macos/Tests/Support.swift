@@ -596,7 +596,8 @@ final class FakePage: EditorPage {
     func saved(session: String, revision taken: Int, id: String, hash: String, text saved: String?) async {
         calls.append("saved \(taken)")
         savedTexts.append(saved)
-        guard session == self.session else { return }
+        // As the page does, a reply for an id it does not hold is refused.
+        guard session == self.session, id == self.id else { return }
         if let saved, taken == revision { text = saved }
     }
 

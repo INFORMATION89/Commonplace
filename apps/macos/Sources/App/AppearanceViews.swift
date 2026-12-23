@@ -355,10 +355,7 @@ private struct FontList: View {
           if own {
             Section {
               Button("Use Inherited Value") {
-                chosen = true
-                change(.none)
-                model.endPreview(preview)
-                close()
+                commit(.none)
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("fontUseInherited")
@@ -449,12 +446,16 @@ private struct FontList: View {
   }
   private func choose(_ id: String?) {
     guard let id else { return }
+    commit(.text(id))
+  }
+  /// Keeps `value` as this scope's font, or `.none` for the inherited one, and closes the list.
+  private func commit(_ value: Plain) {
     chosen = true
     // Another list has taken over: the choice still counts, so this one takes the preview back to send it.
     if !model.isPreviewing(preview) {
       preview = model.beginPreview(scope: scope, role: "body", font: opened?.font ?? original, own: opened?.own ?? own).id
     }
-    model.previewFont(preview) { change(.text(id)) }
+    model.previewFont(preview) { change(value) }
     // Now, not when the list has finished closing: quitting in between would lose the choice.
     model.endPreview(preview)
     close()

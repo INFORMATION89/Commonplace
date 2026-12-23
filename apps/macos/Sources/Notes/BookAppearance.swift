@@ -178,6 +178,17 @@ struct LibraryDetails: Equatable {
         }
     }
 
+    /// `text` with a note's entry under its new id. The same text when it has none.
+    static func text(_ text: String, moving old: String, to new: String) throws -> String {
+        var file = try object(text)
+        if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
+        guard var stickies = file["stickies"] as? [String: Any], let entry = stickies[old] else { return text }
+        stickies[old] = nil
+        stickies[new] = entry
+        file["stickies"] = stickies
+        return try write(file)
+    }
+
     /// `edit` says false when the entry is not ours to change: the file is then left as it is.
     private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Bool) throws -> String {
         var file = try object(text)

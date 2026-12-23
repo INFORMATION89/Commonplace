@@ -1315,7 +1315,7 @@ final class NotesModel {
             clean = taken.revision
             if unsavedCopy?.session == current.session { unsavedCopy = nil }
         } else {
-            outcome = await writeNote(current, taken)
+            outcome = await writeNote(current, taken, applyingTitle: applyingTitle)
         }
         guard outcome.isSafe else { return outcome }
         if applyingTitle {
@@ -1342,6 +1342,25 @@ final class NotesModel {
         return outcome
     }
 
+    /// Moves what the app keeps under a note's id to the one its `id:` line now names.
+    private func follow(_ old: Open, to id: String, place: Place?) async {
+        if !detailsUnreadable {
+            writeDetails("The note’s sticky setting was not kept") {
+                try LibraryDetails.text($0, moving: old.meta.id, to: id)
+            }
+        }
+        // The core leaves out a pin whose note is gone, so only the new one is written.
+        if pinned.contains(old.meta.id) {
+            attempt("The note was not pinned again") { try store.pin(id) }
+        }
+        if let place { places.save(LastPlace(id: id, place: place)) }
+        attempt("Your notes could not be listed") { try reloadList() }
+        // The looks just taken name the old id. The page is asked again, and now files them under the new one.
+        if let looks = await page.take(session: old.session)?.looks, open?.session == old.session {
+            if looksHeld { looksSeen = looks } else { looksTaken = looks }
+        }
+    }
+
     /// Renames the open note to a title the person typed. A failure is told, and the title is left in the field.
     private func applyTitle(_ title: String) async -> Bool {
         guard let current = open, title != current.meta.title else { return true }
@@ -1360,7 +1379,7 @@ final class NotesModel {
         }
     }
 
-    private func writeNote(_ current: Open, _ taken: Taken) async -> SaveOutcome {
+    private func writeNote(_ current: Open, _ taken: Taken, applyingTitle: Bool) async -> SaveOutcome {
         do {
             switch try store.save(current.meta.id, text: taken.text, baseHash: current.hash) {
             case .saved(let note):
@@ -1369,10 +1388,22 @@ final class NotesModel {
                 open?.text = note.text
                 clean = taken.revision
                 if unsavedCopy?.session == current.session { unsavedCopy = nil }
+                let renamed = note.meta.id != current.meta.id
+                if renamed {
+                    // An edit to the `id:` line. The page refuses a reply for an id it does not hold, so it takes the new
+                    // one first. A title about to be applied is named, so the typed one is not replaced meanwhile.
+                    await page.adopt(
+                        session: current.session, id: note.meta.id,
+                        title: (applyingTitle ? taken.title : nil) ?? note.meta.title, hash: note.hash)
+                }
                 await page.saved(
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
                     text: same(note.text, taken.text) ? nil : note.text)
-                updateRow(note.meta)
+                if renamed {
+                    await follow(current, to: note.meta.id, place: taken.place)
+                } else {
+                    updateRow(note.meta)
+                }
                 tasksSaved(note, was: current.meta.id)
                 return .saved
             case .conflict(let copy):
