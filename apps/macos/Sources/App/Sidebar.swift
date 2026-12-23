@@ -856,7 +856,8 @@ struct Sidebar: View {
       }
       .disabled(deletedSelection == nil)
       .frame(minHeight: Metric.barControl)
-      .padding(.horizontal, state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain)
+      // In the column's body, not its top accessory: nothing adds the rest of the margin there, so the full one.
+      .padding(.horizontal, Metric.listInset.plain)
       List(selection: $state.deletedSelection) {
         ForEach(notes.deleted, id: \.deletionId) { note in
           VStack(alignment: .leading, spacing: Metric.rowGap) {
