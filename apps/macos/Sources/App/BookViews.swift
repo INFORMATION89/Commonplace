@@ -8,7 +8,67 @@ extension Sticky.Paper {
   }
 }
 
+extension NSColor {
+  convenience init(_ color: BookColor) {
+    self.init(srgbRed: CGFloat(color.red), green: CGFloat(color.green), blue: CGFloat(color.blue), alpha: 1)
+  }
+
+  /// This color as it is in `appearance`.
+  func palette(in appearance: NSAppearance) -> BookColor {
+    var resolved = BookColor(white: 0)
+    appearance.performAsCurrentDrawingAppearance {
+      if let c = self.usingColorSpace(.sRGB) {
+        resolved = BookColor(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
+      }
+    }
+    return resolved
+  }
+}
+
 extension BookAppearance {
+  /// The card of a book with a pair: a flat one-color rectangle (no spine, band, outline or shadow), lighter in dark mode where
+  /// the cover would fade into the sidebar. A motif other than the plain book is cut out of it. `dark` fixes the look for a
+  /// view that knows its scheme; without it the card follows the appearance it is drawn in. Nil without a pair.
+  func cardImage(height: CGFloat, dark: Bool? = nil) -> NSImage? {
+    guard let pair else { return nil }
+    let size = NSSize(width: (height * Metric.bookCard.ratio).rounded(), height: height)
+    let motif = systemName == BookAppearance.symbols[0].systemName ? nil
+      : NSImage(systemSymbolName: systemName, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: height * Metric.bookCard.motif, weight: .bold))
+    return NSImage(size: size, flipped: false) { rect in
+      let isDark = dark ?? (NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+      NSColor(BookPalette.card(pair, dark: isDark)).setFill()
+      NSBezierPath(roundedRect: rect, xRadius: Metric.bookCard.corner, yRadius: Metric.bookCard.corner).fill()
+      if let motif {
+        let scale = min(rect.width * 0.7 / motif.size.width, rect.height * 0.7 / motif.size.height, 1)
+        let drawn = NSSize(width: motif.size.width * scale, height: motif.size.height * scale)
+        motif.draw(in: NSRect(x: rect.midX - drawn.width / 2, y: rect.midY - drawn.height / 2, width: drawn.width, height: drawn.height),
+          from: .zero, operation: .destinationOut, fraction: 1)
+      }
+      return true
+    }
+  }
+
+  /// The name's color in a list tinted for this book, and a title's in All Notes: nil without a pair. It follows the
+  /// appearance, and reads on `surface` (the list's own paper) and on a selected row that is not focused.
+  func titleColor(paper: NSColor?) -> NSColor? {
+    guard let pair else { return nil }
+    return NSColor(name: nil) { appearance in
+      let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+      let base = (paper ?? .windowBackgroundColor).palette(in: appearance)
+      let selected = dark ? BookPalette.unfocusedSelection.dark : BookPalette.unfocusedSelection.light
+      return NSColor(BookPalette.title(pair, on: [base, selected]))
+    }
+  }
+
+  /// The tint of an open book's list: a pale wash over the whole list, nil without a pair.
+  var listTint: NSColor? {
+    guard let pair else { return nil }
+    return NSColor(name: nil) { appearance in
+      NSColor(BookPalette.tint(pair, dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua))
+    }
+  }
+
   /// The ink, lightened or darkened until it reads on the current background. Nil for Automatic.
   var nsColor: NSColor? { ink.map(Self.color(of:)) }
 
@@ -30,6 +90,7 @@ extension BookAppearance {
       NSImage(systemSymbolName: name, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: pointSize, weight: weight))
     }
+    if let card = cardImage(height: pointSize) { return card }
     let plain = BookAppearance.symbols[0].systemName
     guard systemName != plain, let cover = glyph("book.closed.fill", .regular), let motif = glyph(systemName, .bold)
     else { return glyph(plain, .regular) ?? NSImage() }
@@ -75,12 +136,23 @@ extension NSColor {
   }
 }
 
-/// A book's symbol in its color. On a selected row it takes the row's text color.
+/// A book's card, or its symbol in an ink picked earlier. An ink takes the row's text color on a selected row; a card keeps its own.
 struct BookIcon: View {
   let look: BookAppearance
+  /// The card's height; the text's size without one.
+  var height: CGFloat?
   @Environment(\.backgroundProminence) private var prominence
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
+    if let card = look.cardImage(height: height ?? NSFont.systemFontSize, dark: scheme == .dark) {
+      Image(nsImage: card)
+    } else {
+      symbol
+    }
+  }
+
+  @ViewBuilder private var symbol: some View {
     let image = Image(nsImage: look.image()).renderingMode(.template)
     if prominence != .increased, let color = look.nsColor {
       image.foregroundStyle(Color(nsColor: color))
@@ -106,15 +178,23 @@ struct BookAppearancePickers: View {
     }
     Picker("Color", selection: $look.color) {
       Text("Automatic").tag(String?.none)
-      ForEach(BookAppearance.inks) { ink in
+      ForEach(BookAppearance.pairs) { pair in
+        Label {
+          Text(pair.name)
+        } icon: {
+          Image(nsImage: BookAppearance(color: pair.id).cardImage(height: Metric.bookCard.picker) ?? NSImage())
+        }
+        .tag(String?.some(pair.id))
+      }
+      // A color picked before pairs stays chosen and drawn as it was, shown as the current choice until another is picked.
+      if let ink = look.ink {
         Label {
           Text(ink.name)
         } icon: {
           Image(nsImage: BookAppearance.swatch("circle.fill", BookAppearance.color(of: ink)))
         }
         .tag(String?.some(ink.id))
-      }
-      if let color = look.color, look.ink == nil { Text("Other").tag(String?.some(color)) }
+      } else if let color = look.color, look.pair == nil { Text("Other").tag(String?.some(color)) }
     }
   }
 }

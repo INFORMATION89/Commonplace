@@ -43,7 +43,36 @@ struct BookAppearance: Equatable {
         Ink(id: "wada-aconite-violet", name: "Aconite Violet", hex: 0xa36aa5),
     ]
 
+    /// A Wada pair, the choice for a book's color: a cover and the band printed on it (D-032 addendum, "Book colors are Wada
+    /// pairs"). The stored name is `id`, one portable name per pair; both values are Wada's, from `editor/assets/palettes/wada.json`.
+    struct Pair: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let cover: UInt32
+        let band: UInt32
+    }
+
+    static let pairs = [
+        Pair(id: "pair-deep-lyons-blue", name: "Deep Lyons Blue", cover: 0x1c4286, band: 0xebd3a2),
+        Pair(id: "pair-dusky-green", name: "Dusky Green", cover: 0x004f46, band: 0xebd3a2),
+        Pair(id: "pair-pansy-purple", name: "Pansy Purple", cover: 0x7d133a, band: 0xf9c1ce),
+        Pair(id: "pair-hays-russet", name: "Hay's Russet", cover: 0x793327, band: 0xffefae),
+        Pair(id: "pair-brick-red", name: "Brick Red", cover: 0xa84222, band: 0xf5ecc2),
+        Pair(id: "pair-antwarp-blue", name: "Antwarp Blue", cover: 0x007190, band: 0xffefae),
+        Pair(id: "pair-apricot-yellow", name: "Apricot Yellow", cover: 0xffdd00, band: 0x1c4286),
+        Pair(id: "pair-orange", name: "Orange", cover: 0xf37420, band: 0x12354e),
+    ]
+
     var systemName: String { (Self.symbols.first { $0.id == symbol } ?? Self.symbols[0]).systemName }
+    /// The pair chosen, or nil for Automatic, an earlier ink or a name this version does not know.
+    var pair: Pair? { Self.pairs.first { $0.id == color } }
+    /// The pair's cover and band as `#rrggbb`, for the page. Nil for Automatic, an earlier ink or an unknown name: they give the
+    /// page no notebook color.
+    var pageColors: (cover: String, band: String)? {
+        pair.map { (String(format: "#%06x", $0.cover), String(format: "#%06x", $0.band)) }
+    }
+
+    /// An ink picked before pairs: still stored, drawn and shown as the current choice, never converted.
     var ink: Ink? { Self.inks.first { $0.id == color } }
 }
 

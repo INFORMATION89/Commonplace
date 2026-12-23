@@ -66,6 +66,8 @@ struct NoteListView: NSViewRepresentable {
   var binderColors: [String: String] = [:]
   /// The window's colour for the sticky section headings, so rows never show through them.
   let paper: NSColor?
+  /// Whether a note's title takes its book's color (a list across books).
+  var coloredTitles = false
   let actions: NoteListActions
   /// Which place this is, to come back to the same scroll position, and what is being searched in it.
   let place: String
@@ -203,7 +205,7 @@ struct NoteListView: NSViewRepresentable {
 
   /// Redraws the rows whose details changed; books and density change every row.
   private func restyle(_ table: NSTableView, from old: NoteListView, to new: NoteListView) {
-    let all = old.books != new.books || old.density != new.density
+    let all = old.books != new.books || old.density != new.density || old.coloredTitles != new.coloredTitles || old.paper != new.paper
     let changed = IndexSet(rows.indices.filter { all || old.details[rows[$0].id] != new.details[rows[$0].id] })
     guard !changed.isEmpty else { return }
     for index in changed { (table.rowView(atRow: index, makeIfNecessary: false) as? NoteRowView)?.tint = tint(at: index) }
@@ -431,7 +433,7 @@ struct NoteListView: NSViewRepresentable {
       return cell
     case .note(let hit):
       let cell = tableView.makeView(withIdentifier: NoteCell.reuse, owner: nil) as? NoteCell ?? NoteCell()
-      cell.show(hit, detail: view?.details[rows[row].id] ?? RowDetail(), books: view?.books ?? [:])
+      cell.show(hit, detail: view?.details[rows[row].id] ?? RowDetail(), books: view?.books ?? [:], coloredTitle: view?.coloredTitles == true, paper: view?.paper)
       return cell
     }
   }
@@ -800,15 +802,17 @@ private final class NoteCell: NSTableCellView {
   private func restyle() {
     let selected = backgroundStyle == .emphasized
     let quiet: NSColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
-    name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
+    name.textColor = selected ? .alternateSelectedControlTextColor : titleInk ?? .labelColor
     for label in [date, preview, folders] { label.textColor = quiet }
     pinMark.contentTintColor = quiet
     placeIcon.contentTintColor = selected ? quiet : placeInk ?? quiet
   }
 
   private var placeInk: NSColor?
+  /// The title's color when it takes its book's: nil for a plain title.
+  private var titleInk: NSColor?
 
-  func show(_ hit: NoteHit, detail: RowDetail, books: [String: BookAppearance]) {
+  func show(_ hit: NoteHit, detail: RowDetail, books: [String: BookAppearance], coloredTitle: Bool, paper: NSColor?) {
     let title = detail.title ?? (hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title)
     let place = detail.location.joined(separator: " › ")
     let path = NoteFolders(path: hit.meta.path)
@@ -824,6 +828,9 @@ private final class NoteCell: NSTableCellView {
     folders.stringValue = place
     placeIcon.image = look?.image(pointSize: NSFont.smallSystemFontSize) ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
     placeInk = look?.nsColor
+    // A sticky's own paper, and a note outside a book, keep a plain title.
+    titleInk = coloredTitle && detail.sticky == nil ? look?.titleColor(paper: paper) : nil
+    restyle()
     placeLine.isHidden = detail.location.isEmpty
     // The full title and path, when the row has cut or left them out.
     toolTip = path.isEmpty ? title : title + "\n" + path.line
