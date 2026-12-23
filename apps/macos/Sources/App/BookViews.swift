@@ -211,6 +211,8 @@ struct BookInfoSheet: View {
   let path: String
   let close: () -> Void
   @State private var look = BookAppearance()
+  /// What the sheet opened with: Done writes only what differs from it.
+  @State private var loaded = BookAppearance()
   @State private var count = 0
   @State private var saving = false
 
@@ -235,10 +237,10 @@ struct BookInfoSheet: View {
         Spacer()
         Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
         Button("Done") {
-          guard look != notes.details[path] else { return close() }
+          guard look != loaded else { return close() }
           saving = true
           Task {
-            if await notes.setAppearance(look, book: path) { close() }
+            if await notes.setAppearance(look, was: loaded, book: path) { close() }
           }
         }
         .keyboardShortcut(.defaultAction)
@@ -248,7 +250,8 @@ struct BookInfoSheet: View {
     .frame(width: Metric.moveSheet.width)
     .onExitCommand(perform: close)
     .onAppear {
-      look = notes.details[path]
+      loaded = notes.details[path]
+      look = loaded
       count = notes.noteCount(in: path)
     }
   }

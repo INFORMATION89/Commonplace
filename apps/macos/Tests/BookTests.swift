@@ -200,6 +200,35 @@ import Testing
         #expect(LibraryDetails(text: again)["Work"].color == "wada-future-name")
         #expect(LibraryDetails(text: again)["Travel/Japan"] == BookAppearance(symbol: "leaf", color: "wada-carmine"))
     }
+
+    @Test func doneWritesOnlyWhatThePersonChanged() async throws {
+        // The sheet opened on a leaf book with no color; the color was set elsewhere meanwhile.
+        let opened = BookAppearance(symbol: "leaf")
+        let file = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"leaf\",\"color\":\"pair-orange\"}}}"
+        let symbolOnly = try LibraryDetails.text(file, setting: BookAppearance(symbol: "star"), was: opened, book: "Home")
+        #expect(LibraryDetails(text: symbolOnly)["Home"] == BookAppearance(symbol: "star", color: "pair-orange"))
+        // And the symbol changed elsewhere stays when only the color is picked.
+        let moved = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"camera\"}}}"
+        let colorOnly = try LibraryDetails.text(moved, setting: BookAppearance(symbol: "leaf", color: "pair-brick-red"), was: opened, book: "Home")
+        #expect(LibraryDetails(text: colorOnly)["Home"] == BookAppearance(symbol: "camera", color: "pair-brick-red"))
+        // Nothing the person changed, nothing rewritten.
+        #expect(try LibraryDetails.text(file, setting: opened, was: opened, book: "Home") == file)
+
+        let rig = Rig()
+        rig.store.library = LooksFile(text: file, hash: FakeStore.hash(file))
+        await rig.model.start()
+        #expect(await rig.model.setAppearance(BookAppearance(symbol: "star"), was: opened, book: "Home"))
+        #expect(rig.model.details["Home"] == BookAppearance(symbol: "star", color: "pair-orange"))
+    }
+
+    @Test func aColorThatIsNotTextSurvivesEditingTheSymbol() throws {
+        let file = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"leaf\",\"color\":12}}}"
+        let after = try LibraryDetails.text(file, setting: BookAppearance(symbol: "star"), was: BookAppearance(symbol: "leaf"), book: "Home")
+        let entry = ((try JSONSerialization.jsonObject(with: Data(after.utf8)) as? [String: Any])?["books"] as? [String: Any])?["a"] as? [String: Any]
+        #expect(entry?["symbol"] as? String == "star")
+        #expect(entry?["color"] as? Int == 12)
+        #expect(entry?["path"] as? String == "Home")
+    }
 }
 
 @MainActor struct BookPageColorTests {

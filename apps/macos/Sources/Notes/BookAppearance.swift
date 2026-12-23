@@ -167,16 +167,20 @@ struct LibraryDetails: Equatable {
         return file
     }
 
-    /// `text` with one book's appearance changed. The same text when there is nothing to change.
-    static func text(_ text: String, setting look: BookAppearance, book path: String) throws -> String {
+    /// `text` with one book's appearance changed. The same text when there is nothing to change. With `was`, only what differs
+    /// from it is written, so a value another window changed meanwhile, or one this app cannot read (a `color` that is not
+    /// text), stays as the file has it. Without it, both the symbol and the color are written.
+    static func text(_ text: String, setting look: BookAppearance, was: BookAppearance? = nil, book path: String) throws -> String {
         var file = try object(text)
         if file["books"] != nil, !(file["books"] is [String: Any]) { throw Unwritable() }
         var books = file["books"] as? [String: Any] ?? [:]
         let key = books.keys.sorted().first { (books[$0] as? [String: Any])?["path"] as? String == path }
-        if LibraryDetails(text: text)[path] == look { return text }
+        if was == nil, LibraryDetails(text: text)[path] == look { return text }
         var entry = key.flatMap { books[$0] as? [String: Any] } ?? ["path": path]
-        entry["symbol"] = look.symbol
-        entry["color"] = look.color
+        let old = entry
+        if was == nil || was?.symbol != look.symbol { entry["symbol"] = look.symbol }
+        if was == nil || was?.color != look.color { entry["color"] = look.color }
+        if NSDictionary(dictionary: old).isEqual(to: entry) { return text }
         books[key ?? UUID().uuidString.lowercased()] = entry
         file["books"] = books
         return try write(file)
