@@ -316,7 +316,78 @@ class GlassPanel: NSPanel {
       shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.glassShadow),
       shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
     ])
+    container.wantsLayer = true
     contentView = container
+  }
+
+  /// Fading out: still on screen, but done with.
+  private(set) var closing = false
+
+  /// The finished panel, already at its final frame, fades in and springs up to size as one layer, so nothing inside
+  /// is laid out again. The keyboard is the panel's from the start. With Reduce Motion it is simply there.
+  func comeIn() {
+    closing = false
+    ignoresMouseEvents = false
+    contentView?.layer?.removeAllAnimations()
+    guard !Motion.still else { return alphaValue = 1 }
+    let spring = CASpringAnimation(perceptualDuration: Timing.paletteIn, bounce: Timing.paletteBounce)
+    spring.keyPath = "transform"
+    spring.fromValue = scaled(Timing.paletteScale)
+    spring.toValue = CATransform3DIdentity
+    spring.duration = spring.settlingDuration
+    contentView?.layer?.add(spring, forKey: "comeIn")
+    alphaValue = 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.paletteIn
+      animator().alphaValue = 1
+    }
+  }
+
+  /// It shrinks a little and fades, then is ordered out. The caller has already handed the keyboard back.
+  func leave(then done: @escaping @MainActor @Sendable () -> Void = {}) {
+    guard !Motion.still else {
+      orderOut(nil)
+      return done()
+    }
+    closing = true
+    ignoresMouseEvents = true
+    let shrink = CABasicAnimation(keyPath: "transform")
+    shrink.toValue = scaled(Timing.paletteLeaveScale)
+    shrink.duration = Timing.paletteOut
+    shrink.fillMode = .forwards
+    shrink.isRemovedOnCompletion = false
+    contentView?.layer?.add(shrink, forKey: "leave")
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.paletteOut
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated {
+        // Opened again while it was fading: it stays.
+        guard let self, self.closing else { return }
+        self.closing = false
+        self.ignoresMouseEvents = false
+        self.orderOut(nil)
+        self.contentView?.layer?.removeAllAnimations()
+        done()
+      }
+    })
+  }
+
+  /// A new frame for a panel on screen, briefly eased. Nothing waits for it: typing goes on meanwhile.
+  func resize(to frame: NSRect) {
+    guard isVisible, !Motion.still, frame != self.frame else { return setFrame(frame, display: true) }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.panelResize
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      animator().setFrame(frame, display: true)
+    }
+  }
+
+  /// A scale about the panel's centre, whatever point its layer is anchored at.
+  private func scaled(_ scale: CGFloat) -> CATransform3D {
+    let anchor = contentView?.layer?.anchorPoint ?? .zero
+    let x = (0.5 - anchor.x) * frame.width, y = (0.5 - anchor.y) * frame.height
+    return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), scale, scale, 1), -x, -y, 0)
   }
 
   override var canBecomeKey: Bool { true }

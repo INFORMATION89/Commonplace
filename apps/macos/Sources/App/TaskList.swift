@@ -251,7 +251,7 @@ struct NewTaskSheet: View {
   /// Opens New Task over the main window, with today's date when Today is the list on screen.
   static func present(_ notes: NotesModel) {
     guard let window = NSApp.mainWindow else { return }
-    if let shown, shown.isVisible {
+    if let shown, shown.isVisible, !shown.closing {
       if shown.notes === notes, shown.parent === window { return shown.makeKeyAndOrderFront(nil) }
       shown.finish()
     }
@@ -411,19 +411,20 @@ private final class NewTaskPanel: GlassPanel {
     setFrame(place(glass: size, over: window, top: top), display: false)
     window.addChildWindow(self, ordered: .above)
     makeKeyAndOrderFront(nil)
+    comeIn()
   }
 
   private func fit(_ size: CGSize) {
     guard let parent, size.height > 0 else { return }
-    setFrame(place(glass: size, over: parent, top: top), display: true)
+    guard !closing else { return }
+    resize(to: place(glass: size, over: parent, top: top))
   }
 
   func finish() {
     let owner = parent
     owner?.removeChildWindow(self)
     owner?.makeKey()
-    orderOut(nil)
-    // Lets go of the view and what it holds.
-    contentView = nil
+    // Lets go of the view and what it holds once it has gone.
+    leave { [weak self] in self?.contentView = nil }
   }
 }

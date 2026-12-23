@@ -101,7 +101,7 @@ final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
     NotificationCenter.default.addObserver(self, selector: #selector(hostResized(_:)), name: NSWindow.didResizeNotification, object: nil)
     host.rootView = AnyView(PaletteView(palette: palette, choose: { [weak self] in self?.choose($0) }, cancel: { [weak self] in self?.finish() }))
     palette.resized = { [weak self] in
-      self?.fit()
+      self?.fit(animated: true)
       // The list is only built once there is something in it, so its backdrop is cleared again then.
       DispatchQueue.main.async { if let self, let content = self.contentView { self.clearScrollBackgrounds(content) } }
     }
@@ -124,7 +124,6 @@ final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
     top = Self.top(over: window, field: Metric.palette.field)
     fit(centeredOn: window)
     window.addChildWindow(self, ordered: .above)
-    closing = false
     makeKeyAndOrderFront(nil)
     comeIn()
     // SwiftUI's scrolling view paints an opaque rectangle inside the glass; let the glass show through.
@@ -142,29 +141,13 @@ final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
     for child in view.subviews { clearScrollBackgrounds(child) }
   }
 
-  /// It fades in and grows slightly, like Spotlight; with Reduce Motion it only fades.
-  private func comeIn() {
-    guard !Motion.still else { return alphaValue = 1 }
-    let full = frame
-    let scale = Timing.paletteScale
-    let small = NSRect(x: full.midX - full.width * scale / 2, y: full.maxY - full.height * scale, width: full.width * scale, height: full.height * scale)
-    alphaValue = 0
-    setFrame(small, display: false)
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = Timing.paletteIn
-      animator().alphaValue = 1
-      animator().setFrame(full, display: true)
-    }
-  }
-  private var closing = false
-
   @objc private func hostResized(_ notification: Notification) {
     guard let window = notification.object as? NSWindow, window === host, isVisible else { return }
     top = Self.top(over: window, field: Metric.palette.field)
     fit()
   }
 
-  private func fit(centeredOn window: NSWindow? = nil) {
+  private func fit(centeredOn window: NSWindow? = nil, animated: Bool = false) {
     if let window { host = window }
     // Within a small window the panel narrows and shortens; the field stays at the top.
     // The glass plus its shadow margin has to fit inside the window it sits over.
@@ -180,7 +163,8 @@ final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
     let x = host.map { $0.frame.midX - width / 2 } ?? frame.minX
     // The glass keeps the place it had; the window grows around it for the shadow.
     let margin = Metric.glassShadow
-    setFrame(NSRect(x: x - margin, y: top - height - margin, width: width + 2 * margin, height: height + 2 * margin), display: true)
+    let next = NSRect(x: x - margin, y: top - height - margin, width: width + 2 * margin, height: height + 2 * margin)
+    if animated { resize(to: next) } else { setFrame(next, display: true) }
   }
 
   private func choose(_ item: PaletteItem?) {
@@ -206,21 +190,8 @@ final class CommandSearchPanel: GlassPanel, NSWindowDelegate {
     owner?.makeKey()
     restore(previous)
     previous = nil
-    // It fades out quickly (the keyboard is already back in the note).
-    guard !Motion.still else { return orderOut(nil) }
-    closing = true
-    ignoresMouseEvents = true
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = Timing.paletteOut
-      animator().alphaValue = 0
-    }, completionHandler: { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self, self.closing else { return }
-        self.closing = false
-        self.ignoresMouseEvents = false
-        self.orderOut(nil)
-      }
-    })
+    // It leaves quickly (the keyboard is already back in the note).
+    leave()
   }
   func windowDidResignKey(_ notification: Notification) { finish() }
 }
@@ -248,6 +219,9 @@ private struct PaletteView: View {
           .padding(.bottom, Metric.gap / 2)
       }
     }
+    // While the panel is still changing height the field stays at the top.
+    .frame(maxHeight: .infinity, alignment: .top)
+    .clipped()
     // The glass is the only surface: no pane or row may paint its own rectangle over it.
     .background(.clear)
   }

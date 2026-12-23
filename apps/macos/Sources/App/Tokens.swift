@@ -179,12 +179,16 @@ enum Timing {
   static let toolbarFade = 0.25
   /// The message capsule and focus mode's exit control fade this long (none with Reduce Motion).
   static let capsule = 0.2
-  /// A message fades in (and rises a little) and fades out; the palette fades in growing from `paletteScale` and out faster.
+  /// A message fades in (and rises a little) and fades out. The palette and New Task fade in, springing up from
+  /// `paletteScale`, leave faster towards `paletteLeaveScale`, and change height in `panelResize`.
   static let messageIn = 0.2
   static let messageOut = 0.15
   static let paletteIn = 0.2
   static let paletteOut = 0.1
   static let paletteScale: CGFloat = 0.96
+  static let paletteLeaveScale: CGFloat = 0.98
+  static let paletteBounce = 0.15
+  static let panelResize = 0.12
   /// How long the toolbar's focus button takes to leave; the columns use the system's own motion; columns shown or hidden by hand use `columns`.
   static let focus = 0.25
   static let columns = 0.25
