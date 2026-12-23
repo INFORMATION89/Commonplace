@@ -1,11 +1,11 @@
 import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak } from "@codemirror/state";
-import { Decoration, EditorView } from "@codemirror/view";
+import { Decoration, Direction, EditorView, keymap } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { dateFields, dateRange, undatedTags } from "./tasks.mjs";
+import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -280,9 +280,16 @@ function render(state) {
       lineClass(line, names.join(" "), block.kind === "list" ? { style: "--depth:" + depth } : undefined);
       if (block.task !== null) {
         const fields = dateFields(line.text), range = fields ?? dateRange(line.text);
-        if (range) taskDates.push({ lineFrom: from, lineTo: line.to, from: from + range.from, to: from + range.to, fields });
-        if (env.tasks?.()) for (const tag of undatedTags(line.text))
-          taskDates.push({ lineFrom: from, lineTo: line.to, from: from + tag.from, to: from + tag.to, symbol: true });
+        // The caret is in the title up to `edge`, one space short of what words or the symbol stand for.
+        // `home` is where the title ends.
+        const at = rel => from + Math.max(rel, block.raw.length), entry = { lineFrom: from, lineTo: line.to, text: at(0) };
+        if (range) taskDates.push({ ...entry, from: from + range.from, to: from + range.to, fields,
+          ...(fields && { edge: at(range.from - 1), home: at(tailStart(line.text) ?? range.from) }) });
+        if (env.tasks?.()) {
+          const closing = taskLineEnd(line.text);
+          for (const tag of undatedTags(line.text)) taskDates.push({ ...entry, from: from + tag.from, to: from + tag.to, symbol: true,
+            ...(closing && tag.from >= closing.from && { edge: at(line.text.slice(0, tag.from).trimEnd().length < tag.from ? tag.from - 1 : tag.from), home: at(closing.from) }) });
+        }
       }
     } else if (item && line.text.trim() && !codeAt(from)) {
       // Later lines of an item align with its text.
@@ -298,11 +305,84 @@ function render(state) {
     spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes, taskDates };
 }
 
-// A task's dates move as one piece: beside the task where they fit, below it where they do not. In words while the
-// selection is off the line, and the Markdown exactly as written while it is on it. Presentation only.
+// The task line whose words or symbol cover a position, or null.
+const covering = (state, pos) => state.field(visual).taskDates.find(entry => entry.edge !== undefined && pos >= entry.edge && pos <= entry.lineTo);
+const openDates = StateEffect.define();
+// The line whose dates or tag the person has gone into, as its start, or null. Only an arrow, a click on the words,
+// a held-back deletion or an edit that leaves the caret there opens one; it closes when the caret moves back.
+const opened = StateField.define({
+  create: state => inside(state),
+  update(value, tr) {
+    const { head } = tr.state.selection.main, entry = covering(tr.state, head);
+    if (tr.effects.some(effect => effect.is(openDates))) return entry?.lineFrom ?? null;
+    // Deleting in an opened line keeps it open, so the next press removes what is now shown.
+    if (tr.docChanged) return value !== null && tr.isUserEvent("delete") && entry?.lineFrom === tr.changes.mapPos(value) ?
+      entry.lineFrom : inside(tr.state);
+    if (!tr.selection) return value;
+    return value !== null && entry?.lineFrom === value && head > entry.edge ? value : null;
+  },
+});
+function inside(state) {
+  const range = state.selection.main, entry = range.empty ? covering(state, range.head) : null;
+  return entry && range.head > entry.edge ? entry.lineFrom : null;
+}
+// A caret that was not sent into the words goes to the end of the title instead: End, Up, Down, a click past the line.
+function outOfDates(tr, head) {
+  const entry = covering(tr.startState, head);
+  return entry && head > entry.edge && tr.startState.field(opened) !== entry.lineFrom &&
+    !tr.effects.some(effect => effect.is(openDates)) ? entry.home : head;
+}
+// A deletion never takes part of what is not shown: it shows it and removes nothing. Selecting it, or removing the
+// whole line, is ordinary deletion.
+function keepHidden(tr) {
+  const state = tr.startState;
+  if (!tr.docChanged || !tr.isUserEvent("delete") || !state.selection.main.empty) return tr;
+  let hit = null;
+  tr.changes.iterChanges((from, to) => {
+    // Joining a line that has text onto the words would write it onto what they stand for.
+    hit ??= state.field(visual).taskDates.find(entry => entry.edge !== undefined && to > entry.edge &&
+      (from < entry.lineTo || from === entry.lineTo && state.doc.lineAt(to).length > 0) &&
+      state.field(opened) !== entry.lineFrom && !(from < entry.text && to >= entry.lineTo)) ?? null;
+  });
+  if (!hit) return tr;
+  const { head } = state.selection.main;
+  return { selection: { anchor: Math.min(Math.max(head, hit.edge), hit.lineTo) }, effects: openDates.of(null), scrollIntoView: true };
+}
+// Left and Right, by character or word, go into the words.
+const step = (right, move) => view => {
+  const range = view.state.selection.main;
+  if (!range.empty) return false;
+  const next = view[move](range, right === (view.textDirection === Direction.LTR)), entry = covering(view.state, next.head);
+  if (!entry || next.head <= entry.edge) return false;
+  view.dispatch({ selection: next, effects: openDates.of(null), scrollIntoView: true, userEvent: "select" });
+  return true;
+};
+const dateKeys = Prec.high(keymap.of([
+  { key: "ArrowLeft", run: step(false, "moveByChar") }, { key: "ArrowRight", run: step(true, "moveByChar") },
+  { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: step(false, "moveByGroup") },
+  { key: "Mod-ArrowRight", mac: "Alt-ArrowRight", run: step(true, "moveByGroup") },
+]));
+// A click on the words or the symbol goes in at the end of the line.
+const dateClicks = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    const words = event.button === 0 && !event.shiftKey && event.target.closest?.("span.task-symbol, span.task-dates");
+    const entry = words && covering(view.state, view.state.doc.lineAt(view.posAtDOM(words)).to);
+    // Written text is shown with the same class; only the drawn form stands outside editing.
+    if (!entry || words.isContentEditable) return false;
+    event.preventDefault();
+    view.focus();
+    view.dispatch({ selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" });
+    return true;
+  },
+});
+
+// A task's dates move as one piece: beside the task where they fit, below it where they do not. In words, and the
+// Markdown exactly as written while the person is in it or has it selected. Presentation only.
 export function taskDateDecorations(state) {
-  return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, fields, symbol }) => {
-    const touched = state.selection.ranges.some(range => range.from <= lineTo && range.to >= lineFrom);
+  const open = state.field(opened);
+  return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, edge, fields, symbol }) => {
+    const touched = open === lineFrom || state.selection.ranges.some(range => edge === undefined ?
+      range.from <= to && range.to >= from : !range.empty && range.from < lineTo && range.to > edge);
     if (symbol) return (touched ? Decoration.mark({ class: "task-tag" }) : Decoration.replace({ widget: new TaskSymbol() })).range(from, to);
     const raw = !fields || touched;
     return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields) })).range(from, to);
@@ -333,7 +413,11 @@ export const visual = StateField.define({
   },
   provide: field => [
     EditorView.decorations.from(field, value => value.decorations),
-    EditorView.decorations.compute([field, "selection"], taskDateDecorations),
+    opened,
+    EditorView.decorations.compute([field, opened, "selection"], taskDateDecorations),
+    dateKeys,
+    dateClicks,
+    EditorState.transactionFilter.of(keepHidden),
     EditorState.transactionFilter.of(tr => separateFromTables(tr, field)),
     // Native cut/paste and platform word/line deletion can cross one side
     // of a pair. Only repair a single replacement, never composition or undo.
@@ -365,7 +449,7 @@ function avoidBarriers(tr, field) {
   const range = tr.newSelection.main;
   if (!range.empty) return tr;
   if (!tr.docChanged) {
-    const settled = settle(tr.startState, range.head, field);
+    const settled = outOfDates(tr, settle(tr.startState, range.head, field));
     if (settled !== range.head) return [tr, { selection: EditorSelection.cursor(settled), sequential: true }];
   }
   // Map existing ranges rather than building the next state twice per key.

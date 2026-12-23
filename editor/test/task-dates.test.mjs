@@ -35,17 +35,21 @@ const drawn = state => {
   return found;
 };
 
-test("dates are words off the line and the exact Markdown on it, and the text never changes", () => {
+test("dates are words until the caret is in them, and the text never changes", () => {
   const doc = "- [ ] Call 📅 2027-01-02\nafter";
-  const off = documentState(doc, doc.length), on = documentState(doc, 8);
+  const off = documentState(doc, doc.length), title = documentState(doc, 8), on = documentState(doc, doc.indexOf("2027"));
   assert.equal(drawn(off)[0].text, "📅 2027-01-02");
   assert.match(drawn(off)[0].words, /^Due /);
+  assert.match(drawn(title)[0].words, /^Due /);
   assert.deepEqual(drawn(on), [{ text: "📅 2027-01-02", words: null }]);
-  // A selection that reaches into the line shows it as written, so what is copied is what is seen.
+  // A selection that reaches into the dates shows it as written, so what is copied is what is seen.
   assert.equal(drawn(documentState(doc, doc.length, 3))[0].words, null);
   assert.equal(off.doc.toString(), doc);
   assert.equal(on.doc.toString(), doc);
-  assert.equal(drawn(off.update({ selection: { anchor: 0 } }).state)[0].words, null);
+  // A caret sent past the title from elsewhere (End, Up, Down) stays at its end.
+  const sent = off.update({ selection: { anchor: doc.indexOf("\n") } }).state;
+  assert.equal(sent.selection.main.head, "- [ ] Call".length);
+  assert.match(drawn(sent)[0].words, /^Due /);
 });
 
 test("a year or a time that would be worded as another stays as written", () => {

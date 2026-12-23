@@ -14,6 +14,8 @@
 
 Review follow-up: Redo keeps the caret in the title, two Returns leave a nested numbered Task, lines pasted into a dated Task leave its tag and date on it, and deleting a whole empty Task line works. Not verified on screen.
 
+Worded dates (D-123, 2026-12-23): a task's dates stay in words while the caret is in its title. Also changes Android's date display, which shares this code. Not seen in the app window yet.
+
 ## Stabilization and tasks batch · 2026-12-23 · Model: Claude Sonnet 5.6
 
 Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.

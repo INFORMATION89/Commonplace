@@ -28,7 +28,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
-import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd } from "./tasks.mjs";
+import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd, dateFields } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
@@ -561,7 +561,18 @@ export class Writing {
   // it leaves the list, or its level of it, and takes the tag with it.
   enterTask(line, block) {
     const { view } = this, { state } = view, range = state.selection.main;
-    if (!this.app?.tasks || this.raw || !range.empty || block?.task == null) return false;
+    if (this.raw || !range.empty || block?.task == null) return false;
+    // At the end of a dated task's title, the tag and dates stay where they are: they may be shown in words.
+    const fields = dateFields(line.text);
+    if (fields) {
+      const tail = line.from + Math.max(tailStart(line.text) ?? fields.from, block.raw.length);
+      if (range.head < tail - 1 || range.head >= line.from + fields.from) return false;
+      let made = null;
+      if (!enterList({ state: state.update({ selection: { anchor: line.to }, filter: false }).state, dispatch: tr => { made = tr; } })) return false;
+      view.dispatch({ changes: made.changes, selection: made.newSelection, annotations: full, userEvent: "input.type", scrollIntoView: true });
+      return true;
+    }
+    if (!this.app?.tasks) return false;
     const end = taskLineEnd(line.text), start = line.from + block.raw.length;
     if (!end || range.head < start) return false;
     // The end of a title in bold, code or a link is before its closing marks.
@@ -570,7 +581,7 @@ export class Writing {
     let next = null;
     const take = tr => { next = tr; };
     if (end.title) {
-      if (!enterList({ state: state.update({ selection: { anchor: line.to } }).state, dispatch: take })) return false;
+      if (!enterList({ state: state.update({ selection: { anchor: line.to }, filter: false }).state, dispatch: take })) return false;
       let made = next.state.selection.main.head;
       // A numbered list continues without its box, so the Task brings one.
       const box = "[ ] ", boxed = /\[ \]\s*$/.test(next.state.doc.lineAt(made).text);
@@ -589,7 +600,7 @@ export class Writing {
     // The box goes too while the level changes: a numbered item still holding one is not empty to Markdown.
     const marked = line.from + /^(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+/.exec(line.text)[0].length;
     const clear = state.changes({ from: marked, to: line.to });
-    if (!enterList({ state: state.update({ changes: clear, selection: { anchor: marked } }).state, dispatch: take })) return false;
+    if (!enterList({ state: state.update({ changes: clear, selection: { anchor: marked }, filter: false }).state, dispatch: take })) return false;
     const made = next.state.selection.main.head, box = "[ ] ";
     const boxed = next.state.changes(/\[ \]\s*$/.test(next.state.doc.lineAt(made).text) ? [] : { from: made, insert: box });
     view.dispatch({ changes: clear.compose(next.changes).compose(boxed), selection: { anchor: boxed.mapPos(made, 1) },

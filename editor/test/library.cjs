@@ -772,4 +772,71 @@ suite({
     await key("Shift+ArrowDown");
     await step(() => key("Backspace"), "- [ ] #task");
   },
+
+  async "A task's dates stay in words while the caret is in its title, however it gets there"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false]").count();
+    const end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    const title = "- [ ] ab", dates = " ⏰ 2027-01-04 17:00 📅 2027-01-05", below = "\na longer line below the task";
+    const height = () => page.locator(".cm-line").first().evaluate(line => line.getBoundingClientRect().height);
+    await start(title + dates + below);
+    const tall = await height();
+    await page.keyboard.press("ControlOrMeta+Home"); await settle();
+    for (const way of [end, "ArrowDown", "ArrowUp"]) { await key(way); assert.equal(await words(), 1, way); }
+    await key(end); assert.equal(await height(), tall);
+    await type("c d"); assert.equal(await text(), title + "c d" + dates + below); assert.equal(await words(), 1);
+    const box = await page.locator(".cm-line").first().boundingBox();
+    await page.mouse.click(box.x + box.width - 5, box.y + 8); await settle(); await type("e");
+    assert.equal(await text(), title + "c de" + dates + below);
+    await key("Enter");
+    assert.equal(await text(), title + "c de" + dates + "\n- [ ] " + below, "Return leaves the dates where they are");
+  },
+
+  async "Going into a task's dates shows the Markdown, and leaving them brings the words back"({ call, run, page, key, settle, message, clipboard }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false]").count();
+    const body = "- [ ] ab 📅 2027-01-05";
+    await start(body);
+    await key("ArrowRight"); assert.equal(await words(), 0);
+    await key("ArrowLeft"); assert.equal(await words(), 1);
+    await page.locator(".cm-content span.task-dates").click(); await settle();
+    assert.equal(await words(), 0);
+    await key("Backspace"); assert.equal(await text(), body.slice(0, -1));
+    await run("undo"); assert.equal(await text(), body);
+    await key("Backspace"); assert.equal(await text(), body.slice(0, -1), "the caret came back with the text");
+    await run("undo"); await run("redo"); assert.equal(await text(), body.slice(0, -1));
+    // Copying the line gives the Markdown, not the words.
+    await start(body);
+    await page.keyboard.press("ControlOrMeta+a"); await settle();
+    assert.equal(await clipboard("copy"), body.slice("- [ ] ".length));
+  },
+
+  async "A deletion never takes part of what words stand for, from either side"({ call, run, page, key, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false], .cm-content .task-symbol").count();
+    const word = process.platform === "darwin" ? "Alt+Delete" : "Control+Delete";
+    for (const [body, press] of [["- [ ] ab 📅 2027-01-05", "Delete"], ["- [ ] ab 📅 2027-01-05", word], ["- [ ] ab #task", "Delete"]]) {
+      await start(body); assert.equal(await words(), 1);
+      await key(press);
+      assert.equal(await text(), body, press); assert.equal(await words(), 0, "shown first");
+    }
+    // From the other side: joining the next line would write it onto the date.
+    const body = "- [ ] ab 📅 2027-01-05\nq";
+    await start(body);
+    await key("Home"); await key("Backspace");
+    assert.equal(await text(), body); assert.equal(await words(), 0);
+    // A selection over all of them deletes them whole.
+    await start("- [ ] ab 📅 2027-01-05");
+    await key("Home"); await key("Shift+End"); await key("Backspace");
+    assert.equal(await text(), "- [ ] ");
+    await run("undo"); assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
+  },
+
+  async "What is typed in an empty dated Task stays apart from its date"({ call, run, page, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    await start("- [ ]  📅 2027-01-05");
+    await type("m");
+    assert.equal(await text(), "- [ ] m 📅 2027-01-05");
+  },
+
 }, { library: true });
