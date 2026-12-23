@@ -32,6 +32,7 @@ test("BOM, unknown metadata, mixed endings, selection and undo across source", (
 test("syntax protection and stable decoration through caret navigation", () => {
   const doc = "\\*literal\\*\n\n```\n# hi\n**abc**\n```\n\n*word*";
   let state = documentState(doc);
+  ensureSyntaxTree(state, state.doc.length, 5000); state = state.update({}).state;
   const rendered = state.field(visual);
   assert.equal(rendered.spans.length,1);
   assert.equal(rendered.blocks.size,0);
@@ -106,7 +107,7 @@ test("word deletion moves stranded whitespace outside emphasis without losing it
 });
 
 test("only supported syntax is interpreted", () => {
-  const read = text => documentState(text).field(visual);
+  const read = text => { const state = documentState(text); ensureSyntaxTree(state, state.doc.length, 5000); return state.update({}).state.field(visual); };
   for (const literal of ["H~2~O", "x^2^", ":smile:", "==mark==", "[^1]: note", "$x$"]) assert.equal(read(literal).spans.length, 0, literal);
   const all = read("# a\n\n~~b~~ [c](https://d.e)\n\n| x |\n| - |\n\n---\n\n```js\n1\n```\n\n![p](assets/p.png)\n\n- [x] t\n");
   assert.deepEqual([all.headings.length, all.spans.length, all.links.length, all.tables.length, all.codes[0].language, all.images.length], [1, 2, 1, 1, "js", 1]);

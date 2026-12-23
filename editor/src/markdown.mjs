@@ -5,7 +5,7 @@ import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
+import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags, subtreeEnd } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -356,24 +356,44 @@ function keepHidden(tr) {
   }
   if (!hit) return tr;
   const { head } = state.selection.main;
-  if (changes.length === 1 && reach === head && head < hit.home) return { changes: { from: head, to: hit.home }, selection: { anchor: head },
-    userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
+  if (changes.length === 1 && reach === head && head < hit.home) return toTitleEnd(state, head, hit.home);
   return { selection: { anchor: Math.min(Math.max(head, hit.edge), hit.lineTo) }, effects: openDates.of(null), scrollIntoView: true };
+}
+// Deletes the rest of a title, keeping the closing marks of formatting that began before the caret.
+function toTitleEnd(state, head, end) {
+  const around = state.field(visual).spans.filter(({ open, close }) => open.to <= head && head <= close.from && close.to <= end);
+  let from = head;
+  for (const { open } of around) if (open.to === head) from = Math.min(from, open.from);
+  const kept = around.filter(({ open }) => open.from < from).sort((a, b) => a.close.from - b.close.from);
+  // A space left against a closing mark would make it literal.
+  for (const { name, open } of kept) if (name !== "InlineCode" && name !== "Link")
+    from = open.to + state.sliceDoc(open.to, from).trimEnd().length;
+  const changes = [];
+  let at = from === head ? head : from;
+  for (const { close } of kept) {
+    if (close.from > at) changes.push({ from: at, to: close.from });
+    at = Math.max(at, close.to);
+  }
+  if (end > at) changes.push({ from: at, to: end });
+  // Not one of the names the marker repair answers to: the marks are already balanced.
+  return { changes, selection: { anchor: from }, userEvent: "delete.title", scrollIntoView: true };
 }
 // Text dropped on the words goes to the end of the title, or, when it is several lines, after the task.
 function clearOfWords(tr, shut) {
   const changes = [];
   let landed = null;
   tr.changes.iterChanges((from, to, _a, _b, inserted) => {
-    const entry = from === to && inserted.length && shut.find(entry => from >= entry.edge && from > entry.home && from <= entry.lineTo);
+    // Lines that already bring their own break are placed: they were put after the task.
+    const entry = from === to && inserted.length && !(inserted.lines > 1 && !inserted.line(1).length) &&
+      shut.find(entry => from >= entry.edge && from > entry.home && from <= entry.lineTo);
     if (!entry) return changes.push({ from, to, insert: inserted });
     const several = inserted.lines > 1, text = several ? Text.of(["", ""]).append(inserted) : inserted;
-    landed = { at: several ? entry.lineTo : entry.home, length: text.length };
+    landed = { at: several ? subtreeEnd(tr.startState.doc, tr.startState.doc.lineAt(entry.lineTo)) : entry.home, length: text.length, lead: several ? 1 : 0 };
     changes.push({ from: landed.at, insert: text });
   });
   if (!landed) return tr;
   const set = tr.startState.changes(changes), end = set.mapPos(landed.at, -1) + landed.length;
-  return { changes: set, selection: { anchor: end - landed.length, head: end }, userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
+  return { changes: set, selection: { anchor: end - landed.length + landed.lead, head: end }, userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
 }
 
 // Left and Right, by character or word, go into the words.
@@ -445,7 +465,6 @@ export const visual = StateField.define({
     EditorView.decorations.compute([field, opened, "selection"], taskDateDecorations),
     dateKeys,
     dateClicks,
-    EditorState.transactionFilter.of(keepHidden),
     EditorState.transactionFilter.of(tr => separateFromTables(tr, field)),
     // Native cut/paste and platform word/line deletion can cross one side
     // of a pair. Only repair a single replacement, never composition or undo.
@@ -464,6 +483,7 @@ export const visual = StateField.define({
       });
       return repairs.length ? [tr, { changes: repairs }] : tr;
     }),
+    EditorState.transactionFilter.of(keepHidden),
     EditorState.transactionFilter.of(tr => avoidBarriers(tr, field)),
     EditorState.transactionFilter.of(tr => keepMetadata(tr, field)),
     EditorView.atomicRanges.of(view => view.state.field(field).atomic),

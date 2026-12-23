@@ -28,7 +28,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
-import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd, dateFields } from "./tasks.mjs";
+import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd, dateFields, subtreeEnd } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { columnHold, focusModes, glideToCaret } from "./focus.mjs";
@@ -504,24 +504,30 @@ export class Writing {
   // nothing, and lines pasted into a Task's title go after the line, which keeps its tag and dates.
   keepTask(tr) {
     const paste = tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop");
-    if (!this.app?.tasks || !tr.docChanged || !(paste || tr.isUserEvent("delete")) || !tr.startState.field(visual, false)) return tr;
+    // A deletion the browser makes by itself arrives as typing that inserts nothing.
+    const typed = tr.isUserEvent("input.type") && !tr.isUserEvent("input.type.compose");
+    if (!this.app?.tasks || !tr.docChanged || !(paste || typed || tr.isUserEvent("delete")) || !tr.startState.field(visual, false)) return tr;
     const changes = [];
     tr.changes.iterChanges((from, to, at, end, text) => changes.push({ from, to, at, text }));
-    if (changes.length !== 1) return tr;
+    if (changes.length !== 1 || typed && changes[0].text.length) return tr;
     const [{ from, to, at, text }] = changes, line = tr.startState.doc.lineAt(from);
     const block = tr.startState.field(visual).blocks.get(line.from);
     if (block?.task == null) return tr;
     if (!paste) {
       const tail = tailStart(line.text), empty = to <= line.to && tail !== null && tail <= block.raw.length;
-      return empty && /\]\s\s/.test(line.text) && /\]\s?(?:#task|📅|⏰|\()/u.test(tr.newDoc.lineAt(at).text) ? [] : tr;
+      if (!empty || !tr.startState.selection.main.empty) return tr;
+      // A deletion that starts in the blank before the tag or date must leave two spaces there.
+      const start = line.from + block.raw.length, blank = start + /^\s*/.exec(line.text.slice(block.raw.length))[0].length;
+      return from >= start && from < blank && /\]\s\s/.test(line.text) && !/\]\s\s+(?:#task|📅|⏰|\()/u.test(tr.newDoc.lineAt(at).text) ? [] : tr;
     }
     const tail = tailStart(line.text);
     if (tail === null) return tr;
     const start = line.from + block.raw.length, tagFrom = line.from + Math.max(tail, block.raw.length);
     if (text.lines < 2 || from < start || to > tagFrom) return tr;
     const first = text.line(1).text, rest = text.sliceString(text.line(2).from);
-    return { changes: [{ from, to, insert: first }, { from: line.to, insert: "\n" + rest }],
-      selection: { anchor: line.to - (to - from) + first.length + 1 + rest.length },
+    const after = subtreeEnd(tr.startState.doc, line);
+    return { changes: [{ from, to, insert: first }, { from: after, insert: "\n" + rest }],
+      selection: { anchor: after - (to - from) + first.length + 1 + rest.length },
       annotations: full, userEvent: tr.annotation(Transaction.userEvent), scrollIntoView: true };
   }
   // Where Checklist can be, and the line can carry the tag: no block id to stay last, and not already in Tasks.

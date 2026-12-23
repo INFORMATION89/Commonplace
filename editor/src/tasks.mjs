@@ -259,3 +259,15 @@ export function taskLineEnd(text) {
   if (!box || !found || !undatedTags(text).some(({ from }) => from === found.index + found[1].length)) return null;
   return { from: found.index, title: text.slice(Math.min(box[0].length, found.index), found.index).trim() };
 }
+// Where lines that follow a task go: after it and the more indented lines that are its own.
+export function subtreeEnd(doc, line) {
+  const depth = text => /^[\t ]*/.exec(text)[0].length, own = depth(line.text);
+  let end = line.to;
+  for (let number = line.number + 1; number <= doc.lines; number++) {
+    const next = doc.line(number);
+    if (!next.text.trim()) continue;
+    if (depth(next.text) <= own) break;
+    end = next.to;
+  }
+  return end;
+}

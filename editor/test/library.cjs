@@ -865,6 +865,57 @@ suite({
     assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
   },
 
+  async "Several lines dropped into a task go after it and its subtasks, with one line break"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const drop = async (x, y) => { await page.evaluate(([clientX, clientY]) => {
+      const dataTransfer = new DataTransfer(); dataTransfer.setData("text/plain", "Z\nY");
+      document.querySelector(".cm-content").dispatchEvent(new DragEvent("drop", { clientX, clientY, dataTransfer, bubbles: true, cancelable: true }));
+    }, [x, y]); await settle(); };
+    for (const tail of [" 📅 2027-01-05", " #task"]) for (const sub of ["", "\n  - [ ] sub"]) for (const where of ["title", "words"]) {
+      const doc = "- [ ] abc def" + tail + sub;
+      await start(doc);
+      const at = await page.evaluate(inTitle => {
+        const line = document.querySelector(".cm-line");
+        if (!inTitle) { const box = [...line.querySelectorAll("[contenteditable=false]")].at(-1).getBoundingClientRect(); return [box.right - 2, box.y + box.height / 2]; }
+        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange();
+        for (let node; (node = walk.nextNode());) if (node.data.includes("def")) { range.setStart(node, node.data.indexOf("def")); break; }
+        const box = range.getBoundingClientRect(); return [box.x, box.y + box.height / 2];
+      }, where === "title");
+      await drop(...at);
+      const dropped = where === "title" ? "- [ ] abc Zdef" + tail + sub + "\nY" : doc + "\nZ\nY";
+      assert.equal(await text(), dropped, where + tail + sub);
+      await type("q");
+      assert.equal(await text(), where === "title" ? dropped + "q" : doc + "\nq", where + tail + sub);
+      for (let i = 0; i < 3 && await text() !== doc; i++) await key("ControlOrMeta+z");
+      assert.equal(await text(), doc, "Undo " + where + tail + sub);
+    }
+  },
+
+  async "Deleting to the end of the line inside formatting keeps the marks balanced"({ call, run, page, key, type, settle, message }) {
+    if (process.platform !== "darwin") return;
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const end = "Meta+ArrowRight";
+    for (const tail of [" 📅 2027-01-05", " #task"])
+      for (const [title, lefts, left] of [["a **bcd**", 1, "a **bc**"], ["a [bcd](u)", 1, "a [bc](u)"], ["a `bcd`", 1, "a `bc`"], ["**bcd** efg", 5, "**bc**"], ["a **b cd**", 2, "a **b**"]])
+        for (const press of ["Control+k", "Meta+Delete"]) {
+          await start("- [ ] " + title + tail); await key(end);
+          for (let i = 0; i < lefts; i++) await key("ArrowLeft");
+          await key(press);
+          assert.equal(await text(), "- [ ] " + left + tail, press + " " + title + tail);
+        }
+  },
+
+  async "Forward deletion in an empty Task with a tag and a date keeps both apart from new text"({ call, run, page, key, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const doc = "- [ ]  #task 📅 2027-01-05", end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    for (const press of [process.platform === "darwin" ? "Alt+Delete" : "Control+Delete", null]) {
+      await start(doc); await key(end);
+      if (press) await key(press); else { await page.evaluate(() => document.execCommand("forwardDelete")); await settle(); }
+      await type("m");
+      assert.equal(await text(), "- [ ] m #task 📅 2027-01-05", press ?? "browser");
+    }
+  },
+
   async "What is typed in an empty dated Task stays apart from its date"({ call, run, page, type, settle, message }) {
     const { text, start } = tasked({ call, run, page, settle, message });
     await start("- [ ]  📅 2027-01-05");
