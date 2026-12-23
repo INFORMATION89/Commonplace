@@ -496,16 +496,19 @@ final class NotesModel {
 
     /// After a plain save only that note's rows can differ, and listing the library would stall the typing. The
     /// sections sort their rows themselves; the rows keep their place for those that sort alike.
-    private func tasksSaved(_ note: NoteContent) {
+    private func tasksSaved(_ note: NoteContent, was saved: String? = nil) {
         let meta = note.meta
+        // An edit to the `id:` line saves the note under another id: the rows under the old one go too.
+        let ids = [meta.id, saved ?? meta.id]
+        if let saved, saved != meta.id { tasksRead[saved] = nil }
         let lines = TaskLine.all(in: note.text)
         tasksRead[meta.id] = (
             meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text))
         if showingTasks {
-            var next = tasks.filter { $0.noteID != meta.id }
+            var next = tasks.filter { !ids.contains($0.noteID) }
             next.insert(
                 contentsOf: lines.map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) },
-                at: tasks.firstIndex { $0.noteID == meta.id } ?? next.endIndex)
+                at: tasks.firstIndex { ids.contains($0.noteID) } ?? next.endIndex)
             if next != tasks { tasks = next }
         }
         tasksMayHaveChanged?()
@@ -1370,7 +1373,7 @@ final class NotesModel {
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
                     text: same(note.text, taken.text) ? nil : note.text)
                 updateRow(note.meta)
-                tasksSaved(note)
+                tasksSaved(note, was: current.meta.id)
                 return .saved
             case .conflict(let copy):
                 open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session)

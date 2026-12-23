@@ -66,6 +66,16 @@ import Testing
         #expect(rig.model.tasks.filter { $0.noteID == "a" }.map(\.task.title) == ["Lime", "Sand", "Water"])
     }
 
+    @Test func anEditedIDLineLeavesNoRowsUnderTheOldID() async {
+        let rig = await shown()
+        let (reads, listings) = (rig.store.reads, rig.store.listings)
+        rig.store.savesUnder = "z"
+        await edit(rig) { $0.replacingOccurrences(of: "id: a\n", with: "id: z\n") }
+        #expect(rig.model.tasks.map(\.noteID).sorted() == ["b", "z", "z"])
+        #expect(open(rig) == ["Lime", "Other", "Sand"])
+        #expect(rig.store.reads == reads && rig.store.listings == listings)
+    }
+
     /// Note "a" changed outside while the page holds typing that is not saved yet.
     private func changedUnderTyping(_ rig: Rig) {
         rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] Theirs #task\n")

@@ -267,6 +267,9 @@ final class FakeStore: NoteStoring {
         return .saved(file: library)
     }
 
+    /// The id the next save returns, as after an edit to the note's `id:` line.
+    var savesUnder: String?
+
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
         try check("save")
         duringSave?()
@@ -289,7 +292,13 @@ final class FakeStore: NoteStoring {
         entry.text = written
         clock += 1
         entry.meta.modifiedMs = clock
-        notes[id] = entry
+        // The core files a note under the id its saved `id:` line names.
+        if let renamed = savesUnder {
+            savesUnder = nil
+            notes[id] = nil
+            entry.meta.id = renamed
+        }
+        notes[entry.meta.id] = entry
         return .saved(note: NoteContent(meta: entry.meta, text: written, hash: Self.hash(written)))
     }
 
