@@ -114,8 +114,9 @@ export class NativeHost {
     const grip = event.target.closest?.(".tablegrip");
     if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
-    const link = pos !== null && !!event.target.closest(".link") ? pos : null;
-    const found = link !== null && linkAt(view.state, link), target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
+    const found = pos !== null && !!event.target.closest(".link") && linkAt(view.state, pos);
+    // A number is sent only for something found and held, never a bare position an older place could answer to.
+    const link = found ? pos : null, target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
     if (found) this.writing.hold("contextLink", found.from, found.to, link);
     if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
     this.post({ type: "context", editor: !!inText, link,

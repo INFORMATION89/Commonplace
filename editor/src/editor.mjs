@@ -22,7 +22,7 @@ import { dragField, slide, still } from "./dropslot.mjs";
 import { LinkHover } from "./hover.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { Places } from "./places.mjs";
-import { linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
+import { linkFrom, linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
 import { symbolOf } from "./site-icons.mjs";
 import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
@@ -288,7 +288,7 @@ export class Writing {
   get text() { return markdownText(this.view.state); }
   // A span the app is about to be told of, by where it starts or by another position in it.
   places = new Places();
-  hold(kind, from, to, at = from) { this.places.hold(kind, at, from, to, this.view.state.doc); }
+  hold(kind, from, to, at = from, draft) { this.places.hold(kind, at, from, to, this.view.state.doc, draft); }
   holdLine(kind, position) { this.hold(kind, position, this.view.state.doc.lineAt(position).to); }
   // Where a position the app sends back now is; -1, which holds nothing, when its text is gone.
   placed(kinds, position) {
@@ -392,7 +392,7 @@ export class Writing {
     switch (id) {
       case "undo": return undo(view);
       case "redo": return redo(view);
-      case "link": { const draft = linkDraft(view.state); if (draft) { this.hold("link", draft.from, draft.to); this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); } return !!draft; }
+      case "link": { const draft = linkDraft(view.state); if (draft) { this.hold("link", draft.from, draft.to, draft.from, draft); this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); } return !!draft; }
       case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
       case "indent": case "outdent": return this.indent(id === "indent");
       case "moveUp": case "moveDown": return this.move(id === "moveUp");
@@ -612,6 +612,8 @@ export class Writing {
   }
   async addFiles(files) {
     const note = this.note;
+    // Never into another note, or one loaded again, while a file is being read.
+    const moved = () => this.note !== note && (this.host.notice("The note changed, so the files were not added."), true);
     for (const file of files) {
       // Size and kind are checked before a byte is read.
       const refused = refusal(file.name, file.size);
@@ -623,9 +625,9 @@ export class Writing {
         continue;
       }
       const broken = assetLimits.imageTypes.includes(file.type) && !(await decodes(file));
+      if (moved()) break;
       const source = this.app ? await this.app.keep({ name: file.name, type: file.type, bytes }) : this.addAsset({ name: file.name, type: file.type, bytes, broken });
-      // Never into another note opened while the file was being read.
-      if (this.note !== note) break;
+      if (moved()) break;
       if (source) this.insertAsset({ source, alt: file.name.replace(/\.[^.]+$/, "") });
     }
     this.publish();
@@ -669,24 +671,28 @@ export class Writing {
     else this.insertTable(rows);
     return true;
   }
-  // A link pasted over words: ask before anything changes, and act only if the
-  // same note still has the same text and selection.
+  // A link pasted over words: ask before anything changes, and act only where
+  // those words still stand in the same note.
   offerLink(data, url, draft) {
-    const { view } = this, note = this.note, { doc, selection } = view.state, short = readableLabel(url, pastedTitle(data, url), this.linkDisplay);
+    const { view } = this, note = this.note, short = readableLabel(url, pastedTitle(data, url), this.linkDisplay);
     this.chooser?.close();
     this.host.hideTools?.();
+    this.hold("paste", draft.from, draft.to);
+    const place = () => this.places.find(["paste"], draft.from, view.state.doc);
     this.chooser = pasteChooser({
-      rect: () => this.rect(draft.from, draft.to),
+      rect: () => { const { from, to } = place() ?? draft; return this.rect(from, to); },
       choices: [{ id: "keep", title: "Link Selected Text", preview: draft.text }, { id: "replace", title: "Replace with Link", preview: short }],
       url,
       done: (choice, refocus) => {
         this.chooser = null;
         if (refocus) view.focus();
-        if (!choice || this.note !== note || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
-        const change = linkChange(view.state, draft, choice === "keep" ? draft.text : short, url);
+        const found = choice && this.note === note && place();
+        if (!found) return;
+        const moved = { ...draft, from: found.from, to: found.to };
+        const change = linkChange(view.state, moved, choice === "keep" ? draft.text : short, url);
         // The linked words stay selected.
         const insert = change.changes.insert;
-        this.dispatch(view, { changes: change.changes, selection: { anchor: draft.from + 1, head: draft.from + insert.lastIndexOf("](") } }, "input.paste");
+        this.dispatch(view, { changes: change.changes, selection: { anchor: moved.from + 1, head: moved.from + insert.lastIndexOf("](") } }, "input.paste");
       },
     });
   }
@@ -726,7 +732,7 @@ export class Writing {
     // Only the place the form was opened for, wherever it has moved to.
     const { view } = this, place = this.places.find(["link"], asked, view.state.doc);
     if (!place) { this.host.notice("The text this link was for has changed. Nothing was added."); return false; }
-    const { from, to } = place, draft = linkAt(view.state, from) ? linkDraftAt(view.state, from) : { from, to, text: view.state.sliceDoc(from, to), existing: false };
+    const draft = { ...place.draft, from: place.from, to: place.to };
     const change = linkChange(view.state, draft, text, url);
     if (!change) return false;
     this.dispatch(view, change);
@@ -734,11 +740,13 @@ export class Writing {
     return true;
   }
   linkAction({ action, position }) {
-    return this.actOnLink(action, position === undefined ? undefined : this.placed(["link", "contextLink"], position));
+    const at = position === undefined ? undefined : this.placed(["link", "contextLink"], position);
+    if (at < 0) this.host.notice(action === "remove" ? "The link has changed. Nothing was removed." : "The link has changed. Nothing was done.");
+    return this.actOnLink(action, at);
   }
   actOnLink(action, position) {
     if (position < 0) return false;
-    const { view } = this, link = linkAt(view.state, position ?? view.state.selection.main.head);
+    const { view } = this, link = (position === undefined ? null : linkFrom(view.state, position)) ?? linkAt(view.state, position ?? view.state.selection.main.head);
     if (!link) return false;
     if (action === "open") { const url = safeUrl(link.url); if (url) this.host.open(url); else this.host.notice("Only web and email links can be opened."); }
     if (action === "copy") this.host.copy(link.url);
@@ -1180,7 +1188,8 @@ export class Writing {
       this.painted = this.flight = null;
     }
     if (update.docChanged || update.selectionSet) {
-      this.chooser?.close();
+      // The app's own changes (a first save's header) leave the question standing; anything the person does ends it.
+      if (update.selectionSet || !update.transactions.every(tr => !tr.docChanged || tr.annotation(trusted))) this.chooser?.close();
       this.hover?.hide();
     }
     // The keyboard moving the caret into a link shows where it goes, as resting the pointer there does.
@@ -1309,4 +1318,3 @@ export class Writing {
 
 const box = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
 const localStylesExtension = styles => [localStyles, styles.decorations()];
-const linkDraftAt = (state, pos) => linkDraft(state.update({ selection: EditorSelection.cursor(pos) }).state);

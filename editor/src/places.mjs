@@ -5,9 +5,10 @@ import { MapMode } from "@codemirror/state";
 export class Places {
   held = new Map();
   // `at` is the number the app was given; `from` and `to` are the text it stands for.
-  hold(kind, at, from, to, doc) {
+  // `draft` is what the app was told about the place, so its answer is read as it was asked.
+  hold(kind, at, from, to, doc, draft) {
     this.held.delete(kind);
-    this.held.set(kind, { at, from, to, words: doc.sliceString(from, to) });
+    this.held.set(kind, { at, from, to, words: doc.sliceString(from, to), draft });
   }
   changed(changes) {
     for (const place of this.held.values()) {
@@ -24,6 +25,6 @@ export class Places {
   find(kinds, at, doc) {
     const place = [...this.held].reverse().find(([kind, place]) => kinds.includes(kind) && place.at === at)?.[1];
     if (!place) return undefined;
-    return place.from !== null && doc.sliceString(place.from, place.to) === place.words ? { from: place.from, to: place.to } : null;
+    return place.from !== null && doc.sliceString(place.from, place.to) === place.words ? { from: place.from, to: place.to, draft: place.draft } : null;
   }
 }

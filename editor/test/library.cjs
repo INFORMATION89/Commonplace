@@ -210,6 +210,23 @@ suite({
     assert.equal((await sent("title")).length, 0);
   },
 
+  async "a question about a pasted link stays through a first save and lands on its words"({ call, page, settle }) {
+    const before = "see the tables now\n";
+    await call("open", { session: "s1", id: ID, title: "Plan", text: before, hash: "h1" });
+    await page.focus(".cm-content");
+    await page.keyboard.press("ControlOrMeta+Home");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+    for (let i = 0; i < 10; i++) await page.keyboard.press("Shift+ArrowRight");
+    await page.evaluate(() => { const data = new DataTransfer(); data.setData("text/plain", "https://example.com/t");
+      document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); });
+    const taken = await take(call);
+    await call("saved", { session: "s1", revision: taken.revision, id: ID, hash: "h2", text: front(ID) + before });
+    await settle();
+    await page.keyboard.press("Enter");
+    await settle();
+    assert.equal((await take(call)).text, front(ID) + "see [the tables](https://example.com/t) now\n");
+  },
+
   async "saving that adds the id line is applied around anything typed since, outside undo, without moving the caret"({ call, page, settle, sent }) {
     // A note without an id: the core adds the block on its first save.
     const before = "# Plan\n\nFirst line\n";

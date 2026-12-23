@@ -23,7 +23,7 @@ function page(doc, anchor, head = anchor) {
     writing.places.changed(tr.changes);
   }
   return { writing, notices, update, text: () => state.doc.toString(),
-    open() { const draft = linkDraft(state); writing.hold("link", draft.from, draft.to); return draft; } };
+    open() { const draft = linkDraft(state); writing.hold("link", draft.from, draft.to, draft.from, draft); return draft; } };
 }
 const save = (writing, draft, text = draft.text || "word") => writing.applyLink({ ...draft, text, url: "https://example.org/x" });
 const firstSave = update => update({ changes: { from: 0, insert: header }, annotations: trusted.of(true) });
@@ -81,10 +81,46 @@ test("a link removed from the form or a menu is the one that was meant", () => {
   assert.equal(text(), header + "[a](https://a.example) b");
   assert.equal(writing.linkAction({ action: "remove", position: 24 }), false);
 });
-test("a file read while another note is opened is not put into it", async () => {
-  const { writing, text } = page(short, 0);
-  writing.app = { keep: async () => { writing.note = {}; return "attachments/a.txt"; } };
-  writing.insertAsset = () => assert.fail("inserted into the other note");
-  await writing.addFiles([{ name: "a.txt", size: 1, type: "text/plain", arrayBuffer: async () => new ArrayBuffer(1) }]);
-  assert.equal(text(), short);
+test("a link made beside another leaves that one alone", () => {
+  const old = "[a](https://example.com/x)", added = "[words](https://example.org/x)";
+  for (const [doc, anchor, head, expected] of [
+    [old + "words here", old.length, old.length + 5, old + added + " here"],
+    [old + "words here", old.length + 5, old.length, old + added + " here"],
+    ["words" + old, 0, 5, added + old],
+  ]) {
+    const { writing, open, text } = page(doc, anchor, head), draft = open();
+    assert.equal(draft.existing, false);
+    assert.equal(save(writing, draft), true);
+    assert.equal(text(), expected);
+  }
+});
+test("the second of two touching links is the one edited and removed", () => {
+  const first = "[a](https://a.example)", doc = first + "[b](https://b.example)";
+  const edited = page(doc, first.length + 2);
+  assert.equal(save(edited.writing, edited.open(), "c"), true);
+  assert.equal(edited.text(), first + "[c](https://example.org/x)");
+  const removed = page(doc, first.length + 2), draft = removed.open();
+  assert.equal(removed.writing.linkAction({ action: "remove", position: draft.from }), true);
+  assert.equal(removed.text(), first + "b");
+});
+test("removing a link whose words changed says so", () => {
+  const { writing, notices, update, open, text } = page("[tides](https://a.example)", 2), draft = open();
+  update({ changes: { from: 3, insert: "y" } });
+  const before = text();
+  assert.equal(writing.linkAction({ action: "remove", position: draft.from }), false);
+  assert.equal(text(), before);
+  assert.equal(notices.length, 1);
+});
+test("files are neither kept for nor put into a note that changed, and it is said once", async () => {
+  for (const during of ["read", "keep"]) {
+    const { writing, notices, text } = page(short, 0), kept = [];
+    const change = when => { if (when === during) writing.note = {}; };
+    writing.app = { keep: async file => { kept.push(file.name); change("keep"); return "attachments/" + file.name; } };
+    writing.insertAsset = () => assert.fail("inserted into the other note");
+    const file = name => ({ name, size: 1, type: "text/plain", arrayBuffer: async () => { change("read"); return new ArrayBuffer(1); } });
+    await writing.addFiles([file("a.txt"), file("b.txt")]);
+    assert.equal(kept.length, during === "read" ? 0 : 1);
+    assert.equal(notices.length, 1);
+    assert.equal(text(), short);
+  }
 });
