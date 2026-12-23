@@ -51,7 +51,7 @@ See [writing research](WRITING_EXPERIENCE_RESEARCH.md) and D-031. Exactly two ed
 
 See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 
-- Home is a personal desk canvas for quick capture, loose notes/stickies, manual groups and binders, not a rendering of the whole library.
+- Home is the desk, the main view of the library, and always shows its sections, notebooks, loose notes and stickies. List is secondary and is built first because it is easier to start with. See [the decision](DECISIONS.md#d-032-addendum--the-desk-is-the-main-view).
 - Binder opens as a structured notebook bookshelf; Notebook is a more contained canvas with pages as anchors. Sticky notes, tasks and reminders can appear in Home, Binder and Notebook contexts; page stickies may overlay or accompany pages without rewriting their Markdown. Exact placement, reference/move semantics and storage contracts remain open.
 - Full global and scoped library lists, optional split editor, last-edited grouping, title/preview/path, collapsible sidebar and Show on canvas (focus an existing object or containing collection). Switching presentation never creates cards or moves content. Quick view switching and configurable defaults are design goals; shortcut mapping and persistence remain open.
 - Keep D-010 Books/Sections/Pages disk mapping and D-011 task/reminder contract unchanged until separately approved. Binder/notebook are visual design concepts, not an approved migration.
@@ -60,7 +60,7 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 
 ### List and Canvas on Android and desktop
 
-Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home is a manually arranged workspace. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
+Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home, the desk, is the main view of the library and fills itself; people arrange what is there. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
 
 ## 1. Product delivery roadmap (active order)
 
@@ -72,7 +72,7 @@ Each slice delivers an observable end-to-end workflow; build only the core, UI a
 | Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
-| Spatial workspace | Arrange existing notes on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
+| Spatial workspace | See and arrange the library on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
 | Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
 
 W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
@@ -113,6 +113,75 @@ The owner’s screenshot shows All Notes with eight entries, “Untitled 4” op
 - [ ] **UI8 High — Verify the whole flow once.** Use mixed-length notes with headings, paragraphs, lists and images. Search inside a binder, select several rows, pin, delete and undo. Check keyboard and VoiceOver access, focus, selection and scrolling as rows move. Open and close inspector Find without losing the writing position. Check what ⌘N does from an empty binder and whether its hint explains the return to All Notes. Record unexpected behavior separately from design preferences.
 
 **Finish the batch** with the Mac README checks and focused regression tests. Use UI8 for the shared live check. Follow [proportionate testing](../rules.md#12-testing-and-verification) for screenshots and accessibility. Record results, open choices and unverified items in the handoff. Require independent review of deletion, pins and recovery before merge. Stay within the Mac app. New sorting controls and binder management are outside this batch.
+
+### Pending editor and task work
+
+Mac List assignments must check the [approved control placement map](LIST_AND_CANVAS.md#mac-control-placement) first. Include normal, narrow and hidden-list comparisons in acceptance. Model: GPT-6.
+
+Model: GPT-6.3 Astra · Batch preparation only. Owner approved offline icon reuse, global and per-link display choices and the unified Tasks destination. The task ranges below expand existing work. Count each user outcome once.
+
+| Work | Ready to specify or verify now | Resolve before dependent implementation |
+|---|---|---|
+| [E11–E19](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) | Global default, individual label choices, compact offline fallback, destination fidelity, bundled symbols and integrated paste checks | Check terms for each asset. Defer remote titles and URL cleaning |
+| [L11–L20](LIST_AND_CANVAS.md#daily-use-follow-through) | Wada previews, row density comparison, context menus, keyboard, empty states and return paths | Sticky and workspace persistence, populated container operations |
+| [B1–B10](LIST_AND_CANVAS.md#notebooks-from-creation-to-return) · approved Mac book design | Book creation sheet, curated symbols, Wada pairs, direct and nested browsing, book-first search, return paths and Book Info | Verify direct creation and review populated moves separately |
+| [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac) · approved design | Standard and Compact rows, excerpts, dates, ordering, pins and preference retention | Test both densities before settling row sizes |
+| [L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) · approved design | Context menus, selection feedback, mixed pins, keyboard and command targets | MR1–MR3 remain paused. Batch filing requires separate safeguards |
+| [S1–S12](LIST_AND_CANVAS.md#sticky-acceptance-tasks) · L19 detail | Approved Wada sticky design, mixed rows, filters, body focus and two-way conversion | Type and color persistence, scoped creation and PSC behavior |
+| [Q1–Q7](LIST_AND_CANVAS.md#quick-sticky-on-mac) · approved design | Separate Mac window and configurable global shortcut while running, resume, float, finish and return | Verify independent drafts and complete independent save and recovery review |
+| [T2–T11](DESIGN_DIRECTION.md#task-and-reminder-trial) | Unified Tasks destination, independent due dates and reminders, four repeat frequencies, navigation and missed-alert scenarios | Storage, calendar and alert delivery rules and PSC |
+
+Model: GPT-6.3 Astra · Await owner release alongside the List trial. [E1–E6](WRITING_EXPERIENCE_RESEARCH.md#inline-menus-and-editing-follow-up) cover shared menu placement, edge handling, slash dismissal and return, paste choices, checkbox motion and selected strikethrough color. [E7–E10](WRITING_EXPERIENCE_RESEARCH.md#link-actions-and-selection-priorities) cover link menus, click and hover, compact labels, site identity and contextual formatting. Remove Link already exists. L4 uses the existing Wada colors.
+
+- [ ] **T1 · Tasks and reminders.** Continue [D-011](DECISIONS.md#d-011-addendum--optional-task-due-dates) and the [existing experience study](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). From a checkbox set or clear a deadline with optional time and independently add or remove a timed alert. Find the task in List, return to its exact line, complete and reopen it. Cover permission refusal, rescheduling, relaunch, time-zone changes and duplicate alerts across devices. Settle representation and PSC behavior before implementing shared storage.
+
+### First Mac trial batch
+
+Model: GPT-6 · Owner approved Batch 1 for local work only. Opus coordinates and reviews. Sonnet implements both assignments. The coordinator first reconciles local research and integrated app changes on a shared starting revision. Verify the placement map and recent toolbar, inspector and link work are present in the Batch 1 worktree. Check active ownership before assigning files. Preserve the paused recovery worktree.
+
+| Owner | Usable outcome | Acceptance before integration |
+|---|---|---|
+| Mac List | Browse, distinguish and return to notes. L1–L3, L5–L6 and L21–L27. Include L10 return checks using existing destinations. Own the list, sidebar, inspector spacing and Mac app checks. | Compare both densities with 8 and 80 notes, duplicate titles and empty previews. Switch order, search, clear, quit and reopen. Verify pin order, selection, scroll and writing position. Record slow and fast single-note drags before and after. Limit changes to feedback and layout. |
+| Inline editor | Select, format and follow links without overlapping menus. E1–E8 and E10 using existing editor and host capabilities. Own editor behavior and inline menu presentation. | Try both viewport edges, small scrolls, dismissal and return, right-click, link paste over selected text, cancel and Undo. Check checkbox motion, strike color and Reduce Motion. Preserve existing Remove Link. No new remote requests. |
+
+**Deferred acceptance after both batches and explicit owner request.** Use one integrated synthetic build. In a narrow window find one of two identically named notes, edit a link, return to the list and verify the other note stayed untouched. Repeat with keyboard and VoiceOver. Capture the normal and narrow layouts. Record failures and unverified cases before the daily-use trial.
+
+**Keep out of this release.** No placeholder controls for future features. Hold new file operations, command targeting and recovery, unreliable Created dates, external metadata lookup and storage changes. Next resolve durable book and sticky identity and color, then direct creation and conflict handling. Quick Sticky needs concurrent draft protection. Tasks need reminder delivery and PSC rules.
+
+#### Assignment briefs for the coordinator
+
+Model: GPT-6 · Opus reviews and sends one consolidated assignment to Sonnet. Sonnet owns all code including Settings and host integration in the dedicated Batch 1 worktree. Use local commits, source review, lightweight checks and regression coverage only. No builds, launches, walkthroughs, long suites, pushes, PRs, CI or merges until the owner requests the combined verification pass. Keep recovery paused. No format, bridge or dependency changes without approval.
+
+- **A · Browse and organize.** Deliver the Mac List row above. Apply the [control map](LIST_AND_CANVAS.md#mac-control-placement), [creation and return cases](LIST_AND_CANVAS.md#creation-and-return) for existing actions and [visual checks](DESIGN_DESKTOP.md#mac-list-feedback-and-visual-acceptance). Include empty and filtered states, transient Undo dismissal and accessible alternatives. Stop at existing single-note filing behavior. Leave new container writes and selection command routing untouched.
+- **B · Write and link.** Deliver the Inline editor row above. Include E9 and E11–E18 including the bundled site collection and the E19 default through Sonnet’s Settings integration where supported locally. Check [link display](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) with custom text, a bare URL, offline fallback and an existing icon. Stop before external requests or changes to the saved destination. Keep unapproved controls out of the app.
+- **Coordinator · Integrate and review.** Review host integration, Settings and shared checks. Own the final handoff. Establish whether the current host can pass the default display preference before assigning E19. If unsupported, defer the entire preference until approved. Review the source against both assignments and record all deferred checks for the combined evaluation. Keep independent safety review before merge.
+- **C · Books and stickies, next wave.** After A lands and identity and storage are approved, use B1–B10 and S1–S12 with the creation matrix. Deliver creation, book symbols, Wada colors, filtering, conversion, filing, return and relaunch together. Require independent safety review. Add Q1–Q7 only after concurrent draft protection. Keep populated container changes separate.
+- **D · Tasks, next wave.** After portable task identity, reminder representation and delivery defaults are approved, use [T1–T11](DESIGN_DIRECTION.md#task-and-reminder-trial). Deliver the checkbox-to-Tasks round trip, scheduling, recurrence, cancellation and recovery together. Coordinate shared list and editor changes after A and B. Verify PSC and alert delivery separately before making cross-device claims.
+
+#### Batch 2 storage and sequencing
+
+Model: GPT-6 · [Hybrid storage approved](DECISIONS.md#d-010-addendum--hybrid-storage-for-list). Use the latest reviewed Batch 1 revision as the starting point. Carry forward local design updates without replacing the implementation handoff. Opus coordinates and reviews. Sonnet implements C then D in one dedicated worktree. Keep the combined build deferred.
+
+First compare existing folder roles, note identity, Markdown and PSC support with the approved direction. Resolve the exact write contract and safeguards before dependent edits. Verify duplicate names, moves, offline conflicts, old clients, interrupted writes and concurrent drafts in the review plan. Keep unrelated work moving. Separate source review from deferred live verification and independent safety checks.
+
+### Mac List trial proposal
+
+Model: GPT-6.3 Astra · [Daily use tasks and acceptance run](LIST_AND_CANVAS.md#mac-list-daily-use-trial). Use the first Mac trial batch above for current scope. Resolve book colors, creation, browsing and identity together in L4 and L7–L9. Verify capture and return in L10 throughout. Confirm sticky persistence and any storage changes separately. Independent safety review covers filing, recovery and container changes. The earlier brief below records the starting point.
+
+### Next Mac evaluation build — List presentation and writing character
+
+Model: GPT-6.2 Sol · Development brief for the owner’s evening target. Aim for one integrated synthetic evaluation build. Confirm the starting F7 revision with the owner sessions and use separate worktrees from that base. At review time `289e16c` contained the combined local list and palette changes. Preserve the separate Saved inset work and keep MR1–MR3 paused.
+
+**Integration review.** The completed Saved inset is `26fa903`. A read-only merge preview against `289e16c` combines the Swift edits cleanly and flags competing insertions at the top of the handoff. Preserve both branch entries and the current research. Verify the integrated toolbar once with a narrow window, including count visibility and list collapse. The existing title check compares the entire Saved and Edited label frame, an assumption from the former fixed-width label. If it fails on the natural-width label, check the stable leading position and status readability. The list session owns changes to that check.
+
+| Batch | Build and verify tonight | Separate work after this build |
+|---|---|---|
+| **Mac list presentation** | Use the [approved placements](LIST_AND_CANVAS.md#where-the-list-controls-go). Add View Options beside New Note. Use real available data for Date, Binder and ungrouped views, Title and Last Edited sorting, the location line and Last Edited in Note Info. Add **Show in Binder** and **Note Info** for a single note where the target is known. Check that changing presentation keeps search, the open note and selection. | Review Book rows and grouping on explicitly typed synthetic fixtures if production roles are unavailable. Persistent roles, empty books, filing with Move To, durable creation dates, standalone stickies and sync need their own contracts. |
+| **Writing presets and link icons** | Compare the existing families in the [typography brief](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography). Preview all four proposed looks with the same synthetic notes. Use the chosen comparison in the evaluation build if approved. In Live Preview, show a monochrome site favicon when supplied by existing local data or an evaluation fixture, with a globe fallback. Keep link labels, destinations and source text intact. | Superseded by D-039 for production icons. Use bundled local symbols. |
+
+**Shared walkthrough.** In a wide and narrow Mac window, find two same-named notes in different binders, switch views and open Note Info. Verify the path and date are legible in light and dark. Use keyboard navigation and check accessibility labels. Open a long note title in each preset, inspect its text in source and Live Preview, and test an explicit typography override that matches the old default. Edit a hyperlink and copy its Markdown. Check both the favicon and fallback cases with synthetic data. Record which parts use real library data and which are previews. Use focused checks for each batch and one integrated pass.
+
+**Ownership.** The list session owns the Mac list UI and shared Mac check changes. The writing session owns editor typography and link rendering. Coordinate any toolbar or editor-host changes with their owners before editing shared files. Use isolated builds and synthetic libraries. Keep required safety review and CI before merge.
 
 ## 2. Architecture
 

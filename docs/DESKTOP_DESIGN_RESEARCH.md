@@ -4,9 +4,11 @@
 
 ## A personal desk, with a library behind it
 
+**Corrected 23 December 2026 · Model: Claude Opus 5.6.** This section is the earlier study, with the old names binder and notebook. The owner has since said that [the desk is the main view](DECISIONS.md#d-032-addendum--the-desk-is-the-main-view) and is always populated, and that a loose note dropped on a section is filed there. Where the text below says otherwise, those decisions win. The bookshelf is under review: the [newer desk proposal](LIST_AND_CANVAS.md#how-the-desk-looks-on-the-mac--proposal) moves away from it and is not final.
+
 Use [List and Canvas](LIST_AND_CANVAS.md#home-across-devices) for shared behavior, placement identity and sync questions. This study covers desktop presentation, input and filing alternatives. Model: GPT-6.
 
-Imagine opening Commonplace and seeing two binders — Architecture and Personal — a small “This week” group, a task sticky, a reminder and a saved reference. Capture a thought immediately, arrange it where you want, or find an older note through the library. There is no need to place every note on the desk.
+Imagine opening Commonplace and seeing two binders — Architecture and Personal — a small “This week” group, a task sticky, a reminder and a saved reference. Capture a thought immediately, arrange it where you want, or find an older note through the library.
 
 **Visual direction to compare.** Use the [existing paper and sticky references](DESIGN_DIRECTION.md#home-and-canvas). Try upright covers with a named spine for binders, a distinct face for notebooks, short excerpts for notes and paper tints for stickies. Give a group a label and quiet boundary. Compare overlap with a clear reading order. Keep names recognizable without color. See [Freeform scenes](https://support.apple.com/guide/freeform/navigate-and-present-scenes-frfm7cc55b64/mac) for jumping between areas and [Milanote shortcuts](https://help.milanote.com/en/articles/2110465-create-a-shortcut-to-a-board) for reaching a notebook from Home without changing its filing.
 
@@ -33,7 +35,7 @@ Use a full library list when you want to find something rather than arrange it s
 | Navigation | Collapsible sidebar. |
 | Scope | Global and binder/notebook-scoped lists, with **Show on canvas**. |
 
-Show on canvas focuses an existing card or collection; if a page is not on Home, offer its containing collection or Open in notebook instead of adding a new card. Restore list scope, filters and selection where practical. Filtering, grouping and view switching must not move notes or create cards.
+Show on canvas focuses an existing card or collection; if a page is inside a notebook, offer that notebook instead of adding a new card. Restore list scope, filters and selection where practical. Filtering, grouping and view switching must not move notes or create cards.
 
 Other approaches considered were a list limited to Home objects (too narrow for the library) and a separate library with no contextual connection (weaker continuity). Exact controls, focus transitions and return behavior remain open. Explore independent sort, tag/binder/notebook/device grouping and keyboard scopes. Saved views, multiple-tag semantics and optional small locally cached decorative thumbnails are later questions.
 
@@ -74,7 +76,7 @@ D-010 defines top-level folders as **Books**, folders within them as **Sections*
 Owner questions before adopting a new information architecture:
 
 1. Should Binder and Notebook be display names for Books and Sections, or distinct levels with their own rules? How should direct pages and nested sections open in the new UI?
-2. Is there one Home per library, and should its positions, groups and viewport follow users between devices or stay local? Should later moodboards use the same canvas interactions and remain separate pages?
+2. Should the desk's positions and groups follow people between devices or stay local? There is one desk per library. Should later moodboards use the same canvas interactions and remain separate pages?
 3. Is a sticky simply a visual style for a loose Markdown note? When filing it in a notebook, should Home offer to keep a reference to that page? Can a notebook appear directly on Home as a shortcut?
 
 Record any change to accepted organization in a new, owner-approved decision before changing file semantics or adding migrations. [Decision log](DECISIONS.md) · [Project rules](../AGENTS.md)
