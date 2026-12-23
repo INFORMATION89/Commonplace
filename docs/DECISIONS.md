@@ -746,6 +746,12 @@ When an approved typography update changes a built-in preset, existing notes tha
 
 Model: Claude Sonnet 5.5
 
+### D-109 addendum — Paper grain on Mac (2026-12-22)
+
+On Mac the grain shows only on Everyday with Accent Only. It never shows under Increase Contrast, in print, on stickies or on a chosen paper.
+
+Model: Claude Sonnet 5.6
+
 ## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
 
 Extends [D-010's addendum](#d-010-addendum--explicit-binders-and-books) with the contract it left open. The owner chose option A for both questions.
@@ -839,5 +845,21 @@ Model: Claude Sonnet 5.5
 - **Clearing** a task's last date, reminder or repeat adds `#task` to that line only, also when the note is open (the editor may add it, and take it off again on Undo; owner approval, 2026-12-22); Undo restores the line.
 - **Which note.** Remembered on this device only; nothing new is written to the library. Another device asks once.
 - **Limit.** An existing checkbox is not tagged from inside the editor: that needs a bridge change, which is not approved.
+
+Model: Claude Sonnet 5.6
+
+## D-120 — View Options and Add live in the window toolbar (2026-12-23, owner request relayed by the coordinator)
+
+- View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. This replaces their place in the list header.
+- Recently Deleted has neither. With the list hidden only Add stays.
+- The header keeps Back, book symbol, title menu, count, search, scope and filters.
+
+Model: Claude Sonnet 5.6
+
+## D-121 — Mac Tasks views and Undo (2026-12-23, relayed by the coordinator)
+
+- Inbox is undated tasks in the Tasks note. Today includes overdue. Upcoming is after today. All is every explicit task.
+- A rename from the list changes only the words of one line, and writes nothing when the line cannot be proved to be the same task.
+- Ticking a task always offers Undo.
 
 Model: Claude Sonnet 5.6

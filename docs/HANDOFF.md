@@ -1,5 +1,69 @@
 # Handoff
 
+## Stabilization and tasks batch · 2026-12-23 · Model: Claude Sonnet 5.6
+
+Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.
+
+**Done.**
+- New Task is a floating panel (title, due date and time, reminder, note). Tasks has Inbox, Today, Upcoming and All. Titles and dates are editable from the list; ticking offers Undo. The command palette and New Task share one motion.
+- View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. Recently Deleted has neither. With the list hidden only Add stays. This replaces the header placement in the section below.
+- List headings are small and quiet, and draw no background unless pinned.
+- Mac Everyday note page: Archivo, warm paper in light and dark, still grain. Android unchanged. Left out: the 12 pt paragraph gap (it would make the typed line jump) and warm paper on custom looks saved from Everyday (it needs a new saved field and owner approval).
+- Fixes: title letters typed while the `id:` line changes are kept; a pin that cannot move to a new id is retried and its message stays.
+
+**Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
+
+**Known limits.**
+- The gray band at the top of the list is unresolved and needs the screen. First thing to try: compare without `preferredScrollEdgeEffectStyle = .soft` in `WindowController`.
+- If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
+- A pin still owed to a new id is kept in memory only.
+- A save landing between a rename's read and write makes a conflict copy.
+- Renaming from the list resets the open note's editor undo history.
+- Tasks opens on All. Inbox is the remembered Tasks note, otherwise `Tasks.md`.
+- The core's check that an id is held elsewhere looks only at ids already in memory.
+
+Nothing in this batch has been checked on screen, and the independent safety review is pending.
+
+### Checklist: stabilization and tasks
+
+“Verified” means a check that ran proves it. Screen observations from an earlier build do not count for code changed since.
+
+| Item | Status |
+|---|---|
+| Tasks lists only scheduled or `#task` lines; ordinary checkboxes stay in their notes | Fixed and verified (logic tests) |
+| New Task safety: refusals, taken names, renames, open blocks, “which note” rules | Fixed and verified (logic tests) |
+| Reminder alerts after delete, restore, rename and reuse of a file | Fixed and verified (logic tests) |
+| Complete’s notice says what happened | Fixed and verified (logic tests) |
+| Tasks list follows every write; a leftover row changes nothing and says why | Fixed and verified (logic tests) |
+| Rename a task from the list: only the words of one proven line change | Fixed and verified (logic tests); independent review outstanding |
+| A late or repeated Complete never changes the wrong item; repeats advance the same way from note, list and alert (D-116) | Fixed and verified (logic and editor tests) |
+| Ticking any task offers Undo | Fixed and verified (logic tests) |
+| Title letters and pins when the `id:` line changes | Fixed and verified (logic tests) |
+| Folder move and rename safety, saved order, labels under another spelling | Fixed and verified (logic tests); independent review outstanding |
+| Links keep their place through later changes; `#task` added on clearing a date | Fixed and verified (editor tests) |
+| Link form’s Open button and hover fixes | Implemented, awaiting visual verification |
+| Previewed or chosen font kept on quit and note switch | Implemented, awaiting visual verification (no automated test) |
+| Native toolbar material (D-117) | Implemented, awaiting visual verification |
+| View Options and Add in the toolbar (D-120) | Implemented, awaiting visual verification (placement rule has logic tests) |
+| Small, quiet list headings; Tasks headings match | Implemented, awaiting visual verification |
+| Window: Saved icon spacing, word count, palette shadow, clipping and resize | Implemented, awaiting visual verification |
+| A notice that never leaves | Outstanding: not reproduced, left unchanged |
+| Section and pane motion; palette and New Task motion; Reduce Motion | Implemented, awaiting visual verification |
+| Inspector: permanent tabs, Search spacing, narrow popover | Implemented, awaiting visual verification (inspector rules have logic tests; the self-test assertion has never run) |
+| Appearance: Find a Font, preview revert, width animation, resets, style picker | Implemented, awaiting visual verification |
+| New Task panel: layout, focus, Return, Command-Return, Escape | Implemented, awaiting visual verification |
+| Four task views, click to rename or re-date, list keys, VoiceOver, scroll place | Implemented, awaiting visual verification |
+| Add menu, binder and book menus, folder drag, location in search rows | Implemented, awaiting visual verification |
+| Everyday page: Archivo, warm paper, grain | Implemented, awaiting visual verification |
+| Fullscreen, dark, Increase Contrast, Reduce Transparency, large text | Implemented, awaiting visual verification |
+| Gray band at the top of the list | Outstanding |
+| Alert wiring to notices, New Task “which note” sheet, macOS notification delivery | Outstanding: not tested |
+| 12 pt paragraph gap on Everyday | Blocked by a specific decision: a way that does not move the typed line |
+| Warm paper on custom looks saved from Everyday | Blocked by a specific decision: a new saved field needs owner approval |
+| Tagging an existing checkbox from inside the editor | Blocked by a specific decision: bridge change not approved |
+| Independent data-safety review | Outstanding |
+| App launch, self-test, editor browser suites, Android build, CI | Outstanding: not run |
+
 ## Stabilization batch · combined · 2026-12-22 · Model: Claude Sonnet 5.6
 
 Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/stab-library` merged. Local only; nothing pushed, nothing into main.
@@ -12,7 +76,7 @@ Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/
 - Editor: link form and hover fixes.
 - Folder labels stored under another capitalization follow the folder when it moves or is renamed (limits in D-118).
 - Font list: a previewed font that autosave had already taken is now saved when chosen; a font is never put back into another note; choosing ends the preview at once.
-- Combined: one Add (+) menu (New Note, New Sticky, New Task) in the list header, Tasks view included, and in the toolbar while the list is hidden; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
+- Combined: one Add (+) menu (New Note, New Sticky, New Task) in the window toolbar (D-120), Tasks view included; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
 
 **Next.** Independent data-safety review of the combined branch, then the visual and device checks below.
 

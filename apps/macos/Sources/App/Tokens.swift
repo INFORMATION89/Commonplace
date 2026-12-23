@@ -28,7 +28,6 @@ enum Metric {
   static let bookInk = (light: CGFloat(0.93), dark: CGFloat(0.18))
   /// The list column's one side margin: title, search field, headings and rows line up on it.
   static let listInset = (accessory: CGFloat(14), plain: CGFloat(24))
-  static let listActionSymbol: CGFloat = 15
   /// The note list's lines. A note row is its lines of text plus this padding above and below (less in Compact). A
   /// heading stays short: the system's inset table adds its own space above each later one.
   static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
