@@ -32,7 +32,7 @@ struct Inspector: View {
   /// `searchInInspector`, which also opens the inspector and takes the keyboard; choosing Search again takes it once more.
   private var tabs: some View {
     GlassSwitch(label: "Panel", options: Self.panes.map { GlassSwitchOption(value: $0, name: $0.label, symbol: $0.symbol) },
-      selection: model.pane, size: .tall, again: { pane in if pane == .find { window?.searchInInspector() } }) { pane in show(pane) }
+      selection: model.pane, again: { pane in if pane == .find { window?.searchInInspector() } }) { pane in show(pane) }
   }
   private static let panes: [Pane] = [.info, .outline, .appearance, .find]
 
@@ -77,7 +77,7 @@ struct SearchPane: View {
       }
       HStack {
         GlassSwitch(label: "Matching", options: [GlassSwitchOption(value: true, name: "Similar"), GlassSwitchOption(value: false, name: "Exact")],
-          selection: search.query.fuzzy, size: .compact, fills: false) { fuzzy in model.send("search", ["fuzzy": fuzzy, "text": text]) }
+          selection: search.query.fuzzy, fills: false) { fuzzy in model.send("search", ["fuzzy": fuzzy, "text": text]) }
         Menu {
           Toggle("Match Case", isOn: option("matchCase", \.matchCase))
           Toggle("Match Accents", isOn: option("matchAccents", \.matchAccents))
