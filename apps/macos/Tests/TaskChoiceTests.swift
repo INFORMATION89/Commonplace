@@ -388,4 +388,42 @@ struct TaskHoldTests {
     #expect(rig.model.notice?.message.contains("“First”") == true)
     #expect(rig.model.notice?.message.contains("“Second”") == true)
   }
+
+  @Test(arguments: ["a", "b"], [false, true])
+  func aRenameDroppedByTheQuitsOwnAddHoldsIt(target: String, running: Bool) async {
+    let rig = await listed("- [ ] A #task\n")
+    rig.note("b", body: "Words\n")
+    let a = rig.model.tasks[0]
+    rig.model.beginRename(a)
+    rig.model.taskRenames[a.id]?.typed = "Typed words"
+    await rig.model.startTask()
+    rig.model.taskDraft?.text = "Call"
+    rig.model.taskDraft?.target = target
+    rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] A2 #task\n")
+    // Started first, so it is under way but has written nothing when the quit begins.
+    let add = running ? Task { await rig.model.addDraft() } : nil
+    let quit = Task { await rig.model.prepareToQuit() }
+    #expect(await quit.value == false)
+    _ = await add?.value
+    #expect(rig.model.notice?.message.contains("“Typed words”") == true)
+    #expect(rig.model.taskDraft == nil)
+    #expect(await rig.model.prepareToQuit())
+  }
+
+  @Test(arguments: [false, true]) func theAppsOwnEditOfATwinLeavesTheOtherAlone(tick: Bool) async {
+    let rig = await listed("- [ ] A #task\n- [ ] A #task\n")
+    let (first, second) = (rig.model.tasks[0], rig.model.tasks[1])
+    rig.model.openedTask = second
+    rig.model.beginRename(second)
+    rig.model.taskRenames[second.id]?.typed = "Typed"
+    if tick {
+      #expect(await rig.model.saveTask(first, done: true))
+    } else {
+      var next = first.task.schedule
+      next.due = day("2099-01-05")
+      #expect(await rig.model.schedule(first, next))
+    }
+    #expect(rig.model.openedTask == second)
+    #expect(rig.model.taskRenames[second.id]?.typed == "Typed")
+  }
 }

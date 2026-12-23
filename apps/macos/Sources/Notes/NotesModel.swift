@@ -557,8 +557,11 @@ final class NotesModel {
         func unread(_ item: NoteTask) -> Bool {
             !tasksNotes.values.contains(item.noteID) && tasksUnread?.contains(item.path) != false
         }
+        // A line the app has just rewritten is no longer a twin of those it left as they were.
+        let written = tasks.filter { rewrites[$0.id]?.utf8.elementsEqual($0.task.line.utf8) == true }.map(\.id)
+        let earlier = rows.filter { !written.contains($0.id) }
         if let open = openedTask, !unread(open) {
-            let found = open.followed(from: rows, to: tasks, written: rewrites[open.id])
+            let found = open.followed(from: earlier, to: tasks, written: rewrites[open.id])
             if found != open { openedTask = found }
         }
         var next: [String: TaskRename] = [:]
@@ -566,7 +569,7 @@ final class NotesModel {
         for (id, var rename) in taskRenames.sorted(by: { $0.key < $1.key }) {
             if unread(rename.item) {
                 next[id] = rename
-            } else if let item = rename.item.followed(from: rows, to: tasks, written: rewrites[id]) {
+            } else if let item = rename.item.followed(from: earlier, to: tasks, written: rewrites[id]) {
                 rename.item = item
                 next[item.id] = rename
             } else {
@@ -1888,11 +1891,12 @@ final class NotesModel {
     /// own reason, when it has one.
     func prepareToQuit(quickSticky: Notice? = nil) async -> Bool {
         var allowed = true
+        // From the first step: adding the new task reads the list again, which can drop a title.
+        collectingLost = true
+        defer { collectingLost = false }
         // Words still in the new task row or in a title field go into their notes first.
         _ = await addingDraft?.value
         if taskDraft?.hasWords == true { _ = await addDraft() }
-        collectingLost = true
-        defer { collectingLost = false }
         for id in Array(taskRenames.keys) { await commitRename(id) }
         await enqueue {
             if quickSticky == nil { self.quickStickyWarned = false }
