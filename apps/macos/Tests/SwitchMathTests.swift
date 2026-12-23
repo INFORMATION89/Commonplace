@@ -13,7 +13,7 @@ struct SwitchMathTests {
     }
 
     @Test func tabsKeepTheirOwnWidthAndShareWhatIsLeft() {
-        #expect(SwitchMath.fit(naturals: [30, 40, 70, 20], total: 200) == [35, 45, 75, 25])
+        #expect(SwitchMath.fit(naturals: [30, 40, 70, 20], total: 200) == [40, 50, 80, 30])
         #expect(SwitchMath.fit(naturals: [50, 50], total: 100) == [50, 50])
         #expect(SwitchMath.fit(naturals: [], total: 100).isEmpty)
         #expect(SwitchMath.fit(naturals: [10, 20], total: 0) == [0, 0])
