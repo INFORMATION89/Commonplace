@@ -1850,11 +1850,10 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(between == ["listViewOptions", "newNote"] || between == ["listViewOptions", "newTask"] || between.isEmpty,
             "the list's buttons are not View Options then Add before the list divider: \(between)")
         } else { expect(false, "the toolbar lacks the sidebar toggle or the list divider: \(listItems)") }
-        // The header (place, count, search) is a bar over the list, with no accessory. On macOS 26 the list reaches the column's top and
-        // its top inset covers the toolbar and the bar, with the first row (after the empty lead room) below it; before that the list
-        // starts below the header.
+        // The header (place, count, search) is the list item's top accessory on macOS 26: the list reaches the column's top and the
+        // system's top inset covers the toolbar and the accessory. Before that the header is a bar above the list, which starts below it.
         if #available(macOS 26, *) {
-          expect(window.noteList?.topAlignedAccessoryViewControllers.isEmpty == true, "the list's header is in a top accessory, not a bar over the list")
+          expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header is not the list's one top accessory")
         }
         if let column = window.noteList?.viewController.view, let table = Self.noteTable(in: column), let scroll = table.enclosingScrollView {
           let top = column.convert(scroll.frame, from: scroll.superview).minY, edge = column.isFlipped ? top : column.bounds.height - column.convert(scroll.frame, from: scroll.superview).maxY

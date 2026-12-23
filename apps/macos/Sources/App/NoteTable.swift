@@ -75,11 +75,11 @@ struct NoteListView: NSViewRepresentable {
   /// What the list remembers a position by.
   var key: String { query.isEmpty ? place : place + "\n" + query }
   let memory: ListMemory
-  /// How far the list's top is covered by the toolbar and the header bar, which it scrolls under (macOS 26). Zero when the
-  /// list starts below them.
-  var topInset: CGFloat = 0
-  /// The lines the table draws: the rows, led by the empty room under the header.
-  var lines: [ListRow] { ListRow.withLead(rows) }
+  /// True from macOS 26: the list reaches the column's top and the system keeps its first row clear of the toolbar and the
+  /// header accessory. Before that it starts below the header, with an empty room first.
+  var reachesTop = false
+  /// The lines the table draws: the rows, led by the empty room under the header before macOS 26.
+  var lines: [ListRow] { reachesTop ? rows : ListRow.withLead(rows) }
   /// Told how many notes are selected.
   let selected: (Int) -> Void
 
@@ -121,9 +121,8 @@ struct NoteListView: NSViewRepresentable {
     scroll.documentView = table
     scroll.hasVerticalScroller = true
     scroll.drawsBackground = false
-    // The top inset is the header bar's, given by `topInset`; the system's own would count only the toolbar.
-    scroll.automaticallyAdjustsContentInsets = false
-    context.coordinator.setTopInset(topInset, in: scroll)
+    // Under the header accessory the system sets the top inset; before macOS 26 nothing covers the list.
+    scroll.automaticallyAdjustsContentInsets = reachesTop
     return scroll
   }
 
@@ -151,7 +150,6 @@ struct NoteListView: NSViewRepresentable {
 
   func update(_ new: NoteListView) {
     let old = view
-    if let scroll = table?.enclosingScrollView { setTopInset(new.topInset, in: scroll) }
     let keepSelection = old?.openID == new.openID && rows != new.lines && !selectedNoteIDs.isEmpty
     let moved = old.map { $0.place != new.place || $0.query != new.query } == true
     if moved {
@@ -217,21 +215,6 @@ struct NoteListView: NSViewRepresentable {
   }
 
   // MARK: Keeping the person's place
-
-  /// Moves the list's top edge to follow the header bar: the line at the top stays under the person's eye, and a list at its
-  /// top stays at its top.
-  func setTopInset(_ inset: CGFloat, in scroll: NSScrollView) {
-    let old = scroll.contentInsets.top
-    guard abs(inset - old) > 0.5 else { return }
-    let clip = scroll.contentView
-    let origin = clip.bounds.origin.y + old - inset
-    scroll.contentInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
-    scroll.scrollerInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
-    var bounds = clip.bounds
-    bounds.origin.y = origin
-    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
-    scroll.reflectScrolledClipView(clip)
-  }
 
   /// The first note wholly in view that `next` still has unchanged, unless the list is at its top.
   private func anchor(staying next: [ListRow]? = nil) -> ListAnchor? {

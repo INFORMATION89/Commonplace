@@ -19,6 +19,8 @@ struct TaskList: View {
   let focusNote: () -> Void
   /// Chosen in View Options.
   let pastReminders: Bool
+  /// Before macOS 26 the header is above the list and a first row of room leads it; from macOS 26 the bar's padding gives that room.
+  var leads = true
 
   /// The date panel that is open, by the row it belongs to.
   private struct Panel: Equatable {
@@ -57,7 +59,7 @@ struct TaskList: View {
         // No List selection: the system would paint a fill behind the open row. A row opens from its own click and
         // Up and Down, and `notes.taskSelection` is the open task.
         List {
-          LeadRoom()
+          if leads { LeadRoom() }
           ForEach(open, id: \.group) { section in
             Section {
               ForEach(section.tasks) { item in row(item, calendar: calendar) }
@@ -561,6 +563,8 @@ struct TaskViewSwitch: View {
   @Bindable var notes: NotesModel
   /// Chosen in View Options: past reminders have no views.
   let pastReminders: Bool
+  /// The side margin of the header it belongs to.
+  let inset: CGFloat
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -576,7 +580,7 @@ struct TaskViewSwitch: View {
       }
     }
     .disabled(pastReminders)
-    .padding(.horizontal, Metric.listInset)
+    .padding(.horizontal, inset)
     .padding(.vertical, Metric.rowGap * 2)
   }
 }

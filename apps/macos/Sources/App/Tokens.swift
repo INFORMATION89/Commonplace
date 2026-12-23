@@ -36,9 +36,12 @@ enum Metric {
   /// The note list's lines. A note row is its lines of text plus this padding above and below (less in Compact). A
   /// heading stays short: the system's inset table adds its own space above each later one.
   static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
-  /// The room between the list header and the first line below it: the note list, Tasks and Recently Deleted use the same.
-  /// It scrolls away with the list, so a pinned heading never carries it.
+  /// Before macOS 26, the room between the list header and the first line below it (the note list, Tasks and Recently Deleted
+  /// use the same). It scrolls away with the list, so a pinned heading never carries it.
   static let listLead: CGFloat = gap * 2
+  /// From macOS 26, the room under the header bar's last control, the same above the note list, Tasks and Recently Deleted. The
+  /// inset table and the Tasks list already leave their own space before the first line.
+  static let barBottom: CGFloat = gap / 2
   /// A row's title keeps at least this width: the date goes first.
   static let rowTitle: CGFloat = 90
   /// The list header's title would like this width; it gives way first to the count beside it (and to the back button).
