@@ -395,10 +395,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       guard chromeBefore == nil else { return }
       chromeBefore = ChromeLayout(sidebar: !(sidebar?.isCollapsed ?? true), list: !(noteList?.isCollapsed ?? true), inspector: !inspector.isCollapsed,
         toolbar: window.toolbar?.isVisible ?? true)
+      editor.pageBelowToolbar = true
       showFocusToolbar(true, was: chromeBefore?.toolbar ?? true)
       collapseForFocus(sidebar: true, list: true, inspector: true)
     } else if let before = chromeBefore {
       chromeBefore = nil
+      editor.pageBelowToolbar = false
       showFocusToolbar(false, was: before.toolbar)
       collapseForFocus(sidebar: !before.sidebar, list: !before.list, inspector: !before.inspector)
       adaptColumns()
