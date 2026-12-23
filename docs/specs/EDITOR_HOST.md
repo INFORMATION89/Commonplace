@@ -35,7 +35,7 @@ App to page (each returns a reply):
 | `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?`, `leaving?` | ready, with `revision` 0, or `behind` |
 | `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note, `place` (`{head, top:{from, offset}}`), `title?` if the field holds a name not yet reported |
 | `saved` | `session`, `revision`, `id`, `hash`, `text?` | none |
-| `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
+| `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename, an edited `id:` line). A title being typed stays when only the id changed | none |
 | `close` | `session`, `leaving?` | done, or `behind` |
 | `linkDisplay` | `display`: `title`, `siteTitle` or `address`; sent after `ready` and when the setting changes | the value in use |
 

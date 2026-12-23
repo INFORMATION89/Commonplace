@@ -122,6 +122,8 @@ export class Library {
   adopt({ session, id, title, hash }) {
     if (!this.current(session)) return null;
     const { writing } = this, note = writing.note;
+    // The same name under a new id: the `id:` line was edited, so nothing renamed the note.
+    const unnamed = id !== this.id && title === note.committed;
     if (id !== this.id) {
       writing.notes.delete(this.id);
       this.id = id;
@@ -133,7 +135,7 @@ export class Library {
     // typed since the title was taken, or spacing alone, stay as they are and remain pending.
     const field = writing.titleField.value, shown = field.replace(/\s+/g, " ").trim();
     const newer = this.fieldTaken != null && field !== this.fieldTaken;
-    const keep = newer || shown === title || (title === limits.untitled && !shown);
+    const keep = unnamed || newer || shown === title || (title === limits.untitled && !shown);
     writing.rename(keep ? field : title === limits.untitled ? "" : title);
     writing.publish();
     return true;

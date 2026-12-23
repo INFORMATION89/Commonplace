@@ -333,6 +333,22 @@ suite({
     assert.ok(!(await take(call)).text.endsWith("mine"), "undo still works after adopting");
   },
 
+  async "a new id under the same name leaves a half typed title pending"({ call, page, settle }) {
+    await open(call);
+    await page.fill("#title", "Alp");
+    await settle();
+    assert.equal((await take(call)).title, "Alp");
+    await call("adopt", { session: "s1", id: OTHER, title: "Alpha", hash: "h2" });
+    assert.equal(await page.inputValue("#title"), "Alp");
+    assert.equal((await take(call)).title, "Alp");
+    // The same name under the same id is a rename that cleaned what was typed back to it: that replaces the field.
+    await page.fill("#title", "Alpha/");
+    await settle();
+    await take(call);
+    await call("adopt", { session: "s1", id: OTHER, title: "Alpha", hash: "h3" });
+    assert.equal(await page.inputValue("#title"), "Alpha");
+  },
+
   async "closing the note empties the editor and makes the session stale"({ call, page }) {
     await open(call);
     assert.equal(await call("close", { session: "s1" }), true);

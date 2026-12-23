@@ -178,11 +178,12 @@ struct LibraryDetails: Equatable {
         }
     }
 
-    /// `text` with a note's entry under its new id. The same text when it has none.
+    /// `text` with a note's entry under its new id. The same text when it has none, or the new id already has one.
     static func text(_ text: String, moving old: String, to new: String) throws -> String {
         var file = try object(text)
         if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
-        guard var stickies = file["stickies"] as? [String: Any], let entry = stickies[old] else { return text }
+        guard var stickies = file["stickies"] as? [String: Any], let entry = stickies[old], stickies[new] == nil
+        else { return text }
         stickies[old] = nil
         stickies[new] = entry
         file["stickies"] = stickies

@@ -604,9 +604,10 @@ final class FakePage: EditorPage {
     func adopt(session: String, id: String, title: String, hash: String) async {
         calls.append("adopt \(id)")
         guard session == self.session else { return }
+        // As the page does, the same name under a new id leaves a title being typed.
+        if id == self.id || title != self.title { typedTitle = nil }
         self.id = id
         self.title = title
-        typedTitle = nil
     }
 
     /// The paper the open note shows, as of the last `open` or `setPaper`.

@@ -1,3 +1,4 @@
+import CommonplaceCore
 import Foundation
 import Testing
 
@@ -42,6 +43,14 @@ import Testing
         #expect(rig.model.pinned == ["z"])
         #expect(rig.store.library.text.contains("\"z\""))
         #expect(!rig.store.library.text.contains("\"a\""))
+    }
+
+    @Test func anEntryAlreadyUnderTheNewIDIsLeftAsItIs() async throws {
+        let rig = await opened()
+        let theirs = try LibraryDetails.text(rig.store.library.text, tint: "plum", note: "z")
+        rig.store.library = LooksFile(text: theirs, hash: FakeStore.hash(theirs))
+        await editID(rig)
+        #expect(rig.store.library.text == theirs)
     }
 
     @Test func looksAreAskedForAgainAndWritten() async {

@@ -1315,7 +1315,7 @@ final class NotesModel {
             clean = taken.revision
             if unsavedCopy?.session == current.session { unsavedCopy = nil }
         } else {
-            outcome = await writeNote(current, taken, applyingTitle: applyingTitle)
+            outcome = await writeNote(current, taken)
         }
         guard outcome.isSafe else { return outcome }
         if applyingTitle {
@@ -1342,7 +1342,8 @@ final class NotesModel {
         return outcome
     }
 
-    /// Moves what the app keeps under a note's id to the one its `id:` line now names.
+    /// Moves what the app keeps under a note's id to the one its `id:` line now names. The core keeps the old id when a
+    /// note it knows of holds the typed one. An entry already kept under the new id is still left as it is.
     private func follow(_ old: Open, to id: String, place: Place?) async {
         if !detailsUnreadable {
             writeDetails("The note’s sticky setting was not kept") {
@@ -1379,7 +1380,7 @@ final class NotesModel {
         }
     }
 
-    private func writeNote(_ current: Open, _ taken: Taken, applyingTitle: Bool) async -> SaveOutcome {
+    private func writeNote(_ current: Open, _ taken: Taken) async -> SaveOutcome {
         do {
             switch try store.save(current.meta.id, text: taken.text, baseHash: current.hash) {
             case .saved(let note):
@@ -1391,10 +1392,9 @@ final class NotesModel {
                 let renamed = note.meta.id != current.meta.id
                 if renamed {
                     // An edit to the `id:` line. The page refuses a reply for an id it does not hold, so it takes the new
-                    // one first. A title about to be applied is named, so the typed one is not replaced meanwhile.
+                    // one first. The name is unchanged, so a title still being typed stays.
                     await page.adopt(
-                        session: current.session, id: note.meta.id,
-                        title: (applyingTitle ? taken.title : nil) ?? note.meta.title, hash: note.hash)
+                        session: current.session, id: note.meta.id, title: note.meta.title, hash: note.hash)
                 }
                 await page.saved(
                     session: current.session, revision: taken.revision, id: note.meta.id, hash: note.hash,
