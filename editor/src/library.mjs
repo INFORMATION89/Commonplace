@@ -12,8 +12,10 @@ import { attachmentPath } from "./files.mjs";
 import { taskAt, findTask, lineChange } from "./tasks.mjs";
 import { tasks } from "./config.mjs";
 
-// The app's sticky paper for this page, or none. Anything that is not a colour is none.
-const stickyOf = (paper, strong) => typeof paper === "string" && /^#[0-9a-f]{6}$/i.test(paper) ? { paper, strong: strong === true } : null;
+// The app's sticky paper and notebook colors for this page, or none. Anything that is not a colour is none.
+const color = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+const stickyOf = (paper, strong) => color(paper) ? { paper, strong: strong === true } : null;
+const notebookOf = value => color(value?.cover) && color(value?.band) ? { cover: value.cover, band: value.band } : null;
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 
@@ -41,7 +43,7 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, tasks = false, paper = null, strong = false }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, tasks = false, paper = null, strong = false, notebook = null }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
@@ -51,6 +53,7 @@ export class Library {
     this.completes = completes === true;
     this.tasks = tasks === true;
     writing.styles.sticky = stickyOf(paper, strong);
+    writing.styles.book = notebookOf(notebook);
     this.session = session;
     this.revision = 0;
     this.id = id;
@@ -78,6 +81,14 @@ export class Library {
   setPaper({ session, paper = null, strong = false }) {
     if (!this.current(session)) return null;
     this.writing.styles.sticky = stickyOf(paper, strong);
+    this.writing.restyle();
+    return true;
+  }
+
+  // The note moved to another notebook, or its notebook changed color. Only the colours change, as for paper.
+  setNotebook({ session, notebook = null }) {
+    if (!this.current(session)) return null;
+    this.writing.styles.book = notebookOf(notebook);
     this.writing.restyle();
     return true;
   }

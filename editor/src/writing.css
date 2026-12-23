@@ -212,6 +212,11 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 /* Quotes and lists hang inside the writing column. Both use the line's own
    padding, so wrapped rows and selection bands agree. */
 .cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
+/* The open note's notebook colors its page, on screen only: print keeps the page's own. */
+@media screen {
+  :root[data-notebook] { --paper: var(--notebook-paper) !important; --ink: var(--notebook-ink) !important; --quiet: var(--notebook-quiet) !important; --accent: var(--notebook-accent) !important; --second: var(--notebook-second) !important; }
+  :root[data-notebook] :is(#title, .cm-editor .cm-line.quote) { color: var(--accent); }
+}
 .cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
 .cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }

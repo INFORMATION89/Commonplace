@@ -74,6 +74,32 @@ export function stickyRoles(palette, treatment, scheme, manual, { paper: hex, st
   const mark = legible(toHex({ l: 0.62, c: hue.c, h: hue.h }), roles.paper, 3);
   return { ...roles, "sticky-mark": mark };
 }
+// A notebook's page (LIST_AND_CANVAS, notebook color on the page), from its two cover colours: in light a pale
+// tint of the lighter one under the darker one's ink, in dark the reverse. `chroma` holds vivid colours back, so a
+// yellow sticky still stands out. The tint is weakened, then dropped, rather than let any text role miss its ratio.
+export const notebookTone = Object.freeze({
+  light: Object.freeze({ base: "#ffffff", share: 0.21, chroma: 0.018 }),
+  dark: Object.freeze({ base: "#171717", share: 0.13 }),
+  strengths: Object.freeze([1, 0.5]),
+});
+// `roles` are the page's own, kept wherever the notebook gives nothing. `plain` (Increase Contrast) drops the tint.
+export function notebookRoles(roles, scheme, { cover, band }, plain = false) {
+  const [darker, lighter] = [cover, band].sort((a, b) => toOklch(a).l - toOklch(b).l);
+  const [tint, ink] = scheme === "light" ? [lighter, darker] : [darker, lighter];
+  const tone = notebookTone[scheme];
+  const on = paper => {
+    const accent = legible(ink, paper, ratios.accent);
+    return { paper, ink: legible(roles.ink, paper, ratios.ink), quiet: legible(roles.quiet, paper, ratios.quiet), accent, second: accent };
+  };
+  for (const strength of plain ? [] : notebookTone.strengths) {
+    let sheet = mix(tint, tone.base, tone.share * strength);
+    const color = toOklch(sheet);
+    if (tone.chroma && color.c > tone.chroma * strength) sheet = toHex({ ...color, c: tone.chroma * strength });
+    const next = on(sheet);
+    if (readable(next, scheme)) return next;
+  }
+  return on(roles.paper);
+}
 // Brand link symbols are never tinted (writing.css): black, or white in dark.
 export const symbolInk = Object.freeze({ light: "#000000", dark: "#ffffff" });
 export function readable(roles, scheme) {
