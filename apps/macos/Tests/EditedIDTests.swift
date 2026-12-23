@@ -71,6 +71,29 @@ import Testing
         #expect(rig.model.notes.map(\.meta.title) == ["Plum"])
     }
 
+    @Test func lettersTypedInTheTitleWhileTheSaveRanStay() async {
+        let rig = await opened()
+        rig.page.typedTitle = "Plum"
+        rig.page.afterTake = { [page = rig.page] in
+            page.afterTake = nil
+            page.typedTitle = "Plum pie"
+        }
+        await editID(rig)
+        #expect(rig.page.typedTitle == "Plum pie")
+        await rig.model.save()
+        #expect(rig.model.notes.map(\.meta.title) == ["Plum pie"])
+    }
+
+    @Test func aPinThatCouldNotMoveIsToldAndTriedAgain() async {
+        let rig = await opened()
+        rig.store.broken = ["pin", "search"]
+        await editID(rig)
+        #expect(rig.model.notice?.title == "The note was not pinned again")
+        rig.store.broken = []
+        await rig.model.showScope(.all)
+        #expect(rig.model.pinned == ["z"])
+    }
+
     @Test func anOrdinarySaveListsAndReadsNothing() async {
         // Not the sticky: the list reads a changed sticky for the lines that name it.
         let rig = Rig()

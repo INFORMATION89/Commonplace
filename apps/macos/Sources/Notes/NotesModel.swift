@@ -152,6 +152,8 @@ final class NotesModel {
     @ObservationIgnored var rememberTasksNote: (String) -> Void = { _ in }
     /// Whether anything in the library's top folder has this name, a note or not.
     @ObservationIgnored var isNameTaken: (String) -> Bool = { _ in false }
+    /// Pins still to be written under a note's new id.
+    @ObservationIgnored private var owedPins: Set<String> = []
     @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
@@ -1318,12 +1320,18 @@ final class NotesModel {
             outcome = await writeNote(current, taken)
         }
         guard outcome.isSafe else { return outcome }
+        let moved = outcome == .saved && open?.meta.id != current.meta.id
         if applyingTitle {
             titleUnwritten = false
             if let title = taken.title, !(await applyTitle(title)) {
                 outcome = .failed
                 titleUnwritten = true
             }
+        }
+        // The looks just taken name the old id. The page is asked again, and now files them under the new one. Only
+        // after the title: a take marks what the title field holds as told, and a rename would then replace it.
+        if moved, let looks = await page.take(session: current.session)?.looks, open?.session == current.session {
+            if looksHeld { looksSeen = looks } else { looksTaken = looks }
         }
         // Neither of these is ever a preview, so a choice owed from before one is written during it too.
         if outcome.isSafe, let looks = looksTaken ?? looksPending {
@@ -1351,14 +1359,19 @@ final class NotesModel {
             }
         }
         // The core leaves out a pin whose note is gone, so only the new one is written.
-        if pinned.contains(old.meta.id) {
-            attempt("The note was not pinned again") { try store.pin(id) }
+        let owed = owedPins.remove(old.meta.id) != nil
+        var unpinned: (any Error)?
+        if owed || pinned.contains(old.meta.id) {
+            do { try store.pin(id) } catch {
+                owedPins.insert(id)
+                unpinned = error
+            }
         }
         if let place { places.save(LastPlace(id: id, place: place)) }
         attempt("Your notes could not be listed") { try reloadList() }
-        // The looks just taken name the old id. The page is asked again, and now files them under the new one.
-        if let looks = await page.take(session: old.session)?.looks, open?.session == old.session {
-            if looksHeld { looksSeen = looks } else { looksTaken = looks }
+        // Said last: a list that also failed shows that itself, and must not hide that the pin was not moved.
+        if let unpinned {
+            notice = Notice(kind: .error, title: "The note was not pinned again", message: describe(unpinned))
         }
     }
 
@@ -1723,6 +1736,7 @@ final class NotesModel {
     /// Pins or unpins a note; the list shows it at once. A failure says so and changes nothing.
     func setPinned(_ id: String, _ pin: Bool) async {
         await enqueue {
+            self.owedPins.remove(id)
             self.attempt(pin ? "The note was not pinned" : "The note was not unpinned") {
                 if pin { try self.store.pin(id) } else { try self.store.unpin(id) }
                 self.pinned = (try? self.store.pinned()) ?? []
@@ -2692,6 +2706,8 @@ final class NotesModel {
         containers = childContainers(of: listed)
         // The pins are only a way of showing the list: a pins file that cannot be read means nothing is pinned and never
         // stops the list or a note from opening.
+        // A pin that could not be moved to a note's new id is tried again, quietly: it was told when it failed.
+        for id in owedPins where (try? store.pin(id)) != nil { owedPins.remove(id) }
         pinned = (try? store.pinned()) ?? []
         refreshStickyLines()
     }

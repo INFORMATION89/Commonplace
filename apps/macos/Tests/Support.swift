@@ -461,6 +461,7 @@ final class FakePage: EditorPage {
     func open(_ request: OpenRequest) async -> PageAnswer {
         calls.append("open \(request.id)")
         openRequests.append(request)
+        takenTitle = nil
         if holdNextOpen {
             holdNextOpen = false
             await withCheckedContinuation { held = $0 }
@@ -483,6 +484,8 @@ final class FakePage: EditorPage {
         return .ready
     }
 
+    /// What the title field held at the last take.
+    private var takenTitle: String??
     /// The next `take` waits here until `release()`.
     var holdNextTake = false
 
@@ -495,6 +498,7 @@ final class FakePage: EditorPage {
         guard answers, session == self.session else { return nil }
         let pending = looks == (sentLooks ?? fileLooks) ? nil : looks
         if let pending { sentLooks = pending }
+        takenTitle = .some(typedTitle)
         let reply = Taken(
             revision: forgedRevision ?? revision, text: forgedText ?? text, looks: pending, place: place,
             title: typedTitle)
@@ -604,8 +608,10 @@ final class FakePage: EditorPage {
     func adopt(session: String, id: String, title: String, hash: String) async {
         calls.append("adopt \(id)")
         guard session == self.session else { return }
-        // As the page does, the same name under a new id leaves a title being typed.
-        if id == self.id || title != self.title { typedTitle = nil }
+        // As the page does, the same name under a new id leaves a title being typed, and so does anything typed
+        // since the last take.
+        let newer = takenTitle.map { $0 != typedTitle } ?? false
+        if !newer, id == self.id || title != self.title { typedTitle = nil }
         self.id = id
         self.title = title
     }
