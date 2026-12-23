@@ -1,10 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// What can hold the keyboard in the list. All but `rename` belong to the new task's row.
+/// What can hold the keyboard: the list itself, a title being renamed, or a part of the new task's row.
 enum TaskField: Hashable {
-  case rename, draft, chip(Int)
-  var inDraft: Bool { self != .rename }
+  case list, rename, draft, chip(Int)
+  var inDraft: Bool {
+    switch self {
+    case .draft, .chip: true
+    case .list, .rename: false
+    }
+  }
 }
 
 /// The tasks of the whole library in three lists. A click opens a row in place: chips set its dates, the title renames
@@ -71,26 +76,27 @@ struct TaskList: View {
       .padding(.horizontal, Metric.listInset)
       .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
-        List(selection: $notes.taskSelection) {
+        // No List selection: the system would paint a fill behind the open row. A row opens from its own click and
+        // Up and Down, and `notes.taskSelection` is the open task.
+        List {
           ForEach(open, id: \.group) { section in
             Section {
-              ForEach(section.tasks) { item in row(item, calendar: calendar).tag(item.id) }
+              ForEach(section.tasks) { item in row(item, calendar: calendar) }
             } header: {
               // On the margin of the title and search field, as the note list's headings are.
               heading(section.group, count: section.tasks.count).padding(.leading, Metric.gap)
             }
           }
           if notes.taskDraft != nil {
-            draftRow(calendar: calendar).id(Self.draftRow).selectionDisabled()
+            draftRow(calendar: calendar).id(Self.draftRow)
           } else if !pastReminders {
             Button { newTask() } label: { Label("New Task", systemImage: "plus") }
               .buttonStyle(.plain)
               .foregroundStyle(.secondary)
-              .selectionDisabled()
           }
           if !done.isEmpty {
             DisclosureGroup(isExpanded: $showsCompleted) {
-              ForEach(done) { item in row(item, calendar: calendar).tag(item.id) }
+              ForEach(done) { item in row(item, calendar: calendar) }
             } label: {
               heading(.completed, count: done.count).font(.headline)
             }
@@ -102,7 +108,14 @@ struct TaskList: View {
         .animation(Motion.spring, value: notes.tasks)
         .animation(Motion.spring, value: holds)
         .animation(Motion.spring, value: notes.taskDraft == nil)
-        .onKeyPress(keys: [.return, .space, "d", "r"]) { press in key(press, in: shown) }
+        // The list holds the keyboard itself. No ring round the column: the open row shows where the person is.
+        .focusable()
+        .focused($field, equals: .list)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+          step(press.key == .upArrow ? -1 : 1, in: shown, scroll: scroll)
+        }
+        .onKeyPress(keys: [.return, .space, .escape, "d", "r"]) { press in key(press, in: shown) }
         // The list is built again on coming back to Tasks: the chosen row is brought back into view.
         .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
         .onChange(of: notes.draftFocus) {
@@ -180,9 +193,27 @@ struct TaskList: View {
     }
   }
 
+  /// A title or the new task being typed keeps its own keys.
+  private var keysAreTheLists: Bool { field == nil || field == .list }
+
+  private func step(_ by: Int, in shown: [NoteTask], scroll: ScrollViewProxy) -> KeyPress.Result {
+    guard keysAreTheLists, let id = TaskStep.next(from: notes.taskSelection, by: by, in: shown.map(\.id)) else { return .ignored }
+    notes.taskSelection = id
+    field = .list
+    scroll.scrollTo(id)
+    return .handled
+  }
+
+  /// A click opens the row and leaves the keyboard in the list, unless it is this row's title being typed.
+  private func choose(_ item: NoteTask) {
+    notes.taskSelection = item.id
+    if renaming?.id != item.id { field = .list }
+  }
+
   private func key(_ press: KeyPress, in shown: [NoteTask]) -> KeyPress.Result {
-    guard field == nil, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
+    guard keysAreTheLists, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
     switch press.key {
+    case .escape: notes.taskSelection = nil
     case .return: press.modifiers.contains(.command) ? open(item) : rename(item)
     case .space: check(item)
     case "d" where press.modifiers.isEmpty: schedule(item, .due)
@@ -202,6 +233,7 @@ struct TaskList: View {
   /// The box is written at once; only the row waits before it moves.
   private func check(_ item: NoteTask) {
     guard item.canCheck() else { return }
+    if field == nil { field = .list }
     let done = !item.task.done
     // Unticking keeps the hold until the line is back, so the row never leaves its place.
     let hold = done ? TaskHold(item, now: Date(), calendar: Day.calendar()) : nil
@@ -304,6 +336,9 @@ struct TaskList: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .contentShape(Rectangle())
+    .onTapGesture { choose(item) }
+    // The list's own ring is off; the controls in a row keep theirs.
+    .focusEffectDisabled(false)
     .popover(isPresented: presented(item.id), arrowEdge: .trailing) {
       if let focus = panel?.focus {
         ScheduleSheet.editing(item, notes: notes, focus: focus) { panel = nil }
@@ -312,6 +347,8 @@ struct TaskList: View {
     .contextMenu { actions(item) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(overdue ? "Overdue, \(item.task.title)" : item.task.title)
+    .accessibilityAddTraits(opened ? .isSelected : [])
+    .accessibilityAction { choose(item) }
     .accessibilityActions { actions(item) }
   }
 
@@ -327,8 +364,14 @@ struct TaskList: View {
       TextField("Task title", text: $typed)
         .textFieldStyle(.roundedBorder)
         .focused($field, equals: .rename)
-        .onSubmit { commit(keeping: true) }
-        .onExitCommand { renaming = nil }
+        .onSubmit {
+          commit(keeping: true)
+          field = .list
+        }
+        .onExitCommand {
+          renaming = nil
+          field = .list
+        }
     } else {
       Text(item.task.title)
         .strikethrough(item.task.done)
@@ -337,7 +380,7 @@ struct TaskList: View {
         .lineLimit(2)
         .help(canRename(item) ? "Double-click to rename" : "Double-click to open in the note")
         // Alongside the list's own click, so selecting never waits for a second one.
-        .simultaneousGesture(TapGesture().onEnded { notes.taskSelection = item.id })
+        .simultaneousGesture(TapGesture().onEnded { choose(item) })
         .simultaneousGesture(TapGesture(count: 2).onEnded { rename(item) })
     }
   }
@@ -352,7 +395,7 @@ struct TaskList: View {
         Text(date)
           .foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
           .simultaneousGesture(TapGesture().onEnded {
-            notes.taskSelection = item.id
+            choose(item)
             // The row opens under the pointer, so the second click of a double click is caught for the date.
             doubleClick.arm { schedule(item, .due) }
           })
@@ -411,7 +454,11 @@ struct TaskList: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .onExitCommand { notes.taskDraft = nil }
+    .focusEffectDisabled(false)
+    .onExitCommand {
+      notes.taskDraft = nil
+      field = .list
+    }
     .popover(isPresented: presented(Self.draftRow), arrowEdge: .trailing) {
       if let focus = panel?.focus, let schedule = notes.taskDraft?.schedule {
         ScheduleSheet(original: schedule, focus: focus, alert: nil, close: { panel = nil }) { next, _ in

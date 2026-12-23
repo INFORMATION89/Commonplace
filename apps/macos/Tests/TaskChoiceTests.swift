@@ -211,3 +211,20 @@ struct TaskHoldTests {
     #expect(rig.model.taskDraft?.text == "Call")
   }
 }
+
+@Suite struct TaskStepTests {
+  @Test func upAndDownOpenTheNeighbourAndStopAtTheEnds() {
+    let shown = ["a", "b", "c"]
+    #expect(TaskStep.next(from: "b", by: 1, in: shown) == "c")
+    #expect(TaskStep.next(from: "b", by: -1, in: shown) == "a")
+    #expect(TaskStep.next(from: "c", by: 1, in: shown) == "c")
+    #expect(TaskStep.next(from: "a", by: -1, in: shown) == "a")
+  }
+
+  @Test func withNoneShownOpenItStartsFromTheNearEnd() {
+    #expect(TaskStep.next(from: nil, by: 1, in: ["a", "b"]) == "a")
+    #expect(TaskStep.next(from: nil, by: -1, in: ["a", "b"]) == "b")
+    #expect(TaskStep.next(from: "gone", by: 1, in: ["a", "b"]) == "a")
+    #expect(TaskStep.next(from: "a", by: 1, in: []) == nil)
+  }
+}

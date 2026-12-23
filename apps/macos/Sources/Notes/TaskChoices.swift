@@ -147,6 +147,15 @@ struct TaskHold: Equatable {
   }
 }
 
+enum TaskStep {
+  /// The row Up (-1) or Down (1) opens, in the order shown. With none open, Down takes the first and Up the last; the
+  /// ends hold.
+  static func next(from open: String?, by step: Int, in shown: [String]) -> String? {
+    guard let open, let at = shown.firstIndex(of: open) else { return step > 0 ? shown.first : shown.last }
+    return shown[min(max(at + step, 0), shown.count - 1)]
+  }
+}
+
 /// The task being typed into the list. It lives in the model, so leaving Tasks or closing the window keeps the words.
 struct TaskDraft: Equatable {
   var text = ""

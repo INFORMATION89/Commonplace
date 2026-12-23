@@ -896,7 +896,7 @@ Model: Claude Sonnet 5.6
 
 The owner approved a mockup with changes, and asked for the date panel to be improved. Replaces the New Task panel, View Options > Show Completed, and on the Mac the quick dates at the top of the Schedule popover (Option C in DESIGN_DIRECTION).
 
-- One click opens a row: title, then Date, Reminder, Repeat and Note as standard buttons with system menus. No extra card behind it. The title renames on a double click or Return.
+- One click opens a row: title, then Date, Reminder, Repeat and Note as standard buttons with system menus. No extra card behind it: the open row is not the List's selection, so no system fill shows either. The title renames on a double click or Return.
 - The date panel has one subject (date and repeat, or reminder), a month calendar, and Cancel and Save below. Saving one subject leaves the other as written.
 - "Alert on This Mac" is a switch showing what will happen. Untouched, nothing new is stored.
 - A new task is typed into the list. Words are kept until added or discarded with Escape.

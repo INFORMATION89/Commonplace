@@ -5,14 +5,19 @@
 - Done ([D-124](DECISIONS.md)): rows open in place with system menus; one-subject date panel; new tasks typed into the list; delayed row movement; Completed section. Replaces the New Task panel and Show Completed described below.
 - Known limits: a new task has no per-Mac alert switch; words typed but not added survive an ordinary quit (held once), not a forced one.
 - Next: independent review of 1fe4865, then the screen checks.
+- The open row is not a List selection, so the system paints nothing behind it. A click, Up and Down open rows; Escape closes.
+- Flaky under load, cause unproven: `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` failed once ("not listed", 8 cases, load average about 20) and passed on one rerun.
 - Not verified on screen:
-  - [ ] One click opens a row with no delay, pointer stays an arrow, no gray card behind the chips beyond the list's selection.
+  - [ ] One click opens a row with no delay, pointer stays an arrow, no gray or accent fill behind the open row, focused or not.
   - [ ] Double-click on a title renames; on a closed row's date opens the date panel.
   - [ ] Chip menus, checkmarks and narrow-column wrapping.
   - [ ] Date panel: calendar, footer, position at the row and from the menu bar.
   - [ ] New row: focus, Return, click away, Escape, the two questions; hidden list column comes back.
   - [ ] Tick, wait, glide; Completed opens by keyboard and VoiceOver says expanded or collapsed.
-  - [ ] Arrow keys, Space, D, R; Reduce Motion; VoiceOver labels.
+  - [ ] After a click: Up, Down (scrolls, stops at the ends), Return, Space, D, R, Escape; also after a tick and after closing a panel.
+  - [ ] Tab reaches the list (no ring, no cue until a row opens); chips and fields keep their focus rings.
+  - [ ] Right-click acts on the row under the pointer; VoiceOver says the open row is selected and can open a row.
+  - [ ] Reduce Motion; VoiceOver labels.
 
 ## Task command and Add to Tasks · 2026-12-23 · Model: Claude Sonnet 5.6
 
