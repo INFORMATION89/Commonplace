@@ -42,13 +42,6 @@ struct TaskList: View {
   @State private var another = false
   @State private var doubleClick = SecondClick()
 
-  private var viewSwitch: some View {
-    Picker("Task list", selection: $notes.taskView) {
-      ForEach(TaskView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-    }
-    .labelsHidden()
-  }
-
   var body: some View {
     let calendar = Day.calendar()
     let sections = TaskGroup.sections(
@@ -60,24 +53,11 @@ struct TaskList: View {
     // Arrow keys move the open row at once; a click lets it unfold.
     let byKeys = NSApp.currentEvent?.type == .keyDown
     VStack(spacing: 0) {
-      // All three views stay visible while there is room; a narrow column or larger text gets the standard pop-up menu, which
-      // shows the current view's full name. Same selection and label either way. ViewThatFits takes the first that fits:
-      // the glass switch reports its real least width.
-      ViewThatFits(in: .horizontal) {
-        GlassSwitch(label: "Task list", options: TaskView.allCases.map { GlassSwitchOption(value: $0, name: $0.rawValue, text: $0.rawValue) },
-          selection: notes.taskView) { view in notes.taskView = view }
-        HStack(spacing: 0) {
-          viewSwitch.pickerStyle(.menu).fixedSize()
-          Spacer(minLength: 0)
-        }
-      }
-      .disabled(pastReminders)
-      .padding(.horizontal, Metric.listInset)
-      .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
         // No List selection: the system would paint a fill behind the open row. A row opens from its own click and
         // Up and Down, and `notes.taskSelection` is the open task.
         List {
+          LeadRoom()
           ForEach(open, id: \.group) { section in
             Section {
               ForEach(section.tasks) { item in row(item, calendar: calendar) }
@@ -160,10 +140,11 @@ struct TaskList: View {
   /// A heading's words: the group and how many it holds, the number lighter.
   private func heading(_ group: TaskGroup, count: Int) -> some View {
     let overdue = group == .overdue
-    let word = Text(group.rawValue).foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-    let number = Text(" · \(count)").foregroundStyle(overdue ? AnyShapeStyle(Color.red.secondary) : AnyShapeStyle(.tertiary))
+    let words = HeadingCount(title: group.rawValue, count: count)
+    let word = Text(words.title).foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+    let number = Text("\(HeadingCount.separator)\(words.count)").foregroundStyle(overdue ? AnyShapeStyle(Color.red.secondary) : AnyShapeStyle(.tertiary))
     return Text("\(word)\(number)")
-      .accessibilityLabel("\(group.rawValue), \(count) \(count == 1 ? "task" : "tasks")")
+      .accessibilityLabel(words.spoken(unit: ("task", "tasks")))
   }
 
   private var empty: some View {
@@ -570,5 +551,32 @@ struct TaskList: View {
   func stop() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     (monitor, run) = (nil, nil)
+  }
+}
+
+/// The Tasks list's three views, in the header bar under the search. All three stay visible while there is room; a narrow
+/// column or larger text gets the standard pop-up menu, which shows the current view's full name. Same selection and label
+/// either way. ViewThatFits takes the first that fits: the glass switch reports its real least width.
+struct TaskViewSwitch: View {
+  @Bindable var notes: NotesModel
+  /// Chosen in View Options: past reminders have no views.
+  let pastReminders: Bool
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      GlassSwitch(label: "Task list", options: TaskView.allCases.map { GlassSwitchOption(value: $0, name: $0.rawValue, text: $0.rawValue) },
+        selection: notes.taskView) { view in notes.taskView = view }
+      HStack(spacing: 0) {
+        Picker("Task list", selection: $notes.taskView) {
+          ForEach(TaskView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu).fixedSize()
+        Spacer(minLength: 0)
+      }
+    }
+    .disabled(pastReminders)
+    .padding(.horizontal, Metric.listInset)
+    .padding(.vertical, Metric.rowGap * 2)
   }
 }

@@ -73,6 +73,11 @@ struct NoteListView: NSViewRepresentable {
   /// What the list remembers a position by.
   var key: String { query.isEmpty ? place : place + "\n" + query }
   let memory: ListMemory
+  /// How far the list's top is covered by the toolbar and the header bar, which it scrolls under (macOS 26). Zero when the
+  /// list starts below them.
+  var topInset: CGFloat = 0
+  /// The lines the table draws: the rows, led by the empty room under the header.
+  var lines: [ListRow] { ListRow.withLead(rows) }
   /// Told how many notes are selected.
   let selected: (Int) -> Void
 
@@ -114,7 +119,9 @@ struct NoteListView: NSViewRepresentable {
     scroll.documentView = table
     scroll.hasVerticalScroller = true
     scroll.drawsBackground = false
-    scroll.automaticallyAdjustsContentInsets = true
+    // The top inset is the header bar's, given by `topInset`; the system's own would count only the toolbar.
+    scroll.automaticallyAdjustsContentInsets = false
+    context.coordinator.setTopInset(topInset, in: scroll)
     return scroll
   }
 
@@ -142,7 +149,8 @@ struct NoteListView: NSViewRepresentable {
 
   func update(_ new: NoteListView) {
     let old = view
-    let keepSelection = old?.openID == new.openID && rows != new.rows && !selectedNoteIDs.isEmpty
+    if let scroll = table?.enclosingScrollView { setTopInset(new.topInset, in: scroll) }
+    let keepSelection = old?.openID == new.openID && rows != new.lines && !selectedNoteIDs.isEmpty
     let moved = old.map { $0.place != new.place || $0.query != new.query } == true
     if moved {
       remember()
@@ -151,7 +159,7 @@ struct NoteListView: NSViewRepresentable {
       if old?.place != new.place, let scroll = table?.enclosingScrollView { Motion.arrive(scroll) }
     }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
-    let held = moved ? nil : anchor(staying: new.rows)
+    let held = moved ? nil : anchor(staying: new.lines)
     let container = selectedContainer?.path
     let before = rows
     view = new
@@ -160,7 +168,7 @@ struct NoteListView: NSViewRepresentable {
       // Return goes into the binder or book under the keyboard, else to the note.
       if let self, let path = self.container(at: self.table?.selectedRow ?? -1) { new.actions.openContainer(path) } else { new.actions.focusNote() }
     }
-    apply(new.rows)
+    apply(new.lines)
     if let old, let table { restyle(table, from: old, to: new) }
     // A binder or book row the person is on stays through other changes; Back returns to the one they left from.
     // A search's position comes back only on arriving from another place (Back), not while typing.
@@ -207,6 +215,21 @@ struct NoteListView: NSViewRepresentable {
   }
 
   // MARK: Keeping the person's place
+
+  /// Moves the list's top edge to follow the header bar: the line at the top stays under the person's eye, and a list at its
+  /// top stays at its top.
+  func setTopInset(_ inset: CGFloat, in scroll: NSScrollView) {
+    let old = scroll.contentInsets.top
+    guard abs(inset - old) > 0.5 else { return }
+    let clip = scroll.contentView
+    let origin = clip.bounds.origin.y + old - inset
+    scroll.contentInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
+    scroll.scrollerInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
+    var bounds = clip.bounds
+    bounds.origin.y = origin
+    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+    scroll.reflectScrolledClipView(clip)
+  }
 
   /// The first note wholly in view that `next` still has unchanged, unless the list is at its top.
   private func anchor(staying next: [ListRow]? = nil) -> ListAnchor? {
@@ -363,11 +386,13 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-    rows.indices.contains(row) && !rows[row].isHeading
+    rows.indices.contains(row) && rows[row].isSelectable
   }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    guard rows.indices.contains(row), !rows[row].isHeading else { return Metric.listRow.heading }
+    guard rows.indices.contains(row) else { return Metric.listRow.heading }
+    if case .lead = rows[row] { return Metric.listLead }
+    guard !rows[row].isHeading else { return Metric.listRow.heading }
     if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)
   }
@@ -377,6 +402,8 @@ struct NoteListView: NSViewRepresentable {
     view.identifier = NoteRowView.reuse
     let isHeading = rows.indices.contains(row) && rows[row].isHeading
     view.isHeading = isHeading
+    view.isLead = rows.indices.contains(row) && rows[row] == .lead
+    view.setAccessibilityElement(!view.isLead)
     view.headingPaper = isHeading ? paper : nil
     view.tint = tint(at: row)
     view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].isHeading
@@ -392,6 +419,7 @@ struct NoteListView: NSViewRepresentable {
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     guard rows.indices.contains(row) else { return nil }
     switch rows[row] {
+    case .lead: return nil
     case .heading(let id, let title, let count):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
       // A book's group carries the book's symbol and color; other groups are words only.
@@ -558,6 +586,8 @@ struct NoteListView: NSViewRepresentable {
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
+  /// The empty room under the header: nothing is drawn, and it is not there for VoiceOver.
+  var isLead = false
   /// The line above a heading draws no separator (as in Apple Notes), so none shows there while rows slide past it.
   var beforeHeading = false { didSet { if beforeHeading != oldValue { needsDisplay = true } } }
   var headingPaper: NSColor? { didSet { needsDisplay = true } }
@@ -565,6 +595,7 @@ private final class NoteRowView: NSTableRowView {
   override var isSelected: Bool { didSet { needsDisplay = true } }
   override var isFloating: Bool { didSet { if isFloating != oldValue { needsDisplay = true } } }
   override func drawBackground(in dirtyRect: NSRect) {
+    if isLead { return }
     if isHeading {
       guard isFloating, let headingPaper else { return }
       headingPaper.setFill()
@@ -579,7 +610,7 @@ private final class NoteRowView: NSTableRowView {
     }
   }
   override func drawSeparator(in dirtyRect: NSRect) {
-    guard !isHeading, !beforeHeading, !isSelected else { return }
+    guard !isLead, !isHeading, !beforeHeading, !isSelected else { return }
     let inset = Metric.gap + Metric.rowGap * 2
     let width = 1 / (window?.backingScaleFactor ?? 2)
     NSColor.separatorColor.setFill()

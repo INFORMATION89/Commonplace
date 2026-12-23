@@ -152,3 +152,15 @@ struct ListChangeTests {
         #expect(rig.model.countText == "0 found")
     }
 }
+
+@Suite("The room under the list header")
+struct ListLeadTests {
+    @Test func aListStartsWithTheRoomAndAnEmptyOneHasNone() {
+        #expect(ListRow.withLead([]).isEmpty)
+        let lines = ListRow.withLead([.heading(id: "today", title: "Today", count: 0)])
+        #expect(lines.first == .lead)
+        #expect(lines.count == 2)
+        #expect(lines.first?.isSelectable == false && lines[1].isSelectable == false)
+        #expect(lines.first?.isHeading == false && lines.first?.hit == nil && lines.first?.container == nil)
+    }
+}
