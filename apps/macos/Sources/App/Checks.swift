@@ -1771,10 +1771,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         // Hidden columns and focus mode do not hide it.
         window.enterFocusMode()
         await until("focus hides the interface") { window.isChromeHidden }
+        if #available(macOS 26, *) { expect(window.editor.pageBelowToolbar, "focus mode left the page under the toolbar") }
         expect(!capsule.isHidden && notes.notice != nil, "focus mode hid the message")
         await shoot(scheme + "-A-undo-in-focus")
         window.leaveFocusMode()
         await until("focus leaves") { !window.isChromeHidden }
+        expect(!window.editor.pageBelowToolbar, "leaving focus mode left the page below the toolbar")
         notes.dismissNotice()
         await until("the capsule hides when closed") { capsule.isHidden }
       }),

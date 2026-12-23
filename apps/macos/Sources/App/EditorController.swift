@@ -135,15 +135,17 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     emptyNote.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(emptyNote)
     NSLayoutConstraint.activate([emptyNote.centerXAnchor.constraint(equalTo: view.centerXAnchor), emptyNote.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-    var top = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
     // Text scrolls beneath the floating toolbar where the system draws its own edge
-    // effect. Earlier systems keep the text below the toolbar.
-    if #available(macOS 26, *) { top = web.topAnchor.constraint(equalTo: view.topAnchor) }
+    // effect. Earlier systems keep the text below the toolbar. In focus mode (`pageBelowToolbar`) the page starts below it.
+    topOnSafeArea = web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+    topOnEdge = web.topAnchor.constraint(equalTo: view.topAnchor)
+    var top: NSLayoutConstraint = topOnSafeArea
+    if #available(macOS 26, *) { top = topOnEdge }
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
     ])
-    // As wide as the pane, weakly: the page never sizes the pane, and a held width wins.
+    // As wide as the pane, weakly: the page never sizes the pane.
     let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)
     fill.priority = .fittingSizeCompression
     fill.isActive = true
@@ -153,18 +155,6 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     model.received = { [weak self] in self?.handle($0) }
     load()
   }
-  /// Keeps the page at the width it has now, centred, so the columns leaving or returning only slide it: no re-wrap.
-  func holdWidth() {
-    guard isViewLoaded, held == nil, web.frame.width > 0 else { return }
-    held = web.widthAnchor.constraint(lessThanOrEqualToConstant: web.frame.width)
-    held?.isActive = true
-  }
-  func releaseWidth() {
-    held?.isActive = false
-    held = nil
-  }
-  private var held: NSLayoutConstraint?
-
   private func installNotices() {
     noticeHost?.removeFromSuperview()
     noticeHost = nil
@@ -213,11 +203,23 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       })
     }
   }
+  private var topOnSafeArea: NSLayoutConstraint!
+  private var topOnEdge: NSLayoutConstraint!
+  /// Focus mode (macOS 26): the page starts below the toolbar, so no text goes under it and the system draws no edge effect
+  /// there (it showed a lighter strip across the top while the page was scrolled). Otherwise the text scrolls under the toolbar.
+  var pageBelowToolbar = false {
+    didSet {
+      guard #available(macOS 26, *), isViewLoaded, pageBelowToolbar != oldValue else { return }
+      topOnEdge.isActive = !pageBelowToolbar
+      topOnSafeArea.isActive = pageBelowToolbar
+      view.needsLayout = true
+    }
+  }
   override func viewDidLayout() {
     super.viewDidLayout()
     if #available(macOS 26, *) {
       // The text is inset past the toolbar, but the page's own background still shows under it.
-      let top = view.safeAreaInsets.top
+      let top = pageBelowToolbar ? 0 : view.safeAreaInsets.top
       if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
     }
   }

@@ -102,6 +102,8 @@ struct ListChangeTests {
             notes: notes, pinned: ["b"], nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
         let rows = ListRow.rows(groups: groups, notes: notes, query: "", now: now, calendar: calendar)
         #expect(rows.map(\.id) == ["h-" + groups[0].listID, "n-b", "h-" + groups[1].listID, "n-a"])
+        // Each heading says how many notes are under it.
+        #expect(rows.compactMap { row -> Int? in if case .heading(_, _, let count) = row { count } else { nil } } == [1, 1])
         let found = ListRow.rows(groups: groups, notes: notes, query: "x", now: now, calendar: calendar)
         #expect(found.map(\.id) == ["n-a", "n-b"])
         #expect(ListRow.rows(groups: [], notes: [], query: "x", now: now, calendar: calendar).isEmpty)

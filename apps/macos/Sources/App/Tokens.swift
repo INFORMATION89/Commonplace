@@ -35,7 +35,7 @@ enum Metric {
   static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
   /// A row's title keeps at least this width: the date goes first.
   static let rowTitle: CGFloat = 90
-  /// The list header's title keeps at least this width.
+  /// The list header's title would like this width; it gives way first to the count beside it (and to the back button).
   static let headerTitle: CGFloat = 110
   /// The top inset every inspector tab starts at, matching the grouped form's.
   static let paneInset: CGFloat = 10

@@ -392,10 +392,10 @@ struct NoteListView: NSViewRepresentable {
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     guard rows.indices.contains(row) else { return nil }
     switch rows[row] {
-    case .heading(let id, let title):
+    case .heading(let id, let title, let count):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
       // A book's group carries the book's symbol and color; other groups are words only.
-      cell.show(title, book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil)
+      cell.show(HeadingCount(title: title, count: count), book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil)
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
@@ -615,12 +615,19 @@ private final class NoteHeadingCell: NSTableCellView {
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ title: String, book: BookAppearance?) {
-    label.stringValue = title
+  func show(_ heading: HeadingCount, book: BookAppearance?) {
+    // The word keeps the label's colour; the number is lighter.
+    let style = NSMutableParagraphStyle()
+    style.lineBreakMode = label.lineBreakMode
+    let text = NSMutableAttributedString(string: heading.text, attributes: [
+      .font: label.font as Any, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+    ])
+    text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: heading.numberRange)
+    label.attributedStringValue = text
     symbol.isHidden = book == nil
     symbol.image = book?.image()
     symbol.contentTintColor = book?.nsColor ?? .secondaryLabelColor
-    setAccessibilityLabel(book == nil ? title : "Book " + title)
+    setAccessibilityLabel(book == nil ? heading.spoken() : "Book " + heading.spoken())
     setAccessibilityRole(.staticText)
   }
 }
