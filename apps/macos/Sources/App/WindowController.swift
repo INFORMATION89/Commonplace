@@ -3,7 +3,7 @@ import SwiftUI
 
 private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
-  static let newNote = Self("newNote"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
+  static let newNote = Self("newNote"), newTask = Self("newTask"), listViewOptions = Self("listViewOptions"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let leaveFocus = Self("leaveFocus")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
   static let wordCount = Self("wordCount"), statusSeparator = Self("statusSeparator")
@@ -119,7 +119,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
         listItem.observe(\.isCollapsed, options: .new) { [weak self, adaptation] _, change in
           guard !adaptation.on, let hidden = change.newValue else { return }
           UserDefaults.standard.set(hidden, forKey: AppConfig.hiddenNoteListKey)
-          MainActor.assumeIsolated { self?.refreshCompose() }
+          MainActor.assumeIsolated { self?.refreshListItems() }
         },
       ]
       split.splitViewItems = [item, listItem, main, inspector]
@@ -186,23 +186,35 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private func connected() {
     NSApp.mainMenu = MenuBuilder.bar(model, self)
     rebuildToolbarItems()
-    refreshCompose()
+    refreshListItems()
     refresh()
     editor.focus()
   }
 
-  /// Add lives at the top of the note list. While that column is hidden, the toolbar carries it beside the
-  /// window controls so making a note never needs a shortcut.
-  private func refreshCompose() {
-    guard let toolbar = window?.toolbar else { return }
-    let needed = library != nil && (noteList?.isCollapsed ?? false) && chromeBefore == nil
-    let present = toolbar.items.contains { $0.itemIdentifier == .newNote }
-    guard needed != present else { return }
-    if needed {
-      let after = toolbar.items.firstIndex { $0.itemIdentifier == .toggleSidebar }.map { $0 + 1 } ?? 0
-      toolbar.insertItem(withItemIdentifier: .newNote, at: after)
-    } else if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .newNote }) {
-      toolbar.removeItem(at: index)
+  /// The list's own buttons sit at the trailing end of the list column's part of the toolbar, before the list's tracking
+  /// separator: View Options, then Add (New Task while the Tasks list is open). Recently Deleted has neither. While the list
+  /// is hidden the toolbar carries Add alone, beside the window controls, so making a note never needs a shortcut.
+  /// The same few items are always rebuilt in the same place, so a toolbar the person rearranged never ends up with a
+  /// missing or a doubled button.
+  private func refreshListItems() {
+    guard let toolbar = window?.toolbar, !toolbar.customizationPaletteIsRunning else { return }
+    var wanted: [NSToolbarItem.Identifier] = []
+    if let notes = library?.notes, chromeBefore == nil {
+      if noteList?.isCollapsed ?? false { wanted = [.newNote] }
+      else if !notes.showingDeleted { wanted = [.flexibleSpace, .listViewOptions, notes.showingTasks ? .newTask : .newNote] }
+    }
+    let managed: Set<NSToolbarItem.Identifier> = [.newNote, .newTask, .listViewOptions, .flexibleSpace]
+    let ids = toolbar.items.map(\.itemIdentifier)
+    let start = (ids.firstIndex(of: .toggleSidebar) ?? -1) + 1
+    var run = start
+    while run < ids.count, managed.contains(ids[run]) { run += 1 }
+    if Array(ids[start..<run]) != wanted {
+      for index in stride(from: run - 1, through: start, by: -1) { toolbar.removeItem(at: index) }
+      for (offset, id) in wanted.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: start + offset) }
+    }
+    // Where a new note goes is in the tip, as it was in the header.
+    if let notes = library?.notes, let add = toolbar.items.first(where: { $0.itemIdentifier == .newNote }), add.toolTip != AddMenu.help(notes) {
+      add.toolTip = AddMenu.help(notes)
     }
   }
 
@@ -233,6 +245,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
     if let menu = NSApp.mainMenu { MenuBuilder.rebind(menu) }
     refreshToolbar()
+    refreshListItems()
     if model.flags.chrome != chromeHidden {
       let leftByPage = chromeHidden && !model.flags.chrome && !expectChromeOff
       setChromeHidden(model.flags.chrome)
@@ -531,7 +544,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let showList = wantsList && fitsList, showSidebar = wantsSidebar && (fitsBoth || (!showList && room >= Metric.sidebar.minimum))
     if noteList.isCollapsed == showList { noteList.isCollapsed = !showList }
     if sidebar.isCollapsed == showSidebar { sidebar.isCollapsed = !showSidebar }
-    refreshCompose()
+    refreshListItems()
   }
   func windowDidResize(_ notification: Notification) {
     adaptColumns()
@@ -670,10 +683,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.space, .saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .newNote, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState] }
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState, .newNote, .newTask, .listViewOptions] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
     itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
   }
@@ -687,6 +700,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case .statusSeparator: return dotItem
     case .wordCount: return wordItem
     case .newNote: return menu(id, AddMenu.title, "plus")
+    case .listViewOptions: return menu(id, "View Options", "line.3.horizontal.decrease")
+    case .newTask:
+      return button(id, "New Task", "plus") { [weak self] in if let notes = self?.library?.notes { NewTaskSheet.present(notes) } }
     case .format: return button(id, "Text Styles", "textformat") { [weak self] in self?.showFormat() }
     case .quickAppearance: return button(id, "Quick Appearance", "paintbrush") { [weak self] in self?.showQuickAppearance() }
     case .inspectorButton: return button(id, "Inspector", "sidebar.trailing") { [weak self] in self?.model.run("inspector") }
@@ -774,6 +790,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       menu.removeAllItems()
       guard let notes = library?.notes else { return }
       for item in AddMenu.items(notes, focusNote: { [weak self] in self?.editor.focus() }) { menu.addItem(item) }
+    case "View Options":
+      menu.removeAllItems()
+      guard let library else { return }
+      for item in ListViewMenu.items(library.sidebar, library.notes) { menu.addItem(item) }
     case "Insert":
       menu.removeAllItems()
       MenuBuilder.add(MenuBuilder.ids(model, "Insert") + ["", "link"], to: menu, model)

@@ -1533,6 +1533,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(list.isCollapsed, "the list did not collapse in the narrow window")
         expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "newNote" }) == true,
           "New Note is missing when the list collapses")
+        expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "listViewOptions" }) == false,
+          "View Options stays in the toolbar while the list is hidden")
         for count in [false, true] {
           model.showDetails = count
           await pause(400)
@@ -1829,12 +1831,18 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         for part in [WindowController.FocusPart.hideChrome, .paragraph] { UserDefaults.standard.removeObject(forKey: part.key) }
         UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.typewriter)
       }),
-      ("the note list is drawn in the window's colour with a header, bold headings and a rounded selected row", {
+      ("the note list is drawn in the window's colour with a header, quiet headings and a rounded selected row", {
         guard window.library != nil, let w = window.window else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         w.setContentSize(Metric.window)
         window.noteList?.isCollapsed = false
         await pause(500)
+        let listItems = (w.toolbar?.items ?? []).map(\.itemIdentifier.rawValue)
+        if let toggle = listItems.firstIndex(of: "NSToolbarToggleSidebarItem"), let divider = listItems.firstIndex(of: "listTrackingSeparator") {
+          let between = listItems[(toggle + 1)..<divider].filter { $0 != "NSToolbarFlexibleSpaceItem" }
+          expect(between == ["listViewOptions", "newNote"] || between == ["listViewOptions", "newTask"] || between.isEmpty,
+            "the list's buttons are not View Options then Add before the list divider: \(between)")
+        } else { expect(false, "the toolbar lacks the sidebar toggle or the list divider: \(listItems)") }
         if #available(macOS 26, *) {
           expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header (place and count) is not in the column's top accessory")
         }

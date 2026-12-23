@@ -1,6 +1,6 @@
 import AppKit
 
-/// View Options, the same items in the same order in the header's button and in the View menu.
+/// View Options, the same items in the same order in the toolbar's button and in the View menu.
 @MainActor enum ListViewMenu {
   static func items(_ state: SidebarState, _ notes: NotesModel) -> [NSMenuItem] {
     func choice(_ title: String, checked: @escaping @MainActor () -> Bool, run: @escaping @MainActor () -> Void) -> ActionItem {

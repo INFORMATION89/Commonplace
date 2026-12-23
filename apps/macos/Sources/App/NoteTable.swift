@@ -553,7 +553,8 @@ struct NoteListView: NSViewRepresentable {
 }
 
 /// A row's frame: a thin separator inset from both edges (none under the selected row or a heading), and a solid colour
-/// behind a heading so the rows scrolling under it do not show through.
+/// behind a heading only while it is pinned at the top, so the rows scrolling under it do not show through. At rest a
+/// heading draws nothing: just its small label on the list's own surface.
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
@@ -562,8 +563,10 @@ private final class NoteRowView: NSTableRowView {
   var headingPaper: NSColor? { didSet { needsDisplay = true } }
   var tint: NSColor? { didSet { needsDisplay = true } }
   override var isSelected: Bool { didSet { needsDisplay = true } }
+  override var isFloating: Bool { didSet { if isFloating != oldValue { needsDisplay = true } } }
   override func drawBackground(in dirtyRect: NSRect) {
-    if isHeading, let headingPaper {
+    if isHeading {
+      guard isFloating, let headingPaper else { return }
       headingPaper.setFill()
       bounds.fill()
     } else {
@@ -593,9 +596,9 @@ private final class NoteHeadingCell: NSTableCellView {
   override init(frame: NSRect) {
     super.init(frame: frame)
     identifier = Self.reuse
-    // Bold section headings, in the main text colour (as Apple Notes draws them).
-    label.font = .systemFont(ofSize: NSFont.systemFontSize + 1, weight: .bold)
-    label.textColor = .labelColor
+    // A small, quiet section label (as Apple Notes draws its date groups): semibold, secondary colour.
+    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    label.textColor = .secondaryLabelColor
     label.lineBreakMode = .byTruncatingMiddle
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     symbol.setAccessibilityElement(false)

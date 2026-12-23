@@ -1,8 +1,8 @@
 import AppKit
 
 /// The one creation menu: New Note and New Sticky at the same level, naming the open binder or book, and New Task,
-/// which always goes to the Tasks note. The list header and the toolbar (while the list is hidden) both show it, so
-/// there is no second copy to drift.
+/// which always goes to the Tasks note. The toolbar's Add button shows it (at the end of the list column, or beside the window
+/// controls while the list is hidden), so there is no second copy to drift.
 @MainActor enum AddMenu {
   static let title = "Add Note, Sticky or Task"
 
@@ -23,11 +23,5 @@ import AppKit
       ActionItem("New Sticky" + here, symbol: "note") { Task { await notes.newSticky(); focusNote() } },
       ActionItem("New Task…", symbol: "checklist") { NewTaskSheet.present(notes) },
     ]
-  }
-
-  static func menu(_ notes: NotesModel, focusNote: @escaping () -> Void) -> NSMenu {
-    let menu = NSMenu()
-    for item in items(notes, focusNote: focusNote) { menu.addItem(item) }
-    return menu
   }
 }
