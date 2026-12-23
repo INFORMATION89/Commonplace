@@ -117,8 +117,9 @@ export class NativeHost {
     const found = pos !== null && !!event.target.closest(".link") && linkAt(view.state, pos);
     // A number is sent only for something found and held, never a bare position an older place could answer to.
     // The Tasks command of the clicked line, where there is one. Its line is held, as a picture's is.
+    // Held before it is asked about, so an earlier click's place never answers for this one.
+    if (pos !== null) this.writing.holdTag(pos);
     const tag = pos === null ? null : this.writing.status("tasksTag", pos);
-    if (tag?.enabled) this.writing.holdLine("tag", pos);
     const link = found ? pos : null, target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
     if (found) this.writing.hold("contextLink", found.from, found.to, link);
     if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
@@ -188,7 +189,8 @@ export class NativeHost {
         if (this.android && this.titleOwnsEditing && value.id !== "source") return false;
         {
         const args = value.args ?? {};
-        return writing.run(value.id, args.position === undefined ? args : { ...args, position: writing.placed(["picture"], args.position) });
+        // A Tasks position is followed by the command itself, which also checks what its menu named.
+        return writing.run(value.id, args.position === undefined || value.id === "tasksTag" ? args : { ...args, position: writing.placed(["picture"], args.position) });
       }
       case "slashChoose": return this.slashList.choose(value.index);
       case "slashHover": return this.slashList.hover(value.index);

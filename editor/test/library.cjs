@@ -14,6 +14,28 @@ const typeAtEnd = async ({ page, settle }, text) => {
   await settle();
 };
 
+// The steps the Task cases share.
+function tasked({ call, run, page, settle, message }) {
+  let session = 0;
+  const text = async () => (await call("take", { session: "k" + session })).text.slice(front(ID).length);
+  const start = async body => { session++; await open(call, { id: ID, text: front(ID) + body, hash: "k" + session, session: "k" + session, tasks: true }); await page.focus(".cm-content"); await page.keyboard.press("ControlOrMeta+End"); await settle(); };
+  // One Undo gives back the exact text, and Redo the result.
+  const step = async (action, after) => {
+    const before = await text();
+    await action();
+    assert.equal(await text(), after);
+    if (before === after) return;
+    await run("undo"); assert.equal(await text(), before, "undo");
+    await run("redo"); assert.equal(await text(), after, "redo");
+  };
+  const rightClick = async words => {
+    await page.locator(".cm-line", { hasText: words }).click({ button: "right", position: { x: 40, y: 5 } });
+    await settle();
+    return message("context");
+  };
+  return { text, start, step, rightClick };
+}
+
 suite({
   async "a window whose notes come from the app starts with none and cannot be typed in"({ message, page }) {
     const ready = await message("ready");
@@ -532,6 +554,101 @@ suite({
     await open(call, { text: front(ID) + "![A](../attachments/a%20b.png)\n\n![E](https://example.com/x.png)\n\n![T](../../etc/passwd.png)\n" });
     const sources = await page.evaluate(() => [...document.querySelectorAll(".picture img")].map(image => image.getAttribute("src")));
     assert.deepEqual(sources, ["commonplace-attachment://library/attachments/a%20b.png"]);
+  },
+
+  async "A right-click reports the clicked line's Tasks command and runs only what it said"(context) {
+    const { text, start, step, rightClick } = tasked(context), { run, key, type, caret } = context;
+    // M1: every right-click reports the line clicked, and runs only what it said.
+    await start("- [ ] aaaa\n- [ ] bbbb #task");
+    assert.equal((await rightClick("bbbb")).tagged, true);
+    await caret("aaaa", 4); await key("Enter"); await type("cccc");
+    let found = await rightClick("cccc");
+    assert.equal(found.tagged, false);
+    await step(() => run("tasksTag", { position: found.task }), "- [ ] aaaa\n- [ ] cccc #task\n- [ ] bbbb #task");
+    found = await rightClick("cccc");
+    assert.equal(found.tagged, true);
+    await run("tasksTag", { position: found.task });
+    found = await rightClick("cccc");
+    assert.equal(found.tagged, false, "offered again after Remove");
+    await run("tasksTag", { position: found.task });
+    await start("- [ ] aaaa\n- [ ] cccc\n- [ ] bbbb #task");
+    assert.equal((await rightClick("cccc")).tagged, false, "another note");
+    found = await rightClick("aaaa");
+    await caret("aaaa"); await run("tasksTag");
+    assert.equal(await run("tasksTag", { position: found.task }), false, "the line no longer matches the label");
+    assert.equal(await text(), "- [ ] aaaa #task\n- [ ] cccc\n- [ ] bbbb #task");
+  },
+
+  async "Typing in an empty Task goes before its tag, also after a forward Delete"(context) {
+    const { text, start, step } = tasked(context), { run, key, type } = context;
+    // M2: typing around an empty Task.
+    await start("- [ ] ");
+    await run("tasksTag"); await type("milk");
+    assert.equal(await text(), "- [ ] milk #task");
+    await run("undo"); await run("undo"); assert.equal(await text(), "- [ ] ");
+    await run("redo"); await run("redo"); assert.equal(await text(), "- [ ] milk #task");
+    await start("");
+    await run("newTask");
+    await step(() => key("Delete"), "- [ ]  #task");
+    await type("milk");
+    assert.equal(await text(), "- [ ] milk #task");
+  },
+
+  async "Backspace on an empty Task takes its tag with the box"(context) {
+    const { text, start, step } = tasked(context), { key } = context;
+    await start("- [ ] ab #task");
+    await key("Enter"); assert.equal(await text(), "- [ ] ab #task\n- [ ]  #task");
+    await step(() => key("Backspace"), "- [ ] ab #task\n\n");
+  },
+
+  async "Return in a numbered Task starts another with a checkbox"(context) {
+    const { text, start } = tasked(context), { run, key, type } = context;
+    await start("1. [ ] ab #task");
+    await key("Enter"); await type("c");
+    assert.equal(await text(), "1. [ ] ab #task\n2. [ ] c #task");
+    await run("undo"); await run("undo"); assert.equal(await text(), "1. [ ] ab #task");
+    await run("redo"); await run("redo"); assert.equal(await text(), "1. [ ] ab #task\n2. [ ] c #task");
+  },
+
+  async "Lines pasted into an empty Task leave its tag on the checkbox line"(context) {
+    const { start, step } = tasked(context), { run, page, settle } = context;
+    await start("");
+    await run("newTask");
+    await step(async () => {
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData("text/plain", "a\nb");
+        document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await settle();
+    }, "- [ ] a #task\nb");
+  },
+
+  async "Return after a title ending in bold, code or a link starts the next Task"(context) {
+    const { start, step } = tasked(context), { key, caret } = context;
+    for (const [title, last] of [["see **bold**", "bold"], ["see `code`", "code"], ["see [link](https://example.com)", "link"]]) {
+      await start(`- [ ] ${title} #task`);
+      // The end of the words as they are seen, inside the closing marks.
+      await caret(last, last.length);
+      await step(() => key("Enter"), `- [ ] ${title} #task\n- [ ]  #task`);
+    }
+  },
+
+  async "Task over several lines skips one with a block id"(context) {
+    const { start, step } = tasked(context), { run, page } = context;
+    // L3: a block id stays last and as written.
+    await start("text ^id\nmore");
+    await page.keyboard.press("ControlOrMeta+a");
+    await step(() => run("newTask"), "text ^id\n- [ ] more #task");
+  },
+
+  async "A Task with a block id can be taken off Tasks"(context) {
+    const { start, step } = tasked(context), { run } = context;
+    for (const [before, after] of [["- [ ] #task ^id", "- [ ]  ^id"], ["- [ ] a #task ^id", "- [ ] a ^id"]]) {
+      await start(before);
+      await step(() => run("tasksTag"), after);
+      assert.equal(await run("tasksTag"), false, "nothing is added before a block id");
+    }
   },
 
   async "Task and Add to Tasks write only the tag, one Undo step each, in an app that has Tasks"({ call, run, page, key, type, settle, caret, message }) {

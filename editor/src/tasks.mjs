@@ -198,38 +198,53 @@ export function undatedTags(text) {
   const found = tagged(text);
   return found && !found.markers ? found.at.map(from => ({ from, to: from + tag.length })) : [];
 }
+const blockId = /\s+\^[\w-]+\s*$/;
 // The change that puts a line into Tasks or takes its tag off: `{ remove, changes }` with positions in the line,
-// or null. A date never goes, and a line in Tasks by its date alone has nothing to add or take off.
+// or null. `caret`, when an empty box was tagged, is where its title is typed. A date never goes, and a line in Tasks by its date alone has nothing to add or take off.
 export function tagChange(text) {
+  // A tag may come off in front of a block id, which stays last as written. Nothing is added to such a line.
+  const id = blockId.exec(text);
+  if (id) {
+    const inner = tagChange(text.slice(0, id.index));
+    return inner?.remove ? inner : null;
+  }
   const found = tagged(text);
   if (!found) return null;
   const { body, start, at, markers } = found, remove = at.length > 0;
   if (!remove && markers) return null;
-  let changes;
+  let changes, caret;
   if (remove) {
     changes = at.map(from => {
       const to = from + tag.length;
       // With the space before it; a tag that opens the text takes the space after it instead. What stands before is
       // taken only when it is a space: it can also be the end of an HTML tag.
-      if (from > start && /\s/.test(text[from - 1])) return { from: from - 1, to };
+      // A tag alone after an empty box takes the space that was kept for the title.
+      const alone = /\]\s\s+$/.test(text.slice(0, from)) && /^\s*$/.test(text.slice(to));
+      if (alone || (from > start && /\s/.test(text[from - 1]))) return { from: from - 1, to };
       return { from, to: to + (from === start && /\s/.test(text[to] ?? "") ? 1 : 0) };
     });
   } else {
     // At the end of the text, before a completion date. A box with nothing after it may already have its space.
     const from = body.length > start ? body.length : text.length;
-    changes = [{ from, to: from, insert: (/\s/.test(text[from - 1] ?? "") ? "" : " ") + tag }];
+    let insert = (/\s/.test(text[from - 1] ?? "") ? "" : " ") + tag;
+    if (/\[[ xX]\]\s*$/.test(text)) {
+      // Two spaces after an empty box: the title is typed between them.
+      caret = /\s$/.test(text) ? from : from + 1;
+      insert = (/\s$/.test(text) ? " " : "  ") + tag;
+    }
+    changes = [{ from, to: from, insert }];
   }
   let next = text;
   for (const change of [...changes].reverse()) next = next.slice(0, change.from) + (change.insert ?? "") + next.slice(change.to);
   // Never a change that would not do what it says (an unfinished construct can swallow the new tag).
-  return (tagged(next)?.at.length > 0) === !remove ? { remove, changes } : null;
+  return (tagged(next)?.at.length > 0) === !remove ? { remove, changes, caret } : null;
 }
 // The tag change for the checkbox line at a position, with positions in the document, or null.
 export function tagAt(state, pos) {
   const line = state.doc.lineAt(pos);
   if (!isTask(state, line)) return null;
   const found = tagChange(line.text);
-  return found && { remove: found.remove, changes: found.changes.map(({ from, to, insert }) => ({ from: line.from + from, to: line.from + to, insert })) };
+  return found && { remove: found.remove, caret: found.caret === undefined ? undefined : line.from + found.caret, changes: found.changes.map(({ from, to, insert }) => ({ from: line.from + from, to: line.from + to, insert })) };
 }
 // A Task line with no date whose tag closes its text: where the tag starts (with its space) and the title before it.
 export function taskLineEnd(text) {

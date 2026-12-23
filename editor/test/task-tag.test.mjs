@@ -12,14 +12,14 @@ test("adding and taking off #task changes nothing else on the line", () => {
     ["- [x] buy milk ✅ 2026-12-01", "- [x] buy milk #task ✅ 2026-12-01"],
     ["  > 1) [ ]  odd   spacing  ", "  > 1) [ ]  odd   spacing #task  "],
     ["\t- [ ] nested\t", "\t- [ ] nested #task\t"],
-    ["- [ ] ", "- [ ] #task"],
+    ["- [ ] ", "- [ ]  #task"],
     ["- [ ] see `#task`", "- [ ] see `#task` #task"],
     ["- [ ] see [#task](a.md) <!-- #task -->", "- [ ] see [#task](a.md) <!-- #task --> #task"],
   ]) {
     const found = tagChange(line);
     assert.equal(found?.remove, false, line);
     assert.equal(apply(line, found), added, line);
-    assert.equal(apply(added, tagChange(added)), line === "- [ ] " ? "- [ ] " : line, added);
+    assert.equal(apply(added, tagChange(added)), line, added);
   }
 });
 
@@ -40,6 +40,12 @@ test("lines that are left alone", () => {
     "- [ ] dated 📅 2026-12-25", "- [ ] reminded ⏰ 2026-12-25 09:00", "- [ ] again 🔁 every day",
     "- [ ] id ^abc", "- [ ] two 📅 2026-12-25 📅 2026-12-26", "- [ ] middle 📅 2026-12-25 text", "- bullet", "plain", "[ ] not a list",
   ]) assert.equal(tagChange(line), null, line);
+});
+
+test("in front of a block id the tag comes off and the id stays as written; nothing is added there", () => {
+  assert.equal(apply("- [ ] #task ^id", tagChange("- [ ] #task ^id")), "- [ ]  ^id");
+  assert.equal(apply("- [ ] a #task  ^id ", tagChange("- [ ] a #task  ^id ")), "- [ ] a  ^id ");
+  assert.equal(tagChange("- [ ] a ^id"), null);
 });
 
 test("only a whole tag counts, as in the Mac's Tasks.swift", () => {

@@ -3,7 +3,8 @@
 ## Task command and Add to Tasks · 2026-12-23 · Model: Claude Sonnet 5.6
 
 - Done (D-123): Task in "/", Insert and Command-K; Add to / Remove from Tasks in the menu bar and the right-click menu; Tasks symbol on undated lines; Mac symbols (Task `checklist`, Checklist `checkmark.square`). Messages: [EDITOR_HOST](specs/EDITOR_HOST.md).
-- Risk: needs the independent safety review (it writes to notes). The box prefix now leaves one space before a lone `#task`.
+- Safety review of ffe0fd4: M1, M2 and L1–L3 fixed; that fix commit still needs the reviewer. L2 is documented, not gated: on every host the box prefix leaves one space before a lone `#task`.
+- Open: adding to an empty `- [ ]` with no space, then removing, leaves `- [ ] ` (Undo gives the exact text).
 - Not verified on screen:
   - [ ] "/task" lists Task above Checklist, with the right symbols.
   - [ ] Task and Return behave as described; the title is typed before the symbol.
