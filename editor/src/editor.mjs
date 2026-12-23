@@ -510,7 +510,7 @@ export class Writing {
     const block = tr.startState.field(visual).blocks.get(line.from);
     if (block?.task == null) return tr;
     if (!paste) {
-      const empty = to <= line.to && taskLineEnd(line.text)?.title === false;
+      const empty = to <= line.to && taskLineEnd(line.text)?.title === "";
       return empty && /\]\s\s+#task/.test(line.text) && /\]\s?#task\s*$/.test(tr.newDoc.lineAt(at).text) ? [] : tr;
     }
     const tail = tailStart(line.text);
