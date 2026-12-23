@@ -50,6 +50,7 @@ Nothing in this batch has been checked on screen. The independent safety re-chec
 | Native toolbar material (D-117) | Implemented, awaiting visual verification |
 | View Options and Add in the toolbar (D-120) | Implemented, awaiting visual verification (placement rule has logic tests) |
 | Small, quiet list headings; Tasks headings match | Implemented, awaiting visual verification |
+| Inspector tabs as the larger capsule segmented control, full width, icons only, glass while pressed or dragged (D-109 addendum); fits the minimum width and the narrow-window popover; keyboard and VoiceOver names | Implemented, awaiting visual verification |
 | "/" list as glass panel (D-122): placement under the "/" (past the window's bottom to the screen edge, above when no room, side kept while typing, fewer rows when neither side fits, never over the typed line), height follows matches, neutral highlight, Increase Contrast highlight, hover moves the highlight in the non-key panel, first click chooses, closes on scroll, window blur, close and note change; light, dark, Reduce Motion and Quick Sticky at its smallest size | Implemented, awaiting visual verification (no automated test of placement) |
 | Window: Saved icon spacing, word count, palette shadow, clipping and resize | Implemented, awaiting visual verification |
 | A notice that never leaves | Outstanding: not reproduced, left unchanged |
