@@ -41,8 +41,7 @@ struct TaskList: View {
         }
       }
       .disabled(pastReminders)
-      // In the column's body, not its top accessory: nothing adds the rest of the margin there, so the full one.
-      .padding(.horizontal, Metric.listInset.plain)
+      .padding(.horizontal, Metric.listInset)
       .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
         List(selection: $notes.taskSelection) {

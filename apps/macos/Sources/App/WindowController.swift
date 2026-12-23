@@ -150,17 +150,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       editor.messages = notes.messages
     }
     Self.applyAppearanceMode(Self.appearanceMode)
-    if #available(macOS 26, *), let library, let listItem = noteList {
-      // The place and count (and the search field) sit in the column's own top accessory, so rows scroll under it with the
-      // system's scroll-edge effect.
-      let header = NSHostingController(rootView: ListHeader(notes: library.notes, state: library.sidebar))
-      let accessory = NSSplitViewItemAccessoryViewController()
-      accessory.view = header.view
-      accessory.addChild(header)
-      listItem.addTopAlignedAccessoryViewController(accessory)
-      library.sidebar.headerInAccessory = true
-    }
-
     let toolbar = NSToolbar(identifier: "writing")
     toolbar.delegate = self
     toolbar.allowsUserCustomization = true
@@ -954,10 +943,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// True when the keyboard is in the list of notes (its search field or its rows), never decided by the pointer.
   var focusIsInList: Bool {
     guard let list = noteList?.viewController.view, let field = window?.firstResponder as? NSView else { return false }
-    // The search field sits in the column's top accessory (macOS 26), beside the list's own view.
-    var places = [list]
-    if #available(macOS 26, *) { places += noteList?.topAlignedAccessoryViewControllers.map(\.view) ?? [] }
-    return places.contains { field.isDescendant(of: $0) }
+    return field.isDescendant(of: list)
   }
   /// The notes selected in the list, when the keyboard is in it (and never from the pointer alone).
   var selectedNoteIDs: [String] {

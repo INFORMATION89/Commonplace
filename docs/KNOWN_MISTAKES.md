@@ -45,7 +45,7 @@ checked against each evaluation build before the owner sees it. Add a line when 
 23. **A palette lists only what the menu bar can do now.** Its commands are read from the menu items and their own validation, before the palette takes the keyboard (afterwards the checks run against the palette's window); nothing is listed by hand.
 24. **Closing a panel with a text field ends its typing first**, then gives the keyboard back to where it was (and tells the page to focus). Otherwise the page's keys (Escape) can go nowhere.
 25. **Focus mode's hiding is never the person's own choice of hidden columns**: it is not remembered as one, and leaving puts back what was showing, including the inspector and toolbar.
-26. **A list under a translucent header must scroll under it** (the column's top accessory), not sit below it; on a tinted palette the system's edge effect is lighter than the paper, so band checks treat that column as its own surface.
+26. **The list column's header is part of the column, not the system's top accessory.** The accessory drew a lighter surface and a hard edge above the first heading (All Notes and Tasks, dark). The header sits at the top of the column on every macOS version; the list starts below it, and header, list and Tasks share the column's one background.
 27. **Rows are found by their cell, not by position** (a row view also holds its separator view).
 
 ## Process

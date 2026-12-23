@@ -27,7 +27,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 **Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
 
 **Known limits.**
-- The gray band at the top of the list: the owner chose to try the smallest option, so `preferredScrollEdgeEffectStyle = .soft` was removed from the header accessory in `WindowController` and the system's default applies. Awaiting a look on screen (All Notes and Tasks, light and dark); not known to be fixed. Its commit can be reverted alone.
+- The gray band at the top of the list (option B): the header (place, count, search) is no longer the column's top accessory; it is the top of the column on every macOS version, so header, list and Tasks share one background. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Its commit can be reverted alone; tag `checkpoint/before-list-rebuild` marks the state before.
 - If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
 - A pin still owed to a new id is kept in memory only.
 - A save landing between a rename's read and write makes a conflict copy.
@@ -761,7 +761,7 @@ Not checked: real-hardware motion, Reduce Motion, pre-macOS-26 fallbacks.
 - **A (message):** one-line glass capsule (`NSGlassEffectView`, material before macOS 26) with a plain Undo and a ×; goes by itself after `AppConfig.undoMessage`, held while the pointer is over it; VoiceOver announces it; visible with columns hidden and in focus mode.
 - **B (⌘K):** Spotlight-style glass panel; Recent / Suggested when empty; Notes then Commands when typing, best match first; commands are the menu bar's own items with their own validation (new: Pin/Unpin Note ⇧⌘P, Show in Finder, View › Focus, View › Appearance Mode). Recent notes are in memory only (no new storage). Closing ends the field's typing and hands the keyboard back (and tells the page to focus).
 - **C (focus):** View › Focus: Enter/Leave (⇧⌘F), Hide Interface, Emphasize Paragraph, Typewriter Scrolling; remembered; exit capsule at the top edge; exact restore; Reduce Motion respected. `editor/` untouched.
-- **D (list):** window-coloured list, header (place, count, search) as the column's top accessory (macOS 26) with rows scrolling under it, bold sticky headings, inset separators, rounded selection (accent/grey).
+- **D (list):** window-coloured list, header (place, count, search) at the top of the column (not an accessory) with the list below it, bold sticky headings, inset separators, rounded selection (accent/grey).
 - **Tested:** `PaletteTests` (ranking, disabled commands vanish, recent order) and a hold-the-Undo model test; self-test checks for A, C, D and B pictures (light and dark, library mode on a synthetic library, and no-library mode).
 - **Not verified:** a real ⌘K press and real Escape after the palette on hardware (in the self-test the app is not truly in front, and Escape in the page stops working after the palette opens; the palette check therefore runs last and does not assert Escape in the page); real pointer hover on the capsule and the top edge (simulated); Reduce Motion on screen; the pre-macOS 26 fallbacks (material instead of glass, header inside the column).
 - **For the editor session:** with hide interface off, the page has no Escape to leave focus mode (it only handles Escape while its `chrome` flag is on). Nothing else was needed from `editor/`.

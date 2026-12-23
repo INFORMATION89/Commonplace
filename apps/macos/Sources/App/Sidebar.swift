@@ -44,8 +44,6 @@ import UniformTypeIdentifiers
   var deletedSelection: String?
   /// The window's own colour (the writing paper): the list is drawn in it, so list, window and note are one surface.
   var paper: NSColor?
-  /// True when the place, count and search field are in the column's top accessory (macOS 26), not in this view.
-  var headerInAccessory = false
   /// The binder a new book goes under, while its name is being asked for.
   var newBookParent: String?
   var newBookName = ""
@@ -684,7 +682,7 @@ struct Sidebar: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if !state.headerInAccessory { ListHeader(notes: notes, state: state) }
+      ListHeader(notes: notes, state: state)
       if notes.showingDeleted { deleted }
       else if notes.showingTasks {
         TaskList(notes: notes, focusNote: { library?.focusNote() }, completed: state.showsCompletedTasks,
@@ -771,8 +769,6 @@ struct Sidebar: View {
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })
-      // Under the place and count in the column's top accessory: rows scroll beneath it.
-      .ignoresSafeArea(.container, edges: state.headerInAccessory ? .top : [])
       .overlay {
         if notes.notes.isEmpty && notes.containers.isEmpty { empty }
       }
@@ -856,8 +852,7 @@ struct Sidebar: View {
       }
       .disabled(deletedSelection == nil)
       .frame(minHeight: Metric.barControl)
-      // In the column's body, not its top accessory: nothing adds the rest of the margin there, so the full one.
-      .padding(.horizontal, Metric.listInset.plain)
+      .padding(.horizontal, Metric.listInset)
       List(selection: $state.deletedSelection) {
         ForEach(notes.deleted, id: \.deletionId) { note in
           VStack(alignment: .leading, spacing: Metric.rowGap) {
@@ -904,7 +899,7 @@ struct Sidebar: View {
 
 /// Where the list is, with how many notes it holds, and the search field under it (as Apple Notes shows its folder and count).
 /// View Options and Add are in the window's toolbar, not here.
-/// On macOS 26 it is the list column's top accessory, so the rows scroll under it; before, it is the top of the column.
+/// It is the top of the column, on every macOS version: the list starts below it, and header, list and Tasks share the column's one background.
 struct ListHeader: View {
   let notes: NotesModel
   @Bindable var state: SidebarState
@@ -1014,6 +1009,5 @@ struct ListHeader: View {
     state.selectedCount > 1 && !notes.showingDeleted ? "\(state.selectedCount) selected" : notes.countText
   }
 
-  /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
-  private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
+  private var inset: CGFloat { Metric.listInset }
 }

@@ -574,8 +574,8 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 ## D-083 — The note list looks like Apple Notes on macOS 26 (2026-12-18, Mac batch 4)
-- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the column's **top accessory** (`NSSplitViewItemAccessoryViewController`, macOS 26), so rows scroll under it with the system's scroll-edge effect; before macOS 26 it is the top of the column. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
-- **Seen:** on a tinted palette the accessory's scroll-edge area is the system's lighter surface, not the paper; the full-screen band check treats the list column as its own surface.
+- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the top of the column on every macOS version (changed from a top accessory with rows scrolling under it, see the D-109 addendum), so header, list and Tasks share the column's one background. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
+- **Seen:** on a tinted palette the accessory's scroll-edge area was the system's lighter surface, not the paper, with a hard edge above the first heading; the full-screen band check treats the list column as its own surface.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
@@ -726,6 +726,7 @@ Preset layout decision recorded by GPT-6 (version not exposed).
 
 ### D-109 addendum — Mac toolbar and style choices (owner decision)
 
+- The gray band at the top of the list (2026-12-23, owner chose option B after removing `.soft` did not help): the place, count and search field are no longer the column's top accessory. They are the top of the column on every macOS version, the list starts below them, and nothing is painted over an edge. Removed with it: `headerInAccessory`, the accessory margin (`Metric.listInset` is one 24 pt value), and the accessory handling in `focusIsInList`. Its commit can be reverted alone; the checkpoint tag `checkpoint/before-list-rebuild` is the state before both list changes.
 Group save status and optional word count on the left of the writing toolbar, in that order, as “Saved · 34 words”. Keep writing controls on the right. Use compact style rows in the inspector and a two-by-two grid for the four built-in styles in Settings. The inspector prioritizes access to nearby controls while Settings gives the previews room for comparison.
 
 The owner chose plain, noninteractive status text with a small icon beside each label. Leave the background clear. Hide the word-count icon and separator with the count. Move **New Note** to the top right of the note list, above Search Notes. Keep the editor’s + for inserting content into the open note. Defer the [F7 follow-up](F7.md#word-count-and-style-picker) until visual refinement and experience research are finished.

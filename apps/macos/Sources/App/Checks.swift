@@ -1452,7 +1452,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             for (index, (a, b)) in zip(samples, samples.dropFirst()).enumerated() {
               // The note list is its own surface by design: the band must be even on each side of it, not across it.
               if let listEdge, points[index] < listEdge, points[index + 1] >= listEdge { across += 1; continue }
-              // On macOS 26 the note list's top accessory draws the system's own scroll-edge effect, a lighter surface than the paper.
+              // The list column is its own surface by design, so the band is not compared across it.
               if #available(macOS 26, *), let listEdge, let column = window.noteList, !column.isCollapsed,
                 points[index] < listEdge + column.viewController.view.frame.width || points[index + 1] < listEdge + column.viewController.view.frame.width { listSkipped += 1; across += 1; continue }
               counted += 1
@@ -1848,9 +1848,19 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(between == ["listViewOptions", "newNote"] || between == ["listViewOptions", "newTask"] || between.isEmpty,
             "the list's buttons are not View Options then Add before the list divider: \(between)")
         } else { expect(false, "the toolbar lacks the sidebar toggle or the list divider: \(listItems)") }
+        // The header (place, count, search) is the top of the column's own view, on every macOS version: no accessory, and the
+        // list's scroll view starts below the header's own height, with its first row inside it, not under the header.
         if #available(macOS 26, *) {
-          expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header (place and count) is not in the column's top accessory")
+          expect(window.noteList?.topAlignedAccessoryViewControllers.isEmpty == true, "the list's header is in a top accessory, not the top of the column")
         }
+        if let column = window.noteList?.viewController.view, let table = Self.noteTable(in: column), let scroll = table.enclosingScrollView {
+          let top = column.convert(scroll.frame, from: scroll.superview).minY, edge = column.isFlipped ? top : column.bounds.height - column.convert(scroll.frame, from: scroll.superview).maxY
+          expect(edge >= Metric.barControl, "the list starts \(edge) pt below the top of the column, not below its header")
+          if table.numberOfRows > 0 {
+            let first = table.convert(table.rect(ofRow: 0), to: column), scrollFrame = column.convert(scroll.frame, from: scroll.superview)
+            expect(scrollFrame.contains(CGPoint(x: first.midX, y: first.midY)) || table.visibleRect.isEmpty, "the first row is not inside the list's area (under the header)")
+          }
+        } else { expect(false, "the note list's scroll view is missing") }
         if let table = Self.noteTable(in: window.noteList?.viewController.view) {
           expect(table.backgroundColor == .clear, "the table paints its own background")
         }
