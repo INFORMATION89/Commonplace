@@ -116,6 +116,40 @@ const centered = ViewPlugin.fromClass(class {
   }
 });
 
+// Focus mode takes the side columns away and the page grows into their place.
+// The room for text stays what it was, so nothing re-wraps: --held-room caps it
+// (appearance.mjs). A narrower window still wins. Afterwards the cap stays until
+// the page is no wider than it, or has stopped resizing because the window itself grew.
+export function columnHold(main, root = document.documentElement) {
+  let watch = null, timer = 0;
+  const probe = document.createElement("div");
+  probe.className = "roomprobe";
+  const room = () => {
+    main.append(probe);
+    const { width } = probe.getBoundingClientRect();
+    probe.remove();
+    return width;
+  };
+  const stop = () => { watch?.disconnect(); watch = null; clearTimeout(timer); };
+  const release = () => { stop(); root.style.removeProperty("--held-room"); };
+  return on => {
+    stop();
+    const held = parseFloat(root.style.getPropertyValue("--held-room"));
+    // Entered again while the side columns were still coming back: keep the first width.
+    if (on) { if (!held) root.style.setProperty("--held-room", room() + "px"); return; }
+    if (!held) return;
+    if (room() <= held) return release();
+    let width = main.clientWidth;
+    watch = new ResizeObserver(() => {
+      if (main.clientWidth === width) return;
+      width = main.clientWidth;
+      clearTimeout(timer);
+      if (room() <= held) release(); else timer = setTimeout(release, motion.columnSettleMs);
+    });
+    watch.observe(main);
+  };
+}
+
 export function focusModes() {
   const dim = new Compartment(), typewriter = new Compartment();
   return {

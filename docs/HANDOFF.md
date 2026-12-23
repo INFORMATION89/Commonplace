@@ -16,6 +16,8 @@ Review follow-up: Redo keeps the caret in the title, two Returns leave a nested 
 
 Worded dates (D-123, 2026-12-23): a task's dates stay in words while the caret is in its title. Also changes Android's date display, which shares this code. Not seen in the app window yet.
 
+Focus mode (2026-12-23): when the side columns leave, the editor holds the text width it had, so the web view may fill the window (paper grain) without re-wrapping. It lets go on leaving, once the page is that narrow again or has stopped resizing. Needs the Mac to widen the web view only after the flag changes. Not seen in the app window yet.
+
 ## Stabilization and tasks batch · 2026-12-23 · Model: Claude Sonnet 5.6
 
 Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.

@@ -31,7 +31,7 @@ import { Library } from "./library.mjs";
 import { holdPlace, tagAt, tagChange, tailStart, taskLineEnd, dateFields } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
-import { focusModes, glideToCaret } from "./focus.mjs";
+import { columnHold, focusModes, glideToCaret } from "./focus.mjs";
 import { caretMotion } from "./interaction.mjs";
 import { assets as assetLimits, reading, library as libraryLimits, motion, dragging } from "./config.mjs";
 import { dialect } from "./inline.mjs";
@@ -1152,6 +1152,7 @@ export class Writing {
   }
   focusOn(change) {
     Object.assign(this.flags, change);
+    if ("chrome" in change) (this.holdColumn ??= columnHold(this.titleField.closest("main")))(this.flags.chrome);
     this.view.dispatch({ effects: this.focusing.effects(this.flags) });
     this.dimTitle();
     if (change.typewriter) glideToCaret(this.view);
