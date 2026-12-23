@@ -145,3 +145,53 @@ import Testing
         #expect(roles.book(named: "a/b", under: "Travel") == nil)
     }
 }
+
+@MainActor struct BookPairTests {
+    @Test func thePairsAreTheBundledWadaValues() throws {
+        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json").standardized
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let hexes = Set((try #require(json["colors"] as? [[String: Any]])).compactMap { $0["hex"] as? String })
+        #expect(BookAppearance.pairs.count == 8)
+        for pair in BookAppearance.pairs {
+            #expect(hexes.contains(String(format: "#%06x", pair.cover)), "\(pair.name) cover")
+            #expect(hexes.contains(String(format: "#%06x", pair.band)), "\(pair.name) band")
+        }
+    }
+
+    @Test func eachPairHasOneUniquePortableName() {
+        let ids = BookAppearance.pairs.map(\.id)
+        #expect(Set(ids).count == ids.count)
+        for id in ids { #expect(id.allSatisfy { $0.isLowercase || $0 == "-" }, "\(id)") }
+        // No pair reuses an ink's name: the two kinds of choice can never be mistaken for each other.
+        #expect(Set(ids).isDisjoint(with: BookAppearance.inks.map(\.id)))
+    }
+
+    @Test func aPairsNameRoundTripsThroughTheFile() throws {
+        for pair in BookAppearance.pairs {
+            let text = try LibraryDetails.text("", setting: BookAppearance(symbol: "camera", color: pair.id), book: "Travel/Japan")
+            let back = LibraryDetails(text: text)["Travel/Japan"]
+            #expect(back.pair == pair && back.color == pair.id && back.symbol == "camera")
+            // Only the name is kept: no value of the pair is written.
+            #expect(!text.contains(String(format: "%06x", pair.cover)))
+        }
+    }
+
+    @Test func anEarlierInkAndAnUnknownNameSurviveAnotherEditToTheSameFile() throws {
+        let before = """
+            {"format":1,"books":{"a":{"path":"Travel/Japan","symbol":"book","color":"wada-carmine"},
+            "b":{"path":"Work","symbol":"book","color":"wada-future-name","extra":3}}}
+            """
+        #expect(LibraryDetails(text: before)["Travel/Japan"].ink?.id == "wada-carmine")
+        #expect(LibraryDetails(text: before)["Travel/Japan"].pair == nil)
+        // Choosing a pair for a third book changes neither of the others.
+        let after = try LibraryDetails.text(before, setting: BookAppearance(color: "pair-orange"), book: "Home")
+        #expect(LibraryDetails(text: after)["Travel/Japan"].color == "wada-carmine")
+        #expect(LibraryDetails(text: after)["Work"].color == "wada-future-name")
+        #expect(after.contains("\"extra\""))
+        #expect(LibraryDetails(text: after)["Home"].pair?.name == "Orange")
+        // Editing the symbol of the ink book keeps its ink; of the unknown one keeps its name.
+        let again = try LibraryDetails.text(after, setting: BookAppearance(symbol: "leaf", color: "wada-carmine"), book: "Travel/Japan")
+        #expect(LibraryDetails(text: again)["Work"].color == "wada-future-name")
+        #expect(LibraryDetails(text: again)["Travel/Japan"] == BookAppearance(symbol: "leaf", color: "wada-carmine"))
+    }
+}
