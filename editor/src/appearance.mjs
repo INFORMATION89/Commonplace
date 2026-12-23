@@ -1,4 +1,4 @@
-import { colorRoles, stickyRoles } from "./palettes.mjs";
+import { colorRoles, quietRoles, stickyRoles } from "./palettes.mjs";
 
 // Semantic typography. A role inherits anything it does not set from its
 // parent role, so "Body" reaches lists, quotes and tables.
@@ -51,6 +51,9 @@ export const optionFor = (name, id) => choices[name].options.find(entry => entry
 // The option nearest a stored value.
 export const choiceOf = (name, value) => choices[name].options.reduce((a, b) => Math.abs(b.value - (value ?? 0)) < Math.abs(a.value - (value ?? 0)) ? b : a).id;
 
+// The Everyday page (D-109 addendum). Android keeps the earlier Everyday until its own pass, and ships no Archivo.
+export const everydayPage = typeof __COMMONPLACE_ANDROID__ === "undefined" || !__COMMONPLACE_ANDROID__;
+
 // Bundled families are listed with their true weights. System families use
 // whatever the platform provides and double as the fallback.
 export const families = Object.freeze([
@@ -62,6 +65,7 @@ export const families = Object.freeze([
   { id: "plexSans", label: "IBM Plex Sans", css: "'IBM Plex Sans', system-ui, sans-serif" },
   { id: "plexSerif", label: "IBM Plex Serif", css: "'IBM Plex Serif', ui-serif, Georgia, serif" },
   { id: "plexMono", label: "IBM Plex Mono", css: "'IBM Plex Mono', ui-monospace, Menlo, monospace" },
+  ...(everydayPage ? [{ id: "archivo", label: "Archivo", css: "'Archivo', system-ui, sans-serif" }] : []),
 ]);
 export const familyCss = id => families.find(family => family.id === id)?.css ??
   // An installed font named by the host. Quote it; fall back if absent.
@@ -78,6 +82,12 @@ const base = {
 };
 const variant = changes => Object.fromEntries(Object.keys({ ...base, ...changes }).map(role => [role, { ...base[role], ...changes[role] }]));
 // A style's layout defaults (D-109). An explicit setting at a scope wins, then that scope's style.
+// Sizes are over the 17 pt body: title 34, headings 24, 20 and 18. Space Above is in the heading's own size.
+const everyday = everydayPage ? variant({
+  title: { family: "archivo", weight: 800, size: 2, lineHeight: 1.1 }, body: { family: "archivo" },
+  h1: { family: "archivo", size: 24 / 17, weight: 700, spacing: 1 }, h2: { size: 20 / 17, spacing: 1 }, h3: { size: 18 / 17, spacing: 1 },
+  h4: { size: 1, spacing: 0.9 }, h5: { size: 0.95, spacing: 0.9 }, h6: { size: 0.92, spacing: 0.9 },
+}) : base;
 const presetLayout = {
   everyday: { column: "regular", lineSpacing: "regular", paragraphSpacing: "regular" },
   editorial: { column: "regular", lineSpacing: "loose", paragraphSpacing: "regular" },
@@ -85,7 +95,7 @@ const presetLayout = {
   technical: { column: "regular", lineSpacing: "tight", paragraphSpacing: "small" },
 };
 export const presets = Object.freeze([
-  { id: "everyday", label: "Everyday", roles: base, layout: presetLayout.everyday },
+  { id: "everyday", label: "Everyday", roles: everyday, layout: presetLayout.everyday },
   { id: "editorial", label: "Editorial", layout: presetLayout.editorial, roles: variant({
     title: { family: "sourceSerif", weight: 600 }, h1: { family: "sourceSerif" }, body: { family: "sourceSerif", lineHeight: 1.65 },
     quote: { size: 1.08 }, inlineCode: { family: "plexMono", size: 0.86 }, table: { family: "sourceSans" }, caption: { family: "sourceSans" } }) },
@@ -175,7 +185,9 @@ function measureValue({ value, ceiling }, size) {
   const room = "(100cqi - 2 * var(--gutter))", share = `calc(${room} * ${value / 100})`;
   return `clamp(min(calc${room}, ${leastColumnEm * size}px), ${ceiling ? `min(${share}, ${ceiling * size}px)` : share}, calc${room})`;
 }
-export function colorVariables(palette, treatment, scheme, sticky = null, plain = false) {
-  const colors = sticky ? stickyRoles(palette, treatment, scheme, palette.manual, sticky, plain) : colorRoles(palette, treatment, scheme, palette.manual);
+// quiet: the Everyday page's own paper. chosen: a person picked the palette, so its accent stays.
+export function colorVariables(palette, treatment, scheme, sticky = null, plain = false, quiet = false, chosen = false) {
+  const colors = sticky ? stickyRoles(palette, treatment, scheme, palette.manual, sticky, plain)
+    : quiet ? quietRoles(palette, scheme, chosen) : colorRoles(palette, treatment, scheme, palette.manual);
   return Object.fromEntries(Object.entries(colors).map(([name, value]) => ["--" + name, value]));
 }

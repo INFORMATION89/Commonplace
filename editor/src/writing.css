@@ -109,8 +109,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h1-weight);
   line-height: var(--h1-lineHeight);
   letter-spacing: var(--h1-letterSpacing);
-  padding-top: calc(var(--h1-spacing) * .6);
-  padding-bottom: calc(var(--h1-spacing) * .3);
+  padding-top: calc(var(--h1-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h1-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h2 {
   font-family: var(--h2-family);
@@ -118,8 +118,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h2-weight);
   line-height: var(--h2-lineHeight);
   letter-spacing: var(--h2-letterSpacing);
-  padding-top: calc(var(--h2-spacing) * .6);
-  padding-bottom: calc(var(--h2-spacing) * .3);
+  padding-top: calc(var(--h2-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h2-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h3 {
   font-family: var(--h3-family);
@@ -127,8 +127,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h3-weight);
   line-height: var(--h3-lineHeight);
   letter-spacing: var(--h3-letterSpacing);
-  padding-top: calc(var(--h3-spacing) * .6);
-  padding-bottom: calc(var(--h3-spacing) * .3);
+  padding-top: calc(var(--h3-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h3-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h4 {
   font-family: var(--h4-family);
@@ -136,8 +136,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h4-weight);
   line-height: var(--h4-lineHeight);
   letter-spacing: var(--h4-letterSpacing);
-  padding-top: calc(var(--h4-spacing) * .6);
-  padding-bottom: calc(var(--h4-spacing) * .3);
+  padding-top: calc(var(--h4-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h4-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h5 {
   font-family: var(--h5-family);
@@ -145,8 +145,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h5-weight);
   line-height: var(--h5-lineHeight);
   letter-spacing: var(--h5-letterSpacing);
-  padding-top: calc(var(--h5-spacing) * .6);
-  padding-bottom: calc(var(--h5-spacing) * .3);
+  padding-top: calc(var(--h5-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h5-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h6 {
   font-family: var(--h6-family);
@@ -154,8 +154,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h6-weight);
   line-height: var(--h6-lineHeight);
   letter-spacing: var(--h6-letterSpacing);
-  padding-top: calc(var(--h6-spacing) * .6);
-  padding-bottom: calc(var(--h6-spacing) * .3);
+  padding-top: calc(var(--h6-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h6-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.quote {
   font-family: var(--quote-family);
@@ -196,6 +196,16 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .link-icon-start[style]::before { border: 0; border-radius: 0; background: black; mask: var(--site-icon) center / contain no-repeat; }
 @media (prefers-color-scheme: dark) { .link-icon-start[style]::before { background: white; } }
 .cm-editor .cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
+
+/* The Everyday page (D-109 addendum), in body sizes so it follows Text Size: the title 32 pt down (20 when narrow),
+   20 pt to the first block, a heading's space all above and a third of it below, and a slim rule 12 pt from a quote. */
+:root[data-everyday] { --top-space: calc(var(--body-size) * 32 / 17); --above: 1; --below: .333; }
+:root[data-everyday] .cm-editor:not(.dragcard > *) .cm-content { padding-top: calc(var(--body-size) * 20 / 17); }
+:root[data-everyday] .cm-editor .cm-line.quote { color: var(--ink); padding-left: calc(var(--column) + var(--body-size) * 14 / 17); background-size: 2px 100%; }
+@container (max-width: 520px) { :root[data-everyday] #heading { padding-top: calc(var(--body-size) * 20 / 17); } }
+/* Paper grain: specks behind the text on the writing page alone, never in print. */
+:root[data-grain] { background-image: var(--grain); background-size: 128px 128px; }
+@media print { :root[data-grain] { background-image: none; } }
 
 /* Quotes and lists hang inside the writing column. Both use the line's own
    padding, so wrapped rows and selection bands agree. */

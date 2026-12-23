@@ -2,8 +2,9 @@ import { Annotation, MapMode, StateEffect, StateField, Transaction } from "@code
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { visual, trusted } from "./markdown.mjs";
-import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize } from "./appearance.mjs";
-import { assign, automatic, catalog, customPalette, paletteFor } from "./palettes.mjs";
+import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize, everydayPage } from "./appearance.mjs";
+import { paintGrain } from "./grain.mjs";
+import { assign, automatic, catalog, customPalette, paletteFor, quietPaper } from "./palettes.mjs";
 
 // --- Section and paragraph overrides. Held beside the text for this
 // session, anchored to a line and undone with the edits around it. ---
@@ -148,10 +149,18 @@ export class Styles {
     this.note = note;
     const cascade = new Cascade(this.shared(note), this.presets), scheme = this.dark.matches ? "dark" : "light";
     const treatment = cascade.setting("treatment").value;
-    const colors = colorVariables(this.palette(note), treatment, scheme, this.sticky, this.contrasted.matches);
+    // The Everyday page's measures, and Quiet paper unless the person chose a tinted one. A sticky keeps its own.
+    const page = everydayPage && !this.sticky && cascade.setting("preset").value === "everyday";
+    const quiet = page && treatment === "accent";
+    const colors = colorVariables(this.palette(note), treatment, scheme, this.sticky, this.contrasted.matches, quiet, cascade.setting("palette").value !== "auto");
+    this.root.toggleAttribute("data-everyday", page);
+    paintGrain(this.root, quiet && !this.contrasted.matches ? quietPaper[scheme] : null);
     this.root.toggleAttribute("data-sticky", !!this.sticky);
     this.colors = { paper: colors["--paper"], accent: colors["--accent"] };
     const values = { ...typographyVariables(cascade), ...colors };
+    // A sticky's title is Bold where the style would set the page's ExtraBold (D-109).
+    const title = cascade.role("title", "weight");
+    if (this.sticky && title.preset && title.value > 700) values["--title-weight"] = "700";
     for (const [name, value] of Object.entries(values)) this.root.style.setProperty(name, value);
     this.root.dataset.treatment = treatment;
   }

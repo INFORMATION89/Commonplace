@@ -68,5 +68,5 @@ test("every named choice is in the table, three options with a regular one", asy
   // Relative choices change the style's own value, not replace it.
   const shifted = typographyVariables(new Cascade([{ ...initial(), roles: { h1: { letterShift: 0.03, spacingScale: 1.5 } } }]));
   assert.equal(shifted["--h1-letterSpacing"], "0.02em");
-  assert.equal(shifted["--h1-spacing"], "1.65em");
+  assert.equal(shifted["--h1-spacing"], "1.5em"); // Everyday's h1 sits one of its own lines down (D-109 addendum).
 });

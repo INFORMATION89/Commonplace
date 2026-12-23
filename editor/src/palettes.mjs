@@ -16,6 +16,11 @@ const neutral = Object.freeze({
   light: { paper: "#fcfcfa", ink: "#262827", quiet: "#5f625f" },
   dark: { paper: "#1f2221", ink: "#ebe9e4", quiet: "#b4b3ad" },
 });
+// Quiet paper, the Everyday page (D-109 addendum): its colours, and the grain's colour and strongest speck.
+export const quietPaper = Object.freeze({
+  light: Object.freeze({ paper: "#fbf8f1", ink: "#1f1d1a", quiet: "#6c6862", accent: "#064f6e", grain: "#544224", speck: 0.11 }),
+  dark: Object.freeze({ paper: "#1b1a18", ink: "#ebe5d8", quiet: "#a19d96", accent: "#86bfd6", grain: "#fff4de", speck: 0.08 }),
+});
 const ratios = Object.freeze({ ink: 7, quiet: 4.5, accent: 4.5, second: 4.5 });
 const paperTone = Object.freeze({
   tinted: { light: { l: 0.968, c: 0.018 }, dark: { l: 0.235, c: 0.018 } },
@@ -37,6 +42,13 @@ export function colorRoles(palette, treatment, scheme, manual = {}, sheet = null
   const second = legible((colors[1] ?? colors[0]).hex, paper, ratios.second);
   return { paper, ink: legible(base.ink, paper, ratios.ink), quiet: legible(base.quiet, paper, ratios.quiet), accent,
     second: treatment === "accent" ? accent : second };
+}
+
+// The Quiet paper page. Its own blue unless a person chose a palette, whose accent then carries links and rules.
+export function quietRoles(palette, scheme, chosen) {
+  const { paper, ink, quiet, accent } = quietPaper[scheme];
+  const own = chosen ? colorRoles(palette, "accent", scheme, palette.manual, paper).accent : accent;
+  return { paper, ink, quiet, accent: own, second: own };
 }
 
 // A sticky's page (LIBRARY_UI): its paper's hue at a light lightness and chroma, Quick Sticky a little stronger.

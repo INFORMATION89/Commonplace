@@ -256,10 +256,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     /// How far, out of 255, the top band of the page is from the paper colour.
     private static func bandOff() async -> [CGFloat]? {
+      // The paper grain is specks over that colour, so it is put aside for the comparison.
+      let grained = await js("document.documentElement.hasAttribute('data-grain')") as? Bool == true
+      _ = await js("document.documentElement.removeAttribute('data-grain')")
       let configuration = WKSnapshotConfiguration()
       configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
       configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
-      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image = try? await web.takeSnapshot(configuration: configuration),
+      let image = try? await web.takeSnapshot(configuration: configuration)
+      if grained { _ = await js("document.documentElement.setAttribute('data-grain', '')") }
+      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image,
         let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB),
         let want = paper.usingColorSpace(.sRGB) else { return nil }
       print("  top band seen \(Int(seen.redComponent * 255)),\(Int(seen.greenComponent * 255)),\(Int(seen.blueComponent * 255)) paper \(Int(want.redComponent * 255)),\(Int(want.greenComponent * 255)),\(Int(want.blueComponent * 255)) appearance \(NSApp.effectiveAppearance.name.rawValue)")

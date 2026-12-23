@@ -41,6 +41,9 @@ const fonts = [
   face("Source Sans 3", "SourceSans3VF-Upright.otf.woff2", "200 900"), face("Source Sans 3", "SourceSans3VF-Italic.otf.woff2", "200 900", "italic"),
   face("Source Serif 4", "SourceSerif4Variable-Roman.otf.woff2", "200 900"), face("Source Serif 4", "SourceSerif4Variable-Italic.otf.woff2", "200 900", "italic"),
   ...["Sans", "Serif", "Mono"].flatMap(plex),
+  // The Everyday family, at its normal width. Android's Everyday does not use it yet.
+  ...(android ? [] : [["Regular", "400 500"], ["Bold", "600 700"], ["ExtraBold", "800 900"]].flatMap(([cut, weight]) => [
+    face("Archivo", `Archivo-${cut}.woff2`, weight), face("Archivo", `Archivo-${cut === "Regular" ? "" : cut}Italic.woff2`, weight, "italic")])),
 ].join("");
 const html = read("src/index.html").replace("HASH", hash)
   .replace("/*CSS*/", () => fonts + read("src/writing.css"))
