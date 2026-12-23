@@ -977,6 +977,60 @@
      "result": null
     }
    ]
+  },
+  {
+   "name": "a weekly rule that names its day",
+   "line": "- [ ] a 📅 2027-01-07 🔁 every week on Monday",
+   "read": {
+    "text": "a",
+    "due": "2027-01-07",
+    "repeats": "every week on Monday",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2027-01-11 🔁 every week on Monday"
+    }
+   ]
+  },
+  {
+   "name": "a monthly rule moved earlier meets its day again",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2027-01-15 🔁 every month on the 15th"
+    }
+   ]
+  },
+  {
+   "name": "a yearly rule that names its day",
+   "line": "- [ ] a 📅 2027-03-10 🔁 every March on the 3rd until 2029-01-01",
+   "read": {
+    "text": "a",
+    "due": "2027-03-10",
+    "repeats": "every March on the 3rd until 2029-01-01",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2028-03-03 🔁 every March on the 3rd until 2029-01-01"
+    }
+   ]
   }
  ]
 }

@@ -68,6 +68,14 @@ extension Repeat {
       ("", "Never"), ("every day", "Daily"), ("every week", "Weekly"), (monthlyRule(for: due), "Monthly"),
       (yearlyRule(for: due), "Yearly"),
     ]
+    // A rule that names its day is still that frequency.
+    let frequency: String? = switch Repeat(current) {
+    case .weeklyOn: "Weekly"
+    case .monthly(.some): "Monthly"
+    case .leapDay, .annual: "Yearly"
+    default: nil
+    }
+    if let index = list.firstIndex(where: { $0.name == frequency }) { list[index].rule = current }
     if !list.contains(where: { $0.rule == current }) { list.append((current, "As written: \(current)")) }
     return list
   }
@@ -93,6 +101,13 @@ extension Schedule {
       next.repeats = Repeat.joined(spelled, until: until)
     }
     return next
+  }
+
+  /// The Date panel's rule once its day moves from `old` to `day`: the rule of this schedule follows the day, and
+  /// is as written again on the day it was written for. One the person picked follows the day too.
+  func rule(_ shown: String, from old: Day, to day: Day) -> String {
+    func followed(_ day: Day) -> String { day == due ? rule : Repeat.respelled(rule, for: day) }
+    return shown == rule || shown == followed(old) ? followed(day) : Repeat.respelled(shown, for: day)
   }
 
   func reminding(_ moment: Moment?) -> Schedule {

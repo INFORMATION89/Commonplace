@@ -205,6 +205,8 @@ The Mac app reads these lines (`Notes/Tasks.swift`) and writes them from Set Due
 - A task is identified by note id plus the exact line, checked again at the moment of acting. Two identical lines, or a changed line, open the note for review with no write.
 - Monthly from the 31st uses the last day of shorter months, written `every month on the last` (the spelling Tasks [recommends](https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Getting%20Started/Recurring%20Tasks.md)). Monthly from the 29th or 30th keeps that day in the rule (`every month on the 30th`) and Commonplace uses the last day when a month is shorter.
 - **End date ([D-116](../DECISIONS.md)).** `every week until 2027-03-01`: the rule, then `until` and a date. Completing never creates an occurrence after it; completing the last one checks the box and adds no date. A person may move a task past it: the task stays open, and completing it is final. The end day changes only when the person changes it.
+- **Rules that name their day ([D-125](../DECISIONS.md)).** `every week on Monday`, `every month on the 15th` or `on the last`, `every March on the 3rd` (and `every February on the 29th`); an `until` still follows. The due date may differ from the named day: completing goes to the next named day after the due date, past today. A name that is not an English weekday or month, or a day the month never has, is unreadable and left alone.
+- **Moving a repeating date.** For a weekly, monthly or yearly rule the Mac asks Only This One or All Future. Only This One writes the old day into the rule if the rule names none, and keeps the schedule. All Future makes the rule follow the new day. No line is respelled otherwise.
 - **29 February.** A yearly repeat from it falls on 28 February in ordinary years and returns in leap years, written `every February on the 29th`. Monthly repeats keep their original day the same way.
 - **Completing** from the note, the Tasks list or a notification is one operation: the same line moves to the next occurrence after today (missed ones are skipped, nothing is duplicated), and Undo restores the exact earlier line while it still reads as left.
 - Old client: sees the text. Move and rename: unaffected. Conflict copy: holds the same lines; alerts are scheduled only from the original, and the copy asks. Interrupted: ordinary note save.
@@ -218,7 +220,7 @@ Commonplace's deadlines, reminders, repeats and notifications do not depend on a
 - Reminder takes `📅` as the alert date and ignores `⏰` unless its "Distinguish between reminder date and due date" setting is on. It reads `⏰` in the user's configured date format ([Tasks interoperability](https://uphy.github.io/obsidian-reminder/guide/interop-tasks.html)).
 - When Tasks completes a repeat it moves `📅` and leaves `⏰` at its old date.
 - Tasks skips months too short for `every month on the 30th`.
-- Whether Tasks accepts `every month on the last`, `until YYYY-MM-DD` or `every February on the 29th` is unconfirmed.
+- Whether Tasks accepts `every month on the last`, `until YYYY-MM-DD` or the rules that name their day (`every week on Monday`, `every March on the 3rd`, `every February on the 29th`) is unconfirmed.
 
 ### F. Task calendar, snooze and delivery
 

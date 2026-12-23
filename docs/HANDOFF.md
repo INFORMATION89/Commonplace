@@ -1,5 +1,14 @@
 # Handoff
 
+## Mac: only this one, or all future · 2026-12-23
+
+Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)), from the chips, the Date menu and both date panels. Quick notes have no date editing. An independent safety review is still to come.
+
+- To check on screen: the dialog after the date panel closes, Cancel, both answers, and Undo.
+- After Only This One the row and menu say Weekly (or Monthly, Yearly) while the date is off that day.
+- Moved earlier than the previous occurrence, Only This One brings that day up again, even if already done.
+- Android ticks a repeating box like any other and never reads or rewrites the rule.
+
 ## Mac list header · 2026-12-23
 
 - On macOS 26 the note list, Tasks and Recently Deleted reach the window's top, and the place, count and search are a `safeAreaBar` over them (`safeAreaInset` before 26). The table's top inset follows the bar.

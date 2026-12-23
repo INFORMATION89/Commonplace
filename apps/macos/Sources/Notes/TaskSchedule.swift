@@ -38,9 +38,32 @@ extension Repeat {
         case .leapDay:
             let rests = due.month == 2 && due.day == Day.length(of: 2, in: due.year)
             spelled = rests ? parts.rule : "every year"
+        case .weeklyOn: spelled = named("every week", on: due)
+        case .annual: spelled = named("every year", on: due)
         default: return rule
         }
         return joined(spelled, until: parts.until)
+    }
+
+    /// A rule with no end, naming `day` when it does not already name a day: what keeps the schedule when one
+    /// occurrence is moved. A daily rule, and one that names its day, stay as they are.
+    static func named(_ rule: String, on day: Day) -> String {
+        switch Repeat(rule) {
+        case .weekly: "every week on \(weekdays[weekday(of: day) - 1])"
+        case .monthly(on: nil): day.day == 31 ? "every month on the last" : "every month on the \(ordinal(day.day))"
+        case .yearly:
+            day.month == 2 && day.day == 29 ? leapDayRule : "every \(months[day.month - 1]) on the \(ordinal(day.day))"
+        default: rule
+        }
+    }
+
+    private static func ordinal(_ day: Int) -> String {
+        switch day {
+        case 1, 21, 31: "\(day)st"
+        case 2, 22: "\(day)nd"
+        case 3, 23: "\(day)rd"
+        default: "\(day)th"
+        }
     }
 
     /// How a yearly repeat from this day is spelled, so that 29 February is remembered.
@@ -111,11 +134,12 @@ extension TaskLine {
         let today = Day(now, calendar)
         var next = rule.next(after: due)
         // A daily or weekly rule left for years starts at its last date up to today, not one step at a time.
-        if rule == .daily || rule == .weekly {
-            let step = rule == .daily ? 1 : 7
-            let skip = due.days(to: today) / step * step
-            if skip > step { next = due.adding(days: skip) }
+        let step: Int? = switch rule {
+        case .daily: 1
+        case .weekly, .weeklyOn: 7
+        default: nil
         }
+        if let step, next < today { next = next.adding(days: next.days(to: today) / step * step) }
         while next < today || (next == today && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false)) {
             let later = rule.next(after: next)
             guard later > next else { return nil }
@@ -126,6 +150,39 @@ extension TaskLine {
         (moved.due, moved.repeats) = (next, Repeat.joined(spelled, until: parts.until))
         moved.reminder = reminder.map { Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes) }
         return line(with: moved)
+    }
+}
+
+/// The question asked when the due date of a repeating task is moved: this occurrence alone, or the schedule too.
+struct RepeatMove: Equatable {
+    /// The date moved, the schedule kept.
+    var only: Schedule
+    /// The rule following the new date.
+    var all: Schedule
+    /// The day completing would move the task to after each choice, or nil when that completion would be final.
+    var onlyNext: Day?
+    var allNext: Day?
+
+    /// Nil when there is nothing to ask: the date stays, the person changed the rule in the same edit, or both
+    /// answers mean the same.
+    init?(_ task: TaskLine, to edited: Schedule, now: Date, calendar: Calendar) {
+        let old = task.schedule
+        guard task.canSchedule, let from = old.due, let to = edited.due, from != to, Repeat(old.rule) != nil,
+              edited.repeats != nil else { return nil }
+        let followed = Repeat.respelled(old.rule, for: to)
+        guard edited.rule == old.rule || edited.rule == followed else { return nil }
+        let kept = Repeat.named(old.rule, on: from)
+        guard Repeat(old.rule) != .daily, Repeat.named(followed, on: to) != kept else { return nil }
+        (only, all) = (edited, edited)
+        only.repeats = Repeat.joined(kept, until: edited.until)
+        all.repeats = Repeat.joined(followed, until: edited.until)
+        func following(_ schedule: Schedule) -> Day? {
+            guard let line = task.line(with: schedule),
+                  let moved = TaskLine(line, number: task.number)?.advanced(now: now, calendar: calendar),
+                  let read = TaskLine(moved, number: task.number), !read.done else { return nil }
+            return read.due
+        }
+        (onlyNext, allNext) = (following(only), following(all))
     }
 }
 

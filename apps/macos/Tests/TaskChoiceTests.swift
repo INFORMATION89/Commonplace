@@ -453,3 +453,140 @@ struct TaskHoldTests {
     #expect(text(rig).components(separatedBy: "Water").count == 2)
   }
 }
+
+/// Moving a repeating task: only this one, or all future ones. January 2027 begins on a Friday; the 4th is a Monday.
+struct RepeatMoveTests {
+  private func read(_ line: String) -> TaskLine { TaskLine(line, number: 1)! }
+
+  private func move(
+    _ line: String, to: String, now: String = "2027-01-01", edit: (inout Schedule) -> Void = { _ in }
+  ) -> RepeatMove? {
+    let task = read(line)
+    var edited = task.schedule.due(on: day(to))
+    edit(&edited)
+    return RepeatMove(task, to: edited, now: noon(now), calendar: calendar())
+  }
+
+  @Test(arguments: [
+    // Weekly: later, earlier, and past the following occurrence.
+    ("2027-01-04", "every week", "2027-01-06", "every week on Monday", "2027-01-11", "every week", "2027-01-13"),
+    ("2027-01-11", "every week", "2027-01-08", "every week on Monday", "2027-01-11", "every week", "2027-01-15"),
+    ("2027-01-04", "every week", "2027-01-14", "every week on Monday", "2027-01-18", "every week", "2027-01-21"),
+    ("2027-01-04", "every week on Monday", "2027-01-07", "every week on Monday", "2027-01-11",
+      "every week on Thursday", "2027-01-14"),
+    // Monthly.
+    ("2027-01-15", "every month", "2027-01-20", "every month on the 15th", "2027-02-15", "every month", "2027-02-20"),
+    ("2027-01-15", "every month", "2027-01-10", "every month on the 15th", "2027-01-15", "every month", "2027-02-10"),
+    ("2027-01-15", "every month", "2027-02-20", "every month on the 15th", "2027-03-15", "every month", "2027-03-20"),
+    // Yearly.
+    ("2027-03-03", "every year", "2027-03-10", "every March on the 3rd", "2028-03-03", "every year", "2028-03-10"),
+    ("2027-03-03", "every year", "2027-02-01", "every March on the 3rd", "2027-03-03", "every year", "2028-02-01"),
+    ("2027-03-03", "every year", "2028-04-01", "every March on the 3rd", "2029-03-03", "every year", "2029-04-01"),
+    ("2027-03-22", "every March on the 22nd", "2027-04-01", "every March on the 22nd", "2028-03-22",
+      "every April on the 1st", "2028-04-01"),
+    // Month end.
+    ("2027-01-31", "every month on the last", "2027-01-30", "every month on the last", "2027-01-31",
+      "every month on the 30th", "2027-02-28"),
+    ("2027-04-30", "every month on the 30th", "2027-05-02", "every month on the 30th", "2027-05-30", "every month",
+      "2027-06-02"),
+    // 29 February.
+    ("2028-02-29", "every year", "2028-03-05", "every February on the 29th", "2029-02-28", "every year",
+      "2029-03-05"),
+    ("2027-02-28", "every February on the 29th", "2027-02-10", "every February on the 29th", "2027-02-28",
+      "every year", "2028-02-10"),
+  ])
+  func eachAnswerSpellsItsRuleAndShowsWhatFollows(
+    from: String, rule: String, to: String, kept: String, keptNext: String, all: String, allNext: String
+  ) throws {
+    let line = "- [ ] Water 📅 \(from) 🔁 \(rule)"
+    let asked = try #require(move(line, to: to))
+    #expect(asked.only == Schedule(due: day(to), repeats: kept))
+    #expect(asked.all == Schedule(due: day(to), repeats: all))
+    #expect(asked.onlyNext == day(keptNext))
+    #expect(asked.allNext == day(allNext))
+    // Each answer is written, read back as written, and completing does what the question said.
+    for (schedule, next) in [(asked.only, asked.onlyNext), (asked.all, asked.allNext)] {
+      let written = try #require(read(line).line(with: schedule))
+      #expect(read(written).schedule == schedule)
+      let done = try #require(read(written).completion(now: noon("2027-01-01"), calendar: calendar()))
+      #expect(read(done).due == next)
+    }
+  }
+
+  @Test(arguments: [("2027-01-17", false), ("2027-01-18", true), ("2027-01-19", true)])
+  func theLastDayStaysAndDecidesWhetherAnythingFollows(until: String, follows: Bool) throws {
+    // Kept on Mondays, the 18th follows the 14th.
+    let asked = try #require(move("- [ ] a 📅 2027-01-04 🔁 every week until \(until)", to: "2027-01-14"))
+    #expect(asked.only.repeats == "every week on Monday until \(until)")
+    #expect(asked.all.repeats == "every week until \(until)")
+    #expect(asked.onlyNext == (follows ? day("2027-01-18") : nil))
+    #expect(asked.allNext == nil)
+  }
+
+  @Test func anOverdueTaskStillGoesPastToday() throws {
+    let asked = try #require(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-06", now: "2027-02-03"))
+    #expect(asked.onlyNext == day("2027-02-08"))
+    #expect(asked.allNext == day("2027-02-10"))
+  }
+
+  @Test func thereIsNothingToAskWhenBothAnswersMeanTheSame() {
+    #expect(move("- [ ] a 📅 2027-01-04 🔁 every day", to: "2027-01-09") == nil)
+    #expect(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-04") { $0.dueMinutes = 600 } == nil)
+    #expect(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-18") == nil)
+    #expect(move("- [ ] a 📅 2027-01-04", to: "2027-01-06") == nil)
+    #expect(move("- [ ] a 📅 2027-01-04 🔁 every fortnight", to: "2027-01-06") == nil)
+    // The rule changed in the same edit, or the date was taken away.
+    #expect(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-06") { $0.repeats = "every month" } == nil)
+    let task = read("- [ ] a 📅 2027-01-04 🔁 every week")
+    #expect(RepeatMove(task, to: task.schedule.due(on: nil), now: noon("2027-01-01"), calendar: calendar()) == nil)
+  }
+
+  @Test func aRuleThatCannotBeReadIsLeftAlone() {
+    for rule in [
+      "every week on Funday", "every week on monday", "every February on the 30th", "every Marsh on the 3rd",
+      "every April on the 31st",
+    ] {
+      #expect(Repeat(rule) == nil, "\(rule)")
+      let task = read("- [ ] a 📅 2027-01-04 🔁 \(rule)")
+      #expect(!task.canSchedule, "\(rule)")
+      #expect(move(task.line, to: "2027-01-06") == nil, "\(rule)")
+    }
+  }
+
+  @Test func theMenuShowsANamedRuleAsItsFrequency() {
+    for (rule, name) in [
+      ("every week on Monday", "Weekly"), ("every month on the 15th", "Monthly"), ("every March on the 3rd", "Yearly"),
+    ] {
+      let choices = Repeat.choices(current: rule, due: day("2027-01-06"))
+      #expect(choices.map(\.name) == ["Never", "Daily", "Weekly", "Monthly", "Yearly"], "\(rule)")
+      #expect(choices.first { $0.rule == rule }?.name == name)
+    }
+  }
+
+  @Test func theDatePanelFollowsTheDayFromTheRuleAsWritten() {
+    let old = Schedule(due: day("2027-01-07"), repeats: "every week on Monday")
+    let moved = old.rule(old.rule, from: day("2027-01-07"), to: day("2027-01-08"))
+    #expect(moved == "every week on Friday")
+    #expect(old.rule(moved, from: day("2027-01-08"), to: day("2027-01-07")) == "every week on Monday")
+    let yearly = Schedule(due: day("2027-03-01"), repeats: "every year")
+    let leap = yearly.rule("every year", from: day("2027-03-01"), to: day("2028-02-29"))
+    #expect(yearly.rule(leap, from: day("2028-02-29"), to: day("2028-03-05")) == "every year")
+    // One the person picked follows the day.
+    #expect(old.rule("every month", from: day("2027-01-07"), to: day("2027-01-31")) == "every month on the last")
+  }
+
+  @Test @MainActor func theKeptRuleIsWrittenAndUndoRestoresTheExactLine() async throws {
+    let line = "- [ ] Water 🔁 every week 📅 2027-01-04  "
+    let rig = Rig()
+    rig.note("a", body: line + "\n")
+    await rig.model.start()
+    func text() -> String { rig.store.notes["a"]?.text ?? "" }
+    let task = TaskLine(line, number: 3)!
+    let asked = try #require(move(line, to: "2027-01-06"))
+    let listedTask = NoteTask(noteID: "a", title: "Note a", path: "a.md", task: task)
+    #expect(await rig.model.schedule(listedTask, asked.only))
+    #expect(text().contains("- [ ] Water 📅 2027-01-06 🔁 every week on Monday  "))
+    await rig.model.undoLast()
+    #expect(text().contains(line))
+  }
+}

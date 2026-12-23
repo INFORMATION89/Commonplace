@@ -910,3 +910,11 @@ The owner approved a mockup with changes, and asked for the date panel to be imp
 - A tick is written at once; the row moves about 2 seconds later. Completed is a section at the bottom, closed by default.
 
 Model: Claude Sonnet 5.6
+
+## D-125 — Moving a repeating task asks: only this one, or all future (2026-12-23, owner approval relayed by the coordinator)
+
+The owner's choice: "Ask me, like Things". Changing the due date of a weekly, monthly or yearly task asks with a standard dialog: Only This One, All Future, Cancel. The dialog says when the task comes up next after each. Daily repeats, a time-only change, and a rule changed in the same edit do not ask; neither does a move where both answers mean the same.
+
+Approved addition to the task line format: `every week on Monday`, and `every March on the 3rd` (the February 29th form, for any day). The end day is unaffected. Android and the editor read the words but do not act on them.
+
+Model: Claude Sonnet 5.6

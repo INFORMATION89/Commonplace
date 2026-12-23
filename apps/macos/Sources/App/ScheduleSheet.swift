@@ -58,7 +58,12 @@ struct ScheduleSheet: View {
   }
 
   /// One save of a task's dates, with this device's alert choice following the line.
-  static func write(_ next: Schedule, of item: NoteTask, choice: Bool?, shared known: Bool? = nil, notes: NotesModel) {
+  static func write(_ edited: Schedule, of item: NoteTask, choice: Bool?, shared known: Bool? = nil, notes: NotesModel) {
+    var next = edited
+    if let move = RepeatMove(item.task, to: edited, now: Date(), calendar: Day.calendar()) {
+      guard let chosen = ask(move) else { return }
+      next = chosen
+    }
     let shared = known ?? ((try? notes.allTasks()).map { TaskAlert.lines(like: item, in: $0) > 1 || !notes.tasksReadWasComplete } ?? true)
     let asks = next.reminder != nil && choice != false && (choice == true || UserDefaults.standard.bool(forKey: AppConfig.remindersKey.allowed))
     Task {
@@ -73,6 +78,24 @@ struct ScheduleSheet: View {
       }
       if !shared { ReminderCenter.shared.choose(choice, for: item, line: line) }
       if asks { await ReminderCenter.shared.askPermission() } else { ReminderCenter.shared.sync() }
+    }
+  }
+
+  /// Only this one, or all future ones. Nil for Cancel.
+  private static func ask(_ move: RepeatMove) -> Schedule? {
+    func outcome(_ day: Day?) -> String {
+      day?.date(minutes: 12 * 60, Day.calendar()).map {
+        "it next comes up on " + $0.formatted(date: .complete, time: .omitted) + "."
+      } ?? "this is the last time it comes up."
+    }
+    let alert = NSAlert()
+    alert.messageText = "Move only this one, or all future ones?"
+    alert.informativeText = "Only This One: \(outcome(move.onlyNext))\n\nAll Future: \(outcome(move.allNext))"
+    for title in ["Only This One", "All Future", "Cancel"] { alert.addButton(withTitle: title) }
+    switch alert.runModal() {
+    case .alertFirstButtonReturn: return move.only
+    case .alertSecondButtonReturn: return move.all
+    default: return nil
     }
   }
 
@@ -113,8 +136,8 @@ struct ScheduleSheet: View {
     }
     .frame(width: Metric.scheduleWidth)
     .fixedSize(horizontal: false, vertical: true)
-    .onChange(of: dueDay) { _, day in
-      repeats = Repeat.respelled(repeats, for: day)
+    .onChange(of: dueDay) { old, day in
+      repeats = original.rule(repeats, from: old, to: day)
     }
   }
 

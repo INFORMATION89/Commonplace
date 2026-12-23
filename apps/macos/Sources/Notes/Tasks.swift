@@ -48,6 +48,16 @@ enum Repeat: Equatable {
     case leapDay
     /// The day of the month the rule names: nil for none, 0 for the last day.
     case monthly(on: Int?)
+    /// Weekly on a named day, counted as the calendar counts: 1 is Sunday.
+    case weeklyOn(Int)
+    /// Yearly on a named day; 29 February is `leapDay`.
+    case annual(month: Int, day: Int)
+
+    static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    static let months = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+        "November", "December",
+    ]
 
     static let leapDayRule = "every February on the 29th"
 
@@ -72,36 +82,53 @@ enum Repeat: Equatable {
         case "every month": self = .monthly(on: nil)
         case "every month on the last": self = .monthly(on: 0)
         default:
-            guard let found = text.wholeMatch(of: /every month on the (\d{1,2})(st|nd|rd|th)/),
-                  let day = Int(found.1), (1...31).contains(day) else { return nil }
-            self = .monthly(on: day)
+            if let found = text.wholeMatch(of: /every week on ([A-Z][a-z]+)/) {
+                guard let index = Repeat.weekdays.firstIndex(of: String(found.1)) else { return nil }
+                self = .weeklyOn(index + 1)
+            } else if let found = text.wholeMatch(of: /every month on the (\d{1,2})(st|nd|rd|th)/) {
+                guard let day = Int(found.1), (1...31).contains(day) else { return nil }
+                self = .monthly(on: day)
+            } else if let found = text.wholeMatch(of: /every ([A-Z][a-z]+) on the (\d{1,2})(st|nd|rd|th)/) {
+                // A day the month never has is not a rule; 2028 is a leap year.
+                guard let index = Repeat.months.firstIndex(of: String(found.1)), let day = Int(found.2),
+                      day >= 1, day <= Day.length(of: index + 1, in: 2028) else { return nil }
+                self = .annual(month: index + 1, day: day)
+            } else {
+                return nil
+            }
         }
     }
 
-    /// The due day after `due`. A month too short for the day uses its last day.
+    /// The day of the week, 1 for Sunday.
+    static func weekday(of day: Day) -> Int {
+        let calendar = Day.calendar(TimeZone(identifier: "UTC") ?? .current)
+        return day.date(minutes: 12 * 60, calendar).map { calendar.component(.weekday, from: $0) } ?? 1
+    }
+
+    /// The due day after `due`, which need not be a day the rule names. A month too short for the day uses its
+    /// last day.
     func next(after due: Day) -> Day {
-        var next = due
         switch self {
-        case .daily, .weekly:
-            let calendar = Day.calendar(TimeZone(identifier: "UTC") ?? .current)
-            guard let date = due.date(minutes: 12 * 60, calendar),
-                  let later = calendar.date(byAdding: .day, value: self == .daily ? 1 : 7, to: date) else { return due }
-            return Day(later, calendar)
+        case .daily: return due.adding(days: 1)
+        case .weekly: return due.adding(days: 7)
+        case .weeklyOn(let named): return due.adding(days: (named - Repeat.weekday(of: due) + 6) % 7 + 1)
         case .monthly(let named):
-            next.month += 1
-            if next.month > 12 { (next.year, next.month) = (next.year + 1, 1) }
-            let wanted = named ?? due.day
-            let length = Day.length(of: next.month, in: next.year)
-            next.day = wanted == 0 ? length : min(wanted, length)
+            func day(_ year: Int, _ month: Int) -> Day {
+                let wanted = named ?? due.day, length = Day.length(of: month, in: year)
+                return Day(year: year, month: month, day: wanted == 0 ? length : min(wanted, length))
+            }
+            // A named day still to come this month is the next one; a date moved earlier meets it again.
+            if named != nil, day(due.year, due.month) > due { return day(due.year, due.month) }
+            return due.month == 12 ? day(due.year + 1, 1) : day(due.year, due.month + 1)
         case .yearly:
-            next.year += 1
-            next.day = min(due.day, Day.length(of: next.month, in: next.year))
-        case .leapDay:
-            if due.month >= 2 { next.year += 1 }
-            next.month = 2
-            next.day = Day.length(of: 2, in: next.year)
+            return Day(year: due.year + 1, month: due.month, day: min(due.day, Day.length(of: due.month, in: due.year + 1)))
+        case .leapDay: return Repeat.annual(month: 2, day: 29).next(after: due)
+        case .annual(let month, let named):
+            func day(_ year: Int) -> Day {
+                Day(year: year, month: month, day: min(named, Day.length(of: month, in: year)))
+            }
+            return day(due.year) > due ? day(due.year) : day(due.year + 1)
         }
-        return next
     }
 }
 
