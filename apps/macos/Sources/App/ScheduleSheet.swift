@@ -203,8 +203,9 @@ struct ScheduleSheet: View {
 
   private var preview: String? {
     guard let rule = Repeat(repeats) else { return nil }
-    // An occurrence moved earlier counts on from its original day until it is moved again.
-    let next = rule.next(after: dueDay == original.due ? original.movedFrom ?? dueDay : dueDay)
+    // An occurrence moved earlier counts on from its original day until its date or rule is changed.
+    let unmoved = dueDay == original.due && repeats == original.rule
+    let next = rule.next(after: unmoved ? original.movedFrom ?? dueDay : dueDay)
     if ends, next > lastDay { return "This is the last occurrence." }
     return next.date(minutes: 12 * 60, Day.calendar()).map { "Next: " + $0.formatted(date: .complete, time: .omitted) }
   }

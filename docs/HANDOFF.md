@@ -7,7 +7,8 @@ Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)),
 - To check on screen: the dialog after the date panel closes, Cancel, both answers, and Undo.
 - After Only This One the row and menu say Weekly (or Monthly, Yearly) while the date is off that day.
 - A reminder moves with the date. An occurrence moved earlier carries `moved from` its original day; rows and the panel do not show it, and the note shows it as written.
-- Known limit: a last occurrence that carries `moved from` keeps those words in its completed line. A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
+- Known limit: a last occurrence that carries `moved from` keeps those words in its completed line.
+- Known limit: postponed past its next occurrence and then pulled back with Only This One, a task counts from the postponed day (4 → 13 → 5 January goes on to the 18th, skipping the 11th). The question shows that date. A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
 - Android ticks a repeating box like any other and never reads or rewrites the rule.
 
 ## Mac notebook colors · 2026-12-23
@@ -19,6 +20,13 @@ The open page gets its notebook's cover and band when the note's book has a pair
 Outstanding, both Low and older than this batch:
 - Notebook Info's Done writes back the symbol and color it loaded, so a color changed on another device meanwhile is overwritten.
 - A `"color"` value in `library.json` that is not text is dropped when only the symbol is edited.
+
+Outstanding from the page-color review (none blocking):
+- A message sent just as the page becomes ready can overtake a waiting `open`.
+- The window may tint briefly when leaving a colored note.
+- If the page does not answer, its color stays wrong until the next change or reopen.
+- A conflict copy of a sticky may keep sticky paper until reopened.
+- No tests for a folder move, a conflict copy or a change during an open. `FakeStore` puts conflict copies in the library root; core keeps them in the note's folder.
 
 ## Mac list header · 2026-12-23
 

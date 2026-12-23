@@ -570,6 +570,20 @@ struct RepeatMoveTests {
     #expect(asked?.allNext == day("2027-02-05"))
   }
 
+  @Test(arguments: [
+    ("every week on Monday", "2027-01-06", "2027-01-04"),
+    ("every month on the 15th", "2027-01-20", "2027-01-15"),
+  ])
+  func puttingAPostponedTaskBackAsksNothing(rule: String, from: String, to: String) {
+    #expect(saved("- [ ] a 📅 \(from) 🔁 \(rule)", to: to) == "- [ ] a 📅 \(to) 🔁 \(rule)")
+  }
+
+  @Test func movingEarlierByExactlyOnePeriodStillAsks() throws {
+    let asked = try #require(move("- [ ] a 📅 2027-01-11 🔁 every week on Monday", to: "2027-01-04"))
+    #expect(asked.onlyNext == day("2027-01-18"))
+    #expect(asked.allNext == day("2027-01-11"))
+  }
+
   @Test func theFirstOriginalDayIsKeptUntilTheDateReachesIt() throws {
     let moved = "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-15"
     let again = try #require(move(moved, to: "2027-01-12"))

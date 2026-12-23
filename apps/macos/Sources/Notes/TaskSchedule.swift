@@ -198,8 +198,13 @@ enum DateChange {
                   let read = TaskLine(done, number: task.number), !read.done else { return nil }
             return read.due
         }
-        self = .ask(RepeatMove(
-            only: only, all: all, onlyNext: following(only), allNext: following(all), movesReminder: movesReminder))
+        let onlyNext = following(only), allNext = following(all)
+        // A postponed date put back on the rule's days: nothing lies between, so no original day is needed.
+        guard !sameDays || onlyNext != allNext else {
+            self = .write(all)
+            return
+        }
+        self = .ask(RepeatMove(only: only, all: all, onlyNext: onlyNext, allNext: allNext, movesReminder: movesReminder))
     }
 }
 
