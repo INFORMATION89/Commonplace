@@ -624,7 +624,6 @@ private final class NoteHeadingCell: NSTableCellView {
     ])
     text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: heading.numberRange)
     label.attributedStringValue = text
-    let title = heading.title
     symbol.isHidden = book == nil
     symbol.image = book?.image()
     symbol.contentTintColor = book?.nsColor ?? .secondaryLabelColor
