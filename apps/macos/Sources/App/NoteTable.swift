@@ -136,11 +136,15 @@ struct NoteListView: NSViewRepresentable {
   }
 }
 
-/// The list's scroll view. When the system changes its top inset after the list was placed (the header above it is taller or
-/// shorter than the one it was placed under), a list that was at its top stays at its top.
+/// The list's scroll view. A place in the list is kept as the content's distance under the line below the header (`place`, 0 at
+/// the top), not as an origin: the system sets the header's top inset only after the list is placed, and a change of inset
+/// moves the origin so the same place stays under the header, wherever the list was and however the system adjusted it.
 @MainActor final class ListScrollView: NSScrollView {
-  private var restedAtTop = true
+  private var place: CGFloat = 0
+  /// The inset `place` was last applied under, and the origin that left, so a bounds change we made ourselves is not read as the
+  /// person scrolling.
   private var inset: CGFloat = 0
+  private var applied: CGFloat = 0
   nonisolated(unsafe) private var watch: NSObjectProtocol?
 
   override init(frame: NSRect) {
@@ -155,22 +159,33 @@ struct NoteListView: NSViewRepresentable {
 
   deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
 
+  /// Puts `place` under the header. It is kept as asked, even where the document is not yet long enough or the inset not yet
+  /// set, and applied again when the inset arrives.
+  func show(place: CGFloat) {
+    self.place = place
+    apply()
+  }
+
+  private func apply() {
+    inset = contentInsets.top
+    let clip = contentView
+    var bounds = clip.bounds
+    bounds.origin.y = ListTop.origin(place: place, inset: inset)
+    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+    reflectScrolledClipView(clip)
+    applied = clip.bounds.origin.y
+  }
+
+  /// The person scrolled (or the system did, with the inset unchanged): that is the place now.
   private func noteScrolled() {
-    // The inset is compared first: a change of inset alone moves nothing, and a scroll to the top lands at it.
-    if abs(contentInsets.top - inset) < 0.5 { restedAtTop = ListTop.isAtTop(origin: contentView.bounds.origin.y, inset: inset) }
+    let origin = contentView.bounds.origin.y
+    guard abs(contentInsets.top - inset) < 0.5, abs(origin - applied) >= 0.5 else { return }
+    place = ListTop.place(origin: origin, inset: inset)
+    applied = origin
   }
 
   private func settle() {
-    let new = contentInsets.top
-    guard abs(new - inset) >= 0.5 else { return }
-    let clip = contentView
-    let y = ListTop.origin(clip.bounds.origin.y, wasAtTop: restedAtTop, newInset: new)
-    inset = new
-    guard abs(y - clip.bounds.origin.y) >= 0.5 else { return }
-    var bounds = clip.bounds
-    bounds.origin.y = y
-    clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
-    reflectScrolledClipView(clip)
+    if abs(contentInsets.top - inset) >= 0.5 { apply() }
   }
 
   override func tile() { super.tile(); settle() }
@@ -257,17 +272,18 @@ struct NoteListView: NSViewRepresentable {
 
   // MARK: Keeping the person's place
 
-  /// The first note wholly in view that `next` still has unchanged, unless the list is at its top.
+  /// The first note wholly in view that `next` still has unchanged, unless the list is at its top. Its offset is measured from
+  /// the line under the header, so it does not depend on the inset the list happens to have when it is placed.
   private func anchor(staying next: [ListRow]? = nil) -> ListAnchor? {
     guard let table, let clip = table.enclosingScrollView?.contentView else { return nil }
-    let top = clip.bounds.minY + clip.contentInsets.top
+    let top = ListTop.place(origin: clip.bounds.minY, inset: clip.contentInsets.top)
     guard top > 1 else { return nil }
     let visible = table.rows(in: table.visibleRect)
     let unchanged = next.map { rows in Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
     for index in visible.lowerBound..<visible.upperBound where rows.indices.contains(index) && rows[index].hit != nil {
       let row = rows[index], frame = table.rect(ofRow: index)
       guard frame.minY >= top, unchanged.map({ $0[row.id] == row }) ?? true else { continue }
-      return ListAnchor(id: row.id, offset: frame.minY - clip.bounds.minY)
+      return ListAnchor(id: row.id, offset: frame.minY - top)
     }
     return nil
   }
@@ -275,21 +291,12 @@ struct NoteListView: NSViewRepresentable {
   /// False when the anchored note is not in the list.
   @discardableResult private func scroll(to anchor: ListAnchor) -> Bool {
     guard let table, let index = rows.firstIndex(where: { $0.id == anchor.id }) else { return false }
-    scroll(toY: table.rect(ofRow: index).minY - anchor.offset)
+    (table.enclosingScrollView as? ListScrollView)?.show(place: table.rect(ofRow: index).minY - anchor.offset)
     return true
   }
 
   private func scrollToTop() {
-    guard let clip = table?.enclosingScrollView?.contentView else { return }
-    scroll(toY: -clip.contentInsets.top)
-  }
-
-  private func scroll(toY y: CGFloat) {
-    guard let scroll = table?.enclosingScrollView else { return }
-    var bounds = scroll.contentView.bounds
-    bounds.origin.y = y
-    scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(bounds).origin)
-    scroll.reflectScrolledClipView(scroll.contentView)
+    (table?.enclosingScrollView as? ListScrollView)?.show(place: 0)
   }
 
   func remember() {
@@ -407,8 +414,11 @@ struct NoteListView: NSViewRepresentable {
 
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
+  /// Headings, and from macOS 26 the lead row: the inset table adds space above a heading that follows a note or a plain row, but
+  /// not one that follows another group row, so the heading sits the lead room's height under the bar and nothing more.
   func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-    rows.indices.contains(row) && rows[row].isHeading
+    guard rows.indices.contains(row) else { return false }
+    return rows[row].isHeading || (rows[row] == .lead && view?.reachesTop == true)
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -417,7 +427,7 @@ struct NoteListView: NSViewRepresentable {
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
     guard rows.indices.contains(row) else { return Metric.listRow.heading }
-    if case .lead = rows[row] { return view?.reachesTop == true ? Metric.barLead : Metric.listLead }
+    if case .lead = rows[row] { return Metric.listLead }
     guard !rows[row].isHeading else { return Metric.listRow.heading }
     if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)

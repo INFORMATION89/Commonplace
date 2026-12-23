@@ -6,15 +6,15 @@ struct ListAnchor: Equatable {
     let offset: CGFloat
 }
 
-/// Where the list's top edge is when the header above it changes height after the list was placed (the system sets the inset
-/// only once the header has its size, and a search scope row or another place's header makes it taller or shorter).
+/// A place in the list as the content's distance under the line below the header: 0 at the top, whatever the header's height
+/// is. The system sets the header's inset only once the header has its size, and a search scope row or another place's header
+/// makes it taller or shorter, so a place is converted to the clip view's origin under the inset the list has now.
 enum ListTop {
-    /// Whether `origin`, the clip view's top, is the list's top under an inset of `inset`.
-    static func isAtTop(origin: CGFloat, inset: CGFloat) -> Bool { abs(origin + inset) < 1 }
+    /// The place `origin`, the clip view's top, shows under an inset of `inset`.
+    static func place(origin: CGFloat, inset: CGFloat) -> CGFloat { origin + inset }
 
-    /// The clip view's top after the inset becomes `newInset`: a list at its top stays at its top, one further down keeps its
-    /// place.
-    static func origin(_ origin: CGFloat, wasAtTop: Bool, newInset: CGFloat) -> CGFloat { wasAtTop ? -newInset : origin }
+    /// The clip view's top that shows `place` under an inset of `inset`.
+    static func origin(place: CGFloat, inset: CGFloat) -> CGFloat { place - inset }
 }
 
 /// Where the list goes after it changes.
