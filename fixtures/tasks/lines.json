@@ -1031,6 +1031,60 @@
      "result": "- [ ] a 📅 2028-03-03 🔁 every March on the 3rd until 2029-01-01"
     }
    ]
+  },
+  {
+   "name": "an occurrence moved earlier counts from its original day",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-15",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th, moved from 2027-01-15",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": "- [ ] a 📅 2027-02-15 🔁 every month on the 15th"
+    }
+   ]
+  },
+  {
+   "name": "the final occurrence moved earlier ends there",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th until 2027-01-15, moved from 2027-01-15",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th until 2027-01-15, moved from 2027-01-15",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": "- [x] a 📅 2027-01-10 🔁 every month on the 15th until 2027-01-15, moved from 2027-01-15"
+    }
+   ]
+  },
+  {
+   "name": "an original day before the date makes no sense",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-01",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th, moved from 2027-01-01",
+    "done": false,
+    "writable": false
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": null
+    }
+   ]
   }
  ]
 }

@@ -83,8 +83,16 @@ extension Repeat {
 
 extension Schedule {
   /// The rule without its last day, or "" for none.
-  var rule: String { repeats.map { Repeat.split($0)?.rule ?? $0 } ?? "" }
-  var until: Day? { repeats.flatMap { Repeat.split($0)?.until } }
+  /// A repeat whose clauses cannot be followed is all rule, so that it is shown as written.
+  var rule: String { clauses?.rule ?? repeats ?? "" }
+  var until: Day? { clauses?.until }
+  /// The day an occurrence moved earlier was first due.
+  var movedFrom: Day? { clauses?.movedFrom }
+  private var clauses: (rule: String, until: Day?, movedFrom: Day?)? {
+    repeats.flatMap { text in
+      Repeat.split(text).flatMap { $0.movedFrom == nil || Repeat.follows(text, due: due) ? $0 : nil }
+    }
+  }
 
   // The last day is only ever changed by the person: due after it, the task stays open and completing it is final.
 
@@ -130,9 +138,14 @@ extension Schedule {
     return next
   }
 
-  /// What the Date panel saves: its own fields from `edited`, the reminder as it was.
+  /// What the Date panel saves: its own fields from `edited`, the reminder as it was. The panel shows no original
+  /// day, so one is kept while the date and the rule stay.
   func takingDate(from edited: Schedule) -> Schedule {
-    edited.reminding(reminder)
+    var next = edited.reminding(reminder)
+    if let movedFrom, next.due == due, next.rule == rule {
+      next.repeats = Repeat.joined(rule, until: next.until, movedFrom: movedFrom)
+    }
+    return next
   }
 }
 

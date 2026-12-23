@@ -90,14 +90,14 @@ extension TaskLine {
     var canSchedule: Bool {
         guard let head, !text.isEmpty, !line.marked("✅") else { return false }
         // A repeat the app cannot follow was written for something else to read: the line is left as it is.
-        if let repeats, Repeat(repeats) == nil { return false }
+        if let repeats, !Repeat.follows(repeats, due: due) { return false }
         return head.firstMatch(of: /\s\^[\w-]+$/) == nil
     }
 
     /// The line saying this instead, or nil when it cannot or already does. Only the markers at the end differ.
     func line(with next: Schedule) -> String? {
         guard canSchedule, let head, next != schedule, next.repeats == nil || next.due != nil,
-              next.repeats.map({ Repeat($0) != nil }) ?? true else { return nil }
+              next.repeats.map({ Repeat.follows($0, due: next.due) }) ?? true else { return nil }
         var fields: [String] = []
         if next.due != nil, let minutes = next.dueMinutes { fields.append("(due \(TaskLine.clock(minutes)))") }
         if let reminder = next.reminder { fields.append("⏰ \(reminder.day.written) \(TaskLine.clock(reminder.minutes))") }
@@ -120,19 +120,20 @@ extension TaskLine {
         line.marked("🔁") ? advanced(now: now, calendar: calendar) : checked(true)
     }
 
-    /// The line moved to its next occurrence, box still open: counted from the scheduled date, and past any that
-    /// have already gone by. When that falls after the rule's last day, the box is checked and every date stays.
+    /// The line moved to its next occurrence, box still open: counted from the scheduled date, or from the day an
+    /// occurrence moved earlier was first due, and past any that have already gone by. When that falls after the rule's last day, the box is checked and every date stays.
     /// Nil when the rule cannot be followed.
     func advanced(now: Date, calendar: Calendar) -> String? {
         guard canSchedule, !done, let due, let repeats, let parts = Repeat.split(repeats),
               var rule = Repeat(parts.rule) else { return nil }
         var spelled = parts.rule
-        if rule == .yearly { spelled = Repeat.yearlyRule(for: due) }
-        if rule == .monthly(on: nil), due.day >= 29 { spelled = Repeat.monthlyRule(for: due) }
+        let anchor = parts.movedFrom ?? due
+        if rule == .yearly { spelled = Repeat.yearlyRule(for: anchor) }
+        if rule == .monthly(on: nil), anchor.day >= 29 { spelled = Repeat.monthlyRule(for: anchor) }
         guard let anchored = Repeat(spelled) else { return nil }
         rule = anchored
         let today = Day(now, calendar)
-        var next = rule.next(after: due)
+        var next = rule.next(after: anchor)
         // A daily or weekly rule left for years starts at its last date up to today, not one step at a time.
         let step: Int? = switch rule {
         case .daily: 1
@@ -145,11 +146,60 @@ extension TaskLine {
             guard later > next else { return nil }
             next = later
         }
+        // The last completion only ticks the box, even with an original day: the editor takes no other change with it.
         if let until = parts.until, next > until { return checked(true) }
         var moved = schedule
         (moved.due, moved.repeats) = (next, Repeat.joined(spelled, until: parts.until))
         moved.reminder = reminder.map { Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes) }
         return line(with: moved)
+    }
+}
+
+/// What saving a schedule over a task's line comes to: a schedule to write, or a question to ask first.
+enum DateChange {
+    case write(Schedule)
+    case ask(RepeatMove)
+
+    /// A repeating task's reminder moves as far as its date, unless this edit set the reminder. The person is asked
+    /// only when the two answers differ; a move that keeps the rule's days keeps the rule as written.
+    init(_ task: TaskLine, to edited: Schedule, now: Date, calendar: Calendar) {
+        let old = task.schedule
+        guard task.canSchedule, let from = old.due, let to = edited.due, from != to, old.repeats != nil else {
+            self = .write(edited)
+            return
+        }
+        var next = edited
+        var movesReminder = false
+        if let reminder = old.reminder, edited.reminder == reminder {
+            next.reminder = Moment(day: reminder.day.adding(days: from.days(to: to)), minutes: reminder.minutes)
+            movesReminder = true
+        }
+        let followed = Repeat.respelled(old.rule, for: to)
+        // No repeat any more, or one the person chose in this edit; a daily rule means the same either way.
+        guard next.repeats != nil, next.rule == old.rule || next.rule == followed, Repeat(old.rule) != .daily else {
+            self = .write(next)
+            return
+        }
+        // The first original day is kept however often the occurrence is moved.
+        let original = old.movedFrom ?? from
+        let kept = Repeat.named(old.rule, on: original)
+        let sameDays = Repeat.named(followed, on: to) == kept
+        var all = next
+        all.repeats = Repeat.joined(sameDays ? old.rule : followed, until: next.until)
+        guard !sameDays || to < original else {
+            self = .write(all)
+            return
+        }
+        var only = next
+        only.repeats = Repeat.joined(kept, until: next.until, movedFrom: to < original ? original : nil)
+        func following(_ schedule: Schedule) -> Day? {
+            guard let line = task.line(with: schedule),
+                  let done = TaskLine(line, number: task.number)?.completion(now: now, calendar: calendar),
+                  let read = TaskLine(done, number: task.number), !read.done else { return nil }
+            return read.due
+        }
+        self = .ask(RepeatMove(
+            only: only, all: all, onlyNext: following(only), allNext: following(all), movesReminder: movesReminder))
     }
 }
 
@@ -162,28 +212,8 @@ struct RepeatMove: Equatable {
     /// The day completing would move the task to after each choice, or nil when that completion would be final.
     var onlyNext: Day?
     var allNext: Day?
-
-    /// Nil when there is nothing to ask: the date stays, the person changed the rule in the same edit, or both
-    /// answers mean the same.
-    init?(_ task: TaskLine, to edited: Schedule, now: Date, calendar: Calendar) {
-        let old = task.schedule
-        guard task.canSchedule, let from = old.due, let to = edited.due, from != to, Repeat(old.rule) != nil,
-              edited.repeats != nil else { return nil }
-        let followed = Repeat.respelled(old.rule, for: to)
-        guard edited.rule == old.rule || edited.rule == followed else { return nil }
-        let kept = Repeat.named(old.rule, on: from)
-        guard Repeat(old.rule) != .daily, Repeat.named(followed, on: to) != kept else { return nil }
-        (only, all) = (edited, edited)
-        only.repeats = Repeat.joined(kept, until: edited.until)
-        all.repeats = Repeat.joined(followed, until: edited.until)
-        func following(_ schedule: Schedule) -> Day? {
-            guard let line = task.line(with: schedule),
-                  let moved = TaskLine(line, number: task.number)?.advanced(now: now, calendar: calendar),
-                  let read = TaskLine(moved, number: task.number), !read.done else { return nil }
-            return read.due
-        }
-        (onlyNext, allNext) = (following(only), following(all))
-    }
+    /// Whether the task has a reminder that moves with its date.
+    var movesReminder: Bool
 }
 
 enum Snooze: String, CaseIterable {

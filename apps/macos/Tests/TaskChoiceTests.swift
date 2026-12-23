@@ -464,36 +464,51 @@ struct RepeatMoveTests {
     let task = read(line)
     var edited = task.schedule.due(on: day(to))
     edit(&edited)
-    return RepeatMove(task, to: edited, now: noon(now), calendar: calendar())
+    guard case .ask(let move) = DateChange(task, to: edited, now: noon(now), calendar: calendar()) else { return nil }
+    return move
+  }
+
+  /// What is written without asking.
+  private func saved(_ line: String, to: String, edit: (inout Schedule) -> Void = { _ in }) -> String? {
+    let task = read(line)
+    var edited = task.schedule.due(on: day(to))
+    edit(&edited)
+    guard case .write(let next) = DateChange(task, to: edited, now: noon("2027-01-01"), calendar: calendar()) else {
+      return nil
+    }
+    return task.line(with: next)
   }
 
   @Test(arguments: [
     // Weekly: later, earlier, and past the following occurrence.
     ("2027-01-04", "every week", "2027-01-06", "every week on Monday", "2027-01-11", "every week", "2027-01-13"),
-    ("2027-01-11", "every week", "2027-01-08", "every week on Monday", "2027-01-11", "every week", "2027-01-15"),
+    ("2027-01-11", "every week", "2027-01-08", "every week on Monday, moved from 2027-01-11", "2027-01-18", "every week",
+      "2027-01-15"),
     ("2027-01-04", "every week", "2027-01-14", "every week on Monday", "2027-01-18", "every week", "2027-01-21"),
     ("2027-01-04", "every week on Monday", "2027-01-07", "every week on Monday", "2027-01-11",
       "every week on Thursday", "2027-01-14"),
     // Monthly.
     ("2027-01-15", "every month", "2027-01-20", "every month on the 15th", "2027-02-15", "every month", "2027-02-20"),
-    ("2027-01-15", "every month", "2027-01-10", "every month on the 15th", "2027-01-15", "every month", "2027-02-10"),
+    ("2027-01-15", "every month", "2027-01-10", "every month on the 15th, moved from 2027-01-15", "2027-02-15",
+      "every month", "2027-02-10"),
     ("2027-01-15", "every month", "2027-02-20", "every month on the 15th", "2027-03-15", "every month", "2027-03-20"),
     // Yearly.
     ("2027-03-03", "every year", "2027-03-10", "every March on the 3rd", "2028-03-03", "every year", "2028-03-10"),
-    ("2027-03-03", "every year", "2027-02-01", "every March on the 3rd", "2027-03-03", "every year", "2028-02-01"),
+    ("2027-03-03", "every year", "2027-02-01", "every March on the 3rd, moved from 2027-03-03", "2028-03-03", "every year",
+      "2028-02-01"),
     ("2027-03-03", "every year", "2028-04-01", "every March on the 3rd", "2029-03-03", "every year", "2029-04-01"),
     ("2027-03-22", "every March on the 22nd", "2027-04-01", "every March on the 22nd", "2028-03-22",
       "every April on the 1st", "2028-04-01"),
     // Month end.
-    ("2027-01-31", "every month on the last", "2027-01-30", "every month on the last", "2027-01-31",
-      "every month on the 30th", "2027-02-28"),
+    ("2027-01-31", "every month on the last", "2027-01-30", "every month on the last, moved from 2027-01-31",
+      "2027-02-28", "every month on the 30th", "2027-02-28"),
     ("2027-04-30", "every month on the 30th", "2027-05-02", "every month on the 30th", "2027-05-30", "every month",
       "2027-06-02"),
     // 29 February.
     ("2028-02-29", "every year", "2028-03-05", "every February on the 29th", "2029-02-28", "every year",
       "2029-03-05"),
-    ("2027-02-28", "every February on the 29th", "2027-02-10", "every February on the 29th", "2027-02-28",
-      "every year", "2028-02-10"),
+    ("2027-02-28", "every February on the 29th", "2027-02-10", "every February on the 29th, moved from 2027-02-28",
+      "2028-02-29", "every year", "2028-02-10"),
   ])
   func eachAnswerSpellsItsRuleAndShowsWhatFollows(
     from: String, rule: String, to: String, kept: String, keptNext: String, all: String, allNext: String
@@ -538,7 +553,104 @@ struct RepeatMoveTests {
     // The rule changed in the same edit, or the date was taken away.
     #expect(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-06") { $0.repeats = "every month" } == nil)
     let task = read("- [ ] a 📅 2027-01-04 🔁 every week")
-    #expect(RepeatMove(task, to: task.schedule.due(on: nil), now: noon("2027-01-01"), calendar: calendar()) == nil)
+    let change = DateChange(task, to: task.schedule.due(on: nil), now: noon("2027-01-01"), calendar: calendar())
+    guard case .write(let next) = change else { Issue.record("asked about a date taken away"); return }
+    #expect(next.due == nil)
+  }
+
+  @Test func aMoveThatKeepsTheRulesDaysKeepsItAsWritten() {
+    #expect(saved("- [ ] a 📅 2027-01-05 🔁 every month on the 5th", to: "2027-02-05")
+      == "- [ ] a 📅 2027-02-05 🔁 every month on the 5th")
+    #expect(saved("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-18") == "- [ ] a 📅 2027-01-18 🔁 every week")
+    // Earlier by a whole period is still a question, and All Future keeps the spelling.
+    let asked = move("- [ ] a 📅 2027-03-05 🔁 every month on the 5th", to: "2027-01-05")
+    #expect(asked?.all.repeats == "every month on the 5th")
+    #expect(asked?.only.repeats == "every month on the 5th, moved from 2027-03-05")
+    #expect(asked?.onlyNext == day("2027-04-05"))
+    #expect(asked?.allNext == day("2027-02-05"))
+  }
+
+  @Test func theFirstOriginalDayIsKeptUntilTheDateReachesIt() throws {
+    let moved = "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-15"
+    let again = try #require(move(moved, to: "2027-01-12"))
+    #expect(again.only.repeats == "every month on the 15th, moved from 2027-01-15")
+    #expect(again.all.repeats == "every month")
+    #expect(again.onlyNext == day("2027-02-15"))
+    #expect(saved(moved, to: "2027-01-15") == "- [ ] a 📅 2027-01-15 🔁 every month on the 15th")
+    let later = try #require(move(moved, to: "2027-01-20"))
+    #expect(later.only.repeats == "every month on the 15th")
+    #expect(later.all.repeats == "every month")
+    // A time, an end day or a reminder changes nothing about it; another repeat or none drops it.
+    let task = read(moved)
+    var timed = task.schedule
+    (timed.dueMinutes, timed.repeats) = (600, "every month on the 15th")
+    #expect(task.schedule.takingDate(from: timed).repeats == "every month on the 15th, moved from 2027-01-15")
+    timed.repeats = "every month on the 15th until 2027-12-15"
+    #expect(task.schedule.takingDate(from: timed).repeats
+      == "every month on the 15th until 2027-12-15, moved from 2027-01-15")
+    #expect(task.schedule.repeating("every week", today: day("2027-01-01")).repeats == "every week")
+    #expect(task.schedule.repeating("", today: day("2027-01-01")).repeats == nil)
+    #expect(task.schedule.rule == "every month on the 15th")
+  }
+
+  @Test func theFinalOccurrenceMovedEarlierEndsThere() throws {
+    let line = "- [ ] a 📅 2027-01-15 🔁 every month on the 15th until 2027-01-15"
+    let asked = try #require(move(line, to: "2027-01-10"))
+    #expect(asked.onlyNext == nil)
+    let written = try #require(read(line).line(with: asked.only))
+    #expect(written == "- [ ] a 📅 2027-01-10 🔁 every month on the 15th until 2027-01-15, moved from 2027-01-15")
+    #expect(read(written).completion(now: noon("2027-01-10"), calendar: calendar())
+      == "- [x]" + written.dropFirst(5))
+  }
+
+  @Test func completingLateStillGoesPastTodayFromTheOriginalDay() {
+    let line = "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-15"
+    #expect(read(line).completion(now: noon("2027-03-20"), calendar: calendar())
+      == "- [ ] a 📅 2027-04-15 🔁 every month on the 15th")
+  }
+
+  @Test(arguments: [
+    // Same day as the date, the day before, and two days after; weekly and monthly, later and earlier.
+    ("every week", "2027-01-11", "2027-01-11", "2027-01-13", "2027-01-13", "2027-01-18", "2027-01-18"),
+    ("every week", "2027-01-11", "2027-01-10", "2027-01-08", "2027-01-07", "2027-01-18", "2027-01-17"),
+    ("every month", "2027-01-15", "2027-01-17", "2027-01-20", "2027-01-22", "2027-02-15", "2027-02-17"),
+    ("every month", "2027-01-15", "2027-01-14", "2027-01-10", "2027-01-09", "2027-02-15", "2027-02-14"),
+  ])
+  func theReminderMovesWithTheDateAndKeepsItsDistance(
+    rule: String, from: String, reminder: String, to: String, moved: String, next: String, nextReminder: String
+  ) throws {
+    let line = "- [ ] a ⏰ \(reminder) 09:00 📅 \(from) 🔁 \(rule)"
+    let asked = try #require(move(line, to: to))
+    #expect(asked.movesReminder)
+    #expect(asked.only.reminder == Moment(day: day(moved), minutes: 540))
+    #expect(asked.all.reminder == Moment(day: day(moved), minutes: 540))
+    let written = try #require(read(line).line(with: asked.only))
+    let done = read(try #require(read(written).completion(now: noon("2027-01-01"), calendar: calendar())))
+    #expect(done.due == day(next))
+    #expect(done.reminder == Moment(day: day(nextReminder), minutes: 540))
+  }
+
+  @Test func aReminderSetInTheSameEditStaysAndADailyOneMovesUnasked() {
+    let line = "- [ ] a ⏰ 2027-01-04 09:00 📅 2027-01-04 🔁 every week"
+    let chosen = Moment(day: day("2027-01-05"), minutes: 600)
+    let asked = move(line, to: "2027-01-06") { $0.reminder = chosen }
+    #expect(asked?.only.reminder == chosen)
+    #expect(asked?.all.reminder == chosen)
+    #expect(asked?.movesReminder == false)
+    #expect(saved("- [ ] a ⏰ 2027-01-04 09:00 📅 2027-01-04 🔁 every day", to: "2027-01-06")
+      == "- [ ] a ⏰ 2027-01-06 09:00 📅 2027-01-06 🔁 every day")
+  }
+
+  @Test(arguments: [
+    "every week, moved from 2027-02-30", "every week, moved from soon", "every week, moved from 2027-01-04",
+    "every week, moved from 2027-01-01", "every week, moved from 2027-01-11 until 2027-03-01",
+  ])
+  func anOriginalDayThatMakesNoSenseLeavesTheLineAlone(rule: String) {
+    let task = read("- [ ] a 📅 2027-01-04 🔁 \(rule)")
+    #expect(!task.canSchedule)
+    #expect(task.schedule.rule == rule)
+    #expect(task.completion(now: noon("2027-01-01"), calendar: calendar()) == nil)
+    #expect(move(task.line, to: "2027-01-02") == nil)
   }
 
   @Test func aRuleThatCannotBeReadIsLeftAlone() {

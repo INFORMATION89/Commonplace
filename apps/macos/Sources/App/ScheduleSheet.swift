@@ -59,8 +59,10 @@ struct ScheduleSheet: View {
 
   /// One save of a task's dates, with this device's alert choice following the line.
   static func write(_ edited: Schedule, of item: NoteTask, choice: Bool?, shared known: Bool? = nil, notes: NotesModel) {
-    var next = edited
-    if let move = RepeatMove(item.task, to: edited, now: Date(), calendar: Day.calendar()) {
+    let next: Schedule
+    switch DateChange(item.task, to: edited, now: Date(), calendar: Day.calendar()) {
+    case .write(let schedule): next = schedule
+    case .ask(let move):
       guard let chosen = ask(move) else { return }
       next = chosen
     }
@@ -91,6 +93,7 @@ struct ScheduleSheet: View {
     let alert = NSAlert()
     alert.messageText = "Move only this one, or all future ones?"
     alert.informativeText = "Only This One: \(outcome(move.onlyNext))\n\nAll Future: \(outcome(move.allNext))"
+      + (move.movesReminder ? "\n\nThe reminder moves with the date." : "")
     for title in ["Only This One", "All Future", "Cancel"] { alert.addButton(withTitle: title) }
     switch alert.runModal() {
     case .alertFirstButtonReturn: return move.only
@@ -200,7 +203,8 @@ struct ScheduleSheet: View {
 
   private var preview: String? {
     guard let rule = Repeat(repeats) else { return nil }
-    let next = rule.next(after: dueDay)
+    // An occurrence moved earlier counts on from its original day until it is moved again.
+    let next = rule.next(after: dueDay == original.due ? original.movedFrom ?? dueDay : dueDay)
     if ends, next > lastDay { return "This is the last occurrence." }
     return next.date(minutes: 12 * 60, Day.calendar()).map { "Next: " + $0.formatted(date: .complete, time: .omitted) }
   }

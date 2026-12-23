@@ -61,14 +61,27 @@ enum Repeat: Equatable {
 
     static let leapDayRule = "every February on the 29th"
 
-    /// The rule and its last day, from "every week until 2027-03-01". Nil when that day cannot be read.
-    static func split(_ text: String) -> (rule: String, until: Day?)? {
-        guard let found = text.wholeMatch(of: /(.+?) until (\d{4}-\d{2}-\d{2})/) else { return (text, nil) }
-        return Day(found.2).map { (String(found.1), $0) }
+    /// The rule, its last day, and the day an occurrence moved earlier was first due, from
+    /// "every week until 2027-03-01, moved from 2027-01-04". Nil when one of those days cannot be read.
+    static func split(_ text: String) -> (rule: String, until: Day?, movedFrom: Day?)? {
+        let clauses = /(.+?)(?: until (\d{4}-\d{2}-\d{2}))?(?:, moved from (\d{4}-\d{2}-\d{2}))?/
+        guard let found = text.wholeMatch(of: clauses) else { return (text, nil, nil) }
+        let until = found.2.flatMap { Day($0) }, movedFrom = found.3.flatMap { Day($0) }
+        guard (found.2 == nil) == (until == nil), (found.3 == nil) == (movedFrom == nil) else { return nil }
+        // The original day is written last: anywhere else the whole text is left as written.
+        guard !found.1.contains("moved from") else { return nil }
+        return (String(found.1), until, movedFrom)
     }
 
-    static func joined(_ rule: String, until: Day?) -> String {
-        until.map { "\(rule) until \($0.written)" } ?? rule
+    static func joined(_ rule: String, until: Day?, movedFrom: Day? = nil) -> String {
+        rule + (until.map { " until \($0.written)" } ?? "") + (movedFrom.map { ", moved from \($0.written)" } ?? "")
+    }
+
+    /// Whether a task due on `due` can follow this. An original day that is not after it makes no sense.
+    static func follows(_ text: String, due: Day?) -> Bool {
+        guard Repeat(text) != nil, let parts = split(text) else { return false }
+        guard let movedFrom = parts.movedFrom else { return true }
+        return due.map { $0 < movedFrom } ?? false
     }
 
     /// The frequency of a rule. Its end, if it has one, is read by `split`.
