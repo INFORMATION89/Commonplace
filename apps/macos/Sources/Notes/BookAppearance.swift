@@ -66,6 +66,12 @@ struct BookAppearance: Equatable {
     var systemName: String { (Self.symbols.first { $0.id == symbol } ?? Self.symbols[0]).systemName }
     /// The pair chosen, or nil for Automatic, an earlier ink or a name this version does not know.
     var pair: Pair? { Self.pairs.first { $0.id == color } }
+    /// The pair's cover and band as `#rrggbb`, for the page. Nil for Automatic, an earlier ink or an unknown name: they give the
+    /// page no notebook color.
+    var pageColors: (cover: String, band: String)? {
+        pair.map { (String(format: "#%06x", $0.cover), String(format: "#%06x", $0.band)) }
+    }
+
     /// An ink picked before pairs: still stored, drawn and shown as the current choice, never converted.
     var ink: Ink? { Self.inks.first { $0.id == color } }
 }

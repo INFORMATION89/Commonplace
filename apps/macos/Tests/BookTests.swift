@@ -158,6 +158,12 @@ import Testing
         }
     }
 
+    @Test func thePageGetsAPairsCoverAndBandAsHexAndNothingForOtherColors() {
+        let colors = BookAppearance(color: "pair-orange").pageColors
+        #expect(colors?.cover == "#f37420" && colors?.band == "#12354e")
+        for other in [nil, "wada-carmine", "wada-future-name"] { #expect(BookAppearance(color: other).pageColors == nil) }
+    }
+
     @Test func eachPairHasOneUniquePortableName() {
         let ids = BookAppearance.pairs.map(\.id)
         #expect(Set(ids).count == ids.count)
