@@ -742,6 +742,7 @@ When an approved typography update changes a built-in preset, existing notes tha
 
 - The inspector's Info, Outline, Appearance and Search tabs stay visible in one system segmented control, in every pane. Search's field and Done sit beneath them.
 - Inspector style rows drop the "Aa" sample. Each shows the name in the style's body typeface, a short description and a trailing check: Everyday "Clean and versatile", Editorial "Classic serif, long-form writing", Journal "Personal and relaxed", Technical "Precise and monospaced". Saved styles say "Saved style". The Settings comparison cards keep "Aa". This replaces the row design in the addendum above.
+- From macOS 26 (2026-12-23, owner request: "I want to use this type of component for the inspector") the tabs are the system's larger capsule segmented control, evenly filling the width, icons only; the system draws the glass on the selected segment while it is pressed or dragged. It is one wrapped `NSSegmentedControl` with the system's own settings (capsule border shape, extra-large control size, equal segments), nothing hand-drawn. Older systems keep the plain segmented picker. Only the inspector changes.
 - Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
 
 Model: Claude Sonnet 5.5
