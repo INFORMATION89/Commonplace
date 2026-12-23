@@ -612,8 +612,8 @@ final class NotesModel {
 
     /// Checks or unchecks a task. Only the box changes, except that completing a repeating task moves its dates on
     /// and leaves the box open until its last occurrence. A completed repeat is offered back.
-    @discardableResult func setTask(_ item: NoteTask, done: Bool, request: String? = nil) async -> Bool {
-        await saveTask(item, done: done, request: request)
+    func setTask(_ item: NoteTask, done: Bool, request: String? = nil) async {
+        _ = await saveTask(item, done: done, request: request)
     }
 
     /// The same, saying whether the note was saved.

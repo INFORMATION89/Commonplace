@@ -193,7 +193,7 @@ struct TaskList: View {
     }
     if !holds.isEmpty { wait() }
     Task {
-      if !(await notes.setTask(item, done: done)), let hold { holds.removeAll { $0 == hold } }
+      if !(await notes.saveTask(item, done: done)), let hold { holds.removeAll { $0 == hold } }
     }
   }
 
