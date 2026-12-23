@@ -7,12 +7,18 @@ Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)),
 - To check on screen: the dialog after the date panel closes, Cancel, both answers, and Undo.
 - After Only This One the row and menu say Weekly (or Monthly, Yearly) while the date is off that day.
 - A reminder moves with the date. An occurrence moved earlier carries `moved from` its original day; rows and the panel do not show it, and the note shows it as written.
-- Open: the last occurrence, moved earlier, keeps the clause when ticked (removing it needs an editor change). A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
+- Known limit: a last occurrence that carries `moved from` keeps those words in its completed line. A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
 - Android ticks a repeating box like any other and never reads or rewrites the rule.
 
 ## Mac notebook colors · 2026-12-23
 
-Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesByBook`) and the page: implemented, awaiting visual verification. Sending the open note's colors to the page is in progress with session A.
+Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesByBook`) and the page: implemented, awaiting visual verification.
+
+The open page gets its notebook's cover and band when the note's book has a pair; it is told again only when the note, the book or its color changes. A page colored by its notebook leaves the window, sidebar, list and toolbar plain. A book's list tint is one color per pair, so the list does not reload for nothing. Implemented, awaiting visual verification.
+
+Outstanding, both Low and older than this batch:
+- Notebook Info's Done writes back the symbol and color it loaded, so a color changed on another device meanwhile is overwritten.
+- A `"color"` value in `library.json` that is not text is dropped when only the symbol is edited.
 
 ## Mac list header · 2026-12-23
 
