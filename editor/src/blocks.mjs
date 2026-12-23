@@ -1,11 +1,18 @@
-import { syntaxTree, ensureSyntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { prefix } from "./structure.mjs";
+import { reading } from "./config.mjs";
+
+// The tree, only once it reaches the end of the note: a block's end read from
+// an unfinished tree would cut the block in two. Null means not yet; the next
+// call carries on from where this one stopped.
+export const wholeTree = (state, ms = reading.wholeParseMs) => ensureSyntaxTree(state, state.doc.length, ms);
 
 const whole = (doc, from, to) => ({ from: doc.lineAt(from).from, to: doc.lineAt(to).to });
 
 // The list item, or else the top-level block, around a position.
-function unitAt(state, pos) {
-  const { doc } = state, tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 50) ?? syntaxTree(state);
+function unitAt(state, pos, ms) {
+  const { doc } = state, tree = wholeTree(state, ms);
+  if (!tree) return null;
   const line = doc.lineAt(pos), at = line.from + /^[ \t]*/.exec(line.text)[0].length;
   let node = tree.resolveInner(Math.min(at, line.to), 1), top = null;
   for (; node.parent; node = node.parent) {
@@ -30,8 +37,8 @@ const needsBlank = (a, b, gap) => !exempt(a, b) && !blank(gap);
 // code blocks, and a list followed by indented code. Moves that would create such a pair are refused.
 const joins = (a, b) => (a === b && /List$|^CodeBlock$/.test(a)) || (/List$/.test(a) && b === "CodeBlock");
 
-function itemAt(state, pos) {
-  let node = syntaxTree(state).resolveInner(pos, 1);
+function itemAt(tree, pos) {
+  let node = tree.resolveInner(pos, 1);
   while (node && node.name !== "ListItem") node = node.parent;
   return node;
 }
@@ -40,11 +47,12 @@ const columnOf = (doc, pos) => pos - doc.lineAt(pos).from;
 // Nest under the previous item, or move out beside the parent. The item's
 // own lines and children keep their relative indentation.
 export function indentItems(state, deeper) {
-  const { doc } = state, range = state.selection.main, changes = [], done = new Set();
+  const { doc } = state, range = state.selection.main, changes = [], done = new Set(), tree = wholeTree(state);
+  if (!tree) return null;
   for (let n = doc.lineAt(range.from).number; n <= doc.lineAt(range.to).number; n++) {
     const line = doc.line(n), block = prefix(line.text);
     if (block?.kind !== "list") continue;
-    const item = itemAt(state, line.from + block.indent.length);
+    const item = itemAt(tree, line.from + block.indent.length);
     if (!item || done.has(item.from)) continue;
     let ancestor = item.parent?.parent, covered = false;
     for (let up = ancestor; up; up = up.parent) covered ||= done.has(up.from) && up.name === "ListItem";
@@ -76,7 +84,8 @@ export function indentItems(state, deeper) {
 // command that changed the order or nesting of their items.
 export function renumber(state, from, to) {
   const changes = [];
-  (ensureSyntaxTree(state, Math.min(state.doc.length, to + 1)) ?? syntaxTree(state)).iterate({ from, to, enter(node) {
+  // A list read only in part would be numbered in part: better left as it is.
+  wholeTree(state)?.iterate({ from, to, enter(node) {
     if (node.name !== "OrderedList") return;
     const items = node.node.getChildren("ListItem");
     const numbers = items.map(item => state.sliceDoc(item.firstChild.from, item.firstChild.to - 1));
@@ -108,8 +117,8 @@ function sectionEnd(names, i) {
 // The movable blocks around a position, each as whole lines with its node
 // name, plus the run that holds the position: one block, or a heading with its
 // section. Null where nothing can move, such as a table cell.
-function blockUnits(state, pos) {
-  const { doc } = state, unit = unitAt(state, pos);
+function blockUnits(state, pos, ms) {
+  const { doc } = state, unit = unitAt(state, pos, ms);
   if (!unit) return null;
   const item = unit.name === "ListItem", raw = [];
   for (let child = unit.parent.firstChild; child; child = child.nextSibling) if (!item || child.name === "ListItem") raw.push(child);
@@ -133,13 +142,13 @@ const allowed = (names, index, last, slot) => keepsSections(names, index, slot) 
 
 // What the handle carries: one block or list item with its children, or a
 // heading with its whole section, as whole lines. Null where nothing can move.
-export function carried(state, pos) { return blockUnits(state, pos)?.own ?? null; }
+export function carried(state, pos, ms) { return blockUnits(state, pos, ms)?.own ?? null; }
 
 // Where a dragged block can land: its own place (dropping there changes
 // nothing), the start of each sibling outside it, and the end of the last one.
 // Places that would join two lists or move a heading into another section are left out.
-export function dropPoints(state, pos) {
-  const found = blockUnits(state, pos);
+export function dropPoints(state, pos, ms) {
+  const found = blockUnits(state, pos, ms);
   if (!found) return null;
   const { nodes, names, index, last } = found, points = [{ pos: nodes[index].from, slot: index, own: true }];
   for (let slot = 0; slot <= nodes.length; slot++) {

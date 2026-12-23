@@ -1,7 +1,8 @@
-import { Annotation, ChangeSet, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak, Text, Transaction } from "@codemirror/state";
+import { Annotation, ChangeSet, countColumn, EditorSelection, EditorState, Facet, MapMode, Prec, StateEffect, StateField, findClusterBreak, Text, Transaction } from "@codemirror/state";
 import { Decoration, Direction, EditorView, keymap } from "@codemirror/view";
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import { wholeTree } from "./blocks.mjs";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
@@ -391,7 +392,13 @@ function placeInTask(tr) {
   if (block?.task == null) return tr;
   const removal = state.changes(removals), doc = removal.apply(state.doc);
   const a = removal.mapPos(from), b = removal.mapPos(to), now = doc.lineAt(a), tail = tailStart(now.text);
-  if (tail === null || !now.text.startsWith(block.raw)) return tr;
+  if (tail === null || !now.text.startsWith(block.raw)) {
+    // The move took the task's own opening: on its words, the lines still go below.
+    const words = tailStart(line.text);
+    if (from !== to || words === null || from <= line.from + words || !value.taskDates.some(entry => entry.lineFrom === line.from)) return tr;
+    return placed(tr, removal, doc, [{ from: now.to, insert: "\n" + insert.sliceString(insert.line(1).length ? 0 : insert.line(2).from) }],
+      now.to + insert.length + (insert.line(1).length ? 1 : 0));
+  }
   const start = now.from + block.raw.length, end = now.from + Math.max(tail, block.raw.length);
   const several = insert.lines > 1, inTitle = a >= start && b <= end;
   const onWords = a === b && a > end && a <= now.to && state.field(opened) !== line.from &&
@@ -402,10 +409,7 @@ function placeInTask(tr) {
     let next = inTitle ? 2 : 1;
     if (onWords && !insert.line(1).length) next = 2;
     const first = inTitle ? insert.line(1).text : "", rest = insert.sliceString(insert.line(next).from);
-    // The parsed list item ends after its subtasks, in a quote and under tabs too; blank lines at its end stay after.
-    let item = syntaxTree(state).resolveInner(line.to, -1);
-    while (item && !(item.name === "ListItem" && item.from >= line.from)) item = item.parent;
-    let after = doc.lineAt(removal.mapPos(item?.to ?? line.to, -1));
+    let after = doc.lineAt(removal.mapPos(itemEnd(state, line), -1));
     while (after.number > now.number && !after.text.trim()) after = doc.line(after.number - 1);
     changes = [{ from: a, to: b, insert: first }, { from: after.to, insert: "\n" + rest }];
     caret = after.to - (b - a) + first.length + 1 + rest.length;
@@ -413,8 +417,32 @@ function placeInTask(tr) {
     changes = [{ from: end, insert }];
     caret = end + insert.length;
   }
-  return { changes: removal.compose(ChangeSet.of(changes, doc.length)), selection: { anchor: caret },
-    userEvent: tr.annotation(Transaction.userEvent), annotations: isolateHistory.of("full"), scrollIntoView: true };
+  return placed(tr, removal, doc, changes, caret);
+}
+const placed = (tr, removal, doc, changes, caret) => ({ changes: removal.compose(ChangeSet.of(changes, doc.length)), selection: { anchor: caret },
+  userEvent: tr.annotation(Transaction.userEvent), annotations: isolateHistory.of("full"), scrollIntoView: true });
+// Where the list item on a line ends, after its subtasks. The parsed item knows,
+// in a quote and under tabs too; until the note is read that far, indentation does.
+function itemEnd(state, line) {
+  const tree = wholeTree(state);
+  if (tree) {
+    let item = tree.resolveInner(line.to, -1);
+    while (item && !(item.name === "ListItem" && item.from >= line.from)) item = item.parent;
+    return item?.to ?? line.to;
+  }
+  const depth = text => {
+    const quote = /^(?:[ \t]*>)* ?/.exec(text)[0];
+    return countColumn(/^[ \t]*/.exec(text.slice(quote.length))[0], state.tabSize);
+  };
+  const own = depth(line.text);
+  let end = line.to;
+  for (let n = line.number + 1; n <= state.doc.lines; n++) {
+    const next = state.doc.line(n);
+    if (!next.text.trim()) continue;
+    if (depth(next.text) <= own) break;
+    end = next.to;
+  }
+  return end;
 }
 
 // Left and Right, by character or word, go into the words.
