@@ -1,5 +1,16 @@
 # Handoff
 
+## Task command and Add to Tasks · 2026-12-23 · Model: Claude Sonnet 5.6
+
+- Done (D-123): Task in "/", Insert and Command-K; Add to / Remove from Tasks in the menu bar and the right-click menu; Tasks symbol on undated lines; Mac symbols (Task `checklist`, Checklist `checkmark.square`). Messages: [EDITOR_HOST](specs/EDITOR_HOST.md).
+- Risk: needs the independent safety review (it writes to notes). The box prefix now leaves one space before a lone `#task`.
+- Not verified on screen:
+  - [ ] "/task" lists Task above Checklist, with the right symbols.
+  - [ ] Task and Return behave as described; the title is typed before the symbol.
+  - [ ] The symbol's size and colour in light and dark, and VoiceOver reads "Shows in Tasks".
+  - [ ] The menu bar title follows the caret's line; the right-click item acts on the clicked line.
+  - [ ] Command-K finds both commands.
+
 ## Stabilization and tasks batch · 2026-12-23 · Model: Claude Sonnet 5.6
 
 Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.

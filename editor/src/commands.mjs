@@ -17,9 +17,13 @@ export const commands = Object.freeze([
     { aliases: ["h" + n, "header " + n, ...(n === 1 ? ["title"] : n === 2 ? ["subtitle"] : [])], block: "#".repeat(n) + " " })),
   c("bullet", "Bulleted List", "Paragraph", "Mod-Shift-8", { aliases: ["unordered", "bullets", "list"], block: "- " }),
   c("number", "Numbered List", "Paragraph", "Mod-Shift-7", { aliases: ["ordered", "numbers"], block: "1. " }),
+  // A checklist line in Tasks (D-123). Listed before Checklist, so "task" finds it first.
+  c("newTask", "Task", "Insert", null, { insert: true }),
   c("task", "Checklist", "Paragraph", "Mod-Shift-l", { aliases: ["todo", "to-do", "task", "checkbox"], block: "- [ ] " }),
   c("quote", "Block Quote", "Paragraph", "Mod-Shift-.", { aliases: ["quotation", "citation"], block: "> " }),
   c("toggleTask", "Check or Uncheck", "Paragraph", "Mod-Shift-u", { aliases: ["done", "complete"] }),
+  // Its title follows the line: "Remove from Tasks" where `active`.
+  c("tasksTag", "Add to Tasks", "Task"),
   c("indent", "Increase List Level", "Paragraph", "Mod-]", { aliases: ["indent", "nest"] }),
   c("outdent", "Decrease List Level", "Paragraph", "Mod-[", { aliases: ["outdent", "unindent"] }),
   c("table", "Table", "Insert", "Mod-Alt-t", { aliases: ["grid", "columns"], insert: true }),

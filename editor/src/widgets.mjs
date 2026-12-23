@@ -1,7 +1,7 @@
 import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
-import { assets as limits } from "./config.mjs";
+import { assets as limits, tasks } from "./config.mjs";
 
 // What the surrounding editor supplies to widgets. Widgets never reach a
 // platform host directly.
@@ -59,6 +59,22 @@ export class TaskDates extends WidgetType {
   eq(other) { return other.text === this.text; }
   toDOM() { return element("span", { class: "task-dates" }, this.text); }
   // A click puts the caret there, which shows the line as written.
+  ignoreEvent() { return false; }
+}
+
+// Stands where a line's `#task` is written: the line shows in Tasks. Drawn by the style sheet.
+export class TaskSymbol extends WidgetType {
+  eq() { return true; }
+  toDOM() {
+    const mark = element("span", { class: "task-symbol", role: "img", "aria-label": tasks.symbolLabel, title: tasks.symbolLabel });
+    const drawing = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+    const picture = drawing("svg"), path = drawing("path");
+    picture.setAttribute("viewBox", tasks.symbolBox);
+    path.setAttribute("d", tasks.symbolPath);
+    picture.append(path);
+    mark.append(picture);
+    return mark;
+  }
   ignoreEvent() { return false; }
 }
 

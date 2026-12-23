@@ -80,6 +80,7 @@ import AppKit
     add(ids, to: item.submenu!, model, live: live)
     return item
   }
+  static func tasksTitle(tagged: Bool) -> String { tagged ? "Remove from Tasks" : "Add to Tasks" }
   /// An empty identifier adds a separator.
   static func add(_ ids: [String], to menu: NSMenu, _ model: EditorModel, live: Bool = false) {
     for id in ids { menu.addItem(id.isEmpty ? .separator() : CommandItem(id, model, live: live)) }
@@ -233,6 +234,11 @@ import AppKit
       item.available = { caret() != nil }
       dates.append(item)
     }
+    // The line holding the caret, tagged for Tasks or not: the page says which, and whether either can be done.
+    let tag = ActionItem(tasksTitle(tagged: false), symbol: Symbol.names["tasksTag"]) { window.editor.model.run("tasksTag") }
+    tag.retitle = { tasksTitle(tagged: window.editor.model.state("tasksTag").isOn) }
+    tag.available = { open() && window.editor.model.state("tasksTag").enabled }
+    dates.append(tag)
     return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 

@@ -116,12 +116,15 @@ export class NativeHost {
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
     const found = pos !== null && !!event.target.closest(".link") && linkAt(view.state, pos);
     // A number is sent only for something found and held, never a bare position an older place could answer to.
+    // The Tasks command of the clicked line, where there is one. Its line is held, as a picture's is.
+    const tag = pos === null ? null : this.writing.status("tasksTag", pos);
+    if (tag?.enabled) this.writing.holdLine("tag", pos);
     const link = found ? pos : null, target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
     if (found) this.writing.hold("contextLink", found.from, found.to, link);
     if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
     this.post({ type: "context", editor: !!inText, link,
       table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
-      ...target });
+      ...(tag?.enabled ? { task: pos, tagged: tag.active } : {}), ...target });
   }
   pictureTarget(node) {
     const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));

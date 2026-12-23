@@ -72,7 +72,7 @@ import Foundation
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
       "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving),
       // This app completes repeating tasks itself, so the page asks instead of checking the box (EDITOR_HOST.md).
-      "completes": true, "paper": request.paper ?? NSNull(), "strong": request.strong],
+      "completes": true, "tasks": true, "paper": request.paper ?? NSNull(), "strong": request.strong],
       patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }

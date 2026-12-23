@@ -80,7 +80,10 @@ export const table = Object.freeze({ columns: 3, rows: 2, maxPaste: 2000, grip: 
 // The thin ring that shows a picture is selected: its width and the gap between it and the picture, in pixels.
 export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
 // How long the page waits for the app to answer a request to complete a repeating task, in milliseconds.
-export const tasks = Object.freeze({ answerWait: 10000 });
+// symbolLabel: what the Tasks symbol on a line says, aloud and on hover. symbolPath: its own glyph on a 16-unit
+// square, a ticked line over a second line. longLine: the bytes past which only a tag at either end counts, as on the Mac.
+export const tasks = Object.freeze({ answerWait: 10000, longLine: 1000, symbolBox: "0 0 16 16", symbolLabel: "Shows in Tasks",
+  symbolPath: "M1.5 4l1.7 1.7L6 2.5M8.5 4.5h6M1.5 11l1.7 1.7L6 9.5M8.5 11.5h6" });
 export const links = Object.freeze({
   schemes: ["https:", "http:", "mailto:"],
   // Endings that make a pasted word without "https://" or "www." an address. Deliberately short: many real

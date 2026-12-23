@@ -228,6 +228,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .cm-editor .cm-line.done { color: var(--quiet); }
 .cm-line .task-dates { display: inline-block; max-width: 100%; color: var(--quiet); font-size: 0.85em; }
 .cm-editor .cm-line.done .task-dates { opacity: .85; }
+/* The Tasks symbol, in the dates' quiet colour. */
+.task-symbol svg { --task-symbol: .9em; width: var(--task-symbol); height: var(--task-symbol); vertical-align: -.1em; fill: none; stroke: var(--quiet); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 
 /* Code. The header and each line form one panel. */

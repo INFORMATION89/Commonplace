@@ -863,3 +863,16 @@ Model: Claude Sonnet 5.6
 - Ticking a task always offers Undo.
 
 Model: Claude Sonnet 5.6
+
+## D-123 — Starting a Task in a note, and Add to Tasks (2026-12-23, owner approval relayed by the coordinator)
+
+The coordinator asked the owner: "Do you approve step 1, including that small connection between the editor and the app?" The owner typed "yes aprove!". Step 1: "Task in the `/` menu: this starts a task inside a note that also shows in Tasks. You could also add an existing checkbox to Tasks, or take it out." This replaces D-119's limit (an existing checkbox could not be tagged from inside the editor) for this command only. No file format change.
+
+- **Task** (`newTask`) writes D-119's line, `- [ ] … #task`. It is beside Checklist in "/", Insert and Command-K, and "task" finds it first. Checklist is unchanged. No default shortcut.
+- **Return** at the end of a Task's title starts the next Task. On an empty Task it leaves the list (one level out when nested) and removes the tag.
+- **Add to Tasks / Remove from Tasks** (`tasksTag`) changes the tag only. Dates are never removed; a line in Tasks by its date alone, an ambiguous line or one ending in a block id is left alone. The tag goes before a completion date.
+- **Symbol.** An undated checkbox line shows a Tasks symbol in place of `#task`, except while the caret is on it. A dated line shows its date and keeps `#task` written.
+- **Empty Task.** The line is `- [ ]  #task` (two spaces) until a title is typed, so the box leaves the second space to the text.
+- **Hosts.** Both commands and the symbol need `tasks: true`, sent only by the Mac.
+
+Model: Claude Sonnet 5.6

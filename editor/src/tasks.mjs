@@ -1,5 +1,6 @@
 // The checkbox messages of docs/specs/EDITOR_HOST.md, as pure work on the editor state. A line is named by its
 // number (from 0, over the whole text) and its exact text; anything that does not match both is left alone.
+import { tasks as config } from "./config.mjs";
 import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -150,4 +151,89 @@ export function lineChange(state, { line: number, text, replacement, undo = fals
   if (/[\udc00-\udfff]/.test(text[from] ?? replacement[from] ?? "")) from--;
   if (/[\udc00-\udfff]/.test(text[text.length - end] ?? "")) end--;
   return { from: line.from + from, to: line.from + text.length - end, insert: replacement.slice(from, replacement.length - end) };
+}
+
+// The `#task` tag, by the same rule as TaskTag in the Mac's Tasks.swift (D-119): a whole tag, not inside code, a
+// link or a comment.
+const tag = "#task";
+const hidden = [/<!--.*?-->|%%.*?%%/g, /!?\[\[[^\]]*\]\]/g, /!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^)]*\)|\[[^\]]*\])/g,
+  /\[[^\[\]]*\]/g, /\$[^\s$](?:[^$]*[^\s$])?\$(?!\d)/g];
+// Code spans as a run of backticks closed by the next run of the same length.
+function blankCode(text) {
+  const runs = [...text.matchAll(/`+/g)];
+  let out = "", from = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const close = runs.findIndex((run, j) => j > i && run[0].length === runs[i][0].length);
+    if (close < 0) continue;
+    const end = runs[close].index + runs[close][0].length;
+    out += text.slice(from, runs[i].index) + "·".repeat(end - runs[i].index);
+    from = end;
+    i = close;
+  }
+  return out + text.slice(from);
+}
+// Where each tag that counts stands in a task's text (the line after its box, without its dates).
+export function tagPositions(text) {
+  if (!text.includes(tag)) return [];
+  if (new TextEncoder().encode(text).length > config.longLine) {
+    const found = text.startsWith(tag + " ") || text === tag ? [0] : [];
+    if (text.endsWith(" " + tag)) found.push(text.length - tag.length);
+    return found;
+  }
+  // Each blanked span keeps its length, so a position found here is a position in the text.
+  let plain = blankCode(text);
+  for (const pattern of hidden) plain = plain.replace(pattern, span => "·".repeat(span.length));
+  plain = plain.replace(/<[^>\s][^>]*>/g, span => " ".repeat(span.length));
+  return [...plain.matchAll(/(^|\s)#task(?=$|\s|[.,;:!?)}"”…*~=]|['’](?![\p{L}\p{N}]))/gu)].map(found => found.index + found[1].length);
+}
+// A checkbox line's parts with the text its tag may stand in, or null when the line is left alone.
+function tagged(text) {
+  const box = checkbox.exec(text + " "), found = box && parts(text);
+  if (!found) return null;
+  const start = Math.min(box[0].length, found.body.length);
+  return { ...found, start, at: tagPositions(found.body.slice(start)).map(at => start + at) };
+}
+// Where the tags of a line with no date stand, for showing the Tasks symbol there. A dated line shows its date.
+export function undatedTags(text) {
+  const found = tagged(text);
+  return found && !found.markers ? found.at.map(from => ({ from, to: from + tag.length })) : [];
+}
+// The change that puts a line into Tasks or takes its tag off: `{ remove, changes }` with positions in the line,
+// or null. A date never goes, and a line in Tasks by its date alone has nothing to add or take off.
+export function tagChange(text) {
+  const found = tagged(text);
+  if (!found) return null;
+  const { body, start, at, markers } = found, remove = at.length > 0;
+  if (!remove && markers) return null;
+  let changes;
+  if (remove) {
+    changes = at.map(from => {
+      const to = from + tag.length;
+      // With the space before it; a tag that opens the text takes the space after it instead. What stands before is
+      // taken only when it is a space: it can also be the end of an HTML tag.
+      if (from > start && /\s/.test(text[from - 1])) return { from: from - 1, to };
+      return { from, to: to + (from === start && /\s/.test(text[to] ?? "") ? 1 : 0) };
+    });
+  } else {
+    // At the end of the text, before a completion date. A box with nothing after it may already have its space.
+    const from = body.length > start ? body.length : text.length;
+    changes = [{ from, to: from, insert: (/\s/.test(text[from - 1] ?? "") ? "" : " ") + tag }];
+  }
+  let next = text;
+  for (const change of [...changes].reverse()) next = next.slice(0, change.from) + (change.insert ?? "") + next.slice(change.to);
+  // Never a change that would not do what it says (an unfinished construct can swallow the new tag).
+  return (tagged(next)?.at.length > 0) === !remove ? { remove, changes } : null;
+}
+// The tag change for the checkbox line at a position, with positions in the document, or null.
+export function tagAt(state, pos) {
+  const line = state.doc.lineAt(pos);
+  if (!isTask(state, line)) return null;
+  const found = tagChange(line.text);
+  return found && { remove: found.remove, changes: found.changes.map(({ from, to, insert }) => ({ from: line.from + from, to: line.from + to, insert })) };
+}
+// A Task line with no date whose tag closes its text: where the tag starts (with its space) and the title before it.
+export function taskLineEnd(text) {
+  const box = checkbox.exec(text + " "), found = /(^|\s+)#task\s*$/.exec(text);
+  if (!box || !found || !undatedTags(text).some(({ from }) => from === found.index + found[1].length)) return null;
+  return { from: found.index, title: text.slice(Math.min(box[0].length, found.index), found.index).trim() };
 }

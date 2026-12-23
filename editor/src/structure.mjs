@@ -1,6 +1,7 @@
 // Line structure. Callers confirm a prefix against the syntax tree, so
 // literal "# " inside code or metadata never counts as a heading.
-const pattern = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)(?:(#{1,6})[ \t]+|([-+*])[ \t]+(?:\[([ xX])\][ \t]+)?|(\d{1,9})([.)])[ \t]+(?:\[([ xX])\][ \t]+)?)?/;
+// An empty Task keeps a space before its `#task`, so the box leaves that one to the text: the title goes before it.
+const pattern = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)(?:(#{1,6})[ \t]+|([-+*])[ \t]+(?:\[([ xX])\](?:[ \t](?=[ \t]+#task[ \t]*$)|[ \t]+))?|(\d{1,9})([.)])[ \t]+(?:\[([ xX])\](?:[ \t](?=[ \t]+#task[ \t]*$)|[ \t]+))?)?/;
 
 // raw: everything before the text. quote: the "> " part, outer: indentation
 // and quote, marker: the innermost structural marker with its space.

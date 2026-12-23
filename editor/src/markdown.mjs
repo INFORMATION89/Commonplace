@@ -3,9 +3,9 @@ import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
-import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, environment, imageSizes } from "./widgets.mjs";
+import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { dateFields, dateRange } from "./tasks.mjs";
+import { dateFields, dateRange, undatedTags } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -281,6 +281,8 @@ function render(state) {
       if (block.task !== null) {
         const fields = dateFields(line.text), range = fields ?? dateRange(line.text);
         if (range) taskDates.push({ lineFrom: from, lineTo: line.to, from: from + range.from, to: from + range.to, fields });
+        if (env.tasks?.()) for (const tag of undatedTags(line.text))
+          taskDates.push({ lineFrom: from, lineTo: line.to, from: from + tag.from, to: from + tag.to, symbol: true });
       }
     } else if (item && line.text.trim() && !codeAt(from)) {
       // Later lines of an item align with its text.
@@ -299,8 +301,10 @@ function render(state) {
 // A task's dates move as one piece: beside the task where they fit, below it where they do not. In words while the
 // selection is off the line, and the Markdown exactly as written while it is on it. Presentation only.
 export function taskDateDecorations(state) {
-  return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, fields }) => {
-    const raw = !fields || state.selection.ranges.some(range => range.from <= lineTo && range.to >= lineFrom);
+  return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, fields, symbol }) => {
+    const touched = state.selection.ranges.some(range => range.from <= lineTo && range.to >= lineFrom);
+    if (symbol) return (touched ? Decoration.mark({ class: "task-tag" }) : Decoration.replace({ widget: new TaskSymbol() })).range(from, to);
+    const raw = !fields || touched;
     return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields) })).range(from, to);
   }), true);
 }

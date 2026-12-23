@@ -533,4 +533,86 @@ suite({
     const sources = await page.evaluate(() => [...document.querySelectorAll(".picture img")].map(image => image.getAttribute("src")));
     assert.deepEqual(sources, ["commonplace-attachment://library/attachments/a%20b.png"]);
   },
+
+  async "Task and Add to Tasks write only the tag, one Undo step each, in an app that has Tasks"({ call, run, page, key, type, settle, caret, message }) {
+    const body = async () => (await take(call)).text.slice(front(ID).length);
+    const start = async text => { await open(call, { id: ID, text: front(ID) + text, hash: "t" + text, session: "t" + text, tasks: true }); await page.focus(".cm-content"); await page.keyboard.press("ControlOrMeta+End"); await settle(); };
+    const text = async session => (await call("take", { session: "t" + session })).text.slice(front(ID).length);
+
+    await start("");
+    await run("newTask"); await type("milk");
+    assert.equal(await text(""), "- [ ] milk #task");
+    await key("Enter"); await type("eggs");
+    assert.equal(await text(""), "- [ ] milk #task\n- [ ] eggs #task");
+    await key("Enter"); await key("Enter");
+    assert.equal(await text(""), "- [ ] milk #task\n- [ ] eggs #task\n\n");
+
+    await start("\n");
+    await type("/task"); await key("Enter");
+    assert.equal(await text("\n"), "\n- [ ]  #task");
+    await run("undo");
+    assert.equal(await text("\n"), "\n/task", "one step");
+    await run("redo");
+    assert.equal(await text("\n"), "\n- [ ]  #task");
+
+    const lines = "Top\r\n\r\n> - [ ]  quoted  \r\n\r\n- [x] done ✅ 2026-12-01\r\n- [ ] dated 📅 2026-12-25";
+    await start(lines);
+    await caret("quoted");
+    assert.equal(await page.locator(".task-symbol").count(), 0);
+    await run("tasksTag");
+    assert.equal(await text(lines), lines.replace("quoted", "quoted #task"));
+    await run("undo");
+    assert.equal(await text(lines), lines);
+    await run("redo");
+    await caret("Top");
+    assert.equal(await page.locator(".task-symbol").count(), 1);
+    assert.equal(await page.locator(".task-symbol").getAttribute("aria-label"), "Shows in Tasks");
+    await caret("quoted");
+    await run("tasksTag");
+    assert.equal(await text(lines), lines);
+    await caret("done");
+    await run("tasksTag");
+    assert.equal(await text(lines), lines.replace("done", "done #task"));
+    await caret("dated");
+    assert.equal(await run("tasksTag"), false);
+    assert.equal(await run("newTask"), false);
+    assert.equal(await text(lines), lines.replace("done", "done #task"));
+
+    // Text and a plain checklist line become Tasks; an empty Task leaves its level of the list, or its quote.
+    for (const [before, after] of [["plain", "- [ ] plain #task"], ["- [ ] box", "- [ ] box #task"], ["one\n\ntwo", "one\n\n- [ ] two #task"]]) {
+      await start(before);
+      await run("newTask");
+      assert.equal(await text(before), after);
+    }
+    const nested = "- [ ] a #task\n  - [ ] b #task";
+    await start(nested);
+    await key("Enter"); await key("Enter"); await type("x");
+    assert.equal(await text(nested), "- [ ] a #task\n  - [ ] b #task\n- [ ] x");
+    await start("> - [ ] q #task");
+    await key("Enter"); await type("r");
+    assert.equal(await text("> - [ ] q #task"), "> - [ ] q #task\n> - [ ] r #task");
+    // Text being composed is not written over.
+    await start("- [ ] ime");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    assert.equal(await run("tasksTag"), false);
+    assert.equal(await run("newTask"), false);
+    await cdp.send("Input.insertText", { text: "日" });
+    await settle();
+    assert.equal(await text("- [ ] ime"), "- [ ] ime日");
+    // The right-click report names the clicked line's command, and the command runs on that line.
+    await start("- [ ] first\n- [ ] second");
+    await page.locator(".cm-line", { hasText: "first" }).click({ button: "right", position: { x: 40, y: 5 } });
+    await settle();
+    const context = await message("context");
+    assert.equal(context.tagged, false);
+    await run("tasksTag", { position: context.task });
+    assert.equal(await text("- [ ] first\n- [ ] second"), "- [ ] first #task\n- [ ] second");
+
+    // A host with no Tasks view shows nothing new.
+    await open(call, { text: front(ID) + "- [ ] a #task\n", hash: "none", session: "none" });
+    assert.equal(await page.locator(".task-symbol").count(), 0);
+    assert.equal(await run("newTask"), false);
+    assert.equal(await run("tasksTag"), false);
+  },
 }, { library: true });

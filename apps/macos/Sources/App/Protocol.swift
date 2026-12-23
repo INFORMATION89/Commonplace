@@ -86,6 +86,8 @@ struct ContextTarget: Decodable {
   var editor = false, link: Int?, table = false, file = false, picture: Int?, asFile: Bool?
   /// "row" or "column" when a whole table row or column is selected.
   var tableLine: String?
+  /// The clicked checkbox line's Tasks command, when it has one: where it is, and whether it is tagged.
+  var task: Int?, tagged: Bool?
 }
 
 enum Scope: String, CaseIterable, Identifiable {

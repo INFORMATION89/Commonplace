@@ -28,7 +28,7 @@ import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, setHits, defaults as searchDefaults } from "./search.mjs";
 import { statistics, visibleLines, literal } from "./text.mjs";
 import { Library } from "./library.mjs";
-import { holdPlace } from "./tasks.mjs";
+import { holdPlace, tagAt, tagChange, taskLineEnd } from "./tasks.mjs";
 import { flashLine, flashField } from "./flash.mjs";
 import { Styles, localStyles, relocated, setLocal } from "./styles.mjs";
 import { focusModes, glideToCaret } from "./focus.mjs";
@@ -81,6 +81,8 @@ export class Writing {
       input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
       undo: view => undo(view), redo: view => redo(view) });
     this.environment = {
+      // The app has a Tasks view (D-123).
+      tasks: () => !!this.app?.tasks,
       // The bundled symbol for a known site, made once each. Nothing is fetched.
       favicon: source => {
         const svg = symbolOf(source);
@@ -349,6 +351,12 @@ export class Writing {
     const line = state.doc.lineAt(state.selection.main.head);
     const block = !this.raw && !cell && state.field(visual).blocks.get(line.from);
     switch (id) {
+      case "newTask": return on(!!this.app?.tasks && !cell && this.canStartTask());
+      case "tasksTag": {
+        const pos = at === undefined ? state.selection.main.head : this.placed(["tag"], at);
+        const found = this.app?.tasks && !this.raw && !cell && pos >= 0 ? tagAt(state, pos) : null;
+        return on(!!found, !!found?.remove);
+      }
       case "link": return on(!cell && !!linkDraft(state), !!linkAt(state, state.selection.main.head));
       case "toggleTask": return on(block?.task != null, !!block?.task);
       case "indent": case "outdent": return on(block?.kind === "list");
@@ -387,12 +395,19 @@ export class Writing {
     const { view } = this, { id } = command;
     if (command.marker) return this.inline(command, slash);
     if (command.block !== undefined) return this.block(command, slash);
+    if (id === "newTask") return this.startTask(slash);
     if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
     if (command.category === "Table") return this.cells.edit(id.slice(6)) || (id === "table.delete" && this.deleteTable());
     switch (id) {
       case "undo": return undo(view);
       case "redo": return redo(view);
       case "link": { const draft = linkDraft(view.state); if (draft) { this.hold("link", draft.from, draft.to, draft.from, draft); this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); } return !!draft; }
+      case "tasksTag": {
+        const here = args.position === undefined;
+        const found = tagAt(view.state, here ? view.state.selection.main.head : this.placed(["tag"], args.position));
+        if (found) this.dispatch(view, { changes: found.changes }, "input", here);
+        return !!found;
+      }
       case "toggleTask": return this.toggleTasks(view, formatting(view.state).lines.map(entry => entry.line));
       case "indent": case "outdent": return this.indent(id === "indent");
       case "moveUp": case "moveDown": return this.move(id === "moveUp");
@@ -461,6 +476,69 @@ export class Writing {
     });
     const set = view.state.changes(changes), { changes: all, map } = this.numbered(set, command.id === "number");
     this.dispatch(view, { changes: all, selection: range.empty ? { anchor: map(set.mapPos(range.head, 1)) } : undefined });
+    return true;
+  }
+  // Where Checklist can be, and the line can carry the tag: no block id to stay last, and not already in Tasks.
+  canStartTask() {
+    const { state } = this.view, line = state.doc.lineAt(state.selection.main.head);
+    if (!(this.formats ??= formatting(state)).status(byId.get("task")).enabled || /\s\^[\w-]+\s*$/.test(line.text)) return false;
+    return state.field(visual).blocks.get(line.from)?.task == null || tagChange(line.text)?.remove === false;
+  }
+  // The selected lines become checklist lines that carry `#task`, in one step. An empty one takes the caret where the
+  // title goes; a line that had text keeps the caret where it was.
+  startTask(slash) {
+    const { view } = this;
+    // Typed after "/": the typed text goes in the same step.
+    const taken = view.state.changes(slash ?? []);
+    const from = slash ? view.state.update({ changes: taken, selection: { anchor: slash.from } }).state : view.state;
+    const context = formatting(from), range = from.selection.main;
+    const lines = context.lines.filter(({ line }) => context.lines.length === 1 || line.text.trim());
+    this.pending = null;
+    const set = from.changes(lines.filter(({ block }) => block?.task == null).map(({ line, block }) =>
+      blockChange(line, byId.get("task"), block ?? null, false)));
+    const made = from.update({ changes: set }).state;
+    const adds = [];
+    let title = null;
+    for (const { line } of lines) {
+      const next = made.doc.lineAt(set.mapPos(line.from, 1)), found = tagChange(next.text);
+      if (!found || found.remove) continue;
+      if (/\[[ xX]\]\s*$/.test(next.text)) {
+        // Two spaces after an empty box: the title is typed between them.
+        const space = /\s$/.test(next.text) ? "" : " ";
+        adds.push({ from: next.to, insert: space + " #task" });
+        title = next.to + space.length;
+      } else adds.push({ from: next.from + found.changes[0].from, insert: found.changes[0].insert });
+    }
+    const tags = made.changes(adds), own = set.compose(tags), all = taken.compose(own);
+    if (all.empty) return false;
+    const head = lines.length === 1 && title !== null ? title : tags.mapPos(set.mapPos(range.head, 1), -1);
+    this.dispatch(view, { changes: all, selection: range.empty ? { anchor: head } : { anchor: own.mapPos(range.anchor), head: own.mapPos(range.head) } });
+    return true;
+  }
+  // Return on a Task line with no date (D-123): at the end of its title it starts the next Task, and on an empty one
+  // it leaves the list, or its level of it, and takes the tag with it.
+  enterTask(line, block) {
+    const { view } = this, { state } = view, range = state.selection.main;
+    if (!this.app?.tasks || this.raw || !range.empty || block?.task == null) return false;
+    const end = taskLineEnd(line.text), start = line.from + block.raw.length;
+    if (!end || range.head < start || (end.title && range.head < line.from + end.from)) return false;
+    let next = null;
+    const take = tr => { next = tr; };
+    if (end.title) {
+      if (!enterList({ state: state.update({ selection: { anchor: line.to } }).state, dispatch: take })) return false;
+      const made = next.state.selection.main.head;
+      view.dispatch({ changes: next.changes.compose(next.state.changes({ from: made, insert: " #task" })), selection: { anchor: made },
+        annotations: full, userEvent: "input.type", scrollIntoView: true });
+      return true;
+    }
+    if (block.depth < 2) {
+      const change = leaveBlock(state.doc, line, block, { from: line.from, to: line.to, insert: "" });
+      this.dispatch(view, { changes: change, selection: { anchor: change.from + change.insert.length } }, "input.type");
+      return true;
+    }
+    const clear = state.changes({ from: start, to: line.to });
+    if (!enterList({ state: state.update({ changes: clear, selection: { anchor: start } }).state, dispatch: take })) return false;
+    view.dispatch({ changes: clear.compose(next.changes), selection: next.newSelection, annotations: full, userEvent: "input.type", scrollIntoView: true });
     return true;
   }
   toggleTasks(view, lines, follow = true) {
@@ -813,6 +891,7 @@ export class Writing {
         return true;
       }
       if (protectedAt(state, range.head) && !splitSpans(state, range.head)) return false;
+      if (this.enterTask(line, block)) return true;
       if (block && block.kind !== "heading" && block.depth < 2 && range.empty && line.length === block.raw.length) {
         this.dispatch(view, { changes: leaveBlock(state.doc, line, block, { from: line.from, to: line.to, insert: "" }) }, "input.type");
         return true;

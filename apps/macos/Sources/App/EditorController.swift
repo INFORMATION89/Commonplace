@@ -419,6 +419,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
       items.append(.separator())
     }
+    if let position = target.task {
+      items.append(ActionItem(MenuBuilder.tasksTitle(tagged: target.tagged == true), symbol: Symbol.names["tasksTag"]) { [model] in
+        model.send("run", ["id": "tasksTag", "args": ["position": position]])
+      })
+      items.append(.separator())
+    }
     if target.table && model.inTable { items += MenuBuilder.tableItems(model, line: target.tableLine) + [.separator()] }
     items += [MenuBuilder.submenu("Format", MenuBuilder.ids(model, "Format"), model),
       MenuBuilder.submenu("Paragraph", MenuBuilder.ids(model, "Paragraph"), model), MenuBuilder.submenu("Insert", MenuBuilder.ids(model, "Insert"), model), .separator()]

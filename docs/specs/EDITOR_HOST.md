@@ -184,3 +184,11 @@ Model: Claude Sonnet 5.6. The owner approved these; the coordinator session rela
 `setTaskLine` also accepts `undo: true` from the app's Undo of a completed repeat, which puts the exact earlier line back, also the Undo of removing a last date with `#task` added; it still needs the line to read as it was left.
 
 Saving stays the ordinary save, started by the usual `changed`. `task` is reported only from text the editor has already parsed. No answer to `setTaskLine` means the edit may or may not have happened, and the app says so. No message or log carries note text beyond the one line named. The Mac uses `task` for Set Due Date and Set Reminder in the menu bar. Quick Sticky needs no new message.
+
+**Task, and Add to or Remove from Tasks (D-123).** `open` carries `tasks: true` when the host has a Tasks view (the Mac). Without it the page offers neither command, keeps Return as before and shows no symbol; Android sends nothing and shows nothing new. Messages:
+
+- App to page: `run {"id": "newTask"}` makes the caret's line, or selected lines, `- [ ] … #task` in one Undo step. `run {"id": "tasksTag"}` adds or takes off the tag on the caret's checkbox line; `run {"id": "tasksTag", "args": {"position": n}}` does it on the line a `context` named, or answers `false` if that line is gone.
+- Page to app: the existing command `state` carries `newTask` and `tasksTag`. `tasksTag.active` is true when the line is tagged (the title is "Remove from Tasks"), and `enabled` false when there is nothing that may change.
+- Page to app: `context` gains `task` (the clicked position) and `tagged` (boolean) when the clicked line has a command.
+
+No other line change is accepted from either message.
