@@ -86,6 +86,14 @@ enum ListRow: Equatable {
         if case .heading = self { true } else { false }
     }
 
+    /// Only a note or a binder or book can be chosen: a heading and the empty lead room cannot.
+    var isSelectable: Bool {
+        switch self {
+        case .note, .container: true
+        case .heading, .lead: false
+        }
+    }
+
     var container: ContainerRow? {
         if case .container(let row) = self { row } else { nil }
     }

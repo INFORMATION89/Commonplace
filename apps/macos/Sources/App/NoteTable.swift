@@ -386,7 +386,7 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-    rows.indices.contains(row) && !rows[row].isHeading
+    rows.indices.contains(row) && rows[row].isSelectable
   }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {

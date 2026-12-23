@@ -160,6 +160,7 @@ struct ListLeadTests {
         let lines = ListRow.withLead([.heading(id: "today", title: "Today", count: 0)])
         #expect(lines.first == .lead)
         #expect(lines.count == 2)
+        #expect(lines.first?.isSelectable == false && lines[1].isSelectable == false)
         #expect(lines.first?.isHeading == false && lines.first?.hit == nil && lines.first?.container == nil)
     }
 }
