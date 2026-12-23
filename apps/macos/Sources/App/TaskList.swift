@@ -6,8 +6,6 @@ import SwiftUI
 struct TaskList: View {
   @Bindable var notes: NotesModel
   let focusNote: () -> Void
-  /// The column's side margin, the header's own.
-  let inset: CGFloat
   /// Chosen in View Options.
   let completed: Bool
   let pastReminders: Bool
@@ -42,7 +40,8 @@ struct TaskList: View {
         }
       }
       .disabled(pastReminders)
-      .padding(.horizontal, inset)
+      // In the column's body, not its top accessory: nothing adds the rest of the margin there, so the full one.
+      .padding(.horizontal, Metric.listInset.plain)
       .padding(.vertical, Metric.rowGap * 2)
       ScrollViewReader { scroll in
         List(selection: $notes.taskSelection) {

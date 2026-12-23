@@ -46,8 +46,6 @@ import UniformTypeIdentifiers
   var paper: NSColor?
   /// True when the place, count and search field are in the column's top accessory (macOS 26), not in this view.
   var headerInAccessory = false
-  /// The list column's side margin: title, search field, the Tasks view switch and rows line up on it. The column's top accessory (macOS 26) already adds part of it.
-  var listInset: CGFloat { headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
   /// The binder a new book goes under, while its name is being asked for.
   var newBookParent: String?
   var newBookName = ""
@@ -689,7 +687,7 @@ struct Sidebar: View {
       if !state.headerInAccessory { ListHeader(notes: notes, state: state) }
       if notes.showingDeleted { deleted }
       else if notes.showingTasks {
-        TaskList(notes: notes, focusNote: { library?.focusNote() }, inset: state.listInset, completed: state.showsCompletedTasks,
+        TaskList(notes: notes, focusNote: { library?.focusNote() }, completed: state.showsCompletedTasks,
           pastReminders: state.showsPastReminders, showCompleted: { state.showsCompletedTasks = true })
       }
       else { list }
@@ -1020,5 +1018,6 @@ struct ListHeader: View {
     state.selectedCount > 1 && !notes.showingDeleted ? "\(state.selectedCount) selected" : notes.countText
   }
 
-  private var inset: CGFloat { state.listInset }
+  /// The column's side margin. The column's top accessory (macOS 26) already adds part of it.
+  private var inset: CGFloat { state.headerInAccessory ? Metric.listInset.accessory : Metric.listInset.plain }
 }
