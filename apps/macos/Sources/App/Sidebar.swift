@@ -910,10 +910,11 @@ struct ListHeader: View {
         HStack(spacing: Metric.gap) {
           backButton
           bookMark
+          // The title gives way first; the count (title, then count, for VoiceOver) never shortens.
           title
+          Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).fixedSize().layoutPriority(1)
         }
         .frame(minHeight: Metric.barControl)
-        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
       }
       .padding(.horizontal, inset)
       .accessibilityElement(children: .contain)
@@ -991,7 +992,7 @@ struct ListHeader: View {
       .fixedSize(horizontal: false, vertical: true)
       .help(notes.placeTitle)
       .accessibilityAddTraits(.isHeader)
-      .frame(minWidth: Metric.headerTitle, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
+      .frame(minWidth: 0, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
     } else {
       plainTitle
     }
@@ -1001,7 +1002,7 @@ struct ListHeader: View {
     Text(notes.placeTitle).font(.title3.bold()).lineLimit(1)
       .help(notes.placeTitle)
       .accessibilityAddTraits(.isHeader)
-      .frame(minWidth: Metric.headerTitle, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
+      .frame(minWidth: 0, idealWidth: Metric.headerTitle, maxWidth: .infinity, alignment: .leading)
   }
 
   /// A selection of several says how many; otherwise the search's matches or the place's notes.

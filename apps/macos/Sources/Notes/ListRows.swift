@@ -64,14 +64,15 @@ struct ContainerRow: Equatable, Sendable {
 /// One line of the note list: a heading, a binder or book, or a note. The list's state is the model's
 /// (`NotesModel.groups`); a table only draws these lines.
 enum ListRow: Equatable {
-    case heading(id: String, title: String)
+    /// `count` is the notes under it, up to the next heading; `rows` fills it in.
+    case heading(id: String, title: String, count: Int = 0)
     case container(ContainerRow)
     case note(NoteHit)
 
     /// What stays the same when the line's words change: the table keeps and moves a row by this.
     var id: String {
         switch self {
-        case .heading(let id, _): "h-" + id
+        case .heading(let id, _, _): "h-" + id
         case .note(let hit): "n-" + hit.meta.id
         case .container(let row): "c-" + row.path
         }
@@ -163,7 +164,24 @@ enum ListRow: Equatable {
                 lines += sorted(unknown).map(ListRow.note)
             }
         }
-        return lines
+        return withCounts(lines)
+    }
+
+    /// Each heading gets the number of notes under it, up to the next heading.
+    private static func withCounts(_ lines: [ListRow]) -> [ListRow] {
+        var result = lines
+        var open: Int?
+        for index in lines.indices {
+            switch lines[index] {
+            case .heading(let id, let title, _):
+                open = index
+                result[index] = .heading(id: id, title: title, count: 0)
+            case .note:
+                if let open, case .heading(let id, let title, let count) = result[open] { result[open] = .heading(id: id, title: title, count: count + 1) }
+            case .container: break
+            }
+        }
+        return result
     }
 
     /// The core's date headings, worked out on when each note was created. Notes with no date are left out.
