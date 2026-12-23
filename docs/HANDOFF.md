@@ -4,7 +4,8 @@
 
 - Done ([D-124](DECISIONS.md)): rows open in place with system menus; one-subject date panel; new tasks typed into the list; delayed row movement; Completed section. Replaces the New Task panel and Show Completed described below.
 - Known limits: a new task has no per-Mac alert switch; words typed but not added survive an ordinary quit (held once), not a forced one.
-- Next: independent review of 1fe4865, then the screen checks.
+- Independent review said not ready; its nine findings are fixed (the panel and open row follow the task's exact line, renames live in the model, a tick waits for the row to settle, quit warns once per new words). Next: the reviewer rechecks, then the screen checks.
+- Tested: quit warnings, following a line, a second rename, a refused title, a repeat ticked twice and undone, quitting during an add. Read only: the panel, held keys, disabled chips, the field focus changes, the empty row after Return.
 - The open row is not a List selection, so the system paints nothing behind it. A click, Up and Down open rows; Escape closes.
 - Flaky under load, cause unproven: `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` failed once ("not listed", 8 cases, load average about 20) and passed on one rerun.
 - Not verified on screen:

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What can hold the keyboard: the list itself, a title being renamed, or a part of the new task's row.
 enum TaskField: Hashable {
-  case list, rename, draft, chip(Int)
+  case list, rename(String), draft, chip(Int)
   var inDraft: Bool {
     switch self {
     case .draft, .chip: true
@@ -24,12 +24,11 @@ struct TaskList: View {
   private struct Panel: Equatable {
     var row: String
     var focus: ScheduleSheet.Focus
+    /// The task as it was when the panel opened: Save writes to that line or not at all. Nil for the new task.
+    var item: NoteTask?
   }
   private static let draftRow = "draft"
 
-  /// The task being renamed, as it read when the rename began.
-  @State private var renaming: NoteTask?
-  @State private var typed = ""
   @FocusState private var field: TaskField?
   @State private var panel: Panel?
   /// Ticked rows that have not moved yet, and the one wait that lets them all go.
@@ -116,7 +115,8 @@ struct TaskList: View {
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
           step(press.key == .upArrow ? -1 : 1, in: shown, scroll: scroll)
         }
-        .onKeyPress(keys: [.return, .space, .escape, "d", "r"]) { press in key(press, in: shown) }
+        // A held key acts once: a repeating task must not move on twice.
+        .onKeyPress(keys: [.return, .space, .escape, "d", "r"], phases: .down) { press in key(press, in: shown) }
         // The list is built again on coming back to Tasks: the chosen row is brought back into view.
         .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
         .onChange(of: notes.draftFocus) {
@@ -129,11 +129,13 @@ struct TaskList: View {
       }
     }
     .onChange(of: field) { old, new in
-      if old == .rename, new != .rename { commit(keeping: false) }
+      if case .rename(let id) = old, new != old { Task { await notes.commitRename(id) } }
       // Tab moves between the text and the chips: only leaving them all is leaving the row. Looked at a turn later,
       // so a move from one to another is not read as leaving. A panel or question holding the keyboard is not either.
       if old?.inDraft == true, new?.inDraft != true {
-        Task { if field?.inDraft != true, panel == nil, question == nil { addDraft(again: false) } }
+        // Only the row that was left: after Return the next one may already be here.
+        let left = notes.taskDraft?.id
+        Task { if notes.taskDraft?.id == left, field?.inDraft != true, panel == nil, question == nil { addDraft(again: false) } }
       }
     }
     .onChange(of: panel) { _, open in if open == nil, notes.taskDraft != nil { field = .draft } }
@@ -199,7 +201,7 @@ struct TaskList: View {
 
   private func step(_ by: Int, in shown: [NoteTask], scroll: ScrollViewProxy) -> KeyPress.Result {
     guard keysAreTheLists, let id = TaskStep.next(from: notes.taskSelection, by: by, in: shown.map(\.id)) else { return .ignored }
-    notes.taskSelection = id
+    notes.openedTask = shown.first { $0.id == id }
     field = .list
     scroll.scrollTo(id)
     return .handled
@@ -207,14 +209,14 @@ struct TaskList: View {
 
   /// A click opens the row and leaves the keyboard in the list, unless it is this row's title being typed.
   private func choose(_ item: NoteTask) {
-    notes.taskSelection = item.id
-    if renaming?.id != item.id { field = .list }
+    notes.openedTask = item
+    if field != .rename(item.id) { field = .list }
   }
 
   private func key(_ press: KeyPress, in shown: [NoteTask]) -> KeyPress.Result {
     guard keysAreTheLists, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
     switch press.key {
-    case .escape: notes.taskSelection = nil
+    case .escape: notes.openedTask = nil
     case .return: press.modifiers.contains(.command) ? open(item) : rename(item)
     case .space: check(item)
     case "d" where press.modifiers.isEmpty: schedule(item, .due)
@@ -225,7 +227,7 @@ struct TaskList: View {
   }
 
   private func open(_ item: NoteTask) {
-    notes.taskSelection = item.id
+    notes.openedTask = item
     Task { await notes.openTask(item); focusNote() }
   }
 
@@ -236,6 +238,7 @@ struct TaskList: View {
     guard item.canCheck() else { return }
     if field == nil { field = .list }
     let done = !item.task.done
+    guard !notes.ignoresTick(item, done: done) else { return }
     // Unticking keeps the hold until the line is back, so the row never leaves its place.
     let hold = done ? TaskHold(item, now: Date(), calendar: Day.calendar()) : nil
     if let hold {
@@ -244,7 +247,7 @@ struct TaskList: View {
     }
     if !holds.isEmpty { wait() }
     Task {
-      if !(await notes.saveTask(item, done: done)), let hold { holds.removeAll { $0 == hold } }
+      if !(await notes.saveTask(item, done: done, settling: Timing.settle)), let hold { holds.removeAll { $0 == hold } }
     }
   }
 
@@ -267,8 +270,8 @@ struct TaskList: View {
 
   private func schedule(_ item: NoteTask, _ focus: ScheduleSheet.Focus) {
     guard canSchedule(item) else { return }
-    notes.taskSelection = item.id
-    panel = Panel(row: item.id, focus: focus)
+    notes.openedTask = item
+    panel = Panel(row: item.id, focus: focus, item: item)
   }
 
   private func set(_ item: NoteTask, _ next: Schedule) {
@@ -285,25 +288,24 @@ struct TaskList: View {
 
   private func rename(_ item: NoteTask) {
     guard canRename(item) else { return open(item) }
-    notes.taskSelection = item.id
-    typed = item.task.editableTitle
-    renaming = item
-    field = .rename
+    notes.openedTask = item
+    notes.beginRename(item)
+    // Moving the keyboard writes the title that was being typed, under its own row.
+    field = .rename(item.id)
   }
 
-  /// A title that was refused stays in its field after Return, to be put right.
-  private func commit(keeping: Bool) {
-    guard let item = renaming else { return }
-    let words = typed
-    renaming = nil
+  /// Return writes the title. A refused one takes the keyboard back, to be put right.
+  private func submit(_ id: String) {
     Task {
-      // Not while another title is being typed: that field holds another task's words.
-      if !(await notes.renameTask(item, to: words)), keeping, renaming == nil {
-        typed = words
-        renaming = item
-        field = .rename
-      }
+      let saved = await notes.commitRename(id)
+      // Not while another title is being typed.
+      if !saved, field == .list, notes.taskRenames[id] != nil { field = .rename(id) }
     }
+    field = .list
+  }
+
+  private func typed(_ id: String) -> Binding<String> {
+    Binding(get: { notes.taskRenames[id]?.typed ?? "" }, set: { notes.taskRenames[id]?.typed = $0 })
   }
 
   // MARK: Rows
@@ -341,8 +343,8 @@ struct TaskList: View {
     // The list's own ring is off while a row is open; the controls in a row keep theirs.
     .focusEffectDisabled(false)
     .popover(isPresented: presented(item.id), arrowEdge: .trailing) {
-      if let focus = panel?.focus {
-        ScheduleSheet.editing(item, notes: notes, focus: focus) { panel = nil }
+      if let asked = panel, let first = asked.item {
+        ScheduleSheet.editing(first, notes: notes, focus: asked.focus) { panel = nil }
       }
     }
     .contextMenu { actions(item) }
@@ -361,16 +363,13 @@ struct TaskList: View {
   }
 
   @ViewBuilder private func title(_ item: NoteTask) -> some View {
-    if renaming?.id == item.id {
-      TextField("Task title", text: $typed)
+    if notes.taskRenames[item.id]?.item.task.line == item.task.line {
+      TextField("Task title", text: typed(item.id))
         .textFieldStyle(.roundedBorder)
-        .focused($field, equals: .rename)
-        .onSubmit {
-          commit(keeping: true)
-          field = .list
-        }
+        .focused($field, equals: .rename(item.id))
+        .onSubmit { submit(item.id) }
         .onExitCommand {
-          renaming = nil
+          notes.taskRenames[item.id] = nil
           field = .list
         }
     } else {
@@ -440,7 +439,7 @@ struct TaskList: View {
           .disabled(notes.draftAdding)
           .onSubmit { addDraft(again: true) }
         TaskChips(
-          schedule: draft?.schedule ?? Schedule(), enabled: true, set: { notes.taskDraft?.schedule = $0 },
+          schedule: draft?.schedule ?? Schedule(), enabled: !notes.draftAdding, set: { notes.taskDraft?.schedule = $0 },
           custom: { panel = Panel(row: Self.draftRow, focus: $0) }, focus: $field
         ) {
           Menu {
@@ -451,6 +450,7 @@ struct TaskList: View {
           }
           .accessibilityLabel("Note, \(note)")
           .focused($field, equals: .chip(3))
+          .disabled(notes.draftAdding)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

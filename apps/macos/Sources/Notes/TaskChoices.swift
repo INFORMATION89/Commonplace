@@ -147,6 +147,27 @@ struct TaskHold: Equatable {
   }
 }
 
+/// A title being typed over a task.
+struct TaskRename: Equatable {
+  var item: NoteTask
+  var typed: String
+}
+
+extension NoteTask {
+  /// This task among `after`, or nil when it cannot be told for certain. `written` is the line the app put in its
+  /// place. A line with twins is kept only while every one of them is where it was.
+  func followed(from before: [NoteTask], to after: [NoteTask], written: String?) -> NoteTask? {
+    func reads(_ other: NoteTask, _ line: String) -> Bool {
+      other.noteID == noteID && other.task.line.utf8.elementsEqual(line.utf8)
+    }
+    if let written, let found = after.first(where: { $0.id == id && reads($0, written) }) { return found }
+    let same = after.filter { reads($0, task.line) }
+    if same.count == 1 { return same[0] }
+    guard before.filter({ reads($0, task.line) }).map(\.id) == same.map(\.id) else { return nil }
+    return same.first { $0.id == id }
+  }
+}
+
 enum TaskStep {
   /// The row Up (-1) or Down (1) opens, in the order shown. With none open, Down takes the first and Up the last; the
   /// ends hold.
@@ -158,6 +179,8 @@ enum TaskStep {
 
 /// The task being typed into the list. It lives in the model, so leaving Tasks or closing the window keeps the words.
 struct TaskDraft: Equatable {
+  /// Which row this is, however its words change.
+  let id = UUID()
   var text = ""
   var schedule = Schedule()
   /// The note picked for it; nil is the Tasks note.

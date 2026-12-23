@@ -69,6 +69,9 @@ final class NotesModel {
     private var looksReadable = true
     /// Quitting was cancelled once because the page gave no answer; a second quit goes ahead.
     private var quitWarned = false
+    /// The new task and the task titles the quit has already warned about, as they read then: changed words warn again.
+    private var warnedDraft: TaskDraft?
+    private var warnedRenames: [String: TaskRename] = [:]
     /// The Quick Sticky quit warning has been shown, and its problem has not gone since.
     private var quickStickyWarned = false
     /// The last quit still saw typing after its last pass and waited once; asking again goes ahead.
@@ -134,16 +137,28 @@ final class NotesModel {
     private(set) var showingDeleted = false
     /// The list shows the tasks of the whole library. Opening a note from it leaves it on screen.
     private(set) var showingTasks = false
-    /// The Tasks list on screen and its selected row, kept while the person is elsewhere.
+    /// The Tasks list on screen and its open row, kept while the person is elsewhere.
     var taskView = TaskView.all
-    var taskSelection: String?
+    /// The open row, as last read: it is followed by its line, never by its number alone.
+    var openedTask: NoteTask?
+    var taskSelection: String? { openedTask?.id }
+    /// Titles being typed, by row. A refused one stays here with its words.
+    var taskRenames: [String: TaskRename] = [:]
+    @ObservationIgnored private var committingRenames: [String: Task<Bool, Never>] = [:]
+    /// The line the app is writing over each row, so that the row can be followed to it.
+    @ObservationIgnored private var rewrites: [String: String] = [:]
+    /// Lines a tick has just left: ticking one again waits until its row has settled.
+    @ObservationIgnored private var ticks: [(note: String, line: String, until: Date)] = []
     /// The task being typed into the list, and a count that asks the list to put the caret in it.
     var taskDraft: TaskDraft?
     private(set) var draftFocus = 0
-    private(set) var draftAdding = false
+    var draftAdding: Bool { addingDraft != nil }
+    private var addingDraft: Task<TaskAdded?, Never>?
     /// Told when a note has been saved or the library read again, so that reminders can follow.
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
-    private(set) var tasks: [NoteTask] = []
+    private(set) var tasks: [NoteTask] = [] {
+        didSet { followTasks(from: oldValue) }
+    }
     /// Each note's tasks, with the file time they were read at.
     /// Told the alert ids of a task line the app rewrote and saved.
     @ObservationIgnored var taskRewritten: ((_ old: String, _ new: String) -> Void)?
@@ -498,11 +513,61 @@ final class NotesModel {
         if let reminder = draft.schedule.reminder, let at = reminder.day.date(minutes: reminder.minutes, calendar), at <= now {
             return .notAdded("Choose a reminder time in the future.")
         }
-        draftAdding = true
-        defer { draftAdding = false }
-        let result = await addTask(draft.text, schedule: draft.schedule, to: draft.target, using: agreed)
-        if result == .added || result == .addedToCopy, taskDraft == draft { taskDraft = nil }
-        return result
+        let adding = Task<TaskAdded?, Never> {
+            defer { addingDraft = nil }
+            let result = await addTask(draft.text, schedule: draft.schedule, to: draft.target, using: agreed)
+            // The row that was added goes, however it has changed since. A newer row keeps its words.
+            if result == .added || result == .addedToCopy, taskDraft?.id == draft.id { taskDraft = nil }
+            return result
+        }
+        addingDraft = adding
+        return await adding.value
+    }
+
+    /// Starts typing a task's title, or keeps the words already there.
+    func beginRename(_ item: NoteTask) {
+        guard taskRenames[item.id] == nil else { return }
+        taskRenames[item.id] = TaskRename(item: item, typed: item.task.editableTitle)
+    }
+
+    /// Writes a typed title. A refused one keeps its words. Asked again while running, it gives the same answer.
+    @discardableResult
+    func commitRename(_ id: String) async -> Bool {
+        if let running = committingRenames[id] { return await running.value }
+        guard let rename = taskRenames[id] else { return true }
+        let commit = Task {
+            defer { committingRenames[id] = nil }
+            let saved = await renameTask(rename.item, to: rename.typed)
+            if saved, taskRenames[id]?.typed == rename.typed { taskRenames[id] = nil }
+            return saved
+        }
+        committingRenames[id] = commit
+        return await commit.value
+    }
+
+    private func followTasks(from before: [NoteTask]) {
+        if let open = openedTask {
+            openedTask = open.followed(from: before, to: tasks, written: rewrites[open.id])
+        }
+        var next: [String: TaskRename] = [:]
+        for (id, var rename) in taskRenames {
+            if let item = rename.item.followed(from: before, to: tasks, written: rewrites[id]) {
+                rename.item = item
+                next[item.id] = rename
+            } else {
+                notice = Notice(
+                    kind: .error, title: "A task title was not saved",
+                    message: "Its task changed or moved. You had typed “\(rename.typed)”.")
+            }
+        }
+        if next != taskRenames { taskRenames = next }
+    }
+
+    /// Whether a tick is dropped: one is being written for this row, or has only just moved this line on.
+    func ignoresTick(_ item: NoteTask, done: Bool, now: Date = Date()) -> Bool {
+        ticks.removeAll { $0.until <= now }
+        if changingTasks.contains(item.id) { return true }
+        return done && ticks.contains { $0.note == item.noteID && $0.line.utf8.elementsEqual(item.task.line.utf8) }
     }
 
     private func performShowTasks() {
@@ -617,7 +682,9 @@ final class NotesModel {
     }
 
     /// The same, saying whether the note was saved.
-    func saveTask(_ item: NoteTask, done: Bool, request: String? = nil) async -> Bool {
+    func saveTask(
+        _ item: NoteTask, done: Bool, request: String? = nil, settling: TimeInterval = 0, now: Date = Date()
+    ) async -> Bool {
         guard item.canCheck() else { return false }
         let repeating = done && item.task.line.marked("🔁")
         let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
@@ -627,6 +694,9 @@ final class NotesModel {
             otherwise: repeating
                 ? "This repeat can’t be moved on automatically. Change its dates in the note."
                 : "This line can’t be checked from here.")
+        if saved, done, let replacement, settling > 0 {
+            ticks.append((item.noteID, replacement, now.addingTimeInterval(settling)))
+        }
         // A ticked task leaves the list, so the way back is offered here. Unticking needs no message.
         guard saved, done, let replacement else { return saved }
         let last = TaskLine(replacement, number: item.task.number)?.done == true
@@ -901,6 +971,9 @@ final class NotesModel {
     private func performRewrite(
         _ id: String, line number: Int, from old: String, to new: String, undoing: Bool = false
     ) async -> Bool {
+        let key = "\(id):\(number)"
+        rewrites[key] = new
+        defer { rewrites[key] = nil }
         if let refusal = await claim(id) {
             notice = refusal
             return false
@@ -983,6 +1056,8 @@ final class NotesModel {
         let key = "\(item.noteID):\(item.task.number)"
         guard changingTasks.insert(key).inserted else { return false }
         defer { changingTasks.remove(key) }
+        rewrites[key] = replacement
+        defer { rewrites[key] = nil }
         let mark = messages.showing
         await openNote(item.noteID)
         var saved = false
@@ -1788,8 +1863,10 @@ final class NotesModel {
     /// own reason, when it has one.
     func prepareToQuit(quickSticky: Notice? = nil) async -> Bool {
         var allowed = true
-        // Words still in the new task row go into their note first.
+        // Words still in the new task row or in a title field go into their notes first.
+        _ = await addingDraft?.value
         if taskDraft?.hasWords == true { _ = await addDraft() }
+        for id in Array(taskRenames.keys) { await commitRename(id) }
         await enqueue {
             if quickSticky == nil { self.quickStickyWarned = false }
             let outcome = await self.performSave(forQuit: true)
@@ -1814,9 +1891,18 @@ final class NotesModel {
                             ? "The text is saved, but the looks you changed are not."
                             : "The looks you changed are not saved, and neither is the text.") + " Quit again to leave anyway."
                     )
-                } else if self.taskDraft?.hasWords == true {
+                } else {
+                    nil
+                }
+            // The task words have their own memory: a safe save of the open note must not ask about them again.
+            let words: Notice? =
+                if let draft = self.taskDraft, draft.hasWords, self.warnedDraft != draft {
                     Notice(
                         kind: .error, title: "The new task was not added",
+                        message: "What you typed is still in Tasks. Quit again to leave anyway.")
+                } else if !self.taskRenames.isEmpty, self.warnedRenames != self.taskRenames {
+                    Notice(
+                        kind: .error, title: "A task title was not saved",
                         message: "What you typed is still in Tasks. Quit again to leave anyway.")
                 } else {
                     nil
@@ -1825,6 +1911,14 @@ final class NotesModel {
             if let held, !self.quitWarned {
                 self.quitWarned = true
                 self.notice = held
+                allowed = false
+            } else if let words {
+                if self.taskDraft?.hasWords == true, self.warnedDraft != self.taskDraft {
+                    self.warnedDraft = self.taskDraft
+                } else {
+                    self.warnedRenames = self.taskRenames
+                }
+                self.notice = words
                 allowed = false
             } else if let quickSticky, !self.quickStickyWarned {
                 self.quickStickyWarned = true

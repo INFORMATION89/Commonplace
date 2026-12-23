@@ -228,3 +228,106 @@ struct TaskHoldTests {
     #expect(TaskStep.next(from: "a", by: 1, in: []) == nil)
   }
 }
+
+@MainActor struct TaskRowSafetyTests {
+  private func listed(_ body: String) async -> Rig {
+    let rig = Rig()
+    rig.note("a", body: body)
+    await rig.model.start()
+    await rig.model.showTasks()
+    return rig
+  }
+
+  private func text(_ rig: Rig) -> String { rig.store.notes["a"]?.text ?? "" }
+
+  @Test func theNewTaskHoldsTheQuitOnceEvenWithANoteOpen() async {
+    let rig = await listed("Words\n")
+    await rig.model.openNote("a")
+    await rig.model.startTask()
+    rig.model.taskDraft?.text = "Call"
+    rig.model.taskDraft?.target = "gone"
+    #expect(await rig.model.prepareToQuit() == false)
+    #expect(await rig.model.prepareToQuit())
+    rig.model.taskDraft?.text = "Call again"
+    #expect(await rig.model.prepareToQuit() == false)
+  }
+
+  @Test func aMovedLineIsFollowedOnlyWhenItIsCertain() {
+    let a = item("- [ ] A #task", 1), b = item("- [ ] B #task", 2)
+    let shifted = [item("- [ ] New #task", 1), item("- [ ] A #task", 2), item("- [ ] B #task", 3)]
+    #expect(a.followed(from: [a, b], to: shifted, written: nil) == shifted[1])
+    #expect(a.followed(from: [a, b], to: [b], written: nil) == nil)
+    let twins = [item("- [ ] A #task", 1), item("- [ ] A #task", 2)]
+    #expect(twins[1].followed(from: twins, to: twins, written: nil) == twins[1])
+    let pushed = [item("- [ ] A #task", 2), item("- [ ] A #task", 3)]
+    #expect(twins[1].followed(from: twins, to: pushed, written: nil) == nil)
+    let renamed = [item("- [ ] C #task", 1), b]
+    #expect(a.followed(from: [a, b], to: renamed, written: "- [ ] C #task") == renamed[0])
+    #expect(a.followed(from: [a, b], to: renamed, written: nil) == nil)
+  }
+
+  @Test func theOpenRowStaysThroughTheAppsOwnEdits() async throws {
+    let rig = await listed("- [ ] A #task\n")
+    rig.model.openedTask = rig.model.tasks.first
+    #expect(await rig.model.renameTask(rig.model.tasks[0], to: "B"))
+    #expect(rig.model.openedTask?.task.title == "B")
+    var next = rig.model.tasks[0].task.schedule
+    next.due = day("2027-01-05")
+    #expect(await rig.model.schedule(rig.model.tasks[0], next))
+    #expect(rig.model.openedTask?.task.due == day("2027-01-05"))
+  }
+
+  @Test func aSecondRenameKeepsTheFirstWords() async {
+    let rig = await listed("- [ ] A #task\n- [ ] B #task\n")
+    let (a, b) = (rig.model.tasks[0], rig.model.tasks[1])
+    rig.model.beginRename(a)
+    rig.model.taskRenames[a.id]?.typed = "First"
+    rig.model.beginRename(b)
+    rig.model.taskRenames[b.id]?.typed = "Second"
+    #expect(await rig.model.commitRename(a.id))
+    #expect(rig.model.taskRenames[b.id]?.typed == "Second")
+    #expect(await rig.model.prepareToQuit())
+    #expect(text(rig).contains("- [ ] First #task\n- [ ] Second #task"))
+    #expect(rig.model.taskRenames.isEmpty)
+  }
+
+  @Test func aRefusedTitleKeepsItsWordsAndHoldsTheQuitOnce() async {
+    let rig = await listed("- [ ] A #task\n")
+    let a = rig.model.tasks[0]
+    rig.model.beginRename(a)
+    rig.model.taskRenames[a.id]?.typed = "📅 no"
+    #expect(await rig.model.commitRename(a.id) == false)
+    #expect(rig.model.taskRenames[a.id]?.typed == "📅 no")
+    #expect(await rig.model.prepareToQuit() == false)
+    #expect(await rig.model.prepareToQuit())
+  }
+
+  @Test func aRepeatIsNotMovedOnTwiceAndUndoStillWorks() async {
+    let rig = await listed("- [ ] Water 📅 2099-01-04 🔁 every week\n")
+    let start = noon("2026-12-23")
+    let first = rig.model.tasks[0]
+    #expect(await rig.model.saveTask(first, done: true, settling: 2, now: start))
+    let moved = rig.model.tasks[0]
+    #expect(moved.task.line != first.task.line)
+    #expect(rig.model.ignoresTick(moved, done: true, now: start.addingTimeInterval(1)))
+    #expect(!rig.model.ignoresTick(moved, done: true, now: start.addingTimeInterval(3)))
+    await rig.model.undoLast()
+    #expect(rig.model.tasks[0].task.line == first.task.line)
+    #expect(!rig.model.ignoresTick(rig.model.tasks[0], done: true, now: start.addingTimeInterval(1)))
+  }
+
+  @Test func quittingDuringAnAddWaitsForItAndAddsOnce() async {
+    let rig = await listed("Words\n")
+    await rig.model.startTask()
+    rig.model.taskDraft?.text = "Call"
+    rig.model.taskDraft?.target = "a"
+    async let added = rig.model.addDraft()
+    // Changed while it is being added: the row still goes, so the words are not added again.
+    async let changed: Void = { @MainActor in rig.model.taskDraft?.schedule.due = day("2027-01-05") }()
+    async let quit = rig.model.prepareToQuit()
+    _ = await (added, changed)
+    #expect(await quit)
+    #expect(rig.model.taskDraft == nil)
+    #expect(text(rig).components(separatedBy: "Call").count == 2)
+  }
+}
