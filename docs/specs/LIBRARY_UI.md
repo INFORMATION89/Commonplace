@@ -181,6 +181,7 @@ Model: Claude Sonnet 5.6. Inside a note, a task's dates read in words, deadline 
 - Identical open lines in one note keep separate alerts that only open the note, and share one "Alert on this device" choice. The sheet says so.
 - macOS holds 64 waiting notifications. More are added while Commonplace is open (on a change, activation, wake, a new day or a clock change, and after the next one fires). Settings says how many of the upcoming ones are scheduled.
 - Rows ([D-124](../DECISIONS.md)): closed, they show the title, then date, note name and bell or repeat marks. Overdue has a red heading and date, and VoiceOver says Overdue. The selected row is open, with Date, Reminder, Repeat and Note menus; arrows move it. Double-click or Return renames; a double click on a closed row's date opens the date panel. ⌘Return or Note opens the note beside the list.
+- Headings show their count ("Today · 1"), read as "Today, 1 task".
 - Menus: Date offers None, Today, Tomorrow, This Weekend (the coming Saturday, when it is neither), Next Week (the calendar's first weekday) and Custom…, keeping a due time. Reminder offers only moments still to come. Repeat without a date also dates the task today; Date None also ends a repeat.
 - The date panel opens at its row, or beside the pointer from the menu bar. Unsaved choices are dropped when it closes.
 - New Task (row, button or command) types into the list; Today dates it today, Upcoming tomorrow. Return adds and starts another; leaving with words adds; Escape discards. Quitting with words adds them first.

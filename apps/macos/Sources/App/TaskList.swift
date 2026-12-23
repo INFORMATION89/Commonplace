@@ -71,7 +71,8 @@ struct TaskList: View {
             Section {
               ForEach(section.tasks) { item in row(item, calendar: calendar).tag(item.id) }
             } header: {
-              Text(section.group.rawValue).foregroundStyle(section.group == .overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+              // On the margin of the title and search field, as the note list's headings are.
+              heading(section.group, count: section.tasks.count).padding(.leading, Metric.gap)
             }
           }
           if notes.taskDraft != nil {
@@ -86,7 +87,7 @@ struct TaskList: View {
             DisclosureGroup(isExpanded: $showsCompleted) {
               ForEach(done) { item in row(item, calendar: calendar).tag(item.id) }
             } label: {
-              Text("Completed (\(done.count))").font(.headline).foregroundStyle(.secondary)
+              heading(.completed, count: done.count).font(.headline)
             }
           }
         }
@@ -130,6 +131,15 @@ struct TaskList: View {
     } message: { asked in
       Text(words(asked))
     }
+  }
+
+  /// A heading's words: the group and how many it holds, the number lighter.
+  private func heading(_ group: TaskGroup, count: Int) -> some View {
+    let overdue = group == .overdue
+    let word = Text(group.rawValue).foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+    let number = Text(" · \(count)").foregroundStyle(overdue ? AnyShapeStyle(Color.red.secondary) : AnyShapeStyle(.tertiary))
+    return Text("\(word)\(number)")
+      .accessibilityLabel("\(group.rawValue), \(count) \(count == 1 ? "task" : "tasks")")
   }
 
   private var empty: some View {
