@@ -2209,7 +2209,10 @@ final class NotesModel {
         await enqueue {
             self.owedPins.remove(id)
             var wroteID = false
-            if pin, let meta = self.notes.first(where: { $0.meta.id == id })?.meta, !meta.hasStableId {
+            // The menu can name the open note, or one the list is not showing: its file says whether it has an id.
+            if pin, let meta = self.notes.first(where: { $0.meta.id == id })?.meta
+                ?? (self.open?.meta.id == id ? self.open?.meta : (try? self.store.read(id))?.meta),
+                !meta.hasStableId {
                 guard await self.writeID(of: id) else { return }
                 wroteID = true
             }
@@ -2228,9 +2231,13 @@ final class NotesModel {
     private func writeID(of id: String) async -> Bool {
         let title = "The note was not pinned"
         if let current = open, current.meta.id == id {
+            let mark = messages.showing
             let outcome = await performSave()
             guard outcome == .saved || outcome == .clean, let saved = open, saved.meta.id == id else {
-                notice = Notice(kind: .error, title: title, message: "The note could not be saved first, so it was left as it is.")
+                // A save that failed or made a conflict copy has already said why.
+                if messages.showing == mark {
+                    notice = Notice(kind: .error, title: title, message: "The note could not be saved first, so it was left as it is.")
+                }
                 return false
             }
             if saved.meta.hasStableId { return true }
@@ -2242,6 +2249,7 @@ final class NotesModel {
             reported = max(reported, taken.revision)
             do {
                 let note = try store.ensureID(id, baseHash: saved.hash)
+                guard note.meta.hasStableId else { return refuseCopy() }
                 open?.meta = note.meta
                 open?.hash = note.hash
                 open?.text = note.text
@@ -2264,12 +2272,22 @@ final class NotesModel {
             // file is anything else when it writes.
             let read = try store.read(id)
             if read.meta.hasStableId { return true }
-            finishID(try store.ensureID(id, baseHash: read.hash))
+            let note = try store.ensureID(id, baseHash: read.hash)
+            guard note.meta.hasStableId else { return refuseCopy() }
+            finishID(note)
             return true
         } catch {
             notice = Notice(kind: .error, title: title, message: idFailure(error))
             return false
         }
+    }
+
+    /// The core leaves a note unwritten when its `id:` line is also another note's.
+    private func refuseCopy() -> Bool {
+        notice = Notice(
+            kind: .error, title: "The note was not pinned",
+            message: "It is a copy of another note and has the same id line, so it was left as it is.")
+        return false
     }
 
     private func finishID(_ note: NoteContent) {

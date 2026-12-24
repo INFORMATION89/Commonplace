@@ -82,7 +82,8 @@ import Testing
         await rig.model.setPinned("a", true)
         #expect(rig.store.idsWritten.isEmpty)
         #expect(rig.model.pinned.isEmpty)
-        #expect(rig.model.notice?.title == "The note was not pinned")
+        // The save's own message stays.
+        #expect(rig.model.notice != nil && rig.model.notice?.title != "The note was not pinned")
     }
 
     @Test func typingDuringTheSaveStopsTheLineAndThePin() async {
@@ -115,6 +116,36 @@ import Testing
         #expect(rig.model.pinned.isEmpty)
         #expect(rig.store.notes["a"]?.text == "Plain\n")
         #expect(rig.model.notice?.title == "The note was not pinned")
+    }
+
+    @Test func aSaveThatConflictsKeepsItsOwnMessage() async {
+        let rig = await rigWithPlainNote()
+        await rig.model.openNote("a")
+        rig.page.type("x")
+        rig.store.changeOutside("a", text: "Theirs\n")
+        await rig.model.setPinned("a", true)
+        #expect(rig.store.idsWritten.isEmpty && rig.model.pinned.isEmpty)
+        #expect(rig.model.notice != nil && rig.model.notice?.title != "The note was not pinned")
+    }
+
+    @Test(arguments: [false, true]) func aCopyOfAnotherNoteIsNotPinned(open: Bool) async {
+        let rig = await rigWithPlainNote()
+        rig.store.copies = ["a"]
+        if open { await rig.model.openNote("a") }
+        await rig.model.setPinned("a", true)
+        #expect(rig.store.idsWritten.isEmpty && rig.model.pinned.isEmpty)
+        #expect(rig.model.notice?.message.contains("copy of another note") == true)
+    }
+
+    @Test(arguments: [false, true]) func aNoteTheListIsNotShowingCanBePinned(open: Bool) async {
+        let rig = await rigWithPlainNote()
+        // Added after the list was read, so the list does not have it.
+        rig.store.add("b", title: "B", text: "Plain\n", hasId: false)
+        if open { await rig.model.openNote("b") }
+        #expect(!rig.model.notes.contains { $0.meta.id == "b" })
+        await rig.model.setPinned("b", true)
+        #expect(rig.store.idsWritten == ["b"])
+        #expect(rig.model.pinned == ["b"])
     }
 
     @Test func theRememberedTasksNoteIsStillKnownAfterItIsPinned() async {

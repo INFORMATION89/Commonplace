@@ -150,6 +150,8 @@ final class FakeStore: NoteStoring {
     var changeOutsideOnNextEnsure: String?
     /// The core refuses the note's front matter.
     var refusesID = false
+    /// Notes whose `id:` line is another note's too: `ensureID` hands them back unwritten.
+    var copies: Set<String> = []
     func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
         try check("ensureID")
         guard var entry = notes[id] else { throw VaultError.NotFound }
@@ -160,7 +162,7 @@ final class FakeStore: NoteStoring {
             entry = notes[id]!
         }
         if Self.hash(entry.text) != baseHash { throw VaultError.Conflict }
-        if !entry.meta.hasStableId {
+        if !entry.meta.hasStableId, !copies.contains(id) {
             entry.text = "---\nid: \(id)\n---\n" + entry.text
             entry.meta.hasStableId = true
             clock += 1
