@@ -164,14 +164,17 @@ enum Surface {
   static var columnCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) }
 
   /// Runs `changes` (columns collapsing or opening) as one animation with the columns' curve; none with Reduce Motion.
-  static func columns(_ changes: () -> Void) {
-    if still { return changes() }
-    NSAnimationContext.runAnimationGroup { context in
+  static func columns(_ changes: () -> Void, completion: @escaping @MainActor () -> Void = {}) {
+    if still {
+      changes()
+      return completion()
+    }
+    NSAnimationContext.runAnimationGroup({ context in
       context.duration = Timing.columns
       context.timingFunction = columnCurve
       context.allowsImplicitAnimation = true
       changes()
-    }
+    }, completionHandler: { MainActor.assumeIsolated { completion() } })
   }
 
   /// Task rows opening, moving and leaving, and the Completed section: the system's spring, none with Reduce Motion.

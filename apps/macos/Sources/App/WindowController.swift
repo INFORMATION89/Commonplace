@@ -522,7 +522,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // A locked screen draws no animation frames, so a test run would never see the panel arrive.
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { inspector.isCollapsed = !open } else { Motion.columns { inspector.animator().isCollapsed = !open } }
+    if still { inspector.isCollapsed = !open } else { slide { inspector.animator().isCollapsed = !open } }
+  }
+  /// Slides the columns as one animation while the page keeps its text width. Slides that overlap release it once, with the last.
+  private var slides = 0
+  private func slide(_ changes: () -> Void) {
+    slides += 1
+    editor.holdPageWidth(true)
+    Motion.columns(changes) { [weak self] in
+      guard let self else { return }
+      slides -= 1
+      if slides == 0 { editor.holdPageWidth(false) }
+    }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
   private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
@@ -531,7 +542,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     #if SELF_TEST
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { item.isCollapsed = collapsed } else { Motion.columns { item.animator().isCollapsed = collapsed } }
+    if still { item.isCollapsed = collapsed } else { slide { item.animator().isCollapsed = collapsed } }
   }
   func show(_ pane: Pane) {
     if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
