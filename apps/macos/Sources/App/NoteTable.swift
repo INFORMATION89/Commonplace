@@ -137,14 +137,22 @@ struct NoteListView: NSViewRepresentable {
 }
 
 /// The list's scroll view. A place in the list is kept as the content's distance under the line below the header (`place`, 0 at
-/// the top), not as an origin: the system sets the header's top inset only after the list is placed, and a change of inset
-/// moves the origin so the same place stays under the header, wherever the list was and however the system adjusted it.
+/// the top), not as an origin. The system sets the header's inset, and the view's size, only after the list is placed, and when
+/// either changes AppKit moves the origin itself: it takes the inset change off the origin once `tile()` has returned, and it
+/// clamps a place the document could not yet reach when the view is resized. Neither is the person scrolling, so both are put
+/// right from `place`, and only a scroll that is not one of them is remembered as the new place.
 @MainActor final class ListScrollView: NSScrollView {
   private var place: CGFloat = 0
-  /// The inset `place` was last applied under, and the origin that left, so a bounds change we made ourselves is not read as the
-  /// person scrolling.
+  /// The inset and view size `place` was last applied under, and the origin that left.
   private var inset: CGFloat = 0
+  private var size = NSSize.zero
   private var applied: CGFloat = 0
+  /// True while `apply()` moves the clip view: the bounds notification can arrive inside it, before `applied` is updated.
+  private var applying = false
+  /// True from the moment the inset or the size changed until the next layout has put the place back. AppKit's own move comes in
+  /// between, after `tile()` and outside `apply()`, so without the mark it would be read as the person scrolling. The change
+  /// asks for that layout, so the mark cannot stay set.
+  private var settling = false
   nonisolated(unsafe) private var watch: NSObjectProtocol?
 
   override init(frame: NSRect) {
@@ -160,20 +168,17 @@ struct NoteListView: NSViewRepresentable {
   deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
 
   /// Puts `place` under the header. It is kept as asked, even where the document is not yet long enough or the inset not yet
-  /// set, and applied again when the inset arrives.
+  /// set, and applied again when the inset or the size arrives.
   func show(place: CGFloat) {
     self.place = place
     apply()
   }
 
-  /// True while `apply()` moves the clip view: the bounds notification can arrive inside it, before `applied` is updated, and
-  /// must not be read as the person scrolling (a place the document could not yet reach would be overwritten by the clamped one).
-  private var applying = false
-
   private func apply() {
     applying = true
     defer { applying = false }
     inset = contentInsets.top
+    size = contentSize
     let clip = contentView
     var bounds = clip.bounds
     bounds.origin.y = ListTop.origin(place: place, inset: inset)
@@ -182,9 +187,9 @@ struct NoteListView: NSViewRepresentable {
     applied = clip.bounds.origin.y
   }
 
-  /// The person scrolled (or the system did, with the inset unchanged): that is the place now.
+  /// The person scrolled: that is the place now.
   private func noteScrolled() {
-    guard !applying else { return }
+    guard !applying, !settling, contentSize == size else { return }
     let origin = contentView.bounds.origin.y
     guard abs(contentInsets.top - inset) < 0.5, abs(origin - applied) >= 0.5 else { return }
     place = ListTop.place(origin: origin, inset: inset)
@@ -192,11 +197,23 @@ struct NoteListView: NSViewRepresentable {
   }
 
   private func settle() {
-    if abs(contentInsets.top - inset) >= 0.5 { apply() }
+    guard abs(contentInsets.top - inset) >= 0.5 || contentSize != size else { return }
+    settling = true
+    apply()
+    needsLayout = true
   }
 
   override func tile() { super.tile(); settle() }
-  override func layout() { super.layout(); settle() }
+
+  override func layout() {
+    super.layout()
+    settle()
+    // Once more, after whatever AppKit did when the inset or the size changed.
+    if settling {
+      apply()
+      settling = false
+    }
+  }
 }
 
 @MainActor final class NoteListCoordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
