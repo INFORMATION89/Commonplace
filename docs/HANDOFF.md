@@ -5,7 +5,7 @@
 The owner gave the go on 2026-12-24: R5 first, then R1 to R4. For R4, findings with pictures come first and nothing in the sidebar changes until the owner has seen them. Model: Claude Opus 5.6.
 
 - [ ] **R1. Lag when opening Recently Deleted.** Owner report. Cause not measured. Look first at `NotesModel.showDeleted()`: it saves and leaves the open note, then `store.listDeleted()` reads the list on the main thread, and `arriving` in `Sidebar.swift` builds the new list during the fade. Measure each part with an empty list and with 200 deleted notes, coming from Notes and from Tasks. Done when the click responds at once and the fade is not cut short, with before and after times. The Tasks half of this report (every row builds five layouts and all its menus) is in the fix list already in progress.
-- [ ] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
+- [x] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
 - [x] **R3. Page switches that feel like the inspector's.** Both already use the same fade (`arriving`, `Tokens.swift`). In the inspector the tabs stay still, the glass slides, and the content is light. Do R1 and the Tasks speed fix first, then compare on screen. Change the fade only if a difference remains. Applies to Notes, Tasks, Recently Deleted and Today/Upcoming/All.
 - [ ] **R4. Sidebar review.** Recent work covered hiding and showing, shortcuts, notebook colors and moves. The sidebar's own look has had no review. Check spacing, row height, icons, counts, selection, hover, headings, expanding and collapsing, drag feedback, empty state, keyboard and VoiceOver against the Mac's own sidebars, and look for arbitrary values and duplicated pieces. Bring findings with pictures to the owner before changing anything.
 - [x] **R5. Checking tools.** `apps/macos/measure.sh` (see the [Mac README](../apps/macos/README.md#measure-and-photograph-the-app)) times page switches, saves frame sequences and tries task actions on sample notes, in the test build only. Every scenario ran with the display on and its pictures were checked (2026-12-24, app code of 25680d8). Found, not fixed: opening Tasks alternates between about 0.1 s and 1.5 to 4 s; some page changes show a blank or half-drawn page, then pop in; the Delete key does nothing on a chosen task (forward delete works). Real clicks, swipes and the overall feel still need a look on screen.
@@ -32,6 +32,16 @@ The cause of the lag: each switch rebuilt the whole list, and a task row is cost
 - [ ] R1 is not finished to "responds at once". The first Tasks opening still takes about 0.4 s, views with new rows take 0.1 to 0.17 s, and Notes to Recently Deleted got slower. Saving the open note is about 30 ms of each departure and did not change.
 - [ ] Choice for the owner: building each task's date menus only when the pointer or selection is on the row should make Tasks views faster. Not tried.
 - [x] R3: no change to the fade. Frame by frame, the inspector's tabs and the page switches both clear at once, keep the header still and fade the content in over about 0.13 s. The one difference is a slightly longer blank before page rows appear, which is layout time (R1).
+
+## Mac: heading crossfade tried (R2) · 2026-12-24
+
+Kept today's behaviour; no code changed. Model: Claude Sonnet 5.6.
+
+- On this Mac the headings do not push each other. The pinned heading stays still, the next one slides under the header bar, then the words swap.
+- Fading the pinned heading in Notes only dimmed "Today" slightly for about one frame. The same idea in Tasks had no effect. A real crossfade needs a second, hidden copy of the heading, which the task ruled out.
+- Recently Deleted has no section heading, so there is nothing to fade there.
+- Checked only scrolling down in small steps. Fast scrolling, scrolling back up and Reduce Motion were not checked, since nothing was kept.
+- Pictures of both versions and the trial code are on the owner's Mac in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r2-headings/`.
 
 ## Mac: Tasks list and heading fixes · 2026-12-24
 
