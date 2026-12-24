@@ -79,7 +79,7 @@ struct NoteListView: NSViewRepresentable {
   /// header accessory. Before that it starts below the header, with an empty room first.
   var reachesTop = false
   /// The lines the table draws: the rows, led by the empty room under the header.
-  var lines: [ListRow] { ListRow.withLead(rows) }
+  var lines: [ListRow] { reachesTop ? rows : ListRow.withLead(rows) }
   /// Told how many notes are selected.
   let selected: (Int) -> Void
 
@@ -226,6 +226,15 @@ struct NoteListView: NSViewRepresentable {
     }
     apply(new.lines)
     if let old, let table { restyle(table, from: old, to: new) }
+    // The first heading is the taller one: when another line takes the first place, the two rows swap heights.
+    if new.reachesTop, let table, before.first?.id != rows.first?.id, !rows.isEmpty {
+      let first = IndexSet(0..<min(2, rows.count))
+      table.reloadData(forRowIndexes: first, columnIndexes: [0])
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0
+        table.noteHeightOfRows(withIndexesChanged: first)
+      }
+    }
     // A binder or book row the person is on stays through other changes; Back returns to the one they left from.
     // A search's position comes back only on arriving from another place (Back), not while typing.
     let returning = old == nil || (moved && (new.query.isEmpty || old?.place != new.place))
@@ -276,7 +285,7 @@ struct NoteListView: NSViewRepresentable {
   /// the line under the header, so it does not depend on the inset the list happens to have when it is placed.
   private func anchor(staying next: [ListRow]? = nil) -> ListAnchor? {
     guard let table, let clip = table.enclosingScrollView?.contentView else { return nil }
-    let top = ListTop.place(origin: clip.bounds.minY, inset: clip.contentInsets.top)
+    let top = ListTop.place(origin: clip.bounds.minY, inset: table.enclosingScrollView?.contentInsets.top ?? 0)
     guard top > 1 else { return nil }
     let visible = table.rows(in: table.visibleRect)
     let unchanged = next.map { rows in Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
@@ -414,12 +423,13 @@ struct NoteListView: NSViewRepresentable {
 
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
-  /// Headings, and from macOS 26 the lead row: the inset table adds space above a heading that follows a note or a plain row, but
-  /// not one that follows another group row, so the heading sits the lead room's height under the bar and nothing more.
   func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-    guard rows.indices.contains(row) else { return false }
-    return rows[row].isHeading || (rows[row] == .lead && view?.reachesTop == true)
+    rows.indices.contains(row) && rows[row].isHeading
   }
+
+  /// From macOS 26 the list has no lead row: the first heading is directly under the header, and it is this much taller so its
+  /// label sits clear of the header at rest. Pinned, it is the same row.
+  private func room(at row: Int) -> CGFloat { row == 0 && view?.reachesTop == true && rows[row].isHeading ? Metric.firstHeadingRoom : 0 }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
     rows.indices.contains(row) && rows[row].isSelectable
@@ -428,7 +438,7 @@ struct NoteListView: NSViewRepresentable {
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
     guard rows.indices.contains(row) else { return Metric.listRow.heading }
     if case .lead = rows[row] { return Metric.listLead }
-    guard !rows[row].isHeading else { return Metric.listRow.heading }
+    guard !rows[row].isHeading else { return Metric.listRow.heading + room(at: row) }
     if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)
   }
@@ -459,7 +469,7 @@ struct NoteListView: NSViewRepresentable {
     case .heading(let id, let title, let count):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
       // A book's group carries the book's symbol and color; other groups are words only.
-      cell.show(HeadingCount(title: title, count: count), book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil)
+      cell.show(HeadingCount(title: title, count: count), book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil, room: room(at: row))
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
@@ -659,6 +669,7 @@ private final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
   private let label = NSTextField(labelWithString: "")
   private let symbol = NSImageView()
+  private var centered: NSLayoutConstraint?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -674,15 +685,19 @@ private final class NoteHeadingCell: NSTableCellView {
     line.spacing = Metric.headingSymbolGap
     line.translatesAutoresizingMaskIntoConstraints = false
     addSubview(line)
+    let centered = line.centerYAnchor.constraint(equalTo: centerYAnchor)
     NSLayoutConstraint.activate([
       line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
       line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metric.gap),
-      line.centerYAnchor.constraint(equalTo: centerYAnchor),
+      centered,
     ])
+    self.centered = centered
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ heading: HeadingCount, book: BookAppearance?) {
+  func show(_ heading: HeadingCount, book: BookAppearance?, room: CGFloat) {
+    // A taller row (the first heading under the header) keeps its label in the lower part, `room` clear of the top.
+    centered?.constant = room / 2
     // The word keeps the label's colour; the number is lighter.
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = label.lineBreakMode
