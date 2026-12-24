@@ -166,7 +166,13 @@ struct NoteListView: NSViewRepresentable {
     apply()
   }
 
+  /// True while `apply()` moves the clip view: the bounds notification can arrive inside it, before `applied` is updated, and
+  /// must not be read as the person scrolling (a place the document could not yet reach would be overwritten by the clamped one).
+  private var applying = false
+
   private func apply() {
+    applying = true
+    defer { applying = false }
     inset = contentInsets.top
     let clip = contentView
     var bounds = clip.bounds
@@ -178,6 +184,7 @@ struct NoteListView: NSViewRepresentable {
 
   /// The person scrolled (or the system did, with the inset unchanged): that is the place now.
   private func noteScrolled() {
+    guard !applying else { return }
     let origin = contentView.bounds.origin.y
     guard abs(contentInsets.top - inset) < 0.5, abs(origin - applied) >= 0.5 else { return }
     place = ListTop.place(origin: origin, inset: inset)
