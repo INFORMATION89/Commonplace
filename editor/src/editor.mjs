@@ -963,12 +963,21 @@ export class Writing {
       }
       const split = range.empty && splitSpans(state, range.head);
       if (!split && !block) return false;
+      // A numbered Task continues without its box, so what moves down would be a date or tag on a plain line.
+      const carries = block?.task != null && range.empty && range.head < line.from + (tailStart(line.text) ?? 0);
       const start = split ? state.update(split) : null, at = start?.state ?? state;
       let next = null;
       const ran = (block ? enterList : () => false)({ state: at, dispatch: tr => { next = tr; } });
       if (!ran && !split) return false;
       if (!ran) insertNewline({ state: at, dispatch: tr => { next = tr; } });
-      view.dispatch({ changes: start ? start.changes.compose(next.changes) : next.changes, selection: next.newSelection, userEvent: "input.type", scrollIntoView: true });
+      let changes = start ? start.changes.compose(next.changes) : next.changes, selection = next.newSelection;
+      const made = next.state.doc.lineAt(selection.main.head), bare = carries && /^(?:\s*>)*\s*\d+[.)]\s+(?!\[[ xX]\])/.exec(made.text);
+      if (bare) {
+        const boxed = next.state.changes({ from: made.from + bare[0].length, insert: "[ ] " });
+        changes = changes.compose(boxed);
+        selection = selection.map(boxed, 1);
+      }
+      view.dispatch({ changes, selection, userEvent: "input.type", scrollIntoView: true });
       return true;
     }
     // An empty Task goes with its box: a `#task` is never left on a line of its own.
@@ -1200,7 +1209,17 @@ export class Writing {
     this.columnGlide = null;
     if (property === "lineSpacing" || property === "paragraphSpacing") return slide(this.view, () => this.restyled(change), motion.spacingMs);
     if (property === "column" && !still()) return this.glideColumn(change);
+    if (property === "preset" && !still()) return this.glideStyle(change);
     this.restyled(change);
+  }
+  // A preset or a reset moves width and spacing together, as each does alone. Fonts cannot glide, so
+  // text that changes family fades in from partway.
+  glideStyle(change) {
+    const nodes = [document.getElementById("heading"), this.view.contentDOM];
+    const families = () => [this.titleField, this.view.contentDOM].map(node => getComputedStyle(node).fontFamily).join();
+    const before = families();
+    slide(this.view, () => this.glideColumn(change), motion.spacingMs);
+    if (families() !== before) for (const node of nodes) node.animate([{ opacity: motion.fontFadeFrom, offset: 0 }], { duration: motion.appearMs, easing: motion.easing });
   }
   // The column's width is a CSS transition (writing.css), so the text rewraps
   // smoothly and a new change takes over from one still running.

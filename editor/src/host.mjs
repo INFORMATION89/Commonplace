@@ -230,7 +230,8 @@ export class NativeHost {
       case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
       case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
       case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value), value.role ? null : value.property);
-      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
+      // A reset can move everything a preset can, so it moves the same way.
+      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope), "preset");
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
       case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));
       case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: value.scope ?? "document", property: "palette", value: id }); });

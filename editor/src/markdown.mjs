@@ -309,6 +309,11 @@ function render(state) {
 // The task line whose words or symbol cover a position, or null.
 const covering = (state, pos) => state.field(visual).taskDates.find(entry => entry.edge !== undefined && pos >= entry.edge && pos <= entry.lineTo);
 const openDates = StateEffect.define();
+// An app with a Tasks view draws a task's readable dates as chips that stay: the Markdown never shows, and the chips
+// are one piece to the caret and to deletion. Elsewhere the person goes into the words and finds the text.
+const chips = state => !!state.facet(environment).tasks?.();
+const chipRanges = state => Decoration.set(!chips(state) ? [] : state.field(visual).taskDates.filter(entry => entry.fields)
+  .map(entry => Decoration.mark({}).range(entry.edge, entry.lineTo)), true);
 // The line whose dates or tag the person has gone into, as its start, or null. Only an arrow, a click on the words,
 // a held-back deletion or an edit that leaves the caret there opens one; it closes when the caret moves back.
 const opened = StateField.define({
@@ -340,7 +345,8 @@ function keepHidden(tr) {
   const state = tr.startState;
   if (!tr.docChanged) return tr;
   if (tr.isUserEvent("input.paste") || tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop")) return placeInTask(tr);
-  const shut = state.field(visual).taskDates.filter(entry => entry.edge !== undefined && state.field(opened) !== entry.lineFrom);
+  const shut = state.field(visual).taskDates.filter(entry => entry.edge !== undefined &&
+    (chips(state) && entry.fields || state.field(opened) !== entry.lineFrom));
   if (!shut.length) return tr;
   const changes = [];
   tr.changes.iterChanges((from, to, _a, _b, inserted) => changes.push({ from, to, inserted }));
@@ -355,9 +361,15 @@ function keepHidden(tr) {
       !(from < entry.text && to >= entry.lineTo));
     if (hit) { reach = from; break; }
   }
-  if (!hit) return tr;
   const { head } = state.selection.main;
+  if (!hit) {
+    // Removing an empty line below the chips leaves the caret before them, where typing belongs.
+    const below = chips(state) && changes.length === 1 && shut.find(entry => entry.fields && changes[0].from === entry.lineTo);
+    return below ? [tr, { selection: { anchor: below.home }, sequential: true }] : tr;
+  }
   if (changes.length === 1 && reach === head && head < hit.home) return toTitleEnd(state, head, hit.home);
+  // The first press selects the chips; the next removes them as any selection.
+  if (chips(state) && hit.fields) return { selection: { anchor: hit.edge, head: hit.lineTo }, scrollIntoView: true };
   return { selection: { anchor: Math.min(Math.max(head, hit.edge), hit.lineTo) }, effects: openDates.of(null), scrollIntoView: true };
 }
 // Deletes the rest of a title, keeping the closing marks of formatting that began before the caret.
@@ -451,6 +463,13 @@ const step = (right, move) => view => {
   if (!range.empty) return false;
   const next = view[move](range, right === (view.textDirection === Direction.LTR)), entry = covering(view.state, next.head);
   if (!entry || next.head <= entry.edge) return false;
+  if (chips(view.state) && entry.fields) {
+    // One press passes the chips: the caret never rests after them, where typing would unmake them.
+    const forward = right === (view.textDirection === Direction.LTR);
+    if (!forward) view.dispatch({ selection: { anchor: entry.edge }, scrollIntoView: true, userEvent: "select" });
+    else if (entry.lineTo < view.state.doc.length) view.dispatch({ selection: { anchor: entry.lineTo + 1 }, scrollIntoView: true, userEvent: "select" });
+    return true;
+  }
   view.dispatch({ selection: next, effects: openDates.of(null), scrollIntoView: true, userEvent: "select" });
   return true;
 };
@@ -468,7 +487,9 @@ const dateClicks = EditorView.domEventHandlers({
     if (!entry || words.isContentEditable) return false;
     event.preventDefault();
     view.focus();
-    view.dispatch({ selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" });
+    // A chip is selected as a whole; the caret on its line is what the app's date commands act on.
+    view.dispatch(chips(view.state) && entry.fields ? { selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" } :
+      { selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" });
     return true;
   },
 });
@@ -481,8 +502,9 @@ export function taskDateDecorations(state) {
     const touched = open === lineFrom || state.selection.ranges.some(range => edge === undefined ?
       range.from <= to && range.to >= from : !range.empty && range.from < lineTo && range.to > edge);
     if (symbol) return (touched ? Decoration.mark({ class: "task-tag" }) : Decoration.replace({ widget: new TaskSymbol() })).range(from, to);
-    const raw = !fields || touched;
-    return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields) })).range(from, to);
+    const stays = !!fields && chips(state), raw = !fields || touched && !stays;
+    const selected = stays && state.selection.ranges.some(range => !range.empty && range.from < lineTo && range.to > edge);
+    return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields, stays, selected) })).range(from, to);
   }), true);
 }
 
@@ -514,6 +536,7 @@ export const visual = StateField.define({
     EditorView.decorations.compute([field, opened, "selection"], taskDateDecorations),
     dateKeys,
     dateClicks,
+    EditorView.atomicRanges.of(view => chipRanges(view.state)),
     EditorState.transactionFilter.of(tr => separateFromTables(tr, field)),
     // Native cut/paste and platform word/line deletion can cross one side
     // of a pair. Only repair a single replacement, never composition or undo.

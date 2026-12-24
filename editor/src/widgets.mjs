@@ -1,7 +1,7 @@
 import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
-import { assets as limits, tasks } from "./config.mjs";
+import { assets as limits, tasks, taskChips } from "./config.mjs";
 
 // What the surrounding editor supplies to widgets. Widgets never reach a
 // platform host directly.
@@ -49,15 +49,57 @@ export class Checkbox extends WidgetType {
 const sayDate = ({ date, timed }) => date.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric",
   year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric", ...(timed && { hour: "numeric", minute: "2-digit" }) });
 
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const dayWords = date => {
+  const now = new Date(), day = offset => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  const near = [[0, taskChips.today], [1, taskChips.tomorrow], [-1, taskChips.yesterday]].find(([offset]) => sameDay(date, day(offset)));
+  return near?.[1] ?? date.toLocaleDateString(undefined, { month: "long", day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+const timeWords = date => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+// What each chip shows, and what it says to VoiceOver and on hover.
+const chipList = ({ due, reminder, repeats, completed }) => {
+  const list = [], dated = ({ date, timed }) => dayWords(date) + (timed ? `, ${timeWords(date)}` : "");
+  const said = (verb, { date, timed }) => `${verb} ${dayWords(date)}${timed ? ` ${taskChips.at} ${timeWords(date)}` : ""}`;
+  if (due) list.push({ icon: "due", words: dated(due), label: said(taskChips.due, due) });
+  if (reminder) list.push({ icon: "reminder", label: said(taskChips.reminds, reminder),
+    words: due && reminder.timed && sameDay(due.date, reminder.date) ? timeWords(reminder.date) : dated(reminder) });
+  if (repeats) list.push({ icon: "repeats", words: taskChips.repeatNames[repeats] ?? repeats,
+    label: `${taskChips.repeats} ${(taskChips.repeatNames[repeats] ?? repeats).toLowerCase()}` });
+  if (completed) list.push({ icon: "completed", words: dated(completed), label: said(taskChips.completed, completed) });
+  return list;
+};
+const glyph = path => {
+  const drawing = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+  const picture = drawing("svg"), line = drawing("path");
+  picture.setAttribute("viewBox", tasks.symbolBox);
+  picture.setAttribute("aria-hidden", "true");
+  line.setAttribute("d", path);
+  picture.append(line);
+  return picture;
+};
+
 // The deadline first, then the reminder, whatever order the line stores them in.
 export class TaskDates extends WidgetType {
-  constructor({ due, reminder, repeats, completed }) {
+  constructor(fields, chips = false, selected = false) {
     super();
-    this.text = [due && `Due ${sayDate(due)}`, reminder && `Reminder ${sayDate(reminder)}`, repeats && `Repeats ${repeats}`,
-      completed && `Completed ${sayDate(completed)}`].filter(Boolean).join(" · ");
+    const { due, reminder, repeats, completed } = fields;
+    this.list = chips ? chipList(fields) : [];
+    this.words = [due && `Due ${sayDate(due)}`, reminder && `Reminder ${sayDate(reminder)}`, repeats && `Repeats ${repeats}`,
+      completed && `Completed ${sayDate(completed)}`].filter(Boolean);
+    this.text = chips ? this.list.map(chip => chip.label).join(", ") : this.words.join(" · ");
+    Object.assign(this, { chips, selected });
   }
-  eq(other) { return other.text === this.text; }
-  toDOM() { return element("span", { class: "task-dates" }, this.text); }
+  eq(other) { return other.text === this.text && other.chips === this.chips && other.selected === this.selected; }
+  toDOM() {
+    if (!this.chips) return element("span", { class: "task-dates" }, this.text);
+    // One piece to the caret, so one name for VoiceOver.
+    const node = element("span", { class: "task-dates task-chips", role: "img", "aria-label": this.text });
+    if (this.selected) node.dataset.selected = "";
+    node.append(...this.list.map(({ icon, words, label }) =>
+      element("span", { class: "task-chip", title: label }, glyph(taskChips.icons[icon]), words)));
+    return node;
+  }
   // A click puts the caret there, which shows the line as written.
   ignoreEvent() { return false; }
 }
@@ -67,12 +109,7 @@ export class TaskSymbol extends WidgetType {
   eq() { return true; }
   toDOM() {
     const mark = element("span", { class: "task-symbol", role: "img", "aria-label": tasks.symbolLabel, title: tasks.symbolLabel });
-    const drawing = name => document.createElementNS("http://www.w3.org/2000/svg", name);
-    const picture = drawing("svg"), path = drawing("path");
-    picture.setAttribute("viewBox", tasks.symbolBox);
-    path.setAttribute("d", tasks.symbolPath);
-    picture.append(path);
-    mark.append(picture);
+    mark.append(glyph(tasks.symbolPath));
     return mark;
   }
   ignoreEvent() { return false; }

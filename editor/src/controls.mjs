@@ -53,7 +53,7 @@ export class WebHost {
       select.onchange = () => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: name, value: select.value }));
       $("looks").append(element("label", {}, choices[name].label, select));
     }
-    $("preset").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "preset", value: event.target.value }));
+    $("preset").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "preset", value: event.target.value }), "preset");
     $("treatment").onchange = event => writing.restyle((styles, note, view) => styles.set(note, view, { scope: "document", property: "treatment", value: event.target.value }));
     $("placement").onchange = () => writing.publish();
     $("format").onmousedown = event => event.preventDefault();
