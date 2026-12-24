@@ -998,6 +998,20 @@ suite({
     assert.equal(await text(), body);
   },
 
+  async "Typing after Find closes leaves a match hidden under a chip alone"({ call, run, page, type, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const body = "- [ ] ab 📅 2027-01-05 🔁 every month on the 31st\ncd";
+    // The caret goes to the end of the title; a match in the title stays selected.
+    for (const [hidden, typed] of [["31st", "abx"], ["2027", "abx"], ["ab", "x"]]) {
+      await start(body);
+      await call("search", { text: hidden });
+      await call("hit", { index: 0 });
+      await call("endSearch");
+      await type("x");
+      assert.equal(await text(), body.replace("ab", typed), hidden);
+    }
+  },
+
   async "Cut, paste, replace, drag and composed typing keep a chipped task's text"({ call, run, page, key, type, settle, message, clipboard }) {
     const { text, start } = tasked({ call, run, page, settle, message });
     const chips = () => page.locator(".cm-content span.task-chips").count();

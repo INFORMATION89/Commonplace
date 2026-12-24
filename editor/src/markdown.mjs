@@ -531,6 +531,14 @@ const matched = StateField.define({
   },
 });
 
+// Where the caret belongs when the selection starts or ends inside text that chips hide, as a find can leave it:
+// the end of that task's title. Null otherwise, and for whole chips selected as one piece.
+export function titleEndForHidden(state) {
+  if (!chips(state)) return null;
+  const { from, to } = state.selection.main;
+  return state.field(visual).taskDates.find(entry => entry.fields && [from, to].some(pos => pos > entry.edge && pos < entry.lineTo))?.edge ?? null;
+}
+
 // A task's dates move as one piece: beside the task where they fit, below it where they do not. In words, and the
 // Markdown exactly as written while the person is in it or has it selected. Presentation only.
 export function taskDateDecorations(state) {

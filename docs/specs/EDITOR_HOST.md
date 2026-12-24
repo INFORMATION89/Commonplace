@@ -201,7 +201,7 @@ Saving stays the ordinary save, started by the usual `changed`. `task` is report
 - Page to app: the existing command `state` carries `newTask` and `tasksTag`. `tasksTag.active` is true when the line is tagged (the title is "Remove from Tasks"), and `enabled` false when there is nothing that may change.
 - Page to app: `context` gains `task` (the clicked position) and `tagged` (boolean) when the clicked line has a command.
 - Page to app, only with `tasks: true`: `context` also gains `session`, `revision`, `line` and `text` (as in `chip`) when the clicked line is a checkbox line, tagged or not, that no other line reads the same as. The right-click date items, their checkmarks and their choices use this line, as it was when the menu opened, never the caret's. The app shows them only for an open task it can date, and writes with `setTaskLine`, which refuses a line that has changed since.
-- While a find has a match under a task line's chips or symbol, the page shows that part as written, so the person sees what a replace would change.
+- While a find has a match under a task line's chips or symbol, the page shows that part as written, so the person sees what a replace would change. When Find closes with the selection starting or ending inside text the chips hide again, the caret goes to the end of the task's title.
 
 No other line change is accepted from either message.
 

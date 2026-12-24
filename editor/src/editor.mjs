@@ -11,7 +11,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, checklistPrefix, leaveBlock, prefix, removePrefix } from "./structure.mjs";
-import { setHits, visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
+import { setHits, titleEndForHidden, visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -1324,6 +1324,8 @@ export class Writing {
     this.results = { hits: [], groups: [], truncated: false };
     this.hit = -1;
     this.paintHits();
+    const home = titleEndForHidden(this.view.state);
+    if (home !== null) this.view.dispatch({ selection: { anchor: home } });
     this.publish();
   }
 
