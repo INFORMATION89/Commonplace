@@ -18,6 +18,8 @@
     static var store: NoteStore!
     static var library: URL!
     static var window: NSWindow { controller.window! }
+    /// Posted to open the new task's date panel, which only its own menu can otherwise do.
+    static let openDraftPanel = Notification.Name("measure.openDraftPanel")
     static var notes: NotesModel { controller.library!.notes }
     private static var activity: NSObjectProtocol?
 

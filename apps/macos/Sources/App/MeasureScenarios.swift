@@ -52,6 +52,7 @@
       "task-click": { _ = await clickTask() },
       "task-delete": deleteTask,
       "hidden-keys": hiddenKeys,
+      "task-draft": draft,
     ]
 
     // MARK: Places
@@ -357,10 +358,16 @@
       let before = files()
       func pressAll(_ place: String) async {
         // Delete, Forward Delete, Space and Return: each changes a note or a task in the list that has it.
-        for (characters, code) in [("\u{7F}", 51), ("\u{F728}", 117), (" ", 49), ("\r", 36)] as [(String, UInt16)] {
+        for (characters, code) in [("\u{7F}", 51), ("\u{F728}", 117), (" ", 49), ("\r", 36), ("d", 2), ("r", 15)] as [(String, UInt16)] {
           press(characters, code)
           await Measure.pause(300)
         }
+        // Edit > Delete, sent where the menu would send it.
+        _ = Measure.window.firstResponder?.tryToPerform(#selector(NSText.delete(_:)), with: nil)
+        await Measure.pause(500)
+        Measure.check((Measure.window.childWindows ?? []).allSatisfy { !$0.isVisible }, "keys pressed \(place) open no date panel")
+        let targets = controller.commandNoteIDs
+        Measure.check(targets.isEmpty || targets == [notes.openID].compactMap { $0 }, "note commands \(place) name no note but the open one")
         Measure.check(files() == before, "keys pressed \(place) change no note file")
       }
       guard await clickTask() else { return }
@@ -379,6 +386,74 @@
       controller.focusListRow()
       await Measure.pause(300)
       await pressAll("in Recently Deleted, after Go to Note List,")
+
+      // The arrows work in the list now showing.
+      await showNotes()
+      await Measure.pause(500)
+      controller.focusListRow()
+      await Measure.pause(300)
+      let open = notes.openID
+      press("\u{F701}", 125)
+      await Measure.pause(600)
+      Measure.check(notes.openID != open, "Down moves in the note list after coming back")
+      // With nothing chosen, so that the click is made again.
+      notes.openedTask = nil
+      guard await clickTask() else { return }
+      let chosen = notes.taskSelection
+      press("\u{F701}", 125)
+      await Measure.pause(400)
+      Measure.check(notes.taskSelection != chosen, "Down moves in Tasks after coming back")
+    }
+
+    /// New Task from the note list, and leaving Tasks with a typed one, with its date panel open or closed.
+    private static func draft() async {
+      var typing: Bool {
+        let field = (Measure.window.firstResponder as? NSText)?.delegate as? NSTextField
+        return field?.placeholderString == "New task"
+      }
+      func lines(_ word: String) -> Int {
+        files().values.flatMap { $0.components(separatedBy: "\n") }.filter { $0.contains(word) }.count
+      }
+      func begin(_ word: String, _ visit: String) async {
+        await showNotes()
+        controller.focusListRow()
+        await Measure.pause(400)
+        await notes.startTask()
+        await Measure.pause(800)
+        Measure.check(typing, "New Task from Notes, \(visit), gives the new row the keyboard")
+        for letter in word { press(String(letter), 0) }
+        await Measure.pause(300)
+        Measure.check(notes.taskDraft?.text == word, "typing goes into it (\(visit)): \(notes.taskDraft?.text ?? "no row")")
+      }
+      let leaves: [(String, () async -> Void)] = [("Notes", showNotes), ("Recently Deleted", showDeleted)]
+      var number = 0
+      for panel in [false, true] {
+        for (place, leave) in leaves {
+          number += 1
+          let word = "typed\(number)"
+          await begin(word, number == 1 ? "first visit" : "visit \(number)")
+          if panel {
+            NotificationCenter.default.post(name: Measure.openDraftPanel, object: nil)
+            await Measure.pause(800)
+            Measure.check(!(Measure.window.childWindows ?? []).isEmpty, "the date panel is open")
+          }
+          await leave()
+          await Measure.pause(1200)
+          let with = panel ? "open" : "closed"
+          Measure.check(lines(word) == 1, "leaving for \(place) with the panel \(with) adds the task once (\(lines(word)))")
+          Measure.check(notes.taskDraft == nil, "no typed row is left behind")
+          Measure.check((Measure.window.childWindows ?? []).allSatisfy { !$0.isVisible }, "no panel stays up")
+          Measure.check((Measure.window.firstResponder as? NSView)?.isHiddenOrHasHiddenAncestor != true, "the keyboard is not in a hidden view")
+          Measure.check(!typing, "the hidden new row gave up the keyboard")
+        }
+      }
+      let before = files()
+      await showNotes()
+      await notes.startTask()
+      await Measure.pause(800)
+      await showNotes()
+      await Measure.pause(1200)
+      Measure.check(files() == before && notes.taskDraft == nil, "an empty new task adds nothing")
     }
 
     private static func deleteTask() async {

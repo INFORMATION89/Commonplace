@@ -205,8 +205,6 @@ extension View {
   /// A control that is only sometimes there fades in the same way and leaves at once. The container animates.
   func arrives() -> some View { transition(.asymmetric(insertion: .opacity, removal: .identity)) }
 
-  /// The same incoming fade for content that is replaced when `key` changes; what was there goes at once. It builds the
-  /// content anew, so a view that must keep its place uses `Motion.arrive` instead.
   /// A page that stays built while another shows, so coming back costs no rebuild. It fades in as `arriving` does; hidden,
   /// it takes no click, key or VoiceOver. `fadesFirst` is for one built when it is first shown.
   @MainActor func page(shown: Bool, fadesFirst: Bool = false) -> some View {
@@ -222,6 +220,8 @@ extension View {
   @MainActor func refading(_ key: some Hashable, fadesFirst: Bool = false) -> some View {
     modifier(Refade(key: AnyHashable(key), still: Motion.still, fadesFirst: fadesFirst))
   }
+  /// The same incoming fade for content that is replaced when `key` changes; what was there goes at once. It builds the
+  /// content anew, so a view that must keep its place uses `Motion.arrive` instead.
   @MainActor func arriving(_ key: some Hashable) -> some View {
     VStack(spacing: 0) {
       self.id(key).transition(.asymmetric(insertion: .opacity, removal: .identity))

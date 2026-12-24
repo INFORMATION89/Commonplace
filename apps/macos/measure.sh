@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 scenarios=(switch-tasks switch-deleted switch-deleted-200 switch-views switch-inspector switch-note sidebar widths
-    scroll-notes scroll-tasks fades task-click task-delete hidden-keys)
+    scroll-notes scroll-tasks fades task-click task-delete hidden-keys task-draft)
 scheme=light width=300 repeats=5 out= build=1 chosen=()
 while (($#)); do
     case $1 in

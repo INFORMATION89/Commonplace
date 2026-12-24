@@ -156,12 +156,15 @@ struct TaskList: View {
         Task { if notes.taskDraft?.id == left, field?.inDraft != true, panel == nil { addDraft(again: false) } }
       }
     }
-    .onChange(of: panel) { _, open in if open == nil, notes.taskDraft != nil { field = .draft } }
+    .onChange(of: panel) { _, open in if open == nil, onScreen, notes.taskDraft != nil { field = .draft } }
     .onChange(of: notes.taskView) { letGo() }
     .onChange(of: notes.query) { letGo() }
     .onChange(of: pastReminders) { letGo() }
     .onChange(of: onScreen, initial: true) { follow() }
     .onDisappear { leave() }
+    #if SELF_TEST
+      .onReceive(NotificationCenter.default.publisher(for: Measure.openDraftPanel)) { _ in panel = Panel(row: Self.draftRow, focus: .due) }
+    #endif
     .confirmationDialog(
       "Delete this task and what is under it?",
       isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
@@ -180,7 +183,11 @@ struct TaskList: View {
   }
 
   private func follow() {
-    if onScreen { clicks.watch { dismiss() } } else { leave() }
+    guard !onScreen else { return clicks.watch { dismiss() } }
+    leave()
+    // With its date panel open the row does not hold the keyboard, so losing it would add nothing. Adding twice is
+    // refused by the model.
+    addDraft(again: false)
   }
 
   /// Another page takes this one's place: nothing opened from the list stays up, and it gives up the keyboard.
