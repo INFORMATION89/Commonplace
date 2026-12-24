@@ -43,6 +43,30 @@ Kept today's behaviour; no code changed. Model: Claude Sonnet 5.6.
 - Checked only scrolling down in small steps. Fast scrolling, scrolling back up and Reduce Motion were not checked, since nothing was kept.
 - Pictures of both versions and the trial code are on the owner's Mac in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r2-headings/`.
 
+## Mac: sidebar review (R4) · 2026-12-24
+
+Findings only; the sidebar is unchanged. Model: Claude Sonnet 5.6. Sizes: S is under an hour of work, M is a few hours, L needs design first.
+
+Pictures (test build, sample notes) are in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r4-sidebar/`: `widths.png` (left to right: one binder, closed, then open at 170, 190 and 260), `chosen.png` (a book, a binder, Recently Deleted chosen), `dark.png`.
+
+| # | What is wrong | Suggested fix | Size |
+|---|---|---|---|
+| 1 | No binder or book can be deleted from the sidebar: its menu and the menu bar have no command for it. | Decide what deleting a binder does to its notes, then add the command. | L |
+| 2 | Renaming and moving a binder or book are only in the right-click menu. No Return to rename, no menu bar command. | Add menu bar commands and Return to rename. | M |
+| 3 | No counts on any row. Apple Notes shows a count beside each folder. | Owner choice. If yes, the system badge in secondary text. | M |
+| 4 | Names cut off with no way to read them: at width 170, "Recently Deleted" and most nested names (`widths.png`, `dark.png`). | Show the full name on hover. Consider a minimum width that fits "Recently Deleted". | S |
+| 5 | Nesting has no limit; Apple suggests two levels in a sidebar. Four levels leaves about seven letters at 170. | Keep nesting and add the hover name (4), or show deeper levels in the note list only. | S or L |
+| 6 | "All Notes" stays in heavier text after another place is chosen (`chosen.png`). May be only how the picture was taken. | Check on screen first. | S |
+| 7 | Dropping onto a row draws our own tint inside the row, not the Mac's row highlight. All Notes, Tasks and Recently Deleted take no drops, so a note cannot be dragged to the trash. | Use the system highlight if the list offers it. Let Recently Deleted accept a note. | M |
+| 8 | The "Evaluation library" note always takes three or four lines at the bottom. Apple advises against important text there. | Remove it before release, or move it to About. | S |
+| 9 | With no binders, the "Binders" heading has only a small + and no hint (read in code, not pictured). | A quiet "New Binder" row while there are none. | S |
+| 10 | The book symbol on a solid card is very small and hard to make out ("Recipes", "Field notes"). The drawing uses bare numbers in `BookViews.swift`. | Larger symbol; name the proportions in `Tokens.swift`. | S |
+| 11 | The two move sheets repeat the destination list. One shows folder icons for books and uses 12 pt padding; the other sheets use 16. | One shared list with `BookIcon`, one padding value. | M |
+
+Matches the Mac as it is: row height (32 pt at the Medium sidebar size in System Settings, so it follows that setting), spacing, headings, the choice highlight, the disclosure triangles (open folders are remembered), and hiding or showing the sidebar.
+
+Not checked: hover and drag while they happen (the window stays behind, so no pointer), icon accent color (grey because the window is not in front), a side-by-side with Finder or Mail, the other sidebar sizes, and VoiceOver. VoiceOver finds a list named "Sidebar" and a "New Binder or Book" button, but the rows cannot be read without running it; check that it says which rows are binders and which are books. Apple's guidance read: [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars). Apple Notes counts are from memory.
+
 ## Mac: Tasks list and heading fixes · 2026-12-24
 
 Implemented on `mac/stab-editor`. Logic tests and the strict build pass. Checked in pictures of a window that was never shown, with made-up notes; not seen on screen. Model: Claude Sonnet 5.6.
