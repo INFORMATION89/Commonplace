@@ -988,7 +988,7 @@ struct ListHeader: View {
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("listHeader")
       if !notes.showingDeleted {
-        SearchField(prompt: "Search Notes", text: Binding(get: { notes.query }, set: { notes.search($0) }), focus: state.searchFocus,
+        SearchField(prompt: notes.showingTasks ? "Search Tasks" : "Search Notes", text: Binding(get: { notes.query }, set: { notes.search($0) }), focus: state.searchFocus,
           onCancel: { notes.search("") })
           .padding(.horizontal, inset)
           .padding(.vertical, Metric.gap)

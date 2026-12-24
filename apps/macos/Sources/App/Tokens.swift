@@ -22,6 +22,8 @@ enum Metric {
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2
+  /// Above the note's (250), below the sidebar's (260) and the inspector's (261): the note absorbs every column change.
+  static let listHolding = NSLayoutConstraint.Priority(255)
   /// Between a book heading's symbol and its name.
   static let headingSymbolGap: CGFloat = 6
   /// The gray an ink must stand out from, in light and in dark: the list's and sidebar's backgrounds.
@@ -156,6 +158,20 @@ enum Surface {
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
     return still
+  }
+
+  /// Columns hiding or showing: starts fast and settles, in `Timing.columns`, as one animation.
+  static var columnCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) }
+
+  /// Runs `changes` (columns collapsing or opening) as one animation with the columns' curve; none with Reduce Motion.
+  static func columns(_ changes: () -> Void) {
+    if still { return changes() }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.columns
+      context.timingFunction = columnCurve
+      context.allowsImplicitAnimation = true
+      changes()
+    }
   }
 
   /// Task rows opening, moving and leaving, and the Completed section: the system's spring, none with Reduce Motion.

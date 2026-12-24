@@ -22,6 +22,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list's header, hosted in the list item's top accessory (macOS 26 and later).
   private(set) var listBar: NSView?
   private var collapseWatch: [NSKeyValueObservation] = []
+  private var columnKeys: Any?
   /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
   /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
   /// remembered. A plain box, because the watchers below are not tied to the main actor.
@@ -85,6 +86,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     let main = NSSplitViewItem(viewController: editor)
     main.minimumThickness = Metric.minimumEditor
+    // The owner approved removing the line under the note's toolbar (an addendum to D-117): the system draws it from this style.
+    main.titlebarSeparatorStyle = .none
     let panel = NSHostingController(rootView: Inspector(model: model, notes: library?.notes, window: self))
     panel.sizingOptions = []
     inspector = NSSplitViewItem(inspectorWithViewController: panel)
@@ -115,6 +118,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       listItem.minimumThickness = Metric.noteList.minimum
       listItem.maximumThickness = Metric.noteList.maximum
       listItem.canCollapse = true
+      // The note list keeps its width when the sidebar or the inspector hides or shows: the note (the lowest priority) takes
+      // or gives the room, and the list slides.
+      listItem.holdingPriority = Metric.listHolding
       noteList = listItem
       // The sidebar's hidden choice is remembered; the note list always starts visible, so its key is cleared
       // first (the owner asked for that). Hiding it again in this run still works as usual.
@@ -170,6 +176,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     watchListItems()
     watchNewTask()
+    watchColumnKeys()
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
     library?.sidebar.focusNote = { [weak self] in self?.editor.focus() }
@@ -517,7 +524,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // A locked screen draws no animation frames, so a test run would never see the panel arrive.
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
+    if still { inspector.isCollapsed = !open } else { Motion.columns { inspector.animator().isCollapsed = !open } }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
   private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
@@ -526,7 +533,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     #if SELF_TEST
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { item.isCollapsed = collapsed } else { item.animator().isCollapsed = collapsed }
+    if still { item.isCollapsed = collapsed } else { Motion.columns { item.animator().isCollapsed = collapsed } }
   }
   func show(_ pane: Pane) {
     if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
@@ -602,7 +609,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case "outline", "info", "appearance":
       let pane = Pane(rawValue: id)!
       if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
-    case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
+    case "inspector": toggleInspector()
     case "commands": if let window { commandSearch.toggle(over: window) }
     case "notelist": toggleNoteList()
     default: break
@@ -998,6 +1005,28 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   /// View › Hide Note List: the list of notes, with the sidebar and the note as they are.
   func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
+  func toggleInspector() { if inspectorVisible { closeInspector() } else { show(model.lastPane) } }
+
+  /// Shortcuts for the columns that go by the key's place, not by the character it types, so no layout changes them: Option-I is a
+  /// dead key on the U.S. layout (its character is empty, and the menu cannot match it), and Control-Command-S is the sidebar's
+  /// older shortcut, which the menu now shows as Command-\. Option-Command-\ hides or shows the inspector.
+  private func watchColumnKeys() {
+    guard library != nil, columnKeys == nil else { return }
+    columnKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      let (flags, code, number) = (event.modifierFlags.intersection(.deviceIndependentFlagsMask), event.keyCode, event.windowNumber)
+      let base = event.characters(byApplyingModifiers: []), again = event.isARepeat
+      let handled = MainActor.assumeIsolated {
+        guard let self, number == self.window?.windowNumber, !again, self.window?.attachedSheet == nil else { return false }
+        if flags == [.command, .option], code == Self.keyI || base == "\\" { self.toggleInspector() }
+        else if flags == [.command, .control], code == Self.keyS { self.toggleSidebarColumn() }
+        else { return false }
+        return true
+      }
+      return handled ? nil : event
+    }
+  }
+  private static let keyI: UInt16 = 34, keyS: UInt16 = 1
+
   func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
   func toggleDeleted() {
     guard let notes = library?.notes else { return }
@@ -1007,6 +1036,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func windowDidResignKey(_ notification: Notification) { if let notes = library?.notes { Task { await notes.save() } } }
 
   func windowWillClose(_ notification: Notification) {
+    if let columnKeys { NSEvent.removeMonitor(columnKeys) }
+    columnKeys = nil
     editor.tools.hide()
     editor.slashPanel.hide()
   }
