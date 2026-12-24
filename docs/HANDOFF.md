@@ -1,5 +1,11 @@
 # Handoff
 
+## Mac: owner feedback batch · 2026-12-23
+
+Everything in this batch is **Implemented, awaiting visual verification**, including preset and note-change motion and the page width held while panels slide. Decisions: D-117 addendum and [D-128 to D-130](DECISIONS.md).
+
+- Chips clicked in a note: `TaskChoicePopUp.show` (`d880e89`) opens the Tasks choices; the editor work has to call it.
+
 ## Mac: Tasks list, owner feedback part B · 2026-12-23
 
 Implemented on `mac/stabilization`, not seen on screen. Logic tests and the strict build pass. The Reviewer still has to check delete and add.
@@ -10,6 +16,7 @@ Implemented on `mac/stabilization`, not seen on screen. Logic tests and the stri
 - To check on screen: rows at 240 pt, both swipes, the Delete key, a click on empty space, the sort menu, and arrow keys and clicks in the date panel. The panel no longer lets keys reach the list behind it, which may be why "Next" did not change.
 - Uses the shared list heading (`ffb7bd8`, cherry-picked); Today, Upcoming and All fade with `.arriving`.
 - Known limit: in a note with identical tasks, Delete refuses when the note's tasks differ from the list.
+- Known behavior: a new task still goes to a remembered Tasks note that was archived (D-127).
 
 ## Mac: only this one, or all future · 2026-12-23
 
@@ -28,9 +35,9 @@ Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesBy
 
 The open page gets its notebook's cover and band when the note's book has a pair; it is told again only when the note, the book or its color changes. A page colored by its notebook leaves the window, sidebar, list and toolbar plain. A book's list tint is one color per pair, so the list does not reload for nothing. Implemented, awaiting visual verification.
 
-Outstanding, both Low and older than this batch:
-- Notebook Info's Done writes back the symbol and color it loaded, so a color changed on another device meanwhile is overwritten.
-- A `"color"` value in `library.json` that is not text is dropped when only the symbol is edited.
+Book Info's Done now writes only the fields the person changed (`7162ddf`, with tests). Outstanding, both Low:
+- A book moved or renamed while its Info sheet is open saves the change under the old path. Possible fix: Done refuses when the book is no longer there.
+- A color stored as something other than text shows as Automatic, so clearing it means picking a color first, then Automatic.
 
 Outstanding from the page-color review (none blocking):
 - A message sent just as the page becomes ready can overtake a waiting `open`.
@@ -41,8 +48,9 @@ Outstanding from the page-color review (none blocking):
 
 ## Mac list header · 2026-12-23
 
-- On macOS 26 the note list, Tasks and Recently Deleted reach the window's top, and the place, count and search are a `safeAreaBar` over them (`safeAreaInset` before 26). The table's top inset follows the bar.
-- An empty first line (`Metric.listLead`, 16 pt) scrolls with the list, cannot be selected, and is not carried by a pinned heading. Tasks headings use `HeadingCount`.
+- On macOS 26 the place, count and search are the list column's top accessory again (`ce7e733`); the note list, Tasks and Recently Deleted reach the window's top under it. Before 26 they stay a bar above the list.
+- The list's place is kept as a distance under the header, read from the scroll view's inset (`198d4ee`).
+- macOS before 26 keeps an empty first row (`Metric.listLead`) that scrolls with the list and cannot be selected. Tasks headings use `HeadingCount`.
 - Status: Implemented, awaiting visual verification (one even surface light and dark, scrolling, pinned heading, gap, scroll memory, empty states, focus mode; macOS 14 and 15 not run).
 
 ## Mac repeat end day and known limits · 2026-12-23
@@ -111,7 +119,7 @@ Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds 
 **Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
 
 **Known limits.**
-- The gray band at the top of the list (option B): the header (place, count, search) is no longer the column's top accessory; it is the top of the column on every macOS version, so header, list and Tasks share one background. Seen on screen: the place, search, switch and list now share one colour, but the toolbar strip above the list column is still lighter with a hard edge at the toolbar's bottom (dark, All Notes and Tasks); its cause is open. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Its commit can be reverted alone; tag `checkpoint/before-list-rebuild` marks the state before.
+- The gray band at the top of the list (option B): the header (place, count, search) is the column's top accessory again on macOS 26 (`ce7e733`), after a spell as part of the column. Seen on screen: the place, search, switch and list now share one colour, but the toolbar strip above the list column is still lighter with a hard edge at the toolbar's bottom (dark, All Notes and Tasks); its cause is open. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Tag `checkpoint/before-list-rebuild` marks the state before the list rebuild.
 - If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
 - A pin still owed to a new id is kept in memory only.
 - A save landing between a rename's read and write makes a conflict copy.

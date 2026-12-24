@@ -1096,10 +1096,13 @@ final class NotesModel {
     ) async -> (TaskDeleted, TaskRemoval?) {
         let id = item.noteID
         var removal: TaskRemoval?
-        let saved = await performTaskWrite(id, refusal: "That task was not deleted") { text in
+        let written = await performTaskWrite(id, refusal: "That task was not deleted") { text in
             let lines = TaskLine.all(in: text)
             // Lines that read alike can trade places unseen: the note's tasks must be just as they were shown.
-            let twins = lines.filter { $0.line.utf8.elementsEqual(item.task.line.utf8) }.count > 1
+            // A sync may have taken one of a pair since, so what was shown counts as well as what is there.
+            let twins = [lines, shown.map(\.task)].contains {
+                $0.filter { $0.line.utf8.elementsEqual(item.task.line.utf8) }.count > 1
+            }
             let same = lines.map(\.number) == shown.map(\.task.number).sorted()
                 && zip(lines, shown.map(\.task).sorted { $0.number < $1.number })
                     .allSatisfy { $0.line.utf8.elementsEqual($1.line.utf8) }
@@ -1116,7 +1119,7 @@ final class NotesModel {
             removal = found
             return .write(found.text)
         }
-        guard saved, let removal else {
+        guard let written, let removal else {
             return (removal.map { $0.nested > 0 && agreed == nil ? .hasNested($0) : .refused } ?? .refused, nil)
         }
         // Keeps the alert's choice and snooze until Undo can no longer bring the line back.
@@ -1125,7 +1128,7 @@ final class NotesModel {
             taskRewritten?(alert, alert)
         }
         await finishTaskWrite(id, saying: "The task was deleted", without: "the deletion")
-        return (.deleted, removal)
+        return (.deleted, removal.saved(as: written))
     }
 
     private enum TaskWrite {
@@ -1134,11 +1137,13 @@ final class NotesModel {
     }
 
     /// Writes a change to a task's note, made from what is in the file now. Whatever is typed in an open note is
-    /// saved first, and anything that leaves the note in doubt writes nothing.
-    private func performTaskWrite(_ id: String, refusal title: String, _ change: (String) -> TaskWrite) async -> Bool {
+    /// saved first, and anything that leaves the note in doubt writes nothing. Returns the text the file now holds.
+    private func performTaskWrite(_ id: String, refusal title: String, _ change: (String) -> TaskWrite) async
+        -> String?
+    {
         if let refusal = await claim(id) {
             notice = refusal
-            return false
+            return nil
         }
         let isOpen = open?.meta.id == id
         if isOpen {
@@ -1147,13 +1152,13 @@ final class NotesModel {
                 notice = Notice(
                     kind: .error, title: title,
                     message: "Its note has changes that aren’t saved yet, so nothing was changed.")
-                return false
+                return nil
             }
         }
         guard let note = try? store.read(id), !isOpen || note.hash == open?.hash else {
             notice = Self.taskNoteChangedNotice
             tasksChanged(id)
-            return false
+            return nil
         }
         switch change(note.text) {
         case .refuse(let why):
@@ -1161,23 +1166,24 @@ final class NotesModel {
                 notice = why
                 tasksChanged(id)
             }
-            return false
+            return nil
         case .write(let next):
             do {
                 let outcome = try store.save(id, text: next, baseHash: note.hash)
                 tasksRead[id] = nil
-                if case .conflict(let copy) = outcome {
+                switch outcome {
+                case .saved(let written): return written.text
+                case .conflict(let copy):
                     notice = Notice(
                         kind: .warning, title: "“\(note.meta.title)” changed outside the app",
                         message: "The changed note was saved as a separate note, “\(copy.meta.title)” "
                             + "(file \(copy.meta.path)). “\(note.meta.title)” was left as it is.")
                     await finishTaskWrite(id, saying: nil, without: "")
-                    return false
+                    return nil
                 }
-                return true
             } catch {
                 notice = Notice(kind: .error, title: title, message: describe(error))
-                return false
+                return nil
             }
         }
     }
@@ -1196,7 +1202,7 @@ final class NotesModel {
     private func undoTaskDelete(_ id: String, _ removal: TaskRemoval) async {
         let offer = Notice.Undo.taskDelete(note: id, removal: removal)
         await enqueue {
-            let saved = await self.performTaskWrite(id, refusal: "The task was not put back") { text in
+            let written = await self.performTaskWrite(id, refusal: "The task was not put back") { text in
                 guard let next = removal.restored(in: text) else {
                     return .refuse(Notice(
                         kind: .error, title: "The task was not put back",
@@ -1204,7 +1210,7 @@ final class NotesModel {
                 }
                 return .write(next)
             }
-            guard saved else { return }
+            guard written != nil else { return }
             await self.finishTaskWrite(id, saying: "The task was put back", without: "it")
             if let kept = self.alertBeforeChange, kept.undo == offer, let path = try? self.store.read(id).meta.path {
                 kept.restore(path)

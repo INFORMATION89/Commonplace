@@ -114,7 +114,7 @@ struct NewTaskTests {
         #expect(rig.store.notes.count == 1 && rig.store.notes[id]!.text.hasSuffix("- [ ] two #task\n"))
     }
 
-    @Test func aNoteThatCannotHoldAnIdIsAskedAboutOnce() async {
+    @Test func aNoteWithNoIdIsRememberedByItsPathAndWrittenToAgain() async {
         let (first, remembered) = rig()
         first.store.add("launch-1", title: "Tasks", text: "a\n", hasId: false)
         #expect(await first.model.addTask("one") == .added)
