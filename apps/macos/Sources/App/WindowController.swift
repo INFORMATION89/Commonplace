@@ -959,13 +959,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     return !ids.isEmpty && ids.allSatisfy { pinned.contains($0) }
   }
   var isPinTargetPinned: Bool { isPinned(commandNoteIDs) }
-  /// A note without an id of its own cannot be pinned until it is first edited.
-  func canPin(_ ids: [String]) -> Bool {
-    guard let notes = library?.notes else { return false }
-    return !ids.isEmpty && ids.allSatisfy { id in
-      notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
-    }
-  }
+  /// Every note can be pinned: one whose file has no id line is given that line when it is pinned.
+  func canPin(_ ids: [String]) -> Bool { library != nil && !ids.isEmpty }
   var canPinTarget: Bool { canPin(commandNoteIDs) }
   /// "Pin Note"/"Pin Notes" for the menu, matching what the command acts on.
   func pinTitle(_ ids: [String]) -> String {

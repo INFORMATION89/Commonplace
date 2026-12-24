@@ -552,8 +552,7 @@ struct NoteListView: NSViewRepresentable {
         // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
         button.backgroundColor = .systemRed
       case .pin:
-        // A note whose file has no id of its own yet cannot be pinned until it is first edited.
-        guard isPinned || hit.meta.hasStableId else { return nil }
+        // A note whose file has no id yet is given that one line when it is pinned.
         button = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
           tableView?.rowActionsVisible = false
           view.actions.setPinned(id, !isPinned)
@@ -635,7 +634,7 @@ struct NoteListView: NSViewRepresentable {
     }
     let allPinned = ids.allSatisfy { view.pinned.contains($0) }
     let pin = ActionItem(allPinned ? "Unpin" : "Pin") { actions.setPinnedMany(ids, !allPinned) }
-    pin.isEnabled = hits.count == ids.count && hits.allSatisfy { view.pinned.contains($0.meta.id) || $0.meta.hasStableId }
+    pin.isEnabled = hits.count == ids.count
     menu.addItem(pin)
     if ids.count == 1 { menu.addItem(ActionItem("Show in Finder") { actions.showInFinder(hit) }) }
     menu.addItem(.separator())

@@ -13,6 +13,8 @@ protocol NoteStoring: AnyObject {
     func pinned() throws -> [String]
     func pin(_ id: String) throws
     func unpin(_ id: String) throws
+    /// Writes the id line a note's file lacks, nothing else, if the file is still the version `baseHash` names.
+    func ensureID(_ id: String, baseHash: String) throws -> NoteContent
     func read(_ id: String) throws -> NoteContent
     /// In `folder` ("" is Loose Notes), which must still be there: a note is never made somewhere else instead.
     func create(title: String?, folder: String) throws -> NoteContent
@@ -100,6 +102,9 @@ final class NoteStore: NoteStoring {
     func pinned() throws -> [String] { try vault.listPinned() }
     func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
     func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }
+    func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
+        try Self.write { try vault.ensureId(id: id, baseHash: baseHash) }
+    }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
