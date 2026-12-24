@@ -3,7 +3,7 @@
 **Design decisions brought into main · 23 December 2026 · Model: Claude Opus 5.6.** Documents only.
 
 - Done: the desk, sticky, notebook color, naming, link, task, typeface and paper decisions from several sessions are now in [the decision log](DECISIONS.md) and the design guides. Proposals and drafts keep their labels.
-- Next: the owner settles the Mac toolbar material. [D-112](DECISIONS.md) asks for translucent glass and [the desktop guide](DESIGN_DESKTOP.md) says the default material replaced it. Until then the decision log wins.
+- Settled: the Mac toolbar keeps its translucent glass ([D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request)). The desktop guide now says the same.
 - Risks: nothing here is built, and no entry authorizes implementation unless it says so. The linked design canvas is private.
 
 **Visual direction B chosen · 22 December 2026 · Model: Claude Opus 5.6.** An open book colors its list and page. [The guidance](LIST_AND_CANVAS.md#notebook-color-on-the-page) covers proposed values, checks and open questions. The Mac book screens are drawn (empty book, long titles, narrow windows, New Book and Book Info), and four choices from them are approved. The Android and Windows versions are not drawn. No implementation is authorized.
