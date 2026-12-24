@@ -440,8 +440,8 @@ enum NewTask {
     private static let blocks = "address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|header|main|menu|nav|ol|pre|script|section|style|table|textarea|ul"
 
     /// Whether a comment, formula or HTML block is still open at the end, where an added line would not show.
-    /// Front matter, fenced code and indented code are left out, quoted or not.
-    private static func leftOpen(_ text: String) -> Bool {
+    /// Front matter and indented code are left out, quoted or not, and so is fenced code unless counted.
+    fileprivate static func leftOpen(_ text: String, countingFences: Bool = false) -> Bool {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var start = 0
         if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { start = end + 1 }
@@ -498,7 +498,7 @@ enum NewTask {
                 depth = max(0, depth + shown.matches(of: opening).count - shown.matches(of: closing).count)
             }
         }
-        return comment || formula || hidden || depth > 0
+        return comment || formula || hidden || depth > 0 || (countingFences && fence != nil)
     }
 
     private struct Blocks {
@@ -581,30 +581,30 @@ struct TaskRemoval: Equatable {
     }
 
     /// The note as it is now with the text back where it was. Nil when the note changed there: the lines that
-    /// were before and after it must still meet, with everything on one side of them as it was. With nothing after
-    /// it, everything before it must be as it was. The line must also read as the same task again.
+    /// were before and after it must still meet, with everything on one side of them as it was. Blank lines alone
+    /// are too little to know a place by, so the other side is matched as far as its nearest line with something on
+    /// it. With nothing after the text, everything before it must be as it was. The place must be as open or closed
+    /// (code block, comment) as it was, and the line must read as the same task again.
     func restored(in current: String) -> String? {
         let now = Array(current.utf8), was = Array(text.utf8)
         let head = was[..<offset], tail = was[offset...]
-        func first(_ bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
-            bytes.firstIndex(of: 10).map { bytes[...$0] } ?? bytes
-        }
-        func last(_ bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
-            bytes.dropLast().lastIndex(of: 10).map { bytes[($0 + 1)...] } ?? bytes
-        }
         let at: Int
         if tail.isEmpty {
             // A line with no newline of its own would run into anything written since.
             guard now.starts(with: head), removed.utf8.last == 10 || now.count == head.count else { return nil }
             at = head.count
-        } else if now.starts(with: head), first(now[head.count...]).elementsEqual(first(tail)) {
+        } else if now.starts(with: head), Self.follows(tail, in: now[head.count...]) {
             at = head.count
         } else if now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail),
-                  last(now[..<(now.count - tail.count)]).elementsEqual(last(head)) {
+                  Self.precedes(head, in: now[..<(now.count - tail.count)]) {
             at = now.count - tail.count
         } else {
             return nil
         }
+        func open(_ bytes: ArraySlice<UInt8>) -> Bool {
+            NewTask.leftOpen(String(decoding: bytes, as: UTF8.self), countingFences: true)
+        }
+        guard open(now[..<at]) == open(head) else { return nil }
         let next = String(decoding: now[..<at] + Array(removed.utf8) + now[at...], as: UTF8.self)
         var line = removed.unicodeScalars.prefix { $0 != "\n" }
         if line.last == "\r" { line.removeLast() }
@@ -613,6 +613,43 @@ struct TaskRemoval: Equatable {
               back.removed.utf8.elementsEqual(removed.utf8), back.text.utf8.elementsEqual(current.utf8)
         else { return nil }
         return next
+    }
+
+    /// The lines of some bytes, each with its newline.
+    private static func pieces(_ bytes: ArraySlice<UInt8>) -> [ArraySlice<UInt8>] {
+        var lines: [ArraySlice<UInt8>] = []
+        var start = bytes.startIndex
+        while start < bytes.endIndex {
+            let end = bytes[start...].firstIndex(of: 10).map { $0 + 1 } ?? bytes.endIndex
+            lines.append(bytes[start..<end])
+            start = end
+        }
+        return lines
+    }
+
+    private static func isBlank(_ line: ArraySlice<UInt8>) -> Bool {
+        line.allSatisfy { [9, 10, 13, 32].contains($0) }
+    }
+
+    /// Whether `now` goes on as `tail` did, up to its first line with something on it. A `tail` of blank lines must
+    /// be all that is left.
+    private static func follows(_ tail: ArraySlice<UInt8>, in now: ArraySlice<UInt8>) -> Bool {
+        let was = pieces(tail)
+        guard let anchor = was.firstIndex(where: { !isBlank($0) }) else { return now.elementsEqual(tail) }
+        let lines = pieces(now)
+        return lines.count > anchor && zip(was[...anchor], lines).allSatisfy { $0.elementsEqual($1) }
+    }
+
+    /// Whether `now` ends as `head` did, from its last line with something on it. A `head` of blank lines, after any
+    /// front matter, must be all there is.
+    private static func precedes(_ head: ArraySlice<UInt8>, in now: ArraySlice<UInt8>) -> Bool {
+        let was = pieces(head)
+        func fence(_ line: ArraySlice<UInt8>) -> Bool { line.filter { $0 != 10 && $0 != 13 }.elementsEqual("---".utf8) }
+        var body = 0
+        if let first = was.first, fence(first), let end = was.dropFirst().firstIndex(where: fence) { body = end + 1 }
+        guard let anchor = was[body...].lastIndex(where: { !isBlank($0) }) else { return now.elementsEqual(head) }
+        let lines = pieces(now), ending = was[anchor...]
+        return lines.count >= ending.count && zip(ending, lines.suffix(ending.count)).allSatisfy { $0.elementsEqual($1) }
     }
 }
 

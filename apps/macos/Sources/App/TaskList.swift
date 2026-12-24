@@ -64,6 +64,8 @@ struct TaskList: View {
     let open = TaskGroup.adding(drafted, to: sections.filter { $0.group != .completed })
     let done = allowsCompleted ? sections.first { $0.group == .completed }?.tasks ?? [] : []
     let shown = open.flatMap(\.tasks) + (showsCompleted ? done : [])
+    // Delete checks a task against its note's tasks as they were when the row or key was built.
+    let all = notes.tasks
     VStack(spacing: 0) {
       ScrollViewReader { scroll in
         // No List selection: the system would paint its own fill. A row is chosen from its own click and Up and
@@ -73,7 +75,7 @@ struct TaskList: View {
           ForEach(open, id: \.group) { section in
             Section {
               ForEach(section.tasks) { item in
-                row(item, calendar: calendar).underHeading(item.id == section.tasks.first?.id)
+                row(item, of: all, calendar: calendar).underHeading(item.id == section.tasks.first?.id)
               }
               if drafted == section.group { draftRow(calendar: calendar).underHeading(section.tasks.isEmpty).id(Self.draftRow) }
             } header: {
@@ -89,7 +91,7 @@ struct TaskList: View {
           if !done.isEmpty {
             Section {
               if showsCompleted {
-                ForEach(done) { item in row(item, calendar: calendar).underHeading(item.id == done.first?.id) }
+                ForEach(done) { item in row(item, of: all, calendar: calendar).underHeading(item.id == done.first?.id) }
               }
             } header: {
               Button { showsCompleted.toggle() } label: {
@@ -120,7 +122,7 @@ struct TaskList: View {
           step(press.key == .upArrow ? -1 : 1, in: shown, scroll: scroll)
         }
         // A held key acts once: a repeating task must not move on twice.
-        .onKeyPress(keys: [.return, .space, .escape, .delete, .deleteForward, "d", "r"], phases: .down) { press in key(press, in: shown) }
+        .onKeyPress(keys: [.return, .space, .escape, .delete, .deleteForward, "d", "r"], phases: .down) { press in key(press, in: shown, of: all) }
         // The list is built again on coming back to Tasks: the chosen row is brought back into view.
         .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
         .onChange(of: notes.draftFocus) {
@@ -223,13 +225,13 @@ struct TaskList: View {
     if field != .rename(item.id) { field = .list }
   }
 
-  private func key(_ press: KeyPress, in shown: [NoteTask]) -> KeyPress.Result {
+  private func key(_ press: KeyPress, in shown: [NoteTask], of all: [NoteTask]) -> KeyPress.Result {
     guard keysAreTheLists, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
     switch press.key {
     case .escape: dismiss()
     case .delete, .deleteForward:
       guard press.modifiers.isEmpty else { return .ignored }
-      remove(item)
+      remove(item, of: all)
     case .return: press.modifiers.contains(.command) ? open(item) : rename(item)
     case .space: check(item)
     case "d" where press.modifiers.isEmpty: schedule(item, .due)
@@ -323,7 +325,7 @@ struct TaskList: View {
 
   // MARK: Rows
 
-  private func row(_ item: NoteTask, calendar: Calendar) -> some View {
+  private func row(_ item: NoteTask, of all: [NoteTask], calendar: Calendar) -> some View {
     let chosen = notes.taskSelection == item.id
     let overdue = TaskGroup(item.task, now: Date(), calendar: calendar) == .overdue
     return HStack(alignment: .firstTextBaseline) {
@@ -348,7 +350,7 @@ struct TaskList: View {
             .accessibilityAddTraits(.isLink)
             .accessibilityAction { open(item) }
         } more: {
-          actions(item)
+          actions(item, of: all)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -362,7 +364,7 @@ struct TaskList: View {
         ScheduleSheet.editing(first, notes: notes, focus: asked.focus) { panel = nil }
       }
     }
-    .contextMenu { actions(item) }
+    .contextMenu { actions(item, of: all) }
     .swipeActions(edge: .leading) {
       if item.canCheck() {
         Button { check(item) } label: {
@@ -372,7 +374,7 @@ struct TaskList: View {
       }
     }
     .swipeActions(edge: .trailing) {
-      Button { remove(item) } label: { Label("Delete", systemImage: "trash") }.tint(.red)
+      Button { remove(item, of: all) } label: { Label("Delete", systemImage: "trash") }.tint(.red)
       if canSchedule(item) {
         Button { schedule(item, .due) } label: { Label("Date", systemImage: "calendar") }.tint(.orange)
       }
@@ -383,13 +385,14 @@ struct TaskList: View {
     .accessibilityLabel(overdue ? "Overdue, \(item.task.title)" : item.task.title)
     .accessibilityAddTraits(chosen ? .isSelected : [])
     .accessibilityAction { choose(item) }
-    .accessibilityActions { actions(item) }
+    .accessibilityActions { actions(item, of: all) }
   }
 
   // MARK: Deleting
 
-  private func remove(_ item: NoteTask) {
-    let shown = notes.tasks.filter { $0.noteID == item.noteID }
+  /// `item` and `all` come from the same moment: read now, `all` could hide that a twin has since gone.
+  private func remove(_ item: NoteTask, of all: [NoteTask]) {
+    let shown = all.filter { $0.noteID == item.noteID }
     Task { await delete(item, shown: shown) }
   }
 
@@ -434,7 +437,7 @@ struct TaskList: View {
     }
   }
 
-  @ViewBuilder private func actions(_ item: NoteTask) -> some View {
+  @ViewBuilder private func actions(_ item: NoteTask, of all: [NoteTask]) -> some View {
     Button("Open in Note") { open(item) }
     if canRename(item) { Button("Rename") { rename(item) } }
     if item.canCheck() { Button(item.task.done ? "Mark as Not Done" : "Mark as Done") { check(item) } }
@@ -443,7 +446,7 @@ struct TaskList: View {
       TaskOptions(schedule: item.task.schedule, set: { set(item, $0) }, custom: { schedule(item, $0) }).all
     }
     Divider()
-    Button("Delete", role: .destructive) { remove(item) }
+    Button("Delete", role: .destructive) { remove(item, of: all) }
   }
 
   // MARK: The new task

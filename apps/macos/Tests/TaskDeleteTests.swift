@@ -73,6 +73,28 @@ struct TaskRemovalTests {
         #expect(found.restored(in: "a\n\n```\ncode\n") == "a\n\n- [ ] x #task\n```\ncode\n")
     }
 
+    /// A blank line by itself would match in any section.
+    @Test func undoNeedsTheLastLineWithWordsOnItNotJustABlankOne() throws {
+        let found = try #require(removal("# A\n\n- [ ] x #task\n\n# B\n", line: 3))
+        #expect(found.restored(in: "# Other\nzzz\n\n\n# B\n") == nil)
+        #expect(found.restored(in: "# Other\n\n# A\n\n\n# B\n") == "# Other\n\n# A\n\n- [ ] x #task\n\n# B\n")
+        let first = try #require(removal("\n- [ ] x #task\nc\n", line: 2))
+        #expect(first.restored(in: "# Other\n\nc\n") == nil)
+        let front = try #require(removal("---\nid: 1\n---\n\n- [ ] x #task\nc\n", line: 5))
+        #expect(front.restored(in: "---\nid: 1\n---\nzzz\n---\n\nc\n") == nil)
+    }
+
+    @Test func undoNeedsTheNextLineWithWordsOnItNotJustABlankOne() throws {
+        let found = try #require(removal("- [ ] x #task\n\n# A\n", line: 1))
+        #expect(found.restored(in: "\n# Other\n") == nil)
+        #expect(found.restored(in: "\n# A\nmore\n") == "- [ ] x #task\n\n# A\nmore\n")
+    }
+
+    @Test(arguments: ["<!--", "```"]) func undoStaysOutOfWhatWasOpenedAboveSince(mark: String) throws {
+        let found = try #require(removal("a\nb\n- [ ] x #task\nc\n", line: 3))
+        #expect(found.restored(in: "\(mark)\nmore\nb\nc\n") == nil)
+    }
+
     @Test func undoOfTheLastLineRefusesWhatWouldGoUnderItOrRunIntoIt() throws {
         let ended = try #require(removal("a\n- [ ] x #task\n", line: 2))
         #expect(ended.restored(in: "a\nmore\n") == "a\n- [ ] x #task\nmore\n")
@@ -149,6 +171,19 @@ struct TaskDeleteTests {
         rig.store.changeOutside("a", text: theirs)
         #expect(await rig.model.deleteTask(chosen, shown: shown, agreed: agreed) == .refused)
         #expect(rig.store.notes["a"]!.text == theirs && rig.store.notes.count == 1)
+    }
+
+    /// The list may be read again between the right-click and the choice: what the menu was built from still counts.
+    @Test func aTwinIsKeptWhenTheListWasReadAgainBeforeTheChoice() async {
+        let line = "- [ ] one #task\n"
+        let (rig, note) = await listed(line + line)
+        let chosen = rig.model.tasks[0]
+        let shown = rig.model.tasks
+        let theirs = String(note.text.dropLast(line.count))
+        rig.store.changeOutside("a", text: theirs)
+        await rig.model.showTasks()
+        #expect(await rig.model.deleteTask(chosen, shown: shown) == .refused)
+        #expect(rig.store.notes["a"]!.text == theirs)
     }
 
     @Test func aDeleteThatFailsWritesNothingAndOffersNoUndo() async {
