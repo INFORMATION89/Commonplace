@@ -382,12 +382,10 @@ struct NoteListView: NSViewRepresentable {
       }
       table.endUpdates()
     }
-    // What follows each visible line may have changed, and existing headings follow the current paper:
-    // a row created before an appearance or palette change would otherwise keep the old heading colour.
+    // What follows each visible line may have changed.
     table.enumerateAvailableRowViews { view, index in
       guard let row = view as? NoteRowView else { return }
       row.beforeHeading = new.indices.contains(index + 1) && new[index + 1].isHeading
-      row.headingPaper = new.indices.contains(index) && new[index].isHeading ? paper : nil
     }
     // A line that stayed but reads differently (a new title or preview) is redrawn alone.
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -451,10 +449,6 @@ struct NoteListView: NSViewRepresentable {
     rows.indices.contains(row) && rows[row].isHeading
   }
 
-  /// From macOS 26 the list has no lead row: the first heading is directly under the header, and it is this much taller so its
-  /// label sits clear of the header at rest. Pinned, it is the same row.
-  private func room(at row: Int) -> CGFloat { row == 0 && view?.reachesTop == true && rows[row].isHeading ? Metric.firstHeadingRoom : 0 }
-
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
     rows.indices.contains(row) && rows[row].isSelectable
   }
@@ -462,7 +456,7 @@ struct NoteListView: NSViewRepresentable {
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
     guard rows.indices.contains(row) else { return Metric.listRow.heading }
     if case .lead = rows[row] { return Metric.listLead }
-    guard !rows[row].isHeading else { return Metric.listRow.heading + room(at: row) }
+    guard !rows[row].isHeading else { return ListHeading.height }
     if rows[row].container != nil { return NoteCell.height(RowDetail(), compact: true) }
     return NoteCell.height(view?.details[rows[row].id] ?? RowDetail(), compact: view?.density == .compact)
   }
@@ -474,7 +468,6 @@ struct NoteListView: NSViewRepresentable {
     view.isHeading = isHeading
     view.isLead = rows.indices.contains(row) && rows[row] == .lead
     view.setAccessibilityElement(!view.isLead)
-    view.headingPaper = isHeading ? paper : nil
     view.tint = tint(at: row)
     view.beforeHeading = rows.indices.contains(row + 1) && rows[row + 1].isHeading
     return view
@@ -493,7 +486,7 @@ struct NoteListView: NSViewRepresentable {
     case .heading(let id, let title, let count):
       let cell = tableView.makeView(withIdentifier: NoteHeadingCell.reuse, owner: nil) as? NoteHeadingCell ?? NoteHeadingCell()
       // A book's group carries the book's symbol and color; other groups are words only.
-      cell.show(HeadingCount(title: title, count: count), book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil, room: room(at: row))
+      cell.show(HeadingCount(title: title, count: count), book: id.hasPrefix("book-") ? view?.books[String(id.dropFirst("book-".count))] : nil)
       return cell
     case .container(let child):
       let cell = tableView.makeView(withIdentifier: ContainerCell.reuse, owner: nil) as? ContainerCell ?? ContainerCell()
@@ -660,18 +653,14 @@ private final class NoteRowView: NSTableRowView {
   var isLead = false
   /// The line above a heading draws no separator (as in Apple Notes), so none shows there while rows slide past it.
   var beforeHeading = false { didSet { if beforeHeading != oldValue { needsDisplay = true } } }
-  var headingPaper: NSColor? { didSet { needsDisplay = true } }
   var tint: NSColor? { didSet { needsDisplay = true } }
   override var isSelected: Bool { didSet { needsDisplay = true } }
   override var isFloating: Bool { didSet { if isFloating != oldValue { needsDisplay = true } } }
   override func drawBackground(in dirtyRect: NSRect) {
     if isLead { return }
-    if isHeading {
-      guard isFloating, let headingPaper else { return }
-      headingPaper.setFill()
-      bounds.fill()
-    } else {
-      super.drawBackground(in: dirtyRect)
+    // A heading is the system's own group row, untouched: it gives the material and line while it floats.
+    super.drawBackground(in: dirtyRect)
+    if !isHeading {
       // The paper gives way to the system's selection, and to a person who asked for more contrast.
       guard let tint, !isSelected, !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
       let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -693,13 +682,12 @@ private final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
   private let label = NSTextField(labelWithString: "")
   private let symbol = NSImageView()
-  private var centered: NSLayoutConstraint?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
     identifier = Self.reuse
     // A small, quiet section label (as Apple Notes draws its date groups): semibold, secondary colour.
-    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    label.font = .systemFont(ofSize: ListHeading.fontSize, weight: .semibold)
     label.textColor = .secondaryLabelColor
     label.lineBreakMode = .byTruncatingMiddle
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -709,19 +697,15 @@ private final class NoteHeadingCell: NSTableCellView {
     line.spacing = Metric.headingSymbolGap
     line.translatesAutoresizingMaskIntoConstraints = false
     addSubview(line)
-    let centered = line.centerYAnchor.constraint(equalTo: centerYAnchor)
     NSLayoutConstraint.activate([
-      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metric.gap),
-      line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metric.gap),
-      centered,
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ListHeading.margin),
+      line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -ListHeading.margin),
+      line.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
-    self.centered = centered
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ heading: HeadingCount, book: BookAppearance?, room: CGFloat) {
-    // A taller row (the first heading under the header) keeps its label in the lower part, `room` clear of the top.
-    centered?.constant = room / 2
+  func show(_ heading: HeadingCount, book: BookAppearance?) {
     // The word keeps the label's colour; the number is lighter.
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = label.lineBreakMode
