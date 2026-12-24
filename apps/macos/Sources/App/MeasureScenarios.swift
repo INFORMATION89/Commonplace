@@ -51,6 +51,7 @@
       "fades": fades,
       "task-click": { _ = await clickTask() },
       "task-delete": deleteTask,
+      "hidden-keys": hiddenKeys,
     ]
 
     // MARK: Places
@@ -207,7 +208,7 @@
 
     private static func listScroll() -> NSScrollView? {
       let found: [NSScrollView] = Checks.views(NSScrollView.self, in: controller.noteList?.viewController.view)
-      return found.filter { $0.documentView is NSTableView }.max { $0.frame.height < $1.frame.height }
+      return found.filter { $0.documentView is NSTableView && !$0.isHiddenOrHasHiddenAncestor }.max { $0.frame.height < $1.frame.height }
     }
 
     /// A wheel movement handed straight to the list, so its own scrolling runs; nothing is posted to the system.
@@ -344,6 +345,42 @@
       return found
     }
 
+    private static func press(_ characters: String, _ code: UInt16) {
+      for type in [NSEvent.EventType.keyDown, .keyUp] {
+        Measure.window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: Measure.window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+      }
+    }
+
+    /// The note and task lists stay built while another page shows. Keys pressed there must not reach them.
+    private static func hiddenKeys() async {
+      let before = files()
+      func pressAll(_ place: String) async {
+        // Delete, Forward Delete, Space and Return: each changes a note or a task in the list that has it.
+        for (characters, code) in [("\u{7F}", 51), ("\u{F728}", 117), (" ", 49), ("\r", 36)] as [(String, UInt16)] {
+          press(characters, code)
+          await Measure.pause(300)
+        }
+        Measure.check(files() == before, "keys pressed \(place) change no note file")
+      }
+      guard await clickTask() else { return }
+      await showNotes()
+      await Measure.pause(500)
+      await pressAll("in Notes, after a task was chosen,")
+      controller.focusListRow()
+      await Measure.pause(300)
+      Measure.check(controller.focusIsInList, "the note list had the keyboard")
+      await showTasks()
+      await Measure.pause(500)
+      Measure.check((Measure.window.firstResponder as? NSView)?.isHiddenOrHasHiddenAncestor != true, "the hidden note list gave up the keyboard")
+      await pressAll("in Tasks, after the note list had the keyboard,")
+      await showDeleted()
+      await Measure.pause(500)
+      controller.focusListRow()
+      await Measure.pause(300)
+      await pressAll("in Recently Deleted, after Go to Note List,")
+    }
+
     private static func deleteTask() async {
       guard await clickTask(), let item = notes.openedTask else { return }
       let before = files()
@@ -351,10 +388,7 @@
       var start = CACurrentMediaTime()
       func send(_ characters: String, _ code: UInt16) async {
         start = CACurrentMediaTime()
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-          Measure.window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: Measure.window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
-        }
+        press(characters, code)
         for _ in 0..<150 where after == before {
           await Measure.pause(20)
           after = files()

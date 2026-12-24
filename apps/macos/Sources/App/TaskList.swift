@@ -21,6 +21,8 @@ struct TaskList: View {
   let pastReminders: Bool
   /// Before macOS 26 the header is above the list and a first row of room leads it; from macOS 26 the bar's padding gives that room.
   var leads = true
+  /// False while another page covers the list, which stays built.
+  var onScreen = true
 
   /// The date panel that is open, by the row it belongs to.
   private struct Panel: Equatable {
@@ -123,8 +125,17 @@ struct TaskList: View {
         .onKeyPress(keys: [.return, .space, .escape, .delete, .deleteForward, "d", "r"], phases: .down) { press in key(press, in: shown, of: all) }
         // Edit > Delete. The key itself is taken above, once per press, and does the same.
         .onDeleteCommand(perform: chosen(in: shown).map { item in { remove(item, of: all) } })
-        // The list is built again on coming back to Tasks: the chosen row is brought back into view.
-        .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
+        // Coming to Tasks brings the chosen row into view.
+        .onChange(of: onScreen, initial: true) { reveal(scroll) }
+        // Another view starts at its top, or at the chosen task where it has it. The first row scrolled to the bottom
+        // stops at the top, so its heading stays above it.
+        .onChange(of: notes.taskView) {
+          if let chosen = shown.first(where: { $0.id == notes.taskSelection }) {
+            scroll.scrollTo(chosen.id)
+          } else if let first = shown.first {
+            scroll.scrollTo(first.id, anchor: .bottom)
+          }
+        }
         .onChange(of: notes.draftFocus) {
           scroll.scrollTo(Self.draftRow)
           field = .draft
@@ -133,7 +144,7 @@ struct TaskList: View {
       .overlay {
         if open.isEmpty, notes.taskDraft == nil { empty }
       }
-      .arriving(notes.taskView)
+      .refading(notes.taskView)
     }
     .onChange(of: field) { old, new in
       if case .rename(let id) = old, new != old { Task { await notes.commitRename(id) } }
@@ -149,11 +160,8 @@ struct TaskList: View {
     .onChange(of: notes.taskView) { letGo() }
     .onChange(of: notes.query) { letGo() }
     .onChange(of: pastReminders) { letGo() }
-    .onAppear { clicks.watch { dismiss() } }
-    .onDisappear {
-      letGo()
-      clicks.stop()
-    }
+    .onChange(of: onScreen, initial: true) { follow() }
+    .onDisappear { leave() }
     .confirmationDialog(
       "Delete this task and what is under it?",
       isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
@@ -165,6 +173,23 @@ struct TaskList: View {
       let count = asked.found.nested
       Text("“\(asked.item.task.title)” has \(count) \(count == 1 ? "line" : "lines") under it, which \(count == 1 ? "is" : "are") deleted too.")
     }
+  }
+
+  private func reveal(_ scroll: ScrollViewProxy) {
+    if onScreen, let chosen = notes.taskSelection { scroll.scrollTo(chosen) }
+  }
+
+  private func follow() {
+    if onScreen { clicks.watch { dismiss() } } else { leave() }
+  }
+
+  /// Another page takes this one's place: nothing opened from the list stays up, and it gives up the keyboard.
+  private func leave() {
+    letGo()
+    clicks.stop()
+    panel = nil
+    removal = nil
+    field = nil
   }
 
   /// A click on empty space, or Escape: nothing stays chosen, and a typed new task is added.

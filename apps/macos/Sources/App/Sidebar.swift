@@ -680,6 +680,8 @@ private struct NoteDropDelegate: DropDelegate {
 
 /// The notes of the library, grouped by date, with search (or the deleted ones) and the app's messages.
 struct Sidebar: View {
+  /// Set once Tasks has been shown: its list is then kept.
+  @State private var keepsTasks = false
   let notes: NotesModel
   let library: Library?
   @Bindable var state: SidebarState
@@ -743,14 +745,21 @@ struct Sidebar: View {
     }
   }
 
-  /// Notes, Tasks and Recently Deleted replace each other: the new one fades in (`arriving`) while the header bar above stays.
-  @ViewBuilder private var content: some View {
-    Group {
-      if notes.showingDeleted { deleted }
-      else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders, leads: barAbove) }
-      else { list }
+  /// Notes, Tasks and Recently Deleted replace each other: the new one fades in while the header bar above stays. The note
+  /// and task lists stay built once shown, because building their rows again takes long enough to be seen.
+  private var content: some View {
+    let tasks = notes.showingTasks && !notes.showingDeleted
+    return ZStack {
+      list.page(shown: !notes.showingTasks && !notes.showingDeleted)
+      if tasks || keepsTasks {
+        TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders, leads: barAbove, onScreen: tasks)
+          .page(shown: tasks, fadesFirst: true)
+      }
+      Group { if notes.showingDeleted { deleted } }
+        .arriving(notes.showingDeleted)
+        .zIndex(notes.showingDeleted ? 1 : 0)
     }
-    .arriving(notes.showingDeleted ? "deleted" : notes.showingTasks ? "tasks" : "notes")
+    .onChange(of: tasks, initial: true) { if tasks { keepsTasks = true } }
   }
 
   private var list: some View {
@@ -794,7 +803,8 @@ struct Sidebar: View {
       stickyItems: { hit in StickyMenu.items(hit.meta.id, stable: hit.meta.hasStableId, notes) })
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: surface, coloredTitles: AppConfig.colorsTitlesByBook && !notes.scopeIsBook, actions: actions,
-      place: "\(notes.scope)", query: notes.query, memory: state.memory, reachesTop: !barAbove, selected: { count in
+      place: "\(notes.scope)", query: notes.query, memory: state.memory, reachesTop: !barAbove,
+      shown: !notes.showingTasks && !notes.showingDeleted, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })

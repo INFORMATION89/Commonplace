@@ -207,11 +207,48 @@ extension View {
 
   /// The same incoming fade for content that is replaced when `key` changes; what was there goes at once. It builds the
   /// content anew, so a view that must keep its place uses `Motion.arrive` instead.
+  /// A page that stays built while another shows, so coming back costs no rebuild. It fades in as `arriving` does; hidden,
+  /// it takes no click, key or VoiceOver. `fadesFirst` is for one built when it is first shown.
+  @MainActor func page(shown: Bool, fadesFirst: Bool = false) -> some View {
+    refading(shown, fadesFirst: fadesFirst)
+      .opacity(shown ? 1 : 0)
+      .zIndex(shown ? 1 : 0)
+      .allowsHitTesting(shown)
+      .disabled(!shown)
+      .accessibilityHidden(!shown)
+  }
+  /// The same incoming fade without building anything anew, for a list whose rows mostly stay: what `key` chose is there
+  /// at once, faded in from nothing.
+  @MainActor func refading(_ key: some Hashable, fadesFirst: Bool = false) -> some View {
+    modifier(Refade(key: AnyHashable(key), still: Motion.still, fadesFirst: fadesFirst))
+  }
   @MainActor func arriving(_ key: some Hashable) -> some View {
     VStack(spacing: 0) {
       self.id(key).transition(.asymmetric(insertion: .opacity, removal: .identity))
     }
     .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: key)
+  }
+}
+
+/// The fade starts a turn after the change, when the new rows are laid out: timed from the change itself, a slow layout
+/// would use it up.
+private struct Refade: ViewModifier {
+  let key: AnyHashable
+  let still: Bool
+  @State private var drawn: AnyHashable?
+
+  init(key: AnyHashable, still: Bool, fadesFirst: Bool) {
+    self.key = key
+    self.still = still
+    _drawn = State(initialValue: fadesFirst ? nil : key)
+  }
+
+  func body(content: Content) -> some View {
+    let arrived = still || drawn == key
+    content
+      .opacity(arrived ? 1 : 0)
+      .animation(arrived && !still ? .easeIn(duration: Timing.arrive) : nil, value: drawn)
+      .task(id: key) { drawn = key }
   }
 }
 

@@ -78,6 +78,8 @@ struct NoteListView: NSViewRepresentable {
   /// True from macOS 26: the list reaches the column's top and the system keeps its first row clear of the toolbar and the
   /// header accessory. Before that it starts below the header, with an empty room first.
   var reachesTop = false
+  /// False while another page covers the list, which stays built.
+  var shown = true
   /// The lines the table draws: the rows, led by the empty room under the header.
   var lines: [ListRow] { reachesTop ? rows : ListRow.withLead(rows) }
   /// Told how many notes are selected.
@@ -128,6 +130,13 @@ struct NoteListView: NSViewRepresentable {
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     context.coordinator.update(self)
+    // Truly hidden, so its rows are out of the key loop and give up the keyboard. A selection does not outlast leaving.
+    guard scroll.isHidden == shown else { return }
+    scroll.isHidden = !shown
+    if !shown {
+      context.coordinator.remember()
+      context.coordinator.forgetSelection()
+    }
   }
 
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: NoteListCoordinator) {

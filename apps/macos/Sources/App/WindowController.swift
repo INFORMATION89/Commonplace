@@ -989,11 +989,15 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     else { return [] }
     return coordinator.selectedNoteIDs
   }
-  /// The note list's table, wherever it sits in the column's view.
+  /// The table of the list that is showing, wherever it sits in the column's view. The note list stays built under Tasks,
+  /// hidden, so it is looked for first and hidden tables are passed over. A page drawn over the task list comes after it, so
+  /// the search runs from the last view.
   private var noteTable: NSTableView? {
     guard let view = noteList?.viewController.view else { return nil }
-    func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
-    return table(view)
+    func table<T: NSTableView>(_ view: NSView, _ kind: T.Type) -> T? {
+      view.isHidden ? nil : (view as? T) ?? view.subviews.reversed().lazy.compactMap { table($0, kind) }.first
+    }
+    return table(view, NoteTableView.self) ?? table(view, NSTableView.self)
   }
   /// Moves the keyboard to the open note's row in the list, if the list is showing.
   func focusListRow() {

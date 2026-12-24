@@ -349,6 +349,7 @@
         values["stall_worst_ms"] = milliseconds(stalls[stalls.count - 1])
         line += ", median \(milliseconds(times[times.count / 2])) ms, worst \(milliseconds(times[times.count - 1])) ms, longest stall \(milliseconds(stalls[stalls.count - 1])) ms, each visit \(rest.compactMap(\.first).map { Int(($0 * 1000).rounded()) })"
       }
+      line += " stalls \(samples.map { Int(($0.stall * 1000).rounded()) })"
       // A missing frame count is a remark, not a skipped measurement: the times stand without it.
       if samples.allSatisfy({ $0.late != nil }) {
         values["late_frames"] = samples.map { $0.late ?? 0 }
