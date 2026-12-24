@@ -62,6 +62,12 @@ fn is_mapping(body: &str) -> bool {
     }
 }
 
+/// Whether the text opens a front matter block (`---` on the first line) that is never closed. Adding an `id:` there would
+/// stack a second block on top of text the person may have meant as a rule or a heading underline, so it is refused.
+pub fn has_unclosed_block(text: &str) -> bool {
+    (text.starts_with("---\r\n") || text.starts_with("---\n")) && find_block(text).is_none()
+}
+
 pub fn read_id(text: &str) -> IdState {
     let Some(block) = find_block(text) else {
         return IdState::Missing;

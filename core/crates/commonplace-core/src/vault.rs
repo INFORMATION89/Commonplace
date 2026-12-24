@@ -242,6 +242,56 @@ impl Vault {
         })
     }
 
+    /// Gives a note that has no `id:` line of its own the one it already has in memory, so it can be pinned. This is the only
+    /// write besides a first edit that adds an id (D-006), and it is asked for, never done on opening, listing or launch.
+    ///
+    /// `base_hash` is the hash of the version the caller last read. If the file is no longer that version, nothing is written
+    /// and `Conflict` is returned. A note that already has an id is returned as it is, with no write. Only the `id:` line is
+    /// added (a front matter block is made if there is none): every other byte, including the byte-order mark, the line
+    /// endings and the end of the file, stays. Front matter that is not a plain key/value block, an `id:` that is not a UUID,
+    /// and a block that is never closed are refused with `InvalidName` and nothing is written.
+    pub fn ensure_id(&self, id: &str, base_hash: &str) -> Result<NoteContent> {
+        let mut ids = self.lock();
+        let relative = self.locate(&mut ids, id)?;
+        let disk = self.read(&relative)?.ok_or(Error::NotFound)?;
+        if hash(&disk) != base_hash {
+            return Err(Error::Conflict);
+        }
+        let bom = disk.starts_with(BOM.as_bytes());
+        let text = strip_bom_str(&disk)?;
+        match frontmatter::read_id(text) {
+            IdState::Uuid(..) => return self.content(id, &relative, &disk),
+            IdState::Foreign => {
+                return Err(refused(
+                    "the note's own id: line is not an id Commonplace can use",
+                ))
+            }
+            IdState::Unsupported => {
+                return Err(refused(
+                    "the note's front matter is not a plain list of keys",
+                ))
+            }
+            IdState::Missing => {}
+        }
+        if frontmatter::has_unclosed_block(text) {
+            return Err(refused("the note's front matter is never closed"));
+        }
+        let Some(with_id) = frontmatter::insert_id(text, id) else {
+            return Err(refused("the note's front matter cannot take an id"));
+        };
+        let bytes = encode(&with_id, bom);
+        self.keep_history(id, &disk)?;
+        let path = self.resolve(&relative)?;
+        let written = fsio::replace(&path, &bytes, || {
+            fs::read(&path).is_ok_and(|now| hash(&now) == base_hash)
+        })?;
+        if !written {
+            return Err(Error::Conflict);
+        }
+        self.remember_written(id, &bytes);
+        self.content(id, &relative, &bytes)
+    }
+
     /// Renames the file. Its bytes, including the `id:`, are not touched.
     pub fn rename_note(&self, id: &str, new_title: &str) -> Result<NoteMeta> {
         let mut ids = self.lock();
@@ -939,4 +989,10 @@ fn is_note_name(name: &str) -> bool {
 
 fn stem_of(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+fn refused(reason: &str) -> Error {
+    Error::InvalidName {
+        reason: reason.to_owned(),
+    }
 }
