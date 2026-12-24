@@ -538,6 +538,10 @@ struct RepeatMoveTests {
     #expect(asked.allNext == nil)
   }
 
+  @Test func bothAnswersBeingFinalIsStillAsked() {
+    #expect(move("- [ ] a 📅 2027-01-25 🔁 every week until 2027-01-11", to: "2027-01-11") != nil)
+  }
+
   @Test func anOverdueTaskStillGoesPastToday() throws {
     let asked = try #require(move("- [ ] a 📅 2027-01-04 🔁 every week", to: "2027-01-06", now: "2027-02-03"))
     #expect(asked.onlyNext == day("2027-02-08"))

@@ -199,8 +199,9 @@ enum DateChange {
             return read.due
         }
         let onlyNext = following(only), allNext = following(all)
-        // A postponed date put back on the rule's days: nothing lies between, so no original day is needed.
-        guard !sameDays || onlyNext != allNext else {
+        // A postponed date put back on the rule's days: nothing lies between, so no original day is needed. With both
+        // completions final the two can still differ once the end day is moved later, so that is asked about.
+        guard !sameDays || onlyNext != allNext || onlyNext == nil else {
             self = .write(all)
             return
         }

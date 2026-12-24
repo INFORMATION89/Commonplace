@@ -240,3 +240,56 @@ extension TaskView {
     }
   }
 }
+
+/// The words on a task's date, reminder and repeat buttons, the same in the list and in a note.
+enum TaskChipText {
+  /// "Today", "Tomorrow", "Yesterday", else "January 15" or the short "Jan 15", with the year when it is another one.
+  static func day(_ day: Day, short: Bool, today: Day, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+    if day == today { return "Today" }
+    if day == today.adding(days: 1) { return "Tomorrow" }
+    if day == today.adding(days: -1) { return "Yesterday" }
+    return format(day, minutes: nil, calendar: calendar, locale: locale) {
+      $0.setLocalizedDateFormatFromTemplate((short ? "MMMd" : "MMMMd") + (day.year == today.year ? "" : "yyyy"))
+    }
+  }
+
+  static func time(_ day: Day, minutes: Int, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+    format(day, minutes: minutes, calendar: calendar, locale: locale) {
+      $0.dateStyle = .none
+      $0.timeStyle = .short
+    }
+  }
+
+  static func due(_ schedule: Schedule, short: Bool, today: Day, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String? {
+    guard let due = schedule.due else { return nil }
+    let date = day(due, short: short, today: today, calendar: calendar, locale: locale)
+    guard let minutes = schedule.dueMinutes else { return date }
+    return "\(date), \(time(due, minutes: minutes, calendar: calendar, locale: locale))"
+  }
+
+  /// The time alone when it rings on the day the task is due.
+  static func reminder(_ schedule: Schedule, short: Bool, today: Day, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String? {
+    guard let moment = schedule.reminder else { return nil }
+    let at = time(moment.day, minutes: moment.minutes, calendar: calendar, locale: locale)
+    if moment.day == schedule.due { return at }
+    return "\(day(moment.day, short: short, today: today, calendar: calendar, locale: locale)), \(at)"
+  }
+
+  static func repetition(_ schedule: Schedule, today: Day) -> String? {
+    let rule = schedule.rule
+    guard !rule.isEmpty else { return nil }
+    return Repeat.choices(current: rule, due: schedule.due ?? today).first { $0.rule == rule }?.name
+  }
+
+  private static func format(
+    _ day: Day, minutes: Int?, calendar: Calendar, locale: Locale, _ style: (DateFormatter) -> Void
+  ) -> String {
+    let format = DateFormatter()
+    format.locale = locale
+    format.calendar = calendar
+    format.timeZone = calendar.timeZone
+    style(format)
+    // Noon keeps a date without a time clear of a clock change.
+    return format.string(from: day.date(minutes: minutes ?? 12 * 60, calendar) ?? Date())
+  }
+}

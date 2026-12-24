@@ -42,6 +42,7 @@ struct Notice: Equatable {
         case task(note: String, before: String, after: String)
         /// A task was renamed: undo writes its old words back the same way.
         case taskTitle(note: String, line: Int, before: String, after: String)
+        case taskDelete(note: String, removal: TaskRemoval)
         /// A binder or book moved: undo moves it back under `toParent` as `name`.
         case folder(path: String, toParent: String, name: String)
     }

@@ -930,3 +930,15 @@ Model: Claude Sonnet 5.6
 Pair names are `pair-<cover name>`; derived colors come only from `BookPalette`; the card keeps 3:1 against the sidebar in both modes by lightness only; Automatic stays uncolored. An open note's page takes its notebook's pair, on screen only; a sticky's paper and chosen looks win; Increase Contrast removes the tint.
 
 Model: Claude Sonnet 5.6
+
+## D-126 — Deleting a task from the Tasks list (2026-12-23, owner request relayed by the coordinator)
+
+A task can be deleted by swiping left, from the right-click and More menus, or with the Delete key while it is selected. Delete removes that task's line and nothing else, and offers Undo. When lines are nested under the task, the app asks first and deletes them with it. It refuses, with a message, when the line no longer reads as shown, or when identical tasks make the choice unclear. Undo puts the same bytes back in the same place, and refuses when the lines around that place changed.
+
+Model: Claude Sonnet 5.6
+
+## D-127 — A new task goes to the Tasks note without asking (2026-12-23, owner decision relayed by the coordinator)
+
+A task added with no note chosen goes to the end of the note named Tasks. The app adds the line and changes nothing else in the note. This replaces the earlier question before using a Tasks note the app had not made. With no note named Tasks, the app uses the one it remembers, or makes one.
+
+Model: Claude Sonnet 5.6

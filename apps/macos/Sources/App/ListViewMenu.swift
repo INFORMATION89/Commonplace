@@ -11,7 +11,26 @@ import AppKit
     }
     func section(_ title: String, _ items: [NSMenuItem]) -> [NSMenuItem] { [.sectionHeader(title: title)] + items }
     if notes.showingTasks {
-      return [choice("Past Reminders", checked: { state.showsPastReminders }) { state.showsPastReminders.toggle() }]
+      let defaults = UserDefaults.standard
+      func sorting() -> TaskSorting { TaskSorting(rawValue: defaults.string(forKey: AppConfig.taskSortKey) ?? "") ?? .due }
+      func reversed() -> Bool { defaults.bool(forKey: AppConfig.taskSortReversedKey) }
+      func completed() -> Bool { defaults.object(forKey: AppConfig.showsCompletedKey) as? Bool ?? true }
+      var menu = section("Sort By", TaskSorting.allCases.map { sort in
+        choice(sort.rawValue, checked: { sorting() == sort }) { defaults.set(sort.rawValue, forKey: AppConfig.taskSortKey) }
+      })
+      menu.append(.separator())
+      for (index, backwards) in [false, true].enumerated() {
+        let item = choice(sorting().directions[index], checked: { reversed() == backwards }) {
+          defaults.set(backwards, forKey: AppConfig.taskSortReversedKey)
+        }
+        item.retitle = { sorting().directions[index] }
+        menu.append(item)
+      }
+      menu.append(.separator())
+      menu.append(choice("Show Completed", checked: completed) { defaults.set(!completed(), forKey: AppConfig.showsCompletedKey) })
+      menu.append(.separator())
+      menu.append(choice("Past Reminders", checked: { state.showsPastReminders }) { state.showsPastReminders.toggle() })
+      return menu
     }
     let inBook = notes.scopeIsBook
 
