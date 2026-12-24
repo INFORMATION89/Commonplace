@@ -1,5 +1,17 @@
 # Handoff
 
+## Ready tasks from the owner · 2026-12-24
+
+Written down only. None of these is started; each needs the owner's go. Model: Claude Opus 5.6.
+
+- [ ] **R1. Lag when opening Recently Deleted.** Owner report. Cause not measured. Look first at `NotesModel.showDeleted()`: it saves and leaves the open note, then `store.listDeleted()` reads the list on the main thread, and `arriving` in `Sidebar.swift` builds the new list during the fade. Measure each part with an empty list and with 200 deleted notes, coming from Notes and from Tasks. Done when the click responds at once and the fade is not cut short, with before and after times. The Tasks half of this report (every row builds five layouts and all its menus) is in the fix list already in progress.
+- [ ] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
+- [ ] **R3. Page switches that feel like the inspector's.** Both already use the same fade (`arriving`, `Tokens.swift`). In the inspector the tabs stay still, the glass slides, and the content is light. Do R1 and the Tasks speed fix first, then compare on screen. Change the fade only if a difference remains. Applies to Notes, Tasks, Recently Deleted and Today/Upcoming/All.
+- [ ] **R4. Sidebar review.** Recent work covered hiding and showing, shortcuts, notebook colors and moves. The sidebar's own look has had no review. Check spacing, row height, icons, counts, selection, hover, headings, expanding and collapsing, drag feedback, empty state, keyboard and VoiceOver against the Mac's own sidebars, and look for arbitrary values and duplicated pieces. Bring findings with pictures to the owner before changing anything.
+- [ ] **R5. Checking tools.** `App/Checks.swift` already drives a test build and saves pictures (`W1_ONLY`, `W1_SHOTS`). Add timing of page switches (click to first drawn frame, dropped frames during the fade), frame sequences of scrolling headings and fades, and task actions such as Delete and Undo. Test build and synthetic notes only; no network, no note text in the output. It opens a window, so the owner's "no tests for now" has to be lifted first. Real clicks, swipes and the overall feel still need a look on screen.
+
+Suggested order: R5, R1, R3, R2, then R4.
+
 ## Mac and editor: date chips in notes · 2026-12-24
 
 Implemented on `mac/stab-editor`, not seen on screen. Clicking a task's date, reminder or repeat chip in a note opens the Tasks list's choices beside it (`chip` in [EDITOR_HOST.md](specs/EDITOR_HOST.md)), and right-click on a task line offers the same three. A repeat rule the Mac cannot follow gets no chips: the line stays as written.
