@@ -16,6 +16,7 @@ Implemented on `mac/stabilization`, not seen on screen. Logic tests and the stri
 - To check on screen: rows at 240 pt, both swipes, the Delete key, a click on empty space, the sort menu, and arrow keys and clicks in the date panel. The panel no longer lets keys reach the list behind it, which may be why "Next" did not change.
 - Uses the shared list heading (`ffb7bd8`, cherry-picked); Today, Upcoming and All fade with `.arriving`.
 - Known limit: in a note with identical tasks, Delete refuses when the note's tasks differ from the list.
+- Undo refuses when the nearest lines with words on them beside the task changed, or when a code block or comment has opened above the place since.
 - Known behavior: a new task still goes to a remembered Tasks note that was archived (D-127).
 
 ## Mac: only this one, or all future · 2026-12-23
