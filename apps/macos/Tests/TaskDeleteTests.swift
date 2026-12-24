@@ -59,6 +59,27 @@ struct TaskRemovalTests {
         #expect(found.restored(in: "a\nb\nc\nd\nmore\n") == "a\nb\n- [ ] x #task\nc\nd\nmore\n")
         #expect(found.restored(in: "a\nchanged\nd\n") == nil)
     }
+
+    @Test(arguments: [
+        "b\n\n```\ncode\n\n", "x\n\n# New section\n\n", "# Other\n\n", "a\n", "<!--\na\n\n",
+    ])
+    func undoOfTheLastLineNeedsEverythingBeforeIt(changed: String) throws {
+        let found = try #require(removal("a\n\n- [ ] x #task\n", line: 3))
+        #expect(found.restored(in: changed) == nil)
+    }
+
+    @Test func undoOfTheLastLineGoesBackAboveWhatWasAddedSince() throws {
+        let found = try #require(removal("a\n\n- [ ] x #task\n", line: 3))
+        #expect(found.restored(in: "a\n\n```\ncode\n") == "a\n\n- [ ] x #task\n```\ncode\n")
+    }
+
+    @Test func undoOfTheLastLineRefusesWhatWouldGoUnderItOrRunIntoIt() throws {
+        let ended = try #require(removal("a\n- [ ] x #task\n", line: 2))
+        #expect(ended.restored(in: "a\nmore\n") == "a\n- [ ] x #task\nmore\n")
+        #expect(ended.restored(in: "a\n  under\n") == nil)
+        let open = try #require(removal("a\n- [ ] x #task", line: 2))
+        #expect(open.restored(in: "a\nmore\n") == nil)
+    }
 }
 
 @MainActor
@@ -68,6 +89,96 @@ struct TaskDeleteTests {
         let note = rig.note("a", "A", body: body)
         await rig.model.showTasks()
         return (rig, note)
+    }
+
+    private func onDisk(_ text: String, deleting title: String) async throws -> Mac {
+        let mac = try Mac()
+        try mac.write("A.md", text)
+        await mac.model.showTasks()
+        let item = try #require(mac.model.tasks.first { $0.task.title == title })
+        #expect(await mac.model.deleteTask(item, shown: mac.model.tasks) == .deleted)
+        return mac
+    }
+
+    private func text(_ mac: Mac, _ path: String = "A.md") throws -> String {
+        try String(contentsOf: mac.url(path), encoding: .utf8)
+    }
+
+    @Test(arguments: [
+        "- [ ] one #task", "- [ ] one #task\n", "- [ ] one #task\n- [ ] two #task\n", "a\n- [ ] one #task",
+        "---\ntags: x\n---\n- [ ] one #task\n", "- [ ] one #task\n---\nmore\n",
+    ])
+    func undoWorksOnANoteThatGotItsIdFromTheDelete(original: String) async throws {
+        let mac = try await onDisk(original, deleting: "one")
+        #expect(try text(mac).contains("id: "))
+        await mac.model.undoLast()
+        // Only the id line, and the fences it needed, are new.
+        let restored = try text(mac)
+        let id = try #require(restored.split(separator: "\n").first { $0.hasPrefix("id: ") })
+        let without = original.hasPrefix("---\n")
+            ? restored.replacingOccurrences(of: "\(id)\n", with: "")
+            : restored.replacingOccurrences(of: "---\n\(id)\n---\n", with: "")
+        #expect(without == original)
+    }
+
+    @Test func undoFindsTheNoteAfterAMoveAndARename() async throws {
+        let mac = try await onDisk("- [ ] one #task\n- [ ] two #task\n", deleting: "one")
+        let id = try #require(mac.model.tasks.first?.noteID)
+        try mac.store.ensureFolder("Work")
+        _ = try mac.store.move(id, to: "Work")
+        _ = try mac.store.rename(id, to: "B")
+        await mac.model.undoLast()
+        #expect(try text(mac, "Work/B.md").contains("- [ ] one #task\n- [ ] two #task\n"))
+    }
+
+    @Test(arguments: [false, true]) func aTwinIsKeptWhenTheOtherWentAway(confirming: Bool) async {
+        let under = confirming ? "  under\n" : ""
+        let one = "- [ ] one #task\n" + under
+        let (rig, note) = await listed(one + one)
+        let chosen = rig.model.tasks[0]
+        let shown = rig.model.tasks
+        var agreed: TaskRemoval?
+        if confirming {
+            guard case .hasNested(let found) = await rig.model.deleteTask(chosen, shown: shown) else {
+                Issue.record("did not ask")
+                return
+            }
+            agreed = found
+        }
+        let theirs = String(note.text.dropLast(one.count))
+        rig.store.changeOutside("a", text: theirs)
+        #expect(await rig.model.deleteTask(chosen, shown: shown, agreed: agreed) == .refused)
+        #expect(rig.store.notes["a"]!.text == theirs && rig.store.notes.count == 1)
+    }
+
+    @Test func aDeleteThatFailsWritesNothingAndOffersNoUndo() async {
+        let (rig, note) = await listed("- [ ] one #task\n")
+        rig.store.failing = ["save"]
+        #expect(await rig.model.deleteTask(task(rig, "one"), shown: rig.model.tasks) == .refused)
+        #expect(rig.store.notes["a"]!.text == note.text)
+        #expect(rig.model.notice?.title == "That task was not deleted" && rig.model.notice?.undo == nil)
+    }
+
+    @Test func aDeleteThatConflictsLeavesTheNoteAndOffersNoUndo() async {
+        let (rig, note) = await listed("- [ ] one #task\n")
+        let theirs = note.text + "theirs\n"
+        rig.store.duringSave = {
+            rig.store.duringSave = nil
+            rig.store.changeOutside("a", text: theirs)
+        }
+        #expect(await rig.model.deleteTask(task(rig, "one"), shown: rig.model.tasks) == .refused)
+        #expect(rig.store.notes["a"]!.text == theirs && rig.store.notes.count == 2)
+        #expect(rig.model.notice?.undo == nil)
+    }
+
+    @Test func undoRestoresTheReminderChoice() async {
+        let (rig, _) = await listed("- [ ] one #task\n")
+        var restored: [String] = []
+        let item = task(rig, "one")
+        let result = await rig.model.deleteTask(item, shown: rig.model.tasks, restoringAlert: { restored.append($0) })
+        #expect(result == .deleted && restored.isEmpty)
+        await rig.model.undoLast()
+        #expect(restored == ["A.md"])
     }
 
     private func task(_ rig: Rig, _ title: String) -> NoteTask { rig.model.tasks.first { $0.task.title == title }! }

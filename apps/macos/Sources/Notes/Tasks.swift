@@ -570,8 +570,19 @@ struct TaskRemoval: Equatable {
     var lines: Int
     var nested: Int
 
+    /// The removal once `written` reached the file: the core may have added the note's `id:` line above the task.
+    func saved(as written: String) -> TaskRemoval {
+        let now = Array(written.utf8), tail = Array(text.utf8)[offset...]
+        guard now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail) else { return self }
+        var saved = self
+        saved.text = written
+        saved.offset = now.count - tail.count
+        return saved
+    }
+
     /// The note as it is now with the text back where it was. Nil when the note changed there: the lines that
-    /// were before and after it must still meet, with everything on one side of them as it was.
+    /// were before and after it must still meet, with everything on one side of them as it was. With nothing after
+    /// it, everything before it must be as it was. The line must also read as the same task again.
     func restored(in current: String) -> String? {
         let now = Array(current.utf8), was = Array(text.utf8)
         let head = was[..<offset], tail = was[offset...]
@@ -582,7 +593,11 @@ struct TaskRemoval: Equatable {
             bytes.dropLast().lastIndex(of: 10).map { bytes[($0 + 1)...] } ?? bytes
         }
         let at: Int
-        if now.starts(with: head), first(now[head.count...]).elementsEqual(first(tail)) {
+        if tail.isEmpty {
+            // A line with no newline of its own would run into anything written since.
+            guard now.starts(with: head), removed.utf8.last == 10 || now.count == head.count else { return nil }
+            at = head.count
+        } else if now.starts(with: head), first(now[head.count...]).elementsEqual(first(tail)) {
             at = head.count
         } else if now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail),
                   last(now[..<(now.count - tail.count)]).elementsEqual(last(head)) {
@@ -590,7 +605,14 @@ struct TaskRemoval: Equatable {
         } else {
             return nil
         }
-        return String(decoding: now[..<at] + Array(removed.utf8) + now[at...], as: UTF8.self)
+        let next = String(decoding: now[..<at] + Array(removed.utf8) + now[at...], as: UTF8.self)
+        var line = removed.unicodeScalars.prefix { $0 != "\n" }
+        if line.last == "\r" { line.removeLast() }
+        // Taking it out again must give back exactly this: not inside code or a comment, with nothing new under it.
+        guard let back = NewTask.removing(String(line), at: now[..<at].filter { $0 == 10 }.count, from: next),
+              back.removed.utf8.elementsEqual(removed.utf8), back.text.utf8.elementsEqual(current.utf8)
+        else { return nil }
+        return next
     }
 }
 
