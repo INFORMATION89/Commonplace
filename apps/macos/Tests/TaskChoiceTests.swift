@@ -720,3 +720,9 @@ struct RepeatMoveTests {
     #expect(text().contains(line))
   }
 }
+
+/// A rule with its end and first day written out is named by its frequency, never shown as stored.
+@Test func aLongRepeatIsNamedByItsFrequency() throws {
+  let item = try #require(TaskLine("- [ ] Rent 📅 2027-01-31 🔁 every month on the 31st until 2027-03-01, moved from 2027-01-15", number: 0))
+  #expect(TaskChipText.repetition(item.schedule, today: try #require(Day("2027-01-01"))) == "Monthly")
+}

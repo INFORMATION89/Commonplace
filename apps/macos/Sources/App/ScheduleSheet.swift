@@ -102,18 +102,23 @@ struct ScheduleSheet: View {
     }
   }
 
-  /// For the menu bar commands, which have no row to point at.
-  static func present(_ item: NoteTask, notes: NotesModel, focus: Focus) {
+  /// For the menu bar commands, which have no row to point at, and for a chip in a note, which gives its place.
+  static func present(_ item: NoteTask, notes: NotesModel, focus: Focus, beside rect: NSRect? = nil, of view: NSView? = nil) {
     guard let host = NSApp.mainWindow?.contentViewController else { return }
     var shown: NSViewController?
-    let view = editing(item, notes: notes, focus: focus) { [weak host] in
+    let sheet = editing(item, notes: notes, focus: focus) { [weak host] in
       if let shown { host?.dismiss(shown) }
       shown = nil
     }
-    let controller = NSHostingController(rootView: view)
+    let controller = NSHostingController(rootView: sheet)
     controller.sizingOptions = .preferredContentSize
     shown = controller
     // Beside the pointer, where the menu that asked for it was; near the top when the pointer is elsewhere.
+    if let rect, let view {
+      return host.present(
+        controller, asPopoverRelativeTo: host.view.convert(rect, from: view), of: host.view,
+        preferredEdge: .maxX, behavior: .semitransient)
+    }
     let content = host.view
     var point = content.window.map { content.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
     if !content.bounds.contains(point) {
