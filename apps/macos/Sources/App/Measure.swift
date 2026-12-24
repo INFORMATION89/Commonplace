@@ -131,7 +131,7 @@
     private static func finish() -> Never {
       // A run that measured nothing never passes.
       let nothing = measures.isEmpty && checks == 0 && pictures == 0
-      let status = !failures.isEmpty ? "failed" : nothing ? "not run" : "ok"
+      let status = !failures.isEmpty ? "failed" : nothing ? "not run" : notRun.isEmpty ? "ok" : "partly run"
       let result: [String: Any] = [
         "scenario": scenario, "status": status, "scheme": dark ? "dark" : "light", "listWidth": Double(listWidth), "repeats": repeats,
         "windowCovered": !window.occlusionState.contains(.visible), "reduceMotion": Motion.still,
@@ -348,12 +348,14 @@
         values["stall_worst_ms"] = milliseconds(stalls[stalls.count - 1])
         line += ", median \(milliseconds(times[times.count / 2])) ms, worst \(milliseconds(times[times.count - 1])) ms, longest stall \(milliseconds(stalls[stalls.count - 1])) ms"
       }
+      // A missing frame count is a remark, not a skipped measurement: the times stand without it.
       if samples.allSatisfy({ $0.late != nil }) {
         values["late_frames"] = samples.map { $0.late ?? 0 }
         values["dropped_frames"] = samples.map { $0.dropped ?? 0 }
         line += ", dropped frames per visit \(samples.map { $0.dropped ?? 0 })"
       } else {
-        skip("\(name) frame count: the screen sent no refresh callbacks")
+        values["frames_not_counted"] = "the screen sent no refresh callbacks"
+        line += ", frames not counted (no refresh callbacks)"
       }
       record(name, values, line)
     }

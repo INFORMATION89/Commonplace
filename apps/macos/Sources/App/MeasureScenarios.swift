@@ -38,7 +38,7 @@
     private static var notes: NotesModel { Measure.notes }
 
     static let all: [String: @MainActor () async -> Void] = [
-      "switch-tasks": { await switching(deleted: false) },
+      "switch-tasks": { await switching() },
       "switch-deleted": { await recentlyDeleted(0) },
       "switch-deleted-200": { await recentlyDeleted(200) },
       "switch-views": views,
@@ -71,7 +71,7 @@
 
     // MARK: Switch timing
 
-    private static func switching(deleted: Bool) async {
+    private static func switching() async {
       await Measure.series("Notes to Tasks", reset: showNotes, action: { Task { await notes.showTasks() } }, arrived: { notes.showingTasks })
       await Measure.series("Tasks to Notes", reset: showTasks, action: { Task { await notes.showScope(.all) } }, arrived: { onNotes })
     }
@@ -89,22 +89,23 @@
       Measure.check(notes.deleted.count == count, "Recently Deleted lists \(count)")
       await Measure.series("Recently Deleted (\(count)) to Tasks", reset: showDeleted, action: { Task { await notes.showTasks() } }, arrived: { notes.showingTasks })
       await Measure.series("Notes to Recently Deleted (\(count))", reset: showNotes, action: { Task { await notes.showDeleted() } }, arrived: { notes.showingDeleted })
-      // The two parts of the switch that are not the view, timed on their own: the same calls the app makes.
-      var leaving: [Double] = [], listing: [Double] = []
+      // The two parts of the switch that are not the view, timed on their own. The app's own leave step is private,
+      // so this is only its save.
+      var saving: [Double] = [], listing: [Double] = []
       for _ in 0...Measure.repeats {
         await showTasks()
         var start = CACurrentMediaTime()
         _ = await notes.save()
-        leaving.append(CACurrentMediaTime() - start)
+        saving.append(CACurrentMediaTime() - start)
         start = CACurrentMediaTime()
         _ = try? Measure.store.listDeleted()
         listing.append(CACurrentMediaTime() - start)
       }
-      let leave = Measure.milliseconds(leaving.sorted()[leaving.count / 2]), list = Measure.milliseconds(listing.sorted()[listing.count / 2])
-      var values: [String: Any] = ["leave_note_ms": leave, "list_deleted_ms": list]
-      var line = "leaving the open note \(leave) ms, listDeleted \(list) ms"
+      let save = Measure.milliseconds(saving.sorted()[saving.count / 2]), list = Measure.milliseconds(listing.sorted()[listing.count / 2])
+      var values: [String: Any] = ["save_note_ms": save, "list_deleted_ms": list]
+      var line = "saving the open note \(save) ms, listDeleted \(list) ms"
       if let total = Measure.measures.first(where: { $0["name"] as? String == "Tasks to Recently Deleted (\(count))" })?["median_ms"] as? Double {
-        let rest = max(0, ((total - leave - list) * 10).rounded() / 10)
+        let rest = max(0, ((total - save - list) * 10).rounded() / 10)
         values["view_and_commit_ms"] = rest
         line += ", the rest (view and commit) \(rest) ms of \(total) ms"
       }
@@ -137,7 +138,7 @@
       guard ids.count == 2 else { return Measure.failures.append("there are not two notes") }
       await Measure.series("one note to another", reset: { await notes.openNote(ids[0]) }, action: { Task { await notes.openNote(ids[1]) } },
         arrived: { notes.openID == ids[1] })
-      // The note is drawn by the web page, in its own process: this is until the page has made two frames after opening.
+      // The note is drawn by the web page, in its own process: this is opening it, then until the page has made two frames.
       var painted: [Double] = []
       for _ in 0...Measure.repeats {
         await notes.openNote(ids[0])
@@ -155,7 +156,7 @@
         painted.append(end - start)
       }
       let rest = painted.dropFirst().sorted()
-      Measure.record("one note to another, page painted", ["first_visit_ms": Measure.milliseconds(painted[0]),
+      Measure.record("one note to another, open and page painted", ["first_visit_ms": Measure.milliseconds(painted[0]),
         "median_ms": Measure.milliseconds(rest[rest.count / 2]), "worst_ms": Measure.milliseconds(rest[rest.count - 1])],
         "first \(Measure.milliseconds(painted[0])) ms, median \(Measure.milliseconds(rest[rest.count / 2])) ms, worst \(Measure.milliseconds(rest[rest.count - 1])) ms")
     }
