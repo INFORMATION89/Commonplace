@@ -743,10 +743,14 @@ struct Sidebar: View {
     }
   }
 
+  /// Notes, Tasks and Recently Deleted replace each other: the new one fades in (`arriving`) while the header bar above stays.
   @ViewBuilder private var content: some View {
-    if notes.showingDeleted { deleted }
-    else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders, leads: barAbove) }
-    else { list }
+    Group {
+      if notes.showingDeleted { deleted }
+      else if notes.showingTasks { TaskList(notes: notes, focusNote: { library?.focusNote() }, pastReminders: state.showsPastReminders, leads: barAbove) }
+      else { list }
+    }
+    .arriving(notes.showingDeleted ? "deleted" : notes.showingTasks ? "tasks" : "notes")
   }
 
   private var list: some View {
@@ -866,7 +870,8 @@ struct Sidebar: View {
           .accessibilityIdentifier("deletedRow.\(note.deletionId)")
         }
       }
-      .listStyle(.sidebar)
+      // The same list style as Tasks, so the spacing and the system's heading banner are the same in every list.
+      .listStyle(.inset)
       .scrollContentBackground(.hidden)
       .contextMenu(forSelectionType: String.self) { ids in
         if let id = ids.first, ids.count == 1 {
