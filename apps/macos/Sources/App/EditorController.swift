@@ -107,6 +107,25 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   required init?(coder: NSCoder) { nil }
 
+  private var notWiderThanPane: NSLayoutConstraint?
+  private var heldWidth: NSLayoutConstraint?
+
+  /// While a sidebar, the note list or the inspector slides, the page keeps its width, centred and clipped by the pane,
+  /// so its text is not laid out again at every step. Releasing lays it out once.
+  func holdPageWidth(_ on: Bool) {
+    guard isViewLoaded, on != (heldWidth != nil), !on || web.frame.width > 0 else { return }
+    if on {
+      let held = web.widthAnchor.constraint(equalToConstant: web.frame.width)
+      notWiderThanPane?.isActive = false
+      held.isActive = true
+      heldWidth = held
+    } else {
+      heldWidth?.isActive = false
+      heldWidth = nil
+      notWiderThanPane?.isActive = true
+    }
+  }
+
   override func loadView() {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
@@ -141,9 +160,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     topOnEdge = web.topAnchor.constraint(equalTo: view.topAnchor)
     var top: NSLayoutConstraint = topOnSafeArea
     if #available(macOS 26, *) { top = topOnEdge }
+    let within = web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor)
+    notWiderThanPane = within
+    view.clipsToBounds = true
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      web.centerXAnchor.constraint(equalTo: view.centerXAnchor), web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
+      web.centerXAnchor.constraint(equalTo: view.centerXAnchor), within,
     ])
     // As wide as the pane, weakly: the page never sizes the pane.
     let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)

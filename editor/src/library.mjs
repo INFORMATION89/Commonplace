@@ -1,6 +1,7 @@
 import { EditorSelection, Transaction } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
-import { library as limits } from "./config.mjs";
+import { library as limits, motion } from "./config.mjs";
+import { still } from "./dropslot.mjs";
 import { markdownText, trusted, visual, endingsAt } from "./markdown.mjs";
 import { imageSizes, resizeImage } from "./widgets.mjs";
 import { localStyles, setLocals } from "./styles.mjs";
@@ -47,6 +48,7 @@ export class Library {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
+    const previous = this.id ?? null;
     this.leave();
     this.answered();
     // Only an app that says so is asked to complete repeating tasks; for any other, a box is just a box.
@@ -59,6 +61,7 @@ export class Library {
     this.id = id;
     this.taken.clear();
     this.readFile(looks);
+    const arrive = this.arrival(previous !== null && previous !== id);
     const known = writing.notes.get(id);
     // Only a note that was left exactly as the file is now: anything else starts fresh from the file.
     const reuse = known?.state && known.hash === hash && known.leftText === text;
@@ -72,8 +75,26 @@ export class Library {
     if (!reuse) this.applyLooks(note, text);
     if (place && !reuse) this.restorePlace(place);
     else if (!reuse) this.startOfBody();
+    arrive();
     this.forget();
     return { session, revision: 0 };
+  }
+
+  // Another note fades in, and its paper colour comes from the last one's, so neither jumps. Only opacity
+  // and the background move, so the page takes typing and scrolling at once. Called before the note is
+  // shown; the returned function starts the fade after. A newer note takes over from where this one got to.
+  arrival(changing) {
+    const root = document.documentElement, nodes = [document.getElementById("heading"), this.writing.view.dom];
+    const running = this.arriving ?? [], busy = running.some(animation => animation.playState === "running");
+    const paper = changing && getComputedStyle(root).backgroundColor;
+    const opacity = busy ? getComputedStyle(nodes[1]).opacity : 0;
+    return () => {
+      if (!changing) return;
+      for (const animation of running) animation.cancel();
+      const timing = { duration: motion.arriveMs, easing: motion.arriveEasing };
+      this.arriving = still() ? [] : [root.animate([{ backgroundColor: paper, offset: 0 }], timing),
+        ...nodes.map(node => node.animate([{ opacity, offset: 0 }], timing))];
+    };
   }
 
   // The open sticky's paper changed, or it stopped being a sticky. Only the colours change: not the text,

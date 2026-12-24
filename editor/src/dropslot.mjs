@@ -82,8 +82,9 @@ export function makeCard(view, run) {
 }
 export const moveCard = (card, left, top) => { card.style.transform = `translate(${left}px, ${top}px) scale(${dragging.cardScale})`; };
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-export const still = () => reduced.matches;
+// Read only in a page; the unit tests have no window.
+const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+export const still = () => !!reduced?.matches;
 
 // Change the layout and let what was drawn glide to where it now is. Only
 // transforms are animated, so the DOM CodeMirror watches is never touched.

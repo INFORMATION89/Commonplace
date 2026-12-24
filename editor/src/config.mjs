@@ -8,7 +8,10 @@ export const motion = Object.freeze({
   handleMs: 140, // the block handle fading in and out
   focusFadeMs: 220, // focus mode: the dimming moving to another paragraph, and emphasis turning on or off
   typewriterMs: 180, // typewriter scrolling gliding the caret's line to the middle; instant with Reduce Motion
-  appearMs: 160, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
+  appearMs: 160,
+  // A note or a style that changes fades its new look in: a note from nothing, like the app's own
+  // arriving content; new fonts from most of the way, so text is never gone.
+  arriveMs: 180, arriveEasing: "ease-in", fontFadeFrom: 0.35, // controls that appear on hover (table + and grips) and the picture's selection ring fade in this long; none with Reduce Motion
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
   columnSettleMs: 400, // after focus mode: a resized page this still is done, so the held text width is let go
@@ -86,6 +89,12 @@ export const pictureRing = Object.freeze({ width: 1.5, gap: 3 });
 // square, a ticked line over a second line. longLine: the bytes past which only a tag at either end counts, as on the Mac.
 export const tasks = Object.freeze({ answerWait: 10000, longLine: 1000, symbolBox: "0 0 16 16", symbolLabel: "Shows in Tasks",
   symbolPath: "M1.5 4l1.7 1.7L6 2.5M8.5 4.5h6M1.5 11l1.7 1.7L6 9.5M8.5 11.5h6" });
+// A task's chips in a note, worded as in the Mac's Tasks list, with a glyph each on the symbol's square.
+export const taskChips = Object.freeze({ today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday",
+  due: "Due", reminds: "Reminds", at: "at", repeats: "Repeats", completed: "Completed",
+  repeatNames: Object.freeze({ "every day": "Daily", "every week": "Weekly", "every month": "Monthly", "every year": "Yearly" }),
+  icons: Object.freeze({ due: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5 2v3M11 2v3", reminder: "M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3",
+    repeats: "M3 8V7a2 2 0 0 1 2-2h8M11 3l2 2-2 2M13 8v1a2 2 0 0 1-2 2H3M5 13l-2-2 2-2", completed: "M3 8.5l3.5 3.5L13 5" }) });
 export const links = Object.freeze({
   schemes: ["https:", "http:", "mailto:"],
   // Endings that make a pasted word without "https://" or "www." an address. Deliberately short: many real

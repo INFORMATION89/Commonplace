@@ -37,6 +37,29 @@ function tasked({ call, run, page, settle, message }) {
 }
 
 suite({
+  async "another note and a preset fade and glide in, at once with Reduce Motion"({ call, page }) {
+    const running = () => page.evaluate(() => document.getAnimations().filter(animation => animation.constructor.name === "Animation" && animation.playState === "running").length);
+    const moving = () => page.evaluate(() => document.documentElement.classList.contains("column-moving"));
+    const other = session => open(call, { id: OTHER, session, hash: session, text: front(OTHER) + "Other text\n" });
+    await open(call);
+    assert.equal(await running(), 0, "the first note opens without a fade");
+    await other("s2");
+    assert.ok(await running() > 0, "another note fades in");
+    await open(call, { session: "s3" });
+    assert.ok(await running() <= 3, "fades never stack");
+    await call("style", { scope: "document", property: "preset", value: "editorial" });
+    assert.ok(await moving(), "a preset glides the column");
+    await call("styleReset", { scope: "document" });
+    assert.ok(await moving(), "so does a reset");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => !document.getAnimations().some(animation => animation.constructor.name === "Animation") && !document.documentElement.classList.contains("column-moving"));
+    await other("s4");
+    await call("style", { scope: "document", property: "preset", value: "journal" });
+    assert.equal(await running(), 0);
+    assert.equal(await moving(), false);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+  },
+
   async "a window whose notes come from the app starts with none and cannot be typed in"({ message, page }) {
     const ready = await message("ready");
     assert.deepEqual(ready.notes, []);
@@ -826,44 +849,72 @@ suite({
     assert.equal(await text(), title + "c de" + dates + "\n- [ ] " + below, "Return leaves the dates where they are");
   },
 
-  async "Going into a task's dates shows the Markdown, and leaving them brings the words back"({ call, run, page, key, settle, message, clipboard }) {
+  async "A task's dates are chips that stay, passed in one press and selected before they are removed"({ call, run, page, key, type, settle, message, clipboard }) {
     const { text, start } = tasked({ call, run, page, settle, message });
-    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false]").count();
-    const body = "- [ ] ab 📅 2027-01-05";
+    const chips = () => page.locator(".cm-content span.task-chips[contenteditable=false]").count();
+    const selected = () => page.locator(".cm-content span.task-chips[data-selected]").count();
+    const dates = " ⏰ 2027-01-04 17:00 📅 2027-01-05 🔁 every week", body = "- [ ] ab" + dates + "\ncd";
     await start(body);
-    await key("ArrowRight"); assert.equal(await words(), 0);
-    await key("ArrowLeft"); assert.equal(await words(), 1);
-    await page.locator(".cm-content span.task-dates").click(); await settle();
-    assert.equal(await words(), 0);
-    await key("Backspace"); assert.equal(await text(), body.slice(0, -1));
-    await run("undo"); assert.equal(await text(), body);
-    await key("Backspace"); assert.equal(await text(), body.slice(0, -1), "the caret came back with the text");
-    await run("undo"); await run("redo"); assert.equal(await text(), body.slice(0, -1));
-    // Copying the line gives the Markdown, not the words.
-    await start(body);
+    await page.keyboard.press("ControlOrMeta+Home"); await settle();
+    const end = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+    await key(end);
+    assert.match(await page.locator(".task-chips").getAttribute("aria-label"), /^Due .*, Reminds .*, Repeats weekly$/);
+    // One press passes them both ways, and typing lands in the title.
+    await key("ArrowRight"); await type("x"); assert.equal(await text(), "- [ ] ab" + dates + "\nxcd"); assert.equal(await chips(), 1);
+    await run("undo");
+    await key("ArrowLeft"); await type("y"); assert.equal(await text(), "- [ ] aby" + dates + "\ncd"); assert.equal(await chips(), 1);
+    await run("undo");
+    // A click selects the chips and changes nothing; copying gives the Markdown.
+    await page.locator(".task-chips").click(); await settle();
+    assert.equal(await chips(), 1); assert.equal(await selected(), 1); assert.equal(await text(), body);
+    assert.equal(await clipboard("copy"), dates);
+    for (const [at, press] of [[end, "Delete"], ["ArrowDown", "Backspace"]]) {
+      await start(body);
+      await page.keyboard.press("ControlOrMeta+Home"); await settle();
+      await key(at); if (press === "Backspace") await key("Home");
+      await key(press);
+      assert.equal(await text(), body, press); assert.equal(await selected(), 1, press);
+      await key(press);
+      assert.equal(await text(), "- [ ] ab\ncd", press);
+      await run("undo"); assert.equal(await text(), body); assert.equal(await chips(), 1);
+    }
+    // All of it, copied, is the Markdown.
+    await start("- [ ] ab" + dates);
     await page.keyboard.press("ControlOrMeta+a"); await settle();
-    assert.equal(await clipboard("copy"), body.slice("- [ ] ".length));
+    assert.equal(await clipboard("copy"), "ab" + dates);
+    // What cannot be read stays as written.
+    await start("- [ ] ab 📅 2027-02-30");
+    assert.equal(await chips(), 0);
+    assert.match(await page.locator(".cm-line").first().textContent(), /📅 2027-02-30/);
   },
 
-  async "A deletion never takes part of what words stand for, from either side"({ call, run, page, key, settle, message }) {
+  async "A deletion never takes part of what a chip or symbol stands for"({ call, run, page, key, settle, message }) {
     const { text, start } = tasked({ call, run, page, settle, message });
-    const words = () => page.locator(".cm-content span.task-dates[contenteditable=false], .cm-content .task-symbol").count();
+    const symbol = () => page.locator(".cm-content .task-symbol").count();
     const word = process.platform === "darwin" ? "Alt+Delete" : "Control+Delete";
-    for (const [body, press] of [["- [ ] ab 📅 2027-01-05", "Delete"], ["- [ ] ab 📅 2027-01-05", word], ["- [ ] ab #task", "Delete"]]) {
-      await start(body); assert.equal(await words(), 1);
+    for (const press of ["Delete", word]) {
+      await start("- [ ] ab 📅 2027-01-05");
       await key(press);
-      assert.equal(await text(), body, press); assert.equal(await words(), 0, "shown first");
+      assert.equal(await text(), "- [ ] ab 📅 2027-01-05", press);
+      assert.equal(await page.locator(".task-chips[data-selected]").count(), 1, press);
     }
-    // From the other side: joining the next line would write it onto the date.
-    const body = "- [ ] ab 📅 2027-01-05\nq";
-    await start(body);
-    await key("Home"); await key("Backspace");
-    assert.equal(await text(), body); assert.equal(await words(), 0);
+    await start("- [ ] ab #task"); assert.equal(await symbol(), 1);
+    await key("Delete");
+    assert.equal(await text(), "- [ ] ab #task"); assert.equal(await symbol(), 0, "shown first");
     // A selection over all of them deletes them whole.
     await start("- [ ] ab 📅 2027-01-05");
     await key("Home"); await key("Shift+End"); await key("Backspace");
     assert.equal(await text(), "- [ ] ");
     await run("undo"); assert.equal(await text(), "- [ ] ab 📅 2027-01-05");
+  },
+
+  async "Return in a numbered dated title leaves the date on a line with a box"({ call, run, page, key, settle, message }) {
+    const { start, step } = tasked({ call, run, page, settle, message });
+    for (const tail of [" 📅 2027-01-05", " #task"]) {
+      await start("1. [ ] abcd" + tail);
+      await key("ArrowLeft"); await key("ArrowLeft");
+      await step(() => key("Enter"), "1. [ ] ab\n2. [ ] cd" + tail);
+    }
   },
 
   async "Return near the end of a dated title splits inside it and leaves the dates after closing marks"({ call, run, page, key, type, settle, message }) {
