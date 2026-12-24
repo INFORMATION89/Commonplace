@@ -64,7 +64,7 @@ Apply the fade selectively to deliberate content changes. Preserve direct feedba
 
 **Mac editor toolbar material · Owner decision, 23 December 2026 · Model: Claude Opus 5.6.** Keep the translucent glass in [D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request). This replaces an earlier note here (GPT-6.2 Sol) that restored the default SwiftUI toolbar material. Preserve the positions of Saved and the writing controls.
 
-Find the last working revision using the system material and restore that path. Remove the custom editor toolbar backdrop, tint, mask and fade that replace it. Let the system handle the scroll edge, appearance and Reduce Transparency. Compare text and a bright inline image crossing the toolbar in light and dark, windowed and full screen. Verify the first scroll, the adjacent panes and the controls’ hit targets.
+When the toolbar changes, compare text and a bright inline image crossing the toolbar in light and dark, windowed and full screen. Verify the first scroll, the adjacent panes and the controls’ hit targets.
 
 Model: GPT-6 · Proposed checks for the [List trial](LIST_AND_CANVAS.md#mac-list-daily-use-trial). Use the [control map](LIST_AND_CANVAS.md#mac-control-placement) for positions.
 
