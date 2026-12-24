@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac: Tasks list, owner feedback part B · 2026-12-23
+
+Implemented on `mac/stabilization`, not seen on screen. Logic tests and the strict build pass. The Reviewer still has to check delete and add.
+
+- Each task has one fixed row of date, reminder, repeat, More and note name. It shortens as the column narrows.
+- Delete (D-126), adding without a question (D-127), swipes, sorting and Show Completed. The new-task row sits in the group of its date. Escape or a click on empty space deselects and keeps a typed task.
+- Moving a repeating task earlier now asks when neither answer has a next date.
+- To check on screen: rows at 240 pt, both swipes, the Delete key, a click on empty space, the sort menu, and arrow keys and clicks in the date panel. The panel no longer lets keys reach the list behind it, which may be why "Next" did not change.
+- To do: adopt the shared heading and fade from the list-header work when they arrive.
+- Known limit: in a note with identical tasks, Delete refuses when the note's tasks differ from the list.
+
 ## Mac: only this one, or all future · 2026-12-23
 
 Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)), from the chips, the Date menu and both date panels. Quick notes have no date editing. An independent safety review is still to come.
