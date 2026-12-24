@@ -832,6 +832,8 @@ The Mac window uses the default macOS toolbar material, windowed and in full scr
 
 Model: Claude Sonnet 5.6
 
+**Addendum (2026-12-23, owner approval relayed by the coordinator).** The line under the note's toolbar is removed: `titlebarSeparatorStyle = .none` on the note's split item only. The list header, list and sidebar are unchanged. Model: Claude Sonnet 5.6.
+
 ## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
 
 Model: Claude Sonnet 5.5
@@ -940,5 +942,23 @@ Model: Claude Sonnet 5.6
 ## D-127 — A new task goes to the Tasks note without asking (2026-12-23, owner decision relayed by the coordinator)
 
 A task added with no note chosen goes to the end of the note named Tasks. The app adds the line and changes nothing else in the note. This replaces the earlier question before using a Tasks note the app had not made. With no note named Tasks, the app uses the one it remembers, or makes one.
+
+Model: Claude Sonnet 5.6
+
+## D-128 — One heading for every list (2026-12-23, owner request relayed by the coordinator)
+
+Every list uses one heading component. The system's floating group row gives its material, the same line sits under every heading, nothing paints a background, and no first row of empty space leads the list.
+
+Model: Claude Sonnet 5.6
+
+## D-129 — Sidebar and inspector shortcuts (2026-12-23, owner approval relayed by the coordinator)
+
+Command-\ shows or hides the sidebar, and Control-Command-S still works. Option-Command-\ shows or hides the inspector, and Option-Command-I still works. Known limit: not tried on a Latin American keyboard layout.
+
+Model: Claude Sonnet 5.6
+
+## D-130 — Task dates in a Mac note are chips that stay (2026-12-23, owner feedback relayed by the coordinator)
+
+Where the app has Tasks, a readable date, reminder or repeat in a note always shows as a chip, and its Markdown never shows. Backspace removes date, reminder and repeat together. This replaces D-123's showing of the Markdown on a click or selection for those hosts.
 
 Model: Claude Sonnet 5.6

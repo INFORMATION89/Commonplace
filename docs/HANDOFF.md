@@ -1,5 +1,11 @@
 # Handoff
 
+## Mac: owner feedback batch · 2026-12-23
+
+Everything in this batch is **Implemented, awaiting visual verification**, including preset and note-change motion and the page width held while panels slide. Decisions: D-117 addendum and [D-128 to D-130](DECISIONS.md).
+
+- Chips clicked in a note: `TaskChoicePopUp.show` (`d880e89`) opens the Tasks choices; the editor work has to call it.
+
 ## Mac: Tasks list, owner feedback part B · 2026-12-23
 
 Implemented on `mac/stabilization`, not seen on screen. Logic tests and the strict build pass. The Reviewer still has to check delete and add.
@@ -28,9 +34,9 @@ Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesBy
 
 The open page gets its notebook's cover and band when the note's book has a pair; it is told again only when the note, the book or its color changes. A page colored by its notebook leaves the window, sidebar, list and toolbar plain. A book's list tint is one color per pair, so the list does not reload for nothing. Implemented, awaiting visual verification.
 
-Outstanding, both Low and older than this batch:
-- Notebook Info's Done writes back the symbol and color it loaded, so a color changed on another device meanwhile is overwritten.
-- A `"color"` value in `library.json` that is not text is dropped when only the symbol is edited.
+Book Info's Done now writes only the fields the person changed (`7162ddf`, with tests). Outstanding, both Low:
+- A book moved or renamed while its Info sheet is open saves the change under the old path. Possible fix: Done refuses when the book is no longer there.
+- A color stored as something other than text shows as Automatic, so clearing it means picking a color first, then Automatic.
 
 Outstanding from the page-color review (none blocking):
 - A message sent just as the page becomes ready can overtake a waiting `open`.
