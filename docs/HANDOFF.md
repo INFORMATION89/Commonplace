@@ -2,7 +2,7 @@
 
 ## Ready tasks from the owner · 2026-12-24
 
-Written down only. None of these is started; each needs the owner's go. Model: Claude Opus 5.6.
+The owner gave the go on 2026-12-24: R5 first, then R1 to R4. For R4, findings with pictures come first and nothing in the sidebar changes until the owner has seen them. Model: Claude Opus 5.6.
 
 - [ ] **R1. Lag when opening Recently Deleted.** Owner report. Cause not measured. Look first at `NotesModel.showDeleted()`: it saves and leaves the open note, then `store.listDeleted()` reads the list on the main thread, and `arriving` in `Sidebar.swift` builds the new list during the fade. Measure each part with an empty list and with 200 deleted notes, coming from Notes and from Tasks. Done when the click responds at once and the fade is not cut short, with before and after times. The Tasks half of this report (every row builds five layouts and all its menus) is in the fix list already in progress.
 - [ ] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
@@ -11,6 +11,19 @@ Written down only. None of these is started; each needs the owner's go. Model: C
 - [x] **R5. Checking tools.** `apps/macos/measure.sh` (see the [Mac README](../apps/macos/README.md#measure-and-photograph-the-app)) times page switches, saves frame sequences and tries task actions on sample notes, in the test build only. Every scenario ran with the display on and its pictures were checked (2026-12-24, app code of 25680d8). Found, not fixed: opening Tasks alternates between about 0.1 s and 1.5 to 4 s; some page changes show a blank or half-drawn page, then pop in; the Delete key does nothing on a chosen task (forward delete works). Real clicks, swipes and the overall feel still need a look on screen.
 
 Suggested order: R5, R1, R3, R2, then R4.
+
+## Mac: Tasks list and heading fixes · 2026-12-24
+
+Implemented on `mac/stab-editor`. Logic tests and the strict build pass. Checked in pictures of a window that was never shown, with made-up notes; not seen on screen. Model: Claude Sonnet 5.6.
+
+- [x] Tasks speed: row menus are built when they open, and each row lays out one line.
+- [x] Dates, words and note names follow the shrink order (`TaskLineFit`); set and unset buttons look different.
+- [x] Task rows, the new-task row included, are one height.
+- [x] One line under headings in Tasks and Notes.
+- [x] Times show no seconds.
+- [x] A VoiceOver press chooses the row. Edit > Delete uses `onDeleteCommand`.
+- [ ] To check on screen: opening and scrolling Tasks, lines under pinned headings, space around headings, Edit > Delete and the Delete key, a real click, and note chips with a changed 12/24-hour setting.
+- [ ] Light mode: the list header stays white over the cream list. The split view's accessory bar has no color setting, so it was left. Its scroll edge style (macOS 26.1) is untried.
 
 ## Mac and editor: date chips in notes · 2026-12-24
 

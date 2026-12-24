@@ -4,8 +4,8 @@ import SwiftUI
 /// The one look of a list heading, for the note list (an AppKit table), Tasks (a SwiftUI list) and Recently Deleted: a small
 /// semibold secondary label, the number after it lighter, on the list's side margin, centred in a row of one height so the
 /// space above and below the words is equal. The row itself is the system's: a group row that floats, which is where the
-/// system draws the heading's material. Nothing here paints a background; the thin line under a heading is drawn from here
-/// for every list.
+/// system draws the heading's material. Nothing here paints a background. The thin line under a heading is the note
+/// table's own; in a SwiftUI list it is the first row's standard separator, so a header adds one only with no row below.
 enum ListHeading {
   /// The heading's font, in points.
   static var fontSize: CGFloat { NSFont.smallSystemFontSize }
@@ -26,18 +26,19 @@ enum ListHeading {
 }
 
 private struct HeadingRule: ViewModifier {
+  let shown: Bool
   @Environment(\.displayScale) private var scale
 
   func body(content: Content) -> some View {
     content.frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .bottom) {
-      Color(nsColor: ListHeading.ruleColor).frame(height: ListHeading.ruleWidth(scale: scale)).accessibilityHidden(true)
+      Color(nsColor: ListHeading.ruleColor).frame(height: shown ? ListHeading.ruleWidth(scale: scale) : 0).accessibilityHidden(true)
     }
   }
 }
 
 extension View {
-  /// The line under a SwiftUI list's heading, the width of its header.
-  func headingRule() -> some View { modifier(HeadingRule()) }
+  /// The line under a SwiftUI list's heading that has no row below it, the width of its header.
+  func headingRule(_ shown: Bool) -> some View { modifier(HeadingRule(shown: shown)) }
 }
 
 /// A heading for a SwiftUI list: put it in the section's header. `overdue` makes it red; `symbol` and `tint` carry a book's
