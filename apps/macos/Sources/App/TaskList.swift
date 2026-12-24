@@ -72,12 +72,10 @@ struct TaskList: View {
           if leads { LeadRoom() }
           ForEach(open, id: \.group) { section in
             Section {
-              ForEach(section.tasks) { item in
-                row(item, calendar: calendar).underHeading(item.id == section.tasks.first?.id)
-              }
-              if drafted == section.group { draftRow(calendar: calendar).underHeading(section.tasks.isEmpty).id(Self.draftRow) }
+              ForEach(section.tasks) { item in row(item, calendar: calendar) }
+              if drafted == section.group { draftRow(calendar: calendar).id(Self.draftRow) }
             } header: {
-              heading(section.group, count: section.tasks.count)
+              heading(section.group, count: section.tasks.count).headingRule()
             }
           }
           if notes.taskDraft == nil, !pastReminders {
@@ -88,9 +86,7 @@ struct TaskList: View {
           }
           if !done.isEmpty {
             Section {
-              if showsCompleted {
-                ForEach(done) { item in row(item, calendar: calendar).underHeading(item.id == done.first?.id) }
-              }
+              if showsCompleted { ForEach(done) { item in row(item, calendar: calendar) } }
             } header: {
               Button { showsCompleted.toggle() } label: {
                 HStack(spacing: Metric.rowGap) {
@@ -100,6 +96,7 @@ struct TaskList: View {
               }
               .buttonStyle(.plain)
               .accessibilityValue(showsCompleted ? "Expanded" : "Collapsed")
+              .headingRule()
             }
           }
         }
@@ -541,13 +538,6 @@ struct TaskList: View {
         notes.taskDraft?.target = draft.target
       }
     }
-  }
-}
-
-private extension View {
-  /// The line under a heading, drawn as the list's own separator above the section's first row.
-  func underHeading(_ first: Bool) -> some View {
-    listRowSeparator(first ? .visible : .automatic, edges: .top)
   }
 }
 

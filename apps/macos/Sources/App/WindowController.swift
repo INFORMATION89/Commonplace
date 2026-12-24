@@ -22,7 +22,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list's header, hosted in the list item's top accessory (macOS 26 and later).
   private(set) var listBar: NSView?
   private var collapseWatch: [NSKeyValueObservation] = []
-  /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
   /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
   /// remembered. A plain box, because the watchers below are not tied to the main actor.
   private final class Adaptation: @unchecked Sendable { var on = false }
@@ -1010,7 +1009,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// View › Hide Note List: the list of notes, with the sidebar and the note as they are.
   func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
   func toggleInspector() { if inspectorVisible { closeInspector() } else { show(model.lastPane) } }
-
 
   func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
   func toggleDeleted() {

@@ -1,5 +1,12 @@
 # Handoff
 
+## Mac: pin any note, one heading line · 2026-12-24
+
+Implemented on `mac/stab-library`, not seen on screen. A note without an id line gets one when it is pinned (`ensure_id` in [CORE_API.md](specs/CORE_API.md)); this changes the note's Modified date and keeps the earlier version in history. The decision text (D-131) is not yet in DECISIONS.md. Notes and Tasks headings draw their line through `ListHeading.drawRule`.
+
+- To check on screen: pinning an open note with unsaved typing, from swipe, right-click and menu; one line, not two, under each heading (also while it floats at the top), at the same width in Notes and Tasks.
+- The pinning write still needs the Reviewer.
+
 ## Mac: owner feedback batch · 2026-12-23
 
 Everything in this batch is **Implemented, awaiting visual verification**, including preset and note-change motion and the page width held while panels slide. Decisions: D-117 addendum and [D-128 to D-130](DECISIONS.md).

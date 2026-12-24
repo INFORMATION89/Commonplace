@@ -671,9 +671,7 @@ private final class NoteRowView: NSTableRowView {
     // (the system draws its own while the heading floats). A note before a heading has none.
     guard !isLead, !beforeHeading, !isSelected, !(isHeading && isFloating) else { return }
     let inset = isHeading ? 0 : Metric.gap + Metric.rowGap * 2
-    let width = 1 / (window?.backingScaleFactor ?? 2)
-    NSColor.separatorColor.setFill()
-    NSRect(x: inset, y: bounds.maxY - width, width: bounds.width - 2 * inset, height: width).fill()
+    ListHeading.drawRule(in: bounds.insetBy(dx: inset, dy: 0), scale: window?.backingScaleFactor ?? 2)
   }
 }
 
