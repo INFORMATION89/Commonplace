@@ -74,6 +74,12 @@
     private static func switching() async {
       await Measure.series("Notes to Tasks", reset: showNotes, action: { Task { await notes.showTasks() } }, arrived: { notes.showingTasks })
       await Measure.series("Tasks to Notes", reset: showTasks, action: { Task { await notes.showScope(.all) } }, arrived: { onNotes })
+      await showTasks()
+      await Measure.pause(400)
+      await Measure.shoot("tasks")
+      await showNotes()
+      await Measure.pause(400)
+      await Measure.shoot("notes")
     }
 
     private static func recentlyDeleted(_ count: Int) async {
@@ -118,6 +124,8 @@
       await showTasks()
       for (from, to) in [(TaskView.all, TaskView.today), (.today, .upcoming), (.upcoming, .all)] {
         await Measure.series("\(from.rawValue) to \(to.rawValue)", reset: { notes.taskView = from }, action: { notes.taskView = to }, arrived: { notes.taskView == to })
+        await Measure.pause(400)
+        await Measure.shoot("tasks-\(to.rawValue.lowercased())")
       }
     }
 
@@ -138,6 +146,8 @@
       guard ids.count == 2 else { return Measure.failures.append("there are not two notes") }
       await Measure.series("one note to another", reset: { await notes.openNote(ids[0]) }, action: { Task { await notes.openNote(ids[1]) } },
         arrived: { notes.openID == ids[1] })
+      await Measure.pause(400)
+      await Measure.shoot("second-note")
       // The note is drawn by the web page, in its own process: this is opening it, then until the page has made two frames.
       var painted: [Double] = []
       for _ in 0...Measure.repeats {
@@ -295,6 +305,16 @@
         Measure.failures.append("the task list has no rows")
         return false
       }
+      // The window is not really in front, so AppKit would drop the click as the one
+      // that brings it there. Let the view under the pointer take it.
+      let first: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+      let one = table.convert(table.rect(ofRow: 1), to: nil)
+      let cell = window.contentView?.superview?.hitTest(NSPoint(x: one.midX, y: one.midY))
+      var view = cell
+      while let each = view {
+        class_replaceMethod(type(of: each), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(first), "B@:@")
+        view = each.superview
+      }
       // Row 0 is the first heading, after any room left above it.
       for row in 1..<min(table.numberOfRows, 5) where notes.taskSelection == nil {
         let rect = table.convert(table.rect(ofRow: row), to: nil)
@@ -303,9 +323,9 @@
           NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
         }
-        // Queued first: the list waits for it inside the press.
+        // Both queued, so the app's own event loop delivers them like a real click.
+        NSApp.postEvent(mouse(.leftMouseDown), atStart: false)
         NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
-        window.sendEvent(mouse(.leftMouseDown))
         await Measure.pause(500)
       }
       let chosen = notes.taskSelection != nil
@@ -327,21 +347,32 @@
     private static func deleteTask() async {
       guard await clickTask(), let item = notes.openedTask else { return }
       let before = files()
-      let start = CACurrentMediaTime()
-      for type in [NSEvent.EventType.keyDown, .keyUp] {
-        Measure.window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-          windowNumber: Measure.window.windowNumber, context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)!)
-      }
       var after = before
-      for _ in 0..<150 where after == before {
-        await Measure.pause(20)
-        after = files()
+      var start = CACurrentMediaTime()
+      func send(_ characters: String, _ code: UInt16) async {
+        start = CACurrentMediaTime()
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+          Measure.window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: Measure.window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+        for _ in 0..<150 where after == before {
+          await Measure.pause(20)
+          after = files()
+        }
+      }
+      // What a Mac keyboard's Delete key sends.
+      await send("\u{7F}", 51)
+      Measure.check(after != before, "the Delete key removes the chosen task")
+      // Forward Delete, so that Delete and Undo are still checked when that fails.
+      if after == before {
+        await Measure.shoot("delete-did-nothing")
+        await send("\u{F728}", 117)
       }
       let changed = before.keys.filter { before[$0] != after[$0] }
-      Measure.check(changed.count == 1, "the Delete key changed one note file (changed \(changed.count))")
-      guard changed.count == 1, let name = changed.first else { return await Measure.shoot("delete-did-nothing") }
+      Measure.check(changed.count == 1, "deleting changed one note file (changed \(changed.count))")
+      guard changed.count == 1, let name = changed.first else { return }
       let took = Measure.milliseconds(CACurrentMediaTime() - start)
-      Measure.record("Delete key to the file written", ["ms": took], "\(took) ms")
+      Measure.record("delete key to the file written", ["ms": took], "\(took) ms")
       let old = before[name]!.components(separatedBy: "\n"), new = (after[name] ?? "").components(separatedBy: "\n")
       let line = old[min(item.task.number, old.count - 1)]
       Measure.check(old.count == new.count + 1 && old.filter { $0 != line } == new && line.contains("- [ ]"), "exactly the chosen task's line is gone")

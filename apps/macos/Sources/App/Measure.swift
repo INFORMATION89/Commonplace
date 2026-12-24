@@ -339,6 +339,7 @@
       let times = rest.compactMap(\.first).sorted()
       if times.count < rest.count { failures.append("\(name): the new content did not arrive every time") }
       var values: [String: Any] = ["first_visit_ms": milliseconds(firstTime), "first_visit_stall_ms": milliseconds(opening.stall)]
+      values["later_visits_ms"] = rest.compactMap(\.first).map { milliseconds($0) }
       var line = "first \(milliseconds(firstTime)) ms (stall \(milliseconds(opening.stall)))"
       if !times.isEmpty {
         let stalls = rest.map(\.stall).sorted()
@@ -346,7 +347,7 @@
         values["worst_ms"] = milliseconds(times[times.count - 1])
         values["stall_median_ms"] = milliseconds(stalls[stalls.count / 2])
         values["stall_worst_ms"] = milliseconds(stalls[stalls.count - 1])
-        line += ", median \(milliseconds(times[times.count / 2])) ms, worst \(milliseconds(times[times.count - 1])) ms, longest stall \(milliseconds(stalls[stalls.count - 1])) ms"
+        line += ", median \(milliseconds(times[times.count / 2])) ms, worst \(milliseconds(times[times.count - 1])) ms, longest stall \(milliseconds(stalls[stalls.count - 1])) ms, each visit \(rest.compactMap(\.first).map { Int(($0 * 1000).rounded()) })"
       }
       // A missing frame count is a remark, not a skipped measurement: the times stand without it.
       if samples.allSatisfy({ $0.late != nil }) {
