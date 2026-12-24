@@ -373,6 +373,60 @@ enum NewTask {
         return next
     }
 
+    /// The note without one task line and the lines indented under it, every other byte kept. The line must be at
+    /// `number` and read as it did. Nil when it is not there, or when taking it out would change how anything else
+    /// is read.
+    static func removing(_ old: String, at number: Int, from text: String) -> TaskRemoval? {
+        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+        // Each line keeps its newline, so what is left and what is taken are exact pieces of the note.
+        for index in lines.indices.dropLast() { lines[index] += "\n" }
+        func body(_ line: String) -> String {
+            var scalars = Substring(line).unicodeScalars
+            while scalars.last == "\n" || scalars.last == "\r" { scalars.removeLast() }
+            return String(Substring(scalars))
+        }
+        let before = TaskLine.all(in: text)
+        guard lines.indices.contains(number), body(lines[number]).utf8.elementsEqual(old.utf8),
+              before.contains(where: { $0.number == number }) else { return nil }
+        // What is indented further than the task, inside the same quotation, is part of it.
+        let base = indentation(body(lines[number]))
+        var end = number + 1, nested = 0
+        for index in lines.indices.dropFirst(number + 1) {
+            let line = body(lines[index])
+            let inner = indentation(line)
+            if inner.blank && inner.quotes == base.quotes { continue }
+            guard inner.quotes == base.quotes, inner.columns > base.columns else { break }
+            end = index + 1
+            nested += 1
+        }
+        let removed = lines[number..<end].joined()
+        let next = (lines[..<number] + lines[end...]).joined()
+        let after = TaskLine.all(in: next)
+        let kept = before.filter { $0.number < number || $0.number >= end }
+        guard leftOpen(next) == leftOpen(text), after.count == kept.count,
+              zip(kept, after).allSatisfy({ $0.line.utf8.elementsEqual($1.line.utf8) }) else { return nil }
+        return TaskRemoval(
+            text: next, removed: removed, offset: lines[..<number].reduce(0) { $0 + $1.utf8.count },
+            number: number, lines: end - number, nested: nested)
+    }
+
+    /// The quotation depth of a line and the columns of space after it, a tab reaching the next fourth column.
+    private static func indentation(_ line: String) -> (quotes: Int, columns: Int, blank: Bool) {
+        var rest = Substring(line)
+        var quotes = 0
+        while let quote = rest.prefixMatch(of: /[ \t]{0,3}> ?/) {
+            rest = rest[quote.range.upperBound...]
+            quotes += 1
+        }
+        var columns = 0
+        for character in rest {
+            if character == " " { columns += 1 } else if character == "\t" { columns += 4 - columns % 4 } else {
+                return (quotes, columns, false)
+            }
+        }
+        return (quotes, columns, true)
+    }
+
     /// The note with the line added after everything in it, keeping its own line ending. Nil when the line would
     /// not be read as a task there, such as after a code block left open.
     static func appending(_ line: String, to text: String) -> String? {
@@ -504,6 +558,103 @@ struct NoteTask: Identifiable, Equatable {
     }
 }
 
+/// A task taken out of a note, with what it takes to put it back.
+struct TaskRemoval: Equatable {
+    /// The note without it.
+    var text: String
+    /// The exact text taken out, and the byte it started at.
+    var removed: String
+    var offset: Int
+    /// The first line taken out and how many, of which `nested` were written under the task.
+    var number: Int
+    var lines: Int
+    var nested: Int
+
+    /// The removal once `written` reached the file: the core may have added the note's `id:` line above the task.
+    func saved(as written: String) -> TaskRemoval {
+        let now = Array(written.utf8), tail = Array(text.utf8)[offset...]
+        guard now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail) else { return self }
+        var saved = self
+        saved.text = written
+        saved.offset = now.count - tail.count
+        return saved
+    }
+
+    /// The note as it is now with the text back where it was. Nil when the note changed there: the lines that
+    /// were before and after it must still meet, with everything on one side of them as it was. With nothing after
+    /// it, everything before it must be as it was. The line must also read as the same task again.
+    func restored(in current: String) -> String? {
+        let now = Array(current.utf8), was = Array(text.utf8)
+        let head = was[..<offset], tail = was[offset...]
+        func first(_ bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
+            bytes.firstIndex(of: 10).map { bytes[...$0] } ?? bytes
+        }
+        func last(_ bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
+            bytes.dropLast().lastIndex(of: 10).map { bytes[($0 + 1)...] } ?? bytes
+        }
+        let at: Int
+        if tail.isEmpty {
+            // A line with no newline of its own would run into anything written since.
+            guard now.starts(with: head), removed.utf8.last == 10 || now.count == head.count else { return nil }
+            at = head.count
+        } else if now.starts(with: head), first(now[head.count...]).elementsEqual(first(tail)) {
+            at = head.count
+        } else if now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail),
+                  last(now[..<(now.count - tail.count)]).elementsEqual(last(head)) {
+            at = now.count - tail.count
+        } else {
+            return nil
+        }
+        let next = String(decoding: now[..<at] + Array(removed.utf8) + now[at...], as: UTF8.self)
+        var line = removed.unicodeScalars.prefix { $0 != "\n" }
+        if line.last == "\r" { line.removeLast() }
+        // Taking it out again must give back exactly this: not inside code or a comment, with nothing new under it.
+        guard let back = NewTask.removing(String(line), at: now[..<at].filter { $0 == 10 }.count, from: next),
+              back.removed.utf8.elementsEqual(removed.utf8), back.text.utf8.elementsEqual(current.utf8)
+        else { return nil }
+        return next
+    }
+}
+
+/// What the tasks of a group are put in order by.
+enum TaskSorting: String, CaseIterable {
+    case due = "Due Date", title = "Title", note = "Note"
+    /// The two directions, the usual one first.
+    var directions: [String] {
+        switch self {
+        case .due: ["Earliest First", "Latest First"]
+        case .title, .note: ["A to Z", "Z to A"]
+        }
+    }
+}
+
+struct TaskOrder: Equatable {
+    var sorting = TaskSorting.due
+    var reversed = false
+
+    /// Undated tasks stay last by due date, whichever way round. Ties go by date, note and place in the note.
+    func precedes(_ first: NoteTask, _ second: NoteTask) -> Bool {
+        func words(_ one: String, _ other: String) -> ComparisonResult { one.localizedStandardCompare(other) }
+        var chosen = ComparisonResult.orderedSame
+        switch sorting {
+        case .due:
+            let (one, other) = (first.task.due, second.task.due)
+            if (one == nil) != (other == nil) { return one != nil }
+            if let one, let other, one != other { chosen = one < other ? .orderedAscending : .orderedDescending }
+            else if first.task.dueMinutes != second.task.dueMinutes {
+                chosen = (first.task.dueMinutes ?? 24 * 60) < (second.task.dueMinutes ?? 24 * 60)
+                    ? .orderedAscending : .orderedDescending
+            }
+        case .title: chosen = words(first.task.title, second.task.title)
+        case .note: chosen = words(first.title, second.title)
+        }
+        if chosen != .orderedSame { return (chosen == .orderedAscending) != reversed }
+        let far = Day(year: .max, month: 12, day: 31)
+        return (first.task.due ?? far, first.task.dueMinutes ?? 24 * 60, first.title, first.task.number)
+            < (second.task.due ?? far, second.task.dueMinutes ?? 24 * 60, second.title, second.task.number)
+    }
+}
+
 /// The three lists of Tasks.
 enum TaskView: String, CaseIterable {
     case today = "Today", upcoming = "Upcoming", all = "All"
@@ -525,17 +676,30 @@ enum TaskGroup: String, CaseIterable {
     /// A date alone is due through the whole day; with a time, until that time.
     init(_ task: TaskLine, now: Date, calendar: Calendar) {
         if task.done { self = .completed; return }
-        guard let due = task.due else { self = .noDeadline; return }
+        self.init(due: task.due, minutes: task.dueMinutes, now: now, calendar: calendar)
+    }
+
+    /// The group of an open task due then.
+    init(due: Day?, minutes: Int?, now: Date, calendar: Calendar) {
+        guard let due else { self = .noDeadline; return }
         let today = Day(now, calendar)
         if due < today { self = .overdue } else if due > today { self = .upcoming }
-        else if let time = task.dueMinutes, let at = due.date(minutes: time, calendar), at < now { self = .overdue }
+        else if let time = minutes, let at = due.date(minutes: time, calendar), at < now { self = .overdue }
         else { self = .today }
     }
 
-    /// The groups that hold something, in order, each sorted by deadline. A task appears once.
+    /// The open groups with room for the new task's row in the one its date belongs to.
+    static func adding(
+        _ group: TaskGroup?, to sections: [(group: TaskGroup, tasks: [NoteTask])]
+    ) -> [(group: TaskGroup, tasks: [NoteTask])] {
+        guard let group, !sections.contains(where: { $0.group == group }) else { return sections }
+        return allCases.compactMap { each in each == group ? (each, []) : sections.first { $0.group == each } }
+    }
+
+    /// The groups that hold something, in order, each sorted as chosen. A task appears once.
     static func sections(
         _ tasks: [NoteTask], view: TaskView = .all, query: String = "",
-        pastReminders: Bool, holds: [TaskHold] = [], now: Date, calendar: Calendar
+        pastReminders: Bool, holds: [TaskHold] = [], order: TaskOrder = TaskOrder(), now: Date, calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let today = Day(now, calendar)
         // A row still waiting to move is filtered, grouped and sorted as it was before its tick.
@@ -560,11 +724,7 @@ enum TaskGroup: String, CaseIterable {
         let grouped = Dictionary(grouping: shown) { TaskGroup(placed($0).task, now: now, calendar: calendar) }
         return allCases.compactMap { group in
             guard let items = grouped[group] else { return nil }
-            let far = Day(year: .max, month: 12, day: 31)
-            return (group, items.map { (real: $0, at: placed($0)) }.sorted {
-                ($0.at.task.due ?? far, $0.at.task.dueMinutes ?? 24 * 60, $0.at.title, $0.at.task.number)
-                    < ($1.at.task.due ?? far, $1.at.task.dueMinutes ?? 24 * 60, $1.at.title, $1.at.task.number)
-            }.map(\.real))
+            return (group, items.map { (real: $0, at: placed($0)) }.sorted { order.precedes($0.at, $1.at) }.map(\.real))
         }
     }
 }

@@ -1,123 +1,160 @@
 import SwiftUI
 
-/// Days as the system says them: Today, Tomorrow, or the date.
-enum TaskDates {
-  static func text(_ day: Day, minutes: Int?, calendar: Calendar) -> String {
-    let format = DateFormatter()
-    format.timeZone = calendar.timeZone
-    format.dateStyle = .medium
-    format.timeStyle = minutes == nil ? .none : .short
-    format.doesRelativeDateFormatting = true
-    // Noon keeps a date without a time clear of a clock change.
-    return format.string(from: day.date(minutes: minutes ?? 12 * 60, calendar) ?? Date())
+/// Which of a task's three choices.
+enum TaskChoiceField { case due, reminder, repeats }
+
+/// The choices for a task's date, reminder and repeat, shared by its buttons and its menus.
+@MainActor struct TaskOptions {
+  let schedule: Schedule
+  let set: (Schedule) -> Void
+  let custom: (ScheduleSheet.Focus) -> Void
+
+  /// One line of a choices menu.
+  enum Item {
+    case divider
+    case choice(name: String, current: Bool, enabled: Bool = true, run: () -> Void)
+  }
+
+  /// What one field's menu lists, for the list's SwiftUI menus and the menu a chip in a note opens.
+  func items(_ field: TaskChoiceField) -> [Item] {
+    switch field {
+    case .due:
+      let offered = DueChoice.offered(now: Date(), calendar: Day.choiceCalendar())
+      return [.choice(name: "None", current: schedule.due == nil) { set(schedule.due(on: nil)) }]
+        + offered.map { entry in
+          .choice(name: entry.choice.name, current: schedule.due == entry.day) { set(schedule.due(on: entry.day)) }
+        }
+        + [.divider, .choice(name: "Custom…", current: schedule.due.map { day in !offered.contains { $0.day == day } } ?? false) { custom(.due) }]
+    case .reminder:
+      let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
+      let offered = ReminderChoice.offered(minutes: preferred, now: Date(), calendar: Day.choiceCalendar())
+      return [.choice(name: "None", current: schedule.reminder == nil) { set(schedule.reminding(nil)) }]
+        + offered.map { entry in
+          .choice(name: entry.name, current: schedule.reminder == entry.moment) { set(schedule.reminding(entry.moment)) }
+        }
+        + [.divider, .choice(name: "Custom…", current: schedule.reminder.map { moment in !offered.contains { $0.moment == moment } } ?? false) { custom(.reminder) }]
+    case .repeats:
+      let today = Day(Date(), Day.calendar())
+      let current = schedule.rule
+      return Repeat.choices(current: current, due: schedule.due ?? today).map { entry in
+        .choice(name: entry.name, current: current == entry.rule) { set(schedule.repeating(entry.rule, today: today)) }
+      } + [.divider, .choice(name: "End Date…", current: schedule.until != nil, enabled: Repeat(current) != nil) { custom(.due) }]
+    }
+  }
+
+  var dates: some View { menu(.due) }
+  var reminders: some View { menu(.reminder) }
+  var repeats: some View { menu(.repeats) }
+
+  /// The items with the system's checkmark on the current one.
+  private func menu(_ field: TaskChoiceField) -> some View {
+    ForEach(Array(items(field).enumerated()), id: \.offset) { _, item in
+      switch item {
+      case .divider: Divider()
+      case let .choice(name, current, enabled, run):
+        Toggle(name, isOn: Binding(get: { current }, set: { _ in run() })).disabled(!enabled)
+      }
+    }
+  }
+
+  /// The three as submenus, for the right-click and "…" menus.
+  @ViewBuilder var all: some View {
+    Menu("Due Date") { dates }
+    Menu("Reminder") { reminders }
+    Menu("Repeat") { repeats }
   }
 }
 
-/// The Date, Reminder, Repeat and Note buttons of an open task. Each opens a system menu; a choice is one change.
-struct TaskChips<Note: View>: View {
+/// One line of date, reminder and repeat, a "…" menu and the note. Set values are always there and unset ones are faint.
+/// As room runs out the note's name shortens and then goes, reminder and repeat lose their words, the date is shortened
+/// and last the unset buttons are left to the "…" menu. It never wraps.
+struct TaskChips<Note: View, More: View>: View {
   let schedule: Schedule
-  /// False for a task whose dates cannot be changed: only Note stays usable.
+  /// False for a task whose dates cannot be changed.
   let enabled: Bool
+  let overdue: Bool
   let set: (Schedule) -> Void
   let custom: (ScheduleSheet.Focus) -> Void
   /// For the new task's row, which must know the keyboard is still in it.
   var focus: FocusState<TaskField?>.Binding?
   @ViewBuilder let note: () -> Note
+  @ViewBuilder let more: () -> More
 
-  init(
-    schedule: Schedule, enabled: Bool, set: @escaping (Schedule) -> Void, custom: @escaping (ScheduleSheet.Focus) -> Void,
-    focus: FocusState<TaskField?>.Binding? = nil, @ViewBuilder note: @escaping () -> Note
-  ) {
-    (self.schedule, self.enabled, self.set, self.custom, self.focus, self.note) = (schedule, enabled, set, custom, focus, note)
+  private struct Fit {
+    var note = false
+    var words = false
+    var short = false
+    var unset = true
+  }
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      line(Fit(note: true, words: true))
+      line(Fit(words: true))
+      line(Fit())
+      line(Fit(short: true))
+      line(Fit(short: true, unset: false))
+    }
+    .controlSize(.small)
+    .lineLimit(1)
+  }
+
+  private func line(_ fit: Fit) -> some View {
+    let calendar = Day.choiceCalendar(), today = Day(Date(), Day.calendar())
+    let options = TaskOptions(schedule: schedule, set: set, custom: custom)
+    let due = TaskChipText.due(schedule, short: fit.short, today: today, calendar: calendar)
+    let reminds = TaskChipText.reminder(schedule, short: fit.short, today: today, calendar: calendar)
+    let repeating = TaskChipText.repetition(schedule, today: today)
+    let fullDue = TaskChipText.due(schedule, short: false, today: today, calendar: calendar)
+    let fullReminder = TaskChipText.reminder(schedule, short: false, today: today, calendar: calendar)
+    return HStack(spacing: Metric.rowGap) {
+      if fit.unset || due != nil {
+        chip(0, "calendar", words: due, help: fullDue.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.dates }
+      }
+      if fit.unset || reminds != nil {
+        chip(1, "bell", words: reminds, shown: fit.words, help: fullReminder.map { "Reminds \($0)" } ?? "Set Reminder") { options.reminders }
+      }
+      if fit.unset || repeating != nil {
+        chip(2, "repeat", words: repeating, shown: fit.words, help: repeating.map { "Repeats \($0.lowercased())" } ?? "Set Repeat") { options.repeats }
+      }
+      tracked(
+        Menu { more() } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
+          .menuStyle(.button).buttonStyle(.accessoryBar).menuIndicator(.hidden).fixedSize()
+          .foregroundStyle(.tertiary)
+          .help("More Actions"), 4)
+      if fit.note {
+        // Its least width is what is asked for, so it is shortened before it is given up.
+        note().frame(minWidth: Metric.taskNoteMin, idealWidth: Metric.taskNoteMin, maxWidth: .infinity, alignment: .trailing)
+      } else {
+        Spacer(minLength: 0)
+      }
+    }
+  }
+
+  @ViewBuilder private func chip(
+    _ index: Int, _ symbol: String, words: String?, shown: Bool = true, help: String, warns: Bool = false,
+    @ViewBuilder items: () -> some View
+  ) -> some View {
+    let content = items()
+    tracked(
+      Menu {
+        content
+      } label: {
+        if let words, shown {
+          Label(words, systemImage: symbol).labelStyle(.titleAndIcon)
+        } else {
+          Label(help, systemImage: symbol).labelStyle(.iconOnly)
+        }
+      }
+      .menuStyle(.button).buttonStyle(.accessoryBar).menuIndicator(.hidden).fixedSize()
+      .foregroundStyle(words == nil ? AnyShapeStyle(.tertiary) : warns ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+      .contentTransition(.opacity)
+      .disabled(!enabled)
+      .help(help)
+      .accessibilityLabel(help), index)
   }
 
   @ViewBuilder private func tracked(_ content: some View, _ index: Int) -> some View {
     if let focus { content.focused(focus, equals: .chip(index)) } else { content }
-  }
-
-  var body: some View {
-    // One line while there is room, then two, then one each.
-    ViewThatFits(in: .horizontal) {
-      HStack { tracked(date, 0); tracked(reminder, 1); tracked(repetition, 2); chipped(note()) }
-      VStack(alignment: .leading) {
-        HStack { tracked(date, 0); tracked(reminder, 1) }
-        HStack { tracked(repetition, 2); chipped(note()) }
-      }
-      VStack(alignment: .leading) { tracked(date, 0); tracked(reminder, 1); tracked(repetition, 2); chipped(note()) }
-    }
-    .controlSize(.small)
-  }
-
-  private func chipped(_ content: some View) -> some View {
-    content.menuStyle(.button).buttonStyle(.bordered)
-  }
-
-  private var date: some View {
-    let calendar = Day.choiceCalendar(), now = Date()
-    let offered = DueChoice.offered(now: now, calendar: calendar)
-    let words = schedule.due.map { TaskDates.text($0, minutes: schedule.dueMinutes, calendar: calendar) }
-    return chipped(
-      Menu {
-        choice("None", schedule.due == nil) { set(schedule.due(on: nil)) }
-        ForEach(offered, id: \.choice) { entry in
-          choice(entry.choice.name, schedule.due == entry.day) { set(schedule.due(on: entry.day)) }
-        }
-        Divider()
-        choice("Custom…", schedule.due.map { day in !offered.contains { $0.day == day } } ?? false) { custom(.due) }
-      } label: {
-        Label(words ?? "Date", systemImage: "calendar")
-      }
-    )
-    .fixedSize()
-    .disabled(!enabled)
-    .accessibilityLabel("Date, \(words ?? "none")")
-  }
-
-  private var reminder: some View {
-    let calendar = Day.choiceCalendar()
-    let preferred = UserDefaults.standard.object(forKey: AppConfig.remindersKey.time) as? Int ?? AppConfig.reminderDefaultMinutes
-    let offered = ReminderChoice.offered(minutes: preferred, now: Date(), calendar: calendar)
-    let words = schedule.reminder.map { TaskDates.text($0.day, minutes: $0.minutes, calendar: calendar) }
-    return chipped(
-      Menu {
-        choice("None", schedule.reminder == nil) { set(schedule.reminding(nil)) }
-        ForEach(offered, id: \.name) { entry in
-          choice(entry.name, schedule.reminder == entry.moment) { set(schedule.reminding(entry.moment)) }
-        }
-        Divider()
-        choice("Custom…", schedule.reminder.map { moment in !offered.contains { $0.moment == moment } } ?? false) { custom(.reminder) }
-      } label: {
-        Label(words ?? "Reminder", systemImage: "bell")
-      }
-    )
-    .fixedSize()
-    .disabled(!enabled)
-    .accessibilityLabel("Reminder, \(words ?? "none")")
-  }
-
-  private var repetition: some View {
-    let today = Day(Date(), Day.calendar())
-    let current = schedule.rule
-    let choices = Repeat.choices(current: current, due: schedule.due ?? today)
-    let name = current.isEmpty ? nil : choices.first { $0.rule == current }?.name
-    return chipped(
-      Menu {
-        ForEach(choices, id: \.rule) { entry in
-          choice(entry.name, current == entry.rule) { set(schedule.repeating(entry.rule, today: today)) }
-        }
-        Divider()
-        choice("End Date…", schedule.until != nil) { custom(.due) }.disabled(Repeat(current) == nil)
-      } label: {
-        Label(name ?? "Repeat", systemImage: "repeat")
-      }
-    )
-    .fixedSize()
-    .disabled(!enabled)
-    .accessibilityLabel("Repeat, \(name ?? "never")")
-  }
-
-  /// A menu item with the system's checkmark when it is the current one.
-  private func choice(_ name: String, _ current: Bool, _ run: @escaping () -> Void) -> some View {
-    Toggle(name, isOn: Binding(get: { current }, set: { _ in run() }))
   }
 }

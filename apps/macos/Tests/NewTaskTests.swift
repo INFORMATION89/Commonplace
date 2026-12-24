@@ -114,10 +114,10 @@ struct NewTaskTests {
         #expect(rig.store.notes.count == 1 && rig.store.notes[id]!.text.hasSuffix("- [ ] two #task\n"))
     }
 
-    @Test func aNoteThatCannotHoldAnIdIsAskedAboutOnce() async {
+    @Test func aNoteWithNoIdIsRememberedByItsPathAndWrittenToAgain() async {
         let (first, remembered) = rig()
         first.store.add("launch-1", title: "Tasks", text: "a\n", hasId: false)
-        #expect(await first.model.addTask("one", using: "launch-1") == .added)
+        #expect(await first.model.addTask("one") == .added)
         #expect(remembered() == "path:Tasks.md")
         let (next, _) = rig(remembered: "path:Tasks.md")
         next.store.add("launch-2", title: "Tasks", text: "a\n", hasId: false)
@@ -171,35 +171,21 @@ struct NewTaskTests {
             let result = await mac.model.addTask("two")
             let copy = try text(mac, duplicate)
             #expect(copy == before)
-            // Either Tasks.md kept the id, or the person is asked.
-            switch result {
-            case .added: return
-            case .choose(let named, let earlier):
-                #expect(named.path == "Tasks.md" && earlier.path == duplicate)
-                #expect(await mac.model.addTask("two", using: named.id) == .added)
-                #expect(try text(mac, "Tasks.md").contains("two #task"))
-                return
-            case .ask(let note):
-                #expect(await mac.model.addTask("two", using: note) == .added)
-                #expect(try text(mac, "Tasks.md").contains("two #task"))
-                return
-            default: return #expect(Bool(false), "\(result)")
-            }
+            // Tasks.md takes it, never the duplicate.
+            #expect(result == .added)
+            #expect(try text(mac, "Tasks.md").contains("two #task"))
         }
     }
 
-    @Test func anArchivedTasksNoteBesideANewOneIsAskedAbout() async {
+    @Test func anArchivedTasksNoteBesideANewOneIsLeftAlone() async {
         let (rig, remembered) = rig(remembered: "old")
         rig.store.add("old", title: "Tasks", in: "Archive", text: "a\n")
         #expect(await rig.model.addTask("one") == .added)
         let new = rig.note("new", "Tasks")
-        let named = NotesModel.TaskNote(id: "new", path: "Tasks.md")
-        let earlier = NotesModel.TaskNote(id: "old", path: "Archive/Tasks.md")
-        #expect(await rig.model.addTask("two") == .choose(named: named, earlier: earlier))
-        #expect(rig.store.notes["new"]!.text == new.text)
-        #expect(await rig.model.addTask("two", using: "new") == .added)
-        #expect(remembered() == "new" && rig.store.notes["new"]!.text.hasSuffix("two #task\n"))
-        #expect(await rig.model.addTask("three") == .added)
+        #expect(await rig.model.addTask("two") == .added)
+        #expect(rig.store.notes["new"]!.text == new.text + "- [ ] two #task\n")
+        // The first went to the remembered note, wherever it was; the second to the one named Tasks.
+        #expect(remembered() == "new" && rig.store.notes["old"]!.text == "a\n- [ ] one #task\n")
     }
 
     @Test(arguments: [
@@ -268,13 +254,12 @@ struct NewTaskTests {
         #expect(rig.model.countText == "1 open")
     }
 
-    @Test func aTasksNoteTheAppDidNotSetUpIsAskedAboutFirst() async {
+    @Test func aTasksNoteTheAppDidNotSetUpTakesTheTaskAtItsEnd() async {
         let (rig, remembered) = rig()
         let note = rig.note("mine", "Tasks")
-        #expect(await rig.model.addTask("one") == .ask(note: "mine"))
-        #expect(rig.store.notes["mine"]!.text == note.text && remembered() == nil)
-        #expect(await rig.model.addTask("one", using: "mine") == .added)
+        #expect(await rig.model.addTask("one") == .added)
         #expect(rig.store.notes["mine"]!.text == note.text + "- [ ] one #task\n" && remembered() == "mine")
+        #expect(rig.store.notes.count == 1)
     }
 
     @Test func typingInTheOpenTasksNoteIsSavedFirstAndKept() async {
