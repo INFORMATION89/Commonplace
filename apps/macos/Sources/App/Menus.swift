@@ -161,6 +161,8 @@ import AppKit
     info.usesTarget = true
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
+    // The field says what it searches: the tasks while Tasks shows, the notes everywhere else (Recently Deleted included).
+    search.retitle = { window.library?.notes.showingTasks == true ? "Search Tasks" : "Search Notes" }
     let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
     deleted.keyEquivalentModifierMask = [.command, .shift]
     deleted.retitle = { window.library?.notes.showingDeleted == true ? "Hide Recently Deleted" : "Show Recently Deleted" }
@@ -401,7 +403,17 @@ import AppKit
         $0.addItem(back)
         $0.addItem(forward)
         $0.addItem(.separator())
-        system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
+        system($0, "Show Sidebar", "toggleSidebar:", "\\", [.command], symbol: "sidebar.leading")
+        // The older and the second shortcuts: ordinary menu items that stay out of the menu, so each layout's own key mapping applies.
+        let sidebarAlso = ActionItem("Show Sidebar", key: "s") { window.toggleSidebarColumn() }
+        sidebarAlso.keyEquivalentModifierMask = [.command, .control]
+        let inspectorAlso = ActionItem("Show Inspector", key: "\\") { window.toggleInspector() }
+        inspectorAlso.keyEquivalentModifierMask = [.command, .option]
+        for item in [sidebarAlso, inspectorAlso] {
+          item.isHidden = true
+          item.allowsKeyEquivalentWhenHidden = true
+          $0.addItem(item)
+        }
         shared($0, ["notelist"])
         if let library = window.library { nested($0, "List Options") { menu in
           // Built again each time it opens: what it offers follows where the list is.

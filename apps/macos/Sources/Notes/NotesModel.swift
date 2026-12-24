@@ -2208,14 +2208,105 @@ final class NotesModel {
         }
     }
 
-    /// Pins or unpins a note; the list shows it at once. A failure says so and changes nothing.
+    /// Pins or unpins a note; the list shows it at once. A failure says so and changes nothing. A note whose file has no id
+    /// line is first given that one line (and nothing else), only because it is being pinned.
     func setPinned(_ id: String, _ pin: Bool) async {
         await enqueue {
             self.owedPins.remove(id)
-            self.attempt(pin ? "The note was not pinned" : "The note was not unpinned") {
+            var wroteID = false
+            // The menu can name the open note, or one the list is not showing: its file says whether it has an id.
+            if pin, let meta = self.notes.first(where: { $0.meta.id == id })?.meta
+                ?? (self.open?.meta.id == id ? self.open?.meta : (try? self.store.read(id))?.meta),
+                !meta.hasStableId {
+                guard await self.writeID(of: id) else { return }
+                wroteID = true
+            }
+            // The id stays once it is written, so pinning again works.
+            self.attempt(pin ? (wroteID ? "The note was given its id but not pinned" : "The note was not pinned") : "The note was not unpinned") {
                 if pin { try self.store.pin(id) } else { try self.store.unpin(id) }
                 self.pinned = (try? self.store.pinned()) ?? []
             }
+        }
+    }
+
+    /// Writes the id line of a note that has none, through the core's one function for it, so it can be pinned. The open note's
+    /// typing is saved first through the ordinary save, and the page is told of the line the way it is after any save. False
+    /// (with a message, and nothing pinned) when the note could not be saved, the file changed elsewhere, or its front matter
+    /// cannot take an id. Nothing is keyed by a new id: the line holds the id the note already has.
+    private func writeID(of id: String) async -> Bool {
+        let title = "The note was not pinned"
+        if let current = open, current.meta.id == id {
+            let mark = messages.showing
+            let outcome = await performSave()
+            guard outcome == .saved || outcome == .clean, let saved = open, saved.meta.id == id else {
+                // A save that failed or made a conflict copy has already said why.
+                if messages.showing == mark {
+                    notice = Notice(kind: .error, title: title, message: "The note could not be saved first, so it was left as it is.")
+                }
+                return false
+            }
+            if saved.meta.hasStableId { return true }
+            // The page must hold exactly what the file does, so the line can be applied to it as the first save's id is.
+            guard let taken = await page.take(session: saved.session), open?.session == saved.session, same(taken.text, saved.text) else {
+                notice = Notice(kind: .warning, title: title, message: "Typing went on while the note was being saved. Pin it again.")
+                return false
+            }
+            reported = max(reported, taken.revision)
+            do {
+                let note = try store.ensureID(id, baseHash: saved.hash)
+                guard note.meta.hasStableId else { return refuseCopy() }
+                open?.meta = note.meta
+                open?.hash = note.hash
+                open?.text = note.text
+                clean = taken.revision
+                await page.saved(session: saved.session, revision: taken.revision, id: id, hash: note.hash, text: same(note.text, taken.text) ? nil : note.text)
+                finishID(note)
+                return true
+            } catch {
+                notice = Notice(kind: .error, title: title, message: idFailure(error))
+                return false
+            }
+        }
+        // Quick Sticky lets go of the note first, so it is not changed under its typing.
+        if let refusal = await claim(id) {
+            notice = refusal
+            return false
+        }
+        do {
+            // A note that is not open has no text held by the app: the version read now is the base, and the core refuses if the
+            // file is anything else when it writes.
+            let read = try store.read(id)
+            if read.meta.hasStableId { return true }
+            let note = try store.ensureID(id, baseHash: read.hash)
+            guard note.meta.hasStableId else { return refuseCopy() }
+            finishID(note)
+            return true
+        } catch {
+            notice = Notice(kind: .error, title: title, message: idFailure(error))
+            return false
+        }
+    }
+
+    /// The core leaves a note unwritten when its `id:` line is also another note's.
+    private func refuseCopy() -> Bool {
+        notice = Notice(
+            kind: .error, title: "The note was not pinned",
+            message: "It is a copy of another note and has the same id line, so it was left as it is.")
+        return false
+    }
+
+    private func finishID(_ note: NoteContent) {
+        updateRow(note.meta)
+        tasksSaved(note, was: note.meta.id)
+        // New Task knew this note by its path while it had no id line.
+        if tasksNoteID() == Self.rememberedPath + note.meta.path { rememberTasksNote(note.meta.id) }
+    }
+
+    private func idFailure(_ error: any Error) -> String {
+        switch error as? VaultError {
+        case .Conflict: "The note changed outside the app, so it was left as it is. Try again."
+        case .InvalidName(let reason): "The note's front matter cannot take an id: \(reason)."
+        default: describe(error)
         }
     }
 

@@ -22,7 +22,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list's header, hosted in the list item's top accessory (macOS 26 and later).
   private(set) var listBar: NSView?
   private var collapseWatch: [NSKeyValueObservation] = []
-  /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
   /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
   /// remembered. A plain box, because the watchers below are not tied to the main actor.
   private final class Adaptation: @unchecked Sendable { var on = false }
@@ -85,6 +84,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     let main = NSSplitViewItem(viewController: editor)
     main.minimumThickness = Metric.minimumEditor
+    // The owner approved removing the line under the note's toolbar (an addendum to D-117): the system draws it from this style.
+    main.titlebarSeparatorStyle = .none
     let panel = NSHostingController(rootView: Inspector(model: model, notes: library?.notes, window: self))
     panel.sizingOptions = []
     inspector = NSSplitViewItem(inspectorWithViewController: panel)
@@ -115,6 +116,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       listItem.minimumThickness = Metric.noteList.minimum
       listItem.maximumThickness = Metric.noteList.maximum
       listItem.canCollapse = true
+      // The note list keeps its width when the sidebar or the inspector hides or shows: the note (the lowest priority) takes
+      // or gives the room, and the list slides.
+      listItem.holdingPriority = Metric.listHolding
       noteList = listItem
       // The sidebar's hidden choice is remembered; the note list always starts visible, so its key is cleared
       // first (the owner asked for that). Hiding it again in this run still works as usual.
@@ -517,7 +521,18 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // A locked screen draws no animation frames, so a test run would never see the panel arrive.
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { inspector.isCollapsed = !open } else { inspector.animator().isCollapsed = !open }
+    if still { inspector.isCollapsed = !open } else { slide { inspector.animator().isCollapsed = !open } }
+  }
+  /// Slides the columns as one animation while the page keeps its text width. Slides that overlap release it once, with the last.
+  private var slides = 0
+  private func slide(_ changes: () -> Void) {
+    slides += 1
+    editor.holdPageWidth(true)
+    Motion.columns(changes) { [weak self] in
+      guard let self else { return }
+      slides -= 1
+      if slides == 0 { editor.holdPageWidth(false) }
+    }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
   private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
@@ -526,7 +541,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     #if SELF_TEST
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { item.isCollapsed = collapsed } else { item.animator().isCollapsed = collapsed }
+    if still { item.isCollapsed = collapsed } else { slide { item.animator().isCollapsed = collapsed } }
   }
   func show(_ pane: Pane) {
     if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
@@ -602,7 +617,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     case "outline", "info", "appearance":
       let pane = Pane(rawValue: id)!
       if inspectorVisible, model.pane == pane { closeInspector() } else { show(pane) }
-    case "inspector": if inspectorVisible { closeInspector() } else { show(model.lastPane) }
+    case "inspector": toggleInspector()
     case "commands": if let window { commandSearch.toggle(over: window) }
     case "notelist": toggleNoteList()
     default: break
@@ -943,13 +958,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     return !ids.isEmpty && ids.allSatisfy { pinned.contains($0) }
   }
   var isPinTargetPinned: Bool { isPinned(commandNoteIDs) }
-  /// A note without an id of its own cannot be pinned until it is first edited.
-  func canPin(_ ids: [String]) -> Bool {
-    guard let notes = library?.notes else { return false }
-    return !ids.isEmpty && ids.allSatisfy { id in
-      notes.pinned.contains(id) || notes.notes.first { $0.meta.id == id }?.meta.hasStableId != false
-    }
-  }
+  /// Every note can be pinned: one whose file has no id line is given that line when it is pinned.
+  func canPin(_ ids: [String]) -> Bool { library != nil && !ids.isEmpty }
   var canPinTarget: Bool { canPin(commandNoteIDs) }
   /// "Pin Note"/"Pin Notes" for the menu, matching what the command acts on.
   func pinTitle(_ ids: [String]) -> String {
@@ -998,6 +1008,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   /// View › Hide Note List: the list of notes, with the sidebar and the note as they are.
   func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
+  func toggleInspector() { if inspectorVisible { closeInspector() } else { show(model.lastPane) } }
+
   func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
   func toggleDeleted() {
     guard let notes = library?.notes else { return }

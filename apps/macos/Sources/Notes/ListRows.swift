@@ -24,6 +24,8 @@ enum ListSorting: String, CaseIterable {
 struct RowDetail: Equatable {
     /// A line of the note's text; nil when there is none that says more than the title.
     var excerpt: String?
+    /// The excerpt was a task line: its date and marks, shown after the words in `excerpt`.
+    var task: TaskPreview?
     /// The folders, when they tell the reader something the place and heading do not.
     var location: [String] = []
     var date: String?
@@ -257,6 +259,11 @@ enum ListRow: Equatable {
                 excerpt.localizedCaseInsensitiveCompare(title) != .orderedSame
             {
                 detail.excerpt = excerpt
+                // A task shows its words, then a small date and marks: never the markers as written.
+                if let task = TaskPreview.read(excerpt, now: now, calendar: calendar) {
+                    detail.excerpt = task.text
+                    detail.task = task
+                }
             }
             let folders = NoteFolders(path: hit.meta.path)
             let path = folders.names.joined(separator: "/")

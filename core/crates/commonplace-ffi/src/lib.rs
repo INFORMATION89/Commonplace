@@ -326,6 +326,13 @@ impl Vault {
         Ok(self.0.save_note(&id, &text, &base_hash)?.into())
     }
 
+    /// Writes the note's id line when its file has none, so it can be pinned. Nothing else in the file changes. `base_hash` is the
+    /// version the caller last read; a file that is not that version is left alone (`Conflict`). A note that has an id is returned
+    /// as it is. Front matter that is not plain, or not closed, is refused with `InvalidName`.
+    pub fn ensure_id(&self, id: String, base_hash: String) -> Result<NoteContent, VaultError> {
+        Ok(self.0.ensure_id(&id, &base_hash)?.into())
+    }
+
     pub fn rename_note(&self, id: String, new_title: String) -> Result<NoteMeta, VaultError> {
         Ok(self.0.rename_note(&id, &new_title)?.into())
     }

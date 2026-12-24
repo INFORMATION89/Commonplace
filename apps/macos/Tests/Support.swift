@@ -144,6 +144,35 @@ final class FakeStore: NoteStoring {
         try check("pin")
         if !pins.contains(id) { pins.append(id) }
     }
+    /// The id lines written by `ensureID`, in order.
+    var idsWritten: [String] = []
+    /// Someone else changes the file just before `ensureID` writes, as the core finds out when it compares hashes.
+    var changeOutsideOnNextEnsure: String?
+    /// The core refuses the note's front matter.
+    var refusesID = false
+    /// Notes whose `id:` line is another note's too: `ensureID` hands them back unwritten.
+    var copies: Set<String> = []
+    func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
+        try check("ensureID")
+        guard var entry = notes[id] else { throw VaultError.NotFound }
+        if refusesID { throw VaultError.InvalidName(reason: "the note's front matter is never closed") }
+        if let text = changeOutsideOnNextEnsure {
+            changeOutsideOnNextEnsure = nil
+            changeOutside(id, text: text)
+            entry = notes[id]!
+        }
+        if Self.hash(entry.text) != baseHash { throw VaultError.Conflict }
+        if !entry.meta.hasStableId, !copies.contains(id) {
+            entry.text = "---\nid: \(id)\n---\n" + entry.text
+            entry.meta.hasStableId = true
+            clock += 1
+            entry.meta.modifiedMs = clock
+            notes[id] = entry
+            idsWritten.append(id)
+            log.append("ensureID")
+        }
+        return NoteContent(meta: entry.meta, text: entry.text, hash: Self.hash(entry.text))
+    }
     func unpin(_ id: String) throws {
         try check("unpin")
         pins.removeAll { $0 == id }

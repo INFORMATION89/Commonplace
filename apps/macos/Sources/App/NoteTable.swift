@@ -552,8 +552,7 @@ struct NoteListView: NSViewRepresentable {
         // The buttons' colours are set here, not left to the system: on some macOS releases the default draws no background.
         button.backgroundColor = .systemRed
       case .pin:
-        // A note whose file has no id of its own yet cannot be pinned until it is first edited.
-        guard isPinned || hit.meta.hasStableId else { return nil }
+        // A note whose file has no id yet is given that one line when it is pinned.
         button = NSTableViewRowAction(style: .regular, title: isPinned ? "Unpin" : "Pin") { [weak tableView] _, _ in
           tableView?.rowActionsVisible = false
           view.actions.setPinned(id, !isPinned)
@@ -635,7 +634,7 @@ struct NoteListView: NSViewRepresentable {
     }
     let allPinned = ids.allSatisfy { view.pinned.contains($0) }
     let pin = ActionItem(allPinned ? "Unpin" : "Pin") { actions.setPinnedMany(ids, !allPinned) }
-    pin.isEnabled = hits.count == ids.count && hits.allSatisfy { view.pinned.contains($0.meta.id) || $0.meta.hasStableId }
+    pin.isEnabled = hits.count == ids.count
     menu.addItem(pin)
     if ids.count == 1 { menu.addItem(ActionItem("Show in Finder") { actions.showInFinder(hit) }) }
     menu.addItem(.separator())
@@ -643,9 +642,8 @@ struct NoteListView: NSViewRepresentable {
   }
 }
 
-/// A row's frame: a thin separator inset from both edges (none under the selected row or a heading), and a solid colour
-/// behind a heading only while it is pinned at the top, so the rows scrolling under it do not show through. At rest a
-/// heading draws nothing: just its small label on the list's own surface.
+/// A row's frame: a thin separator inset from both edges (none under the selected row or the row before a heading). A heading
+/// is the system's group row, with a full-width line under it that the system draws while it floats and this row draws at rest.
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
@@ -669,11 +667,11 @@ private final class NoteRowView: NSTableRowView {
     }
   }
   override func drawSeparator(in dirtyRect: NSRect) {
-    guard !isLead, !isHeading, !beforeHeading, !isSelected else { return }
-    let inset = Metric.gap + Metric.rowGap * 2
-    let width = 1 / (window?.backingScaleFactor ?? 2)
-    NSColor.separatorColor.setFill()
-    NSRect(x: inset, y: bounds.maxY - width, width: bounds.width - 2 * inset, height: width).fill()
+    // A heading has the same line under it as a floating one gets from the system, so it reads the same at rest and pinned
+    // (the system draws its own while the heading floats). A note before a heading has none.
+    guard !isLead, !beforeHeading, !isSelected, !(isHeading && isFloating) else { return }
+    let inset = isHeading ? 0 : Metric.gap + Metric.rowGap * 2
+    ListHeading.drawRule(in: bounds.insetBy(dx: inset, dy: 0), scale: window?.backingScaleFactor ?? 2)
   }
 }
 
@@ -780,6 +778,10 @@ private final class NoteCell: NSTableCellView {
   private let pinMark = NSImageView()
   private let stickyMark = NSImageView()
   private let preview = NSTextField(labelWithString: "")
+  /// A task preview's small marks and its one date, after the words; the words shorten first.
+  private let bell = NSImageView(), again = NSImageView()
+  private let taskDate = NSTextField(labelWithString: "")
+  private let previewLine = NSStackView()
   private let folders = NSTextField(labelWithString: "")
   private let placeIcon = NSImageView()
   private let placeLine = NSStackView()
@@ -809,7 +811,10 @@ private final class NoteCell: NSTableCellView {
     preview.font = Self.detailFont
     folders.font = Self.detailFont
     stickyMark.image = NSImage(systemSymbolName: "note", accessibilityDescription: nil)
-    for icon in [placeIcon, pinMark, stickyMark] {
+    bell.image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: nil)
+    again.image = NSImage(systemSymbolName: "repeat", accessibilityDescription: nil)
+    taskDate.font = Self.detailFont
+    for icon in [placeIcon, pinMark, stickyMark, bell, again] {
       icon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
       icon.setAccessibilityElement(false)
       icon.setContentHuggingPriority(.required, for: .horizontal)
@@ -821,7 +826,12 @@ private final class NoteCell: NSTableCellView {
     titleLine.setViews([pinMark, date], in: .trailing)
     titleLine.spacing = Metric.rowGap * 2
     titleLine.distribution = .gravityAreas
-    let stack = NSStackView(views: [titleLine, preview, placeLine])
+    previewLine.setViews([preview, bell, again, taskDate], in: .leading)
+    previewLine.spacing = Metric.rowGap * 2
+    previewLine.distribution = .gravityAreas
+    previewLine.setCustomSpacing(Metric.rowGap * 3, after: preview)
+    taskDate.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let stack = NSStackView(views: [titleLine, previewLine, placeLine])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.spacing = Metric.rowGap
@@ -840,6 +850,7 @@ private final class NoteCell: NSTableCellView {
       stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metric.gap),
       stack.centerYAnchor.constraint(equalTo: centerYAnchor),
       titleLine.widthAnchor.constraint(equalTo: stack.widthAnchor),
+      previewLine.widthAnchor.constraint(equalTo: stack.widthAnchor),
     ])
   }
   required init?(coder: NSCoder) { nil }
@@ -860,8 +871,8 @@ private final class NoteCell: NSTableCellView {
     let selected = backgroundStyle == .emphasized
     let quiet: NSColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
     name.textColor = selected ? .alternateSelectedControlTextColor : titleInk ?? .labelColor
-    for label in [date, preview, folders] { label.textColor = quiet }
-    pinMark.contentTintColor = quiet
+    for label in [date, preview, taskDate, folders] { label.textColor = quiet }
+    for icon in [pinMark, bell, again] { icon.contentTintColor = quiet }
     placeIcon.contentTintColor = selected ? quiet : placeInk ?? quiet
   }
 
@@ -881,7 +892,11 @@ private final class NoteCell: NSTableCellView {
     pinMark.isHidden = !detail.pinMark
     stickyMark.isHidden = detail.sticky == nil
     preview.stringValue = detail.excerpt ?? ""
-    preview.isHidden = detail.excerpt == nil
+    previewLine.isHidden = detail.excerpt == nil
+    bell.isHidden = detail.task?.reminder != true
+    again.isHidden = detail.task?.repeats != true
+    taskDate.stringValue = detail.task?.date ?? ""
+    taskDate.isHidden = detail.task?.date == nil
     folders.stringValue = place
     placeIcon.image = look?.image(pointSize: NSFont.smallSystemFontSize) ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
     placeInk = look?.nsColor
@@ -895,7 +910,7 @@ private final class NoteCell: NSTableCellView {
     setAccessibilityElement(true)
     setAccessibilityRole(.row)
     setAccessibilityLabel([
-      title, detail.sticky == nil ? nil : "sticky", detail.pinMark ? "pinned" : nil, detail.excerpt, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
+      title, detail.sticky == nil ? nil : "sticky", detail.pinMark ? "pinned" : nil, detail.excerpt, detail.task.map(\.spoken).flatMap { $0.isEmpty ? nil : $0 }, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
       path.isEmpty ? nil : (isBook ? "in book " : "in binder ") + path.line,
     ].compactMap { $0 }.joined(separator: ", "))
     setAccessibilityIdentifier("noteRow." + hit.meta.id)

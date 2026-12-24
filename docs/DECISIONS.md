@@ -962,3 +962,9 @@ Model: Claude Sonnet 5.6
 Where the app has Tasks, a readable date, reminder or repeat in a note always shows as a chip, and its Markdown never shows. Backspace removes date, reminder and repeat together. This replaces D-123's showing of the Markdown on a click or selection for those hosts.
 
 Model: Claude Sonnet 5.6
+
+## D-131 — Pinning gives a note its id line (2026-12-24, owner approval relayed by the coordinator; addendum to D-006 and D-017)
+
+A note with no `id:` line also gets one when the person pins it, through `ensure_id(id, base_hash)`. Only that line is added, atomically. It conflicts if the file changed elsewhere, and the earlier version goes to history. It never happens on opening, listing or launch. The note's Modified date becomes the time of pinning, once.
+
+Model: Claude Sonnet 5.6
