@@ -75,8 +75,7 @@ struct TaskList: View {
               ForEach(section.tasks) { item in row(item, calendar: calendar) }
               if drafted == section.group { draftRow(calendar: calendar).id(Self.draftRow) }
             } header: {
-              // On the margin of the title and search field, as the note list's headings are.
-              heading(section.group, count: section.tasks.count).padding(.leading, Metric.gap)
+              heading(section.group, count: section.tasks.count)
             }
           }
           if notes.taskDraft == nil, !pastReminders {
@@ -91,13 +90,12 @@ struct TaskList: View {
             } header: {
               Button { showsCompleted.toggle() } label: {
                 HStack(spacing: Metric.rowGap) {
-                  heading(.completed, count: done.count)
+                  heading(.completed, count: done.count).fixedSize(horizontal: true, vertical: false)
                   Image(systemName: showsCompleted ? "chevron.down" : "chevron.right").foregroundStyle(.tertiary)
                 }
               }
               .buttonStyle(.plain)
               .accessibilityValue(showsCompleted ? "Expanded" : "Collapsed")
-              .padding(.leading, Metric.gap)
             }
           }
         }
@@ -129,6 +127,7 @@ struct TaskList: View {
       .overlay {
         if open.isEmpty, notes.taskDraft == nil { empty }
       }
+      .arriving(notes.taskView)
     }
     .onChange(of: field) { old, new in
       if case .rename(let id) = old, new != old { Task { await notes.commitRename(id) } }
@@ -168,14 +167,9 @@ struct TaskList: View {
     if field != nil { field = .list }
   }
 
-  /// A heading's words: the group and how many it holds, the number lighter.
-  private func heading(_ group: TaskGroup, count: Int) -> some View {
-    let overdue = group == .overdue
-    let words = HeadingCount(title: group.rawValue, count: count)
-    let word = Text(words.title).foregroundStyle(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-    let number = Text("\(HeadingCount.separator)\(words.count)").foregroundStyle(overdue ? AnyShapeStyle(Color.red.secondary) : AnyShapeStyle(.tertiary))
-    return Text("\(word)\(number)")
-      .accessibilityLabel(words.spoken(unit: ("task", "tasks")))
+  /// The heading every list shares.
+  private func heading(_ group: TaskGroup, count: Int) -> ListHeadingLabel {
+    ListHeadingLabel(words: HeadingCount(title: group.rawValue, count: count), unit: ("task", "tasks"), overdue: group == .overdue)
   }
 
   private var empty: some View {
