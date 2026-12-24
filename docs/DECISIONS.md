@@ -819,3 +819,7 @@ Model: Claude Opus 5.6
 On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
 
 Model: Claude Sonnet 5.5
+
+**Confirmed 23 December 2026 (owner decision).** The glass stays. A design guide note that went back to the default toolbar material no longer applies.
+
+Model: Claude Opus 5.6
