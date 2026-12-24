@@ -2,7 +2,7 @@
 
 ## Ready tasks from the owner · 2026-12-24
 
-Written down only. None of these is started; each needs the owner's go. Model: Claude Opus 5.6.
+The owner gave the go on 2026-12-24: R5 first, then R1 to R4. For R4, findings with pictures come first and nothing in the sidebar changes until the owner has seen them. Model: Claude Opus 5.6.
 
 - [ ] **R1. Lag when opening Recently Deleted.** Owner report. Cause not measured. Look first at `NotesModel.showDeleted()`: it saves and leaves the open note, then `store.listDeleted()` reads the list on the main thread, and `arriving` in `Sidebar.swift` builds the new list during the fade. Measure each part with an empty list and with 200 deleted notes, coming from Notes and from Tasks. Done when the click responds at once and the fade is not cut short, with before and after times. The Tasks half of this report (every row builds five layouts and all its menus) is in the fix list already in progress.
 - [ ] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
