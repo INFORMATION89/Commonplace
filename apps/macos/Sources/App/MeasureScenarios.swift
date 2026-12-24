@@ -1,0 +1,354 @@
+#if SELF_TEST
+  import AppKit
+  import QuartzCore
+  import WebKit
+
+  /// The invented notes a run works on. Everything is made up and lives in a temporary folder.
+  @MainActor enum MeasureLibrary {
+    static func fill(_ store: NoteStore, folder: URL) throws {
+      let calendar = Day.calendar(), now = Date()
+      func day(_ offset: Int) -> String { Day(calendar.date(byAdding: .day, value: offset, to: now)!, calendar).written }
+      func add(_ title: String, _ body: String, in binder: String = "", daysAgo: Int) throws {
+        let made = try store.create(title: title, folder: binder)
+        _ = try store.save(made.meta.id, text: made.text + body + "\n", baseHash: made.hash)
+        try FileManager.default.setAttributes([.modificationDate: calendar.date(byAdding: .day, value: -daysAgo, to: now)!],
+          ofItemAtPath: folder.appending(path: made.meta.path).path(percentEncoded: false))
+      }
+      try store.ensureFolder("Garden")
+      // Enough of each age for the note list to scroll past its date headings.
+      let prose = "The path runs beside the water, and the light changes every few minutes. Nothing is lost by looking slowly."
+      for number in 1...40 {
+        try add(String(format: "Sample note %02d", number), [String](repeating: prose, count: 1 + number % 4).joined(separator: "\n\n"),
+          in: number % 5 == 0 ? "Garden" : "", daysAgo: number <= 5 ? 0 : number <= 10 ? 1 : number <= 20 ? 4 : number <= 30 ? 20 : 200)
+      }
+      // Short first groups, so a heading changes early in a scroll.
+      let groups: [(String, Int, (Int) -> String)] = [
+        ("Overdue", 5, { "📅 \(day(-1 - $0 % 3))" }), ("Today", 5, { _ in "📅 \(day(0))" }),
+        ("Upcoming", 12, { "📅 \(day(1 + $0))" }), ("Someday", 12, { _ in "#task" }),
+      ]
+      for (name, count, when) in groups {
+        try add("\(name) jobs", (1...count).map { "- [ ] \(name) job \($0) \(when($0))" }.joined(separator: "\n"), daysAgo: 0)
+      }
+    }
+  }
+
+  /// Add a scenario by adding one entry here and its name to `measure.sh`.
+  @MainActor enum MeasureScenarios {
+    private static var controller: WindowController { Measure.controller }
+    private static var notes: NotesModel { Measure.notes }
+
+    static let all: [String: @MainActor () async -> Void] = [
+      "switch-tasks": { await switching(deleted: false) },
+      "switch-deleted": { await recentlyDeleted(0) },
+      "switch-deleted-200": { await recentlyDeleted(200) },
+      "switch-views": views,
+      "switch-inspector": inspector,
+      "switch-note": noteToNote,
+      "sidebar": sidebar,
+      "widths": widths,
+      "scroll-notes": { await scrolling(tasks: false) },
+      "scroll-tasks": { await scrolling(tasks: true) },
+      "fades": fades,
+      "task-click": { _ = await clickTask() },
+      "task-delete": deleteTask,
+    ]
+
+    // MARK: Places
+
+    private static func showNotes() async {
+      await notes.showScope(.all)
+      await Measure.until("the note list shows") { !notes.showingTasks && !notes.showingDeleted }
+    }
+    private static func showTasks() async {
+      await notes.showTasks()
+      await Measure.until("Tasks shows") { notes.showingTasks && !notes.tasks.isEmpty }
+    }
+    private static func showDeleted() async {
+      await notes.showDeleted()
+      await Measure.until("Recently Deleted shows") { notes.showingDeleted }
+    }
+    private static var onNotes: Bool { !notes.showingTasks && !notes.showingDeleted }
+
+    // MARK: Switch timing
+
+    private static func switching(deleted: Bool) async {
+      await Measure.series("Notes to Tasks", reset: showNotes, action: { Task { await notes.showTasks() } }, arrived: { notes.showingTasks })
+      await Measure.series("Tasks to Notes", reset: showTasks, action: { Task { await notes.showScope(.all) } }, arrived: { onNotes })
+    }
+
+    private static func recentlyDeleted(_ count: Int) async {
+      do {
+        for number in 0..<count {
+          let made = try Measure.store.create(title: "Thrown away \(number)", folder: "")
+          _ = try Measure.store.delete(made.meta.id)
+        }
+      } catch { return Measure.failures.append("the deleted notes could not be made") }
+      await notes.refresh()
+      await showTasks()
+      await Measure.series("Tasks to Recently Deleted (\(count))", reset: showTasks, action: { Task { await notes.showDeleted() } }, arrived: { notes.showingDeleted })
+      Measure.check(notes.deleted.count == count, "Recently Deleted lists \(count)")
+      await Measure.series("Recently Deleted (\(count)) to Tasks", reset: showDeleted, action: { Task { await notes.showTasks() } }, arrived: { notes.showingTasks })
+      await Measure.series("Notes to Recently Deleted (\(count))", reset: showNotes, action: { Task { await notes.showDeleted() } }, arrived: { notes.showingDeleted })
+      // The two parts of the switch that are not the view, timed on their own: the same calls the app makes.
+      var leaving: [Double] = [], listing: [Double] = []
+      for _ in 0...Measure.repeats {
+        await showTasks()
+        var start = CACurrentMediaTime()
+        _ = await notes.save()
+        leaving.append(CACurrentMediaTime() - start)
+        start = CACurrentMediaTime()
+        _ = try? Measure.store.listDeleted()
+        listing.append(CACurrentMediaTime() - start)
+      }
+      let leave = Measure.milliseconds(leaving.sorted()[leaving.count / 2]), list = Measure.milliseconds(listing.sorted()[listing.count / 2])
+      var values: [String: Any] = ["leave_note_ms": leave, "list_deleted_ms": list]
+      var line = "leaving the open note \(leave) ms, listDeleted \(list) ms"
+      if let total = Measure.measures.first(where: { $0["name"] as? String == "Tasks to Recently Deleted (\(count))" })?["median_ms"] as? Double {
+        let rest = max(0, ((total - leave - list) * 10).rounded() / 10)
+        values["view_and_commit_ms"] = rest
+        line += ", the rest (view and commit) \(rest) ms of \(total) ms"
+      }
+      Measure.record("Recently Deleted split (\(count))", values, line)
+      await showDeleted()
+      await Measure.shoot("recently-deleted")
+    }
+
+    private static func views() async {
+      await showTasks()
+      for (from, to) in [(TaskView.all, TaskView.today), (.today, .upcoming), (.upcoming, .all)] {
+        await Measure.series("\(from.rawValue) to \(to.rawValue)", reset: { notes.taskView = from }, action: { notes.taskView = to }, arrived: { notes.taskView == to })
+      }
+    }
+
+    private static func inspector() async {
+      let panes: [Pane] = [.info, .outline, .appearance, .find]
+      await Measure.series("open the inspector", reset: { controller.closeInspector() }, action: { controller.show(.info) },
+        arrived: { controller.inspectorVisible })
+      for (index, from) in panes.enumerated() {
+        let to = panes[(index + 1) % panes.count]
+        await Measure.series("inspector \(from.label) to \(to.label)", reset: { controller.show(from) }, action: { controller.show(to) },
+          arrived: { controller.model.pane == to })
+      }
+      await Measure.shoot("inspector")
+    }
+
+    private static func noteToNote() async {
+      let ids = notes.notes.prefix(2).map(\.meta.id)
+      guard ids.count == 2 else { return Measure.failures.append("there are not two notes") }
+      await Measure.series("one note to another", reset: { await notes.openNote(ids[0]) }, action: { Task { await notes.openNote(ids[1]) } },
+        arrived: { notes.openID == ids[1] })
+      // The note is drawn by the web page, in its own process: this is until the page has made two frames after opening.
+      var painted: [Double] = []
+      for _ in 0...Measure.repeats {
+        await notes.openNote(ids[0])
+        await Measure.pause(400)
+        let start = CACurrentMediaTime()
+        var end: Double?
+        await notes.openNote(ids[1])
+        Task {
+          _ = try? await controller.editor.web.callAsyncJavaScript(
+            "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))", arguments: [:], in: nil, contentWorld: .page)
+          end = CACurrentMediaTime()
+        }
+        for _ in 0..<200 where end == nil { await Measure.pause(10) }
+        guard let end else { return Measure.skip("page painted: the covered page drew no frames") }
+        painted.append(end - start)
+      }
+      let rest = painted.dropFirst().sorted()
+      Measure.record("one note to another, page painted", ["first_visit_ms": Measure.milliseconds(painted[0]),
+        "median_ms": Measure.milliseconds(rest[rest.count / 2]), "worst_ms": Measure.milliseconds(rest[rest.count - 1])],
+        "first \(Measure.milliseconds(painted[0])) ms, median \(Measure.milliseconds(rest[rest.count / 2])) ms, worst \(Measure.milliseconds(rest[rest.count - 1])) ms")
+    }
+
+    // MARK: Columns
+
+    private static func sidebarHidden(_ hidden: Bool) async {
+      if controller.sidebar?.isCollapsed != hidden { controller.toggleSidebarColumn() }
+      await Measure.pause(600)
+    }
+
+    private static func sidebar() async {
+      guard controller.sidebar != nil else { return Measure.failures.append("there is no sidebar") }
+      await Measure.series("hide the sidebar", reset: { await sidebarHidden(false) }, action: { controller.toggleSidebarColumn() },
+        arrived: { controller.sidebar?.isCollapsed == true })
+      await Measure.series("show the sidebar", reset: { await sidebarHidden(true) }, action: { controller.toggleSidebarColumn() },
+        arrived: { controller.sidebar?.isCollapsed == false })
+      await sidebarHidden(false)
+      await Measure.film("hide-sidebar") { controller.toggleSidebarColumn() }
+      Measure.check(controller.sidebar?.isCollapsed == true, "the sidebar hid")
+      await Measure.film("show-sidebar") { controller.toggleSidebarColumn() }
+      Measure.check(controller.sidebar?.isCollapsed == false, "the sidebar showed")
+    }
+
+    private static func widths() async {
+      for width in [Metric.noteList.minimum, Metric.noteList.ideal, Metric.noteList.maximum] {
+        await Measure.setListWidth(width)
+        let found = controller.noteList?.viewController.view.frame.width ?? 0
+        Measure.check(abs(found - width) < 1.5, "the list is \(Int(width)) points wide (found \(Int(found)))")
+        await showNotes()
+        await Measure.shoot("notes-\(Int(width))")
+        await showTasks()
+        await Measure.shoot("tasks-\(Int(width))")
+      }
+    }
+
+    // MARK: Scrolling
+
+    private static func listScroll() -> NSScrollView? {
+      let found: [NSScrollView] = Checks.views(NSScrollView.self, in: controller.noteList?.viewController.view)
+      return found.filter { $0.documentView is NSTableView }.max { $0.frame.height < $1.frame.height }
+    }
+
+    /// A wheel movement handed straight to the list, so its own scrolling runs; nothing is posted to the system.
+    private static func wheel(_ scroll: NSScrollView, _ points: Int) {
+      if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-points), wheel2: 0, wheel3: 0),
+        let made = NSEvent(cgEvent: event) { scroll.scrollWheel(with: made) }
+    }
+
+    private static func scrolling(tasks: Bool) async {
+      if tasks { await showTasks(); notes.taskView = .all } else { await showNotes() }
+      await Measure.pause(600)
+      guard let scroll = listScroll() else { return Measure.failures.append("the list has no scroll view") }
+      var frames: [(label: String, image: CGImage)] = []
+      var offset: CGFloat { scroll.contentView.bounds.origin.y }
+      let top = offset
+      func take(_ what: String) {
+        if let image = Measure.grab() { frames.append(("\(what) at \(Int(offset - top))", image)) }
+      }
+      func toTop() async {
+        wheel(scroll, -100_000)
+        await Measure.pause(700)
+      }
+      take("top")
+      for step in 1...30 {
+        wheel(scroll, 12)
+        await Measure.pause(40)
+        if step % 2 == 0 { take("slow") }
+      }
+      Measure.check(offset > top + 100, "the list scrolled")
+      Measure.sheet("slow", frames)
+      frames = []
+      await toTop()
+      take("top")
+      for _ in 1...6 {
+        wheel(scroll, 120)
+        await Measure.pause(8)
+        take("fast")
+      }
+      await Measure.pause(700)
+      take("settled")
+      Measure.sheet("fast", frames)
+      frames = []
+      await toTop()
+      take("top")
+      for _ in 1...3 {
+        for _ in 1...5 {
+          wheel(scroll, 12)
+          await Measure.pause(30)
+        }
+        await Measure.pause(600)
+        take("stopped")
+      }
+      for _ in 1...6 {
+        for _ in 1...3 {
+          wheel(scroll, -10)
+          await Measure.pause(30)
+        }
+        take("back up")
+      }
+      await Measure.pause(700)
+      take("settled")
+      Measure.sheet("stop-and-back", frames)
+    }
+
+    // MARK: Fades
+
+    private static func fades() async {
+      if Motion.still { return Measure.skip("fades: Reduce Motion is on, so nothing fades") }
+      await showNotes()
+      await Measure.pause(500)
+      await Measure.film("notes-to-tasks") { Task { await notes.showTasks() } }
+      notes.taskView = .all
+      await Measure.pause(500)
+      await Measure.film("all-to-today") { notes.taskView = .today }
+      await Measure.film("today-to-upcoming") { notes.taskView = .upcoming }
+      await Measure.film("tasks-to-deleted") { Task { await notes.showDeleted() } }
+      await Measure.film("deleted-to-tasks") { Task { await notes.showTasks() } }
+      await Measure.film("tasks-to-notes") { Task { await notes.showScope(.all) } }
+      await Measure.film("notes-to-binder") { Task { await notes.showScope(.binder("Garden")) } }
+      controller.show(.info)
+      await Measure.pause(700)
+      await Measure.film("inspector-info-to-outline") { controller.show(.outline) }
+    }
+
+    // MARK: Actions
+
+    /// Clicks the first task row. True when the row was chosen.
+    private static func clickTask() async -> Bool {
+      await showTasks()
+      notes.taskView = .all
+      await Measure.pause(800)
+      let window = Measure.window
+      let open = notes.openID
+      guard let table = listScroll()?.documentView as? NSTableView, table.numberOfRows > 2 else {
+        Measure.failures.append("the task list has no rows")
+        return false
+      }
+      // Row 0 is the first heading, after any room left above it.
+      for row in 1..<min(table.numberOfRows, 5) where notes.taskSelection == nil {
+        let rect = table.convert(table.rect(ofRow: row), to: nil)
+        let point = NSPoint(x: rect.minX + rect.width * 0.4, y: rect.midY + rect.height * 0.15)
+        func mouse(_ type: NSEvent.EventType) -> NSEvent {
+          NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+        }
+        // Queued first: the list waits for it inside the press.
+        NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
+        window.sendEvent(mouse(.leftMouseDown))
+        await Measure.pause(500)
+      }
+      let chosen = notes.taskSelection != nil
+      Measure.check(chosen, "a click on a task row highlights it")
+      Measure.check(notes.showingTasks && notes.openID == open, "the click opened no note and stayed in Tasks")
+      await Measure.shoot("task-clicked")
+      return chosen
+    }
+
+    private static func files() -> [String: String] {
+      let root = Measure.library!
+      var found: [String: String] = [:]
+      for name in FileManager.default.enumerator(atPath: root.path(percentEncoded: false))?.compactMap({ $0 as? String }) ?? [] where name.hasSuffix(".md") {
+        found[name] = try? String(contentsOf: root.appending(path: name), encoding: .utf8)
+      }
+      return found
+    }
+
+    private static func deleteTask() async {
+      guard await clickTask(), let item = notes.openedTask else { return }
+      let before = files()
+      let start = CACurrentMediaTime()
+      for type in [NSEvent.EventType.keyDown, .keyUp] {
+        Measure.window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: Measure.window.windowNumber, context: nil, characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)!)
+      }
+      var after = before
+      for _ in 0..<150 where after == before {
+        await Measure.pause(20)
+        after = files()
+      }
+      let changed = before.keys.filter { before[$0] != after[$0] }
+      Measure.check(changed.count == 1, "the Delete key changed one note file (changed \(changed.count))")
+      guard changed.count == 1, let name = changed.first else { return await Measure.shoot("delete-did-nothing") }
+      let took = Measure.milliseconds(CACurrentMediaTime() - start)
+      Measure.record("Delete key to the file written", ["ms": took], "\(took) ms")
+      let old = before[name]!.components(separatedBy: "\n"), new = (after[name] ?? "").components(separatedBy: "\n")
+      let line = old[min(item.task.number, old.count - 1)]
+      Measure.check(old.count == new.count + 1 && old.filter { $0 != line } == new && line.contains("- [ ]"), "exactly the chosen task's line is gone")
+      await Measure.shoot("deleted")
+      await notes.undoLast()
+      for _ in 0..<150 where files() != before { await Measure.pause(20) }
+      Measure.check(files() == before, "Undo puts every note file back byte for byte")
+      await Measure.shoot("undone")
+    }
+  }
+#endif

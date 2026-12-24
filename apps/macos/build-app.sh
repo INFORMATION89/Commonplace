@@ -3,6 +3,7 @@
 #   build-app.sh          dist/Commonplace Evaluation.app
 #   build-app.sh --test   dist/Evaluation-selftest.app, which drives its own window on the editor's
 #                         practice notes (never a library), prints what it checked, then quits
+#   build-app.sh --test --no-launch   builds that app and does not start it (measure.sh uses this)
 # Needs `npm run build` in editor/ and `./build-core.sh --this-mac` first (this script runs the
 # second one if the core is missing). SELF_TEST_SHOTS=<folder> also saves pictures of the test app's windows.
 set -euo pipefail
@@ -43,6 +44,6 @@ fi
 codesign --force --sign - "$app/Contents/Frameworks/libcommonplace_ffi.dylib"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-if [[ ${1:-} == --test ]]; then
+if [[ ${1:-} == --test && ${2:-} != --no-launch ]]; then
     "$app/Contents/MacOS/CommonplaceEvaluation" -ApplePersistenceIgnoreState YES
 fi

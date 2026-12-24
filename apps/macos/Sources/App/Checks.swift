@@ -21,7 +21,8 @@
   }
 
   @MainActor enum Checks {
-    fileprivate static var front: NSWindow? { unattended ? (lastKey ?? window?.window) : nil }
+    fileprivate static var front: NSWindow? { unattended || pretending ? (lastKey ?? window?.window) : nil }
+    private static var pretending = false
     private static weak var lastKey: NSWindow?
     private static let unattended = ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     private static var window: WindowController!
@@ -29,21 +30,33 @@
     private static var web: WritingView { window.editor.web }
     private static var shots: URL? { ProcessInfo.processInfo.environment["W1_SHOTS"].map { URL(fileURLWithPath: $0) } }
 
+    /// Makes the app and this window answer as the key ones without being them, and keeps a covered page drawing.
+    private static func actKey() {
+      for (owner, real, stand): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.testKey)),
+        (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.testActive)),
+        (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.testKeyWindow))] {
+        method_exchangeImplementations(class_getInstanceMethod(owner, real)!, class_getInstanceMethod(owner, stand)!)
+      }
+      let visible = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+      if web.responds(to: visible) {
+        typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
+        unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
+      }
+    }
+    /// For `Measure`: the same, leaving the window where it is.
+    static func pretendInFront(_ controller: WindowController) {
+      window = controller
+      pretending = true
+      actKey()
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+      NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
+    }
     static func run(_ controller: WindowController) {
       window = controller
       let name = #selector(getter: NSEvent.pressedMouseButtons)
       method_exchangeImplementations(class_getClassMethod(NSEvent.self, name)!, class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.testButtons))!)
       if unattended {
-        for (owner, real, stand): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.testKey)),
-          (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.testActive)),
-          (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.testKeyWindow))] {
-          method_exchangeImplementations(class_getInstanceMethod(owner, real)!, class_getInstanceMethod(owner, stand)!)
-        }
-        let visible = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        if web.responds(to: visible) {
-          typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
-          unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
-        }
+        actKey()
         // Stage Manager shelves a window of an app that is not in front, which left
         // blank pictures. Present in every Space and on top, without activating.
         window.window?.collectionBehavior = [.canJoinAllSpaces, .stationary, .auxiliary, .ignoresCycle]
@@ -101,7 +114,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       print("✗ \(message)")
       exit(1)
     }
-    private static func views<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
+    static func views<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
       guard let view else { return [] }
       return ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
@@ -287,7 +300,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       await pause(500)
       return !window.isInFullScreen
     }
-    private static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
+    static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
       typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
       // In full screen the picture is the screen itself, as a person sees it.
       if target.styleMask.contains(.fullScreen), let screen = target.screen {

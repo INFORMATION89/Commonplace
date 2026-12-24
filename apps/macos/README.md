@@ -44,3 +44,28 @@ CI uploads `commonplace-evaluation-mac-<commit>` with the built app. Check forma
 tests with `swift format lint --strict --recursive Sources/Notes Tests UITests`.
 
 The build is ad-hoc signed and not sandboxed.
+
+## Measure and photograph the app
+
+`measure.sh` runs the test app on invented notes in a temporary folder, one scenario per launch, in a window that stays behind your other windows.
+
+```bash
+apps/macos/measure.sh --list
+```
+
+```bash
+apps/macos/measure.sh switch-tasks scroll-notes
+```
+
+Options: `--dark`, `--width 240`, `--repeats 9`, `--out FOLDER`, `--no-build`. `all` runs everything. It prints the folder with `results.txt`, `results.json` and the pictures. Exit status 0 means every scenario ran, 1 means something failed and 2 means something was not run.
+
+The display must be on and unlocked. Otherwise every scenario reports NOT RUN.
+
+What the numbers mean:
+
+- A switch time runs from the action to the first frame the app hands to the window server with the new content. It does not include the time the screen takes to show it.
+- Dropped frames are screen refreshes the main thread was too busy to take. A fade that Core Animation runs by itself can stay smooth through them. On a window that other windows cover, macOS may send no refresh callbacks, and the frame counts then report NOT RUN.
+- The picture runs (`scroll-*`, `fades`, `sidebar`) take pictures on the main thread, so read no times from them. Fades change faster than pictures can be taken; the sheet shows what it caught.
+- The window is covered and only acts as the key window. Real clicks, swipes, hover, colors of a truly focused window and the overall feel still need a person.
+
+To add a scenario, add one entry to `MeasureScenarios.all` in `Sources/App/MeasureScenarios.swift` and its name to `scenarios` in `measure.sh`. The code is compiled only into the test build.

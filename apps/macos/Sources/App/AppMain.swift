@@ -11,6 +11,10 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     let app = NSApplication.shared, delegate = Evaluation()
     app.delegate = delegate
     app.setActivationPolicy(.regular)
+    #if SELF_TEST
+      // The checking tool's window is never the front one, and has no Dock icon.
+      if Measure.requested { app.setActivationPolicy(.accessory) }
+    #endif
     withExtendedLifetime(delegate) { app.run() }
   }
 
@@ -19,6 +23,12 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     // Grammar > Check Spelling While Typing. A default, not a write: that menu item still overrides it.
     UserDefaults.standard.register(defaults: [AppConfig.spellCheckKey: true])
     #if SELF_TEST
+      if Measure.requested {
+        Measure.prepare()
+        guard let controller = open() else { return }
+        window = controller
+        return Measure.run(controller)
+      }
       // The self-test drives the window on the editor's practice notes, never on a library, unless it is given a
       // throwaway folder (COMMONPLACE_DATA_DIR): then the checks that depend on the note list run with it.
       let throwaway = ProcessInfo.processInfo.environment[AppConfig.dataDirectoryVariable] != nil
@@ -63,6 +73,9 @@ final class Evaluation: NSObject, NSApplicationDelegate {
           refused ? "The folder asked for belongs to another version of Commonplace. Nothing was changed." : "Nothing was changed. Quit and open Commonplace again.")
         return nil
       }
+      #if SELF_TEST
+        if Measure.requested { Measure.opened(store) }
+      #endif
       NSSetUncaughtExceptionHandler { exception in
         if let paths = try? AppPaths.evaluation() { try? CrashLog.write(paths, kind: exception.name.rawValue, stack: exception.callStackSymbols) }
       }
@@ -115,12 +128,19 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         controller.quickSticky = quick
         GlobalShortcut.shared.pressed = { [weak quick] in quick?.invoke() }
         // A shortcut another app has taken since is shown as it was set; the File command still works.
-        _ = GlobalShortcut.shared.restore()
+        #if SELF_TEST
+          if !Measure.requested { _ = GlobalShortcut.shared.restore() }
+        #else
+          _ = GlobalShortcut.shared.restore()
+        #endif
       }
       return controller
     }
 
     private func stop(_ title: String, _ message: String) {
+      #if SELF_TEST
+        if Measure.requested { Measure.refuse(title) }
+      #endif
       let alert = NSAlert()
       alert.messageText = title
       alert.informativeText = message
