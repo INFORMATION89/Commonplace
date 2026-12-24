@@ -6,7 +6,7 @@ import { wholeTree } from "./blocks.mjs";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
 import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
-import { dateFields, dateRange, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
+import { dateFields, dateRange, readRepeat, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
 
 // History maps effects from the edited document. The separators describe the
 // document after undo, so carry the inverse that translates the mapping.
@@ -280,7 +280,10 @@ function render(state) {
       if (block.task) names.push("done");
       lineClass(line, names.join(" "), block.kind === "list" ? { style: "--depth:" + depth } : undefined);
       if (block.task !== null) {
-        const fields = dateFields(line.text), range = fields ?? dateRange(line.text);
+        let fields = dateFields(line.text);
+        // Chips never show the Markdown, so a repeat the app cannot follow keeps the line as written.
+        if (fields?.repeats && env.tasks?.() && !readRepeat(fields.repeats)) fields = null;
+        const range = fields ?? dateRange(line.text);
         // The caret is in the title up to `edge`, one space short of what words or the symbol stand for.
         // `home` is where the title ends.
         const at = rel => from + Math.max(rel, block.raw.length), entry = { lineFrom: from, lineTo: line.to, text: at(0) };
@@ -473,13 +476,37 @@ const step = (right, move) => view => {
   view.dispatch({ selection: next, effects: openDates.of(null), scrollIntoView: true, userEvent: "select" });
   return true;
 };
+// Asks the app for a chip's choices. The chips stay selected, so closing them leaves the person on the task.
+const openChip = (view, chip) => {
+  const pos = view.state.doc.lineAt(view.posAtDOM(chip)).from;
+  view.state.facet(environment).openChip?.(view, pos, chip.dataset.field, chip.getBoundingClientRect());
+};
+// Return or Space on selected chips opens the first one's choices instead of typing over them.
+const chipKey = view => {
+  const { from, to, empty } = view.state.selection.main, entry = !empty && chips(view.state) && covering(view.state, to);
+  if (!entry || !entry.fields || entry.edge !== from || entry.lineTo !== to) return false;
+  const chip = view.contentDOM.querySelector(".task-chips[data-selected] .task-chip[data-field]");
+  if (chip) openChip(view, chip);
+  return true;
+};
 const dateKeys = Prec.high(keymap.of([
+  { key: "Enter", run: chipKey }, { key: "Space", run: chipKey },
   { key: "ArrowLeft", run: step(false, "moveByChar") }, { key: "ArrowRight", run: step(true, "moveByChar") },
   { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: step(false, "moveByGroup") },
   { key: "Mod-ArrowRight", mac: "Alt-ArrowRight", run: step(true, "moveByGroup") },
 ]));
-// A click on the words or the symbol goes in at the end of the line.
+// A click on the words or the symbol goes in at the end of the line. A click on a chip also opens its choices.
 const dateClicks = EditorView.domEventHandlers({
+  click(event, view) {
+    const chip = event.button === 0 && !event.shiftKey && event.target.closest?.(".task-chip[data-field]");
+    const entry = chip && covering(view.state, view.state.doc.lineAt(view.posAtDOM(chip)).to);
+    if (!entry) return false;
+    event.preventDefault();
+    // VoiceOver presses without a mouse button going down, so select here too.
+    view.dispatch({ selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" });
+    openChip(view, chip);
+    return true;
+  },
   mousedown(event, view) {
     const words = event.button === 0 && !event.shiftKey && event.target.closest?.("span.task-symbol, span.task-dates");
     const entry = words && covering(view.state, view.state.doc.lineAt(view.posAtDOM(words)).to);

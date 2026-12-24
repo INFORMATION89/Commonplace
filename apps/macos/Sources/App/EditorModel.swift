@@ -84,6 +84,8 @@ final class EditorModel {
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
     /// The person checked a repeating task's box; the line is unchanged and the app completes it.
     case complete(session: String, revision: Int, line: Int, text: String, request: String)
+    /// The person pressed a task's chip; the app opens that field's choices beside it.
+    case chip(session: String, line: Int, text: String, field: TaskChoiceField, rect: ClientRect)
   }
 
   /// Whether this load of the page has already been given the remembered shortcuts.
@@ -247,6 +249,11 @@ final class EditorModel {
       if let session = body["session"] as? String, let revision = body["revision"] as? Int,
         let line = body["line"] as? Int, let text = body["text"] as? String, let request = body["request"] as? String {
         received(.complete(session: session, revision: revision, line: line, text: text, request: request))
+      }
+    case "chip":
+      if let session = body["session"] as? String, let line = body["line"] as? Int, let text = body["text"] as? String,
+        let field = (body["field"] as? String).flatMap(TaskChoiceField.init), let rect {
+        received(.chip(session: session, line: line, text: text, field: field, rect: rect))
       }
     case "title":
       if let session = body["session"] as? String { received(.titled(session: session)) }

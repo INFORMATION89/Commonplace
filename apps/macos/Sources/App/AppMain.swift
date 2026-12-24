@@ -91,11 +91,21 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         case .attach(let file): notes.pageAttach(file)
         case .complete(let session, let revision, let line, let text, let request):
           Task { await notes.completeFromPage(session: session, revision: revision, line: line, text: text, request: request) }
+        case .chip(let session, let line, let text, let field, let rect):
+          guard let item = notes.openTaskLine(session: session, line: line, text: text) else { break }
+          guard item.task.canSchedule, !item.task.done else { notes.notice = TaskChoicePopUp.unavailableNotice; break }
+          controller.editor.showChoices(item, field: field, at: rect, notes: notes)
         case .leave: controller.focusListRow()
         case .ready:
           notes.setPalettes(Dictionary(model.catalogue.palettes.map { ($0.id, $0.colors.compactMap { StickyScheme.hex($0.hex) }) }, uniquingKeysWith: { first, _ in first }))
         default: break
         }
+      }
+      controller.editor.taskItems = { [weak editor = controller.editor] rect, view in
+        guard let at = editor?.model.taskLine, let item = notes.openTaskLine(session: at.session, line: at.line, text: at.text),
+          item.task.canSchedule, !item.task.done
+        else { return [] }
+        return TaskChoicePopUp.items(item, beside: rect, of: view, notes: notes)
       }
       controller.editor.onProcessEnded = { Task { await notes.pageStopped() } }
       if let paths = try? AppPaths.evaluation() {

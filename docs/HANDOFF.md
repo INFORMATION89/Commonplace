@@ -1,10 +1,16 @@
 # Handoff
 
+## Mac and editor: date chips in notes · 2026-12-24
+
+Implemented on `mac/stab-editor`, not seen on screen. Clicking a task's date, reminder or repeat chip in a note opens the Tasks list's choices beside it (`chip` in [EDITOR_HOST.md](specs/EDITOR_HOST.md)), and right-click on a task line offers the same three. A repeat rule the Mac cannot follow gets no chips: the line stays as written.
+
+- To check on screen: the menu beside each chip, right-click, the calendar panel and the caret after it closes, Return and Space on selected chips, and VoiceOver on a chip.
+- A Quick Sticky does not change dates from a chip; it says to open the note in Commonplace.
+- A chip on a line that reads the same as another line opens nothing and says so.
+
 ## Mac: owner feedback batch · 2026-12-23
 
 Everything in this batch is **Implemented, awaiting visual verification**, including preset and note-change motion and the page width held while panels slide. Decisions: D-117 addendum and [D-128 to D-130](DECISIONS.md).
-
-- Chips clicked in a note: `TaskChoicePopUp.show` (`d880e89`) opens the Tasks choices; the editor work has to call it.
 
 ## Mac: Tasks list, owner feedback part B · 2026-12-23
 

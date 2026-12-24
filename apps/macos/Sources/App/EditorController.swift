@@ -307,6 +307,15 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     panel.show(beside: screen(local(rect)), within: visibleText, above: above, leading: leading, over: window)
   }
 
+  // MARK: Task choices
+
+  /// The right-click menu's date, reminder and repeat items for the caret's task, at a place in the web view.
+  var taskItems: (NSRect, NSView) -> [NSMenuItem] = { _, _ in [] }
+
+  func showChoices(_ item: NoteTask, field: TaskChoiceField, at rect: ClientRect, notes: NotesModel) {
+    TaskChoicePopUp.show(item, field: field, beside: local(rect), of: web, notes: notes)
+  }
+
   // MARK: Requests from the page
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -346,7 +355,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .present(let id): present(id)
     case .bindings: model.stateChanged()
     case .leave: onPageEvent(request)
-    case .changed, .titled, .looks, .attach, .complete: onPageEvent(request)
+    case .changed, .titled, .looks, .attach, .complete, .chip: onPageEvent(request)
     }
   }
   private func say(_ text: String) {
@@ -467,6 +476,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       items.append(ActionItem(MenuBuilder.tasksTitle(tagged: target.tagged == true), symbol: Symbol.names["tasksTag"]) { [model] in
         model.send("run", ["id": "tasksTag", "args": ["position": position]])
       })
+      let pointer = web.convert(view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+      items += taskItems(NSRect(origin: pointer, size: NSSize(width: 1, height: 1)), web)
       items.append(.separator())
     }
     if target.table && model.inTable { items += MenuBuilder.tableItems(model, line: target.tableLine) + [.separator()] }

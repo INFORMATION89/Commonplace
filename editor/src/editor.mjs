@@ -103,6 +103,7 @@ export class Writing {
       copyCode: (view, pos) => { const code = this.codeAt(pos); if (code) this.host.copy(view.state.sliceDoc(code.textFrom, code.textTo)); },
       preview: source => this.host.preview(this.app?.attachment(source) ?? source),
       sizes: (view, pos) => this.run("imageSize", { position: pos }),
+      openChip: (view, pos, field, rect) => this.app?.chip(view.state.doc.lineAt(pos), field, box(rect)),
     };
     for (const note of this.notes.values()) this.styles.adopt(note);
     this.note = this.notes.values().next().value;

@@ -28,6 +28,7 @@
   --touch-control: 48px;
   --ui: 400 .9rem/1.4 system-ui, sans-serif;
   --heading-color: var(--accent);
+  --chip-gap: .4em; --chip-pad: .55em; --chip-icon: 1em; --chip-icon-gap: .3em; --chip-icon-drop: -.125em; --chip-line: 1.3; --chip-ring: 1.5px;
 }
 [data-treatment="tinted"], [data-treatment="expressive"] { --heading-color: var(--second); }
 * { box-sizing: border-box; }
@@ -235,10 +236,10 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .cm-editor .cm-line.done { color: var(--quiet); }
 .cm-line .task-dates { display: inline-block; max-width: 100%; color: var(--quiet); font-size: 0.85em; }
 .cm-editor .cm-line.done .task-dates { opacity: .85; }
-.task-chips .task-chip { display: inline-block; margin-inline-end: .4em; padding: 0 .55em; border-radius: var(--round); background: var(--wash); }
+.task-chips .task-chip { display: inline-block; margin-inline-end: var(--chip-gap); padding: 0 var(--chip-pad); border-radius: var(--round); background: var(--wash); }
 /* The glyphs are strokes, as the Tasks symbol's is. */
-.task-chips .task-chip svg { width: 1em; height: 1em; margin-inline-end: .3em; vertical-align: -.125em; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.task-chips[data-selected] .task-chip { outline: 1.5px solid var(--accent); }
+.task-chips .task-chip svg { width: var(--chip-icon); height: var(--chip-icon); margin-inline-end: var(--chip-icon-gap); vertical-align: var(--chip-icon-drop); fill: none; stroke: currentColor; stroke-width: var(--chip-line); stroke-linecap: round; stroke-linejoin: round; }
+.task-chips[data-selected] .task-chip { outline: var(--chip-ring) solid var(--accent); }
 /* The Tasks symbol, in the dates' quiet colour. */
 .task-symbol svg { --task-symbol: .9em; width: var(--task-symbol); height: var(--task-symbol); vertical-align: -.1em; fill: none; stroke: var(--quiet); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }

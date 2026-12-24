@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Which of a task's three choices.
-enum TaskChoiceField { case due, reminder, repeats }
+/// Which of a task's three choices, by the name the page gives a chip (docs/specs/EDITOR_HOST.md, `chip`).
+enum TaskChoiceField: String { case due, reminder, repeats }
 
 /// The choices for a task's date, reminder and repeat, shared by its buttons and its menus.
 @MainActor struct TaskOptions {

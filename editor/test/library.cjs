@@ -888,6 +888,109 @@ suite({
     assert.match(await page.locator(".cm-line").first().textContent(), /📅 2027-02-30/);
   },
 
+  async "A chip asks the app for its own choices, by click, Return or Space, and Completed only selects"({ call, run, page, key, settle, message, sent }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const selected = () => page.locator(".cm-content span.task-chips[data-selected]").count();
+    const dates = " ⏰ 2027-01-04 17:00 📅 2027-01-05 🔁 every month on the 31st until 2027-03-01, moved from 2027-01-15";
+    const body = "- [ ] ab" + dates + "\n- [x] cd 📅 2027-01-05 ✅ 2027-01-05\ncd";
+    await start(body);
+    // The stored rule is never shown.
+    const repeat = page.locator('.task-chip[data-field="repeats"]');
+    assert.equal(await repeat.textContent(), "Monthly");
+    assert.match(await repeat.getAttribute("aria-label"), /^Repeats monthly, until .*1/);
+    for (const field of ["due", "reminder", "repeats"]) {
+      const before = (await sent("chip")).length;
+      await page.locator(".cm-line").first().locator(`.task-chip[data-field="${field}"]`).click(); await settle();
+      const asked = await sent("chip");
+      assert.equal(asked.length, before + 1, field);
+      const { line, text: written, field: named, rect, session, revision } = asked.at(-1);
+      assert.deepEqual([line, written, named], [front(ID).split("\n").length - 1, "- [ ] ab" + dates, field]);
+      assert.ok(session && Number.isInteger(revision) && rect.right > rect.left && rect.bottom > rect.top);
+      assert.equal(await selected(), 1);
+    }
+    // Return and Space open the first chip's choices without typing over the chips.
+    for (const press of ["Enter", "Space"]) {
+      const before = (await sent("chip")).length;
+      await key(press);
+      assert.equal((await sent("chip")).length, before + 1, press);
+      assert.equal((await sent("chip")).at(-1).field, "due");
+      assert.equal(await text(), body, press);
+    }
+    const before = (await sent("chip")).length;
+    await page.locator(".cm-line").nth(1).locator(".task-chip", { hasText: /Jan|January/ }).last().click(); await settle();
+    assert.equal((await sent("chip")).length, before, "completed");
+    assert.equal(await selected(), 1);
+    assert.equal(await text(), body);
+  },
+
+  async "A repeat the app cannot follow stays as written, with no chips"({ call, run, page, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    for (const rule of ["every 2 weeks", "every February on the 30th", "every week until 2027-02-30"]) {
+      const body = "- [ ] ab 📅 2027-01-05 🔁 " + rule + "\ncd";
+      await start(body);
+      assert.equal(await page.locator(".cm-content span.task-chips").count(), 0, rule);
+      assert.ok((await page.locator(".cm-line").first().textContent()).includes("🔁 " + rule), rule);
+      assert.equal(await text(), body);
+    }
+  },
+
+  async "Two lines that read alike open nothing, and an answer for a changed line writes nothing"({ call, run, page, key, type, settle, message, sent }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const twin = "- [ ] ab 📅 2027-01-05";
+    await start(twin + "\n" + twin);
+    await page.locator(".task-chip").first().click(); await settle();
+    assert.equal((await sent("chip")).length, 0);
+    assert.match((await sent("notice")).at(-1).text, /reads the same/);
+    await start(twin);
+    await page.locator(".task-chip").click(); await settle();
+    const asked = (await sent("chip")).at(-1);
+    await page.keyboard.press("ControlOrMeta+Home"); await type("z");
+    await page.keyboard.press("ControlOrMeta+End"); await settle();
+    await page.locator(".cm-line").first().click({ position: { x: 2, y: 5 } }); await settle();
+    const changed = await text();
+    const { session, revision, line, text: written } = asked;
+    assert.equal(await call("setTaskLine", { session, revision, line, text: written + " x", replacement: "- [ ] ab 📅 2027-01-09" }), "changed");
+    assert.equal(await text(), changed);
+  },
+
+  async "Cut, paste, replace, drag and composed typing keep a chipped task's text"({ call, run, page, key, type, settle, message, clipboard }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const chips = () => page.locator(".cm-content span.task-chips").count();
+    const dates = " 📅 2027-01-05 🔁 every week", body = "- [ ] ab" + dates + "\ncd";
+    const home = async () => { await page.keyboard.press("ControlOrMeta+Home"); await settle(); };
+    // Cut takes exactly what the chips stand for, and pasting it back gives the line as it was.
+    await start(body);
+    await page.locator(".task-chips").click(); await settle();
+    const cut = await clipboard("cut"); await settle();
+    assert.equal(cut, dates); assert.equal(await text(), "- [ ] ab\ncd");
+    await clipboard("paste", cut); await settle();
+    assert.equal(await text(), body); assert.equal(await chips(), 1);
+    // Find and replace changes only what it matched.
+    await call("search", { text: "ab" });
+    assert.equal(await call("replace", { text: "xy" }), 1); await settle();
+    await call("endSearch");
+    assert.equal(await text(), "- [ ] xy" + dates + "\ncd");
+    await start(body);
+    await call("search", { text: "2027-01-05" });
+    await call("replace", { text: "2027-02-06" }); await settle();
+    await call("endSearch");
+    assert.equal(await text(), body.replace("2027-01-05", "2027-02-06")); assert.equal(await chips(), 1);
+    // Text composed right before the chips joins the title, not the dates.
+    await start(body);
+    await home(); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await cdp.send("Input.insertText", { text: "日" }); await settle();
+    assert.equal(await text(), "- [ ] ab日" + dates + "\ncd"); assert.equal(await chips(), 1);
+    // Dragging from the chips moves no text.
+    await start(body);
+    await page.locator(".task-chips").click(); await settle();
+    const from = await page.locator(".task-chips").boundingBox(), to = await page.locator(".cm-line", { hasText: "cd" }).boundingBox();
+    await page.mouse.move(from.x + 5, from.y + from.height / 2); await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 }); await page.mouse.up(); await settle();
+    assert.equal(await text(), body);
+  },
+
   async "A deletion never takes part of what a chip or symbol stands for"({ call, run, page, key, settle, message }) {
     const { text, start } = tasked({ call, run, page, settle, message });
     const symbol = () => page.locator(".cm-content .task-symbol").count();

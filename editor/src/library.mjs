@@ -208,6 +208,15 @@ export class Library {
     view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
     return { revision: this.revision };
   }
+  // A chip was pressed: the app shows that field's choices and answers with setTaskLine. Nothing is edited here.
+  chip(line, field, rect) {
+    if (!this.session) return;
+    const { view } = this.writing;
+    if (!findTask(view.state, line.number - 1, line.text)) {
+      return this.writing.host.notice("Another line reads the same, so its dates cannot be chosen here. Change one of them first.");
+    }
+    this.post({ type: "chip", session: this.session, revision: this.revision, line: line.number - 1, text: line.text, field, rect });
+  }
   // Asks the app to complete a repeating task, which moves its dates on. Nothing is edited here, and only one
   // request waits at a time.
   completeTask(line) {

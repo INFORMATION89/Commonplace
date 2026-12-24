@@ -282,6 +282,7 @@ final class QuickPanel: NSPanel {
         case .unanswered: show("The editor did not answer, so the task may or may not have been completed. Check its date.")
         }
       }
+    case .chip: show("Open this note in Commonplace to change the task’s dates.")
     // Escape, once the page has closed its own menus.
     case .leave: close()
     default: break

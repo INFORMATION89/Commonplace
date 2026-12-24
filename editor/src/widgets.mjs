@@ -2,6 +2,7 @@ import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { assets as limits, tasks, taskChips } from "./config.mjs";
+import { readRepeat } from "./tasks.mjs";
 
 // What the surrounding editor supplies to widgets. Widgets never reach a
 // platform host directly.
@@ -57,6 +58,14 @@ const dayWords = date => {
     year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 };
 const timeWords = date => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+// A rule in the words the app's list uses, with its last day said on hover. The day an occurrence was moved from
+// is not said. Chips are drawn only for a rule `readRepeat` can read.
+const repeatWords = stored => {
+  const read = readRepeat(stored), words = read ? taskChips.repeatNames[read.frequency] : stored;
+  const [year, month, day] = read?.until?.split("-").map(Number) ?? [];
+  const end = read?.until ? `, ${taskChips.until} ${dayWords(new Date(year, month - 1, day))}` : "";
+  return { words, label: `${taskChips.repeats} ${words.toLowerCase()}` + end };
+};
 // What each chip shows, and what it says to VoiceOver and on hover.
 const chipList = ({ due, reminder, repeats, completed }) => {
   const list = [], dated = ({ date, timed }) => dayWords(date) + (timed ? `, ${timeWords(date)}` : "");
@@ -64,8 +73,7 @@ const chipList = ({ due, reminder, repeats, completed }) => {
   if (due) list.push({ icon: "due", words: dated(due), label: said(taskChips.due, due) });
   if (reminder) list.push({ icon: "reminder", label: said(taskChips.reminds, reminder),
     words: due && reminder.timed && sameDay(due.date, reminder.date) ? timeWords(reminder.date) : dated(reminder) });
-  if (repeats) list.push({ icon: "repeats", words: taskChips.repeatNames[repeats] ?? repeats,
-    label: `${taskChips.repeats} ${(taskChips.repeatNames[repeats] ?? repeats).toLowerCase()}` });
+  if (repeats) list.push({ icon: "repeats", ...repeatWords(repeats) });
   if (completed) list.push({ icon: "completed", words: dated(completed), label: said(taskChips.completed, completed) });
   return list;
 };
@@ -88,16 +96,25 @@ export class TaskDates extends WidgetType {
     this.words = [due && `Due ${sayDate(due)}`, reminder && `Reminder ${sayDate(reminder)}`, repeats && `Repeats ${repeats}`,
       completed && `Completed ${sayDate(completed)}`].filter(Boolean);
     this.text = chips ? this.list.map(chip => chip.label).join(", ") : this.words.join(" · ");
+    this.shown = JSON.stringify(this.list);
     Object.assign(this, { chips, selected });
   }
-  eq(other) { return other.text === this.text && other.chips === this.chips && other.selected === this.selected; }
+  eq(other) { return other.text === this.text && other.shown === this.shown && other.chips === this.chips && other.selected === this.selected; }
+  // Selecting keeps the chips themselves, so the click that selects them still lands on one.
+  updateDOM(dom) {
+    if (!this.chips || dom.dataset.shown !== this.shown) return false;
+    dom.toggleAttribute("data-selected", this.selected);
+    return true;
+  }
   toDOM() {
     if (!this.chips) return element("span", { class: "task-dates" }, this.text);
-    // One piece to the caret, so one name for VoiceOver.
-    const node = element("span", { class: "task-dates task-chips", role: "img", "aria-label": this.text });
+    // One piece to the caret. Each chip that has choices is a button, which is VoiceOver's way to them.
+    const node = element("span", { class: "task-dates task-chips", role: "group", "aria-label": this.text, "data-shown": this.shown });
     if (this.selected) node.dataset.selected = "";
     node.append(...this.list.map(({ icon, words, label }) =>
-      element("span", { class: "task-chip", title: label }, glyph(taskChips.icons[icon]), words)));
+      element("span", { class: "task-chip", title: label, "aria-label": label,
+        ...(icon === "completed" ? { role: "img" } : { role: "button", "aria-haspopup": "menu", "data-field": taskChips.fields[icon] }) },
+      glyph(taskChips.icons[icon]), words)));
     return node;
   }
   // A click puts the caret there, which shows the line as written.

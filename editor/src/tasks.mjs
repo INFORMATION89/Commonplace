@@ -94,6 +94,30 @@ function parts(text) {
   if (/[📅⏰🔁✅]/u.test(body) || /\s\^[\w-]+$/.test(body)) return null;
   return { body, markers: whole.slice(body.length).replace(/^\s+/u, ""), done, trail };
 }
+const weekdays = "Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday";
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// A repeat rule as the Mac follows it (`Repeat` in Tasks.swift): its frequency, named as the plain rule, and the day
+// it ends. Null when the Mac cannot read it.
+export function readRepeat(stored) {
+  const found = /^(.+?)(?: until (\d{4}-\d{2}-\d{2}))?(?:, moved from (\d{4}-\d{2}-\d{2}))?$/.exec(stored);
+  if (!found) return null;
+  const [, rule, until, movedFrom] = found;
+  const exists = day => {
+    const [year, month, number] = day.split("-").map(Number), value = new Date(Date.UTC(year, month - 1, number));
+    return value.getUTCMonth() === month - 1 && value.getUTCDate() === number;
+  };
+  if (rule.includes("moved from") || [until, movedFrom].some(day => day && !exists(day))) return null;
+  const read = frequency => ({ frequency, until: until ?? null });
+  if (/^every (day|week|month|year)$/.test(rule)) return read(rule);
+  if (rule === "every month on the last") return read("every month");
+  if (new RegExp(`^every week on (${weekdays})$`).test(rule)) return read("every week");
+  const monthly = /^every month on the (\d{1,2})(st|nd|rd|th)$/.exec(rule);
+  if (monthly) return monthly[1] >= 1 && monthly[1] <= 31 ? read("every month") : null;
+  const annual = /^every ([A-Z][a-z]+) on the (\d{1,2})(st|nd|rd|th)$/.exec(rule);
+  // 2028 is a leap year, so 29 February counts.
+  const month = annual ? months.indexOf(annual[1]) : -1;
+  return month >= 0 && annual[2] >= 1 && annual[2] <= new Date(Date.UTC(2028, month + 1, 0)).getUTCDate() ? read("every year") : null;
+}
 // What a task line's date text says, for showing it in words, and where it stands with its completion date. Null when
 // there is none, when the markers cannot be told apart, or when a date does not exist: the text then stays as written.
 export function dateFields(text) {
