@@ -22,7 +22,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list's header, hosted in the list item's top accessory (macOS 26 and later).
   private(set) var listBar: NSView?
   private var collapseWatch: [NSKeyValueObservation] = []
-  private var columnKeys: Any?
   /// True while the window itself hides or returns a column for its width (not the person's choice, so not remembered).
   /// True while the window itself hides or shows columns to fit its width; that is not the person's choice and is not
   /// remembered. A plain box, because the watchers below are not tied to the main actor.
@@ -176,7 +175,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     watchListItems()
     watchNewTask()
-    watchColumnKeys()
     model.stateChanged = { [weak self] in self?.refresh() }
     library?.focusNote = { [weak self] in self?.editor.focus() }
     library?.sidebar.focusNote = { [weak self] in self?.editor.focus() }
@@ -1007,25 +1005,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func toggleNoteList() { setCollapsed(noteList, noteList?.isCollapsed == false) }
   func toggleInspector() { if inspectorVisible { closeInspector() } else { show(model.lastPane) } }
 
-  /// Shortcuts for the columns that go by the key's place, not by the character it types, so no layout changes them: Option-I is a
-  /// dead key on the U.S. layout (its character is empty, and the menu cannot match it), and Control-Command-S is the sidebar's
-  /// older shortcut, which the menu now shows as Command-\. Option-Command-\ hides or shows the inspector.
-  private func watchColumnKeys() {
-    guard library != nil, columnKeys == nil else { return }
-    columnKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      let (flags, code, number) = (event.modifierFlags.intersection(.deviceIndependentFlagsMask), event.keyCode, event.windowNumber)
-      let base = event.characters(byApplyingModifiers: []), again = event.isARepeat
-      let handled = MainActor.assumeIsolated {
-        guard let self, number == self.window?.windowNumber, !again, self.window?.attachedSheet == nil else { return false }
-        if flags == [.command, .option], code == Self.keyI || base == "\\" { self.toggleInspector() }
-        else if flags == [.command, .control], code == Self.keyS { self.toggleSidebarColumn() }
-        else { return false }
-        return true
-      }
-      return handled ? nil : event
-    }
-  }
-  private static let keyI: UInt16 = 34, keyS: UInt16 = 1
 
   func toggleSidebarColumn() { setCollapsed(sidebar, sidebar?.isCollapsed == false) }
   func toggleDeleted() {
@@ -1036,8 +1015,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func windowDidResignKey(_ notification: Notification) { if let notes = library?.notes { Task { await notes.save() } } }
 
   func windowWillClose(_ notification: Notification) {
-    if let columnKeys { NSEvent.removeMonitor(columnKeys) }
-    columnKeys = nil
     editor.tools.hide()
     editor.slashPanel.hide()
   }

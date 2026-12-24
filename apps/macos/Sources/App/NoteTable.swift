@@ -643,9 +643,8 @@ struct NoteListView: NSViewRepresentable {
   }
 }
 
-/// A row's frame: a thin separator inset from both edges (none under the selected row or a heading), and a solid colour
-/// behind a heading only while it is pinned at the top, so the rows scrolling under it do not show through. At rest a
-/// heading draws nothing: just its small label on the list's own surface.
+/// A row's frame: a thin separator inset from both edges (none under the selected row or the row before a heading). A heading
+/// is the system's group row, with a full-width line under it that the system draws while it floats and this row draws at rest.
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
@@ -669,8 +668,10 @@ private final class NoteRowView: NSTableRowView {
     }
   }
   override func drawSeparator(in dirtyRect: NSRect) {
-    guard !isLead, !isHeading, !beforeHeading, !isSelected else { return }
-    let inset = Metric.gap + Metric.rowGap * 2
+    // A heading has the same line under it as a floating one gets from the system, so it reads the same at rest and pinned
+    // (the system draws its own while the heading floats). A note before a heading has none.
+    guard !isLead, !beforeHeading, !isSelected, !(isHeading && isFloating) else { return }
+    let inset = isHeading ? 0 : Metric.gap + Metric.rowGap * 2
     let width = 1 / (window?.backingScaleFactor ?? 2)
     NSColor.separatorColor.setFill()
     NSRect(x: inset, y: bounds.maxY - width, width: bounds.width - 2 * inset, height: width).fill()
