@@ -200,6 +200,8 @@ Saving stays the ordinary save, started by the usual `changed`. `task` is report
 - Page to app, only with `tasks: true`: `chip {session, revision, line, text, field, rect}`. The person pressed a chip: `field` is `due`, `reminder` or `repeats`, and `rect` is the chip in the page's coordinates, for the app to open that field's choices beside it. A click, VoiceOver's press, or Return or Space on selected chips (the first chip with choices) sends it. The Completed chip only selects. The page edits nothing and keeps the chips selected. Nothing is sent when another line reads the same; the page says so. The app answers only with `setTaskLine`, so a line that changed meanwhile answers `changed` and is left alone. No new way to write.
 - Page to app: the existing command `state` carries `newTask` and `tasksTag`. `tasksTag.active` is true when the line is tagged (the title is "Remove from Tasks"), and `enabled` false when there is nothing that may change.
 - Page to app: `context` gains `task` (the clicked position) and `tagged` (boolean) when the clicked line has a command.
+- Page to app, only with `tasks: true`: `context` also gains `session`, `revision`, `line` and `text` (as in `chip`) when the clicked line is a checkbox line, tagged or not, that no other line reads the same as. The right-click date items, their checkmarks and their choices use this line, as it was when the menu opened, never the caret's. The app shows them only for an open task it can date, and writes with `setTaskLine`, which refuses a line that has changed since.
+- While a find has a match under a task line's chips or symbol, the page shows that part as written, so the person sees what a replace would change.
 
 No other line change is accepted from either message.
 

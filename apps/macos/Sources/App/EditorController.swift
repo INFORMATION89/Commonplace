@@ -309,8 +309,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
 
   // MARK: Task choices
 
-  /// The right-click menu's date, reminder and repeat items for the caret's task, at a place in the web view.
-  var taskItems: (NSRect, NSView) -> [NSMenuItem] = { _, _ in [] }
+  /// The right-click menu's date, reminder and repeat items for the clicked line, at a place in the web view.
+  var taskItems: (ContextTarget, NSRect, NSView) -> [NSMenuItem] = { _, _, _ in [] }
 
   func showChoices(_ item: NoteTask, field: TaskChoiceField, at rect: ClientRect, notes: NotesModel) {
     TaskChoicePopUp.show(item, field: field, beside: local(rect), of: web, notes: notes)
@@ -472,14 +472,15 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
       }
       items.append(.separator())
     }
+    var task: [NSMenuItem] = []
     if let position = target.task {
-      items.append(ActionItem(MenuBuilder.tasksTitle(tagged: target.tagged == true), symbol: Symbol.names["tasksTag"]) { [model] in
+      task.append(ActionItem(MenuBuilder.tasksTitle(tagged: target.tagged == true), symbol: Symbol.names["tasksTag"]) { [model] in
         model.send("run", ["id": "tasksTag", "args": ["position": position]])
       })
-      let pointer = web.convert(view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
-      items += taskItems(NSRect(origin: pointer, size: NSSize(width: 1, height: 1)), web)
-      items.append(.separator())
     }
+    let pointer = web.convert(view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+    task += taskItems(target, NSRect(origin: pointer, size: NSSize(width: 1, height: 1)), web)
+    if !task.isEmpty { items += task + [.separator()] }
     if target.table && model.inTable { items += MenuBuilder.tableItems(model, line: target.tableLine) + [.separator()] }
     items += [MenuBuilder.submenu("Format", MenuBuilder.ids(model, "Format"), model),
       MenuBuilder.submenu("Paragraph", MenuBuilder.ids(model, "Paragraph"), model), MenuBuilder.submenu("Insert", MenuBuilder.ids(model, "Insert"), model), .separator()]

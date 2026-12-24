@@ -1299,6 +1299,11 @@ final class NotesModel {
         return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
     }
 
+    /// The same, only where its dates may be chosen: an open task whose line can be written.
+    func schedulableTaskLine(session: String, line: Int, text: String) -> NoteTask? {
+        openTaskLine(session: session, line: line, text: text).flatMap { $0.task.canSchedule && !$0.task.done ? $0 : nil }
+    }
+
     nonisolated static let taskNoteChangedNotice = Notice(
         kind: .error, title: "That task was not changed",
         message: "Its note changed or was removed outside the app, so nothing was changed.")

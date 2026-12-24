@@ -217,6 +217,13 @@ export class Library {
     }
     this.post({ type: "chip", session: this.session, revision: this.revision, line: line.number - 1, text: line.text, field, rect });
   }
+  // The checkbox line that was right-clicked, for the app's date items, with or without `#task`. Nothing is edited.
+  clickedTask(position) {
+    if (!this.tasks || !this.session || this.writing.raw) return null;
+    const { state } = this.writing.view, line = state.doc.lineAt(position);
+    // A line that reads the same as another cannot be written, so it offers no dates.
+    return findTask(state, line.number - 1, line.text) && { session: this.session, revision: this.revision, line: line.number - 1, text: line.text };
+  }
   // Asks the app to complete a repeating task, which moves its dates on. Nothing is edited here, and only one
   // request waits at a time.
   completeTask(line) {

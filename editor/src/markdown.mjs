@@ -521,15 +521,26 @@ const dateClicks = EditorView.domEventHandlers({
   },
 });
 
+// A find's matches outside tables. search.mjs marks them; a task's chips and symbol open so none is hidden under them.
+export const setHits = StateEffect.define();
+const matched = StateField.define({
+  create: () => [],
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setHits)) return effect.value.hits.filter(hit => !hit.cell).flatMap(hit => hit.ranges);
+    return tr.docChanged && value.length ? value.map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) })) : value;
+  },
+});
+
 // A task's dates move as one piece: beside the task where they fit, below it where they do not. In words, and the
 // Markdown exactly as written while the person is in it or has it selected. Presentation only.
 export function taskDateDecorations(state) {
-  const open = state.field(opened);
+  const open = state.field(opened), found = state.field(matched);
   return Decoration.set(state.field(visual).taskDates.map(({ lineFrom, lineTo, from, to, edge, fields, symbol }) => {
     const touched = open === lineFrom || state.selection.ranges.some(range => edge === undefined ?
       range.from <= to && range.to >= from : !range.empty && range.from < lineTo && range.to > edge);
-    if (symbol) return (touched ? Decoration.mark({ class: "task-tag" }) : Decoration.replace({ widget: new TaskSymbol() })).range(from, to);
-    const stays = !!fields && chips(state), raw = !fields || touched && !stays;
+    const hit = found.some(range => range.from < to && range.to > from);
+    if (symbol) return (touched || hit ? Decoration.mark({ class: "task-tag" }) : Decoration.replace({ widget: new TaskSymbol() })).range(from, to);
+    const stays = !!fields && chips(state), raw = !fields || hit || touched && !stays;
     const selected = stays && state.selection.ranges.some(range => !range.empty && range.from < lineTo && range.to > edge);
     return (raw ? Decoration.mark({ class: "task-dates" }) : Decoration.replace({ widget: new TaskDates(fields, stays, selected) })).range(from, to);
   }), true);
@@ -560,7 +571,8 @@ export const visual = StateField.define({
   provide: field => [
     EditorView.decorations.from(field, value => value.decorations),
     opened,
-    EditorView.decorations.compute([field, opened, "selection"], taskDateDecorations),
+    matched,
+    EditorView.decorations.compute([field, opened, matched, "selection"], taskDateDecorations),
     dateKeys,
     dateClicks,
     EditorView.atomicRanges.of(view => chipRanges(view.state)),

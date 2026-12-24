@@ -6,7 +6,10 @@ Implemented on `mac/stab-editor`, not seen on screen. Clicking a task's date, re
 
 - To check on screen: the menu beside each chip, right-click, the calendar panel and the caret after it closes, Return and Space on selected chips, and VoiceOver on a chip.
 - A Quick Sticky does not change dates from a chip; it says to open the note in Commonplace.
-- A chip on a line that reads the same as another line opens nothing and says so.
+- A chip on a line that reads the same as another line opens nothing and says so. Right-click on such a line offers no dates.
+- While a find matches text under chips, that line shows as written, so hidden parts (such as `moved from`) are not replaced unseen.
+- A copy of a note with the same id line is not pinned, and says so.
+- Follow-up: pasting several lines at the end of a tagged or dated task's title puts the extra lines after the unindented lines that follow it (older behaviour, do not fix).
 
 ## Mac: owner feedback batch · 2026-12-23
 

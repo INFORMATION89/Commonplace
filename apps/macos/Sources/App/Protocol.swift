@@ -88,6 +88,8 @@ struct ContextTarget: Decodable {
   var tableLine: String?
   /// The clicked checkbox line's Tasks command, when it has one: where it is, and whether it is tagged.
   var task: Int?, tagged: Bool?
+  /// The clicked checkbox line itself, tagged or not, for the date items. Only where the host has Tasks.
+  var session: String?, revision: Int?, line: Int?, text: String?
 }
 
 enum Scope: String, CaseIterable, Identifiable {

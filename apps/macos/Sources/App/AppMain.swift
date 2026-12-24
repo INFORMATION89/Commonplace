@@ -101,9 +101,10 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         default: break
         }
       }
-      controller.editor.taskItems = { [weak editor = controller.editor] rect, view in
-        guard let at = editor?.model.taskLine, let item = notes.openTaskLine(session: at.session, line: at.line, text: at.text),
-          item.task.canSchedule, !item.task.done
+      controller.editor.taskItems = { target, rect, view in
+        // The clicked line as the menu opened, never the caret's: a selection can end on another task.
+        guard let session = target.session, target.revision != nil, let line = target.line, let text = target.text,
+          let item = notes.schedulableTaskLine(session: session, line: line, text: text)
         else { return [] }
         return TaskChoicePopUp.items(item, beside: rect, of: view, notes: notes)
       }

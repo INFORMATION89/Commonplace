@@ -29,7 +29,7 @@ function tasked({ call, run, page, settle, message }) {
     await run("redo"); assert.equal(await text(), after, "redo");
   };
   const rightClick = async words => {
-    await page.locator(".cm-line", { hasText: words }).click({ button: "right", position: { x: 40, y: 5 } });
+    await page.locator(".cm-line", { hasText: words }).first().click({ button: "right", position: { x: 40, y: 5 } });
     await settle();
     return message("context");
   };
@@ -951,6 +951,51 @@ suite({
     const { session, revision, line, text: written } = asked;
     assert.equal(await call("setTaskLine", { session, revision, line, text: written + " x", replacement: "- [ ] ab 📅 2027-01-09" }), "changed");
     assert.equal(await text(), changed);
+  },
+
+  async "Right-click sends the clicked task's own line, tagged or not, and nothing where its dates cannot be chosen"({ call, run, page, key, type, settle, message }) {
+    const { text, start, rightClick } = tasked({ call, run, page, settle, message });
+    const first = front(ID).split("\n").length - 1;
+    const own = ({ session, revision, line, text: written }) => [!!session, Number.isInteger(revision), line, written];
+    const none = m => ["session", "revision", "line", "text"].filter(name => name in m);
+    const dated = "- [ ] dated 📅 2027-01-05", other = "- [ ] other #task 📅 2027-02-06";
+    await start(dated + "\n" + other + "\nplain words");
+    // A selection that ends on another task's line: the clicked line is still the one sent.
+    await page.keyboard.press("ControlOrMeta+Home"); await page.keyboard.press("Shift+ArrowDown"); await settle();
+    let sentMenu = await rightClick("dated");
+    assert.deepEqual(own(sentMenu), [true, true, first, dated]);
+    assert.deepEqual(own(await rightClick("other")), [true, true, first + 1, other]);
+    assert.deepEqual(none(await rightClick("plain words")), []);
+    // The line changed after the menu opened: the choice is refused and writes nothing.
+    sentMenu = await rightClick("dated");
+    await page.keyboard.press("ControlOrMeta+Home"); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await type("z");
+    const changed = await text(), { session, revision, line, text: written } = sentMenu;
+    assert.equal(await call("setTaskLine", { session, revision, line, text: written, replacement: "- [ ] dated 📅 2027-01-09" }), "changed");
+    assert.equal(await text(), changed);
+    // Two lines that read alike offer no dates.
+    await start(dated + "\n" + dated);
+    assert.deepEqual(none(await rightClick("dated")), []);
+    // A host without Tasks is told nothing about the line.
+    await open(call, { id: ID, text: front(ID) + dated, hash: "plain", session: "plain" });
+    await settle();
+    assert.deepEqual(none(await rightClick("dated")), []);
+  },
+
+  async "Find shows the written text where a match is hidden under a task's chips"({ call, run, page, settle, message }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const chips = () => page.locator(".cm-content span.task-chips").count();
+    const body = "- [ ] ab 📅 2027-01-05 🔁 every month on the 31st, moved from 2027-01-15\ncd";
+    await start(body);
+    await call("search", { text: "ab" });
+    assert.equal(await chips(), 1, "a match in the title leaves the chips");
+    for (const hidden of ["31st", "15"]) {
+      await call("search", { text: hidden });
+      assert.equal(await chips(), 0, hidden);
+      assert.equal(await page.locator(".cm-content .hit").first().textContent(), hidden);
+    }
+    await call("endSearch");
+    assert.equal(await chips(), 1);
+    assert.equal(await text(), body);
   },
 
   async "Cut, paste, replace, drag and composed typing keep a chipped task's text"({ call, run, page, key, type, settle, message, clipboard }) {

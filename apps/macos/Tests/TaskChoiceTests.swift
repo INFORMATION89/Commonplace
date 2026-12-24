@@ -284,6 +284,16 @@ struct TaskHoldTests {
     #expect(a.followed(from: [a, b], to: renamed, written: nil) == nil)
   }
 
+  @Test func theClickedLineGivesDateItemsOnlyForAnOpenTaskOfThisOpening() async {
+    let rig = await listed("- [ ] A 📅 2027-01-05\n")
+    await rig.model.openNote("a")
+    let session = rig.page.session!
+    #expect(rig.model.schedulableTaskLine(session: session, line: 3, text: "- [ ] A 📅 2027-01-05")?.task.number == 3)
+    #expect(rig.model.schedulableTaskLine(session: "old", line: 3, text: "- [ ] A 📅 2027-01-05") == nil)
+    #expect(rig.model.schedulableTaskLine(session: session, line: 3, text: "- [x] A 📅 2027-01-05") == nil)
+    #expect(rig.model.schedulableTaskLine(session: session, line: 3, text: "words") == nil)
+  }
+
   @Test func theOpenRowStaysThroughTheAppsOwnEdits() async throws {
     let rig = await listed("- [ ] A #task\n")
     rig.model.openedTask = rig.model.tasks.first
