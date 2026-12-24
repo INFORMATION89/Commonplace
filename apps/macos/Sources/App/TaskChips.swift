@@ -42,26 +42,38 @@ enum TaskChoiceField: String { case due, reminder, repeats }
     }
   }
 
-  var dates: some View { menu(.due) }
-  var reminders: some View { menu(.reminder) }
-  var repeats: some View { menu(.repeats) }
-
-  /// The items with the system's checkmark on the current one.
-  private func menu(_ field: TaskChoiceField) -> some View {
-    ForEach(Array(items(field).enumerated()), id: \.offset) { _, item in
-      switch item {
-      case .divider: Divider()
-      case let .choice(name, current, enabled, run):
-        Toggle(name, isOn: Binding(get: { current }, set: { _ in run() })).disabled(!enabled)
-      }
-    }
-  }
+  var dates: some View { TaskChoiceMenu(options: self, field: .due) }
+  var reminders: some View { TaskChoiceMenu(options: self, field: .reminder) }
+  var repeats: some View { TaskChoiceMenu(options: self, field: .repeats) }
 
   /// The three as submenus, for the right-click and "…" menus.
   @ViewBuilder var all: some View {
     Menu("Due Date") { dates }
     Menu("Reminder") { reminders }
     Menu("Repeat") { repeats }
+  }
+}
+
+/// Menu contents that are only worked out when SwiftUI asks for them, not each time the row holding the menu is drawn.
+struct Deferred<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+  var body: some View { content() }
+}
+
+/// One field's choices, with the system's checkmark on the current one. A view of its own, so the choices and their
+/// calendar are worked out when the menu opens.
+private struct TaskChoiceMenu: View {
+  let options: TaskOptions
+  let field: TaskChoiceField
+
+  var body: some View {
+    ForEach(Array(options.items(field).enumerated()), id: \.offset) { _, item in
+      switch item {
+      case .divider: Divider()
+      case let .choice(name, current, enabled, run):
+        Toggle(name, isOn: Binding(get: { current }, set: { _ in run() })).disabled(!enabled)
+      }
+    }
   }
 }
 
@@ -77,76 +89,103 @@ struct TaskChips<Note: View, More: View>: View {
   let custom: (ScheduleSheet.Focus) -> Void
   /// For the new task's row, which must know the keyboard is still in it.
   var focus: FocusState<TaskField?>.Binding?
+  /// The note's line as it reads, for its width.
+  let noteName: String
   @ViewBuilder let note: () -> Note
   @ViewBuilder let more: () -> More
 
-  private struct Fit {
-    var note = false
-    var words = false
-    var short = false
-    var unset = true
-  }
-
+  /// One line is laid out, chosen from the widths, in a height that is the same for every row.
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      line(Fit(note: true, words: true))
-      line(Fit(words: true))
-      line(Fit())
-      line(Fit(short: true))
-      line(Fit(short: true, unset: false))
+    let text = Words(schedule)
+    GeometryReader { space in
+      line(TaskLineFit.fitting(space.size.width, text.widths(noteName: noteName)), text)
+        .frame(width: space.size.width, height: space.size.height, alignment: .leading)
     }
+    .frame(height: Metric.taskLine)
     .controlSize(.small)
+    .font(.system(size: NSFont.smallSystemFontSize))
     .lineLimit(1)
   }
 
-  private func line(_ fit: Fit) -> some View {
-    let calendar = Day.choiceCalendar(), today = Day(Date(), Day.calendar())
+  /// Everything the buttons can read, worked out once for a row.
+  @MainActor private struct Words {
+    let due, dueShort, reminder, reminderShort, repetition: String?
+
+    init(_ schedule: Schedule) {
+      let calendar = Day.choiceCalendar(), today = Day(Date(), Day.calendar())
+      due = TaskChipText.due(schedule, short: false, today: today, calendar: calendar)
+      dueShort = TaskChipText.due(schedule, short: true, today: today, calendar: calendar)
+      reminder = TaskChipText.reminder(schedule, short: false, today: today, calendar: calendar)
+      reminderShort = TaskChipText.reminder(schedule, short: true, today: today, calendar: calendar)
+      repetition = TaskChipText.repetition(schedule, today: today)
+    }
+
+    func widths(noteName: String) -> TaskLineFit.Widths {
+      func chip(_ words: String?) -> Double? {
+        words.map { Metric.taskSymbol + Metric.taskSymbolGap + width($0, .systemFont(ofSize: NSFont.smallSystemFontSize)) }
+      }
+      return TaskLineFit.Widths(
+        due: chip(due), dueShort: chip(dueShort), reminder: chip(reminder), repeats: chip(repetition),
+        symbol: Metric.taskSymbol,
+        note: min(width(noteName, .preferredFont(forTextStyle: .caption1)), Metric.taskNoteMin), gap: Metric.taskChipGap)
+    }
+
+    private func width(_ words: String, _ font: NSFont) -> Double {
+      (words as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+  }
+
+  private func line(_ fit: TaskLineFit, _ text: Words) -> some View {
     let options = TaskOptions(schedule: schedule, set: set, custom: custom)
-    let due = TaskChipText.due(schedule, short: fit.short, today: today, calendar: calendar)
-    let reminds = TaskChipText.reminder(schedule, short: fit.short, today: today, calendar: calendar)
-    let repeating = TaskChipText.repetition(schedule, today: today)
-    let fullDue = TaskChipText.due(schedule, short: false, today: today, calendar: calendar)
-    let fullReminder = TaskChipText.reminder(schedule, short: false, today: today, calendar: calendar)
-    return HStack(spacing: Metric.rowGap) {
+    let due = fit.short ? text.dueShort : text.due
+    let reminds = fit.short ? text.reminderShort : text.reminder
+    return HStack(spacing: Metric.taskChipGap) {
       if fit.unset || due != nil {
-        chip(0, "calendar", words: due, help: fullDue.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.dates }
+        chip(0, "calendar", words: due, help: text.due.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.dates }
       }
       if fit.unset || reminds != nil {
-        chip(1, "bell", words: reminds, shown: fit.words, help: fullReminder.map { "Reminds \($0)" } ?? "Set Reminder") { options.reminders }
+        chip(1, "bell", words: reminds, shown: fit.words, help: text.reminder.map { "Reminds \($0)" } ?? "Set Reminder") {
+          options.reminders
+        }
       }
-      if fit.unset || repeating != nil {
-        chip(2, "repeat", words: repeating, shown: fit.words, help: repeating.map { "Repeats \($0.lowercased())" } ?? "Set Repeat") { options.repeats }
+      if fit.unset || text.repetition != nil {
+        chip(
+          2, "repeat", words: text.repetition, shown: fit.words,
+          help: text.repetition.map { "Repeats \($0.lowercased())" } ?? "Set Repeat"
+        ) { options.repeats }
       }
       tracked(
-        Menu { more() } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
-          .menuStyle(.button).buttonStyle(.accessoryBar).menuIndicator(.hidden).fixedSize()
+        Menu { Deferred(content: more) } label: { symbol("ellipsis").accessibilityLabel("More") }
+          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
           .foregroundStyle(.tertiary)
           .help("More Actions"), 4)
       if fit.note {
         // Its least width is what is asked for, so it is shortened before it is given up.
-        note().frame(minWidth: Metric.taskNoteMin, idealWidth: Metric.taskNoteMin, maxWidth: .infinity, alignment: .trailing)
+        note().frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
       } else {
         Spacer(minLength: 0)
       }
     }
   }
 
-  @ViewBuilder private func chip(
-    _ index: Int, _ symbol: String, words: String?, shown: Bool = true, help: String, warns: Bool = false,
-    @ViewBuilder items: () -> some View
+  private func symbol(_ name: String) -> some View {
+    Image(systemName: name).frame(width: Metric.taskSymbol, height: Metric.taskLine).contentShape(Rectangle())
+  }
+
+  private func chip(
+    _ index: Int, _ name: String, words: String?, shown: Bool = true, help: String, warns: Bool = false,
+    @ViewBuilder items: @escaping () -> some View
   ) -> some View {
-    let content = items()
     tracked(
       Menu {
-        content
+        Deferred(content: items)
       } label: {
-        if let words, shown {
-          Label(words, systemImage: symbol).labelStyle(.titleAndIcon)
-        } else {
-          Label(help, systemImage: symbol).labelStyle(.iconOnly)
+        HStack(spacing: Metric.taskSymbolGap) {
+          symbol(name)
+          if let words, shown { Text(words) }
         }
       }
-      .menuStyle(.button).buttonStyle(.accessoryBar).menuIndicator(.hidden).fixedSize()
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
       .foregroundStyle(words == nil ? AnyShapeStyle(.tertiary) : warns ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
       .contentTransition(.opacity)
       .disabled(!enabled)

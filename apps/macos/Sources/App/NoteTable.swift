@@ -643,7 +643,7 @@ struct NoteListView: NSViewRepresentable {
 }
 
 /// A row's frame: a thin separator inset from both edges (none under the selected row or the row before a heading). A heading
-/// is the system's group row, with a full-width line under it that the system draws while it floats and this row draws at rest.
+/// is the system's group row, with the system's edge under it while it floats and this row's line at rest.
 private final class NoteRowView: NSTableRowView {
   static let reuse = NSUserInterfaceItemIdentifier("noteRow")
   var isHeading = false
@@ -656,21 +656,27 @@ private final class NoteRowView: NSTableRowView {
   override var isFloating: Bool { didSet { if isFloating != oldValue { needsDisplay = true } } }
   override func drawBackground(in dirtyRect: NSRect) {
     if isLead { return }
-    // A heading is the system's own group row, untouched: it gives the material and line while it floats.
     super.drawBackground(in: dirtyRect)
-    if !isHeading {
-      // The paper gives way to the system's selection, and to a person who asked for more contrast.
-      guard let tint, !isSelected, !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
-      let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-      tint.withAlphaComponent(dark ? Metric.stickyWash.dark : Metric.stickyWash.light).setFill()
-      NSBezierPath(roundedRect: bounds.insetBy(dx: Metric.gap, dy: 1), xRadius: Metric.corner, yRadius: Metric.corner).fill()
+    if isHeading {
+      // The table never asks a group row to draw its separator, so the line under a heading is drawn here. While the
+      // heading floats the system draws its own edge.
+      if !isFloating { drawLine() }
+      return
     }
+    // The paper gives way to the system's selection, and to a person who asked for more contrast.
+    guard let tint, !isSelected, !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    tint.withAlphaComponent(dark ? Metric.stickyWash.dark : Metric.stickyWash.light).setFill()
+    NSBezierPath(roundedRect: bounds.insetBy(dx: Metric.gap, dy: 1), xRadius: Metric.corner, yRadius: Metric.corner).fill()
   }
+  /// Rows only. A note before a heading has no line.
   override func drawSeparator(in dirtyRect: NSRect) {
-    // A heading has the same line under it as a floating one gets from the system, so it reads the same at rest and pinned
-    // (the system draws its own while the heading floats). A note before a heading has none.
-    guard !isLead, !beforeHeading, !isSelected, !(isHeading && isFloating) else { return }
-    let inset = isHeading ? 0 : Metric.gap + Metric.rowGap * 2
+    guard !isLead, !isHeading, !beforeHeading, !isSelected else { return }
+    drawLine()
+  }
+  /// The thin line along the bottom, the same under a row and under a heading.
+  private func drawLine() {
+    let inset = Metric.gap + Metric.rowGap * 2
     ListHeading.drawRule(in: bounds.insetBy(dx: inset, dy: 0), scale: window?.backingScaleFactor ?? 2)
   }
 }

@@ -736,3 +736,33 @@ struct RepeatMoveTests {
   let item = try #require(TaskLine("- [ ] Rent 📅 2027-01-31 🔁 every month on the 31st until 2027-03-01, moved from 2027-01-15", number: 0))
   #expect(TaskChipText.repetition(item.schedule, today: try #require(Day("2027-01-01"))) == "Monthly")
 }
+
+/// Hours and minutes, in the clock the locale asks for: never seconds.
+@Test(arguments: [("en_US", "9:05"), ("en_GB", "09:05"), ("de_DE", "09:05"), ("en_US@hours=h23", "09:05")])
+func aListedTimeHasNoSeconds(locale: String, shown: String) {
+  let text = TaskChipText.time(day("2027-01-01"), minutes: 9 * 60 + 5, calendar: calendar(locale: locale), locale: Locale(identifier: locale))
+  #expect(text.hasPrefix(shown))
+  #expect(text.split(separator: ":").count == 2)
+}
+
+struct TaskLineFitTests {
+  private let widths = TaskLineFit.Widths(due: 100, dueShort: 60, reminder: 80, repeats: nil, symbol: 16, note: 40, gap: 8)
+
+  @Test func theLineGivesUpItsPartsInOrder() {
+    let needed = TaskLineFit.order.map { widths.line($0) }
+    #expect(needed == needed.sorted(by: >))
+    for (fit, room) in zip(TaskLineFit.order, needed) {
+      #expect(TaskLineFit.fitting(room, widths) == fit)
+    }
+    for (next, room) in zip(TaskLineFit.order.dropFirst(), needed) {
+      #expect(TaskLineFit.fitting(room - 1, widths) == next)
+    }
+    #expect(TaskLineFit.fitting(0, widths) == TaskLineFit.order.last)
+  }
+
+  @Test func unsetButtonsAreTheLastToFold() {
+    // Date, reminder, the unset repeat and "…", then without the repeat.
+    #expect(widths.line(TaskLineFit(short: true)) == 60 + 16 + 16 + 16 + 3 * 8)
+    #expect(widths.line(TaskLineFit(short: true, unset: false)) == 60 + 16 + 16 + 2 * 8)
+  }
+}

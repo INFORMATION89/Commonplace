@@ -77,7 +77,7 @@ struct TaskList: View {
               ForEach(section.tasks) { item in row(item, of: all, calendar: calendar) }
               if drafted == section.group { draftRow(calendar: calendar).id(Self.draftRow) }
             } header: {
-              heading(section.group, count: section.tasks.count).headingRule()
+              heading(section.group, count: section.tasks.count)
             }
           }
           if notes.taskDraft == nil, !pastReminders {
@@ -98,7 +98,8 @@ struct TaskList: View {
               }
               .buttonStyle(.plain)
               .accessibilityValue(showsCompleted ? "Expanded" : "Collapsed")
-              .headingRule()
+              // Open, the first row's own separator is the line.
+              .headingRule(!showsCompleted)
             }
           }
         }
@@ -120,6 +121,8 @@ struct TaskList: View {
         }
         // A held key acts once: a repeating task must not move on twice.
         .onKeyPress(keys: [.return, .space, .escape, .delete, .deleteForward, "d", "r"], phases: .down) { press in key(press, in: shown, of: all) }
+        // Edit > Delete. The key itself is taken above, once per press, and does the same.
+        .onDeleteCommand(perform: chosen(in: shown).map { item in { remove(item, of: all) } })
         // The list is built again on coming back to Tasks: the chosen row is brought back into view.
         .onAppear { if let chosen = notes.taskSelection { scroll.scrollTo(chosen) } }
         .onChange(of: notes.draftFocus) {
@@ -222,8 +225,13 @@ struct TaskList: View {
     if field != .rename(item.id) { field = .list }
   }
 
+  /// The task the list's keys and Edit > Delete act on.
+  private func chosen(in shown: [NoteTask]) -> NoteTask? {
+    keysAreTheLists ? shown.first { $0.id == notes.taskSelection } : nil
+  }
+
   private func key(_ press: KeyPress, in shown: [NoteTask], of all: [NoteTask]) -> KeyPress.Result {
-    guard keysAreTheLists, let item = shown.first(where: { $0.id == notes.taskSelection }) else { return .ignored }
+    guard let item = chosen(in: shown) else { return .ignored }
     switch press.key {
     case .escape: dismiss()
     case .delete, .deleteForward:
@@ -337,7 +345,7 @@ struct TaskList: View {
         title(item)
         TaskChips(
           schedule: item.task.schedule, enabled: canSchedule(item), overdue: overdue, set: { set(item, $0) },
-          custom: { schedule(item, $0) }
+          custom: { schedule(item, $0) }, noteName: item.title
         ) {
           Text(item.title)
             .font(.caption)
@@ -361,7 +369,7 @@ struct TaskList: View {
         ScheduleSheet.editing(first, notes: notes, focus: asked.focus) { panel = nil }
       }
     }
-    .contextMenu { actions(item, of: all) }
+    .contextMenu { Deferred { actions(item, of: all) } }
     .swipeActions(edge: .leading) {
       if item.canCheck() {
         Button { check(item) } label: {
@@ -382,7 +390,8 @@ struct TaskList: View {
     .accessibilityLabel(overdue ? "Overdue, \(item.task.title)" : item.task.title)
     .accessibilityAddTraits(chosen ? .isSelected : [])
     .accessibilityAction { choose(item) }
-    .accessibilityActions { actions(item, of: all) }
+    // Plain buttons only. With the date menus in here, VoiceOver's press ran "Date…" instead of choosing the row.
+    .accessibilityActions { Deferred { commands(item, of: all) } }
   }
 
   // MARK: Deleting
@@ -435,14 +444,28 @@ struct TaskList: View {
   }
 
   @ViewBuilder private func actions(_ item: NoteTask, of all: [NoteTask]) -> some View {
-    Button("Open in Note") { open(item) }
-    if canRename(item) { Button("Rename") { rename(item) } }
-    if item.canCheck() { Button(item.task.done ? "Mark as Not Done" : "Mark as Done") { check(item) } }
+    edits(item)
     if canSchedule(item) {
       Divider()
       TaskOptions(schedule: item.task.schedule, set: { set(item, $0) }, custom: { schedule(item, $0) }).all
     }
     Divider()
+    deleteButton(item, of: all)
+  }
+
+  /// The same commands without the date menus, for VoiceOver's list of actions.
+  @ViewBuilder private func commands(_ item: NoteTask, of all: [NoteTask]) -> some View {
+    edits(item)
+    deleteButton(item, of: all)
+  }
+
+  @ViewBuilder private func edits(_ item: NoteTask) -> some View {
+    Button("Open in Note") { open(item) }
+    if canRename(item) { Button("Rename") { rename(item) } }
+    if item.canCheck() { Button(item.task.done ? "Mark as Not Done" : "Mark as Done") { check(item) } }
+  }
+
+  private func deleteButton(_ item: NoteTask, of all: [NoteTask]) -> some View {
     Button("Delete", role: .destructive) { remove(item, of: all) }
   }
 
@@ -469,10 +492,11 @@ struct TaskList: View {
           .disabled(notes.draftAdding)
           .onSubmit { addDraft(again: true) }
         TaskChips(
-          schedule: schedule, enabled: !notes.draftAdding, overdue: false, set: set, custom: custom, focus: $field
+          schedule: schedule, enabled: !notes.draftAdding, overdue: false, set: set, custom: custom, focus: $field,
+          noteName: "Save in: \(note)"
         ) {
           Menu("Save in: \(note)") { places }
-            .menuStyle(.button).buttonStyle(.accessoryBar).menuIndicator(.hidden)
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .font(.caption)
             .foregroundStyle(.secondary)
             .focused($field, equals: .chip(3))

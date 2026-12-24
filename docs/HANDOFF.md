@@ -12,6 +12,19 @@ Written down only. None of these is started; each needs the owner's go. Model: C
 
 Suggested order: R5, R1, R3, R2, then R4.
 
+## Mac: Tasks list and heading fixes · 2026-12-24
+
+Implemented on `mac/stab-editor`. Logic tests and the strict build pass. Checked in pictures of a window that was never shown, with made-up notes; not seen on screen. Model: Claude Sonnet 5.6.
+
+- [x] Tasks speed: row menus are built when they open, and each row lays out one line.
+- [x] Dates, words and note names follow the shrink order (`TaskLineFit`); set and unset buttons look different.
+- [x] Task rows, the new-task row included, are one height.
+- [x] One line under headings in Tasks and Notes.
+- [x] Times show no seconds.
+- [x] A VoiceOver press chooses the row. Edit > Delete uses `onDeleteCommand`.
+- [ ] To check on screen: opening and scrolling Tasks, lines under pinned headings, space around headings, Edit > Delete and the Delete key, a real click, and note chips with a changed 12/24-hour setting.
+- [ ] Light mode: the list header stays white over the cream list. The split view's accessory bar has no color setting, so it was left. Its scroll edge style (macOS 26.1) is untried.
+
 ## Mac and editor: date chips in notes · 2026-12-24
 
 Implemented on `mac/stab-editor`, not seen on screen. Clicking a task's date, reminder or repeat chip in a note opens the Tasks list's choices beside it (`chip` in [EDITOR_HOST.md](specs/EDITOR_HOST.md)), and right-click on a task line offers the same three. A repeat rule the Mac cannot follow gets no chips: the line stays as written.

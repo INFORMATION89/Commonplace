@@ -255,8 +255,8 @@ enum TaskChipText {
 
   static func time(_ day: Day, minutes: Int, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
     format(day, minutes: minutes, calendar: calendar, locale: locale) {
-      $0.dateStyle = .none
-      $0.timeStyle = .short
+      // Hours and minutes in the system's 12 or 24 hour clock. The short style can carry seconds.
+      $0.setLocalizedDateFormatFromTemplate("jmm")
     }
   }
 
@@ -291,5 +291,47 @@ enum TaskChipText {
     style(format)
     // Noon keeps a date without a time clear of a clock change.
     return format.string(from: day.date(minutes: minutes ?? 12 * 60, calendar) ?? Date())
+  }
+}
+
+/// What one line of a task's buttons shows in the room it has, given the width of each thing on it.
+struct TaskLineFit: Equatable {
+  var note = false
+  var words = false
+  var short = false
+  var unset = true
+
+  /// The shrink order. The note's name is shortened on the first step and gone on the second.
+  static let order = [
+    TaskLineFit(note: true, words: true), TaskLineFit(words: true), TaskLineFit(),
+    TaskLineFit(short: true), TaskLineFit(short: true, unset: false),
+  ]
+
+  /// Widths in points. A nil set width is an unset button.
+  struct Widths {
+    var due: Double?
+    var dueShort: Double?
+    var reminder: Double?
+    var repeats: Double?
+    /// A button that is only its symbol, the "…" button among them.
+    var symbol: Double
+    /// The least the note's name is shortened to, or its whole width where that is less.
+    var note: Double
+    var gap: Double
+
+    func line(_ fit: TaskLineFit) -> Double {
+      var parts: [Double] = []
+      if let date = fit.short ? dueShort : due { parts.append(date) } else if fit.unset { parts.append(symbol) }
+      for set in [reminder, repeats] {
+        if let set { parts.append(fit.words ? set : symbol) } else if fit.unset { parts.append(symbol) }
+      }
+      parts.append(symbol)
+      if fit.note { parts.append(note) }
+      return parts.reduce(0, +) + gap * Double(parts.count - 1)
+    }
+  }
+
+  static func fitting(_ room: Double, _ widths: Widths) -> TaskLineFit {
+    order.first { widths.line($0) <= room } ?? order[order.count - 1]
   }
 }

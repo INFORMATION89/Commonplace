@@ -37,6 +37,11 @@ enum Metric {
   static let taskCheck = (open: "circle", done: "circle.inset.filled")
   /// The least width of the note's name on a task's row before it is left out.
   static let taskNoteMin: CGFloat = 40
+  /// A task's buttons: the line's height, each symbol's width, symbol to words and button to button.
+  static let taskLine: CGFloat = 16
+  static let taskSymbol: CGFloat = 16
+  static let taskSymbolGap: CGFloat = 3
+  static let taskChipGap: CGFloat = 8
   /// The note list's lines. A note row is its lines of text plus this padding above and below (less in Compact). A
   /// heading stays short: the system's inset table adds its own space above each later one.
   static let listRow = (padding: CGFloat(9), compactPadding: CGFloat(5), heading: CGFloat(20))
