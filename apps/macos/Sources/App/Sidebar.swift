@@ -76,6 +76,8 @@ import UniformTypeIdentifiers
   /// The binder or book being renamed, or moved elsewhere.
   var renaming: InfoRequest?
   var movingFolder: InfoRequest?
+  /// The binder or book whose deletion is being asked about.
+  var deletingFolder: FolderDeletion?
 
   /// The open binders follow a folder that moved.
   func follow(from: String, to: String) {
@@ -98,6 +100,9 @@ struct FolderCommand {
         state.movingFolder = SidebarState.InfoRequest(id: path)
       },
     ]
+    let delete = FolderCommand(title: "Delete \(kind)…", symbol: "trash", enabled: true) {
+      state.deletingFolder = notes.folderDeletion(path)
+    }
     return moves + [
       FolderCommand(title: "Move Up", symbol: "arrow.up", enabled: notes.canMoveSibling(path, by: -1)) {
         Task { await notes.moveSibling(path, by: -1) }
@@ -105,6 +110,7 @@ struct FolderCommand {
       FolderCommand(title: "Move Down", symbol: "arrow.down", enabled: notes.canMoveSibling(path, by: 1)) {
         Task { await notes.moveSibling(path, by: 1) }
       },
+      delete,
     ]
   }
 }
@@ -210,6 +216,10 @@ struct LibrarySidebar: View {
         guard let path = notes.chosenFolder else { return .ignored }
         state.renaming = SidebarState.InfoRequest(id: path)
         return .handled
+      }
+      // The Delete key asks about the chosen binder or book, as its menu command does.
+      .onDeleteCommand {
+        if let path = notes.chosenFolder { state.deletingFolder = notes.folderDeletion(path) }
       }
     }
     .sheet(isPresented: Binding(get: { state.newBookParent != nil }, set: { if !$0 { state.newBookParent = nil } })) {
@@ -734,6 +744,17 @@ struct Sidebar: View {
       }
     }
     .confirmationDialog(
+      "Delete “\(state.deletingFolder.map { FolderPaths.name($0.path) } ?? "")”?",
+      isPresented: Binding(get: { state.deletingFolder != nil }, set: { if !$0 { state.deletingFolder = nil } }),
+      presenting: state.deletingFolder
+    ) { plan in
+      Button(plan.isBook ? "Delete Book" : "Delete Binder", role: .destructive) {
+        Task { if let again = await notes.deleteFolder(plan) { state.deletingFolder = again } }
+      }
+    } message: { plan in
+      Text(Self.deletionMessage(plan))
+    }
+    .confirmationDialog(
       "Delete “\(state.purging?.title ?? "")” permanently?", isPresented: Binding(get: { state.purging != nil }, set: { if !$0 { state.purging = nil } }),
       presenting: state.purging
     ) { note in
@@ -745,6 +766,15 @@ struct Sidebar: View {
     } message: { _ in
       Text("This cannot be undone.")
     }
+  }
+
+  static func deletionMessage(_ plan: FolderDeletion) -> String {
+    let count = plan.notes.count
+    let notes = count == 1 ? "1 note" : "\(count) notes"
+    let text = count == 0
+      ? "The \(plan.isBook ? "book" : "binder") is removed from the sidebar."
+      : "It holds \(notes), nested ones included. You can restore \(count == 1 ? "it" : "them") from Recently Deleted."
+    return plan.changed ? "The notes inside changed. " + text : text
   }
 
   /// The list fills the column up to the window's top and the header is a bar over it, so toolbar, title, count and search are

@@ -2177,6 +2177,187 @@ final class NotesModel {
         }
     }
 
+    // MARK: Deleting a binder or book
+
+    /// What "Delete Binder…" asks about. Nil, with the reason told, when it cannot be said which folder is meant or
+    /// what is inside it.
+    func folderDeletion(_ path: String) -> FolderDeletion? {
+        let failed = "The folder can’t be deleted"
+        guard let path = store.diskSpelling(path) else {
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "Two folders have names that differ only in accents or capitals, so it is not clear which is meant.")
+            return nil
+        }
+        guard let inside = notesInside(path) else {
+            notice = Notice(kind: .error, title: failed, message: "The library could not be listed.")
+            return nil
+        }
+        return FolderDeletion(path: path, isBook: roles.isBook(path), notes: inside.map(\.id).sorted())
+    }
+
+    /// Moves every note in the folder to Recently Deleted, then removes the folders left empty. Returns a new
+    /// question, with nothing deleted, when the folder's notes are no longer the ones that were counted.
+    @discardableResult func deleteFolder(_ plan: FolderDeletion) async -> FolderDeletion? {
+        var again: FolderDeletion?
+        await enqueue { again = await self.performDeleteFolder(plan) }
+        return again
+    }
+
+    private func performDeleteFolder(_ plan: FolderDeletion) async -> FolderDeletion? {
+        let path = plan.path
+        let failed = "Nothing was deleted"
+        func refuse(_ message: String) -> FolderDeletion? {
+            notice = Notice(kind: .error, title: failed, message: message)
+            return nil
+        }
+        guard store.diskSpelling(path) == path else { return refuse("The folder’s name is no longer clear.") }
+        guard await finishPendingMove() else { return nil }
+        // The roles are rewritten afterwards, so the file must be readable whole before anything goes.
+        do { _ = try LibraryRoles.whole(text: store.readRoles()) } catch {
+            return refuse("The library’s own files could not be read completely.")
+        }
+        guard await leave() else { return refuse("What you typed could not be saved.") }
+        guard let first = notesInside(path) else { return refuse("The library could not be listed.") }
+        if first.map(\.id).sorted() != plan.notes { return changed(path) }
+        // Every window showing one of these notes saves it and lets go, or nothing is deleted.
+        for note in first {
+            if let refusal = await claim(note.id) { return refuse(refusal.title + ". " + refusal.message) }
+        }
+        guard let inside = notesInside(path) else { return refuse("The library could not be listed.") }
+        if inside.map(\.id).sorted() != plan.notes { return changed(path) }
+
+        var gone: [DeletedNote] = []
+        // The open note goes first: if it cannot, nothing else has gone.
+        let ordered = inside.sorted { ($0.id == openID ? 0 : 1, $0.path) < ($1.id == openID ? 0 : 1, $1.path) }
+        for note in ordered {
+            var reason: String?
+            if note.id == openID, let session = open?.session {
+                if let entry = await deleteOpen(session) { gone.append(entry) } else { reason = notice?.message ?? "" }
+            } else {
+                do { gone.append(try store.delete(note.id)) } catch { reason = describe(error) }
+            }
+            guard let reason else { continue }
+            attempt("Your notes could not be listed") { try self.reloadList() }
+            tasksChanged()
+            notice = Notice(
+                kind: .error, title: "The folder was not deleted",
+                message: "\(gone.count) of \(inside.count) notes were moved to Recently Deleted. “\(note.title)” was kept, "
+                    + "and so was everything after it. \(reason)",
+                undo: gone.isEmpty ? nil : .delete(deletionIds: gone.map(\.deletionId)))
+            return nil
+        }
+
+        let folders = store.removeEmptyFolders(path)
+        let removedRoles = dropRoles(under: path)
+        leaveRemovedPlaces(under: path)
+        attempt("Your notes could not be listed") { try self.reloadList() }
+        tasksChanged()
+        let kind = plan.isBook ? "book" : "binder"
+        let undo = Notice.Undo.folderDelete(
+            FolderRemoval(deletionIds: gone.map(\.deletionId), folders: folders, roles: removedRoles ?? [:]))
+        if store.folderState(path) != .no {
+            notice = Notice(
+                kind: .warning, title: "The \(kind) “\(FolderPaths.name(path))” was kept",
+                message: "Its notes are in Recently Deleted. The folder holds files Commonplace doesn’t list as notes, "
+                    + "so it was not removed.",
+                undo: undo)
+        } else if removedRoles == nil {
+            notice = Notice(
+                kind: .warning, title: "Deleted “\(FolderPaths.name(path))”, but the library’s roles were not updated",
+                message: "It may still show as an empty \(kind).", undo: undo)
+        } else {
+            notice = Notice(kind: .info, title: "Deleted the \(kind) “\(FolderPaths.name(path))”", message: "", undo: undo)
+        }
+        return nil
+    }
+
+    private func changed(_ path: String) -> FolderDeletion? {
+        var next = folderDeletion(path)
+        next?.changed = true
+        return next
+    }
+
+    /// Drops the roles of the folders under `path` that are no longer there, keeping a copy in the app's preferences.
+    /// Colors and saved order stay in the library file. Nil when the roles file could not be written.
+    private func dropRoles(under path: String) -> [String: LibraryRoles.Role]? {
+        var removed: [String: LibraryRoles.Role] = [:]
+        do {
+            _ = try changeRoles { current in
+                var next = current
+                removed = [:]
+                for folder in current.folders where FolderPaths.isInside(folder, path) && store.folderState(folder) == .no {
+                    removed[folder] = current[folder]
+                    next.set(folder, nil)
+                }
+                // Remembered before the file is written, so a crash in between loses nothing.
+                remember(removed)
+                return next
+            }
+            return removed
+        } catch {
+            return nil
+        }
+    }
+
+    private func remember(_ removed: [String: LibraryRoles.Role]) {
+        guard !removed.isEmpty else { return }
+        places.saveRemovedRoles(places.removedRoles().merging(removed) { _, new in new })
+    }
+
+    /// The list and Back and Forward do not stay in a folder that is gone.
+    private func leaveRemovedPlaces(under path: String) {
+        func gone(_ place: Scope) -> Bool {
+            switch place {
+            case .binder(let folder), .book(let folder):
+                FolderPaths.isInside(folder, path) && store.folderState(folder) == .no
+            case .all, .loose: false
+            }
+        }
+        if gone(scope) {
+            let parent = FolderPaths.parent(path)
+            scope = parent.isEmpty ? .all : .binder(parent)
+        }
+        backVisits.removeAll { gone($0.scope) }
+        forwardVisits.removeAll { gone($0.scope) }
+    }
+
+    /// Gives roles back to folders that have none. A role set since is kept.
+    private func giveBack(_ roles: [String: LibraryRoles.Role]) {
+        guard !roles.isEmpty else { return }
+        attempt("The binder or book was not brought back") {
+            _ = try self.changeRoles { current in
+                var next = current
+                for (folder, role) in roles where current[folder] == nil { next.set(folder, role) }
+                return next
+            }
+            // Given back once: a role removed later stays removed.
+            self.places.saveRemovedRoles(self.places.removedRoles().filter { roles[$0.key] == nil })
+        }
+    }
+
+    private func undoFolderDelete(_ removal: FolderRemoval) async {
+        await enqueue {
+            // A folder that cannot be made again is made by its notes' restore, or stays gone.
+            for folder in removal.folders.reversed() { try? self.store.ensureFolder(folder) }
+            var failed = 0
+            for id in removal.deletionIds {
+                do { self.tasksChanged(try self.store.restore(id).id) } catch { failed += 1 }
+            }
+            self.giveBack(removal.roles)
+            self.attempt("Your notes could not be listed") {
+                try self.reloadDeleted()
+                try self.reloadList()
+            }
+            self.tasksChanged()
+            if failed > 0 {
+                self.notice = Notice(
+                    kind: .error, title: failed == 1 ? "1 note was not restored" : "\(failed) notes were not restored",
+                    message: "They are still in Recently Deleted.")
+            }
+        }
+    }
+
     /// Saves and closes the open note of `session`, then moves it to Recently Deleted. Returns its entry; on a
     /// failure it says why and leaves the note open or shows it again. Runs inside the queue.
     private func deleteOpen(_ session: String) async -> DeletedNote? {
@@ -2343,6 +2524,11 @@ final class NotesModel {
         await enqueue {
             var meta: NoteMeta?
             self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
+            if let meta {
+                let names = NoteFolders(path: meta.path).names
+                let above = Set(names.indices.map { names[...$0].joined(separator: "/") })
+                self.giveBack(self.places.removedRoles().filter { above.contains($0.key) })
+            }
             self.attempt("Your notes could not be listed") {
                 try self.reloadDeleted()
                 try self.reloadList()
@@ -2352,6 +2538,10 @@ final class NotesModel {
             if case .delete(var pending)? = self.notice?.undo {
                 pending.removeAll { $0 == deletionId }
                 self.notice?.undo = pending.isEmpty ? nil : .delete(deletionIds: pending)
+            }
+            if case .folderDelete(var removal)? = self.notice?.undo {
+                removal.deletionIds.removeAll { $0 == deletionId }
+                self.notice?.undo = .folderDelete(removal)
             }
             guard thenOpen, let meta else { return }
             self.showingDeleted = false
@@ -3160,6 +3350,9 @@ final class NotesModel {
         case .folder(let path, let parent, let name):
             notice = nil
             await enqueue { _ = await self.performMoveContainer(path, toParent: parent, as: name) }
+        case .folderDelete(let removal):
+            notice = nil
+            await undoFolderDelete(removal)
         case .move(let id, let to):
             let offer = notice?.undo
             // Cleared first, so a second click does nothing more while this runs.

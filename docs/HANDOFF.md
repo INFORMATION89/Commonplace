@@ -1,5 +1,17 @@
 # Handoff
 
+## Mac: delete a binder or book · 2026-12-24
+
+Done (D-132): "Delete Binder…" and "Delete Book…" in the sidebar menu, the menu bar and the Delete key. Logic in `NotesModel` and `NoteStore.removeEmptyFolders`, tests in `FolderDeleteTests`.
+
+How it behaves:
+- One note that cannot be deleted stops the job. The folder and the rest stay.
+- Colors, icons and order stay in `library.json`, so Undo and a later restore get them back. A new folder with the same name gets them too.
+- A binder or book's role is removed from `roles.json` and remembered in this Mac's preferences, so a later restore brings it back on this Mac only.
+- A later restore brings back the note's own folders. Empty nested folders come back with Undo only.
+
+Next: independent safety review. Not accepted until it passes. Not checked by hand: the dialog, the menus, the Delete key and VoiceOver.
+
 ## Mac: Tasks lag · 2026-12-24
 
 Clicking a task now meets the target. Changing Tasks views does not.

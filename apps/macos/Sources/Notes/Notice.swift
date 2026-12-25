@@ -45,6 +45,8 @@ struct Notice: Equatable {
         case taskDelete(note: String, removal: TaskRemoval)
         /// A binder or book moved: undo moves it back under `toParent` as `name`.
         case folder(path: String, toParent: String, name: String)
+        /// A binder or book was deleted: undo makes its folders again, restores its notes and gives back its roles.
+        case folderDelete(FolderRemoval)
     }
 }
 

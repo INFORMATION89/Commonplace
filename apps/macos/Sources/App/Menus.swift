@@ -200,6 +200,9 @@ import AppKit
     renameFolder.identifier = Self.renameFolderID
     let moveFolder = folderCommand("Move", " To…", symbol: "tray.and.arrow.up") { $0.movingFolder = $1 }
     moveFolder.identifier = Self.moveFolderID
+    let deleteFolder = folderCommand("Delete", "…", symbol: "trash") { state, request in
+      state.deletingFolder = window.library?.notes.folderDeletion(request.id)
+    }
     // One rule for the three things the Add menu makes: there has to be a library to put them in.
     let hasLibrary: @MainActor () -> Bool = { window.library != nil }
     let note = ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }
@@ -261,7 +264,7 @@ import AppKit
     tag.retitle = { tasksTitle(tagged: window.editor.model.state("tasksTag").isOn) }
     tag.available = { open() && window.editor.model.state("tasksTag").enabled }
     dates.append(tag)
-    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, renameFolder, moveFolder, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
+    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, renameFolder, moveFolder, deleteFolder, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).

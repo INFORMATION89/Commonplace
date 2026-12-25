@@ -370,6 +370,15 @@ final class FakeStore: NoteStoring {
         roles = text
     }
 
+    func removeEmptyFolders(_ folder: String) -> [String] {
+        let empty = allFolders.filter { path in
+            FolderPaths.isInside(path, folder)
+                && !notes.values.contains { FolderPaths.isInside(NoteFolders(path: $0.meta.path).names.joined(separator: "/"), path) }
+        }
+        folders.subtract(empty)
+        return empty.sorted(by: >)
+    }
+
     func delete(_ id: String) throws -> DeletedNote {
         try check("delete")
         guard let entry = notes.removeValue(forKey: id) else { throw VaultError.NotFound }
@@ -704,6 +713,9 @@ final class MemoryPlaces: LastPlaceStoring {
     var value: LastPlace?
     func load() -> LastPlace? { value }
     func save(_ place: LastPlace?) { value = place }
+    var roles: [String: LibraryRoles.Role] = [:]
+    func removedRoles() -> [String: LibraryRoles.Role] { roles }
+    func saveRemovedRoles(_ roles: [String: LibraryRoles.Role]) { self.roles = roles }
 }
 
 /// Lets other work run until `condition` holds. For tests that queue work behind a held call.

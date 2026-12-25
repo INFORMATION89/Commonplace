@@ -37,6 +37,9 @@ protocol NoteStoring: AnyObject {
     /// The path with each part spelled as the disk lists it; a part that cannot be listed stays as it is. Nil when a
     /// part matches more than one listed name, so the move must be refused.
     func diskSpelling(_ folder: String) -> String?
+    /// Removes the folder and the folders inside it, deepest first, each only when truly empty. A lone `.DS_Store`
+    /// is removed by name first. Links are never followed. Returns the folders removed.
+    func removeEmptyFolders(_ folder: String) -> [String]
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -240,6 +243,36 @@ final class NoteStore: NoteStoring {
             }
         }
         try Self.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    }
+
+    func removeEmptyFolders(_ folder: String) -> [String] {
+        guard LibraryRoles.isPlainFolder(folder) else { return [] }
+        // Plain strings with no trailing slash: with one, `lstat` would follow a link.
+        var top = paths.library.path(percentEncoded: false)
+        while top.count > 1, top.hasSuffix("/") { top.removeLast() }
+        func kind(_ path: String) -> mode_t? {
+            var info = stat()
+            return lstat(path, &info) == 0 ? info.st_mode & S_IFMT : nil
+        }
+        for part in folder.split(separator: "/") {
+            top += "/" + part
+            guard kind(top) == S_IFDIR else { return [] }
+        }
+        var removed: [String] = []
+        func sweep(_ dir: String, _ name: String) {
+            let inside = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            for child in inside where !child.hasPrefix(".") && kind(dir + "/" + child) == S_IFDIR {
+                sweep(dir + "/" + child, name + "/" + child)
+            }
+            let finder = ".DS_Store"
+            if (try? FileManager.default.contentsOfDirectory(atPath: dir)) == [finder], kind(dir + "/" + finder) == S_IFREG {
+                unlink(dir + "/" + finder)
+            }
+            // `rmdir` refuses a folder that holds anything.
+            if rmdir(dir) == 0 { removed.append(name) }
+        }
+        sweep(top, folder)
+        return removed
     }
 
     func delete(_ id: String) throws -> DeletedNote {

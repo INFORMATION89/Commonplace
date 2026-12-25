@@ -968,3 +968,9 @@ Model: Claude Sonnet 5.6
 A note with no `id:` line also gets one when the person pins it, through `ensure_id(id, base_hash)`. Only that line is added, atomically. It conflicts if the file changed elsewhere, and the earlier version goes to history. It never happens on opening, listing or launch. The note's Modified date becomes the time of pinning, once.
 
 Model: Claude Sonnet 5.6
+
+## D-132 — Deleting a binder or book sends its notes to Recently Deleted (2026-12-24, owner choice relayed by the coordinator)
+
+Deleting a binder or book on the Mac removes it, everything nested in it and its notes from the sidebar. The notes go to Recently Deleted and can be restored. A confirmation with the number of notes always comes first. A folder that holds anything Commonplace does not list as a note stays on disk. No core or file format change.
+
+Model: Claude Sonnet 5.6
