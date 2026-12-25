@@ -771,11 +771,17 @@ struct Sidebar: View {
   static func deletionMessage(_ plan: FolderDeletion) -> String {
     let count = plan.notes.count
     let notes = count == 1 ? "1 note" : "\(count) notes"
-    let text = count == 0
-      ? "The \(plan.isBook ? "book" : "binder") is removed from the sidebar."
-      : "It holds \(notes), nested ones included. You can restore \(count == 1 ? "it" : "them") from Recently Deleted."
-    let others = plan.hasOtherFiles ? " Other files in it stay where they are, and so does their folder." : ""
-    return (plan.changed ? "The notes inside changed. " : "") + text + others
+    let kind = plan.isBook ? "book" : "binder"
+    var text: String
+    if count > 0 {
+      text = "It holds \(notes), nested ones included. You can restore \(count == 1 ? "it" : "them") from Recently Deleted."
+      if plan.hasOtherFiles { text += " Other files in it stay where they are, and so does their folder." }
+    } else if plan.hasOtherFiles {
+      text = "The \(kind) holds no notes but holds other files, so it is kept. Only empty folders inside it are removed."
+    } else {
+      text = "The \(kind) is removed from the sidebar."
+    }
+    return plan.changed ? "The notes inside changed. " + text : text
   }
 
   /// The list fills the column up to the window's top and the header is a bar over it, so toolbar, title, count and search are
