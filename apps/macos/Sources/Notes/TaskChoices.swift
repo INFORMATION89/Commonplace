@@ -319,17 +319,25 @@ struct TaskLineFit: Equatable {
     var note: Double
     var gap: Double
 
-    func line(_ fit: TaskLineFit) -> Double {
-      var parts: [Double] = []
-      if let date = fit.short ? dueShort : due { parts.append(date) } else if fit.unset { parts.append(symbol) }
-      for set in [reminder, repeats] {
-        if let set { parts.append(fit.words ? set : symbol) } else if fit.unset { parts.append(symbol) }
+    /// What the line holds, in order, with each one's width.
+    func parts(_ fit: TaskLineFit) -> [(part: Part, width: Double)] {
+      var parts: [(Part, Double)] = []
+      if let date = fit.short ? dueShort : due { parts.append((.due, date)) } else if fit.unset { parts.append((.due, symbol)) }
+      for (part, set) in [(Part.reminder, reminder), (Part.repeats, repeats)] {
+        if let set { parts.append((part, fit.words ? set : symbol)) } else if fit.unset { parts.append((part, symbol)) }
       }
-      parts.append(symbol)
-      if fit.note { parts.append(note) }
-      return parts.reduce(0, +) + gap * Double(parts.count - 1)
+      parts.append((.more, symbol))
+      if fit.note { parts.append((.note, note)) }
+      return parts
+    }
+
+    func line(_ fit: TaskLineFit) -> Double {
+      let parts = parts(fit)
+      return parts.reduce(0) { $0 + $1.width } + gap * Double(parts.count - 1)
     }
   }
+
+  enum Part: Equatable { case due, reminder, repeats, more, note }
 
   static func fitting(_ room: Double, _ widths: Widths) -> TaskLineFit {
     order.first { widths.line($0) <= room } ?? order[order.count - 1]

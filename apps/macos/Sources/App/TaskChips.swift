@@ -157,6 +157,41 @@ private struct TaskMenuButton<Label: View>: View {
   }
 }
 
+/// Everything a task's buttons say, worked out once for a row, for the table's rows and the new task's.
+@MainActor struct TaskChipWords {
+  static let dueSymbol = "calendar", reminderSymbol = "bell", repeatSymbol = "repeat", moreSymbol = "ellipsis"
+  static let moreLabel = "More", moreHelp = "More Actions"
+
+  let due, dueShort, reminder, reminderShort, repetition: String?
+
+  init(_ schedule: Schedule) {
+    let calendar = Day.choiceCalendar(), today = Day(Date(), Day.calendar())
+    due = TaskChipText.due(schedule, short: false, today: today, calendar: calendar)
+    dueShort = TaskChipText.due(schedule, short: true, today: today, calendar: calendar)
+    reminder = TaskChipText.reminder(schedule, short: false, today: today, calendar: calendar)
+    reminderShort = TaskChipText.reminder(schedule, short: true, today: today, calendar: calendar)
+    repetition = TaskChipText.repetition(schedule, today: today)
+  }
+
+  var dueHelp: String { due.map { "Due \($0)" } ?? "Set Due Date" }
+  var reminderHelp: String { reminder.map { "Reminds \($0)" } ?? "Set Reminder" }
+  var repeatHelp: String { repetition.map { "Repeats \($0.lowercased())" } ?? "Set Repeat" }
+
+  func widths(noteName: String) -> TaskLineFit.Widths {
+    func chip(_ words: String?) -> Double? {
+      words.map { Metric.taskSymbol + Metric.taskSymbolGap + Self.width($0, .systemFont(ofSize: NSFont.smallSystemFontSize)) }
+    }
+    return TaskLineFit.Widths(
+      due: chip(due), dueShort: chip(dueShort), reminder: chip(reminder), repeats: chip(repetition),
+      symbol: Metric.taskSymbol,
+      note: min(Self.width(noteName, .preferredFont(forTextStyle: .caption1)), Metric.taskNoteMin), gap: Metric.taskChipGap)
+  }
+
+  private static func width(_ words: String, _ font: NSFont) -> Double {
+    (words as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+  }
+}
+
 /// One line of date, reminder and repeat, a "…" menu and the note. Set values are always there and unset ones are faint.
 /// As room runs out the note's name shortens and then goes, reminder and repeat lose their words, the date is shortened
 /// and last the unset buttons are left to the "…" menu. It never wraps.
@@ -176,7 +211,7 @@ struct TaskChips<Note: View>: View {
 
   /// One line is laid out, chosen from the widths, in a height that is the same for every row.
   var body: some View {
-    let text = Words(schedule)
+    let text = TaskChipWords(schedule)
     GeometryReader { space in
       line(TaskLineFit.fitting(space.size.width, text.widths(noteName: noteName)), text)
         .frame(width: space.size.width, height: space.size.height, alignment: .leading)
@@ -187,57 +222,26 @@ struct TaskChips<Note: View>: View {
     .lineLimit(1)
   }
 
-  /// Everything the buttons can read, worked out once for a row.
-  @MainActor private struct Words {
-    let due, dueShort, reminder, reminderShort, repetition: String?
-
-    init(_ schedule: Schedule) {
-      let calendar = Day.choiceCalendar(), today = Day(Date(), Day.calendar())
-      due = TaskChipText.due(schedule, short: false, today: today, calendar: calendar)
-      dueShort = TaskChipText.due(schedule, short: true, today: today, calendar: calendar)
-      reminder = TaskChipText.reminder(schedule, short: false, today: today, calendar: calendar)
-      reminderShort = TaskChipText.reminder(schedule, short: true, today: today, calendar: calendar)
-      repetition = TaskChipText.repetition(schedule, today: today)
-    }
-
-    func widths(noteName: String) -> TaskLineFit.Widths {
-      func chip(_ words: String?) -> Double? {
-        words.map { Metric.taskSymbol + Metric.taskSymbolGap + width($0, .systemFont(ofSize: NSFont.smallSystemFontSize)) }
-      }
-      return TaskLineFit.Widths(
-        due: chip(due), dueShort: chip(dueShort), reminder: chip(reminder), repeats: chip(repetition),
-        symbol: Metric.taskSymbol,
-        note: min(width(noteName, .preferredFont(forTextStyle: .caption1)), Metric.taskNoteMin), gap: Metric.taskChipGap)
-    }
-
-    private func width(_ words: String, _ font: NSFont) -> Double {
-      (words as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-    }
-  }
-
-  private func line(_ fit: TaskLineFit, _ text: Words) -> some View {
+  private func line(_ fit: TaskLineFit, _ text: TaskChipWords) -> some View {
     let options = TaskOptions(schedule: schedule, set: set, custom: custom)
     let due = fit.short ? text.dueShort : text.due
     let reminds = fit.short ? text.reminderShort : text.reminder
     return HStack(spacing: Metric.taskChipGap) {
       if fit.unset || due != nil {
-        chip(0, "calendar", words: due, help: text.due.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.items(.due) }
+        chip(0, TaskChipWords.dueSymbol, words: due, help: text.dueHelp, warns: overdue) { options.items(.due) }
       }
       if fit.unset || reminds != nil {
-        chip(1, "bell", words: reminds, shown: fit.words, help: text.reminder.map { "Reminds \($0)" } ?? "Set Reminder") {
+        chip(1, TaskChipWords.reminderSymbol, words: reminds, shown: fit.words, help: text.reminderHelp) {
           options.items(.reminder)
         }
       }
       if fit.unset || text.repetition != nil {
-        chip(
-          2, "repeat", words: text.repetition, shown: fit.words,
-          help: text.repetition.map { "Repeats \($0.lowercased())" } ?? "Set Repeat"
-        ) { options.items(.repeats) }
+        chip(2, TaskChipWords.repeatSymbol, words: text.repetition, shown: fit.words, help: text.repeatHelp) { options.items(.repeats) }
       }
       tracked(
-        TaskMenuButton(items: more) { symbol("ellipsis").accessibilityLabel("More") }
+        TaskMenuButton(items: more) { symbol(TaskChipWords.moreSymbol).accessibilityLabel(TaskChipWords.moreLabel) }
           .foregroundStyle(.tertiary)
-          .help("More Actions"), 4)
+          .help(TaskChipWords.moreHelp), 4)
       if fit.note {
         // Its least width is what is asked for, so it is shortened before it is given up.
         note().frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)

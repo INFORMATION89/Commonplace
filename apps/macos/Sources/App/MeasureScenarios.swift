@@ -356,8 +356,9 @@
       }
     }
 
-    private static func anchors(in view: NSView) -> [TaskMenuAnchorView] {
-      (view as? TaskMenuAnchorView).map { [$0] } ?? view.subviews.flatMap(anchors)
+    private static func anchors(in view: NSView) -> [TaskChipButton] {
+      if let button = view as? TaskChipButton { return button.opensMenu && !button.isHidden ? [button] : [] }
+      return view.subviews.flatMap(anchors)
     }
 
     /// Clicks a task, then times how long the next clicks take to choose a row.

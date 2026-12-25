@@ -653,8 +653,8 @@ struct NoteListView: NSViewRepresentable {
 
 /// A row's frame: a thin separator inset from both edges (none under the selected row or the row before a heading). A heading
 /// is the system's group row, with the system's edge under it while it floats and this row's line at rest.
-private final class NoteRowView: NSTableRowView {
-  static let reuse = NSUserInterfaceItemIdentifier("noteRow")
+class NoteRowView: NSTableRowView {
+  class var reuse: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("noteRow") }
   var isHeading = false
   /// The empty room under the header: nothing is drawn, and it is not there for VoiceOver.
   var isLead = false
@@ -690,11 +690,15 @@ private final class NoteRowView: NSTableRowView {
   }
 }
 
-/// A date heading.
-private final class NoteHeadingCell: NSTableCellView {
+/// A date heading, and a group of tasks.
+final class NoteHeadingCell: NSTableCellView {
   static let reuse = NSUserInterfaceItemIdentifier("heading")
   private let label = NSTextField(labelWithString: "")
   private let symbol = NSImageView()
+  /// A heading that collapses: its arrow, and a clear button over the words and the arrow.
+  private let arrow = NSImageView()
+  private let press = NSButton()
+  private var toggle: () -> Void = {}
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -706,11 +710,25 @@ private final class NoteHeadingCell: NSTableCellView {
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     symbol.setAccessibilityElement(false)
     symbol.setContentHuggingPriority(.required, for: .horizontal)
-    let line = NSStackView(views: [symbol, label])
+    arrow.setAccessibilityElement(false)
+    arrow.contentTintColor = .tertiaryLabelColor
+    arrow.setContentHuggingPriority(.required, for: .horizontal)
+    let line = NSStackView(views: [symbol, label, arrow])
     line.spacing = Metric.headingSymbolGap
     line.translatesAutoresizingMaskIntoConstraints = false
     addSubview(line)
+    press.title = ""
+    press.isBordered = false
+    press.isTransparent = true
+    press.target = self
+    press.action = #selector(pressed)
+    press.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(press)
     NSLayoutConstraint.activate([
+      press.leadingAnchor.constraint(equalTo: line.leadingAnchor),
+      press.trailingAnchor.constraint(equalTo: line.trailingAnchor),
+      press.topAnchor.constraint(equalTo: topAnchor),
+      press.bottomAnchor.constraint(equalTo: bottomAnchor),
       line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ListHeading.margin),
       line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -ListHeading.margin),
       line.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -718,19 +736,38 @@ private final class NoteHeadingCell: NSTableCellView {
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ heading: HeadingCount, book: BookAppearance?) {
+  @objc private func pressed() { toggle() }
+
+  /// `overdue` draws it in red. `expanded` is nil for a heading that does not collapse.
+  func show(
+    _ heading: HeadingCount, book: BookAppearance?, unit: (one: String, many: String) = ("note", "notes"),
+    overdue: Bool = false, expanded: Bool? = nil, toggle: @escaping () -> Void = {}
+  ) {
     // The word keeps the label's colour; the number is lighter.
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = label.lineBreakMode
     let text = NSMutableAttributedString(string: heading.text, attributes: [
-      .font: label.font as Any, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+      .font: label.font as Any, .foregroundColor: overdue ? NSColor.systemRed : .secondaryLabelColor, .paragraphStyle: style,
     ])
-    text.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: heading.numberRange)
+    text.addAttribute(
+      .foregroundColor, value: overdue ? NSColor.systemRed.withAlphaComponent(0.5) : .tertiaryLabelColor, range: heading.numberRange)
     label.attributedStringValue = text
     symbol.isHidden = book == nil
     symbol.image = book?.image()
     symbol.contentTintColor = book?.nsColor ?? .secondaryLabelColor
-    setAccessibilityLabel(book == nil ? heading.spoken() : "Book " + heading.spoken())
+    arrow.isHidden = expanded == nil
+    press.isHidden = expanded == nil
+    self.toggle = toggle
+    let spoken = (book == nil ? "" : "Book ") + heading.spoken(unit: unit)
+    if let expanded {
+      arrow.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: ListHeading.fontSize, weight: .semibold))
+      press.setAccessibilityLabel(spoken)
+      press.setAccessibilityValue(expanded ? "Expanded" : "Collapsed")
+    }
+    // The button speaks for a heading that collapses.
+    setAccessibilityElement(expanded == nil)
+    setAccessibilityLabel(spoken)
     setAccessibilityRole(.staticText)
   }
 }

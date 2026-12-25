@@ -765,4 +765,48 @@ struct TaskLineFitTests {
     #expect(widths.line(TaskLineFit(short: true)) == 60 + 16 + 16 + 16 + 3 * 8)
     #expect(widths.line(TaskLineFit(short: true, unset: false)) == 60 + 16 + 16 + 2 * 8)
   }
+
+  @Test func eachPartIsShownAtTheWidthItWasCounted() {
+    let all = widths.parts(TaskLineFit.order[0])
+    #expect(all.map(\.part) == [.due, .reminder, .repeats, .more, .note])
+    #expect(all.map(\.width) == [100, 80, 16, 16, 40])
+    let narrow = widths.parts(TaskLineFit.order.last!)
+    #expect(narrow.map(\.part) == [.due, .reminder, .more])
+    #expect(narrow.map(\.width) == [60, 16, 16])
+  }
+}
+
+struct TaskListLineTests {
+  private let first = item("- [ ] one 📅 2026-12-20", 0)
+  private let second = item("- [ ] two 📅 2026-12-24", 1)
+  private let other = item("- [ ] three 📅 2026-12-24", 0, note: "m")
+  private let finished = item("- [x] four", 2)
+
+  private func lines(
+    _ open: [(TaskGroup, [NoteTask])], expanded: Bool = false, drafted: TaskGroup? = nil, offersNew: Bool = true
+  ) -> [TaskListLine] {
+    TaskListLine.lines(
+      open: open.map { (group: $0.0, tasks: $0.1) }, done: [finished], expanded: expanded, drafted: drafted,
+      offersNew: offersNew, leads: false, all: [first, second, other, finished], now: noon("2026-12-24"), calendar: calendar())
+  }
+
+  @Test func theLinesRunFromTheGroupsToCompleted() {
+    #expect(lines([(.overdue, [first]), (.today, [second])]).map(\.id)
+      == ["h-Overdue", "t-n:0", "h-Today", "t-n:1", "new", "h-Completed"])
+    #expect(lines([(.today, [second])], expanded: true, drafted: .today, offersNew: false).map(\.id)
+      == ["h-Today", "t-n:1", "draft", "h-Completed", "t-n:2"])
+  }
+
+  @Test func aRowActsOnItsOwnTaskAndItsNotesTasks() {
+    let rows = lines([(.overdue, [first]), (.today, [other])]).compactMap(\.row)
+    #expect(rows.map(\.item) == [first, other])
+    #expect(rows.map(\.siblings) == [[first, second, finished], [other]])
+    #expect(rows.map(\.overdue) == [true, false])
+  }
+
+  @Test func aSwitchChangesOnlyTheRowsThatCameOrWent() {
+    let old = lines([(.today, [second, other])]).map(\.id)
+    let new = lines([(.today, [other])]).map(\.id)
+    #expect(ListChange(from: old, to: new).steps == [.remove(1)])
+  }
 }
