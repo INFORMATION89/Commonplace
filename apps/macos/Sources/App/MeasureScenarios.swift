@@ -384,10 +384,10 @@
       }
     }
 
-    /// Clicks the first task row. True when the row was chosen.
     /// The table row that `clickTask` clicked last.
     private static var clicked = 0
 
+    /// Clicks the first task row. True when the row was chosen.
     private static func clickTask() async -> Bool {
       await showTasks()
       notes.taskView = .all
