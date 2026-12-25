@@ -140,13 +140,16 @@ struct TaskTable: NSViewRepresentable {
       table?.window?.makeFirstResponder(table)
     }
     syncing = true
-    if old == nil || old?.key != new.key {
-      closePanel()
+    let another = old?.key != new.key
+    if another { closePanel() }
+    // Another list is filled afresh. Not while a task is being typed: taking its row out of the table would take the
+    // keyboard from it, and so add it.
+    if old == nil || (another && !(before.contains(.draft) && lines.contains(.draft))) {
       table.reloadData()
-      if old == nil || index(of: new.chosen) == nil { (table.enclosingScrollView as? ListScrollView)?.show(place: 0) }
     } else {
-      apply(from: before)
+      apply(from: before, still: another || Motion.still)
     }
+    if another, index(of: new.chosen) == nil { (table.enclosingScrollView as? ListScrollView)?.show(place: 0) }
     select(new.chosen)
     syncing = false
     // Another list starts at its top, or at the chosen task where it has it; so does coming to Tasks.
@@ -161,18 +164,18 @@ struct TaskTable: NSViewRepresentable {
     return lines.firstIndex { $0.row?.item.id == id }
   }
 
-  private func apply(from before: [TaskListLine]) {
+  private func apply(from before: [TaskListLine], still: Bool) {
     guard let table else { return }
     let change = ListChange(from: before.map(\.id), to: lines.map(\.id))
     if !change.isEmpty {
       NSAnimationContext.beginGrouping()
-      if Motion.still { NSAnimationContext.current.duration = 0 }
+      if still { NSAnimationContext.current.duration = 0 }
       table.beginUpdates()
       for step in change.steps {
         switch step {
-        case .remove(let row): table.removeRows(at: [row], withAnimation: Motion.still ? [] : .effectFade)
+        case .remove(let row): table.removeRows(at: [row], withAnimation: still ? [] : .effectFade)
         case .move(let from, let to): table.moveRow(at: from, to: to)
-        case .insert(let row): table.insertRows(at: [row], withAnimation: Motion.still ? [] : .effectFade)
+        case .insert(let row): table.insertRows(at: [row], withAnimation: still ? [] : .effectFade)
         }
       }
       table.endUpdates()

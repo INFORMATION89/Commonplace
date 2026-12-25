@@ -67,7 +67,7 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     let same = self.line?.item.id == line.item.id
     // A cell taken for another task writes the title typed in it first.
     if !same, editing { window?.makeFirstResponder(enclosingTableView) }
-    let changed = same && self.line != line
+    let changed = same && self.line?.item != line.item
     self.line = line
     self.actions = actions
     self.typed = typed
