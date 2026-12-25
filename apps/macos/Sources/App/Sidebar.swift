@@ -163,24 +163,32 @@ struct LibrarySidebar: View {
     }
   }
 
+  /// How often each library row has been left, to draw it afresh.
+  @State private var redraws: [SidebarPlace: Int] = [:]
+
+  /// Its own for each row, and new each time the row is left.
+  private func drawing(_ place: SidebarPlace) -> String { "\(place) \(redraws[place, default: 0])" }
+
+  private var chosen: SidebarPlace {
+    if notes.showingDeleted { return .deleted }
+    if notes.showingTasks { return .tasks }
+    switch notes.scope {
+    case .all: return .all
+    case .loose: return .loose
+    case .binder(let path): return .binder(path)
+    case .book(let path): return .book(path)
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
-      List(selection: Binding<SidebarPlace?>(get: {
-        if notes.showingDeleted { return .deleted }
-        if notes.showingTasks { return .tasks }
-        switch notes.scope {
-        case .all: return .all
-        case .loose: return .loose
-        case .binder(let path): return .binder(path)
-        case .book(let path): return .book(path)
-        }
-      }, set: { place in if let place { _ = self.place(place) } })) {
+      List(selection: Binding<SidebarPlace?>(get: { chosen }, set: { place in if let place { _ = self.place(place) } })) {
         Section("Library") {
-          Label("All Notes", systemImage: "note.text").help("All Notes").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
-          DropTarget(destination: "", notes: notes) { Label("Loose Notes", systemImage: "doc") }
+          Label("All Notes", systemImage: "note.text").id(drawing(.all)).help("All Notes").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
+          DropTarget(destination: "", notes: notes) { Label("Loose Notes", systemImage: "doc").id(drawing(.loose)) }
             .help("Loose Notes").tag(SidebarPlace.loose).accessibilityIdentifier("looseNotes")
-          Label("Tasks", systemImage: "checklist").help("Tasks").tag(SidebarPlace.tasks).accessibilityIdentifier("tasks")
-          DropTarget(destination: nil, notes: notes) { Label("Recently Deleted", systemImage: "trash") }
+          Label("Tasks", systemImage: "checklist").id(drawing(.tasks)).help("Tasks").tag(SidebarPlace.tasks).accessibilityIdentifier("tasks")
+          DropTarget(destination: nil, notes: notes) { Label("Recently Deleted", systemImage: "trash").id(drawing(.deleted)) }
             .help("Recently Deleted").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
         }
         // The heading stays when there is nothing under it: it is where the first binder is made.
@@ -211,6 +219,8 @@ struct LibrarySidebar: View {
         }
       }
       .listStyle(.sidebar)
+      // A row the app chose itself can keep its chosen weight after the choice moves on, so a row that is left is made again.
+      .onChange(of: chosen) { left, _ in redraws[left, default: 0] += 1 }
       // As in Finder: Return renames the chosen binder or book.
       .onKeyPress(.return) {
         guard let path = notes.chosenFolder else { return .ignored }

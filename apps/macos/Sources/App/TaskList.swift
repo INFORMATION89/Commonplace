@@ -47,6 +47,8 @@ struct TaskList: View {
     let renames = notes.taskRenames.shown(in: lines.compactMap(\.row).map(\.item))
     return VStack(spacing: 0) {
       table(lines, renames: renames)
+        // Up to the column's top under the header bar, as the note list is.
+        .ignoresSafeArea(.container, edges: leads ? [] : .top)
         .overlay {
           if open.isEmpty, notes.taskDraft == nil { empty }
         }

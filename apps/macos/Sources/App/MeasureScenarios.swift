@@ -195,10 +195,65 @@
       await sidebarPlaces()
     }
 
+    /// How wide a sidebar row's words are drawn, against how wide they are in the regular weight.
+    /// Bold words come out a few percent wider.
+    private static func spread(sidebarRow row: Int, _ words: String) -> Double? {
+      func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+      guard let list = controller.sidebar.flatMap({ table($0.viewController.view) }), row < list.numberOfRows, let image = Measure.grab() else { return nil }
+      let rect = list.convert(list.rect(ofRow: row), to: nil)
+      let scale = CGFloat(image.width) / Measure.window.frame.width
+      // Past the icon, which is the same weight whether the row is bold or not.
+      let area = CGRect(x: (rect.minX + rect.width * 0.25) * scale, y: (Measure.window.frame.height - rect.maxY) * scale,
+        width: rect.width * 0.7 * scale, height: rect.height * scale).integral
+      guard let crop = image.cropping(to: area) else { return nil }
+      var grey = [UInt8](repeating: 0, count: crop.width * crop.height)
+      let drawn = grey.withUnsafeMutableBytes { buffer in
+        CGContext(data: buffer.baseAddress, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: crop.width,
+          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+          .draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height)) != nil
+      }
+      guard drawn, let back = grey.first, let ink = grey.max(), ink > back else { return nil }
+      let half = (Int(back) + Int(ink)) / 2
+      let lit = (0..<crop.width).filter { x in (0..<crop.height).contains { Int(grey[$0 * crop.width + x]) > half } }
+      guard let first = lit.first, let last = lit.last else { return nil }
+      let regular = words.size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width
+      return Double(last - first + 1) / Double(scale) / Double(regular)
+    }
+
+    /// Whether a list reaches the column's top, under the header bar, so the system draws header and first heading as one.
+    private static func reachesTop(_ identifier: String) -> Bool? {
+      func list(_ view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView, table.accessibilityIdentifier() == identifier { return table }
+        return view.subviews.lazy.compactMap(list).first
+      }
+      guard let scroll = Measure.window.contentView.flatMap(list)?.enclosingScrollView else { return nil }
+      return scroll.contentInsets.top > 0
+    }
+
     /// A picture of each kind of place chosen, and the menu commands for the chosen binder.
     private static func sidebarPlaces() async {
       await showTasks()
+      if #available(macOS 26, *) {
+        if let reaches = reachesTop("taskList") {
+          Measure.check(reaches, "the task list reaches under the header, as the note list does")
+        } else {
+          Measure.skip("the task list was not found")
+        }
+      }
       await Measure.shoot("chosen-tasks")
+      // All Notes is chosen by the app and then left: it is lettered like the unchosen row under it.
+      await showNotes()
+      await Measure.pause(900)
+      await showTasks()
+      await Measure.pause(900)
+      if let all = spread(sidebarRow: 1, "All Notes"), let loose = spread(sidebarRow: 2, "Loose Notes") {
+        let wider = all / loose
+        Measure.record("sidebar.lettering", ["allNotesAgainstLooseNotes": wider],
+          "All Notes is drawn \(String(format: "%.3f", wider)) times as wide, for its words, as Loose Notes")
+        Measure.check(wider < 1.022, "All Notes is not bold once another place is chosen")
+      } else {
+        Measure.skip("the sidebar rows could not be photographed")
+      }
       await showDeleted()
       await Measure.shoot("chosen-deleted")
       await showNotes()
