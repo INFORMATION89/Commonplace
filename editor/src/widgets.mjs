@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
@@ -205,7 +206,7 @@ export class Picture extends WidgetType {
   get estimatedHeight() {
     const shape = this.asset && shapes.get(this.asset.url);
     if (!shape || !this.solo || !columnWidth) return -1;
-    const automatic = () => Math.min(columnWidth, !shape.vector && shape.natural > 0 ? shape.natural : columnWidth, innerHeight * limits.maxHeight / 100 * shape.ratio);
+    const automatic = () => Math.min(columnWidth, !shape.vector && shape.natural > 0 ? shape.natural : columnWidth, (innerHeight - covered.top) * limits.maxHeight / 100 * shape.ratio);
     return (this.width == null ? automatic() : columnWidth * this.width / 100) / shape.ratio;
   }
   eq(other) {
@@ -242,7 +243,7 @@ export class Picture extends WidgetType {
       const { top } = image.getBoundingClientRect(), grown = image.getBoundingClientRect().height - before;
       before += grown;
       // A figure drawn from known proportions already had its height: moving the page for it would make it jump (C10).
-      if (!known && grown && top + before < 0) window.scrollBy(0, grown);
+      if (!known && grown && top + before < covered.top) window.scrollBy(0, grown);
       figure.picture.report(figure);
       view.requestMeasure();
     };

@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { dragging, motion, pictureRing, reading } from "./config.mjs";
 import { setDrag, dragField, landingTop, makeCard, moveCard, slide, still, holdReading } from "./dropslot.mjs";
 
@@ -181,7 +182,7 @@ export class BlockDrag {
     const drag = this.active;
     if (!drag?.started) return;
     const { edge, scrollStep } = dragging;
-    const into = drag.y < edge ? drag.y - edge : drag.y > innerHeight - edge ? drag.y - (innerHeight - edge) : 0;
+    const into = drag.y < covered.top + edge ? drag.y - (covered.top + edge) : drag.y > innerHeight - edge ? drag.y - (innerHeight - edge) : 0;
     if (into) scrollBy(0, Math.sign(into) * Math.ceil(scrollStep * Math.min(1, Math.abs(into) / edge)));
     drag.frame = requestAnimationFrame(() => this.scrolling());
   }
@@ -200,8 +201,9 @@ export class BlockDrag {
     // Letting go at or above the top edge drops the block first in the note. Letting go beside or below the window cancels.
     let target = drag.target;
     if (drop && event && drag.started) {
-      if (event.clientY <= 0 && event.clientX >= 0 && event.clientX <= innerWidth) target = drag.points.reduce((first, point) => point.slot < first.slot ? point : first);
-      else if (event.clientX < 0 || event.clientY < 0 || event.clientX > innerWidth || event.clientY > innerHeight) drop = false;
+      const beside = event.clientX < covered.left || event.clientX > innerWidth - covered.right;
+      if (event.clientY <= covered.top && !beside) target = drag.points.reduce((first, point) => point.slot < first.slot ? point : first);
+      else if (beside || event.clientY > innerHeight) drop = false;
     }
     const { view } = this.writing;
     if (event && this.handle.hasPointerCapture?.(event.pointerId)) this.handle.releasePointerCapture(event.pointerId);
@@ -218,7 +220,7 @@ export class BlockDrag {
     if (drop && target && !target.own && current) {
       const top = landingTop(view, { ...target, count: drag.count }, current) + (target.slot === drag.count ? drag.sep : 0);
       slide(view, () => { if (!this.writing.moveBlockTo(drag.pos, target.slot, [setDrag.of(null)], false)) view.dispatch({ effects: setDrag.of(null) }); }, dragging.dropMs);
-      this.glide(card, { left: drag.left, top: Math.min(Math.max(top, 0), room) });
+      this.glide(card, { left: drag.left, top: Math.min(Math.max(top, covered.top), room) });
     } else {
       // Nothing changes. The card always goes back to the block's place, kept inside the window, and is never faded away.
       slide(view, () => holdReading(view, () => view.dispatch({ effects: setDrag.of(null) })), dragging.dropMs);

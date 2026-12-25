@@ -15,6 +15,8 @@
   --round: var(--unit);
   --end-space: 40vh;
   --top-space: calc(5 * var(--unit));
+  /* What the app's toolbar and panels lie over (covered.mjs). Zero where the host never says. */
+  --covered-top: 0px; --covered-left: 0px; --covered-right: 0px;
   --rule: color-mix(in srgb, var(--quiet) 28%, transparent);
   --wash: color-mix(in srgb, var(--accent) 8%, var(--paper));
   --selection: Highlight;
@@ -33,9 +35,9 @@
 [data-treatment="tinted"], [data-treatment="expressive"] { --heading-color: var(--second); }
 * { box-sizing: border-box; }
 /* The editor keeps the reading place itself; the browser's anchoring would move it too. */
-html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
+html { background: var(--paper); color: var(--ink); overflow-anchor: none; scroll-padding-top: var(--covered-top); }
 body { margin: 0; font: var(--ui); }
-main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; }
+main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; margin: 0 var(--covered-right) 0 var(--covered-left); }
 /* Never shown: read to find the room for text inside the gutters. */
 .roomprobe { width: calc(100cqi - 2 * var(--gutter)); }
 [hidden] { display: none !important; }
@@ -58,7 +60,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   :root.column-moving .tablewrap table { min-width: 100%; }
 }
 #heading, .cm-editor .cm-line, .codeheader { padding-inline: var(--column); }
-#heading { display: grid; padding-top: var(--top-space); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
+#heading { display: grid; padding-top: calc(var(--covered-top) + var(--top-space)); transition: opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
 #heading::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
 #title, #heading::after {
   grid-area: 1 / 1;

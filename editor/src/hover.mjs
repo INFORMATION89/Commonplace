@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { motion, placement } from "./config.mjs";
 import { addressParts } from "./links.mjs";
 
@@ -29,13 +30,14 @@ export class LinkHover {
   show(link) {
     if (!link.isConnected || this.busy()) return;
     const [first] = link.getClientRects();
-    if (!first || first.bottom <= 0 || first.top >= innerHeight) return;
+    if (!first || first.bottom <= covered.top || first.top >= innerHeight) return;
     this.link = link;
     const [host, rest] = addressParts(link.dataset.url);
     this.node.replaceChildren(Object.assign(document.createElement("strong"), { textContent: host }),
       ...rest ? [Object.assign(document.createElement("span"), { textContent: rest })] : []);
     this.node.hidden = false;
-    const area = this.column(), { edge } = placement;
+    const column = this.column(), { edge } = placement;
+    const area = { left: Math.max(column.left, covered.left), right: Math.min(column.right, innerWidth - covered.right) };
     this.node.style.maxWidth = Math.max(0, area.right - area.left) + "px";
     const { width, height } = this.node.getBoundingClientRect(), below = first.bottom + edge;
     this.node.style.top = (below + height <= innerHeight - edge ? below : first.top - edge - height) + "px";
