@@ -150,7 +150,8 @@ export class Writing {
         // never moves the keyboard. CodeMirror does not do this by itself.
         { key: "Escape", run: view => {
           const { main } = view.state.selection;
-          if (main.empty) return false;
+          // Nothing left to close: tell the app, so it can leave the note for the list.
+          if (main.empty) { this.host?.leave?.(); return false; }
           view.dispatch({ selection: { anchor: main.head }, scrollIntoView: true, userEvent: "select" });
           return true;
         } },

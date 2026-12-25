@@ -152,6 +152,8 @@ export class NativeHost {
   chooseAsset() { this.post({ type: "asset", extensions: assetLimits.extensions, maxBytes: assetLimits.maxBytes }); }
   open(url) { this.post({ type: "open", url }); }
   notice(text) { this.post({ type: "notice", text }); }
+  // Escape has closed everything the page could: the app may leave the note.
+  leave() { this.post({ type: "leave" }); }
   present(id) { this.post({ type: "present", id }); }
   sendBindings() {
     const { bindings } = this.writing;

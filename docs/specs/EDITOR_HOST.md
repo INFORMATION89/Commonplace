@@ -50,6 +50,7 @@ Page to app:
 | `changed {session, revision}` | The text changed. Small, sent once per change, never the text itself |
 | `title {session, title}` | The person finished editing the title (Return, or leaving the field), not each letter |
 | `looks {session}` | Looks changed without a text change |
+| `leave` | Escape has closed everything the page could (no menu, popover, drag or selection left): the app should leave the note for the list. Carries nothing else; the page does not block the key itself |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
 The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope. Each `settings` entry is `{value, from, preset}`: `from` names the scope that owns the value (null when a style supplies it), and `preset` is the current style's own default for that setting, or null when the style sets none. A control's own action may clear an override when it returns to `preset`; loading a note or switching styles must not, because an explicit choice equal to the default is still the person's choice.
