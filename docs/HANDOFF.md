@@ -1,5 +1,22 @@
 # Handoff
 
+## Mac: Tasks speed and "All Notes" bold, still open · 2026-12-24
+
+- **Done:** a misplaced comment in `MeasureScenarios.swift`. No app code changed.
+- **Not run:** the display was asleep, so there is no new profile, no window pictures and no measurements.
+- **Tasks speed, from earlier runs the same day** (median / worst ms, one run each, about 20% noise). These are trial builds made before commit `3464cf6`:
+
+  | Rows | Today to Upcoming | Upcoming to All |
+  | --- | --- | --- |
+  | Committed build | 129 / 180 | 78 / 137 |
+  | Without the date, reminder, repeat and note line | 62 / 70 | 35 / 42 |
+  | Without its buttons | 90 / 93 | 64 / 87 |
+  | Plain text rows | 37 / 42 | 31 / 46 |
+
+  The cost is inside the rows, mostly the line under the title (`TaskChips`). A table that still hosts these SwiftUI rows would keep that cost.
+- **Next:** with the display awake, profile again, then draw the line under the title with standard AppKit controls. If Today to Upcoming still misses 50 ms, move the whole row to AppKit cells in an `NSTableView`, as `NoteTable.swift` does.
+- **"All Notes" bold:** still bold with Recently Deleted, a binder, a book or Tasks chosen, in pictures taken before commit `b8402e3`. No code sets its weight. Cause not found, and no font weight was forced.
+
 ## Mac: delete a binder or book · 2026-12-24
 
 Done (D-132): "Delete Binder…" and "Delete Book…" in the sidebar menu, the menu bar and the Delete key. Logic in `NotesModel` and `NoteStore.removeEmptyFolders`, tests in `FolderDeleteTests`.
