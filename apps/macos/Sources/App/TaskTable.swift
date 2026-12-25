@@ -92,6 +92,7 @@ struct TaskTable: NSViewRepresentable {
     table.action = #selector(TaskTableCoordinator.clicked)
     table.doubleAction = #selector(TaskTableCoordinator.doubleClicked)
     coordinator.watchClicks()
+    coordinator.watchWording()
     let scroll = ListScrollView()
     scroll.documentView = table
     scroll.hasVerticalScroller = true
@@ -127,6 +128,7 @@ struct TaskTable: NSViewRepresentable {
   private var popover: NSPopover?
   private var asked: TaskPanel?
   private var clickAway: Any?
+  private var rewording: [NSObjectProtocol] = []
   /// The new task's row, built once and kept while it scrolls or other rows change.
   private let draft = NSHostingView(rootView: AnyView(EmptyView()))
 
@@ -183,7 +185,12 @@ struct TaskTable: NSViewRepresentable {
       table.endUpdates()
       NSAnimationContext.endGrouping()
     }
-    // Rows that stayed show what they hold now.
+    refill()
+  }
+
+  /// Rows that stayed show what they hold now.
+  private func refill() {
+    guard let table else { return }
     table.enumerateAvailableRowViews { rowView, row in
       guard lines.indices.contains(row) else { return }
       style(rowView, at: row)
@@ -394,6 +401,20 @@ struct TaskTable: NSViewRepresentable {
     return buttons
   }
 
+  /// Another language, clock, time zone or day changes what a row says though its task did not change.
+  func watchWording() {
+    guard rewording.isEmpty else { return }
+    let names = [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange, .NSCalendarDayChanged]
+    rewording = names.map { name in
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          TaskCell.wording += 1
+          self?.refill()
+        }
+      }
+    }
+  }
+
   /// A click anywhere outside the list puts an open row back (the system only does so for clicks inside it).
   func watchClicks() {
     guard clickAway == nil else { return }
@@ -408,6 +429,8 @@ struct TaskTable: NSViewRepresentable {
 
   func stop() {
     closePanel()
+    for observer in rewording { NotificationCenter.default.removeObserver(observer) }
+    rewording = []
     if let clickAway { NSEvent.removeMonitor(clickAway) }
     clickAway = nil
   }

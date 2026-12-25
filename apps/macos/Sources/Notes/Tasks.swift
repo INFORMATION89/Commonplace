@@ -152,25 +152,23 @@ extension StringProtocol {
 
 struct TaskLine: Equatable {
     /// The line as it is in the note, and which line of the note it is.
-    var line: String
+    private(set) var line: String
     var number: Int
     var done: Bool
-    var text: String
-    var due: Day?
+    private(set) var text: String
+    private(set) var due: Day?
     /// Minutes after midnight, from "(due 17:00)".
     var dueMinutes: Int?
-    var reminder: Moment?
+    private(set) var reminder: Moment?
     /// The repeat as written; `Repeat` says whether it is one the app can follow.
-    var repeats: String?
+    private(set) var repeats: String?
     /// The line up to the end of its task text, or nil when its markers cannot be told apart.
     private(set) var head: String?
 
     /// Whether Tasks lists this line: it carries a due date, a reminder or a repeat, readable or not, or the
     /// `#task` tag (D-119). Any other checkbox stays in its note.
-    var listed: Bool {
-        due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
-            || TaskTag.marks(text)
-    }
+    /// Worked out once: Tasks asks for it on every draw of its list, and the tag's patterns are slow.
+    private(set) var listed = false
 
     /// The task's words as Tasks shows them: without a tag at the end.
     var title: String {
@@ -259,6 +257,8 @@ struct TaskLine: Equatable {
         }
         if repeated { head = nil }
         text = rest
+        listed = due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
+            || TaskTag.marks(text)
     }
 
     /// The tasks of a note, leaving out its front matter and fenced code.

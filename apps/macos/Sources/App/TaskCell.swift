@@ -15,6 +15,9 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
   private var line: TaskListLine.Row?
   private var actions: TaskTableActions?
   private var words: TaskChipWords?
+  /// Raised when dates or times are to be written another way: the language, the clock, the time zone or the day.
+  static var wording = 0
+  private var shownWording = -1
   /// The rename the title is shown for, and so the one an open editor writes to.
   private(set) var rename: TaskRename?
   /// What the title held when Escape or Return ended it, so its end is not written twice.
@@ -71,9 +74,13 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     // A cell taken for another rename writes the title typed in it first.
     if editing, rename?.key != self.rename?.key { window?.makeFirstResponder(enclosingTableView) }
     let changed = same && self.line?.item != line.item
+    // What the row does is always the latest; what it shows is only redone when that differs.
+    let unchanged = self.line == line && self.rename == rename && shownWording == Self.wording
     self.line = line
     self.actions = actions
     self.rename = rename
+    if unchanged { return }
+    shownWording = Self.wording
     let item = line.item, done = item.task.done, name = item.task.title
     let words = TaskChipWords(item.task.schedule)
     self.words = words
@@ -244,10 +251,10 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
 /// A symbol, words or both, drawn in exactly the room `TaskLineFit` counted for them.
 final class TaskChipButton: NSButton {
   var run: () -> Void = {}
-  var symbol: String? { didSet { needsDisplay = true } }
-  var symbolSize = NSFont.smallSystemFontSize
-  var words: String? { didSet { needsDisplay = true } }
-  var tint = NSColor.secondaryLabelColor { didSet { needsDisplay = true } }
+  var symbol: String? { didSet { if symbol != oldValue { needsDisplay = true } } }
+  var symbolSize = NSFont.smallSystemFontSize { didSet { if symbolSize != oldValue { needsDisplay = true } } }
+  var words: String? { didSet { if words != oldValue { needsDisplay = true } } }
+  var tint = NSColor.secondaryLabelColor { didSet { if tint != oldValue { needsDisplay = true } } }
   /// False where a button that cannot be pressed still reads at full strength.
   var dims = true
   /// The date, reminder, repeat and "…" buttons: a click shows a menu.
@@ -283,14 +290,11 @@ final class TaskChipButton: NSButton {
 
   override func draw(_ dirtyRect: NSRect) {
     var left: CGFloat = 0
-    if let symbol,
-      let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: symbolSize, weight: .regular).applying(.init(paletteColors: [color])))
-    {
+    if let symbol, let image = SymbolImages.image(symbol, size: symbolSize, color: tint, in: effectiveAppearance) {
       let size = image.size
       image.draw(
         in: NSRect(x: (Metric.taskSymbol - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height),
-        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        from: .zero, operation: .sourceOver, fraction: isEnabled || !dims ? 1 : 0.5, respectFlipped: true, hints: nil)
       left = Metric.taskSymbol + Metric.taskSymbolGap
     }
     guard let words else { return }
@@ -302,6 +306,31 @@ final class TaskChipButton: NSButton {
 
   override var focusRingMaskBounds: NSRect { bounds }
   override func drawFocusRingMask() { bounds.fill() }
+}
+
+/// The rows' symbols, each built once: a new image looks its drawing up again every time it is drawn.
+@MainActor private enum SymbolImages {
+  private struct Key: Hashable {
+    let name: String
+    let size: CGFloat
+    let color: NSColor
+    let appearance: NSAppearance.Name
+  }
+  private static var made: [Key: NSImage] = [:]
+  /// The accent or the system's colours changed: images hold what they drew.
+  private static let watch: NSObjectProtocol = NotificationCenter.default.addObserver(
+    forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main
+  ) { _ in MainActor.assumeIsolated { made = [:] } }
+
+  static func image(_ name: String, size: CGFloat, color: NSColor, in appearance: NSAppearance) -> NSImage? {
+    _ = watch
+    let key = Key(name: name, size: size, color: color, appearance: appearance.name)
+    if let image = made[key] { return image }
+    let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(pointSize: size, weight: .regular).applying(.init(paletteColors: [color])))
+    made[key] = image
+    return image
+  }
 }
 
 /// The line that starts a new task.
