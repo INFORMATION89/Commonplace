@@ -1,5 +1,13 @@
 # Handoff
 
+## Mac: task rows drawn with AppKit, folder deletion fixes · 2026-12-24
+
+- **Done:** the Tasks list is now an `NSTableView` with AppKit cells (`TaskTable.swift`, `TaskCell.swift`, `TaskListLines.swift`). Only the new-task row and the date panel are SwiftUI. Four faults from the folder deletion review are fixed.
+- **Tested:** logic tests (667 passed) and the strict build.
+- **Not run:** the display was asleep. No in-app checks (`build-app.sh --test`), no `measure.sh` (Tasks, switch, scroll, task menu) and no pictures. The new list has never been seen on screen.
+- **Next:** with the display awake, run those, compare Tasks speed with the table below, and try the list by hand with sample notes: swipes, right-click, keys, the date panel, VoiceOver.
+- **"All Notes" bold:** no cause found in the code. It has the same modifiers as the other rows and only differs in being the first one. Take the pictures with Tasks, Recently Deleted and a binder chosen at the next awake run.
+
 ## Mac: Tasks speed and "All Notes" bold, still open · 2026-12-24
 
 - **Done:** a misplaced comment in `MeasureScenarios.swift`. No app code changed.
