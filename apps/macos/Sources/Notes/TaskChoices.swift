@@ -177,10 +177,24 @@ struct TaskHold: Equatable {
   }
 }
 
-/// A title being typed over a task.
+/// A title being typed over a task. A row's id is its line number, so a line added above gives the id to another task:
+/// an open title belongs to its rename, which `key` names however far its row moves.
 struct TaskRename: Equatable {
+  let key = UUID()
   var item: NoteTask
   var typed: String
+}
+
+extension [String: TaskRename] {
+  /// The row a rename is under now.
+  func row(of key: UUID) -> String? { first { $0.value.key == key }?.key }
+
+  /// The renames to show among `rows`: a row takes one only while its line is the one being renamed.
+  func shown(in rows: [NoteTask]) -> Self {
+    var shown: Self = [:]
+    for item in rows where self[item.id]?.item.task.line == item.task.line { shown[item.id] = self[item.id] }
+    return shown
+  }
 }
 
 extension NoteTask {

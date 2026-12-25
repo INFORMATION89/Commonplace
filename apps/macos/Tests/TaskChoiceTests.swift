@@ -392,6 +392,32 @@ struct TaskHoldTests {
     #expect(rig.model.openedTask == second)
   }
 
+  @Test func anOpenTitleStaysWithItsRenameWhenLinesShift() async throws {
+    let rig = await listed("- [ ] A #task\n- [ ] B #task\n")
+    let (a, b) = (rig.model.tasks[0], rig.model.tasks[1])
+    rig.model.beginRename(a)
+    rig.model.beginRename(b)
+    let first = try #require(rig.model.taskRenames[a.id]?.key)
+    let second = try #require(rig.model.taskRenames[b.id]?.key)
+    rig.store.changeOutside("a", text: text(rig).replacingOccurrences(of: "- [ ] A", with: "- [ ] New #task\n- [ ] A"))
+    await rig.model.refresh()
+    let tasks = rig.model.tasks
+    // A has taken the id B had.
+    #expect(tasks[1].id == b.id)
+    #expect(rig.model.taskRenames.row(of: first) == tasks[1].id)
+    #expect(rig.model.taskRenames.row(of: second) == tasks[2].id)
+    let shown = rig.model.taskRenames.shown(in: tasks)
+    #expect(shown[tasks[1].id]?.key == first)
+    #expect(shown[tasks[0].id] == nil)
+  }
+
+  @Test func aRenameIsNotShownOverAnotherLine() {
+    let a = item("- [ ] A #task", 1)
+    let renames = [a.id: TaskRename(item: a, typed: "Typed")]
+    #expect(renames.shown(in: [a])[a.id]?.typed == "Typed")
+    #expect(renames.shown(in: [item("- [ ] B #task", 1)]).isEmpty)
+  }
+
   @Test func renamesThatCannotBeToldApartAreDroppedWithEveryWord() async {
     let rig = await listed("- [ ] A #task\n- [ ] A #task\n")
     for (item, words) in zip(rig.model.tasks, ["First", "Second"]) {

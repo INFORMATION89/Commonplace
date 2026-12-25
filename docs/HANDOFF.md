@@ -3,9 +3,10 @@
 ## Mac: task rows drawn with AppKit, folder deletion fixes · 2026-12-24
 
 - **Done:** the Tasks list is now an `NSTableView` with AppKit cells (`TaskTable.swift`, `TaskCell.swift`, `TaskListLines.swift`). Only the new-task row and the date panel are SwiftUI. Four faults from the folder deletion review are fixed.
-- **Tested:** logic tests (667 passed) and the strict build.
+- **Safety check fixes:** the list's keys and Edit > Delete act only when the list itself has the keyboard. An open title belongs to its rename, so it follows its task when lines shift (`TaskRename.key`). A held key on a row's button presses once. A kept folder that had no notes no longer mentions Recently Deleted.
+- **Tested:** logic tests (669 passed) and the strict build.
 - **Not run:** the display was asleep. No in-app checks (`build-app.sh --test`), no `measure.sh` (Tasks, switch, scroll, task menu) and no pictures. The new list has never been seen on screen.
-- **Next:** with the display awake, run those, compare Tasks speed with the table below, and try the list by hand with sample notes: swipes, right-click, keys, the date panel, VoiceOver.
+- **Next:** with the display awake, run those, compare Tasks speed with the table below, and try the list by hand with sample notes: swipes, right-click, keys, the date panel, VoiceOver. Also: keys on a focused row button, a held Space on a repeating task's check, and renaming while another app adds a line above (the cursor should stay in the title).
 - **"All Notes" bold:** no cause found in the code. It has the same modifiers as the other rows and only differs in being the first one. Take the pictures with Tasks, Recently Deleted and a binder chosen at the next awake run.
 
 ## Mac: Tasks speed and "All Notes" bold, still open · 2026-12-24

@@ -15,7 +15,8 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
   private var line: TaskListLine.Row?
   private var actions: TaskTableActions?
   private var words: TaskChipWords?
-  private var typed: String?
+  /// The rename the title is shown for, and so the one an open editor writes to.
+  private(set) var rename: TaskRename?
   /// What the title held when Escape or Return ended it, so its end is not written twice.
   private var ended = false
 
@@ -63,14 +64,16 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
 
   private var editing: Bool { title.currentEditor() != nil }
 
-  func show(_ line: TaskListLine.Row, typed: String?, actions: TaskTableActions) {
+  var rowID: String? { line?.item.id }
+
+  func show(_ line: TaskListLine.Row, rename: TaskRename?, actions: TaskTableActions) {
     let same = self.line?.item.id == line.item.id
-    // A cell taken for another task writes the title typed in it first.
-    if !same, editing { window?.makeFirstResponder(enclosingTableView) }
+    // A cell taken for another rename writes the title typed in it first.
+    if editing, rename?.key != self.rename?.key { window?.makeFirstResponder(enclosingTableView) }
     let changed = same && self.line?.item != line.item
     self.line = line
     self.actions = actions
-    self.typed = typed
+    self.rename = rename
     let item = line.item, done = item.task.done, name = item.task.title
     let words = TaskChipWords(item.task.schedule)
     self.words = words
@@ -129,11 +132,11 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
 
   private func showTitle() {
     guard let item = line?.item else { return }
-    let renaming = typed != nil
+    let renaming = rename != nil
     title.isEditable = renaming
     title.isSelectable = renaming
     title.setAccessibilityLabel(renaming ? "Task title" : nil)
-    if let typed {
+    if let typed = rename?.typed {
       title.toolTip = nil
       // Text being typed is left alone.
       if !editing {
@@ -157,29 +160,40 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
 
   func titleContains(_ point: NSPoint) -> Bool { title.frame.contains(point) }
 
-  func editTitle() {
+  func editTitle(selecting: NSRange? = nil) {
     guard title.isEditable else { return }
     ended = false
     window?.makeFirstResponder(title)
+    if let selecting, let editor = title.currentEditor() {
+      let length = (title.stringValue as NSString).length
+      let start = min(selecting.location, length)
+      editor.selectedRange = NSRange(location: start, length: min(selecting.length, length - start))
+    }
+  }
+
+  /// Closes the editor without writing: the rename is going to another row.
+  func releaseTitle() {
+    ended = true
+    window?.makeFirstResponder(enclosingTableView)
   }
 
   func controlTextDidChange(_ notification: Notification) {
-    if let id = line?.item.id { actions?.typed(id, title.stringValue) }
+    if let key = rename?.key { actions?.typed(key, title.stringValue) }
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-    guard let id = line?.item.id, let actions else { return false }
+    guard let key = rename?.key, let actions else { return false }
     switch selector {
     case #selector(NSResponder.cancelOperation(_:)):
       ended = true
-      actions.cancelRename(id)
+      actions.cancelRename(key)
       window?.makeFirstResponder(enclosingTableView)
     case #selector(NSResponder.insertNewline(_:)):
       // Return writes the title. A refused one takes the keyboard back, to be put right.
       ended = true
       window?.makeFirstResponder(enclosingTableView)
       Task { @MainActor [weak self] in
-        guard !(await actions.commit(id)), let self, self.line?.item.id == id, self.window?.firstResponder === self.enclosingTableView
+        guard !(await actions.commit(key)), let self, self.rename?.key == key, self.window?.firstResponder === self.enclosingTableView
         else { return }
         self.editTitle()
       }
@@ -191,8 +205,8 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
   /// Leaving the title any other way writes it.
   func controlTextDidEndEditing(_ notification: Notification) {
     defer { ended = false }
-    guard !ended, let id = line?.item.id, let actions else { return }
-    Task { @MainActor in _ = await actions.commit(id) }
+    guard !ended, let key = rename?.key, let actions else { return }
+    Task { @MainActor in _ = await actions.commit(key) }
   }
 
   // MARK: Layout
@@ -250,6 +264,11 @@ final class TaskChipButton: NSButton {
   required init?(coder: NSCoder) { nil }
 
   @objc private func pressed() { run() }
+
+  /// A held key presses once: a repeating task must not move on twice.
+  override func keyDown(with event: NSEvent) {
+    if !event.isARepeat { super.keyDown(with: event) }
+  }
 
   private var attributes: [NSAttributedString.Key: Any] {
     let style = NSMutableParagraphStyle()

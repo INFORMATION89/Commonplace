@@ -2261,7 +2261,7 @@ final class NotesModel {
         if store.folderState(path) != .no {
             notice = Notice(
                 kind: .warning, title: "The \(kind) “\(FolderPaths.name(path))” was kept",
-                message: "Its notes are in Recently Deleted. The folder still holds files, so it was not removed.",
+                message: (gone.isEmpty ? "" : "Its notes are in Recently Deleted. ") + "The folder still holds files, so it was not removed.",
                 undo: undo)
         } else if removedRoles == nil {
             notice = Notice(

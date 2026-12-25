@@ -15,10 +15,10 @@ struct TaskTableActions {
   /// The "…" and right-click menu of a row, and what VoiceOver's list of actions offers.
   var menu: (TaskListLine.Row) -> [TaskMenuItem]
   var voiceOver: (TaskListLine.Row) -> [TaskMenuItem]
-  var typed: (String, String) -> Void
+  var typed: (UUID, String) -> Void
   /// Writes a title; false where it was refused and is still being renamed.
-  var commit: (String) async -> Bool
-  var cancelRename: (String) -> Void
+  var commit: (UUID) async -> Bool
+  var cancelRename: (UUID) -> Void
   var newTask: () -> Void
   var toggleCompleted: () -> Void
 }
@@ -40,8 +40,8 @@ struct TaskEditing: Equatable {
 struct TaskTable: NSViewRepresentable {
   let lines: [TaskListLine]
   let chosen: String?
-  /// What is being typed for each title being renamed.
-  let renames: [String: String]
+  /// The titles being renamed, by row.
+  let renames: [String: TaskRename]
   let editing: TaskEditing?
   let panel: TaskPanel?
   /// A change of this is another list: it is shown at once, from the top or at the chosen task.
@@ -142,6 +142,7 @@ struct TaskTable: NSViewRepresentable {
     syncing = true
     let another = old?.key != new.key
     if another { closePanel() }
+    let moved = releaseMovedTitle(new.renames)
     // Another list is filled afresh. Not while a task is being typed: taking its row out of the table would take the
     // keyboard from it, and so add it.
     if old == nil || (another && !(before.contains(.draft) && lines.contains(.draft))) {
@@ -152,6 +153,7 @@ struct TaskTable: NSViewRepresentable {
     if another, index(of: new.chosen) == nil { (table.enclosingScrollView as? ListScrollView)?.show(place: 0) }
     select(new.chosen)
     syncing = false
+    if let moved { follow(moved, another: another) }
     // Another list starts at its top, or at the chosen task where it has it; so does coming to Tasks.
     if arrives || old?.key != new.key || old?.chosen != new.chosen, let row = index(of: new.chosen) { table.scrollRowToVisible(row) }
     if old != nil, old?.draftFocus != new.draftFocus, let row = lines.firstIndex(of: .draft) { table.scrollRowToVisible(row) }
@@ -259,7 +261,7 @@ struct TaskTable: NSViewRepresentable {
         HeadingCount(title: group.rawValue, count: count), book: nil, unit: ("task", "tasks"), overdue: group == .overdue,
         expanded: expanded, toggle: view.actions.toggleCompleted)
     case let (.task(line), cell as TaskCell):
-      cell.show(line, typed: view.renames[line.item.id], actions: view.actions)
+      cell.show(line, rename: view.renames[line.item.id], actions: view.actions)
     case let (.newTask, cell as NewTaskCell):
       cell.run = view.actions.newTask
     default: break
@@ -270,10 +272,33 @@ struct TaskTable: NSViewRepresentable {
     table?.view(atColumn: 0, row: row, makeIfNecessary: false) as? TaskCell
   }
 
-  private func focusTitle(_ id: String) {
+  private func focusTitle(_ id: String, selecting: NSRange? = nil) {
     guard let table, let row = index(of: id) else { return }
     table.scrollRowToVisible(row)
-    (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? TaskCell)?.editTitle()
+    (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? TaskCell)?.editTitle(selecting: selecting)
+  }
+
+  /// An open title whose rename is no longer under its row is closed, unwritten, before the rows change.
+  private func releaseMovedTitle(_ renames: [String: TaskRename]) -> (key: UUID, selection: NSRange)? {
+    guard let table, let editor = table.window?.firstResponder as? NSText, editor.isDescendant(of: table) else { return nil }
+    var view = editor.superview
+    while let each = view, !(each is TaskCell) { view = each.superview }
+    guard let cell = view as? TaskCell, let id = cell.rowID, let key = cell.rename?.key, renames[id]?.key != key else { return nil }
+    let selection = editor.selectedRange
+    cell.releaseTitle()
+    return (key, selection)
+  }
+
+  /// The keyboard goes back into the title in its new row. Where the list has no such row, the words are written if the
+  /// task still is, and nothing stays chosen: the next letters typed are not commands for another task.
+  private func follow(_ moved: (key: UUID, selection: NSRange), another: Bool) {
+    guard let view else { return }
+    if let id = view.renames.row(of: moved.key) { return focusTitle(id, selecting: moved.selection) }
+    let actions = view.actions
+    Task { @MainActor in
+      _ = await actions.commit(moved.key)
+      if !another { actions.dismiss() }
+    }
   }
 
   // MARK: Choosing
@@ -333,10 +358,11 @@ struct TaskTable: NSViewRepresentable {
     return true
   }
 
-  var canDelete: Bool { chosen != nil }
+  /// Edit > Delete also reaches the table from a button focused in any row, which is not the chosen task.
+  var canDelete: Bool { table?.hasKeyboard == true && chosen != nil }
 
   func deleteChosen() {
-    if let line = chosen { view?.actions.remove(line.item, line.siblings) }
+    if canDelete, let line = chosen { view?.actions.remove(line.item, line.siblings) }
   }
 
   func dismiss() { view?.actions.dismiss() }
@@ -441,8 +467,11 @@ struct TaskTable: NSViewRepresentable {
 final class TaskTableView: NSTableView, NSMenuItemValidation {
   weak var coordinator: TaskTableCoordinator?
 
+  var hasKeyboard: Bool { window?.firstResponder === self }
+
+  /// The list's keys are for the list alone: one passed up from a button in a row must not act on the chosen task.
   override func keyDown(with event: NSEvent) {
-    if coordinator?.key(event) != true { super.keyDown(with: event) }
+    if !hasKeyboard || coordinator?.key(event) != true { super.keyDown(with: event) }
   }
 
   override func mouseDown(with event: NSEvent) {

@@ -44,11 +44,7 @@ struct TaskList: View {
     let lines = TaskListLine.lines(
       open: open, done: done, expanded: showsCompleted, drafted: drafted, offersNew: notes.taskDraft == nil && !pastReminders,
       leads: leads, all: notes.tasks, now: now, calendar: calendar)
-    var renames: [String: String] = [:]
-    for line in lines {
-      guard let item = line.row?.item, let rename = notes.taskRenames[item.id], rename.item.task.line == item.task.line else { continue }
-      renames[item.id] = rename.typed
-    }
+    let renames = notes.taskRenames.shown(in: lines.compactMap(\.row).map(\.item))
     return VStack(spacing: 0) {
       table(lines, renames: renames)
         .overlay {
@@ -74,7 +70,7 @@ struct TaskList: View {
     }
   }
 
-  private func table(_ lines: [TaskListLine], renames: [String: String]) -> some View {
+  private func table(_ lines: [TaskListLine], renames: [String: TaskRename]) -> some View {
     TaskTable(
       lines: lines, chosen: notes.taskSelection, renames: renames, editing: editing, panel: panel,
       key: "\(notes.taskView.rawValue)\n\(pastReminders)\n\(notes.query)", draftFocus: notes.draftFocus, onScreen: onScreen,
@@ -95,12 +91,17 @@ struct TaskList: View {
       remove: remove, canRename: canRename,
       menu: { menu($0.item, of: $0.siblings) },
       voiceOver: { edits($0.item) + [deletion($0.item, of: $0.siblings)] },
-      typed: { notes.taskRenames[$0]?.typed = $1 },
-      commit: { id in
-        let saved = await notes.commitRename(id)
-        return saved || notes.taskRenames[id] == nil
+      typed: { key, text in
+        if let id = notes.taskRenames.row(of: key) { notes.taskRenames[id]?.typed = text }
       },
-      cancelRename: { notes.taskRenames[$0] = nil },
+      commit: { key in
+        guard let id = notes.taskRenames.row(of: key) else { return true }
+        let saved = await notes.commitRename(id)
+        return saved || notes.taskRenames.row(of: key) == nil
+      },
+      cancelRename: { key in
+        if let id = notes.taskRenames.row(of: key) { notes.taskRenames[id] = nil }
+      },
       newTask: newTask, toggleCompleted: { showsCompleted.toggle() })
   }
 
