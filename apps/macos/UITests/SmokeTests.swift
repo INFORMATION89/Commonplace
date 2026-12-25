@@ -27,9 +27,6 @@ final class SmokeTests: XCTestCase {
 
     func testTypedTextSurvivesQuitAndRelaunch() {
         let app = launch()
-        XCTAssertTrue(
-            app.staticTexts["evaluationLabel"].waitForExistence(timeout: 30),
-            "the window must say it is the evaluation library")
         let first = rows(app).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 30), "the starter notes are listed")
         first.click()

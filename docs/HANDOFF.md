@@ -71,9 +71,22 @@ Kept today's behaviour; no code changed. Model: Claude Sonnet 5.6.
 - Checked only scrolling down in small steps. Fast scrolling, scrolling back up and Reduce Motion were not checked, since nothing was kept.
 - Pictures of both versions and the trial code are on the owner's Mac in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r2-headings/`.
 
+## Mac: sidebar fixes · 2026-12-24
+
+From the review below. Model: Claude Sonnet 5.6. Logic tests (648) and the strict build pass. **Nothing here has been seen in a window:** the screen locked before the window checks could run.
+
+- [ ] 2: File menu has Rename and Move To for the chosen binder or book; Return renames it.
+- [ ] 4: every row shows its full name on hover; the minimum width went from 170 to 180 so "Recently Deleted" fits.
+- [ ] 7: dragging notes onto Recently Deleted deletes the dragged ones, with the usual Undo. Folders are refused. The row lights with the same tint as the other drop rows, because a list row offers no system drop highlight here.
+- [ ] 8: the "Evaluation library" text moved to the About window.
+- [ ] 6: "All Notes" staying heavier is not looked at yet. The cause is unknown.
+- To run with the screen unlocked: `./measure.sh switch-views switch-tasks switch-deleted task-click task-menu task-delete hidden-keys sidebar widths`. The `sidebar` scenario now also pictures a chosen place and tries both new menu commands.
+- To try by hand: the drag, the hover names, Return, the About window.
+- #1 (deleting a binder or book) waits for the owner's choice about its notes.
+
 ## Mac: sidebar review (R4) · 2026-12-24
 
-Findings only; the sidebar is unchanged. Model: Claude Sonnet 5.6. Sizes: S is under an hour of work, M is a few hours, L needs design first.
+Findings as reviewed; see "Mac: sidebar fixes" for what changed since. Model: Claude Sonnet 5.6. Sizes: S is under an hour of work, M is a few hours, L needs design first.
 
 Pictures (test build, sample notes) are in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r4-sidebar/`: `widths.png` (left to right: one binder, closed, then open at 170, 190 and 260), `chosen.png` (a book, a binder, Recently Deleted chosen), `dark.png`.
 

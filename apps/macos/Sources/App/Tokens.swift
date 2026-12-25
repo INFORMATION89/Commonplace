@@ -15,10 +15,9 @@ enum Metric {
   /// How far inside the page's edge a click beside it lands.
   static let bandClickInset: CGFloat = 1
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
-  /// The sidebar (All Notes, Recently Deleted) on the far left. The longest built-in label,
-  /// "Recently Deleted", is 103 px at the sidebar's 13 pt size; its icon, spacing and row insets
-  /// add about 42, so 170 fits it with room to spare and nothing is truncated.
-  static let sidebar = (minimum: CGFloat(170), ideal: CGFloat(190), maximum: CGFloat(260))
+  /// The sidebar (All Notes, Recently Deleted) on the far left. The minimum fits "Recently Deleted", the longest
+  /// built-in label, with its icon and the row insets of macOS 26, which cut it off at 170.
+  static let sidebar = (minimum: CGFloat(180), ideal: CGFloat(190), maximum: CGFloat(260))
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
   static let rowGap: CGFloat = 2

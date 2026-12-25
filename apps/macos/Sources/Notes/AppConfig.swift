@@ -6,6 +6,8 @@ enum AppConfig {
     static let appName = "Commonplace Evaluation"
     static let bundleIdentifier = "org.commonplace.mac.evaluation"
     static let dataFolderName = "Commonplace Evaluation"
+    /// Shown in the About window.
+    static let aboutNote = "Evaluation library. Kept on this Mac, separate from any other version of Commonplace."
     /// Folders of other builds. This build never opens them, whatever it is told.
     static let otherFolderNames: Set<String> = ["Commonplace", "Commonplace M1 Preview"]
 

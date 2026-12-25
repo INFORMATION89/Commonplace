@@ -40,6 +40,12 @@ enum NoteDrop: Equatable {
         let count = max(drag.ids.count, tokens.count)
         return count == 1 ? .move(drag.ids[0]) : .several(count)
     }
+
+    /// The notes a drop on Recently Deleted deletes: those this app's drag holds, or none.
+    static func deleting(_ drag: NoteDragSession.Drag?, tokens: [String]) -> [String] {
+        guard let drag, decide(drag, tokens: tokens) != .foreign else { return [] }
+        return drag.ids
+    }
 }
 
 /// The binder or book drag this app has in progress, kept the same way as a note drag: what is dropped proves

@@ -170,11 +170,12 @@ struct LibrarySidebar: View {
         }
       }, set: { place in if let place { _ = self.place(place) } })) {
         Section("Library") {
-          Label("All Notes", systemImage: "note.text").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
+          Label("All Notes", systemImage: "note.text").help("All Notes").tag(SidebarPlace.all).accessibilityIdentifier("allNotes")
           DropTarget(destination: "", notes: notes) { Label("Loose Notes", systemImage: "doc") }
-            .tag(SidebarPlace.loose).accessibilityIdentifier("looseNotes")
-          Label("Tasks", systemImage: "checklist").tag(SidebarPlace.tasks).accessibilityIdentifier("tasks")
-          Label("Recently Deleted", systemImage: "trash").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
+            .help("Loose Notes").tag(SidebarPlace.loose).accessibilityIdentifier("looseNotes")
+          Label("Tasks", systemImage: "checklist").help("Tasks").tag(SidebarPlace.tasks).accessibilityIdentifier("tasks")
+          DropTarget(destination: nil, notes: notes) { Label("Recently Deleted", systemImage: "trash") }
+            .help("Recently Deleted").tag(SidebarPlace.deleted).accessibilityIdentifier("recentlyDeleted")
         }
         // The heading stays when there is nothing under it: it is where the first binder is made.
         Section {
@@ -204,13 +205,12 @@ struct LibrarySidebar: View {
         }
       }
       .listStyle(.sidebar)
-      Text("Evaluation library. Kept on this Mac, separate from any other version of Commonplace.")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(Metric.gap)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("evaluationLabel")
+      // As in Finder: Return renames the chosen binder or book.
+      .onKeyPress(.return) {
+        guard let path = notes.chosenFolder else { return .ignored }
+        state.renaming = SidebarState.InfoRequest(id: path)
+        return .handled
+      }
     }
     .sheet(isPresented: Binding(get: { state.newBookParent != nil }, set: { if !$0 { state.newBookParent = nil } })) {
       NewContainerSheet(notes: notes, state: state)
@@ -549,6 +549,7 @@ private struct BinderRows: View {
         Label { Text(node.name) } icon: { BinderIcon(color: notes.details.binderColors[node.path]) }
       }
     }
+    .help(node.name)
     .onDrag {
       FolderDragSession.shared.begin(node.path)
       // The drag has no end signal here: it is over when the mouse button is up, and a stale one never reaches a drop.
@@ -582,9 +583,11 @@ private struct BinderRows: View {
 }
 
 /// A sidebar row a note can be dropped on. The whole row lights only for a drop it would take: one note from this app's
-/// list that is not already there. Anything else is refused before it looks accepted.
+/// list that is not already there, or on Recently Deleted the notes dragged. Anything else is refused before it looks
+/// accepted.
 private struct DropTarget<Content: View>: View {
-  let destination: String
+  /// A folder's path, "" for the top level, or nil for Recently Deleted, where dropped notes are deleted.
+  let destination: String?
   let notes: NotesModel
   /// Shows what is inside, when the row has something closed.
   var open: (() -> Void)?
@@ -608,13 +611,17 @@ private struct DropTarget<Content: View>: View {
 }
 
 private struct NoteDropDelegate: DropDelegate {
-  let destination: String
+  let destination: String?
   let notes: NotesModel
   let folders: ((String, String) -> Void)?
   @Binding var targeted: Bool
 
   private var welcome: Bool {
     MainActor.assumeIsolated {
+      // Recently Deleted takes notes only, never a binder or book.
+      guard let destination else {
+        return FolderDragSession.shared.current == nil && NoteDragSession.shared.current?.ids.isEmpty == false
+      }
       if let dragged = FolderDragSession.shared.current {
         return folders != nil && FolderDrop.welcomes(dragged, on: destination, destinationIsBook: notes.roles.isBook(destination))
       }
@@ -637,8 +644,8 @@ private struct NoteDropDelegate: DropDelegate {
     // carry the path of the drag this app started, so nothing else (and no stale drag) moves a folder.
     if let dragged = MainActor.assumeIsolated({ FolderDragSession.shared.current }) {
       let carried = info.itemProviders(for: [UTType(exportedAs: FolderDragSession.type)])
-      guard welcome, let folders, let provider = carried.first else { return false }
-      let notes = notes, destination = destination
+      guard welcome, let destination, let folders, let provider = carried.first else { return false }
+      let notes = notes
       Task { @MainActor in
         let data = await Self.payload(provider, FolderDragSession.type)
         guard data == dragged else { return }
@@ -656,7 +663,12 @@ private struct NoteDropDelegate: DropDelegate {
     Task { @MainActor in
       var tokens: [String] = []
       for provider in providers { tokens.append(await Self.token(provider)) }
-      await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
+      if let destination {
+        await notes.drop(NoteDrop.decide(drag, tokens: tokens), on: destination)
+      } else {
+        // The same delete and Undo as the Delete command, for the notes dragged and not the selection.
+        await notes.deleteNotes(NoteDrop.deleting(drag, tokens: tokens))
+      }
     }
     return true
   }

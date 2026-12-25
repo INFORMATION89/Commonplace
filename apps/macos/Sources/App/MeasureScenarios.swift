@@ -192,6 +192,33 @@
       Measure.check(controller.sidebar?.isCollapsed == true, "the sidebar hid")
       await Measure.film("show-sidebar") { controller.toggleSidebarColumn() }
       Measure.check(controller.sidebar?.isCollapsed == false, "the sidebar showed")
+      await sidebarPlaces()
+    }
+
+    /// A picture of each kind of place chosen, and the menu commands for the chosen binder.
+    private static func sidebarPlaces() async {
+      await showTasks()
+      await Measure.shoot("chosen-tasks")
+      await showDeleted()
+      await Measure.shoot("chosen-deleted")
+      await showNotes()
+      guard let binder = notes.binders.first(where: { !notes.roles.isBook($0) }) else { return Measure.skip("folder menus: there is no binder") }
+      await notes.showScope(.binder(binder))
+      await Measure.shoot("chosen-binder")
+      let file = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.title == "File" }
+      for (id, request) in [(MenuBuilder.renameFolderID, { controller.library?.sidebar.renaming }), (MenuBuilder.moveFolderID, { controller.library?.sidebar.movingFolder })] {
+        guard let item = file?.items.first(where: { $0.identifier == id }) as? ActionItem else { Measure.failures.append("the File menu lacks \(id.rawValue)"); continue }
+        Measure.check(item.validateMenuItem(item) && item.title.contains("Binder"), "\(id.rawValue) is offered for a binder")
+        _ = item.target?.perform(item.action)
+        Measure.check(request()?.id == binder, "\(id.rawValue) asks about the chosen binder")
+        controller.library?.sidebar.renaming = nil
+        controller.library?.sidebar.movingFolder = nil
+        await Measure.pause(600)
+        await showNotes()
+        Measure.check(!item.validateMenuItem(item), "\(id.rawValue) is greyed with no binder chosen")
+        await notes.showScope(.binder(binder))
+      }
+      await showNotes()
     }
 
     private static func widths() async {

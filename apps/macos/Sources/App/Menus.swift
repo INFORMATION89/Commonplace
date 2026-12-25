@@ -110,6 +110,8 @@ import AppKit
     }
     return groups.filter { !$0.isEmpty }.enumerated().flatMap { ($0.offset == 0 ? [] : [NSMenuItem.separator()]) + $0.element }
   }
+  static let renameFolderID = NSUserInterfaceItemIdentifier("folder.rename")
+  static let moveFolderID = NSUserInterfaceItemIdentifier("folder.move")
   static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
   static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
   static let pinNoteID = NSUserInterfaceItemIdentifier("note.pin")
@@ -180,6 +182,24 @@ import AppKit
     book.available = { window.library != nil }
     let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
+    // The binder or book row chosen in the note list, else the one the sidebar shows.
+    let folder: @MainActor () -> String? = { window.selectedContainer?.path ?? window.library?.notes.chosenFolder }
+    func folderCommand(_ verb: String, _ ending: String, symbol: String, _ run: @escaping @MainActor (SidebarState, SidebarState.InfoRequest) -> Void) -> ActionItem {
+      let kind: @MainActor () -> String = {
+        guard let path = folder(), let notes = window.library?.notes else { return "Binder" }
+        return notes.roles.isBook(path) ? "Book" : "Binder"
+      }
+      let item = ActionItem("\(verb) Binder\(ending)", symbol: symbol) {
+        if let path = folder(), let state = window.library?.sidebar { run(state, SidebarState.InfoRequest(id: path)) }
+      }
+      item.retitle = { "\(verb) \(kind())\(ending)" }
+      item.available = { folder() != nil }
+      return item
+    }
+    let renameFolder = folderCommand("Rename", "…", symbol: "pencil") { $0.renaming = $1 }
+    renameFolder.identifier = Self.renameFolderID
+    let moveFolder = folderCommand("Move", " To…", symbol: "tray.and.arrow.up") { $0.movingFolder = $1 }
+    moveFolder.identifier = Self.moveFolderID
     // One rule for the three things the Add menu makes: there has to be a library to put them in.
     let hasLibrary: @MainActor () -> Bool = { window.library != nil }
     let note = ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }
@@ -329,7 +349,13 @@ import AppKit
     func shared(_ menu: NSMenu, _ ids: [String]) { add(ids, to: menu, model, live: true) }
 
     menu(AppConfig.appName) {
-      system($0, "About \(AppConfig.appName)", "orderFrontStandardAboutPanel:")
+      let about = ActionItem("About \(AppConfig.appName)") {
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: AppConfig.aboutNote, attributes: [
+          .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor,
+        ])])
+      }
+      about.everywhere = true
+      $0.addItem(about)
       $0.addItem(.separator())
       let settings = ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() }
       settings.everywhere = true

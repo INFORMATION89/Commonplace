@@ -267,6 +267,15 @@ final class NotesModel {
         case .all, .loose: return ""
         }
     }
+    /// The binder or book the sidebar has chosen, which its menu commands act on.
+    var chosenFolder: String? {
+        guard !showingDeleted, !showingTasks else { return nil }
+        switch scope {
+        case .binder(let path), .book(let path): return path
+        case .all, .loose: return nil
+        }
+    }
+
     /// The folders the open note is in.
     /// The list's heading: where it is.
     var placeTitle: String {
