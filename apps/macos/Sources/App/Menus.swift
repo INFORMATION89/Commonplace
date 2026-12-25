@@ -261,7 +261,7 @@ import AppKit
     tag.retitle = { tasksTitle(tagged: window.editor.model.state("tasksTag").isOn) }
     tag.available = { open() && window.editor.model.state("tasksTag").enabled }
     dates.append(tag)
-    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
+    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, renameFolder, moveFolder, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
