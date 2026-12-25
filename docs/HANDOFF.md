@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac: Tasks click lag, bold "All Notes", Tasks header · 2026-12-25
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed. Dark, 300 sample tasks, median and worst in ms.
+
+- **Click on a task:** 52.5 / 54.4 before, 10.3 / 14.4 after. Every update refilled all visible rows, every chip redrew, and each redraw built a new symbol image. Rows with an unchanged line are now left alone and symbol images are cached. Date words are redone at midnight and when the locale or time zone changes.
+- **View switches:** Today, Upcoming and All now switch in about 11 to 13 (worst 72). Notes to Tasks 87 to 93 / 95 to 96 over two runs (110 / 132 before), Tasks to Notes 68 to 74 / 93 (80 / 101). Stalls of 50 to 60 ms remain on view switches, and the first one can take about 85. What remains on opening Tasks is SwiftUI and AppKit drawing the header, mostly outside our code.
+- **Bold "All Notes":** a sidebar row the app selected itself could keep its bold lettering after the selection moved on. A row that is left is now built again. Binder and book rows are built separately and were not checked for the same fault.
+- **Tasks header:** the task list started below the header, so the first heading had its own band. It now reaches the top, as the note list does.
+
+The sidebar scenario checks the last two.
+
 ## Mac: task rows drawn with AppKit, folder deletion fixes · 2026-12-24
 
 - **Done:** the Tasks list is now an `NSTableView` with AppKit cells (`TaskTable.swift`, `TaskCell.swift`, `TaskListLines.swift`). Only the new-task row and the date panel are SwiftUI. Four faults from the folder deletion review are fixed.
