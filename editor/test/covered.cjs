@@ -44,6 +44,17 @@ suite({
     await call("covered", { top: -5, left: "wide" });
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--covered-top").trim()), "0px");
   },
+  async "a narrow Everyday title stays below the covered top"({ call, load, page }) {
+    await load("One line");
+    const padding = () => page.evaluate(() => {
+      document.documentElement.setAttribute("data-everyday", "");
+      document.querySelector("main").style.width = "400px";
+      return parseFloat(getComputedStyle(document.getElementById("heading")).paddingTop);
+    });
+    const before = await padding();
+    await call("covered", { top: TOP });
+    assert.ok(Math.abs(await padding() - before - TOP) < 1);
+  },
   async "the caret stays below the covered top while moving up and typing"(kit) {
     const { page, key, type } = kit;
     await start(kit);

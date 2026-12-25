@@ -207,7 +207,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 :root[data-everyday] { --top-space: calc(var(--body-size) * 32 / 17); --above: 1; --below: .333; }
 :root[data-everyday] .cm-editor:not(.dragcard > *) .cm-content { padding-top: calc(var(--body-size) * 20 / 17); }
 :root[data-everyday] .cm-editor .cm-line.quote { color: var(--ink); padding-left: calc(var(--column) + var(--body-size) * 14 / 17); background-size: 2px 100%; }
-@container (max-width: 520px) { :root[data-everyday] #heading { padding-top: calc(var(--body-size) * 20 / 17); } }
+@container (max-width: 520px) { :root[data-everyday] #heading { padding-top: calc(var(--covered-top) + var(--body-size) * 20 / 17); } }
 /* Paper grain: specks behind the text on the writing page alone, never in print. */
 :root[data-grain] { background-image: var(--grain); background-size: 128px 128px; }
 @media print { :root[data-grain] { background-image: none; } }

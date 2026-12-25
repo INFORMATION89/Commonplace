@@ -245,11 +245,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   override func viewDidLayout() {
     super.viewDidLayout()
-    if #available(macOS 26, *) {
-      // The text is inset past the toolbar, but the page's own background still shows under it.
-      let top = pageBelowToolbar ? 0 : view.safeAreaInsets.top
-      if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
-    }
+    // The page runs under the toolbar and keeps its own text clear of it. The system's `obscuredContentInsets` would do
+    // that too, but it draws a line and a flat fill across the top of the page.
+    if #available(macOS 26, *) { model.coveredTop = pageBelowToolbar ? 0 : view.safeAreaInsets.top }
   }
   func load() {
     slashPanel.hide()
@@ -266,10 +264,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
 
   // MARK: Places
 
-  private var inset: CGFloat { if #available(macOS 26, *) { web.obscuredContentInsets.top } else { 0 } }
   /// A rectangle reported by the page, in the web view's coordinates.
   func local(_ rect: ClientRect) -> NSRect {
-    NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
+    NSRect(x: rect.left, y: rect.top, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
   /// Under the start of the "/" text, or above it when there is no room below, and never over the line being typed or the
@@ -304,8 +301,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private var slashAbove: Bool?
   private var visibleText: NSRect {
     var area = web.bounds
-    area.origin.y += inset
-    area.size.height -= inset
+    area.origin.y += model.coveredTop
+    area.size.height -= model.coveredTop
     return screen(area)
   }
   private func place(_ panel: FloatingPanel, _ rect: ClientRect?, above: Bool, leading: Bool) {

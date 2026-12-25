@@ -832,7 +832,7 @@ The Mac window uses the default macOS toolbar material, windowed and in full scr
 
 Model: Claude Sonnet 5.6
 
-**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The line is still there. Removing it needs the app to pass that height to the editor instead, a bridge change that is not yet approved; scrolled text would then stay sharp under the toolbar. Model: Claude Sonnet 5.6.
+**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The app now passes that height to the editor instead ([D-133](#d-133--one-editor-bridge-message-for-the-covered-edges-2026-12-25-owner-approval-relayed-by-the-coordinator)), and scrolled text stays sharp under the toolbar. Model: Claude Sonnet 5.6.
 
 ## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
 
@@ -972,5 +972,13 @@ Model: Claude Sonnet 5.6
 ## D-132 — Deleting a binder or book sends its notes to Recently Deleted (2026-12-24, owner choice relayed by the coordinator)
 
 Deleting a binder or book on the Mac removes it, everything nested in it and its notes from the sidebar. The notes go to Recently Deleted and can be restored. A confirmation with the number of notes always comes first. A folder that holds anything Commonplace does not list as a note stays on disk. No core or file format change.
+
+Model: Claude Sonnet 5.6
+
+## D-133 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
+
+- **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.
+- **Decision.** One message, `covered` ([Editor host](specs/EDITOR_HOST.md)). On macOS 26 the app stops using `obscuredContentInsets`. Hosts that do not send it behave as before.
+- **Not done.** The side panels. The message carries their widths, but the Mac does not use them yet: see the handoff.
 
 Model: Claude Sonnet 5.6
