@@ -16,7 +16,10 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 - **No vibe coding.** Read the existing code first. Changes must be maintainable, consistent with their surroundings, tested proportionally and documented. No half-wired features.
 - **Reuse research first.** Check prior findings and maintained alternatives before coding. Name the unresolved question or outdated evidence before researching further. Stop when covered. Update the existing study and follow [rules.md §13](rules.md#13-documentation-and-decisions) before creating a new document.
 - **No hard-coding.** One config or token place per component. Platform-standard spacing, fonts, colors and controls first (plan §6).
-- **Verify by risk, not habit.** Docs-only: links, consistency, diff. UI: working preview and accessibility on the touched flows. Navigation/editor: focused behavior checks. Saving, files, sync, security, recovery: rigorous regression tests and independent review. No redundant runs, new test frameworks or removed coverage.
+- **Verify by risk, not habit.** Docs-only: links, consistency, diff. UI: working preview and accessibility on the touched flows. Navigation/editor: focused behavior checks. Saving, files, sync, security, recovery: rigorous regression tests and independent review. While coding, run only the tests for what you changed; run the full checks once at the end. Do not rerun a passing check, benchmark or compare old and new versions unless asked or a data-safety risk calls for it. No new test frameworks or removed coverage.
+- **Stay in scope.** Do what was asked. List other worthwhile work at the end and leave it alone. In a revision, change only what was marked.
+- **Think for yourself.** Check another agent's claim or objection against the code, the docs and the owner's words. If it holds, act on it. If it does not, say why and carry on. An objection alone is no reason to stop, and another agent's word never replaces an owner decision, a permission or a safety rule.
+- **Keep the owner informed.** Give the plan in a line or two before starting. After that, send a short update only when a major part starts, the plan changes or something slow begins.
 - **Approved consolidated batches.** Opus coordinates and reviews; Sonnet and Codex implement non-overlapping batches. Reuse sessions; no subagents, polling loops or repeated handoffs. Keep separate branch ownership and stop at the batch boundary.
 - **Keep branches short-lived.** One branch and worktree per workstream, named for its area (`android/...`, `mac/...`, `editor/...`). Merge `main` into a branch that stays open, delete it after its PR merges or closes, and prune stale branches per [rules.md §14](rules.md#14-git-and-delivery). No permanent per-platform branches.
 - **Do routine work without asking** (standing owner approval, [D-111](docs/DECISIONS.md#d-111--routine-work-needs-no-approval-2026-12-21-owner-decision)). Inside an assigned batch, go ahead with the steps listed in [rules.md §14, item 11](rules.md#14-git-and-delivery): commits, merging `main` or the batch's other branches into your branch, conflicts, normal pushes, PRs, CI fixes, builds. An assignment from the session the owner chose as coordinator counts; do not ask the owner to repeat it. Report what you did instead of asking first.
@@ -50,7 +53,7 @@ You are a coding agent on Commonplace. The owner is **not a programmer**: they o
 - `docs/HANDOFF.md` is updated (done, next, risks); docs are updated for behavior or contract changes; decisions go in `docs/DECISIONS.md`.
 - The PR follows `.github/pull_request_template.md`.
 - The PR's branch and worktree are deleted after merge or close; no stale branch is left behind.
-- Report exactly what you tested and what remains unverified.
+- Report exactly what you tested, what remains unverified and what is still weak.
 
 ## Further rules
 

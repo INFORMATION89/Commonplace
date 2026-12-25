@@ -51,7 +51,7 @@ See [writing research](WRITING_EXPERIENCE_RESEARCH.md) and D-031. Exactly two ed
 
 See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 
-- Home is a personal desk canvas for quick capture, loose notes/stickies, manual groups and binders, not a rendering of the whole library.
+- Home is the desk, the main view of the library, and always shows its sections, notebooks, loose notes and stickies. List is secondary and is built first because it is easier to start with. See [the decision](DECISIONS.md#d-032-addendum--the-desk-is-the-main-view).
 - Binder opens as a structured notebook bookshelf; Notebook is a more contained canvas with pages as anchors. Sticky notes, tasks and reminders can appear in Home, Binder and Notebook contexts; page stickies may overlay or accompany pages without rewriting their Markdown. Exact placement, reference/move semantics and storage contracts remain open.
 - Full global and scoped library lists, optional split editor, last-edited grouping, title/preview/path, collapsible sidebar and Show on canvas (focus an existing object or containing collection). Switching presentation never creates cards or moves content. Quick view switching and configurable defaults are design goals; shortcut mapping and persistence remain open.
 - Keep D-010 Books/Sections/Pages disk mapping and D-011 task/reminder contract unchanged until separately approved. Binder/notebook are visual design concepts, not an approved migration.
@@ -60,7 +60,11 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 
 ### List and Canvas on Android and desktop
 
-Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home is a manually arranged workspace. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
+Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home, the desk, is the main view of the library and fills itself; people arrange what is there. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
+
+### Current order: Mac 1.0 first (2026-12-25)
+
+[D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator) fixes the Mac 1.0 list, the one-week Mac freeze that follows, the Android then Windows order and what moves to 1.1. It wins over the roadmap below where they differ.
 
 ## 1. Product delivery roadmap (active order)
 
@@ -72,7 +76,7 @@ Each slice delivers an observable end-to-end workflow; build only the core, UI a
 | Everyday notes | Create, edit, save, find and reopen notes comfortably | Existing safe-save contract, small list/navigation improvements, quick capture and basic search as approved; verify restart and preservation. Do not wait for a complete editor or library. |
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
-| Spatial workspace | Arrange existing notes on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
+| Spatial workspace | See and arrange the library on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
 | Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
 
 W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
@@ -124,7 +128,7 @@ Model: GPT-6.3 Astra · Batch preparation only. Owner approved offline icon reus
 |---|---|---|
 | [E11–E19](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) | Global default, individual label choices, compact offline fallback, destination fidelity, bundled symbols and integrated paste checks | Check terms for each asset. Defer remote titles and URL cleaning |
 | [L11–L20](LIST_AND_CANVAS.md#daily-use-follow-through) | Wada previews, row density comparison, context menus, keyboard, empty states and return paths | Sticky and workspace persistence, populated container operations |
-| [B1–B10](LIST_AND_CANVAS.md#books-from-creation-to-return) · approved Mac book design | Book creation sheet, curated symbols, Wada inks, direct and nested browsing, book-first search, return paths and Book Info | Verify direct creation and review populated moves separately |
+| [B1–B10](LIST_AND_CANVAS.md#notebooks-from-creation-to-return) · approved Mac book design | Book creation sheet, curated symbols, Wada pairs, direct and nested browsing, book-first search, return paths and Book Info | Verify direct creation and review populated moves separately |
 | [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac) · approved design | Standard and Compact rows, excerpts, dates, ordering, pins and preference retention | Test both densities before settling row sizes |
 | [L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) · approved design | Context menus, selection feedback, mixed pins, keyboard and command targets | MR1–MR3 remain paused. Batch filing requires separate safeguards |
 | [S1–S12](LIST_AND_CANVAS.md#sticky-acceptance-tasks) · L19 detail | Approved Wada sticky design, mixed rows, filters, body focus and two-way conversion | Type and color persistence, scoped creation and PSC behavior |

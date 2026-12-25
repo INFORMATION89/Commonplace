@@ -16,11 +16,11 @@ rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.
 
 | Column | Holds | Hideable |
 | --- | --- | --- |
-| **Sidebar** | The places: All Notes, Recently Deleted, later Home, Binders, Notebooks. The library commands: New Note, Search Notes, Recently Deleted. | Yes |
+| **Sidebar** | Library destinations and the binder and book tree. On Mac, the tree heading has one add menu. | Yes |
 | **List** | Search, then rows grouped by date with Pinned first. The approved Mac layout puts New Note at the top right above search. | Yes (with the sidebar already hidden) |
 | **Note** | The title, the writing area, and the note's own commands in "…". | Never |
 
-Library commands live in the sidebar. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
+The Mac sidebar has no Commands section under the D-055 follow-up. The collection heading’s add menu creates binders and books. The note list provides New Note and search. Other platforms follow their current contracts. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
 source, copy and paste as Markdown, Focus (one switch).
 
 ### Hide states
