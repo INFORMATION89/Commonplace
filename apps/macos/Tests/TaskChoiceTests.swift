@@ -411,6 +411,40 @@ struct TaskHoldTests {
     #expect(shown[tasks[0].id] == nil)
   }
 
+  @Test func aSaveStillRunningIsNotTakenForTheRenameNowUnderItsRow() async throws {
+    let rig = await listed("- [ ] A #task\n- [ ] B #task\n")
+    rig.note("x")
+    await rig.model.openNote("x")
+    let (a, b) = (rig.model.tasks[0], rig.model.tasks[1])
+    rig.model.beginRename(a)
+    rig.model.taskRenames[a.id]?.typed = "First"
+    rig.model.beginRename(b)
+    rig.model.taskRenames[b.id]?.typed = "Second"
+    let first = try #require(rig.model.taskRenames[a.id]?.key)
+    // The queue is held, then held again once the refresh has moved the rows and before B is written.
+    rig.page.holdNextTake = true
+    let saving = Task { await rig.model.save() }
+    await waitUntil { rig.page.isHolding }
+    rig.store.changeOutside("a", text: text(rig).replacingOccurrences(of: "- [ ] A", with: "- [ ] New #task\n- [ ] A"))
+    let refreshing = Task { await rig.model.refresh() }
+    await waitUntil { rig.model.waiting == 1 }
+    let second = Task { await rig.model.commitRename(b.id) }
+    await waitUntil { rig.model.waiting == 2 }
+    rig.page.holdNextTake = true
+    rig.page.release()
+    await waitUntil { rig.page.isHolding }
+    let row = try #require(rig.model.taskRenames.row(of: first))
+    #expect(row == b.id)
+    let left = Task { await rig.model.commitRename(row) }
+    // It starts while B's save is still running. A count of waiting jobs would hang where it waits on that save.
+    for _ in 0..<8 { await Task.yield() }
+    rig.page.release()
+    _ = await (saving.value, refreshing.value, second.value)
+    #expect(await left.value)
+    #expect(text(rig).contains("- [ ] First #task"))
+    #expect(rig.model.taskRenames.row(of: first) == nil)
+  }
+
   @Test func aRenameIsNotShownOverAnotherLine() {
     let a = item("- [ ] A #task", 1)
     let renames = [a.id: TaskRename(item: a, typed: "Typed")]

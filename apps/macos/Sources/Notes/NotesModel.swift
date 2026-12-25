@@ -154,7 +154,7 @@ final class NotesModel {
     /// Titles a running quit dropped, until it has said so.
     @ObservationIgnored private var lostAtQuit: [String] = []
     @ObservationIgnored private var collectingLost = false
-    @ObservationIgnored private var committingRenames: [String: Task<Bool, Never>] = [:]
+    @ObservationIgnored private var committingRenames: [UUID: Task<Bool, Never>] = [:]
     /// The line the app is writing over each row, so that the row can be followed to it.
     @ObservationIgnored private var rewrites: [String: String] = [:]
     /// Lines a tick has just left: ticking one again waits until its row has settled.
@@ -556,15 +556,17 @@ final class NotesModel {
     /// Writes a typed title. A refused one keeps its words. Asked again while running, it gives the same answer.
     @discardableResult
     func commitRename(_ id: String) async -> Bool {
-        if let running = committingRenames[id] { return await running.value }
         guard let rename = taskRenames[id] else { return true }
+        let key = rename.key
+        if let running = committingRenames[key] { return await running.value }
         let commit = Task {
-            defer { committingRenames[id] = nil }
+            defer { committingRenames[key] = nil }
             let saved = await renameTask(rename.item, to: rename.typed)
-            if saved, taskRenames[id]?.typed == rename.typed { taskRenames[id] = nil }
+            // The row may have moved while this ran, and its old id may hold another rename by now.
+            if saved, let row = taskRenames.row(of: key), taskRenames[row]?.typed == rename.typed { taskRenames[row] = nil }
             return saved
         }
-        committingRenames[id] = commit
+        committingRenames[key] = commit
         return await commit.value
     }
 
@@ -2056,7 +2058,10 @@ final class NotesModel {
         // Words still in the new task row or in a title field go into their notes first.
         _ = await addingDraft?.value
         if taskDraft?.hasWords == true { _ = await addDraft() }
-        for id in Array(taskRenames.keys) { await commitRename(id) }
+        // By key: a row can move while the one before it is written.
+        for key in taskRenames.values.map(\.key) {
+            if let id = taskRenames.row(of: key) { await commitRename(id) }
+        }
         await enqueue {
             if quickSticky == nil { self.quickStickyWarned = false }
             let outcome = await self.performSave(forQuit: true)
