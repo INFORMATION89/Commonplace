@@ -15,6 +15,7 @@ Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
 - **Full-screen layout: fixed in an off-screen check.** The system's inspector separator stops following the edge when the inspector is not full height. The toolbar now uses its own, swapped for a plain space beside a closed inspector.
 - **Not proven:** nothing was run in real full screen. The check applies the full-screen settings to a background window. The gray toolbar color in the owner's picture did not show up that way, and the item animation when the inspector toggles was not seen. A live look is needed.
 - **Checks:** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` failed before D-133 and has not been run since; `toolbar-inspector` now also records where the text is in every frame and fails on the jumps, on 889826d and on this branch.
+- **Two self-test checks rewritten, not yet run** (the display was asleep): the top edge check now expects the page to run to the top with no separate band. The panel spacing check now ignores the editor's empty cursor buffers, which stand 2.08 pt above the letters; the panel itself was already 8 pt from the text. Run: `W1_ONLY="the top edge|floating panels"`.
 
 ## Mac: Tasks click lag, bold "All Notes", Tasks header · 2026-12-25
 
