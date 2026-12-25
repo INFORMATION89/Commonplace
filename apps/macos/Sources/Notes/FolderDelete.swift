@@ -6,6 +6,8 @@ struct FolderDeletion: Equatable, Identifiable {
     let isBook: Bool
     /// The notes inside, nested ones included, as counted for the dialog.
     let notes: [String]
+    /// It holds files that are not listed as notes, which stay where they are.
+    var hasOtherFiles = false
     /// The notes changed while the dialog was open, so this is a second question.
     var changed = false
 

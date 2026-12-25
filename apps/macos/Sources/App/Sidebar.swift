@@ -774,7 +774,8 @@ struct Sidebar: View {
     let text = count == 0
       ? "The \(plan.isBook ? "book" : "binder") is removed from the sidebar."
       : "It holds \(notes), nested ones included. You can restore \(count == 1 ? "it" : "them") from Recently Deleted."
-    return plan.changed ? "The notes inside changed. " + text : text
+    let others = plan.hasOtherFiles ? " Other files in it stay where they are, and so does their folder." : ""
+    return (plan.changed ? "The notes inside changed. " : "") + text + others
   }
 
   /// The list fills the column up to the window's top and the header is a bar over it, so toolbar, title, count and search are

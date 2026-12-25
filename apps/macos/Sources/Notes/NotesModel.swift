@@ -2193,7 +2193,9 @@ final class NotesModel {
             notice = Notice(kind: .error, title: failed, message: "The library could not be listed.")
             return nil
         }
-        return FolderDeletion(path: path, isBook: roles.isBook(path), notes: inside.map(\.id).sorted())
+        return FolderDeletion(
+            path: path, isBook: roles.isBook(path), notes: inside.map(\.id).sorted(),
+            hasOtherFiles: store.holdsFiles(path, besides: Set(inside.map(\.path))))
     }
 
     /// Moves every note in the folder to Recently Deleted, then removes the folders left empty. Returns a new
@@ -2259,8 +2261,7 @@ final class NotesModel {
         if store.folderState(path) != .no {
             notice = Notice(
                 kind: .warning, title: "The \(kind) “\(FolderPaths.name(path))” was kept",
-                message: "Its notes are in Recently Deleted. The folder holds files Commonplace doesn’t list as notes, "
-                    + "so it was not removed.",
+                message: "Its notes are in Recently Deleted. The folder still holds files, so it was not removed.",
                 undo: undo)
         } else if removedRoles == nil {
             notice = Notice(
@@ -2522,30 +2523,35 @@ final class NotesModel {
     /// Brings back a deleted note; `thenOpen` also shows it. Only a plain open can be replaced by a later one.
     func restore(_ deletionId: String, thenOpen: Bool) async {
         await enqueue {
+            // Only a folder the restore makes again takes its role back: one already there is the person's own now.
+            let entry = (try? self.store.listDeleted())?.first { $0.deletionId == deletionId }
+            let names = entry.map { NoteFolders(path: $0.path).names } ?? []
+            let missing = Set(names.indices.map { names[...$0].joined(separator: "/") }
+                .filter { self.store.folderState($0) == .no })
             var meta: NoteMeta?
             self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
-            if let meta {
-                let names = NoteFolders(path: meta.path).names
-                let above = Set(names.indices.map { names[...$0].joined(separator: "/") })
-                self.giveBack(self.places.removedRoles().filter { above.contains($0.key) })
-            }
+            if meta != nil { self.giveBack(self.places.removedRoles().filter { missing.contains($0.key) }) }
             self.attempt("Your notes could not be listed") {
                 try self.reloadDeleted()
                 try self.reloadList()
             }
             if let meta { self.tasksChanged(meta.id) }
-            // The Undo drops the entry that just came back; it stays while others of its batch do.
-            if case .delete(var pending)? = self.notice?.undo {
-                pending.removeAll { $0 == deletionId }
-                self.notice?.undo = pending.isEmpty ? nil : .delete(deletionIds: pending)
-            }
-            if case .folderDelete(var removal)? = self.notice?.undo {
-                removal.deletionIds.removeAll { $0 == deletionId }
-                self.notice?.undo = .folderDelete(removal)
-            }
+            self.dropFromUndo(deletionId)
             guard thenOpen, let meta else { return }
             self.showingDeleted = false
             await self.performOpen(meta.id, place: nil)
+        }
+    }
+
+    /// The Undo drops an entry that has left Recently Deleted; it stays while others of its batch are there.
+    private func dropFromUndo(_ deletionId: String) {
+        if case .delete(var pending)? = notice?.undo {
+            pending.removeAll { $0 == deletionId }
+            notice?.undo = pending.isEmpty ? nil : .delete(deletionIds: pending)
+        }
+        if case .folderDelete(var removal)? = notice?.undo {
+            removal.deletionIds.removeAll { $0 == deletionId }
+            notice?.undo = .folderDelete(removal)
         }
     }
 
@@ -2559,7 +2565,10 @@ final class NotesModel {
     /// Removes a deleted note for good. The caller asks the user first.
     func purge(_ deletionId: String) async {
         await enqueue {
-            self.attempt("The note was not permanently deleted") { try self.store.purge(deletionId) }
+            self.attempt("The note was not permanently deleted") {
+                try self.store.purge(deletionId)
+                self.dropFromUndo(deletionId)
+            }
             self.attempt("Recently Deleted could not be listed") { try self.reloadDeleted() }
         }
     }

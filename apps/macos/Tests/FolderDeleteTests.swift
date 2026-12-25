@@ -113,6 +113,29 @@ struct FolderDeleteTests {
         #expect(Array(library.places.roles.keys).sorted() == ["Home/Trips/Spare"])
     }
 
+    @Test func aPlainFolderMadeSinceStaysPlain() async throws {
+        let library = try await nested()
+        defer { library.folder.remove() }
+        try await library.delete("Home/Trips")
+        try library.note("Home/Trips/New.md", "new")
+        let entry = try #require(try library.store.listDeleted().first { $0.path == "Home/Trips/B.md" })
+        await library.model.restore(entry.deletionId, thenOpen: false)
+        #expect(library.exists("Home/Trips/B.md"))
+        #expect(library.model.roles["Home/Trips"] == nil)
+    }
+
+    @Test func aPermanentlyDeletedNoteLeavesTheUndo() async throws {
+        let library = try await nested()
+        defer { library.folder.remove() }
+        try await library.delete("Home")
+        let entry = try #require(try library.store.listDeleted().first { $0.path == "Home/A.md" })
+        await library.model.purge(entry.deletionId)
+        await library.model.undoLast()
+        #expect(library.model.notice?.title != "1 note was not restored")
+        #expect(library.exists("Home/Trips/B.md"))
+        #expect(try library.store.listDeleted().isEmpty)
+    }
+
     @Test func aNewNoteOfTheSameNameIsNeverReplaced() async throws {
         let library = try await nested()
         defer { library.folder.remove() }
@@ -152,6 +175,8 @@ struct FolderDeleteTests {
         try Data("theirs".utf8).write(to: outside.appending(path: "keep.md"))
         try FileManager.default.createDirectory(at: outside.appending(path: "empty"), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: library.folder.file("Home/Trips/Deep/link"), withDestinationURL: outside)
+        #expect(library.model.folderDeletion("Home")?.hasOtherFiles == true)
+        #expect(library.model.folderDeletion("Homework")?.hasOtherFiles == false)
         try await library.delete("Home")
         #expect(library.exists("Home/Trips/photo.png"))
         #expect(library.exists("Home/.hidden"))

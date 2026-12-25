@@ -40,6 +40,9 @@ protocol NoteStoring: AnyObject {
     /// Removes the folder and the folders inside it, deepest first, each only when truly empty. A lone `.DS_Store`
     /// is removed by name first. Links are never followed. Returns the folders removed.
     func removeEmptyFolders(_ folder: String) -> [String]
+    /// Whether the folder or one inside it holds a file that is none of `notes`, Finder's own aside. Links count as
+    /// files and are never followed.
+    func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
@@ -243,6 +246,17 @@ final class NoteStore: NoteStoring {
             }
         }
         try Self.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    }
+
+    func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool {
+        let top = paths.library.appending(path: folder).path(percentEncoded: false)
+        guard let walk = FileManager.default.enumerator(atPath: top) else { return false }
+        while let name = walk.nextObject() as? String {
+            if walk.fileAttributes?[.type] as? FileAttributeType == .typeDirectory { continue }
+            if (name as NSString).lastPathComponent == ".DS_Store" { continue }
+            if !notes.contains(folder + "/" + name) { return true }
+        }
+        return false
     }
 
     func removeEmptyFolders(_ folder: String) -> [String] {

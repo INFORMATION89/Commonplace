@@ -370,6 +370,8 @@ final class FakeStore: NoteStoring {
         roles = text
     }
 
+    func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool { false }
+
     func removeEmptyFolders(_ folder: String) -> [String] {
         let empty = allFolders.filter { path in
             FolderPaths.isInside(path, folder)
