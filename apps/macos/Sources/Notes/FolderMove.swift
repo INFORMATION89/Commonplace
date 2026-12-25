@@ -8,7 +8,9 @@ enum FolderPaths {
 
     static func name(_ path: String) -> String { path.split(separator: "/").last.map(String.init) ?? path }
 
-    static func join(_ parent: String, _ name: String) -> String { parent.isEmpty ? name : parent + "/" + name }
+    static func join(_ parent: String, _ name: String) -> String {
+        parent.isEmpty ? name : parent + "/" + name
+    }
 
     /// `path` as it reads after the folder `from` became `to`, or nil when `path` is not that folder or inside it.
     static func following(_ path: String, from: String, to: String) -> String? {
@@ -57,7 +59,9 @@ extension LibraryRoles {
             if let role = self[folder] { next.set(folder, role) }
         }
         for folder in folders {
-            if let moved = FolderPaths.following(folder, from: from, to: to), let role = self[folder] { next.set(moved, role) }
+            if let moved = FolderPaths.following(folder, from: from, to: to), let role = self[folder] {
+                next.set(moved, role)
+            }
         }
         return next
     }
@@ -73,10 +77,12 @@ extension LibraryDetails {
         }
         if var books = file["books"] as? [String: Any] {
             // A leftover entry for a place a moved book arrives at belongs to a folder that is gone.
-            let arriving = Set(books.values.compactMap { ($0 as? [String: Any])?["path"] as? String }
-                .compactMap { FolderPaths.following($0, from: from, to: to) })
+            let arriving = Set(
+                books.values.compactMap { ($0 as? [String: Any])?["path"] as? String }
+                    .compactMap { FolderPaths.following($0, from: from, to: to) })
             for (key, value) in books {
-                guard let path = (value as? [String: Any])?["path"] as? String, FolderPaths.following(path, from: from, to: to) == nil,
+                guard let path = (value as? [String: Any])?["path"] as? String,
+                    FolderPaths.following(path, from: from, to: to) == nil,
                     arriving.contains(path)
                 else { continue }
                 books[key] = nil
@@ -98,7 +104,9 @@ extension LibraryDetails {
             order = Self.following(order, from: from, to: to)
             let (oldParent, newParent) = (FolderPaths.parent(from), FolderPaths.parent(to))
             let (oldName, newName) = (FolderPaths.name(from), FolderPaths.name(to))
-            if oldParent == newParent, oldName != newName, var names = order[oldParent] as? [String], names.contains(oldName) {
+            if oldParent == newParent, oldName != newName, var names = order[oldParent] as? [String],
+                names.contains(oldName)
+            {
                 // A rename keeps the place in line, and a name already listed is not listed twice.
                 var seen = false
                 names = names.compactMap { name in
@@ -117,7 +125,8 @@ extension LibraryDetails {
         }
         let next = try write(file)
         // A file that already said it keeps its own bytes.
-        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:])
+            ? text : next
     }
 }
 
@@ -137,22 +146,30 @@ extension LibraryDetails {
             }
         }
         for key in ["binders", "order"] {
-            if let entries = file[key] as? [String: Any] { file[key] = entries.filter { !FolderPaths.isInside($0.key, folder) } }
+            if let entries = file[key] as? [String: Any] {
+                file[key] = entries.filter { !FolderPaths.isInside($0.key, folder) }
+            }
         }
         let next = try write(file)
-        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:])
+            ? text : next
     }
 
     /// A dictionary keyed by folder path after `from` became `to`: what moved always wins over a leftover entry already
     /// at the new place, whatever the order the dictionary is read in.
     fileprivate static func following(_ entries: [String: Any], from: String, to: String) -> [String: Any] {
-        var result = entries.filter { FolderPaths.following($0.key, from: from, to: to) == nil && !FolderPaths.isInside($0.key, to) }
+        var result = entries.filter {
+            FolderPaths.following($0.key, from: from, to: to) == nil && !FolderPaths.isInside($0.key, to)
+        }
         for (key, value) in entries {
             if let moved = FolderPaths.following(key, from: from, to: to) { result[moved] = value }
         }
         // Entries already inside the new place that did not come from the moved folder are kept only if nothing moved there.
-        for (key, value) in entries where FolderPaths.following(key, from: from, to: to) == nil && FolderPaths.isInside(key, to) {
-            if result[key] == nil && !entries.keys.contains(where: { FolderPaths.following($0, from: from, to: to) == key }) {
+        for (key, value) in entries
+        where FolderPaths.following(key, from: from, to: to) == nil && FolderPaths.isInside(key, to) {
+            if result[key] == nil
+                && !entries.keys.contains(where: { FolderPaths.following($0, from: from, to: to) == key })
+            {
                 result[key] = value
             }
         }
@@ -168,7 +185,9 @@ struct PendingMove: Codable, Equatable {
     init(from: String, to: String) { (self.from, self.to) = (from, to) }
 
     init?(text: String) {
-        guard let value = try? JSONDecoder().decode(PendingMove.self, from: Data(text.utf8)) else { return nil }
+        guard let value = try? JSONDecoder().decode(PendingMove.self, from: Data(text.utf8)) else {
+            return nil
+        }
         self = value
     }
 
@@ -245,13 +264,17 @@ extension LibraryDetails {
         let file = try object(text)
         var found = Set<String>()
         for value in (file["books"] as? [String: Any] ?? [:]).values {
-            if let path = (value as? [String: Any])?["path"] as? String, let spelling = FolderSpelling.stored(in: path, forFolder: folder) {
+            if let path = (value as? [String: Any])?["path"] as? String,
+                let spelling = FolderSpelling.stored(in: path, forFolder: folder)
+            {
                 found.insert(spelling)
             }
         }
         for key in ["binders", "order"] {
             for path in (file[key] as? [String: Any] ?? [:]).keys {
-                if let spelling = FolderSpelling.stored(in: path, forFolder: folder) { found.insert(spelling) }
+                if let spelling = FolderSpelling.stored(in: path, forFolder: folder) {
+                    found.insert(spelling)
+                }
             }
         }
         return found
@@ -299,6 +322,7 @@ extension LibraryDetails {
             file["order"] = order
         }
         let next = try write(file)
-        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:]) ? text : next
+        return NSDictionary(dictionary: (try? object(next)) ?? [:]).isEqual(to: (try? object(text)) ?? [:])
+            ? text : next
     }
 }

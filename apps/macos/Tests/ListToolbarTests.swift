@@ -11,9 +11,12 @@ import Testing
 @MainActor
 struct ListToolbarTests {
     private let toggle = "toggle", divider = "divider"
-    private let space = ListToolbar.flexibleSpace, options = ListToolbar.viewOptions, add = ListToolbar.add, task = ListToolbar.newTask
+    private let space = ListToolbar.flexibleSpace, options = ListToolbar.viewOptions, add = ListToolbar.add,
+        task = ListToolbar.newTask
 
-    private func situation(_ change: (inout ListToolbar.Situation) -> Void = { _ in }) -> ListToolbar.Situation {
+    private func situation(_ change: (inout ListToolbar.Situation) -> Void = { _ in })
+        -> ListToolbar.Situation
+    {
         var value = ListToolbar.Situation()
         change(&value)
         return value
@@ -21,7 +24,9 @@ struct ListToolbarTests {
 
     /// Applies a plan the way the window does.
     private func apply(_ current: [String], wanted: [String]) -> [String] {
-        guard let plan = ListToolbar.plan(current: current, toggle: toggle, wanted: wanted) else { return current }
+        guard let plan = ListToolbar.plan(current: current, toggle: toggle, wanted: wanted) else {
+            return current
+        }
         var items = current
         for index in plan.remove { items.remove(at: index) }
         items.insert(contentsOf: plan.insert, at: plan.insertAt)
@@ -33,7 +38,12 @@ struct ListToolbarTests {
         #expect(ListToolbar.wanted(situation { $0.showingTasks = true }) == [space, options, task])
         #expect(ListToolbar.wanted(situation { $0.showingDeleted = true }).isEmpty)
         #expect(ListToolbar.wanted(situation { $0.listHidden = true }) == [add])
-        #expect(ListToolbar.wanted(situation { $0.listHidden = true; $0.showingDeleted = true }) == [add])
+        #expect(
+            ListToolbar.wanted(
+                situation {
+                    $0.listHidden = true
+                    $0.showingDeleted = true
+                }) == [add])
         #expect(ListToolbar.wanted(situation { $0.focusMode = true }).isEmpty)
         #expect(ListToolbar.wanted(situation { $0.hasLibrary = false }).isEmpty)
     }
@@ -50,10 +60,14 @@ struct ListToolbarTests {
 
     @Test func movingBetweenPlacesSwapsOnlyWhatChanges() {
         let notes = [toggle, space, options, add, divider, "state"]
-        #expect(apply(notes, wanted: [space, options, task]) == [toggle, space, options, task, divider, "state"])
+        #expect(
+            apply(notes, wanted: [space, options, task]) == [toggle, space, options, task, divider, "state"])
         #expect(apply(notes, wanted: []) == [toggle, divider, "state"])
         #expect(apply(notes, wanted: [add]) == [toggle, add, divider, "state"])
-        #expect(apply([toggle, add, divider], wanted: [space, options, add]) == [toggle, space, options, add, divider])
+        #expect(
+            apply([toggle, add, divider], wanted: [space, options, add]) == [
+                toggle, space, options, add, divider,
+            ])
         #expect(apply([toggle, divider], wanted: [add]) == [toggle, add, divider])
     }
 
@@ -116,7 +130,8 @@ struct ListToolbarTests {
         #expect(allowed("wordCount", at: 0))
         #expect(allowed("wordCount", at: 5))
         #expect(allowed(options, at: 2))
-        #expect(ListToolbar.allowsInsertion(of: "x", at: 1, in: ["a", "b"], toggle: toggle, divider: divider))
+        #expect(
+            ListToolbar.allowsInsertion(of: "x", at: 1, in: ["a", "b"], toggle: toggle, divider: divider))
     }
 
     @Test func openingTasksWithTheSameNoteOpenIsSeenByTheWindow() async {
@@ -130,7 +145,9 @@ struct ListToolbarTests {
                 _ = rig.model.showingTasks
                 _ = rig.model.showingDeleted
                 _ = rig.model.newNoteFolder
-            } onChange: { told.add() }
+            } onChange: {
+                told.add()
+            }
         }
         arm()
         await rig.model.showTasks()

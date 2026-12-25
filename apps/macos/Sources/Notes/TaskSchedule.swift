@@ -15,13 +15,15 @@ extension Day {
     private static let neutral = Day.calendar(TimeZone(identifier: "UTC") ?? .current)
     func adding(days: Int) -> Day {
         let calendar = Day.neutral
-        guard let date = date(minutes: 12 * 60, calendar), let next = calendar.date(byAdding: .day, value: days, to: date)
+        guard let date = date(minutes: 12 * 60, calendar),
+            let next = calendar.date(byAdding: .day, value: days, to: date)
         else { return self }
         return Day(next, calendar)
     }
     func days(to other: Day) -> Int {
         let calendar = Day.neutral
-        guard let from = date(minutes: 12 * 60, calendar), let to = other.date(minutes: 12 * 60, calendar) else { return 0 }
+        guard let from = date(minutes: 12 * 60, calendar), let to = other.date(minutes: 12 * 60, calendar)
+        else { return 0 }
         return calendar.dateComponents([.day], from: from, to: to).day ?? 0
     }
 }
@@ -50,9 +52,11 @@ extension Repeat {
     static func named(_ rule: String, on day: Day) -> String {
         switch Repeat(rule) {
         case .weekly: "every week on \(weekdays[weekday(of: day) - 1])"
-        case .monthly(on: nil): day.day == 31 ? "every month on the last" : "every month on the \(ordinal(day.day))"
+        case .monthly(on: nil):
+            day.day == 31 ? "every month on the last" : "every month on the \(ordinal(day.day))"
         case .yearly:
-            day.month == 2 && day.day == 29 ? leapDayRule : "every \(months[day.month - 1]) on the \(ordinal(day.day))"
+            day.month == 2 && day.day == 29
+                ? leapDayRule : "every \(months[day.month - 1]) on the \(ordinal(day.day))"
         default: rule
         }
     }
@@ -82,9 +86,13 @@ extension Repeat {
 }
 
 extension TaskLine {
-    private static func clock(_ minutes: Int) -> String { String(format: "%02d:%02d", minutes / 60, minutes % 60) }
+    private static func clock(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
 
-    var schedule: Schedule { Schedule(due: due, dueMinutes: dueMinutes, reminder: reminder, repeats: repeats) }
+    var schedule: Schedule {
+        Schedule(due: due, dueMinutes: dueMinutes, reminder: reminder, repeats: repeats)
+    }
 
     /// Whether the dates of this line can be written without touching anything else.
     var canSchedule: Bool {
@@ -97,10 +105,15 @@ extension TaskLine {
     /// The line saying this instead, or nil when it cannot or already does. Only the markers at the end differ.
     func line(with next: Schedule) -> String? {
         guard canSchedule, let head, next != schedule, next.repeats == nil || next.due != nil,
-              next.repeats.map({ Repeat.follows($0, due: next.due) }) ?? true else { return nil }
+            next.repeats.map({ Repeat.follows($0, due: next.due) }) ?? true
+        else { return nil }
         var fields: [String] = []
-        if next.due != nil, let minutes = next.dueMinutes { fields.append("(due \(TaskLine.clock(minutes)))") }
-        if let reminder = next.reminder { fields.append("⏰ \(reminder.day.written) \(TaskLine.clock(reminder.minutes))") }
+        if next.due != nil, let minutes = next.dueMinutes {
+            fields.append("(due \(TaskLine.clock(minutes)))")
+        }
+        if let reminder = next.reminder {
+            fields.append("⏰ \(reminder.day.written) \(TaskLine.clock(reminder.minutes))")
+        }
         if let due = next.due { fields.append("📅 \(due.written)") }
         if let repeats = next.repeats { fields.append("🔁 \(repeats)") }
         let trail = String(line.reversed().prefix(while: \.isWhitespace).reversed())
@@ -110,7 +123,8 @@ extension TaskLine {
         let written = head + (keeps ? " " + TaskTag.written : "") + fields.map { " " + $0 }.joined() + trail
         // Read back before it is offered: "(due 17:00)" typed as text would otherwise become the time of a new date.
         guard let read = TaskLine(written, number: number), read.schedule == next, read.text == words,
-              !fields.isEmpty || read.listed else { return nil }
+            !fields.isEmpty || read.listed
+        else { return nil }
         return written
     }
 
@@ -125,7 +139,8 @@ extension TaskLine {
     /// Nil when the rule cannot be followed.
     func advanced(now: Date, calendar: Calendar) -> String? {
         guard canSchedule, !done, let due, let repeats, let parts = Repeat.split(repeats),
-              var rule = Repeat(parts.rule) else { return nil }
+            var rule = Repeat(parts.rule)
+        else { return nil }
         var spelled = parts.rule
         let anchor = parts.movedFrom ?? due
         if rule == .yearly { spelled = Repeat.yearlyRule(for: anchor) }
@@ -135,13 +150,17 @@ extension TaskLine {
         let today = Day(now, calendar)
         var next = rule.next(after: anchor)
         // A daily or weekly rule left for years starts at its last date up to today, not one step at a time.
-        let step: Int? = switch rule {
-        case .daily: 1
-        case .weekly, .weeklyOn: 7
-        default: nil
-        }
+        let step: Int? =
+            switch rule {
+            case .daily: 1
+            case .weekly, .weeklyOn: 7
+            default: nil
+            }
         if let step, next < today { next = next.adding(days: next.days(to: today) / step * step) }
-        while next < today || (next == today && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false)) {
+        while next < today
+            || (next == today
+                && !(dueMinutes.flatMap { next.date(minutes: $0, calendar) }.map { $0 > now } ?? false))
+        {
             let later = rule.next(after: next)
             guard later > next else { return nil }
             next = later
@@ -150,7 +169,9 @@ extension TaskLine {
         if let until = parts.until, next > until { return checked(true) }
         var moved = schedule
         (moved.due, moved.repeats) = (next, Repeat.joined(spelled, until: parts.until))
-        moved.reminder = reminder.map { Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes) }
+        moved.reminder = reminder.map {
+            Moment(day: $0.day.adding(days: due.days(to: next)), minutes: $0.minutes)
+        }
         return line(with: moved)
     }
 }
@@ -171,12 +192,14 @@ enum DateChange {
         var next = edited
         var movesReminder = false
         if let reminder = old.reminder, edited.reminder == reminder {
-            next.reminder = Moment(day: reminder.day.adding(days: from.days(to: to)), minutes: reminder.minutes)
+            next.reminder = Moment(
+                day: reminder.day.adding(days: from.days(to: to)), minutes: reminder.minutes)
             movesReminder = true
         }
         let followed = Repeat.respelled(old.rule, for: to)
         // No repeat any more, or one the person chose in this edit; a daily rule means the same either way.
-        guard next.repeats != nil, next.rule == old.rule || next.rule == followed, Repeat(old.rule) != .daily else {
+        guard next.repeats != nil, next.rule == old.rule || next.rule == followed, Repeat(old.rule) != .daily
+        else {
             self = .write(next)
             return
         }
@@ -194,18 +217,22 @@ enum DateChange {
         only.repeats = Repeat.joined(kept, until: next.until, movedFrom: to < original ? original : nil)
         func following(_ schedule: Schedule) -> Day? {
             guard let line = task.line(with: schedule),
-                  let done = TaskLine(line, number: task.number)?.completion(now: now, calendar: calendar),
-                  let read = TaskLine(done, number: task.number), !read.done else { return nil }
+                let done = TaskLine(line, number: task.number)?.completion(now: now, calendar: calendar),
+                let read = TaskLine(done, number: task.number), !read.done
+            else { return nil }
             return read.due
         }
-        let onlyNext = following(only), allNext = following(all)
+        let onlyNext = following(only)
+        let allNext = following(all)
         // A postponed date put back on the rule's days: nothing lies between, so no original day is needed. With both
         // completions final the two can still differ once the end day is moved later, so that is asked about.
         guard !sameDays || onlyNext != allNext || onlyNext == nil else {
             self = .write(all)
             return
         }
-        self = .ask(RepeatMove(only: only, all: all, onlyNext: onlyNext, allNext: allNext, movesReminder: movesReminder))
+        self = .ask(
+            RepeatMove(
+                only: only, all: all, onlyNext: onlyNext, allNext: allNext, movesReminder: movesReminder))
     }
 }
 
@@ -241,8 +268,11 @@ enum Snooze: String, CaseIterable {
         case .tenMinutes: return now.addingTimeInterval(10 * 60)
         case .hour: return now.addingTimeInterval(60 * 60)
         case .evening:
-            return today.date(minutes: AppConfig.snoozeHours.evening * 60, calendar).flatMap { $0 > now ? $0 : nil }
-        case .morning: return today.adding(days: 1).date(minutes: AppConfig.snoozeHours.morning * 60, calendar)
+            return today.date(minutes: AppConfig.snoozeHours.evening * 60, calendar).flatMap {
+                $0 > now ? $0 : nil
+            }
+        case .morning:
+            return today.adding(days: 1).date(minutes: AppConfig.snoozeHours.morning * 60, calendar)
         }
     }
 }
@@ -274,7 +304,8 @@ struct TaskAlert: Equatable, Identifiable {
     /// Reminders still to come, soonest first. A conflict copy holds the same lines and alerts for none of them.
     /// What Settings says about how much is really waiting. macOS holds only so many, and only the running app adds more.
     static func coverage(scheduled: Int, total: Int, unread: Bool) -> String {
-        var text = scheduled < total
+        var text =
+            scheduled < total
             ? "Scheduled on this Mac: \(scheduled) of \(total) upcoming reminders. The later ones are scheduled only while Commonplace is open, so open it now and then."
             : "Scheduled on this Mac: \(scheduled)."
         if unread { text += " Some notes could not be read, so their reminders may be missing." }
@@ -282,7 +313,8 @@ struct TaskAlert: Equatable, Identifiable {
     }
 
     static func plan(
-        _ tasks: [NoteTask], allowed: Bool, overrides: [String: Bool] = [:], snoozed: [String: Date] = [:], now: Date,
+        _ tasks: [NoteTask], allowed: Bool, overrides: [String: Bool] = [:], snoozed: [String: Date] = [:],
+        now: Date,
         calendar: Calendar, limit: Int = AppConfig.pendingAlerts
     ) -> [TaskAlert] {
         var found: [String: TaskAlert] = [:]
@@ -298,7 +330,8 @@ struct TaskAlert: Equatable, Identifiable {
             let count = seen[line, default: 1]
             let id = count == 1 ? line : "\(line):\(count)"
             let snooze = snoozed[id].flatMap { $0 > now ? $0 : nil }
-            guard let fire = snooze ?? reminder.day.date(minutes: reminder.minutes, calendar), fire > now else { continue }
+            guard let fire = snooze ?? reminder.day.date(minutes: reminder.minutes, calendar), fire > now
+            else { continue }
             found[id] = TaskAlert(id: id, item: item, fire: fire, ambiguous: alike[line, default: 0] > 1)
         }
         return Array(found.values.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }.prefix(limit))
@@ -313,8 +346,10 @@ struct TaskAlert: Equatable, Identifiable {
 
     /// Stands for a note's path, however its name is spelled in Unicode.
     static func digest(path: String) -> String {
-        SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8)).map { String(format: "%02x", $0) }
-            .joined()
+        SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8)).map {
+            String(format: "%02x", $0)
+        }
+        .joined()
     }
 
     /// Tells an unchanged request from one to replace: what it shows and does, and where its note is.
@@ -349,7 +384,9 @@ struct TaskAlert: Equatable, Identifiable {
     /// Undo, here or in the editor, finds it again.
     static func moved(_ overrides: [String: Bool], from old: String, to new: String) -> [String: Bool] {
         var next = overrides
-        for (key, choice) in overrides where parts(key).alert == old { next[new + key.dropFirst(old.count)] = choice }
+        for (key, choice) in overrides where parts(key).alert == old {
+            next[new + key.dropFirst(old.count)] = choice
+        }
         return next
     }
 
@@ -369,14 +406,17 @@ struct TaskAlert: Equatable, Identifiable {
     /// Puts an earlier choice back on a line whose note may have been renamed since: nothing made under the old
     /// path may outlive it, or the reminders would bring that back under the new one.
     static func restoring(
-        _ choice: Bool?, in overrides: [String: Bool], id: String, from old: String, to path: String, written: String?
+        _ choice: Bool?, in overrides: [String: Bool], id: String, from old: String, to path: String,
+        written: String?
     ) -> [String: Bool] {
         let cleared = choosing(nil, in: overrides, id: id, path: old, written: nil)
         return choosing(choice, in: cleared, id: id, path: path, written: written)
     }
 
     /// Choices whose task is gone, keeping those an Undo could bring back. Only for a complete read of the library.
-    static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String: Bool] {
+    static func pruned(_ overrides: [String: Bool], tasks: [NoteTask], keeping: Set<String> = []) -> [String:
+        Bool]
+    {
         let present = Set(tasks.map { id(note: $0.noteID, line: $0.task.line) }).union(keeping)
         return overrides.filter { present.contains(parts($0.key).alert) }
     }
@@ -387,14 +427,16 @@ struct TaskAlert: Equatable, Identifiable {
 enum WrittenID {
     static func declared(in text: String) -> String? {
         let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        guard lines.first == "---", let end = lines.dropFirst().firstIndex(where: { $0 == "---" || $0 == "..." })
+        guard lines.first == "---",
+            let end = lines.dropFirst().firstIndex(where: { $0 == "---" || $0 == "..." })
         else { return nil }
         for line in lines[1..<end] {
             for key in ["id:", "\"id\":", "'id':"] where line.hasPrefix(key) {
                 var value = line.dropFirst(key.count)
                 guard value.first.map({ $0 == " " || $0 == "\t" }) ?? false else { continue }
                 if let comment = value.range(of: " #") { value = value[..<comment.lowerBound] }
-                let id = value.trimmingCharacters(in: CharacterSet.whitespaces.union(.init(charactersIn: "\"'")))
+                let id = value.trimmingCharacters(
+                    in: CharacterSet.whitespaces.union(.init(charactersIn: "\"'")))
                 return id.isEmpty ? nil : id.lowercased()
             }
         }
@@ -414,9 +456,12 @@ struct AlertCleanup {
     /// The `id:` written in each read file that has one, by path digest. A copy's differs from the id it has now.
     var written: [String: String]
 
-    init(unread paths: Set<String>?, read notes: [String: String] = [:], written ids: [String: String] = [:]) {
+    init(unread paths: Set<String>?, read notes: [String: String] = [:], written ids: [String: String] = [:])
+    {
         func digests(_ values: [String: String]) -> [String: String] {
-            Dictionary(values.map { (TaskAlert.digest(path: $0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+            Dictionary(
+                values.map { (TaskAlert.digest(path: $0.key), $0.value) },
+                uniquingKeysWith: { first, _ in first })
         }
         unread = paths.map { Set($0.map(TaskAlert.digest(path:))) }
         (read, written) = (digests(notes), digests(ids))
@@ -450,10 +495,13 @@ struct AlertCleanup {
         if let after, after != before || after.kind != .info {
             // "Its line changed" already says the task was left alone.
             let sentence = title + "."
-            guard after != NotesModel.taskNotFoundNotice, !after.message.contains(sentence) else { return nil }
+            guard after != NotesModel.taskNotFoundNotice, !after.message.contains(sentence) else {
+                return nil
+            }
             let message = [after.message, sentence].filter { !$0.isEmpty }.joined(separator: " ")
             return Notice(
-                kind: after.kind, title: after.title, message: message, undo: after.undo, reveal: after.reveal)
+                kind: after.kind, title: after.title, message: message, undo: after.undo, reveal: after.reveal
+            )
         }
         let message: String
         if !opened {
@@ -476,7 +524,9 @@ struct AlertCleanup {
     }
 
     /// `path` is the alert's digest and `written` the id its file declared; alerts from an earlier build have no path.
-    func answer(_ tasks: [NoteTask], note: String, id: String, path: String?, written declared: String? = nil) -> Answer {
+    func answer(_ tasks: [NoteTask], note: String, id: String, path: String?, written declared: String? = nil)
+        -> Answer
+    {
         let found = TaskAlert.match(tasks, note: note, id: id)
         guard let path else { return complete ? .open(found) : .unreadable }
         if read[path] == nil, isUnread(path) { return .unreadable }
@@ -497,7 +547,9 @@ struct AlertCleanup {
         if read[path] != nil {
             // A copy, or a note whose id the core replaces, has a new id each launch and the same written one.
             if declared != nil && written[path] == declared { return path }
-            if written[path] == note || read[path] == note || (written[path] == nil && declaring.isEmpty) { return path }
+            if written[path] == note || read[path] == note || (written[path] == nil && declaring.isEmpty) {
+                return path
+            }
         }
         if declaring.count == 1 { return declaring[0] }
         return read[path] == nil ? only(note) : nil
@@ -535,14 +587,18 @@ struct AlertCleanup {
     /// Stored snoozes and choices under the id their file has now. A renamed file is followed only once every note was
     /// read, and only when exactly one file declares its written id or, its old path being gone, has its id now.
     /// `homes` is where an earlier build kept each line's file. Of two that meet, the current one stays.
-    func following<Value>(_ stored: [String: Value], tasks: [NoteTask], homes: [String: String] = [:]) -> [String: Value] {
-        var kept: [String: Value] = [:], moved: [String: Value] = [:]
+    func following<Value>(_ stored: [String: Value], tasks: [NoteTask], homes: [String: String] = [:])
+        -> [String: Value]
+    {
+        var kept: [String: Value] = [:]
+        var moved: [String: Value] = [:]
         for (key, value) in stored {
             var (alert, file) = TaskAlert.parts(key)
             if file == nil {
                 let line = TaskAlert.lineID(alert)
-                let paths = Set(tasks.filter { TaskAlert.id(note: $0.noteID, line: $0.task.line) == line }
-                    .map { TaskAlert.digest(path: $0.path) })
+                let paths = Set(
+                    tasks.filter { TaskAlert.id(note: $0.noteID, line: $0.task.line) == line }
+                        .map { TaskAlert.digest(path: $0.path) })
                 // Guessed from the lines only when no copy can be hiding among unread notes.
                 if let path = homes[line] ?? (complete && paths.count == 1 ? paths.first : nil) {
                     file = (path, written[path])
@@ -575,7 +631,9 @@ struct AlertCleanup {
     /// Those that may be applied now, by alert id: each only to the file it was made in, and only once that was read.
     func applicable<Value>(_ stored: [String: Value], tasks: [NoteTask]) -> [String: Value] {
         var lines: [String: String] = [:]
-        for item in tasks { lines[TaskAlert.id(note: item.noteID, line: item.task.line)] = TaskAlert.digest(path: item.path) }
+        for item in tasks {
+            lines[TaskAlert.id(note: item.noteID, line: item.task.line)] = TaskAlert.digest(path: item.path)
+        }
         var found: [String: Value] = [:]
         for (key, value) in stored {
             let (alert, file) = TaskAlert.parts(key)
@@ -600,7 +658,8 @@ struct AlertCleanup {
                 let alert = TaskAlert.parts($0.key).alert
                 return (open.contains(alert) || rewritten.contains(alert)) && $0.value > now
             },
-            TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten))
+            TaskAlert.pruned(overrides, tasks: tasks, keeping: rewritten)
+        )
     }
 
     private func isUnread(_ path: String?) -> Bool {
@@ -630,7 +689,8 @@ struct AlertCleanup {
         _ waiting: [String: Request], upcoming: [TaskAlert], allowed: Bool, overrides: [String: Bool],
         stored: [String: Bool] = [:], showsContent: Bool, limit: Int
     ) -> Pass {
-        let paths = Dictionary(uniqueKeysWithValues: upcoming.map { ($0.id, TaskAlert.digest(path: $0.item.path)) })
+        let paths = Dictionary(
+            uniqueKeysWithValues: upcoming.map { ($0.id, TaskAlert.digest(path: $0.item.path)) })
         // Not replaced by the same line in another file: a copy of a note can stand in under its id.
         let held = waiting.filter { isUnread($0.value.path) && paths[$0.key] != $0.value.path }
         var made: [String: Bool] = [:]

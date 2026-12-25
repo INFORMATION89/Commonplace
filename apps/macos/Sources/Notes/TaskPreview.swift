@@ -30,21 +30,25 @@ struct TaskPreview: Equatable {
         guard tagged || markers.contains(where: { preview.marked($0) }) else { return nil }
         let day = Day.calendar(calendar.timeZone)
         // A whole task line is read by the task parser. The core's preview may have dropped the list mark or the box.
-        let line = preview.firstMatch(of: /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/) != nil ? preview : "- [ ] " + preview
+        let line =
+            preview.firstMatch(of: /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/) != nil
+            ? preview : "- [ ] " + preview
         var result: TaskPreview
         if let task = TaskLine(line, number: 0), task.head != nil {
             result = TaskPreview(text: task.title)
             result.reminder = task.reminder != nil
             result.repeats = task.repeats != nil
-            if let due = task.due { result.date = short(due, now: now, calendar: day, locale: calendar.locale) }
-            else if let moment = task.reminder {
+            if let due = task.due {
+                result.date = short(due, now: now, calendar: day, locale: calendar.locale)
+            } else if let moment = task.reminder {
                 result.date = short(moment.day, now: now, calendar: day, locale: calendar.locale)
                 result.dateIsReminder = true
             }
         } else {
             result = cut(preview, now: now, calendar: day, locale: calendar.locale)
         }
-        result.text = result.text.replacing(/\s*#task(?![\w-])/, with: "").trimmingCharacters(in: .whitespaces)
+        result.text = result.text.replacing(/\s*#task(?![\w-])/, with: "").trimmingCharacters(
+            in: .whitespaces)
         // Only a bare tag or marker would leave nothing to show: keep the preview as it was.
         return result.text.isEmpty ? nil : result
     }
@@ -63,8 +67,9 @@ struct TaskPreview: Equatable {
             guard let at = rest.firstIndex(where: { $0.unicodeScalars.contains(mark) }) else { return nil }
             return rest[at...].firstMatch(of: /\d{4}-\d{2}-\d{2}/).flatMap { Day(String($0.output)) }
         }
-        if let due = day(after: "📅") { result.date = short(due, now: now, calendar: calendar, locale: locale) }
-        else if let moment = day(after: "⏰") {
+        if let due = day(after: "📅") {
+            result.date = short(due, now: now, calendar: calendar, locale: locale)
+        } else if let moment = day(after: "⏰") {
             result.date = short(moment, now: now, calendar: calendar, locale: locale)
             result.dateIsReminder = true
         }
@@ -73,8 +78,11 @@ struct TaskPreview: Equatable {
 
     /// "Jan 4", with the year when it is not this one.
     static func short(_ day: Day, now: Date, calendar: Calendar, locale: Locale?) -> String {
-        guard let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) else { return "" }
-        var style = Date.FormatStyle(locale: locale ?? .current, calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
+        guard let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day))
+        else { return "" }
+        var style = Date.FormatStyle(
+            locale: locale ?? .current, calendar: calendar, timeZone: calendar.timeZone
+        ).month(.abbreviated).day()
         if !calendar.isDate(date, equalTo: now, toGranularity: .year) { style = style.year() }
         return date.formatted(style)
     }

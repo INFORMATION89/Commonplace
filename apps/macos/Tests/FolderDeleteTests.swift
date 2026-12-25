@@ -26,13 +26,16 @@ private struct Library {
     init() throws {
         folder = try Folder()
         store = try NoteStore(paths: folder.paths)
-        model = NotesModel(store: store, page: page, places: places, sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+        model = NotesModel(
+            store: store, page: page, places: places,
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
         page.model = model
     }
 
     func write(_ path: String, _ text: String) throws {
         let file = folder.file(path)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: file)
     }
 
@@ -41,7 +44,9 @@ private struct Library {
         try write(path, "---\r\nid: \(real(id))\r\n---\r\n\r\nWords of \(id)  \r\nno newline at the end")
     }
 
-    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: folder.file(path).path(percentEncoded: false)) }
+    func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder.file(path).path(percentEncoded: false))
+    }
 
     func files() throws -> [String: Data] {
         var all: [String: Data] = [:]
@@ -62,7 +67,9 @@ private struct Library {
 
 @MainActor
 struct FolderDeleteTests {
-    private let roles: [String: LibraryRoles.Role] = ["Home": .binder, "Home/Trips": .book, "Home/Trips/Spare": .book, "Homework": .binder]
+    private let roles: [String: LibraryRoles.Role] = [
+        "Home": .binder, "Home/Trips": .book, "Home/Trips/Spare": .book, "Homework": .binder,
+    ]
 
     private func nested() async throws -> Library {
         let library = try Library()
@@ -71,7 +78,8 @@ struct FolderDeleteTests {
         try library.note("Home/Trips/Deep/Er/C.md", "c")
         try library.note("Homework/D.md", "d")
         try library.write("Home/.DS_Store", "finder")
-        try FileManager.default.createDirectory(at: library.folder.file("Home/Trips/Spare"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: library.folder.file("Home/Trips/Spare"), withIntermediateDirectories: true)
         try await library.start(roles: roles)
         return library
     }
@@ -79,7 +87,9 @@ struct FolderDeleteTests {
     @Test func nestedFoldersGoAndUndoBringsBackEveryByteAndRole() async throws {
         let library = try await nested()
         defer { library.folder.remove() }
-        let details = #"{"binders":{"Home":{"color":"wada-carmine"}},"format":1,"order":{"":["Homework","Home"]}}"# + "\n"
+        let details =
+            #"{"binders":{"Home":{"color":"wada-carmine"}},"format":1,"order":{"":["Homework","Home"]}}"#
+            + "\n"
         _ = try library.store.saveLibrary(details, baseHash: try library.store.readLibrary().hash)
         let before = try library.files()
         #expect(library.model.folderDeletion("Home")?.notes == ["a", "b", "c"].map(real))
@@ -155,7 +165,8 @@ struct FolderDeleteTests {
     @Test func anEmptyFolderGoesAndUndoMakesItAgain() async throws {
         let library = try Library()
         defer { library.folder.remove() }
-        try FileManager.default.createDirectory(at: library.folder.file("Empty/Inner"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: library.folder.file("Empty/Inner"), withIntermediateDirectories: true)
         try await library.start(roles: ["Empty": .binder, "Empty/Inner": .book, "Bare": .book])
         try await library.delete("Empty")
         try await library.delete("Bare")
@@ -173,16 +184,22 @@ struct FolderDeleteTests {
         let outside = library.folder.root.appending(path: "outside")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try Data("theirs".utf8).write(to: outside.appending(path: "keep.md"))
-        try FileManager.default.createDirectory(at: outside.appending(path: "empty"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: library.folder.file("Home/Trips/Deep/link"), withDestinationURL: outside)
+        try FileManager.default.createDirectory(
+            at: outside.appending(path: "empty"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: library.folder.file("Home/Trips/Deep/link"), withDestinationURL: outside)
         #expect(library.model.folderDeletion("Home")?.hasOtherFiles == true)
         #expect(library.model.folderDeletion("Homework")?.hasOtherFiles == false)
         try await library.delete("Home")
         #expect(library.exists("Home/Trips/photo.png"))
         #expect(library.exists("Home/.hidden"))
         #expect(library.exists("Home/Trips/Deep/link"))
-        #expect(FileManager.default.fileExists(atPath: outside.appending(path: "keep.md").path(percentEncoded: false)))
-        #expect(FileManager.default.fileExists(atPath: outside.appending(path: "empty").path(percentEncoded: false)))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: outside.appending(path: "keep.md").path(percentEncoded: false)))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: outside.appending(path: "empty").path(percentEncoded: false)))
         #expect(!library.exists("Home/Trips/Spare"))
         #expect(!library.exists("Home/Trips/B.md"))
         #expect(library.model.notice?.kind == .warning)
@@ -238,7 +255,9 @@ struct FolderDeleteTests {
         #expect(library.model.openID == nil)
         #expect(library.places.value == nil)
         await library.model.undoLast()
-        #expect(library.folder.bytes("Home/Trips/B.md") == Data("---\nid: \(real("b"))\n---\ntyped just now\n".utf8))
+        #expect(
+            library.folder.bytes("Home/Trips/B.md")
+                == Data("---\nid: \(real("b"))\n---\ntyped just now\n".utf8))
     }
 
     /// Opens B and types into it without saving.
@@ -284,7 +303,9 @@ struct FolderDeleteTests {
     @Test func aWindowThatCannotLetGoDeletesNothing() async throws {
         let library = try await nested()
         defer { library.folder.remove() }
-        library.model.claim = { $0 == real("c") ? Notice(kind: .error, title: "Not saved", message: "Try again.") : nil }
+        library.model.claim = {
+            $0 == real("c") ? Notice(kind: .error, title: "Not saved", message: "Try again.") : nil
+        }
         let before = try library.files()
         try await library.delete("Home")
         #expect(try library.files() == before)

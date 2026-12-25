@@ -8,8 +8,10 @@ import Testing
 
 @MainActor struct StickyTests {
     @Test func thePapersAreTheBundledWadaValues() throws {
-        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json").standardized
-        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json")
+            .standardized
+        let json = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let colors = try #require(json["colors"] as? [[String: Any]])
         for paper in Sticky.papers {
             // The palette writes a straight apostrophe and a variant letter.
@@ -20,34 +22,51 @@ import Testing
     }
 
     @Test func anUntitledStickyIsNamedByItsText() {
-        #expect(StickyLines.of("---\nid: a\n---\n\n# Packing list\n\n- [ ] Rail pass\n") == StickyLines(first: "Packing list", second: "Rail pass"))
+        #expect(
+            StickyLines.of("---\nid: a\n---\n\n# Packing list\n\n- [ ] Rail pass\n")
+                == StickyLines(first: "Packing list", second: "Rail pass"))
         #expect(StickyLines.of("***\n![](a.png)\n") == StickyLines(first: "Image"))
         #expect(StickyLines.of("```\n```\n- [ ] \n") == StickyLines(first: "New Sticky"))
-        #expect(StickyLines.of("> Ask **Emi**\nAsk **Emi**\nsee [the map](u)") == StickyLines(first: "Ask Emi", second: "see the map"))
+        #expect(
+            StickyLines.of("> Ask **Emi**\nAsk **Emi**\nsee [the map](u)")
+                == StickyLines(first: "Ask Emi", second: "see the map"))
         #expect(StickyLines.of("https://example.com/a_b\n🎈").first == "https://example.com/a_b")
         #expect(StickyLines.isUntitled("Untitled 3") && !StickyLines.isUntitled("Untitled ideas"))
     }
 
     @Test func convertingKeepsThePaperAndWhatIsNotUnderstood() throws {
-        let before = #"{"format":1,"later":true,"stickies":{"n":{"type":"sticky","tint":"wada-new","extra":7}}}"#
+        let before =
+            #"{"format":1,"later":true,"stickies":{"n":{"type":"sticky","tint":"wada-new","extra":7}}}"#
         #expect(LibraryDetails(text: before).stickies["n"]?.paper == Sticky.papers[0])
         let plain = try LibraryDetails.text(before, sticky: false, note: "n")
         #expect(LibraryDetails(text: plain).stickies.isEmpty)
         #expect(plain.contains("\"later\"") && plain.contains("\"extra\""))
-        #expect(LibraryDetails(text: try LibraryDetails.text(plain, sticky: true, note: "n")).stickies["n"]?.tint == "wada-new")
+        #expect(
+            LibraryDetails(text: try LibraryDetails.text(plain, sticky: true, note: "n")).stickies["n"]?.tint
+                == "wada-new")
         #expect(try LibraryDetails.text(before, sticky: true, note: "n") == before)
     }
 
     @Test func theInheritedPaperFollowsTheNoteThenTheWiderScopes() {
-        let palettes: [String: [UInt32]] = ["p": [0x111111, 0x2050a0, 0xf9c1ce], "q": [0xa7d4e4], "grey": [0x202020, 0xf0f0f0]]
-        func paper(_ looks: String, _ id: String? = "n") -> UInt32? { StickyScheme(looks: looks, palettes: palettes).paper(note: id) }
-        let looks = #"{"format":1,"notes":{"n":{"document":{"palette":"q"}}},"app":{"application":{"palette":"p"}}}"#
+        let palettes: [String: [UInt32]] = [
+            "p": [0x111111, 0x2050a0, 0xf9c1ce], "q": [0xa7d4e4], "grey": [0x202020, 0xf0f0f0],
+        ]
+        func paper(_ looks: String, _ id: String? = "n") -> UInt32? {
+            StickyScheme(looks: looks, palettes: palettes).paper(note: id)
+        }
+        let looks =
+            #"{"format":1,"notes":{"n":{"document":{"palette":"q"}}},"app":{"application":{"palette":"p"}}}"#
         #expect(paper(looks) == 0xa7d4e4)
         // Another note takes the app's, and its lightest colourful one.
         #expect(paper(looks, "other") == 0xf9c1ce)
-        #expect(paper(#"{"format":1,"app":{"notebook":{"palette":"auto"},"application":{"palette":"p"}}}"#) == nil)
+        #expect(
+            paper(#"{"format":1,"app":{"notebook":{"palette":"auto"},"application":{"palette":"p"}}}"#) == nil
+        )
         #expect(paper(#"{"format":1,"app":{"application":{"palette":"grey"}}}"#) == nil)
-        #expect(paper(##"{"format":1,"app":{"application":{"palette":"mine"},"palettes":[{"id":"mine","colors":["#b5b1d8"]}]}}"##) == 0xb5b1d8)
+        #expect(
+            paper(
+                ##"{"format":1,"app":{"application":{"palette":"mine"},"palettes":[{"id":"mine","colors":["#b5b1d8"]}]}}"##
+            ) == 0xb5b1d8)
         #expect(paper(#"{"format":2,"app":{"application":{"palette":"p"}}}"#) == nil)
         #expect(paper("") == nil)
     }
@@ -94,7 +113,9 @@ import Testing
         await rig.model.setTypeFilter(.stickies)
         #expect(rig.model.notes.isEmpty)
         await rig.model.newSticky()
-        #expect(rig.model.notes.count == 1 && rig.model.typeFilter == .stickies && rig.model.countText == "1 sticky")
+        #expect(
+            rig.model.notes.count == 1 && rig.model.typeFilter == .stickies
+                && rig.model.countText == "1 sticky")
         #expect(rig.model.notice == nil)
         let focused = rig.model.titleFocus
         await rig.model.newNote()
@@ -156,7 +177,9 @@ import Testing
         #expect(throws: Never.self) { try LibraryDetails(reading: "") }
         for text in [" ", "\n\n", "{"] {
             #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails(reading: text) }
-            #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails.text(text, sticky: true, note: "n") }
+            #expect(throws: LibraryDetails.Unwritable.self) {
+                try LibraryDetails.text(text, sticky: true, note: "n")
+            }
         }
     }
 }

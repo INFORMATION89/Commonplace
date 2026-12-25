@@ -10,13 +10,19 @@ private func listed(_ line: String) -> Bool { TaskLine(line, number: 0)!.listed 
 
 struct TaskTagTests {
     @Test func onlyTheWholeTagOutsideCodeAndLinksMakesATask() {
-        for line in ["- [ ] Call #task", "- [x] #task call", "- [ ] a #task, then b", "- [ ] `x` #task", "- [ ] open ` #task"] {
+        for line in [
+            "- [ ] Call #task", "- [x] #task call", "- [ ] a #task, then b", "- [ ] `x` #task",
+            "- [ ] open ` #task",
+        ] {
             #expect(listed(line), "\(line)")
         }
         for line in [
-            "- [ ] Call", "- [ ] a #tasks", "- [ ] a #task/x", "- [ ] a #task-list", "- [ ] a #taské", "- [ ] a x#task",
-            "- [ ] a \\#task", "- [ ] `#task`", "- [ ] ``a ` #task``", "- [ ] [see #task](u)", "- [ ] [[Note #task]]",
-            "- [ ] [a](u #task)", "- [ ] #task's", "- [ ] #task😀", "- [ ] [ref #task]", "- [ ] $a #task b$", "- [ ] https://x.test/#task", "- [ ] <!-- #task -->", "- [ ] %% #task %%",
+            "- [ ] Call", "- [ ] a #tasks", "- [ ] a #task/x", "- [ ] a #task-list", "- [ ] a #taské",
+            "- [ ] a x#task",
+            "- [ ] a \\#task", "- [ ] `#task`", "- [ ] ``a ` #task``", "- [ ] [see #task](u)",
+            "- [ ] [[Note #task]]",
+            "- [ ] [a](u #task)", "- [ ] #task's", "- [ ] #task😀", "- [ ] [ref #task]", "- [ ] $a #task b$",
+            "- [ ] https://x.test/#task", "- [ ] <!-- #task -->", "- [ ] %% #task %%",
         ] {
             #expect(!listed(line), "\(line)")
         }
@@ -130,9 +136,13 @@ struct NewTaskTests {
             try mac.write("Tasks.md/inside.md", "x\n")
         } else {
             try mac.write("real.txt", "x\n")
-            try FileManager.default.createSymbolicLink(at: mac.url("Tasks.md"), withDestinationURL: mac.url("real.txt"))
+            try FileManager.default.createSymbolicLink(
+                at: mac.url("Tasks.md"), withDestinationURL: mac.url("real.txt"))
         }
-        let files = { try FileManager.default.contentsOfDirectory(atPath: mac.paths.library.path(percentEncoded: false)).sorted() }
+        let files = {
+            try FileManager.default.contentsOfDirectory(atPath: mac.paths.library.path(percentEncoded: false))
+                .sorted()
+        }
         let before = try files()
         let library = mac.paths.library
         mac.model.isNameTaken = { NewTask.isTaken($0, in: library) }
@@ -198,7 +208,8 @@ struct NewTaskTests {
     }
 
     @Test(arguments: [
-        "<DIV>\n", "<section>\n", "<table>\n<tr>\n", "<div\n class=\"x\">\n", "> <div>\n", "<div>\n<div></div>\n",
+        "<DIV>\n", "<section>\n", "<table>\n<tr>\n", "<div\n class=\"x\">\n", "> <div>\n",
+        "<div>\n<div></div>\n",
         "%% note\n", "$$\n", "text <!-- open\n",
     ])
     func anOpenBlockRefusesATask(note: String) {
@@ -207,7 +218,8 @@ struct NewTaskTests {
 
     @Test func aTagInsideClosingMarksStillCounts() {
         for words in [
-            "**Call Ana #task**", "*Call #task*", "~~Call #task~~", "==Call #task==", "Call #task…", "'a #task'",
+            "**Call Ana #task**", "*Call #task*", "~~Call #task~~", "==Call #task==", "Call #task…",
+            "'a #task'",
             "’a #task’", "Call #task<br>", "Change $20 #task to US$30",
         ] {
             #expect(TaskLine("- [ ] " + words, number: 0)!.listed, "\(words)")
@@ -217,7 +229,9 @@ struct NewTaskTests {
     @Test(.timeLimit(.minutes(1))) func longRunsOfBackticksAreQuick() {
         let ticks = "a " + String(repeating: "`", count: 100_000)
         let start = Date()
-        #expect(NewTask.appending("- [ ] b #task", to: ticks + "a\n" + String(repeating: "` ", count: 20_000)) != nil)
+        #expect(
+            NewTask.appending("- [ ] b #task", to: ticks + "a\n" + String(repeating: "` ", count: 20_000))
+                != nil)
         #expect(Date().timeIntervalSince(start) < 2)
     }
 
@@ -244,7 +258,9 @@ struct NewTaskTests {
         #expect(after != nil && after != before)
         let told = AlertCleanup.completeNotice(
             found: nil, written: false, opened: rig.model.openID == "b", before: before, after: after)
-        #expect(told?.title == after?.title && told?.message == (after?.message ?? "") + " The task was not completed.")
+        #expect(
+            told?.title == after?.title
+                && told?.message == (after?.message ?? "") + " The task was not completed.")
     }
 
     @Test func theCountLeavesPlainCheckboxesOut() async {
@@ -271,7 +287,9 @@ struct NewTaskTests {
         #expect(rig.store.notes["t"]!.text == note.text + "typed\n- [ ] one #task\n")
         // The page was given the new text, so a later save writes it back unchanged.
         await rig.model.save()
-        #expect(rig.store.notes["t"]!.text == note.text + "typed\n- [ ] one #task\n" && rig.store.notes.count == 1)
+        #expect(
+            rig.store.notes["t"]!.text == note.text + "typed\n- [ ] one #task\n" && rig.store.notes.count == 1
+        )
     }
 
     @Test func nothingIsAddedWhenTheNoteCannotBeSavedOrRead() async {

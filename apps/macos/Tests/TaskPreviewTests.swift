@@ -73,10 +73,14 @@ import Testing
     }
 
     @Test func theNoteListShowsTheTaskNotTheMarkers() {
-        let meta = NoteMeta(id: "a", path: "a.md", title: "Chores", modifiedMs: 1_800_000_000_000, hasStableId: true)
-        let rows: [ListRow] = [.note(NoteHit(meta: meta, preview: "Return the library book ⏰ 2027-01-04 09:00 #task"))]
+        let meta = NoteMeta(
+            id: "a", path: "a.md", title: "Chores", modifiedMs: 1_800_000_000_000, hasStableId: true)
+        let rows: [ListRow] = [
+            .note(NoteHit(meta: meta, preview: "Return the library book ⏰ 2027-01-04 09:00 #task"))
+        ]
         let detail = ListRow.details(
-            rows, scope: "", searching: false, pinned: [], showDates: true, compact: false, now: now, calendar: calendar)["n-a"]
+            rows, scope: "", searching: false, pinned: [], showDates: true, compact: false, now: now,
+            calendar: calendar)["n-a"]
         #expect(detail?.excerpt == "Return the library book")
         #expect(detail?.task?.date == "Jan 4")
         #expect(detail?.task?.reminder == true)

@@ -43,7 +43,8 @@ struct RowDetail: Equatable {
 enum NoteDate {
     static func short(_ ms: Int64, now: Date, calendar: Calendar) -> String {
         let date = Date(timeIntervalSince1970: Double(ms) / 1000)
-        var style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+        var style = Date.FormatStyle(
+            locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
         if calendar.isDate(date, inSameDayAs: now) {
             style = style.hour().minute()
         } else {
@@ -117,7 +118,9 @@ enum ListRow: Equatable {
             hits.sorted { a, b in
                 if sorting == .title {
                     let order = a.meta.title.localizedStandardCompare(b.meta.title)
-                    if order != .orderedSame { return order == (reversed ? .orderedDescending : .orderedAscending) }
+                    if order != .orderedSame {
+                        return order == (reversed ? .orderedDescending : .orderedAscending)
+                    }
                 } else {
                     let first = sorting == .created ? a.meta.createdMs : a.meta.modifiedMs
                     let second = sorting == .created ? b.meta.createdMs : b.meta.modifiedMs
@@ -166,7 +169,8 @@ enum ListRow: Equatable {
                 lines += sorted(byBook[path] ?? []).map(ListRow.note)
             }
         case .date:
-            let dated = sorting == .created
+            let dated =
+                sorting == .created
                 ? createdGroups(rest, now: now, calendar: calendar) : groups.filter { $0.kind != .pinned }
             for group in reversed ? dated.reversed() : dated {
                 lines.append(.heading(id: group.listID, title: group.title(now: now, calendar: calendar)))
@@ -194,7 +198,9 @@ enum ListRow: Equatable {
                 open = index
                 result[index] = .heading(id: id, title: title, count: 0)
             case .note:
-                if let open, case .heading(let id, let title, let count) = result[open] { result[open] = .heading(id: id, title: title, count: count + 1) }
+                if let open, case .heading(let id, let title, let count) = result[open] {
+                    result[open] = .heading(id: id, title: title, count: count + 1)
+                }
             case .container, .lead: break
             }
         }
@@ -213,7 +219,8 @@ enum ListRow: Equatable {
         }
         return groupNotes(
             // The core heads the groups in the order it is given the notes: newest first.
-            notes: standIns.sorted { $0.meta.modifiedMs > $1.meta.modifiedMs }, pinned: [], nowMs: Int64(now.timeIntervalSince1970 * 1000),
+            notes: standIns.sorted { $0.meta.modifiedMs > $1.meta.modifiedMs }, pinned: [],
+            nowMs: Int64(now.timeIntervalSince1970 * 1000),
             utcOffsetSeconds: Int64(calendar.timeZone.secondsFromGMT(for: now))
         ).map { group in
             var group = group
@@ -231,7 +238,8 @@ enum ListRow: Equatable {
     /// What each note row shows, by line id. `scope` is the folder the list is showing ("" for the whole library):
     /// a location the place or the heading above already says is left out.
     static func details(
-        _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool, compact: Bool,
+        _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool,
+        compact: Bool,
         now: Date, calendar: Calendar, sorting: ListSorting = .edited,
         stickies: [String: Sticky] = [:], stickyLines: [String: StickyLines] = [:]
     ) -> [String: RowDetail] {
@@ -267,7 +275,9 @@ enum ListRow: Equatable {
             }
             let folders = NoteFolders(path: hit.meta.path)
             let path = folders.names.joined(separator: "/")
-            if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line, heading != "h-book-" + path {
+            if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line,
+                heading != "h-book-" + path
+            {
                 detail.location = folders.names
             }
             // A search is by Last Edited whatever the list is sorted by.
@@ -337,7 +347,9 @@ struct ListChange: Equatable {
 extension ListRow {
     /// The binder or book row the list should be on after it changes, if any: on returning to a place, the one left
     /// from; while staying, the one the person is on, unless another note has been opened.
-    static func keptContainer(returning: Bool, remembered: String?, moved: Bool, openChanged: Bool, selected: String?) -> String? {
+    static func keptContainer(
+        returning: Bool, remembered: String?, moved: Bool, openChanged: Bool, selected: String?
+    ) -> String? {
         if returning { return remembered }
         return moved || openChanged ? nil : selected
     }

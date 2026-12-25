@@ -7,7 +7,8 @@ enum AppConfig {
     static let bundleIdentifier = "org.commonplace.mac.evaluation"
     static let dataFolderName = "Commonplace Evaluation"
     /// Shown in the About window.
-    static let aboutNote = "Evaluation library. Kept on this Mac, separate from any other version of Commonplace."
+    static let aboutNote =
+        "Evaluation library. Kept on this Mac, separate from any other version of Commonplace."
     /// Folders of other builds. This build never opens them, whatever it is told.
     static let otherFolderNames: Set<String> = ["Commonplace", "Commonplace M1 Preview"]
 
@@ -19,11 +20,11 @@ enum AppConfig {
     /// Quick Sticky text not yet in a note, under the State folder.
     static let draftFolderName = "drafts"
 
-
     static let remindersKey = (
         allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
         sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides",
-        homes: "reminders.homes")
+        homes: "reminders.homes"
+    )
     /// Trial: in a list across books (All Notes, a binder, a search), a note's title takes its book's cover color. Off, the
     /// titles are plain; nothing else depends on it.
     static let colorsTitlesByBook = true

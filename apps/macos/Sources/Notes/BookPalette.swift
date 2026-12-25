@@ -11,7 +11,9 @@ struct BookColor: Equatable {
     }
 
     init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255, blue: Double(hex & 0xff) / 255)
+        self.init(
+            red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255,
+            blue: Double(hex & 0xff) / 255)
     }
 
     init(white: Double) { self.init(red: white, green: white, blue: white) }
@@ -24,7 +26,8 @@ struct BookColor: Equatable {
 
     /// WCAG contrast ratio, 1 to 21.
     func contrast(with other: BookColor) -> Double {
-        let a = luminance, b = other.luminance
+        let a = luminance
+        let b = other.luminance
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
@@ -37,8 +40,10 @@ struct BookColor: Equatable {
 
     /// Hue, saturation and lightness, each 0 to 1 (hue as a turn).
     var hsl: (hue: Double, saturation: Double, lightness: Double) {
-        let high = max(red, green, blue), low = min(red, green, blue)
-        let lightness = (high + low) / 2, span = high - low
+        let high = max(red, green, blue)
+        let low = min(red, green, blue)
+        let lightness = (high + low) / 2
+        let span = high - low
         guard span > 0 else { return (0, 0, lightness) }
         let saturation = span / (1 - abs(2 * lightness - 1))
         var hue: Double
@@ -77,7 +82,9 @@ struct BookColor: Equatable {
     /// This color, with only its lightness changed, until it reaches `ratio` against every one of `backgrounds`: darker on
     /// light backgrounds, lighter on dark ones. A color that already does is returned as it is.
     func readable(on backgrounds: [BookColor], ratio: Double) -> BookColor {
-        func meets(_ color: BookColor) -> Bool { backgrounds.allSatisfy { color.contrast(with: $0) >= ratio } }
+        func meets(_ color: BookColor) -> Bool {
+            backgrounds.allSatisfy { color.contrast(with: $0) >= ratio }
+        }
         if meets(self) { return self }
         let towardsWhite = backgrounds.map(\.luminance).max() ?? 1 < 0.2
         let start = hsl.lightness
@@ -119,7 +126,8 @@ enum BookPalette {
     /// The pale tint of an open book's list. Light: a little of the pair's lighter color in white (less for a vivid one, so a
     /// yellow page is not a yellow wash). Dark: a little of its darker color in near-black.
     static func tint(_ pair: BookAppearance.Pair, dark: Bool) -> BookColor {
-        let cover = BookColor(hex: pair.cover), band = BookColor(hex: pair.band)
+        let cover = BookColor(hex: pair.cover)
+        let band = BookColor(hex: pair.band)
         let lighter = cover.luminance >= band.luminance ? cover : band
         let darker = cover.luminance >= band.luminance ? band : cover
         if dark { return darkList.mixed(with: darker, 0.16) }

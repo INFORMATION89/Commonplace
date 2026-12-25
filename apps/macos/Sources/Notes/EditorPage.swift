@@ -99,7 +99,9 @@ protocol EditorPage: AnyObject {
     /// `request` is the id of the `complete` message this answers, nil for any other edit. The page refuses an
     /// answer to a request it no longer waits for.
     func setTaskLine(
-        session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool, request: String?)
+        session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool,
+        request: String?
+    )
         async -> TaskEdit
     /// Starts the page afresh after it stopped or stopped answering.
     func restart()
@@ -111,7 +113,8 @@ extension EditorPage {
         async -> TaskEdit
     {
         await setTaskLine(
-            session: session, revision: revision, line: line, text: text, replacement: replacement, undo: undo,
+            session: session, revision: revision, line: line, text: text, replacement: replacement,
+            undo: undo,
             request: nil)
     }
 }

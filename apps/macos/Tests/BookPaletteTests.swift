@@ -22,13 +22,16 @@ struct BookPaletteTests {
         for pair in BookAppearance.pairs {
             for dark in [false, true] {
                 let paper = dark ? BookPalette.paper.dark : BookPalette.paper.light
-                let selected = dark ? BookPalette.unfocusedSelection.dark : BookPalette.unfocusedSelection.light
+                let selected =
+                    dark ? BookPalette.unfocusedSelection.dark : BookPalette.unfocusedSelection.light
                 let tint = BookPalette.tint(pair, dark: dark)
                 let sticky = paper.mixed(with: BookColor(hex: pair.cover), 0.1)
                 let surfaces = [paper, selected, tint, sticky]
                 let title = BookPalette.title(pair, on: surfaces)
                 for surface in surfaces {
-                    #expect(title.contrast(with: surface) >= BookPalette.textContrast, "\(pair.name) \(dark ? "dark" : "light")")
+                    #expect(
+                        title.contrast(with: surface) >= BookPalette.textContrast,
+                        "\(pair.name) \(dark ? "dark" : "light")")
                 }
             }
         }
@@ -36,8 +39,12 @@ struct BookPaletteTests {
 
     @Test func theCardOfEveryPairStandsOutFromTheSidebar() {
         for pair in BookAppearance.pairs {
-            #expect(BookPalette.card(pair, dark: false).contrast(with: BookPalette.sidebar.light) >= BookPalette.symbolContrast, "\(pair.name)")
-            #expect(BookPalette.card(pair, dark: true).contrast(with: BookPalette.sidebar.dark) >= BookPalette.symbolContrast, "\(pair.name)")
+            #expect(
+                BookPalette.card(pair, dark: false).contrast(with: BookPalette.sidebar.light)
+                    >= BookPalette.symbolContrast, "\(pair.name)")
+            #expect(
+                BookPalette.card(pair, dark: true).contrast(with: BookPalette.sidebar.dark)
+                    >= BookPalette.symbolContrast, "\(pair.name)")
         }
     }
 
@@ -58,8 +65,11 @@ struct BookPaletteTests {
             #expect(BookPalette.tint(pair, dark: false).hsl.lightness > 0.9, "\(pair.name)")
             #expect(BookPalette.tint(pair, dark: true).hsl.lightness < 0.2, "\(pair.name)")
             // Ordinary text stays readable on it: black or white at the system's own strength.
-            #expect(BookPalette.tint(pair, dark: false).contrast(with: BookColor(white: 0.1)) >= 7, "\(pair.name)")
-            #expect(BookPalette.tint(pair, dark: true).contrast(with: BookColor(white: 0.9)) >= 7, "\(pair.name)")
+            #expect(
+                BookPalette.tint(pair, dark: false).contrast(with: BookColor(white: 0.1)) >= 7, "\(pair.name)"
+            )
+            #expect(
+                BookPalette.tint(pair, dark: true).contrast(with: BookColor(white: 0.9)) >= 7, "\(pair.name)")
         }
     }
 }

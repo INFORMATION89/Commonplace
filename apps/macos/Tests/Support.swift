@@ -224,7 +224,9 @@ final class FakeStore: NoteStoring {
         var all = folders
         for entry in notes.values {
             let names = NoteFolders(path: entry.meta.path).names
-            for end in stride(from: names.count, to: 0, by: -1) { all.insert(names.prefix(end).joined(separator: "/")) }
+            for end in stride(from: names.count, to: 0, by: -1) {
+                all.insert(names.prefix(end).joined(separator: "/"))
+            }
         }
         for folder in folders {
             let parts = folder.split(separator: "/").map(String.init)
@@ -243,11 +245,16 @@ final class FakeStore: NoteStoring {
         guard existing.contains(from) else { throw VaultError.NotFound }
         if !toParent.isEmpty, !existing.contains(toParent) { throw VaultError.NotFound }
         if to == from { return to }
-        if toParent == from || toParent.hasPrefix(from + "/") { throw VaultError.InvalidName(reason: "inside itself") }
+        if toParent == from || toParent.hasPrefix(from + "/") {
+            throw VaultError.InvalidName(reason: "inside itself")
+        }
         let sameFolder = to.caseInsensitiveCompare(from) == .orderedSame
-        if !sameFolder, existing.contains(where: { $0.caseInsensitiveCompare(to) == .orderedSame }) { throw VaultError.AlreadyExists }
+        if !sameFolder, existing.contains(where: { $0.caseInsensitiveCompare(to) == .orderedSame }) {
+            throw VaultError.AlreadyExists
+        }
         func moved(_ path: String) -> String { to + path.dropFirst(from.count) }
-        for (id, entry) in notes where inside(NoteFolders(path: entry.meta.path).names.joined(separator: "/")) {
+        for (id, entry) in notes where inside(NoteFolders(path: entry.meta.path).names.joined(separator: "/"))
+        {
             notes[id]?.meta.path = moved(entry.meta.path)
         }
         folders = Set(folders.map { inside($0) ? moved($0) : $0 })
@@ -267,12 +274,17 @@ final class FakeStore: NoteStoring {
     /// What a folder is spelled on the "disk", when that differs from how it was asked for.
     var spellings: [String: String] = [:]
     var lastMovedFrom: String?
-    func diskSpelling(_ folder: String) -> String? { ambiguous.contains(folder) ? nil : spellings[folder] ?? folder }
+    func diskSpelling(_ folder: String) -> String? {
+        ambiguous.contains(folder) ? nil : spellings[folder] ?? folder
+    }
     var ambiguous: Set<String> = []
 
     func folderState(_ folder: String) -> FolderPresence {
         if broken.contains("folderState") { return .unknown }
-        if let parent = parentsFailing.first(where: { FolderPaths.parent(folder) == $0 }) { _ = parent; return .unknown }
+        if let parent = parentsFailing.first(where: { FolderPaths.parent(folder) == $0 }) {
+            _ = parent
+            return .unknown
+        }
         return allFolders.contains(folder) ? .yes : .no
     }
 
@@ -375,7 +387,9 @@ final class FakeStore: NoteStoring {
     func removeEmptyFolders(_ folder: String) -> [String] {
         let empty = allFolders.filter { path in
             FolderPaths.isInside(path, folder)
-                && !notes.values.contains { FolderPaths.isInside(NoteFolders(path: $0.meta.path).names.joined(separator: "/"), path) }
+                && !notes.values.contains {
+                    FolderPaths.isInside(NoteFolders(path: $0.meta.path).names.joined(separator: "/"), path)
+                }
         }
         folders.subtract(empty)
         return empty.sorted(by: >)
@@ -557,7 +571,8 @@ final class FakePage: EditorPage {
     /// The `complete` request the page still waits for.
     var waitingRequest: String?
     func setTaskLine(
-        session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String, undo: Bool,
+        session: String, revision wantedRevision: Int, line: Int, text wanted: String, replacement: String,
+        undo: Bool,
         request: String?
     )
         async -> TaskEdit
@@ -569,7 +584,8 @@ final class FakePage: EditorPage {
             waitingRequest = nil
         }
         var lines = taskLines
-        guard session == self.session, wantedRevision == revision, lines.indices.contains(line), lines[line] == wanted
+        guard session == self.session, wantedRevision == revision, lines.indices.contains(line),
+            lines[line] == wanted
         else { return .refused }
         // The page makes no edit of a line it would leave as it is, or of one the app may not write.
         guard replacement != wanted, undo ? allowed(replacement, wanted) : allowed(wanted, replacement) else {
@@ -591,7 +607,8 @@ final class FakePage: EditorPage {
             old[..<box] == new[..<box], old[(box + 1)...] == new[(box + 1)...]
         {
             let pair = String([old[box], new[box]].sorted())
-            return text != next && !text.contains("✅") && (text.contains("🔁") ? pair == " x" : " xX".contains(new[box]))
+            return text != next && !text.contains("✅")
+                && (text.contains("🔁") ? pair == " x" : " xX".contains(new[box]))
         }
         guard let was = parts(text), let now = parts(next) else { return false }
         let tagged =
@@ -600,11 +617,14 @@ final class FakePage: EditorPage {
         let written =
             /(?:\(due (?:[01]\d|2[0-3]):[0-5]\d\)(?=.*📅))?(?: ?⏰ \d{4}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d)?(?: ?📅 \d{4}-\d\d-\d\d)?(?: ?🔁 [A-Za-z0-9 ,!\-]+)?/
         return (was.words == now.words || tagged) && was.done == now.done && was.trail == now.trail
-            && (String(now.words) + " ").firstMatch(of: /^(?:\s*>)*\s*(?:[\-*+]|\d+[.)])\s+\[[ xX]\]\s+/) != nil
+            && (String(now.words) + " ").firstMatch(of: /^(?:\s*>)*\s*(?:[\-*+]|\d+[.)])\s+\[[ xX]\]\s+/)
+                != nil
             && (now.markers.isEmpty || now.markers.wholeMatch(of: written) != nil)
     }
 
-    private func parts(_ line: String) -> (words: Substring, markers: Substring, done: Substring, trail: Substring)? {
+    private func parts(_ line: String) -> (
+        words: Substring, markers: Substring, done: Substring, trail: Substring
+    )? {
         var words = Substring(line)
         let trail = words.suffix(words.reversed().prefix(while: \.isWhitespace).count)
         words = words.dropLast(trail.count)
@@ -632,7 +652,8 @@ final class FakePage: EditorPage {
         if seen.contains(0), let found = words.firstMatch(of: /\s*\(due (?:[01]\d|2[0-3]):[0-5]\d\)$/) {
             words = words[..<found.range.lowerBound]
         }
-        guard !words.contains(where: { "📅⏰🔁✅".contains($0) }), words.firstMatch(of: /\s\^[\w\-]+$/) == nil else {
+        guard !words.contains(where: { "📅⏰🔁✅".contains($0) }), words.firstMatch(of: /\s\^[\w\-]+$/) == nil
+        else {
             return nil
         }
         return (words, whole[words.endIndex...].drop(while: \.isWhitespace), done, trail)

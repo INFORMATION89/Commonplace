@@ -13,11 +13,13 @@ import Testing
         rig.note("a")
         await rig.model.openNote("a")
         var saves = 0
-        let result = await rig.model.quit(typed: { 0 }) {
-            saves += 1
-            if saves == 1 { rig.page.type("late words") }
-            return nil
-        }
+        let result = await rig.model.quit(
+            typed: { 0 },
+            saveQuickSticky: {
+                saves += 1
+                if saves == 1 { rig.page.type("late words") }
+                return nil
+            })
         #expect(result.allowed && saves == 2)
         #expect(rig.store.notes["a"]?.text.hasSuffix("late words") == true)
     }
@@ -34,7 +36,8 @@ import Testing
         }
         let first = await rig.model.quit(typed: { 0 }, saveQuickSticky: save)
         // Only the main editor was typing, so Quick Sticky is not brought forward (no held notice for it).
-        #expect(!first.allowed && first.held == nil && rig.model.notice?.title == "Still saving what you typed")
+        #expect(
+            !first.allowed && first.held == nil && rig.model.notice?.title == "Still saving what you typed")
         #expect(saves == AppConfig.quitPasses)
         let second = await rig.model.quit(typed: { 0 }, saveQuickSticky: save)
         #expect(second.allowed)
@@ -47,10 +50,12 @@ import Testing
         rig.note("a")
         await rig.model.openNote("a")
         var saves = 0
-        let result = await rig.model.quit(typed: { 0 }) {
-            saves += 1
-            return nil
-        }
+        let result = await rig.model.quit(
+            typed: { 0 },
+            saveQuickSticky: {
+                saves += 1
+                return nil
+            })
         #expect(result.allowed && saves == 1)
     }
 
@@ -60,7 +65,8 @@ import Testing
         rig.note("b")
         await rig.model.openNote("a")
         var free = false
-        let reason = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
+        let reason = Notice(
+            kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
         rig.model.claim = { _ in free ? nil : reason }
         await rig.model.openNote("b")
         // The reason Quick Sticky gives is the one told, never a softer one.
@@ -75,7 +81,9 @@ import Testing
         let page = FakePage()
         let drafts = QuickDraftStore(
             folder: FileManager.default.temporaryDirectory.appending(path: "drafts-\(UUID().uuidString)"))
-        let quick = QuickSession(capture: QuickCapture(store: store, drafts: drafts), page: page) { _, _ in true }
+        let quick = QuickSession(capture: QuickCapture(store: store, drafts: drafts), page: page) { _, _ in
+            true
+        }
         #expect(await quick.open())
         page.text = "first"
         quick.edited()
@@ -98,7 +106,9 @@ import Testing
         let page = FakePage()
         let drafts = QuickDraftStore(
             folder: FileManager.default.temporaryDirectory.appending(path: "drafts-\(UUID().uuidString)"))
-        let quick = QuickSession(capture: QuickCapture(store: store, drafts: drafts), page: page) { _, _ in true }
+        let quick = QuickSession(capture: QuickCapture(store: store, drafts: drafts), page: page) { _, _ in
+            true
+        }
         page.holdNextOpen = true
         let opening = Task { await quick.open() }
         for _ in 0..<8 { await Task.yield() }
@@ -162,18 +172,22 @@ import Testing
         rig.note("a")
         await rig.model.openNote("a")
         var typed = 0
-        let quick = await rig.model.quit(typed: { typed }) {
-            typed += 1
-            return nil
-        }
+        let quick = await rig.model.quit(
+            typed: { typed },
+            saveQuickSticky: {
+                typed += 1
+                return nil
+            })
         #expect(!quick.allowed && quick.held != nil)
         // Its own saved state ends the waiting, even though the main editor was quiet.
         rig.model.quickStickyResolved()
         var again = 0
-        let next = await rig.model.quit(typed: { again }) {
-            again += 1
-            return nil
-        }
+        let next = await rig.model.quit(
+            typed: { again },
+            saveQuickSticky: {
+                again += 1
+                return nil
+            })
         #expect(!next.allowed)
     }
 
@@ -185,7 +199,8 @@ import Testing
         await rig.model.jumpToNote("a")
         await rig.model.jumpToNote("b")
         #expect(rig.model.openID == "b")
-        let reason = Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
+        let reason = Notice(
+            kind: .warning, title: "Check what you typed in Quick Sticky", message: "It is in the window.")
         rig.model.claim = { _ in reason }
         await rig.model.goBack()
         #expect(rig.model.openID == "b" && rig.model.notice == reason)

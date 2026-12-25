@@ -21,7 +21,8 @@ struct Day: Comparable, Equatable, Hashable {
     init?(_ text: some StringProtocol) {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1...12).contains(parts[1]), parts[2] >= 1,
-              parts[2] <= Day.length(of: parts[1], in: parts[0]) else { return nil }
+            parts[2] <= Day.length(of: parts[1], in: parts[0])
+        else { return nil }
         self.init(year: parts[0], month: parts[1], day: parts[2])
     }
     static func length(of month: Int, in year: Int) -> Int {
@@ -32,7 +33,9 @@ struct Day: Comparable, Equatable, Hashable {
         }
     }
     func date(minutes: Int = 0, _ calendar: Calendar) -> Date? {
-        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: minutes / 60, minute: minutes % 60))
+        calendar.date(
+            from: DateComponents(year: year, month: month, day: day, hour: minutes / 60, minute: minutes % 60)
+        )
     }
 }
 
@@ -66,7 +69,8 @@ enum Repeat: Equatable {
     static func split(_ text: String) -> (rule: String, until: Day?, movedFrom: Day?)? {
         let clauses = /(.+?)(?: until (\d{4}-\d{2}-\d{2}))?(?:, moved from (\d{4}-\d{2}-\d{2}))?/
         guard let found = text.wholeMatch(of: clauses) else { return (text, nil, nil) }
-        let until = found.2.flatMap { Day($0) }, movedFrom = found.3.flatMap { Day($0) }
+        let until = found.2.flatMap { Day($0) }
+        let movedFrom = found.3.flatMap { Day($0) }
         guard (found.2 == nil) == (until == nil), (found.3 == nil) == (movedFrom == nil) else { return nil }
         // The original day is written last: anywhere else the whole text is left as written.
         guard !found.1.contains("moved from") else { return nil }
@@ -74,7 +78,8 @@ enum Repeat: Equatable {
     }
 
     static func joined(_ rule: String, until: Day?, movedFrom: Day? = nil) -> String {
-        rule + (until.map { " until \($0.written)" } ?? "") + (movedFrom.map { ", moved from \($0.written)" } ?? "")
+        rule + (until.map { " until \($0.written)" } ?? "")
+            + (movedFrom.map { ", moved from \($0.written)" } ?? "")
     }
 
     /// Whether a task due on `due` can follow this. An original day that is not after it makes no sense.
@@ -104,7 +109,8 @@ enum Repeat: Equatable {
             } else if let found = text.wholeMatch(of: /every ([A-Z][a-z]+) on the (\d{1,2})(st|nd|rd|th)/) {
                 // A day the month never has is not a rule; 2028 is a leap year.
                 guard let index = Repeat.months.firstIndex(of: String(found.1)), let day = Int(found.2),
-                      day >= 1, day <= Day.length(of: index + 1, in: 2028) else { return nil }
+                    day >= 1, day <= Day.length(of: index + 1, in: 2028)
+                else { return nil }
                 self = .annual(month: index + 1, day: day)
             } else {
                 return nil
@@ -127,14 +133,17 @@ enum Repeat: Equatable {
         case .weeklyOn(let named): return due.adding(days: (named - Repeat.weekday(of: due) + 6) % 7 + 1)
         case .monthly(let named):
             func day(_ year: Int, _ month: Int) -> Day {
-                let wanted = named ?? due.day, length = Day.length(of: month, in: year)
+                let wanted = named ?? due.day
+                let length = Day.length(of: month, in: year)
                 return Day(year: year, month: month, day: wanted == 0 ? length : min(wanted, length))
             }
             // A named day still to come this month is the next one; a date moved earlier meets it again.
             if named != nil, day(due.year, due.month) > due { return day(due.year, due.month) }
             return due.month == 12 ? day(due.year + 1, 1) : day(due.year, due.month + 1)
         case .yearly:
-            return Day(year: due.year + 1, month: due.month, day: min(due.day, Day.length(of: due.month, in: due.year + 1)))
+            return Day(
+                year: due.year + 1, month: due.month,
+                day: min(due.day, Day.length(of: due.month, in: due.year + 1)))
         case .leapDay: return Repeat.annual(month: 2, day: 29).next(after: due)
         case .annual(let month, let named):
             func day(_ year: Int) -> Day {
@@ -185,16 +194,22 @@ struct TaskLine: Equatable {
     /// byte for byte. Nil when the line cannot be told apart, or the new words would not be read back as words.
     func renamed(to typed: String) -> String? {
         guard let head else { return nil }
-        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(
+            in: .whitespaces)
         let old = editableTitle
-        guard !words.isEmpty, !old.isEmpty, !["📅", "⏰", "🔁", "✅"].contains(where: { words.marked($0) }) else { return nil }
+        guard !words.isEmpty, !old.isEmpty, !["📅", "⏰", "🔁", "✅"].contains(where: { words.marked($0) }) else {
+            return nil
+        }
         let start = head.utf8.count - text.utf8.count
         guard start >= 0, line.utf8.dropFirst(start).starts(with: old.utf8) else { return nil }
-        let next = String(decoding: line.utf8.prefix(start), as: UTF8.self) + words
+        let next =
+            String(decoding: line.utf8.prefix(start), as: UTF8.self) + words
             + String(decoding: line.utf8.dropFirst(start + old.utf8.count), as: UTF8.self)
-        guard let read = TaskLine(next, number: number), read.head != nil, read.editableTitle.utf8.elementsEqual(words.utf8),
-              read.done == done, read.due == due, read.dueMinutes == dueMinutes, read.reminder == reminder,
-              read.repeats == repeats, read.listed == listed else { return nil }
+        guard let read = TaskLine(next, number: number), read.head != nil,
+            read.editableTitle.utf8.elementsEqual(words.utf8),
+            read.done == done, read.due == due, read.dueMinutes == dueMinutes, read.reminder == reminder,
+            read.repeats == repeats, read.listed == listed
+        else { return nil }
         return next
     }
 
@@ -214,7 +229,9 @@ struct TaskLine: Equatable {
     }
 
     init?(_ line: String, number: Int) {
-        guard let box = line.wholeMatch(of: /(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)/) else { return nil }
+        guard let box = line.wholeMatch(of: /(?:\s*>)*\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)/) else {
+            return nil
+        }
         (self.line, self.number, done) = (line, number, box.1 != " ")
         var rest = String(box.2).trimmingCharacters(in: .whitespaces)
         let plain = rest
@@ -236,7 +253,8 @@ struct TaskLine: Equatable {
                 due = day
                 rest.removeSubrange(found.range)
             } else if let found = rest.firstMatch(of: /\s*⏰\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/),
-                      let day = Day(found.1), let time = TaskLine.minutes(found.2) {
+                let day = Day(found.1), let time = TaskLine.minutes(found.2)
+            {
                 if reminder != nil { repeated = true }
                 reminder = Moment(day: day, minutes: time)
                 rest.removeSubrange(found.range)
@@ -248,7 +266,8 @@ struct TaskLine: Equatable {
         if repeated || rest.marked("📅") || rest.marked("⏰") || rest.marked("🔁") {
             (due, reminder, repeats, rest, repeated) = (nil, nil, nil, plain, true)
         } else if due != nil, let found = rest.firstMatch(of: /\s*\(due (\d{2}:\d{2})\)$/),
-                  let time = TaskLine.minutes(found.1) {
+            let time = TaskLine.minutes(found.1)
+        {
             dueMinutes = time
             rest.removeSubrange(found.range)
             head = start + rest
@@ -257,7 +276,8 @@ struct TaskLine: Equatable {
         }
         if repeated { head = nil }
         text = rest
-        listed = due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
+        listed =
+            due != nil || reminder != nil || repeats != nil || ["📅", "⏰", "🔁"].contains { text.marked($0) }
             || TaskTag.marks(text)
     }
 
@@ -274,17 +294,22 @@ struct TaskLine: Equatable {
             let line = lines[number]
             // Quote markers are set aside, so a quoted fence or checkbox reads like any other.
             var inner = Substring(line)
-            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) { inner = inner[quote.range.upperBound...] }
+            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) {
+                inner = inner[quote.range.upperBound...]
+            }
             let trimmed = inner.drop { $0 == " " || $0 == "\t" }
             let run = trimmed.prefix { $0 == trimmed.first }.count
             if let open = fence {
-                if trimmed.first == open.mark, run >= open.length, trimmed.dropFirst(run).allSatisfy(\.isWhitespace) {
+                if trimmed.first == open.mark, run >= open.length,
+                    trimmed.dropFirst(run).allSatisfy(\.isWhitespace)
+                {
                     fence = nil
                 }
                 continue
             }
             if let mark = trimmed.first, mark == "`" || mark == "~", run >= 3,
-               mark == "~" || !trimmed.dropFirst(run).contains("`") {
+                mark == "~" || !trimmed.dropFirst(run).contains("`")
+            {
                 fence = (mark, run)
                 continue
             }
@@ -330,13 +355,15 @@ enum NewTask {
 
     /// Whether a file, folder or link in `folder` has this name in any case.
     static func isTaken(_ name: String, in folder: URL) -> Bool {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        let names =
+            (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
         return names.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     /// The line for what was typed. Words that already make it a task get no tag; nil when there are no words.
     static func line(_ typed: String) -> String? {
-        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(
+            in: .whitespaces)
         guard !words.isEmpty else { return nil }
         let line = "- [ ] " + words
         return TaskLine(line, number: 0)?.listed == true ? line : line + " " + TaskTag.written
@@ -346,29 +373,38 @@ enum NewTask {
     /// words, or the words hold markers that would be mixed up with the chosen dates.
     static func line(_ typed: String, _ schedule: Schedule) -> String? {
         guard schedule != Schedule() else { return line(typed) }
-        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty, let bare = TaskLine("- [ ] " + words, number: 0), bare.due == nil, bare.reminder == nil,
-              bare.repeats == nil, bare.text == words else { return nil }
+        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(
+            in: .whitespaces)
+        guard !words.isEmpty, let bare = TaskLine("- [ ] " + words, number: 0), bare.due == nil,
+            bare.reminder == nil,
+            bare.repeats == nil, bare.text == words
+        else { return nil }
         return bare.line(with: schedule)
     }
 
     /// The note with one task line replaced and every other byte kept. The line must be where it was read and be the
     /// only one that reads so. Nil when it is not, or when the change would alter how anything else is read.
     static func replacing(_ old: String, at number: Int, with new: String, in text: String) -> String? {
-        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map {
+            String($0)
+        }
         func body(_ line: String) -> String {
             line.unicodeScalars.last == "\r" ? String(line.unicodeScalars.dropLast()) : line
         }
-        guard !new.unicodeScalars.contains(where: CharacterSet.newlines.contains), lines.indices.contains(number),
-              body(lines[number]).utf8.elementsEqual(old.utf8),
-              lines.filter({ body($0).utf8.elementsEqual(old.utf8) }).count == 1 else { return nil }
+        guard !new.unicodeScalars.contains(where: CharacterSet.newlines.contains),
+            lines.indices.contains(number),
+            body(lines[number]).utf8.elementsEqual(old.utf8),
+            lines.filter({ body($0).utf8.elementsEqual(old.utf8) }).count == 1
+        else { return nil }
         let before = TaskLine.all(in: text)
         guard before.contains(where: { $0.number == number }) else { return nil }
         lines[number] = new + (lines[number].unicodeScalars.last == "\r" ? "\r" : "")
         let next = lines.joined(separator: "\n")
         let after = TaskLine.all(in: next)
         guard leftOpen(next) == leftOpen(text), after.count == before.count,
-              zip(before, after).allSatisfy({ $0.number == number ? $1.line.utf8.elementsEqual(new.utf8) : $0 == $1 })
+            zip(before, after).allSatisfy({
+                $0.number == number ? $1.line.utf8.elementsEqual(new.utf8) : $0 == $1
+            })
         else { return nil }
         return next
     }
@@ -377,7 +413,9 @@ enum NewTask {
     /// `number` and read as it did. Nil when it is not there, or when taking it out would change how anything else
     /// is read.
     static func removing(_ old: String, at number: Int, from text: String) -> TaskRemoval? {
-        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+        var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map {
+            String($0)
+        }
         // Each line keeps its newline, so what is left and what is taken are exact pieces of the note.
         for index in lines.indices.dropLast() { lines[index] += "\n" }
         func body(_ line: String) -> String {
@@ -387,10 +425,12 @@ enum NewTask {
         }
         let before = TaskLine.all(in: text)
         guard lines.indices.contains(number), body(lines[number]).utf8.elementsEqual(old.utf8),
-              before.contains(where: { $0.number == number }) else { return nil }
+            before.contains(where: { $0.number == number })
+        else { return nil }
         // What is indented further than the task, inside the same quotation, is part of it.
         let base = indentation(body(lines[number]))
-        var end = number + 1, nested = 0
+        var end = number + 1
+        var nested = 0
         for index in lines.indices.dropFirst(number + 1) {
             let line = body(lines[index])
             let inner = indentation(line)
@@ -404,7 +444,8 @@ enum NewTask {
         let after = TaskLine.all(in: next)
         let kept = before.filter { $0.number < number || $0.number >= end }
         guard leftOpen(next) == leftOpen(text), after.count == kept.count,
-              zip(kept, after).allSatisfy({ $0.line.utf8.elementsEqual($1.line.utf8) }) else { return nil }
+            zip(kept, after).allSatisfy({ $0.line.utf8.elementsEqual($1.line.utf8) })
+        else { return nil }
         return TaskRemoval(
             text: next, removed: removed, offset: lines[..<number].reduce(0) { $0 + $1.utf8.count },
             number: number, lines: end - number, nested: nested)
@@ -420,7 +461,11 @@ enum NewTask {
         }
         var columns = 0
         for character in rest {
-            if character == " " { columns += 1 } else if character == "\t" { columns += 4 - columns % 4 } else {
+            if character == " " {
+                columns += 1
+            } else if character == "\t" {
+                columns += 4 - columns % 4
+            } else {
                 return (quotes, columns, false)
             }
         }
@@ -433,11 +478,14 @@ enum NewTask {
         guard !leftOpen(text) else { return nil }
         let ending = text.contains("\r\n") ? "\r\n" : "\n"
         let next = text.isEmpty || text.utf8.last == 10 ? text + line + ending : text + ending + line
-        let before = TaskLine.all(in: text).count, after = TaskLine.all(in: next)
-        return after.count == before + 1 && after.last?.line == line && after.last?.listed == true ? next : nil
+        let before = TaskLine.all(in: text).count
+        let after = TaskLine.all(in: next)
+        return after.count == before + 1 && after.last?.line == line && after.last?.listed == true
+            ? next : nil
     }
 
-    private static let blocks = "address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|header|main|menu|nav|ol|pre|script|section|style|table|textarea|ul"
+    private static let blocks =
+        "address|article|aside|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|header|main|menu|nav|ol|pre|script|section|style|table|textarea|ul"
 
     /// Whether a comment, formula or HTML block is still open at the end, where an added line would not show.
     /// Front matter and indented code are left out, quoted or not, and so is fenced code unless counted.
@@ -449,22 +497,30 @@ enum NewTask {
         let closing = try? Regex("</(?:\(blocks))\\s*>").ignoresCase()
         guard let opening, let closing else { return false }
         var fence: (mark: Character, length: Int)?
-        var comment = false, formula = false, hidden = false, inList = false
+        var comment = false
+        var formula = false
+        var hidden = false
+        var inList = false
         var depth = 0
         for line in lines[start...] {
             var inner = Substring(line)
-            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) { inner = inner[quote.range.upperBound...] }
+            while let quote = inner.prefixMatch(of: /[ \t]{0,3}> ?/) {
+                inner = inner[quote.range.upperBound...]
+            }
             let trimmed = inner.drop { $0 == " " || $0 == "\t" }
             let run = trimmed.prefix { $0 == trimmed.first }.count
             if let open = fence {
-                if trimmed.first == open.mark, run >= open.length, trimmed.dropFirst(run).allSatisfy(\.isWhitespace) {
+                if trimmed.first == open.mark, run >= open.length,
+                    trimmed.dropFirst(run).allSatisfy(\.isWhitespace)
+                {
                     fence = nil
                 }
                 continue
             }
             let open = comment || formula || hidden || depth > 0
             if !comment, let mark = trimmed.first, mark == "`" || mark == "~", run >= 3,
-               mark == "~" || !trimmed.dropFirst(run).contains("`") {
+                mark == "~" || !trimmed.dropFirst(run).contains("`")
+            {
                 fence = (mark, run)
                 continue
             }
@@ -488,7 +544,8 @@ enum NewTask {
             for (mark, isOpen) in [("$$", \Blocks.formula), ("%%", \Blocks.hidden)] {
                 var state = Blocks(formula: formula, hidden: hidden)
                 let starts = shown.hasPrefix(mark) && !shown.hasPrefix(mark + String(mark.prefix(1)))
-                if state[keyPath: isOpen] || starts, (shown.components(separatedBy: mark).count - 1) % 2 == 1 {
+                if state[keyPath: isOpen] || starts, (shown.components(separatedBy: mark).count - 1) % 2 == 1
+                {
                     state[keyPath: isOpen].toggle()
                 }
                 (formula, hidden) = (state.formula, state.hidden)
@@ -516,7 +573,10 @@ private enum CodeSpans {
         var runs: [(start: Int, length: Int)] = []
         var index = 0
         while index < characters.count {
-            guard characters[index] == "`" else { index += 1; continue }
+            guard characters[index] == "`" else {
+                index += 1
+                continue
+            }
             var end = index
             while end < characters.count, characters[end] == "`" { end += 1 }
             runs.append((index, end - index))
@@ -528,9 +588,14 @@ private enum CodeSpans {
             next[run] = closing[runs[run].length]
             closing[runs[run].length] = run
         }
-        var result = "", copied = 0, run = 0
+        var result = ""
+        var copied = 0
+        var run = 0
         while run < runs.count {
-            guard let close = next[run] else { run += 1; continue }
+            guard let close = next[run] else {
+                run += 1
+                continue
+            }
             result += String(characters[copied..<runs[run].start]) + "·"
             copied = runs[close].start + runs[close].length
             run = close + 1
@@ -572,8 +637,11 @@ struct TaskRemoval: Equatable {
 
     /// The removal once `written` reached the file: the core may have added the note's `id:` line above the task.
     func saved(as written: String) -> TaskRemoval {
-        let now = Array(written.utf8), tail = Array(text.utf8)[offset...]
-        guard now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail) else { return self }
+        let now = Array(written.utf8)
+        let tail = Array(text.utf8)[offset...]
+        guard now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail) else {
+            return self
+        }
         var saved = self
         saved.text = written
         saved.offset = now.count - tail.count
@@ -586,17 +654,22 @@ struct TaskRemoval: Equatable {
     /// it. With nothing after the text, everything before it must be as it was. The place must be as open or closed
     /// (code block, comment) as it was, and the line must read as the same task again.
     func restored(in current: String) -> String? {
-        let now = Array(current.utf8), was = Array(text.utf8)
-        let head = was[..<offset], tail = was[offset...]
+        let now = Array(current.utf8)
+        let was = Array(text.utf8)
+        let head = was[..<offset]
+        let tail = was[offset...]
         let at: Int
         if tail.isEmpty {
             // A line with no newline of its own would run into anything written since.
-            guard now.starts(with: head), removed.utf8.last == 10 || now.count == head.count else { return nil }
+            guard now.starts(with: head), removed.utf8.last == 10 || now.count == head.count else {
+                return nil
+            }
             at = head.count
         } else if now.starts(with: head), Self.follows(tail, in: now[head.count...]) {
             at = head.count
         } else if now.count >= tail.count, now[(now.count - tail.count)...].elementsEqual(tail),
-                  Self.precedes(head, in: now[..<(now.count - tail.count)]) {
+            Self.precedes(head, in: now[..<(now.count - tail.count)])
+        {
             at = now.count - tail.count
         } else {
             return nil
@@ -610,7 +683,7 @@ struct TaskRemoval: Equatable {
         if line.last == "\r" { line.removeLast() }
         // Taking it out again must give back exactly this: not inside code or a comment, with nothing new under it.
         guard let back = NewTask.removing(String(line), at: now[..<at].filter { $0 == 10 }.count, from: next),
-              back.removed.utf8.elementsEqual(removed.utf8), back.text.utf8.elementsEqual(current.utf8)
+            back.removed.utf8.elementsEqual(removed.utf8), back.text.utf8.elementsEqual(current.utf8)
         else { return nil }
         return next
     }
@@ -644,18 +717,28 @@ struct TaskRemoval: Equatable {
     /// front matter, must be all there is.
     private static func precedes(_ head: ArraySlice<UInt8>, in now: ArraySlice<UInt8>) -> Bool {
         let was = pieces(head)
-        func fence(_ line: ArraySlice<UInt8>) -> Bool { line.filter { $0 != 10 && $0 != 13 }.elementsEqual("---".utf8) }
+        func fence(_ line: ArraySlice<UInt8>) -> Bool {
+            line.filter { $0 != 10 && $0 != 13 }.elementsEqual("---".utf8)
+        }
         var body = 0
-        if let first = was.first, fence(first), let end = was.dropFirst().firstIndex(where: fence) { body = end + 1 }
-        guard let anchor = was[body...].lastIndex(where: { !isBlank($0) }) else { return now.elementsEqual(head) }
-        let lines = pieces(now), ending = was[anchor...]
-        return lines.count >= ending.count && zip(ending, lines.suffix(ending.count)).allSatisfy { $0.elementsEqual($1) }
+        if let first = was.first, fence(first), let end = was.dropFirst().firstIndex(where: fence) {
+            body = end + 1
+        }
+        guard let anchor = was[body...].lastIndex(where: { !isBlank($0) }) else {
+            return now.elementsEqual(head)
+        }
+        let lines = pieces(now)
+        let ending = was[anchor...]
+        return lines.count >= ending.count
+            && zip(ending, lines.suffix(ending.count)).allSatisfy { $0.elementsEqual($1) }
     }
 }
 
 /// What the tasks of a group are put in order by.
 enum TaskSorting: String, CaseIterable {
-    case due = "Due Date", title = "Title", note = "Note"
+    case due = "Due Date"
+    case title = "Title"
+    case note = "Note"
     /// The two directions, the usual one first.
     var directions: [String] {
         switch self {
@@ -677,9 +760,11 @@ struct TaskOrder: Equatable {
         case .due:
             let (one, other) = (first.task.due, second.task.due)
             if (one == nil) != (other == nil) { return one != nil }
-            if let one, let other, one != other { chosen = one < other ? .orderedAscending : .orderedDescending }
-            else if first.task.dueMinutes != second.task.dueMinutes {
-                chosen = (first.task.dueMinutes ?? 24 * 60) < (second.task.dueMinutes ?? 24 * 60)
+            if let one, let other, one != other {
+                chosen = one < other ? .orderedAscending : .orderedDescending
+            } else if first.task.dueMinutes != second.task.dueMinutes {
+                chosen =
+                    (first.task.dueMinutes ?? 24 * 60) < (second.task.dueMinutes ?? 24 * 60)
                     ? .orderedAscending : .orderedDescending
             }
         case .title: chosen = words(first.task.title, second.task.title)
@@ -694,7 +779,9 @@ struct TaskOrder: Equatable {
 
 /// The three lists of Tasks.
 enum TaskView: String, CaseIterable {
-    case today = "Today", upcoming = "Upcoming", all = "All"
+    case today = "Today"
+    case upcoming = "Upcoming"
+    case all = "All"
 
     /// Today holds what is due today or earlier and still open, Upcoming what is due later, and All every task (undated
     /// ones under No Deadline). A completed task shows in Today only when it was due today.
@@ -708,21 +795,37 @@ enum TaskView: String, CaseIterable {
 }
 
 enum TaskGroup: String, CaseIterable {
-    case overdue = "Overdue", today = "Today", upcoming = "Upcoming", noDeadline = "No Deadline", completed = "Completed"
+    case overdue = "Overdue"
+    case today = "Today"
+    case upcoming = "Upcoming"
+    case noDeadline = "No Deadline"
+    case completed = "Completed"
 
     /// A date alone is due through the whole day; with a time, until that time.
     init(_ task: TaskLine, now: Date, calendar: Calendar) {
-        if task.done { self = .completed; return }
+        if task.done {
+            self = .completed
+            return
+        }
         self.init(due: task.due, minutes: task.dueMinutes, now: now, calendar: calendar)
     }
 
     /// The group of an open task due then.
     init(due: Day?, minutes: Int?, now: Date, calendar: Calendar) {
-        guard let due else { self = .noDeadline; return }
+        guard let due else {
+            self = .noDeadline
+            return
+        }
         let today = Day(now, calendar)
-        if due < today { self = .overdue } else if due > today { self = .upcoming }
-        else if let time = minutes, let at = due.date(minutes: time, calendar), at < now { self = .overdue }
-        else { self = .today }
+        if due < today {
+            self = .overdue
+        } else if due > today {
+            self = .upcoming
+        } else if let time = minutes, let at = due.date(minutes: time, calendar), at < now {
+            self = .overdue
+        } else {
+            self = .today
+        }
     }
 
     /// The open groups with room for the new task's row in the one its date belongs to.
@@ -730,13 +833,15 @@ enum TaskGroup: String, CaseIterable {
         _ group: TaskGroup?, to sections: [(group: TaskGroup, tasks: [NoteTask])]
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         guard let group, !sections.contains(where: { $0.group == group }) else { return sections }
-        return allCases.compactMap { each in each == group ? (each, []) : sections.first { $0.group == each } }
+        return allCases.compactMap { each in each == group ? (each, []) : sections.first { $0.group == each }
+        }
     }
 
     /// The groups that hold something, in order, each sorted as chosen. A task appears once.
     static func sections(
         _ tasks: [NoteTask], view: TaskView = .all, query: String = "",
-        pastReminders: Bool, holds: [TaskHold] = [], order: TaskOrder = TaskOrder(), now: Date, calendar: Calendar
+        pastReminders: Bool, holds: [TaskHold] = [], order: TaskOrder = TaskOrder(), now: Date,
+        calendar: Calendar
     ) -> [(group: TaskGroup, tasks: [NoteTask])] {
         let today = Day(now, calendar)
         // A row still waiting to move is filtered, grouped and sorted as it was before its tick.
@@ -752,16 +857,23 @@ enum TaskGroup: String, CaseIterable {
             // Past Reminders is its own list, over every task.
             if !pastReminders, !view.holds(item, today: today) { return false }
             if !query.isEmpty, !item.task.text.localizedStandardContains(query),
-               !item.title.localizedStandardContains(query) { return false }
+                !item.title.localizedStandardContains(query)
+            {
+                return false
+            }
             if !pastReminders { return true }
             guard !item.task.done, let reminder = item.task.reminder,
-                  let at = reminder.day.date(minutes: reminder.minutes, calendar) else { return false }
+                let at = reminder.day.date(minutes: reminder.minutes, calendar)
+            else { return false }
             return at < now
         }
         let grouped = Dictionary(grouping: shown) { TaskGroup(placed($0).task, now: now, calendar: calendar) }
         return allCases.compactMap { group in
             guard let items = grouped[group] else { return nil }
-            return (group, items.map { (real: $0, at: placed($0)) }.sorted { order.precedes($0.at, $1.at) }.map(\.real))
+            return (
+                group,
+                items.map { (real: $0, at: placed($0)) }.sorted { order.precedes($0.at, $1.at) }.map(\.real)
+            )
         }
     }
 }

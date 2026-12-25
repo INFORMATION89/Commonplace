@@ -6,7 +6,9 @@ import Testing
 #endif
 
 private let calendar = Day.calendar(TimeZone(identifier: "UTC")!)
-private func at(_ day: String, _ minutes: Int = 8 * 60) -> Date { Day(day)!.date(minutes: minutes, calendar)! }
+private func at(_ day: String, _ minutes: Int = 8 * 60) -> Date {
+    Day(day)!.date(minutes: minutes, calendar)!
+}
 private func task(_ line: String) -> TaskLine { TaskLine(line, number: 0)! }
 private func item(_ line: String, note: String = "n", path: String = "n.md") -> NoteTask {
     NoteTask(noteID: note, title: "Note", path: path, task: task(line))
@@ -28,7 +30,8 @@ struct TaskScheduleTests {
     @Test func aLineThatCannotBeRewrittenSafelyIsLeftAlone() {
         let due = Schedule(due: Day("2026-12-25"))
         for line in [
-            "- [ ] a 📅 2026-12-25 ⏫", "- [ ] a 📅 2026-12-24 📅 2026-12-26", "- [ ] a ^block", "- [x] a ✅ 2026-12-01",
+            "- [ ] a 📅 2026-12-25 ⏫", "- [ ] a 📅 2026-12-24 📅 2026-12-26", "- [ ] a ^block",
+            "- [x] a ✅ 2026-12-01",
         ] {
             #expect(task(line).line(with: due) == nil)
         }
@@ -48,7 +51,9 @@ struct TaskScheduleTests {
         let line = "- [ ] a 📅 1700-01-01 🔁 every day"
         let began = Date()
         for _ in 0..<200 {
-            #expect(task(line).advanced(now: at("2026-12-25"), calendar: calendar) == "- [ ] a 📅 2026-12-26 🔁 every day")
+            #expect(
+                task(line).advanced(now: at("2026-12-25"), calendar: calendar)
+                    == "- [ ] a 📅 2026-12-26 🔁 every day")
         }
         #expect(Date().timeIntervalSince(began) < 2)
     }
@@ -62,17 +67,21 @@ struct TaskScheduleTests {
         }
         #expect(days == ["2027-02-28", "2027-03-31", "2027-04-30"])
         #expect(line.hasSuffix("🔁 every month on the last"))
-        let thirtieth = task("- [ ] a 📅 2027-01-30 🔁 every month").advanced(now: at("2027-01-30"), calendar: calendar)!
+        let thirtieth = task("- [ ] a 📅 2027-01-30 🔁 every month").advanced(
+            now: at("2027-01-30"), calendar: calendar)!
         #expect(task(thirtieth).advanced(now: at("2027-02-28"), calendar: calendar)!.contains("2027-03-30"))
     }
 
     @Test func aLateOrEarlyCompletionKeepsTheScheduleAndTheReminderDistance() {
         let line = "- [ ] a ⏰ 2026-12-23 09:00 📅 2026-12-24 🔁 every week"
-        #expect(task(line).advanced(now: at("2027-01-07"), calendar: calendar)
-            == "- [ ] a ⏰ 2027-01-13 09:00 📅 2027-01-14 🔁 every week")
+        #expect(
+            task(line).advanced(now: at("2027-01-07"), calendar: calendar)
+                == "- [ ] a ⏰ 2027-01-13 09:00 📅 2027-01-14 🔁 every week")
         #expect(task(line).advanced(now: at("2026-12-01"), calendar: calendar)!.contains("📅 2026-12-31"))
         #expect(task("- [ ] a 🔁 every day").advanced(now: at("2028-02-29"), calendar: calendar) == nil)
-        #expect(task("- [x] a 📅 2027-01-01 🔁 every day").advanced(now: at("2027-01-01"), calendar: calendar) == nil)
+        #expect(
+            task("- [x] a 📅 2027-01-01 🔁 every day").advanced(now: at("2027-01-01"), calendar: calendar)
+                == nil)
     }
 
     @Test func twentyNinthOfFebruaryComesBackEveryLeapYear() {
@@ -88,8 +97,9 @@ struct TaskScheduleTests {
         #expect(Repeat.respelled(rule, for: Day("2029-02-28")!) == rule)
         #expect(Repeat.respelled(rule, for: Day("2028-02-28")!) == "every year until 2040-01-01")
         #expect(Repeat.respelled(rule, for: Day("2029-03-02")!) == "every year until 2040-01-01")
-        #expect(Repeat.respelled("every month until 2040-01-01", for: Day("2027-01-31")!)
-            == "every month on the last until 2040-01-01")
+        #expect(
+            Repeat.respelled("every month until 2040-01-01", for: Day("2027-01-31")!)
+                == "every month on the last until 2040-01-01")
         #expect(Repeat.respelled("every year", for: Day("2028-02-29")!) == Repeat.leapDayRule)
     }
 
@@ -108,10 +118,13 @@ struct TaskScheduleTests {
         #expect(plan.map { TaskAlert.lineID($0.id) } == [id, id])
         #expect(plan.first?.fire == at("2027-01-02", 9 * 60))
         #expect(TaskAlert.plan(tasks, allowed: false, now: now, calendar: calendar).isEmpty)
-        #expect(TaskAlert.plan(tasks, allowed: false, overrides: [id: true], now: now, calendar: calendar).count == 2)
+        #expect(
+            TaskAlert.plan(tasks, allowed: false, overrides: [id: true], now: now, calendar: calendar).count
+                == 2)
         let later = at("2027-01-03")
         let snoozed = TaskAlert.plan(
-            tasks, allowed: true, snoozed: [id: later.addingTimeInterval(600)], now: later, calendar: calendar)
+            tasks, allowed: true, snoozed: [id: later.addingTimeInterval(600)], now: later, calendar: calendar
+        )
         #expect(snoozed.map(\.id) == [id])
         // Two lines that read alike, and a task already done, are never acted on.
         #expect(TaskAlert.match(tasks, note: "n", id: TaskAlert.id(note: "n", line: line)) == nil)
@@ -122,7 +135,9 @@ struct TaskScheduleTests {
     }
 
     @Test func settingsNeverCountsAnUnscheduledReminderAsScheduled() {
-        #expect(TaskAlert.coverage(scheduled: 3, total: 3, unread: false).hasPrefix("Scheduled on this Mac: 3. Other"))
+        #expect(
+            TaskAlert.coverage(scheduled: 3, total: 3, unread: false).hasPrefix(
+                "Scheduled on this Mac: 3. Other"))
         #expect(TaskAlert.coverage(scheduled: 64, total: 90, unread: false).contains("64 of 90"))
         #expect(TaskAlert.coverage(scheduled: 0, total: 2, unread: true).contains("could not be read"))
     }
@@ -132,10 +147,13 @@ struct TaskScheduleTests {
         for example in try TaskFixtures.load() {
             let read = try #require(TaskLine(example.line, number: 0), "\(example.name)")
             #expect(read.text == example.read.text && read.done == example.read.done, "\(example.name)")
-            #expect(read.schedule == example.read.schedule && read.canSchedule == example.read.writable, "\(example.name)")
+            #expect(
+                read.schedule == example.read.schedule && read.canSchedule == example.read.writable,
+                "\(example.name)")
             for write in example.writes {
                 let written = read.line(with: write.schedule.value)
-                #expect(bytes(written) == bytes(write.result), "\(example.name): \(write.result ?? "nothing")")
+                #expect(
+                    bytes(written) == bytes(write.result), "\(example.name): \(write.result ?? "nothing")")
                 guard let written else { continue }
                 let again = task(written)
                 #expect(again.schedule == write.schedule.value && again.text == read.text, "\(example.name)")
@@ -143,14 +161,18 @@ struct TaskScheduleTests {
                 if read.schedule == Schedule() {
                     // The last date gone, the tag is added before any trailing space (D-119).
                     let trail = String(example.line.reversed().prefix(while: \.isWhitespace).reversed())
-                    let tagged = TaskTag.marks(read.text) ? example.line : String(example.line.dropLast(trail.count)) + " #task" + trail
+                    let tagged =
+                        TaskTag.marks(read.text)
+                        ? example.line : String(example.line.dropLast(trail.count)) + " #task" + trail
                     #expect(bytes(again.line(with: Schedule())) == bytes(tagged), "\(example.name)")
                 }
             }
             for complete in example.completes {
                 let parts = complete.now.split(separator: " ")
                 let now = at(String(parts[0]), TaskLine.minutes(parts[1])!)
-                #expect(bytes(read.advanced(now: now, calendar: calendar)) == bytes(complete.result), "\(example.name)")
+                #expect(
+                    bytes(read.advanced(now: now, calendar: calendar)) == bytes(complete.result),
+                    "\(example.name)")
                 #expect(item(example.line).canCheck(now: now, calendar: calendar) || complete.result == nil)
             }
         }
@@ -159,10 +181,14 @@ struct TaskScheduleTests {
     @Test func clearingOneFieldKeepsTheOthers() {
         let plain = "- [ ] a  "
         let full = Schedule(
-            due: Day("2026-12-25"), dueMinutes: 17 * 60, reminder: Moment(day: Day("2026-12-24")!, minutes: 9 * 60),
+            due: Day("2026-12-25"), dueMinutes: 17 * 60,
+            reminder: Moment(day: Day("2026-12-24")!, minutes: 9 * 60),
             repeats: "every week")
         let written = task(task(plain).line(with: full)!)
-        var noTime = full, noReminder = full, noRepeat = full, noDue = full
+        var noTime = full
+        var noReminder = full
+        var noRepeat = full
+        var noDue = full
         noTime.dueMinutes = nil
         noReminder.reminder = nil
         noRepeat.repeats = nil
@@ -176,7 +202,9 @@ struct TaskScheduleTests {
     @Test func repeatsKeepTheirClockTimeThroughDaylightSaving() {
         let toronto = Day.calendar(TimeZone(identifier: "America/Toronto")!)
         // 02:30 does not happen on 14 March 2027, and 01:30 happens twice on 7 November.
-        for (from, to) in [("2027-03-13 02:30", "2027-03-14 02:30"), ("2027-11-06 01:30", "2027-11-07 01:30")] {
+        for (from, to) in [
+            ("2027-03-13 02:30", "2027-03-14 02:30"), ("2027-11-06 01:30", "2027-11-07 01:30"),
+        ] {
             let day = String(from.prefix(10))
             let line = "- [ ] a ⏰ \(from) 📅 \(day) 🔁 every day"
             let now = Day(day)!.date(minutes: 12 * 60, toronto)!
@@ -198,14 +226,17 @@ private struct TaskFixtures: Decodable {
                 Day(parts[0]).map { Moment(day: $0, minutes: TaskLine.minutes(parts[1])!) }
             }
             return Schedule(
-                due: due.flatMap { Day($0) }, dueMinutes: dueTime.flatMap { TaskLine.minutes($0) }, reminder: moment,
+                due: due.flatMap { Day($0) }, dueMinutes: dueTime.flatMap { TaskLine.minutes($0) },
+                reminder: moment,
                 repeats: repeats)
         }
     }
     struct Reading: Decodable {
         var text: String, done: Bool, writable: Bool
         var due: String?, dueTime: String?, reminder: String?, repeats: String?
-        var schedule: Schedule { Fields(due: due, dueTime: dueTime, reminder: reminder, repeats: repeats).value }
+        var schedule: Schedule {
+            Fields(due: due, dueTime: dueTime, reminder: reminder, repeats: repeats).value
+        }
     }
     struct Write: Decodable {
         var schedule: Fields
@@ -253,7 +284,8 @@ struct OpenNoteScheduleTests {
         #expect(await rig.model.schedule(item, Schedule()))
         #expect(rig.store.notes["a"]?.text == text(cleared))
         #expect(cleared.contains("Call #task"))
-        rig.model.notice = Notice(kind: .info, title: "t", message: "", undo: .task(note: "a", before: line, after: cleared))
+        rig.model.notice = Notice(
+            kind: .info, title: "t", message: "", undo: .task(note: "a", before: line, after: cleared))
         await rig.model.undoLast()
         #expect(rig.store.notes["a"]?.text == text(line))
     }

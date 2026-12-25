@@ -91,10 +91,13 @@ final class NoteStore: NoteStoring {
     static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
         let manager = FileManager.default
         let directory = folder.isEmpty ? library : library.appending(path: folder)
-        return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap { name -> [String] in
+        return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap {
+            name -> [String] in
             guard !name.hasPrefix(".") else { return [] }
             let path = folder.isEmpty ? name : "\(folder)/\(name)"
-            let kind = try manager.attributesOfItem(atPath: library.appending(path: path).path(percentEncoded: false))[.type]
+            let kind =
+                try manager.attributesOfItem(
+                    atPath: library.appending(path: path).path(percentEncoded: false))[.type]
                 as? FileAttributeType
             if kind == .typeSymbolicLink { return [] }
             if kind == .typeDirectory {
@@ -189,7 +192,8 @@ final class NoteStore: NoteStoring {
                 }
                 return
             }
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
             // On disk before the folder moves: a record that vanishes in a crash would leave a move nobody knows of.
             let handle = try FileHandle(forWritingTo: file)
@@ -220,7 +224,9 @@ final class NoteStore: NoteStoring {
             let names: [String]
             do {
                 names = try FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))
-            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            } catch let error as NSError
+                where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+            {
                 return .no
             } catch {
                 return .unknown
@@ -230,7 +236,8 @@ final class NoteStore: NoteStoring {
         }
         var isFolder: ObjCBool = false
         let there = FileManager.default.fileExists(
-            atPath: paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false), isDirectory: &isFolder)
+            atPath: paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false),
+            isDirectory: &isFolder)
         // Named in the listing yet not readable (a permission or link problem) is not known, whereas a real file is "no".
         guard there else { return .unknown }
         return isFolder.boolValue ? .yes : .no
@@ -279,7 +286,9 @@ final class NoteStore: NoteStoring {
                 sweep(dir + "/" + child, name + "/" + child)
             }
             let finder = ".DS_Store"
-            if (try? FileManager.default.contentsOfDirectory(atPath: dir)) == [finder], kind(dir + "/" + finder) == S_IFREG {
+            if (try? FileManager.default.contentsOfDirectory(atPath: dir)) == [finder],
+                kind(dir + "/" + finder) == S_IFREG
+            {
                 unlink(dir + "/" + finder)
             }
             // `rmdir` refuses a folder that holds anything.

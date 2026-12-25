@@ -125,7 +125,9 @@ struct LibraryDetails: Equatable {
     func ordered(_ names: [String], in parent: String) -> [String] {
         let saved = order[parent] ?? []
         let known = saved.filter(names.contains)
-        let rest = names.filter { !saved.contains($0) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let rest = names.filter { !saved.contains($0) }.sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }
         return known + rest
     }
 
@@ -170,7 +172,9 @@ struct LibraryDetails: Equatable {
     /// `text` with one book's appearance changed. The same text when there is nothing to change. With `was`, only what differs
     /// from it is written, so a value another window changed meanwhile, or one this app cannot read (a `color` that is not
     /// text), stays as the file has it. Without it, both the symbol and the color are written.
-    static func text(_ text: String, setting look: BookAppearance, was: BookAppearance? = nil, book path: String) throws -> String {
+    static func text(
+        _ text: String, setting look: BookAppearance, was: BookAppearance? = nil, book path: String
+    ) throws -> String {
         var file = try object(text)
         if file["books"] != nil, !(file["books"] is [String: Any]) { throw Unwritable() }
         var books = file["books"] as? [String: Any] ?? [:]
@@ -215,7 +219,8 @@ struct LibraryDetails: Equatable {
     static func text(_ text: String, moving old: String, to new: String) throws -> String {
         var file = try object(text)
         if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
-        guard var stickies = file["stickies"] as? [String: Any], let entry = stickies[old], stickies[new] == nil
+        guard var stickies = file["stickies"] as? [String: Any], let entry = stickies[old],
+            stickies[new] == nil
         else { return text }
         stickies[old] = nil
         stickies[new] = entry
@@ -224,7 +229,9 @@ struct LibraryDetails: Equatable {
     }
 
     /// `edit` says false when the entry is not ours to change: the file is then left as it is.
-    private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Bool) throws -> String {
+    private static func change(_ text: String, note id: String, _ edit: (inout [String: Any]) -> Bool) throws
+        -> String
+    {
         var file = try object(text)
         if file["stickies"] != nil, !(file["stickies"] is [String: Any]) { throw Unwritable() }
         var stickies = file["stickies"] as? [String: Any] ?? [:]

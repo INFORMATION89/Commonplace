@@ -39,11 +39,15 @@ enum ListToolbar {
         if let toggleAt = current.firstIndex(of: toggle) {
             start = toggleAt + 1
             end = start
-            while end < current.count, owned.contains(current[end]) || current[end] == flexibleSpace { end += 1 }
+            while end < current.count, owned.contains(current[end]) || current[end] == flexibleSpace {
+                end += 1
+            }
         } else if let first = current.firstIndex(where: { owned.contains($0) }) {
             // No toggle (none at all, or customization took it out): the run starts at our first button, with the flexible
             // space before it only if we put one there. A space beyond the buttons is never ours.
-            start = wanted.first == flexibleSpace && first > 0 && current[first - 1] == flexibleSpace ? first - 1 : first
+            start =
+                wanted.first == flexibleSpace && first > 0 && current[first - 1] == flexibleSpace
+                ? first - 1 : first
             end = start
             if end < current.count, current[end] == flexibleSpace { end += 1 }
             while end < current.count, owned.contains(current[end]) { end += 1 }
@@ -61,9 +65,12 @@ enum ListToolbar {
 
     /// Whether a toolbar item the person drags may land at `index`: not between the sidebar toggle and the list divider,
     /// which is the list's own place.
-    static func allowsInsertion(of id: String, at index: Int, in current: [String], toggle: String, divider: String) -> Bool {
+    static func allowsInsertion(
+        of id: String, at index: Int, in current: [String], toggle: String, divider: String
+    ) -> Bool {
         if owned.contains(id) { return true }
-        guard let toggleAt = current.firstIndex(of: toggle), let dividerAt = current.firstIndex(of: divider) else { return true }
+        guard let toggleAt = current.firstIndex(of: toggle), let dividerAt = current.firstIndex(of: divider)
+        else { return true }
         return !(index > toggleAt && index <= dividerAt)
     }
 }

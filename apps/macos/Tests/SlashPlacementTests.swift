@@ -10,8 +10,12 @@ import Testing
 struct SlashPlacementTests {
     private let row: CGFloat = 36, chrome: CGFloat = 12
 
-    private func choose(below: CGFloat, above: CGFloat, matches: Int = 8, kept: Bool? = nil) -> SlashPlacement.Choice? {
-        SlashPlacement.choose(below: below, above: above, matches: matches, maxRows: 8, row: row, chrome: chrome, keptAbove: kept)
+    private func choose(below: CGFloat, above: CGFloat, matches: Int = 8, kept: Bool? = nil) -> SlashPlacement
+        .Choice?
+    {
+        SlashPlacement.choose(
+            below: below, above: above, matches: matches, maxRows: 8, row: row, chrome: chrome,
+            keptAbove: kept)
     }
 
     @Test func roomBelowOpensBelowWithEveryRow() {

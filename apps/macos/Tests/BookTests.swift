@@ -8,7 +8,8 @@ import Testing
 
 @MainActor struct BookTests {
     @Test func theInksAreTheBundledWadaValues() throws {
-        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json").standardized
+        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json")
+            .standardized
         let json = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let colors = try #require(json["colors"] as? [[String: Any]])
@@ -27,9 +28,13 @@ import Testing
         let after = try LibraryDetails.text(
             before, setting: BookAppearance(symbol: "sakura", color: "wada-carmine"), book: "Travel/Japan")
         #expect(after.contains("\"later\"") && after.contains("\"extra\"") && after.contains("\"stickies\""))
-        #expect(LibraryDetails(text: after)["Travel/Japan"] == BookAppearance(symbol: "sakura", color: "wada-carmine"))
+        #expect(
+            LibraryDetails(text: after)["Travel/Japan"]
+                == BookAppearance(symbol: "sakura", color: "wada-carmine"))
         // Nothing to change, nothing rewritten.
-        #expect(try LibraryDetails.text(before, setting: BookAppearance(symbol: "sakura"), book: "Travel/Japan") == before)
+        #expect(
+            try LibraryDetails.text(before, setting: BookAppearance(symbol: "sakura"), book: "Travel/Japan")
+                == before)
         #expect(try LibraryDetails.text("", setting: BookAppearance(), book: "Work") == "")
     }
 
@@ -61,7 +66,9 @@ import Testing
         _ = await rig.model.createBook(named: "Japan", under: "Travel", appearance: BookAppearance())
         await rig.model.setTypeFilter(.stickies)
         await rig.model.newNote()
-        #expect(rig.model.notice?.title == "Created in Japan" && rig.model.notice?.reveal?.folder == "Travel/Japan")
+        #expect(
+            rig.model.notice?.title == "Created in Japan"
+                && rig.model.notice?.reveal?.folder == "Travel/Japan")
         #expect(rig.model.notice?.reveal?.note == rig.model.openID)
     }
 
@@ -114,7 +121,9 @@ import Testing
         let visits = rig.model.backVisits
         await rig.model.revealNote(id)
         #expect(rig.model.scope == .all && rig.model.typeFilter == .stickies && rig.model.openID == "other")
-        #expect(rig.model.backVisits == visits && rig.model.notice?.title == "That note is no longer in your library")
+        #expect(
+            rig.model.backVisits == visits
+                && rig.model.notice?.title == "That note is no longer in your library")
     }
 
     @Test func showingAMovedNoteGoesToWhereItIsNow() async throws {
@@ -148,9 +157,12 @@ import Testing
 
 @MainActor struct BookPairTests {
     @Test func thePairsAreTheBundledWadaValues() throws {
-        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json").standardized
-        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        let hexes = Set((try #require(json["colors"] as? [[String: Any]])).compactMap { $0["hex"] as? String })
+        let file = URL(filePath: #filePath).appending(path: "../../../../editor/assets/palettes/wada.json")
+            .standardized
+        let json = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let hexes = Set(
+            (try #require(json["colors"] as? [[String: Any]])).compactMap { $0["hex"] as? String })
         #expect(BookAppearance.pairs.count == 8)
         for pair in BookAppearance.pairs {
             #expect(hexes.contains(String(format: "#%06x", pair.cover)), "\(pair.name) cover")
@@ -161,7 +173,9 @@ import Testing
     @Test func thePageGetsAPairsCoverAndBandAsHexAndNothingForOtherColors() {
         let colors = BookAppearance(color: "pair-orange").pageColors
         #expect(colors?.cover == "#f37420" && colors?.band == "#12354e")
-        for other in [nil, "wada-carmine", "wada-future-name"] { #expect(BookAppearance(color: other).pageColors == nil) }
+        for other in [nil, "wada-carmine", "wada-future-name"] {
+            #expect(BookAppearance(color: other).pageColors == nil)
+        }
     }
 
     @Test func eachPairHasOneUniquePortableName() {
@@ -174,7 +188,8 @@ import Testing
 
     @Test func aPairsNameRoundTripsThroughTheFile() throws {
         for pair in BookAppearance.pairs {
-            let text = try LibraryDetails.text("", setting: BookAppearance(symbol: "camera", color: pair.id), book: "Travel/Japan")
+            let text = try LibraryDetails.text(
+                "", setting: BookAppearance(symbol: "camera", color: pair.id), book: "Travel/Japan")
             let back = LibraryDetails(text: text)["Travel/Japan"]
             #expect(back.pair == pair && back.color == pair.id && back.symbol == "camera")
             // Only the name is kept: no value of the pair is written.
@@ -190,27 +205,38 @@ import Testing
         #expect(LibraryDetails(text: before)["Travel/Japan"].ink?.id == "wada-carmine")
         #expect(LibraryDetails(text: before)["Travel/Japan"].pair == nil)
         // Choosing a pair for a third book changes neither of the others.
-        let after = try LibraryDetails.text(before, setting: BookAppearance(color: "pair-orange"), book: "Home")
+        let after = try LibraryDetails.text(
+            before, setting: BookAppearance(color: "pair-orange"), book: "Home")
         #expect(LibraryDetails(text: after)["Travel/Japan"].color == "wada-carmine")
         #expect(LibraryDetails(text: after)["Work"].color == "wada-future-name")
         #expect(after.contains("\"extra\""))
         #expect(LibraryDetails(text: after)["Home"].pair?.name == "Orange")
         // Editing the symbol of the ink book keeps its ink; of the unknown one keeps its name.
-        let again = try LibraryDetails.text(after, setting: BookAppearance(symbol: "leaf", color: "wada-carmine"), book: "Travel/Japan")
+        let again = try LibraryDetails.text(
+            after, setting: BookAppearance(symbol: "leaf", color: "wada-carmine"), book: "Travel/Japan")
         #expect(LibraryDetails(text: again)["Work"].color == "wada-future-name")
-        #expect(LibraryDetails(text: again)["Travel/Japan"] == BookAppearance(symbol: "leaf", color: "wada-carmine"))
+        #expect(
+            LibraryDetails(text: again)["Travel/Japan"]
+                == BookAppearance(symbol: "leaf", color: "wada-carmine"))
     }
 
     @Test func doneWritesOnlyWhatThePersonChanged() async throws {
         // The sheet opened on a leaf book with no color; the color was set elsewhere meanwhile.
         let opened = BookAppearance(symbol: "leaf")
-        let file = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"leaf\",\"color\":\"pair-orange\"}}}"
-        let symbolOnly = try LibraryDetails.text(file, setting: BookAppearance(symbol: "star"), was: opened, book: "Home")
-        #expect(LibraryDetails(text: symbolOnly)["Home"] == BookAppearance(symbol: "star", color: "pair-orange"))
+        let file =
+            "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"leaf\",\"color\":\"pair-orange\"}}}"
+        let symbolOnly = try LibraryDetails.text(
+            file, setting: BookAppearance(symbol: "star"), was: opened, book: "Home")
+        #expect(
+            LibraryDetails(text: symbolOnly)["Home"] == BookAppearance(symbol: "star", color: "pair-orange"))
         // And the symbol changed elsewhere stays when only the color is picked.
         let moved = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"camera\"}}}"
-        let colorOnly = try LibraryDetails.text(moved, setting: BookAppearance(symbol: "leaf", color: "pair-brick-red"), was: opened, book: "Home")
-        #expect(LibraryDetails(text: colorOnly)["Home"] == BookAppearance(symbol: "camera", color: "pair-brick-red"))
+        let colorOnly = try LibraryDetails.text(
+            moved, setting: BookAppearance(symbol: "leaf", color: "pair-brick-red"), was: opened, book: "Home"
+        )
+        #expect(
+            LibraryDetails(text: colorOnly)["Home"]
+                == BookAppearance(symbol: "camera", color: "pair-brick-red"))
         // Nothing the person changed, nothing rewritten.
         #expect(try LibraryDetails.text(file, setting: opened, was: opened, book: "Home") == file)
 
@@ -223,8 +249,11 @@ import Testing
 
     @Test func aColorThatIsNotTextSurvivesEditingTheSymbol() throws {
         let file = "{\"format\":1,\"books\":{\"a\":{\"path\":\"Home\",\"symbol\":\"leaf\",\"color\":12}}}"
-        let after = try LibraryDetails.text(file, setting: BookAppearance(symbol: "star"), was: BookAppearance(symbol: "leaf"), book: "Home")
-        let entry = ((try JSONSerialization.jsonObject(with: Data(after.utf8)) as? [String: Any])?["books"] as? [String: Any])?["a"] as? [String: Any]
+        let after = try LibraryDetails.text(
+            file, setting: BookAppearance(symbol: "star"), was: BookAppearance(symbol: "leaf"), book: "Home")
+        let entry =
+            ((try JSONSerialization.jsonObject(with: Data(after.utf8)) as? [String: Any])?["books"]
+            as? [String: Any])?["a"] as? [String: Any]
         #expect(entry?["symbol"] as? String == "star")
         #expect(entry?["color"] as? Int == 12)
         #expect(entry?["path"] as? String == "Home")
@@ -253,7 +282,8 @@ import Testing
         await Task.yield()
         #expect(rig.page.notebook == NotebookColors(cover: "#a84222", band: "#f5ecc2"))
         let sent = rig.page.calls.filter { $0.hasPrefix("notebook") }.count
-        _ = await rig.model.setAppearance(BookAppearance(symbol: "leaf", color: "pair-brick-red"), book: "Travel/Japan")
+        _ = await rig.model.setAppearance(
+            BookAppearance(symbol: "leaf", color: "pair-brick-red"), book: "Travel/Japan")
         await Task.yield()
         #expect(rig.page.calls.filter { $0.hasPrefix("notebook") }.count == sent)
 

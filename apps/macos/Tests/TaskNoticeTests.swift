@@ -94,18 +94,23 @@ import Testing
         let before = item(line)
         choose(earlier, line)
         let next = Schedule(due: Day("2099-02-01"))
-        #expect(await rig.model.schedule(before, next, restoringAlert: {
-            overrides = TaskAlert.restoring(
-                earlier, in: overrides, id: TaskAlert.id(note: "a", line: self.line), from: path, to: $0,
-                written: "a")
-        }))
+        #expect(
+            await rig.model.schedule(
+                before, next,
+                restoringAlert: {
+                    overrides = TaskAlert.restoring(
+                        earlier, in: overrides, id: TaskAlert.id(note: "a", line: self.line), from: path,
+                        to: $0,
+                        written: "a")
+                }))
         choose(chosen, before.task.line(with: next)!)
         await rig.model.undoLast()
         #expect(choice(line) == earlier)
     }
 
     @Test(arguments: [(true, false), (nil, false), (false, true)] as [(Bool?, Bool)], [false, true])
-    func undoingAfterATitleRenameRestoresTheAlertChoice(_ choices: (Bool?, Bool), _ synced: Bool) async throws {
+    func undoingAfterATitleRenameRestoresTheAlertChoice(_ choices: (Bool?, Bool), _ synced: Bool) async throws
+    {
         let (earlier, chosen) = choices
         let rig = Rig()
         rig.note("a", body: line + "\n")
@@ -119,10 +124,12 @@ import Testing
         overrides = TaskAlert.choosing(earlier, in: overrides, id: id(line), path: old, written: "a")
         let next = Schedule(due: Day("2099-02-01"))
         #expect(
-            await rig.model.schedule(before, next, restoringAlert: {
-                overrides = TaskAlert.restoring(
-                    earlier, in: overrides, id: id(self.line), from: old, to: $0, written: "a")
-            }))
+            await rig.model.schedule(
+                before, next,
+                restoringAlert: {
+                    overrides = TaskAlert.restoring(
+                        earlier, in: overrides, id: id(self.line), from: old, to: $0, written: "a")
+                }))
         overrides = TaskAlert.choosing(
             chosen, in: overrides, id: id(before.task.line(with: next)!), path: old, written: "a")
         rig.page.typedTitle = "Renamed"

@@ -4,7 +4,10 @@ import Foundation
 /// What the empty list says, and the one thing it offers.
 struct EmptyList: Equatable {
     enum Action: Equatable {
-        case newNote, newBook(under: String), moveHere(String), clearSearch, retry, includeNested, clearFilter, clearColor
+        case newNote
+        case newBook(under: String)
+        case moveHere(String)
+        case clearSearch, retry, includeNested, clearFilter, clearColor
     }
     /// A second, quieter choice.
     var offersNewBinder = false
@@ -20,14 +23,18 @@ struct EmptyList: Equatable {
     ) -> EmptyList {
         if failed { return EmptyList(title: "Your notes could not be listed", action: .retry) }
         if let color {
-            return EmptyList(title: "No \(color) stickies \(query.isEmpty ? "" : "found ")in \(placeTitle)", action: .clearColor)
+            return EmptyList(
+                title: "No \(color) stickies \(query.isEmpty ? "" : "found ")in \(placeTitle)",
+                action: .clearColor)
         }
         if filter != .all {
             let kind = filter == .stickies ? "stickies" : "notes"
-            return EmptyList(title: "No \(kind) \(query.isEmpty ? "" : "found ")in \(placeTitle)", action: .clearFilter)
+            return EmptyList(
+                title: "No \(kind) \(query.isEmpty ? "" : "found ")in \(placeTitle)", action: .clearFilter)
         }
         if !query.isEmpty {
-            return EmptyList(title: "No results in \(placeTitle)", message: "Try other words.", action: .clearSearch)
+            return EmptyList(
+                title: "No results in \(placeTitle)", message: "Try other words.", action: .clearSearch)
         }
         switch scope {
         case .all:
@@ -70,7 +77,9 @@ extension NoteHit {
 
 extension NoteDrop {
     /// Whether a drag over a sidebar row may look accepted: one note from this app's list that is not already there.
-    static func welcomes(_ drag: NoteDragSession.Drag?, on destination: String, folderOf: (String) -> String?) -> Bool {
+    static func welcomes(_ drag: NoteDragSession.Drag?, on destination: String, folderOf: (String) -> String?)
+        -> Bool
+    {
         guard let drag, drag.ids.count == 1, let id = drag.ids.first else { return false }
         return folderOf(id) != destination
     }
