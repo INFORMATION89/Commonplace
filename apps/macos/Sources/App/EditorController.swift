@@ -110,20 +110,26 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private var notWiderThanPane: NSLayoutConstraint?
   private var heldWidth: NSLayoutConstraint?
 
-  /// While a sidebar, the note list or the inspector slides, the page keeps its width, centred and clipped by the pane,
-  /// so its text is not laid out again at every step. Releasing lays it out once.
-  func holdPageWidth(_ on: Bool) {
-    guard isViewLoaded, on != (heldWidth != nil), !on || web.frame.width > 0 else { return }
-    if on {
-      let held = web.widthAnchor.constraint(equalToConstant: web.frame.width)
-      notWiderThanPane?.isActive = false
-      held.isActive = true
-      heldWidth = held
-    } else {
-      heldWidth?.isActive = false
-      heldWidth = nil
-      notWiderThanPane?.isActive = true
+  /// While a sidebar, the note list or the inspector slides, the page keeps one width, centred and clipped by the pane,
+  /// so its text is not laid out again at every step. `gaining` is what a closing column gives the pane: the page takes it
+  /// at once, so the pane never grows past the page and shows bare bands at its sides.
+  func holdPageWidth(gaining: CGFloat) {
+    guard isViewLoaded, web.frame.width > 0 else { return }
+    if let heldWidth {
+      heldWidth.constant += gaining
+      return
     }
+    let held = web.widthAnchor.constraint(equalToConstant: web.frame.width + gaining)
+    notWiderThanPane?.isActive = false
+    held.isActive = true
+    heldWidth = held
+  }
+  /// Lays the page out once at the pane's width.
+  func releasePageWidth() {
+    guard let heldWidth else { return }
+    heldWidth.isActive = false
+    self.heldWidth = nil
+    notWiderThanPane?.isActive = true
   }
 
   override func loadView() {

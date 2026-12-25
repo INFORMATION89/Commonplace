@@ -832,7 +832,7 @@ The Mac window uses the default macOS toolbar material, windowed and in full scr
 
 Model: Claude Sonnet 5.6
 
-**Addendum (2026-12-23, owner approval relayed by the coordinator).** The line under the note's toolbar is removed: `titlebarSeparatorStyle = .none` on the note's split item only. The list header, list and sidebar are unchanged. Model: Claude Sonnet 5.6.
+**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The line is still there. Removing it needs the app to pass that height to the editor instead, a bridge change that is not yet approved; scrolled text would then stay sharp under the toolbar. Model: Claude Sonnet 5.6.
 
 ## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
 

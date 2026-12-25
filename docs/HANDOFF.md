@@ -1,5 +1,16 @@
 # Handoff
 
+## Mac: note toolbar line, inspector bands, full-screen layout · 2026-12-25
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
+
+- **The earlier line fix did not work.** `titlebarSeparatorStyle = .none` (ba962d6) changed nothing and is removed.
+- **Line and flat toolbar area: not fixed, needs a decision.** With the toolbar's height in `obscuredContentInsets`, WebKit draws a hard scroll edge: a line, over a flat fill with no grain. With the inset at zero the line goes and the grain matches, but the editor no longer knows the toolbar covers the top of the page. From reading the code, the cursor and find matches could end up behind it. The fix is to pass the height over the editor bridge. Scrolled text would then stay sharp under the toolbar; no soft system edge was found.
+- **Side bands while the inspector moves: fixed except one frame.** The page now takes its final width when a column starts closing. The first frame of closing, about 50 ms, still shows bands while WebKit redraws. The same code runs when the sidebar or note list closes, which was not measured. In a narrow window the ends of lines may be cut off while a panel closes (from reading the code).
+- **Full-screen layout: fixed in an off-screen check.** The system's inspector separator stops following the edge when the inspector is not full height. The toolbar now uses its own, swapped for a plain space beside a closed inspector.
+- **Not proven:** nothing was run in real full screen. The check applies the full-screen settings to a background window. The gray toolbar color in the owner's picture did not show up that way, and the item animation when the inspector toggles was not seen. A live look is needed.
+- **Checks:** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` fails until the line is fixed; `toolbar-inspector` fails on the one frame.
+
 ## Mac: Tasks click lag, bold "All Notes", Tasks header · 2026-12-25
 
 Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed. Dark, 300 sample tasks, median and worst in ms.

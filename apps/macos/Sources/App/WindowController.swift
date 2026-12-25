@@ -5,6 +5,9 @@ private extension NSToolbarItem.Identifier {
   static let listTrackingSeparator = Self("listTrackingSeparator")
   static let newNote = Self("newNote"), newTask = Self("newTask"), listViewOptions = Self("listViewOptions"), format = Self("format"), insert = Self("insert"), options = Self("options"), inspectorButton = Self("inspectorButton")
   static let leaveFocus = Self("leaveFocus")
+  /// Marks where the inspector starts. Our own name, not the system's inspector separator: that one stops following the
+  /// divider once the inspector is not full height (full screen), and the items then spread apart.
+  static let inspectorDivider = Self("inspectorDivider")
   static let quickAppearance = Self("quickAppearance"), practice = Self("practice"), saveState = Self("saveState")
   static let wordCount = Self("wordCount"), statusSeparator = Self("statusSeparator")
 }
@@ -84,8 +87,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     let main = NSSplitViewItem(viewController: editor)
     main.minimumThickness = Metric.minimumEditor
-    // The owner approved removing the line under the note's toolbar (an addendum to D-117): the system draws it from this style.
-    main.titlebarSeparatorStyle = .none
     let panel = NSHostingController(rootView: Inspector(model: model, notes: library?.notes, window: self))
     panel.sizingOptions = []
     inspector = NSSplitViewItem(inspectorWithViewController: panel)
@@ -140,6 +141,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     } else {
       split.splitViewItems = [main, inspector]
     }
+    collapseWatch.append(inspector.observe(\.isCollapsed) { [weak self] _, _ in MainActor.assumeIsolated { self?.showInspectorDivider() } })
     window.contentViewController = split
     window.setContentSize(Metric.window)
     window.center()
@@ -206,8 +208,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       showingDeleted: library?.notes.showingDeleted ?? false, showingTasks: library?.notes.showingTasks ?? false)
     let ids = toolbar.items.map(\.itemIdentifier.rawValue)
     if let plan = ListToolbar.plan(current: ids, toggle: NSToolbarItem.Identifier.toggleSidebar.rawValue, wanted: ListToolbar.wanted(situation)) {
-      for index in plan.remove { toolbar.removeItem(at: index) }
-      for (offset, id) in plan.insert.enumerated() { toolbar.insertItem(withItemIdentifier: .init(id), at: plan.insertAt + offset) }
+      apply(plan, to: toolbar)
     }
     // Where a new note goes is in the tip, as it was in the header.
     if let notes = library?.notes, let add = toolbar.items.first(where: { $0.itemIdentifier == .newNote }), add.toolTip != AddMenu.help(notes) {
@@ -248,10 +249,25 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   /// In full screen a full-height inspector was drawn a second time as a pale rectangle at the far left (seen with the
   /// sidebar hidden), so there it starts below the toolbar.
-  func windowWillEnterFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = false }
-  func windowWillExitFullScreen(_ notification: Notification) { inspector.allowsFullHeightLayout = true }
-  func windowDidFailToEnterFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = true }
-  func windowDidFailToExitFullScreen(_ window: NSWindow) { inspector.allowsFullHeightLayout = false }
+  func windowWillEnterFullScreen(_ notification: Notification) { setInspectorFullHeight(false) }
+  func windowWillExitFullScreen(_ notification: Notification) { setInspectorFullHeight(true) }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { setInspectorFullHeight(true) }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { setInspectorFullHeight(false) }
+  private func setInspectorFullHeight(_ full: Bool) {
+    inspector.allowsFullHeightLayout = full
+    showInspectorDivider()
+  }
+  private func showInspectorDivider() {
+    guard let toolbar = window?.toolbar, !toolbar.customizationPaletteIsRunning,
+      let plan = ListToolbar.inspectorEnd(current: toolbar.items.map(\.itemIdentifier.rawValue), divider: NSToolbarItem.Identifier.inspectorDivider.rawValue,
+        button: NSToolbarItem.Identifier.inspectorButton.rawValue, plainSpace: !inspector.allowsFullHeightLayout && inspector.isCollapsed)
+    else { return }
+    apply(plan, to: toolbar)
+  }
+  private func apply(_ plan: ListToolbar.Plan, to toolbar: NSToolbar) {
+    for index in plan.remove { toolbar.removeItem(at: index) }
+    for (offset, id) in plan.insert.enumerated() { toolbar.insertItem(withItemIdentifier: .init(id), at: plan.insertAt + offset) }
+  }
   /// True once the system has finished entering full screen, false once it has finished leaving.
   private(set) var isInFullScreen = false
   func windowDidEnterFullScreen(_ notification: Notification) { isInFullScreen = true }
@@ -521,17 +537,17 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // A locked screen draws no animation frames, so a test run would never see the panel arrive.
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { inspector.isCollapsed = !open } else { slide { inspector.animator().isCollapsed = !open } }
+    if still { inspector.isCollapsed = !open } else { slide(inspector, collapsing: !open) }
   }
   /// Slides the columns as one animation while the page keeps its text width. Slides that overlap release it once, with the last.
   private var slides = 0
-  private func slide(_ changes: () -> Void) {
+  private func slide(_ item: NSSplitViewItem, collapsing: Bool) {
     slides += 1
-    editor.holdPageWidth(true)
-    Motion.columns(changes) { [weak self] in
+    editor.holdPageWidth(gaining: collapsing ? item.viewController.view.frame.width : 0)
+    Motion.columns({ item.animator().isCollapsed = collapsing }) { [weak self] in
       guard let self else { return }
       slides -= 1
-      if slides == 0 { editor.holdPageWidth(false) }
+      if slides == 0 { editor.releasePageWidth() }
     }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
@@ -541,7 +557,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     #if SELF_TEST
     still = still || ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     #endif
-    if still { item.isCollapsed = collapsed } else { slide { item.animator().isCollapsed = collapsed } }
+    if still { item.isCollapsed = collapsed } else { slide(item, collapsing: collapsed) }
   }
   func show(_ pane: Pane) {
     if chromeHidden { chromeBefore?.inspector = false; expectChromeOff = true; model.run("focus.chrome") }
@@ -723,23 +739,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
     // The standard space keeps the status off the list divider, the same gap the toolbar uses between items.
-    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.space, .saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorTrackingSeparator, .flexibleSpace, .inspectorButton]
+    (library == nil ? [] : [.toggleSidebar, .listTrackingSeparator]) + (library == nil ? [] : [.space, .saveState]) + [.flexibleSpace, .format, .init("task"), .insert, .options, .inspectorDivider, .flexibleSpace, .inspectorButton]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorTrackingSeparator, .inspectorButton]
+    [.toggleSidebar, .listTrackingSeparator, .saveState, .statusSeparator, .wordCount, .format, .insert, .options, .quickAppearance] + optional.map { .init($0) } + [.space, .flexibleSpace, .inspectorDivider, .inspectorButton]
   }
   /// The inspector button always stays, always last. So does the note's name, always first.
-  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorTrackingSeparator, .listTrackingSeparator, .saveState, .newNote, .newTask, .listViewOptions] }
+  func toolbarImmovableItemIdentifiers(_ toolbar: NSToolbar) -> Set<NSToolbarItem.Identifier> { [.inspectorButton, .inspectorDivider, .listTrackingSeparator, .saveState, .newNote, .newTask, .listViewOptions] }
   func toolbar(_ toolbar: NSToolbar, itemIdentifier: NSToolbarItem.Identifier, canBeInsertedAt index: Int) -> Bool {
     guard ListToolbar.allowsInsertion(of: itemIdentifier.rawValue, at: index, in: toolbar.items.map(\.itemIdentifier.rawValue),
       toggle: NSToolbarItem.Identifier.toggleSidebar.rawValue, divider: NSToolbarItem.Identifier.listTrackingSeparator.rawValue) else { return false }
-    return itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator } ?? toolbar.items.count)
+    return itemIdentifier == .inspectorButton || index <= (toolbar.items.firstIndex { $0.itemIdentifier == .inspectorDivider } ?? toolbar.items.count)
   }
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
     switch id {
     case .listTrackingSeparator:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1)
-    case .inspectorTrackingSeparator:
+    case .inspectorDivider:
       return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: split.splitViewItems.count - 2)
     case .saveState: return stateItem
     case .statusSeparator: return dotItem
