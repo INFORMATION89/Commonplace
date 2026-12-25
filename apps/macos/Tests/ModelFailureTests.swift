@@ -204,6 +204,166 @@ struct ModelFailureTests {
         #expect(rig.store.notes["a"]?.text.hasSuffix("text") == true)
     }
 
+    @Test func previewedLooksAreNeverWritten() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.looks = "chosen"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.holdLooks()
+        #expect(rig.store.looks.text == "chosen")
+        rig.page.looks = "preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        rig.page.looks = "restored"
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "restored")
+    }
+
+    /// Holds the looks, previews one, and lets an autosave take it from the page.
+    private func previewing(_ rig: Rig) async {
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.page.looks = "chosen"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.holdLooks()
+        rig.page.looks = "preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+    }
+
+    private func looksWrites(_ rig: Rig) -> Int { rig.store.log.filter { $0 == "saveLooks" }.count }
+
+    @Test(arguments: ["preview", "restored-after", "other"])
+    func theChoiceAfterAPreviewIsWrittenOnce(_ choice: String) async {
+        let rig = Rig()
+        await previewing(rig)
+        // What the page shows when the list closes: the previewed font chosen, the old one put back, or another.
+        let final = choice == "restored-after" ? "chosen" : choice
+        rig.page.looks = final
+        rig.model.releaseLooks()
+        await rig.model.save()
+        await rig.model.save()
+        #expect(rig.store.looks.text == final)
+        // Once before the preview and once for what was chosen.
+        #expect(looksWrites(rig) == 2)
+    }
+
+    @Test func quittingWhilePreviewingWritesNoPreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        #expect(await rig.model.prepareToQuit())
+        #expect(rig.store.looks.text == "chosen")
+        #expect(looksWrites(rig) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aPreviewIsDroppedWithItsNoteOrPage(_ pageLost: Bool) async {
+        let rig = Rig()
+        rig.note("b")
+        await previewing(rig)
+        if pageLost { await rig.model.pageStopped() } else { await rig.model.openNote("b") }
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        #expect(looksWrites(rig) == 1)
+    }
+
+    @Test func aChoiceStillOwedAtANewHoldIsWritten() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.store.broken = ["save"]
+        rig.page.looks = "chosen"
+        rig.page.type("text")
+        await rig.model.holdLooks()
+        rig.store.broken = []
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.savedLooks == ["chosen"])
+    }
+
+    @Test func aSecondHoldWithoutAReleaseNeverWritesThePreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        await rig.model.holdLooks()
+        rig.page.looks = "chosen"
+        rig.model.releaseLooks()
+        await rig.model.save()
+        #expect(rig.store.looks.text == "chosen")
+        #expect(!rig.store.savedLooks.contains("preview"))
+    }
+
+    /// Ends the preview, with the page's final look arriving only when `arrive` is called.
+    private func ending(_ rig: Rig, with final: String) -> () -> Void {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        rig.model.releaseLooks {
+            for await _ in stream {}
+            rig.page.looks = final
+            rig.model.pageLooksChanged(session: rig.page.session!)
+        }
+        return { continuation.finish() }
+    }
+
+    /// Lets queued work run up to where it has to wait.
+    private func settle() async { for _ in 0..<50 { await Task.yield() } }
+
+    @Test func quittingWaitsForThePreviewToEnd() async {
+        let rig = Rig()
+        await previewing(rig)
+        let arrive = ending(rig, with: "final")
+        let quit = Task { await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil }) }
+        await settle()
+        arrive()
+        #expect(await quit.value.allowed)
+        #expect(rig.store.looks.text == "final")
+    }
+
+    @Test func leavingTheNoteWaitsForThePreviewToEnd() async {
+        let rig = Rig()
+        await previewing(rig)
+        rig.note("b")
+        let arrive = ending(rig, with: "final")
+        let switching = Task { await rig.model.openNote("b") }
+        await settle()
+        arrive()
+        await switching.value
+        #expect(rig.model.openID == "b")
+        #expect(rig.store.looks.text == "final")
+    }
+
+    @Test func aChoiceStillArrivingSurvivesTheNextPreview() async {
+        let rig = Rig()
+        await previewing(rig)
+        let arrive = ending(rig, with: "final")
+        let next = Task { await rig.model.holdLooks() }
+        await settle()
+        arrive()
+        await next.value
+        rig.page.looks = "another preview"
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        _ = await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil })
+        #expect(rig.store.looks.text == "final")
+        #expect(!rig.store.savedLooks.contains("another preview"))
+    }
+
+    @Test func quittingTellsThatALookWasNotSavedWithItsText() async {
+        let rig = Rig()
+        rig.note("a")
+        await rig.model.openNote("a")
+        rig.store.broken = ["save"]
+        rig.page.looks = "chosen"
+        rig.page.type("text")
+        rig.model.pageLooksChanged(session: rig.page.session!)
+        let quit = await rig.model.quit(typed: { 0 }, saveQuickSticky: { nil })
+        #expect(!quit.allowed)
+        #expect(rig.model.notice?.title == "Your looks were not saved")
+        #expect(rig.model.notice?.message.hasPrefix("The looks you changed") == true)
+    }
+
     @Test func looksThatCannotBeSavedNeverDelayTheText() async {
         let rig = Rig()
         rig.note("a")
@@ -389,5 +549,14 @@ struct ModelFailureTests {
         await rig.clock.advance(AppConfig.searchPause)
         await rig.model.idle()
         #expect(rig.model.notes.map(\.meta.id) == ["b"])
+    }
+}
+
+/// The hold and the release as the tests above write them.
+extension NotesModel {
+    fileprivate func holdLooks() async { await beginLooksPreview().held.value }
+    fileprivate func releaseLooks() { endLooksPreview(looksPreview ?? 0) {} }
+    fileprivate func releaseLooks(after sent: @escaping () async -> Void) {
+        endLooksPreview(looksPreview ?? 0, after: sent)
     }
 }

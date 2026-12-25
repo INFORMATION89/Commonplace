@@ -35,13 +35,29 @@ App to page (each returns a reply):
 | `open` | `session`, `id`, `title`, `text` (exact, with its own line endings), `hash`, `looks`, `place?`, `leaving?` | ready, with `revision` 0, or `behind` |
 | `take` | `session` | `session`, `revision`, exact `text`, `looks` for this note, `place` (`{head, top:{from, offset}}`), `title?` if the field holds a name not yet reported |
 | `saved` | `session`, `revision`, `id`, `hash`, `text?` | none |
-| `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename) | none |
+| `adopt` | `session`, `id`, `title`, `hash`: the open text now belongs to this note (conflict copy, rename, an edited `id:` line). A title being typed stays when only the id changed | none |
 | `close` | `session`, `leaving?` | done, or `behind` |
+| `linkDisplay` | `display`: `title`, `siteTitle` or `address`; sent after `ready` and when the setting changes | the value in use |
 
 `leaving` is `{session, revision, title}`: what the app last made safe for the note being left.
 If the page has anything newer, it changes nothing and answers `behind`. The app then takes and
 saves again and repeats the call. The page checks and switches in one step, so nothing typed is lost
 between the last save and the switch.
+
+**Open sticky paper ([D-116](../DECISIONS.md)).** `open` carries `paper` (`#rrggbb`, or null for a note) and
+`strong` (Quick Sticky's slightly stronger tint). `paper {session, paper, strong}` (app to page, answers `true`)
+changes it while the note is open: a new color, a new writing scheme, or the note or sticky type changed. The page
+tints the writing surface, has its own dark adjustment, weakens or drops the tint wherever text would miss its
+contrast (and under Increase Contrast), and shows the folded-paper mark above the title. It changes no text, revision,
+caret, scroll or Undo, and the looks file never stores it.
+
+**Open notebook colors.** `open` carries `notebook`: `{cover, band}`, each `#rrggbb`, or null. `notebook
+{session, notebook}` (app to page, answers `true`) changes it while the note is open. Anything else counts as
+null, and a host that never sends it gets the page as before. The page tints itself with the lighter color (the
+darker one in dark mode) and prints the title, headings, links and quotes in the other. A sticky's paper, a
+chosen palette or a tinted page come first; automatic colors do not. The tint weakens or drops wherever text would
+miss its contrast, and Increase Contrast removes it. Nothing is printed in these colors. Like `paper`, it changes
+no text, revision, caret, scroll or Undo, and the looks file never stores it. `colors` reports the page as shown.
 
 Page to app:
 
@@ -52,7 +68,9 @@ Page to app:
 | `looks {session}` | Looks changed without a text change |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
-The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope. Each `settings` entry is `{value, from, preset}`: `from` names the scope that owns the value (null when a style supplies it), and `preset` is the current style's own default for that setting, or null when the style sets none. A control's own action may clear an override when it returns to `preset`; loading a note or switching styles must not, because an explicit choice equal to the default is still the person's choice.
+The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope. Each `settings` entry is `{value, from, preset}`: `from` names the scope that owns the value (null when a style supplies it), and `preset` is what the scope would get with no choice of its own (an inherited choice or the style's default), or null when there is none. A control's own action may clear an override when it returns to `preset`; loading a note or switching styles must not, because an explicit choice equal to the default is still the person's choice.
+
+`linkDisplay` shapes only link names the editor writes from then on (a paste, or Replace with Link); it never rewrites a label. A host that does not send it keeps `title` (Android and Windows today).
 
 The existing command, state, search and panel messages otherwise stay as they are. Notes no
 longer come from the page: a native host starts with none. The browser preview and
@@ -103,6 +121,16 @@ One web view for the life of the window. The page keeps the editor state (undo, 
 place) of recently open notes, up to a configured number, and reuses it only if the hash
 from disk is the one it was left with. Otherwise it starts fresh. Undo never crosses notes.
 
+## Writing surfaces
+
+No message or field changed for these; the page decides them.
+
+- `tools` carries the part of the selection that is in view. The bar follows scrolling and is withdrawn only when the selection leaves the view.
+- `slash` follows the caret while scrolling, keeping its items and row. `rect` is null while the slash line is out of view: the app hides the list, and the page ignores list keys until it returns.
+- A dismissed slash list reopens when its line is typed in or deleted from at its end, never on a click, paste or Undo.
+- Pasting an address over selected words opens a chooser drawn in the page. The edit happens only after a choice, and only if the note, its text and the selection are unchanged. Android keeps its earlier paste behavior.
+- A plain click on a link in Live Preview sends `open` (desktop; touch and Android keep the modifier).
+
 ## Looks
 
 One file, `.commonplace/looks.json` in the library, written by the core atomically with the
@@ -148,3 +176,33 @@ host limited to `attachments/`, its own queue around the same steps, and its win
 leaving, sleep and closing. Not built or tested here.
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
+
+## Batch 2: checkbox messages (approved 2026-12-21, D-114)
+
+Model: Claude Sonnet 5.6. The owner approved these; the coordinator session relayed it. `line` counts from 0 over the note's full text, front matter included; `text` is that line exactly, without its ending. A line is **found** only when it is a checkbox line (not front matter or code), still reads exactly `text`, and no other line reads the same. Calls for another session answer nothing. Hosts that do not know these messages are unaffected: they never call them, and the Android page never posts `task`.
+
+| Message | Direction | Needed by | Meaning | Line changed or ambiguous |
+| --- | --- | --- | --- | --- |
+| `task {session, revision, line, text}` / `task {session, revision}` | Page to app | T2 | The caret is on this checkbox line, or left one. Sent once per change | Reports the caret's own line; an edit rechecks it |
+| `revealTask {session, line, text}` | App to page | T5, T6 | Unfolds, scrolls to the line and marks it for a moment. The caret stays. Answers `shown` | `ambiguous`; no scroll, the app says to check the note |
+| `setTaskLine {session, revision, line, text, replacement, request?}` | App to page | T2b to T5, T7, T11 | Replaces that one line as one Undo step. The page accepts only two differences: the character in the box (never on a line with `✅`; see below for `🔁` lines), or the deadline time, `⏰`, `📅` and `🔁` text at the end (that order when written). Removing the last of that text may also add `#task` after one space, unless the text before it already ends in `#task`; the app decides when. `✅`, trailing spaces and every other byte must be equal. Caret and scroll stay. Answers `{revision}` | `changed`, nothing edited; also for another revision, two of one marker, leftover markers, a trailing `^block-id` or any other difference |
+
+**Completing a repeat from the page (D-116).** `open` carries `completes: true` when the host can complete a repeating task (the Mac). Then a click that checks the box of a `🔁` line posts `complete {session, revision, line, text, request}` (page to app) instead of checking it. The app answers with one `setTaskLine`: the line moved to its next date (or checked, for the last occurrence), or `replacement` equal to `text` to decline. An answer echoes `request`. A request unanswered for 10 seconds shows a notice and expires: an answer naming an expired, replaced or left-behind request answers `expired` and edits nothing, so a late answer cannot apply, satisfy a later request or move a repeat on twice. A `complete` without a `request` is ignored. `request` is absent on edits that answer no request; while a request waits on a line, an edit of that line without it answers `expired` too. A repeat the app cannot follow is declined and its box stays; typing `x` is still ordinary editing. Checking several repeating lines at once asks for one at a time. Unchecking, typing and paste stay ordinary editing, and hosts that do not send `completes` keep the box as before.
+
+`setTaskLine` also accepts `undo: true` from the app's Undo of a completed repeat, which puts the exact earlier line back, also the Undo of removing a last date with `#task` added; it still needs the line to read as it was left.
+
+Saving stays the ordinary save, started by the usual `changed`. `task` is reported only from text the editor has already parsed. No answer to `setTaskLine` means the edit may or may not have happened, and the app says so. No message or log carries note text beyond the one line named. The Mac uses `task` for Set Due Date and Set Reminder in the menu bar. Quick Sticky needs no new message.
+
+**Task, and Add to or Remove from Tasks (D-123).** `open` carries `tasks: true` when the host has a Tasks view (the Mac). Without it the page offers neither command, shows no symbol and keeps Return on undated Tasks as before; Android sends nothing. Dated lines do not depend on it: Android also keeps their dates in words while the caret is in the title, and Return at its end leaves them on their line (D-123). Messages:
+
+- App to page: `run {"id": "newTask"}` makes the caret's line, or selected lines, `- [ ] … #task` in one Undo step. `run {"id": "tasksTag"}` adds or takes off the tag on the caret's checkbox line; `run {"id": "tasksTag", "args": {"position": n}}` does it on the line a `context` named, or answers `false` if that line has changed or its tag state no longer matches the `tagged` that was reported.
+- Display only, with no message: a task's dates show in words, and, only with `tasks: true`, an undated task's `#task` as a symbol, while the caret is in its title; without `tasks`, the Markdown shows when the person goes into them or selects them (D-123). With `tasks: true`, readable dates are chips that stay: the Markdown never shows, the caret passes them in one press and never rests after them, a click selects them (a click on a date, reminder or repeat chip also asks for its choices, below), and a first Backspace or Delete beside them selects them so a second removes them. Copy, cut and Undo use the exact text; dates the page cannot read stay as written. `revealTask` leaves them in words.
+- Page to app, only with `tasks: true`: `chip {session, revision, line, text, field, rect}`. The person pressed a chip: `field` is `due`, `reminder` or `repeats`, and `rect` is the chip in the page's coordinates, for the app to open that field's choices beside it. A click, VoiceOver's press, or Return or Space on selected chips (the first chip with choices) sends it. The Completed chip only selects. The page edits nothing and keeps the chips selected. Nothing is sent when another line reads the same; the page says so. The app answers only with `setTaskLine`, so a line that changed meanwhile answers `changed` and is left alone. No new way to write.
+- Page to app: the existing command `state` carries `newTask` and `tasksTag`. `tasksTag.active` is true when the line is tagged (the title is "Remove from Tasks"), and `enabled` false when there is nothing that may change.
+- Page to app: `context` gains `task` (the clicked position) and `tagged` (boolean) when the clicked line has a command.
+- Page to app, only with `tasks: true`: `context` also gains `session`, `revision`, `line` and `text` (as in `chip`) when the clicked line is a checkbox line, tagged or not, that no other line reads the same as. The right-click date items, their checkmarks and their choices use this line, as it was when the menu opened, never the caret's. The app shows them only for an open task it can date, and writes with `setTaskLine`, which refuses a line that has changed since.
+- While a find has a match under a task line's chips or symbol, the page shows that part as written, so the person sees what a replace would change. When Find closes with the selection starting or ending inside text the chips hide again, the caret goes to the end of the task's title.
+
+No other line change is accepted from either message.
+
+One difference reaches every host, with or without `tasks`: where a checkbox is followed by two or more spaces or tabs and then only `#task`, the list marker takes one of them and the others are text, so the caret can sit between them.

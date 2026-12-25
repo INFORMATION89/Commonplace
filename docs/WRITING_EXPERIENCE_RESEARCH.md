@@ -529,6 +529,20 @@ Model: GPT-6.2 Sol · Owner-requested design exploration. [Current presets](../e
 
 Compare with families already in the app first. Set the same short note, long two-line title and dense reference note in all four styles. Check contrast and reading comfort in light and dark, narrow phone width and large text. Preview a real title and one body line in the style chooser so differences are visible before selection. Keep D-109’s layout defaults and manual choices in the comparison. The owner approved applying revised built-in typography to existing notes that inherit it. Check one note that follows the preset and one with an explicit override matching the old default. [Decision record](DECISIONS.md#d-109-addendum--built-in-typography-updates).
 
+### Stronger default typography
+
+Model: GPT-6.2 Sol · Owner-requested design exploration. [Current presets](../editor/src/appearance.mjs) use the system family for both the Everyday title and body, with a title weight of 700. The title already has a bold weight. Compare a more distinctive face and clearer hierarchy before increasing weight everywhere.
+
+| Surface | First comparison |
+|---|---|
+| **App interface** | Keep platform fonts. Give the selected binder or book title and the list heading more presence. Keep note titles semibold and dates, paths and previews quieter but legible. Leave the toolbar and Settings controls at their native weights. |
+| **Everyday** | Try a bold IBM Plex Sans title with the current system body. Compare it against the current bold system title on the same page. |
+| **Editorial** | Try a stronger Source Serif 4 title with its current serif body. Check long titles before increasing size. |
+| **Journal** | Try a semibold IBM Plex Serif title with IBM Plex Sans body. Keep the open paragraph spacing that gives Journal its pace. |
+| **Technical** | Try a bolder IBM Plex Sans title over the current monospaced body. Preserve clear code and table typography. |
+
+Compare with families already in the app first. Set the same short note, long two-line title and dense reference note in all four styles. Check contrast and reading comfort in light and dark, narrow phone width and large text. Preview a real title and one body line in the style chooser so differences are visible before selection. Keep D-109’s layout defaults and manual choices in the comparison. The owner approved applying revised built-in typography to existing notes that inherit it. Check one note that follows the preset and one with an explicit override matching the old default. [Decision record](DECISIONS.md#d-109-addendum--built-in-typography-updates).
+
 ### Font ideas (not a final library)
 
 | Family direction | Candidates |

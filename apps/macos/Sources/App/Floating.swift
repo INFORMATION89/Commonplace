@@ -25,16 +25,31 @@ final class FloatingPanel: NSPanel {
 
   /// Place beside `rect` (screen coordinates) inside `bounds`, or hide when
   /// it would have to cover the text it belongs to.
-  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow) {
+  /// `glass` is the visible glass's size when the caller knows it (a list whose height follows its matches); otherwise the
+  /// content's own fitting size, which can lag a change made in the same turn.
+  func show(beside rect: NSRect, within bounds: NSRect, above: Bool, leading: Bool, over window: NSWindow, glass: NSSize? = nil, eases: Bool = true) {
     host.layoutSubtreeIfNeeded()
     // Placed by the visible glass, not by the window around it.
-    let full = host.fittingSize, size = NSSize(width: full.width - 2 * margin, height: full.height - 2 * margin)
+    let fitting = host.fittingSize
+    let size = glass ?? NSSize(width: fitting.width - 2 * margin, height: fitting.height - 2 * margin)
+    let full = NSSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
     let spots = [rect.maxY + Metric.gap, rect.minY - Metric.gap - size.height]
     let fits = (above ? spots : spots.reversed()).first { $0 >= bounds.minY && $0 + size.height <= bounds.maxY }
-    guard let y = fits, rect.intersects(bounds) else { return hide() }
+    // A selection taller than the room left has nowhere clear: the panel sits at the top of the visible text.
+    let inside = rect.height > size.height ? bounds.maxY - size.height - Metric.gap : nil
+    guard let y = fits ?? inside, rect.intersects(bounds) else { return hide() }
     let wanted = leading ? rect.minX : rect.midX - size.width / 2
     let x = max(bounds.minX + Metric.gap, min(wanted, bounds.maxX - Metric.gap - size.width))
-    setFrame(NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full), display: true)
+    let frame = NSRect(origin: NSPoint(x: x.rounded() - margin, y: y.rounded() - margin), size: full)
+    if easesResize, eases, isVisible, !Motion.still, frame != self.frame {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = Timing.panelResize
+        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animator().setFrame(frame, display: true)
+      }
+    } else {
+      setFrame(frame, display: true)
+    }
     hiding += 1
     fading = false
     // Shown again while fading out: back to full, not hidden and shown anew.
@@ -47,6 +62,8 @@ final class FloatingPanel: NSPanel {
       animator().alphaValue = 1
     }
   }
+  /// A panel already on screen eases to its new frame (never with Reduce Motion), so a list that grows or shrinks with its matches does not jump.
+  var easesResize = false
   /// Fades out when `fadesOut` (never with Reduce Motion); a new `show` or `hide` in the meantime takes over.
   var fadesOut = false
   private var hiding = 0
@@ -76,40 +93,6 @@ final class FloatingPanel: NSPanel {
 
 private final class FirstClickHost: NSHostingView<AnyView> {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-/// The command list that opens under the caret when typing "/": a standard popover (the material a menu has), shown without
-/// taking the keyboard from the note. A real `NSMenu` would take the typing away from the note.
-@MainActor final class ListPopover: NSObject, NSPopoverDelegate {
-  private let popover = NSPopover()
-  private let host: NSHostingController<AnyView>
-  /// Called when the popover closes by itself, so the keyboard goes back to the note.
-  var closed: () -> Void = {}
-
-  init<Content: View>(_ content: Content) {
-    host = NSHostingController(rootView: AnyView(content.padding(Metric.panelPadding).environment(\.controlActiveState, .key)))
-    host.sizingOptions = [.preferredContentSize]
-    super.init()
-    popover.behavior = .applicationDefined
-    popover.animates = !Motion.still
-    popover.contentViewController = host
-    popover.delegate = self
-  }
-  var isVisible: Bool { popover.isShown }
-  var isShown: Bool { popover.isShown }
-  var contentView: NSView? { host.view }
-  var frame: NSRect { host.view.window?.frame ?? .zero }
-
-  /// Opens under `rect` (in the view's coordinates), or moves there when open.
-  func show(at rect: NSRect, of view: NSView) {
-    if popover.isShown {
-      popover.positioningRect = rect
-    } else {
-      popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
-    }
-  }
-  func hide() { if popover.isShown { popover.performClose(nil) } }
-  func popoverDidClose(_ notification: Notification) { closed() }
 }
 
 /// A named surface: the system's glass from macOS 26, a material with an edge before.
@@ -158,8 +141,14 @@ struct CommandButton: View {
   let id: String
   var body: some View {
     let state = model.state(id), name = model.command(id)?.name ?? id
-    Toggle(isOn: Binding(get: { state.isOn || state.isMixed }, set: { _ in model.run(id) })) {
-      if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
+    Toggle(isOn: Binding(get: { state.isOn }, set: { _ in model.run(id) })) {
+      Group {
+        if let symbol = Symbol.names[id] { Image(systemName: symbol).foregroundStyle(state.enabled ? .primary : .tertiary).frame(minWidth: Metric.barControl) } else { Text(name) }
+      }
+      // Only part of the selection has it: a dash, so "mixed" never looks like "on".
+      .overlay(alignment: .bottom) {
+        if state.isMixed { Capsule().frame(width: Metric.swatch / 2, height: Metric.rowGap).offset(y: Metric.rowGap * 2) }
+      }
     }
     .toggleStyle(.button)
     .modifier(BarButtons())
@@ -178,6 +167,11 @@ struct SelectionTools: View {
 
   var body: some View {
     HStack(spacing: 2) {
+      // Inside a link its own actions lead, wherever the link sits.
+      if model.state("link").isOn && !model.inTable {
+        LinkButtons(model: model)
+        Divider().frame(height: Metric.swatch)
+      }
       if !model.inTable {
         Menu {
           ForEach(styles + lists, id: \.self) { id in
@@ -201,6 +195,17 @@ struct SelectionTools: View {
   }
 }
 
+private struct LinkButtons: View {
+  let model: EditorModel
+  var body: some View {
+    ForEach([("Open Link", "arrow.up.forward.square", "open"), ("Copy Link", "doc.on.doc", "copy")], id: \.2) { name, symbol, action in
+      Button { model.send("linkAction", ["action": action]) } label: { Image(systemName: symbol).frame(minWidth: Metric.barControl) }
+        .modifier(BarButtons())
+        .accessibilityLabel(name)
+    }
+  }
+}
+
 /// The size of the window toolbar's own controls, where the system has one.
 private struct BarSize: ViewModifier {
   func body(content: Content) -> some View {
@@ -212,16 +217,26 @@ private struct BarSize: ViewModifier {
 @Observable @MainActor final class SlashModel {
   var items: [CommandInfo] = []
   var index = 0
+  /// Fewer than usual when neither side of the caret has room for them all.
+  var rows = Metric.slash.rows
 }
 struct SlashList: View {
   let model: EditorModel
   let slash: SlashModel
   @State private var pointer = NSEvent.mouseLocation
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  /// The visible glass for `rows` rows: the rows and the inset around them, with room for a scroll bar that takes a column.
+  @MainActor static func glassSize(rows: Int) -> NSSize {
+    let legacy = NSScroller.preferredScrollerStyle == .legacy
+    let bar = legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    return NSSize(width: Metric.slash.width + bar + 2 * Metric.slash.inset, height: CGFloat(rows) * Metric.slash.row + 2 * Metric.slash.inset)
+  }
 
   var body: some View {
     // Room for the scroll bar only when the list scrolls: inside the rows when
     // it floats over them, beside them when it takes its own column.
-    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > Metric.slash.rows
+    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > slash.rows
     let bar = scrolls ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
     ScrollViewReader { scroll in
       ScrollView {
@@ -230,16 +245,18 @@ struct SlashList: View {
             Button { model.send("slashChoose", ["index": index]) } label: {
               HStack {
                 Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
-                Text(command.name).lineLimit(1).truncationMode(.tail)
+                Text(command.name).lineLimit(1).truncationMode(.tail).padding(.leading, Metric.rowGap * 2)
                 Spacer(minLength: Metric.gap)
-                Text(model.shortcut(command.id)).foregroundStyle(.secondary).fixedSize()
+                Text(model.shortcut(command.id)).foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary)).fixedSize()
               }
-              .padding(.horizontal, Metric.gap)
+              .padding(.horizontal, Metric.gap + Metric.rowGap)
               // Inside the row, so the highlight runs the full width under a floating bar.
               .padding(.trailing, style == .overlay ? bar : 0)
               .frame(height: Metric.slash.row)
-              .foregroundStyle(index == slash.index ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-              .background(index == slash.index ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: .rect(cornerRadius: Metric.corner))
+              // A neutral system fill; with Increase Contrast the system's own strong selection, which cannot be missed.
+              .foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+              .background(index == slash.index ? Color(nsColor: contrast == .increased ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear,
+                in: .rect(cornerRadius: Metric.slash.corner - Metric.slash.inset))
               .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -254,10 +271,142 @@ struct SlashList: View {
           }
         }
       }
-      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, Metric.slash.rows)) * Metric.slash.row)
+      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, slash.rows)) * Metric.slash.row)
+      // The panel already pads by `panelPadding`.
+      .padding(Metric.slash.inset - Metric.panelPadding)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Insert")
+  }
+}
+
+/// A borderless panel of the shared glass that takes the keyboard: the command palette and New Task.
+class GlassPanel: NSPanel {
+  /// The glass surface, so its appearance and tint can follow the app's own Light/Dark choice.
+  private let shell: NSView
+
+  init(content: NSView, size: NSSize, corner: CGFloat) {
+    shell = Glass.shell(around: content, corner: corner, fitsContent: false, tint: Metric.paletteTint)
+    super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+    isOpaque = false
+    backgroundColor = .clear
+    if #available(macOS 26, *) { hasShadow = false } else { hasShadow = true }
+    isReleasedWhenClosed = false
+    isMovable = false
+    animationBehavior = .none
+    // The glass sits inside a transparent margin: its rounded shadow needs room to draw, or the window's
+    // rectangular bounds cut it into a square edge around the corners.
+    let container = NSView()
+    shell.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(shell)
+    NSLayoutConstraint.activate([
+      shell.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Metric.glassShadow),
+      shell.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Metric.glassShadow),
+      shell.topAnchor.constraint(equalTo: container.topAnchor, constant: Metric.glassShadow),
+      shell.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Metric.glassShadow),
+    ])
+    container.wantsLayer = true
+    contentView = container
+  }
+
+  /// Fading out: still on screen, but done with.
+  private(set) var closing = false
+
+  /// The finished panel, already at its final frame, fades in and springs up to size as one layer, so nothing inside
+  /// is laid out again. The keyboard is the panel's from the start. With Reduce Motion it is simply there.
+  func comeIn() {
+    closing = false
+    ignoresMouseEvents = false
+    contentView?.layer?.removeAllAnimations()
+    guard !Motion.still else { return alphaValue = 1 }
+    let spring = CASpringAnimation(perceptualDuration: Timing.paletteIn, bounce: Timing.paletteBounce)
+    spring.keyPath = "transform"
+    spring.fromValue = scaled(Timing.paletteScale)
+    spring.toValue = CATransform3DIdentity
+    spring.duration = spring.settlingDuration
+    contentView?.layer?.add(spring, forKey: "comeIn")
+    alphaValue = 0
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.paletteIn
+      animator().alphaValue = 1
+    }
+  }
+
+  /// It shrinks a little and fades, then is ordered out. The caller has already handed the keyboard back.
+  func leave(then done: @escaping @MainActor @Sendable () -> Void = {}) {
+    guard !Motion.still else {
+      orderOut(nil)
+      return done()
+    }
+    closing = true
+    ignoresMouseEvents = true
+    let shrink = CABasicAnimation(keyPath: "transform")
+    shrink.toValue = scaled(Timing.paletteLeaveScale)
+    shrink.duration = Timing.paletteOut
+    shrink.fillMode = .forwards
+    shrink.isRemovedOnCompletion = false
+    contentView?.layer?.add(shrink, forKey: "leave")
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = Timing.paletteOut
+      animator().alphaValue = 0
+    }, completionHandler: { [weak self] in
+      MainActor.assumeIsolated {
+        // Opened again while it was fading: it stays.
+        guard let self, self.closing else { return }
+        self.closing = false
+        self.ignoresMouseEvents = false
+        self.orderOut(nil)
+        self.contentView?.layer?.removeAllAnimations()
+        done()
+      }
+    })
+  }
+
+  /// A new frame for a panel on screen, briefly eased. Nothing waits for it: typing goes on meanwhile.
+  func resize(to frame: NSRect) {
+    guard isVisible, !Motion.still, frame != self.frame else { return setFrame(frame, display: true) }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Timing.panelResize
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      animator().setFrame(frame, display: true)
+    }
+  }
+
+  /// A scale about the panel's centre, whatever point its layer is anchored at.
+  private func scaled(_ scale: CGFloat) -> CATransform3D {
+    let anchor = contentView?.layer?.anchorPoint ?? .zero
+    let x = (0.5 - anchor.x) * frame.width, y = (0.5 - anchor.y) * frame.height
+    return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), scale, scale, 1), -x, -y, 0)
+  }
+
+  override var canBecomeKey: Bool { true }
+
+  /// The panel follows the app's own Light/Dark/System choice, not the system's alone.
+  func dress(like window: NSWindow) {
+    let look = window.effectiveAppearance
+    appearance = look
+    if #available(macOS 26, *), let glass = shell as? NSGlassEffectView {
+      glass.appearance = look
+      // `windowBackgroundColor` is dynamic, and left alone resolves against the system's appearance.
+      var tint = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint)
+      look.performAsCurrentDrawingAppearance {
+        tint = NSColor.windowBackgroundColor.withAlphaComponent(Metric.paletteTint).usingColorSpace(.sRGB) ?? tint
+      }
+      glass.tintColor = tint
+    }
+  }
+
+  /// Where the glass sits for a panel of this size over `window`, its top a little below the window's.
+  func place(glass size: NSSize, over window: NSWindow, top: CGFloat? = nil) -> NSRect {
+    let margin = Metric.glassShadow
+    let top = top ?? Self.top(over: window, field: size.height)
+    return NSRect(
+      x: window.frame.midX - size.width / 2 - margin, y: top - size.height - margin,
+      width: size.width + 2 * margin, height: size.height + 2 * margin)
+  }
+
+  static func top(over window: NSWindow, field: CGFloat) -> CGFloat {
+    max(window.frame.minY + field, window.frame.maxY - Metric.panelDrop * window.frame.height)
   }
 }

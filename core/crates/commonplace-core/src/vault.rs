@@ -28,6 +28,8 @@ pub struct NoteMeta {
     /// The file name without its extension (decision D-006).
     pub title: String,
     pub modified_ms: i64,
+    /// From the file's `created:` line. `None` is "Unknown"; it is never guessed.
+    pub created_ms: Option<i64>,
     /// False while the id lives only in memory: the file has no `id:` yet.
     pub has_stable_id: bool,
 }
@@ -57,6 +59,13 @@ pub enum SaveResult {
     /// The file changed or disappeared since it was read. Nothing was
     /// overwritten; the caller's text is in the new note `copy`.
     Conflict { copy: NoteContent },
+}
+
+/// Where a folder was and where it is now, library-relative with `/` separators.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderMoved {
+    pub old_path: String,
+    pub new_path: String,
 }
 
 /// A note in Recently Deleted.
@@ -152,14 +161,27 @@ impl Vault {
 
     /// Creates a loose note. A taken title gets a number: `Untitled 2`.
     pub fn create_note(&self, title: Option<&str>) -> Result<NoteContent> {
+        self.create_note_in(title, "")
+    }
+
+    /// Creates a note in `folder`, which takes the same destinations as `move_note`
+    /// but must already exist: a folder that is gone is an error, never replaced or
+    /// redirected. A taken title gets a number.
+    pub fn create_note_in(&self, title: Option<&str>, folder: &str) -> Result<NoteContent> {
         let mut ids = self.lock();
+        let folder = folder.trim_end_matches('/');
+        check_destination(folder)?;
+        if !folder.is_empty() && !self.resolve(folder)?.is_dir() {
+            return Err(Error::NotFound);
+        }
         let wanted = match title.map(str::trim) {
             Some(title) if !title.is_empty() => safe_stem(title)?,
             _ => DEFAULT_TITLE.to_owned(),
         };
         let id = new_id();
-        let text = format!("---\nid: {id}\n---\n");
-        let relative = self.create_unique("", &wanted, text.as_bytes())?;
+        let created = time::rfc3339(SystemTime::now());
+        let text = format!("---\nid: {id}\ncreated: {created}\n---\n");
+        let relative = self.create_unique(folder, &wanted, text.as_bytes())?;
         ids.insert(relative.clone(), id.clone());
         self.remember_written(&id, text.as_bytes());
         self.content(&id, &relative, text.as_bytes())
@@ -218,6 +240,56 @@ impl Vault {
         Ok(SaveResult::Saved {
             note: self.content(&saved_id, &relative, &bytes)?,
         })
+    }
+
+    /// Gives a note that has no `id:` line of its own the one it already has in memory, so it can be pinned. This is the only
+    /// write besides a first edit that adds an id (D-006), and it is asked for, never done on opening, listing or launch.
+    ///
+    /// `base_hash` is the hash of the version the caller last read. If the file is no longer that version, nothing is written
+    /// and `Conflict` is returned. A note that already has an id is returned as it is, with no write. Only the `id:` line is
+    /// added (a front matter block is made if there is none): every other byte, including the byte-order mark, the line
+    /// endings and the end of the file, stays. Front matter that is not a plain key/value block, an `id:` that is not a UUID,
+    /// and a block that is never closed are refused with `InvalidName` and nothing is written.
+    pub fn ensure_id(&self, id: &str, base_hash: &str) -> Result<NoteContent> {
+        let mut ids = self.lock();
+        let relative = self.locate(&mut ids, id)?;
+        let disk = self.read(&relative)?.ok_or(Error::NotFound)?;
+        if hash(&disk) != base_hash {
+            return Err(Error::Conflict);
+        }
+        let bom = disk.starts_with(BOM.as_bytes());
+        let text = strip_bom_str(&disk)?;
+        match frontmatter::read_id(text) {
+            IdState::Uuid(..) => return self.content(id, &relative, &disk),
+            IdState::Foreign => {
+                return Err(refused(
+                    "the note's own id: line is not an id Commonplace can use",
+                ))
+            }
+            IdState::Unsupported => {
+                return Err(refused(
+                    "the note's front matter is not a plain list of keys",
+                ))
+            }
+            IdState::Missing => {}
+        }
+        if frontmatter::has_unclosed_block(text) {
+            return Err(refused("the note's front matter is never closed"));
+        }
+        let Some(with_id) = frontmatter::insert_id(text, id) else {
+            return Err(refused("the note's front matter cannot take an id"));
+        };
+        let bytes = encode(&with_id, bom);
+        self.keep_history(id, &disk)?;
+        let path = self.resolve(&relative)?;
+        let written = fsio::replace(&path, &bytes, || {
+            fs::read(&path).is_ok_and(|now| hash(&now) == base_hash)
+        })?;
+        if !written {
+            return Err(Error::Conflict);
+        }
+        self.remember_written(id, &bytes);
+        self.content(id, &relative, &bytes)
     }
 
     /// Renames the file. Its bytes, including the `id:`, are not touched.
@@ -279,6 +351,76 @@ impl Vault {
         ids.remove(&relative);
         ids.insert(new_relative.clone(), id.to_owned());
         self.meta(id, &new_relative, &bytes)
+    }
+
+    /// Moves a folder, with everything in it, into `to_parent` ("" is the root) under
+    /// `new_name`. Renaming is a move within the same parent; moving keeps the name.
+    /// One rename of the folder itself: it happens whole or not at all, nothing is
+    /// replaced, and the notes inside keep their bytes and ids. Refused when the
+    /// folder is the destination or holds it, when the name is taken (a change of
+    /// capitals on the folder itself is not taken), or when a link is in the way.
+    /// The caller moves what refers to folder paths (roles, looks) afterwards.
+    pub fn move_folder(&self, from: &str, to_parent: &str, new_name: &str) -> Result<FolderMoved> {
+        let mut ids = self.lock();
+        let from = from.trim_end_matches('/');
+        let to_parent = to_parent.trim_end_matches('/');
+        if from.is_empty() {
+            return Err(Error::InvalidName {
+                reason: "the library itself cannot be moved".to_owned(),
+            });
+        }
+        check_destination(from)?;
+        check_destination(to_parent)?;
+        check_folder_name(new_name)?;
+        let (old_parent, old_name) = split(from);
+        let new_path = join(to_parent, new_name);
+        if new_path == from {
+            return Ok(FolderMoved {
+                old_path: from.to_owned(),
+                new_path,
+            });
+        }
+        let inside = |path: &str| {
+            let (path, base) = (collision_key(path), collision_key(from));
+            path == base || path.starts_with(&format!("{base}/"))
+        };
+        if inside(to_parent) {
+            return Err(Error::InvalidName {
+                reason: "a folder cannot go inside itself".to_owned(),
+            });
+        }
+        let source = self.resolve(from)?;
+        if !fs::symlink_metadata(&source).map_err(Error::from)?.is_dir() {
+            return Err(Error::NotFound);
+        }
+        let parent = self.resolve(to_parent)?;
+        if !fs::metadata(&parent).map_err(Error::from)?.is_dir() {
+            return Err(Error::NotFound);
+        }
+        let target = self.resolve(&new_path)?;
+        let same_parent = old_parent == to_parent;
+        let case_only = same_parent && collision_key(old_name) == collision_key(new_name);
+        if self.name_taken(to_parent, new_name, same_parent.then_some(old_name))? {
+            return Err(Error::AlreadyExists);
+        }
+        fsio::rename_folder_new(&source, &target, case_only)?;
+        // The remembered paths follow the folder, so a note stays one note.
+        let prefix = format!("{from}/");
+        let moved: Vec<(String, String, String)> = ids
+            .iter()
+            .filter_map(|(path, id)| {
+                let rest = path.strip_prefix(&prefix)?;
+                Some((path.clone(), format!("{new_path}/{rest}"), id.clone()))
+            })
+            .collect();
+        for (old, new, id) in moved {
+            ids.remove(&old);
+            ids.insert(new, id);
+        }
+        Ok(FolderMoved {
+            old_path: from.to_owned(),
+            new_path,
+        })
     }
 
     /// Moves the note to Recently Deleted. Its exact bytes are safely stored
@@ -619,6 +761,9 @@ impl Vault {
             path: relative.to_owned(),
             title: stem_of(split(relative).1).to_owned(),
             modified_ms,
+            created_ms: strip_bom_str(bytes)
+                .ok()
+                .and_then(frontmatter::read_created),
             has_stable_id: matches!(
                 strip_bom_str(bytes).map(frontmatter::read_id),
                 Ok(IdState::Uuid(value, _)) if value == id
@@ -819,6 +964,23 @@ fn check_destination(destination: &str) -> Result<()> {
     Ok(())
 }
 
+/// A folder's own name: one visible part, nothing that reads as a path.
+fn check_folder_name(name: &str) -> Result<()> {
+    let bad = name.trim() != name
+        || name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.starts_with('.')
+        || name.contains(['/', '\\', '\0'])
+        || name.eq_ignore_ascii_case(ATTACHMENTS_FOLDER);
+    if bad {
+        return Err(Error::InvalidName {
+            reason: "a folder name cannot be empty, hidden or contain a slash".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 fn is_note_name(name: &str) -> bool {
     Path::new(name)
         .extension()
@@ -827,4 +989,10 @@ fn is_note_name(name: &str) -> bool {
 
 fn stem_of(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+fn refused(reason: &str) -> Error {
+    Error::InvalidName {
+        reason: reason.to_owned(),
+    }
 }

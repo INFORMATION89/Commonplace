@@ -2,8 +2,9 @@ import { Annotation, MapMode, StateEffect, StateField, Transaction } from "@code
 import { Decoration, EditorView } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import { visual, trusted } from "./markdown.mjs";
-import { Cascade, initial, typographyVariables, colorVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize } from "./appearance.mjs";
-import { assign, automatic, catalog, customPalette, paletteFor } from "./palettes.mjs";
+import { Cascade, initial, typographyVariables, colorVariables, notebookVariables, resolve, choices, choiceOf, typography, layout, resolved, settingNames, roles, properties, presets, families, treatments, bodySize, everydayPage } from "./appearance.mjs";
+import { paintGrain } from "./grain.mjs";
+import { assign, automatic, catalog, customPalette, paletteFor, quietPaper } from "./palettes.mjs";
 
 // --- Section and paragraph overrides. Held beside the text for this
 // session, anchored to a line and undone with the edits around it. ---
@@ -86,6 +87,9 @@ export class Styles {
     this.palettes = [];
     this.favorites = new Set();
     this.dark = matchMedia("(prefers-color-scheme: dark)");
+    this.contrasted = matchMedia("(prefers-contrast: more)");
+    this.sticky = null; // the open sticky's paper, from the app; never stored in the looks
+    this.book = null; // the open note's notebook colors, from the app; never stored either (this.notebook is its looks)
   }
   // Colour identity is chosen once from the title and then kept.
   adopt(note, stored = null) {
@@ -146,9 +150,23 @@ export class Styles {
     this.note = note;
     const cascade = new Cascade(this.shared(note), this.presets), scheme = this.dark.matches ? "dark" : "light";
     const treatment = cascade.setting("treatment").value;
-    const colors = colorVariables(this.palette(note), treatment, scheme);
-    this.colors = { paper: colors["--paper"], accent: colors["--accent"] };
-    const values = { ...typographyVariables(cascade), ...colors };
+    // The Everyday page's measures, and Quiet paper unless the person chose a tinted one. A sticky keeps its own.
+    const page = everydayPage && !this.sticky && cascade.setting("preset").value === "everyday";
+    const quiet = page && treatment === "accent";
+    const colors = colorVariables(this.palette(note), treatment, scheme, this.sticky, this.contrasted.matches, quiet, cascade.setting("palette").value !== "auto");
+    this.root.toggleAttribute("data-everyday", page);
+    paintGrain(this.root, quiet && !this.contrasted.matches ? quietPaper[scheme] : null);
+    this.root.toggleAttribute("data-sticky", !!this.sticky);
+    // Automatic colors are nobody's choice, so the notebook's come before them.
+    const chosen = this.sticky || treatment !== "accent" || cascade.setting("palette").value !== "auto";
+    const book = this.book && !chosen ? notebookVariables(colors, this.book, scheme, this.contrasted.matches) : null;
+    this.root.toggleAttribute("data-notebook", !!book);
+    for (const name of ["paper", "ink", "quiet", "accent", "second"]) this.root.style.removeProperty("--notebook-" + name);
+    this.colors = { paper: book?.["--notebook-paper"] ?? colors["--paper"], accent: book?.["--notebook-accent"] ?? colors["--accent"] };
+    const values = { ...typographyVariables(cascade), ...colors, ...book };
+    // A sticky's title is Bold where the style would set the page's ExtraBold (D-109).
+    const title = cascade.role("title", "weight");
+    if (this.sticky && title.preset && title.value > 700) values["--title-weight"] = "700";
     for (const [name, value] of Object.entries(values)) this.root.style.setProperty(name, value);
     this.root.dataset.treatment = treatment;
   }
@@ -233,13 +251,14 @@ export class Styles {
     const names = new Map([...local.map(entry => [entry.scope, entry.kind]), [note.style.document, "document"], [this.notebook, "notebook"], [this.application, "application"]]);
     const cascade = new Cascade(scopes, this.presets);
     // A value the style supplies is shown but not owned by the scope: no reset arrow.
-    // The style's own default travels too, so a control whose action returns to it
-    // can clear the override instead of storing a choice equal to the default.
-    const style = cascade.setting("preset").value, allPresets = [...presets, ...this.presets];
-    const styleDefault = name => allPresets.find(entry => entry.id === style)?.layout?.[name];
+    // What the scope would get with no choice of its own travels too, so a control
+    // whose action returns to it can clear the override instead of storing it again.
+    const allPresets = [...presets, ...this.presets];
     const setting = name => {
       const { value, from, preset } = cascade.setting(name);
-      return { value, from: preset ? null : names.get(from), preset: styleDefault(name) ?? null };
+      const owner = scope === null && from ? from : scopes[0];
+      const inherited = new Cascade(scopes.map(entry => entry === owner ? { ...entry, [name]: undefined } : entry), this.presets).setting(name).value;
+      return { value, from: preset ? null : names.get(from), preset: inherited ?? null };
     };
     return {
       settings: Object.fromEntries(settingNames.map(name => [name, setting(name)])),

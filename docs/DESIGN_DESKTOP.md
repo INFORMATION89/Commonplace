@@ -62,7 +62,7 @@ Reuse the existing Motion and Timing code in the Mac app. Give the fade one edit
 
 Apply the fade selectively to deliberate content changes. Preserve direct feedback for typing, filtering, selection, scrolling, dragging, pinning and individual row updates. Skip the fade under Reduce Motion. Check rapid switching, Back, Find autofocus, keyboard focus, VoiceOver and scroll restoration. Changes to duration or easing should be reviewable in one place for each component.
 
-**Mac editor toolbar material · Owner decision, 23 December 2026 · Model: Claude Opus 5.6.** Keep the translucent glass in [D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request). This replaces an earlier note here (GPT-6.2 Sol) that restored the default SwiftUI toolbar material. Preserve the positions of Saved and the writing controls.
+**Mac editor toolbar material · Owner decision, 23 December 2026 · Model: Claude Opus 5.6.** Keep the translucent glass in [D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request). This replaces an earlier note here (GPT-6.2 Sol) that restored the default SwiftUI toolbar material. Preserve the positions of Saved and the writing controls. The app does not do this yet: it uses the system toolbar of [D-117](DECISIONS.md#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision).
 
 When the toolbar changes, compare text and a bright inline image crossing the toolbar in light and dark, windowed and full screen. Verify the first scroll, the adjacent panes and the controls’ hit targets.
 

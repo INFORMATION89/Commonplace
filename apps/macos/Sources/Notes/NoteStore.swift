@@ -7,29 +7,59 @@ import Foundation
 protocol NoteStoring: AnyObject {
     /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
     func search(_ query: String) throws -> [NoteHit]
+    /// The path in the library of every file that is a note, whether or not it can be read.
+    func noteFiles() throws -> [String]
     /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
     func pinned() throws -> [String]
     func pin(_ id: String) throws
     func unpin(_ id: String) throws
+    /// Writes the id line a note's file lacks, nothing else, if the file is still the version `baseHash` names.
+    func ensureID(_ id: String, baseHash: String) throws -> NoteContent
     func read(_ id: String) throws -> NoteContent
-    func create(title: String?) throws -> NoteContent
+    /// In `folder` ("" is Loose Notes), which must still be there: a note is never made somewhere else instead.
+    func create(title: String?, folder: String) throws -> NoteContent
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult
     func rename(_ id: String, to title: String) throws -> NoteMeta
     /// Moves a note into a folder ("" is Loose Notes). Never replaces a note there.
     func move(_ id: String, to destination: String) throws -> NoteMeta
     /// The explicit binder/book roles file, or "" when there is none.
     func readRoles() throws -> String
+    /// Makes the folder of a binder or book that holds nothing yet. Never through a link.
+    func ensureFolder(_ folder: String) throws
     func saveRoles(_ text: String) throws
+    /// Moves or renames a folder with everything in it; the new path. Nothing is replaced.
+    func moveFolder(_ from: String, toParent: String, name: String) throws -> String
+    /// The record of a folder move that is not finished, if there is one.
+    func readPendingMove() throws -> String?
+    /// Keeps the record, or removes it for nil.
+    func savePendingMove(_ text: String?) throws
+    func folderState(_ folder: String) -> FolderPresence
+    /// The path with each part spelled as the disk lists it; a part that cannot be listed stays as it is. Nil when a
+    /// part matches more than one listed name, so the move must be refused.
+    func diskSpelling(_ folder: String) -> String?
+    /// Removes the folder and the folders inside it, deepest first, each only when truly empty. A lone `.DS_Store`
+    /// is removed by name first. Links are never followed. Returns the folders removed.
+    func removeEmptyFolders(_ folder: String) -> [String]
+    /// Whether the folder or one inside it holds a file that is none of `notes`, Finder's own aside. Links count as
+    /// files and are never followed.
+    func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool
     func delete(_ id: String) throws -> DeletedNote
     func listDeleted() throws -> [DeletedNote]
     func restore(_ deletionId: String) throws -> NoteMeta
     func purge(_ deletionId: String) throws
     func readLooks() throws -> LooksFile
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave
+    /// The book and sticky details file, under the same rules as the looks file.
+    func readLibrary() throws -> LooksFile
+    func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment
     func readAttachment(_ path: String) throws -> Data
     /// Keeps text that could not be saved to its note, outside the library. Returns the file's name.
     func keepRecoveryCopy(_ text: String) throws -> String
+}
+
+extension NoteStoring {
+    func create(title: String?) throws -> NoteContent { try create(title: title, folder: "") }
 }
 
 /// The only door to the note library. Every call that can change a file goes
@@ -54,14 +84,41 @@ final class NoteStore: NoteStoring {
     }
 
     func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
+    func noteFiles() throws -> [String] { try Self.noteFiles(in: paths.library) }
+
+    /// The same files the core lists (`collect` in vault.rs): `.md` in any case, leaving out hidden names, links and
+    /// the attachments folder at the top. Search silently drops one it cannot read, so this is how that shows.
+    static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
+        let manager = FileManager.default
+        let directory = folder.isEmpty ? library : library.appending(path: folder)
+        return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap {
+            name -> [String] in
+            guard !name.hasPrefix(".") else { return [] }
+            let path = folder.isEmpty ? name : "\(folder)/\(name)"
+            let kind =
+                try manager.attributesOfItem(
+                    atPath: library.appending(path: path).path(percentEncoded: false))[.type]
+                as? FileAttributeType
+            if kind == .typeSymbolicLink { return [] }
+            if kind == .typeDirectory {
+                if folder.isEmpty && name.lowercased() == AppConfig.attachmentFolder { return [] }
+                return try noteFiles(in: library, folder: path)
+            }
+            return (name as NSString).pathExtension.lowercased() == "md" ? [path] : []
+        }
+    }
+
     func pinned() throws -> [String] { try vault.listPinned() }
     func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
     func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }
+    func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
+        try Self.write { try vault.ensureId(id: id, baseHash: baseHash) }
+    }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
-    func create(title: String?) throws -> NoteContent {
-        try Self.write { try vault.createNote(title: title) }
+    func create(title: String?, folder: String) throws -> NoteContent {
+        try Self.write { try vault.createNote(title: title, folder: folder) }
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
@@ -80,12 +137,19 @@ final class NoteStore: NoteStoring {
         paths.library.appending(path: AppConfig.appFolder).appending(path: AppConfig.rolesFile)
     }
 
-    func readRoles() throws -> String {
+    /// A link could point anywhere: the roles are never read or replaced through one, even a broken one, and
+    /// neither is the folder that holds them.
+    private func checkedRolesFile() throws -> URL {
         let file = rolesFile
-        // A link could point anywhere: the roles are never read or replaced through one, even a broken one.
-        guard (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+        for url in [file, file.deletingLastPathComponent()]
+        where (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
             throw VaultError.UnsafePath
         }
+        return file
+    }
+
+    func readRoles() throws -> String {
+        let file = try checkedRolesFile()
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
         // Never decoded loosely: replaced characters would be written back over the person's bytes.
         guard let text = String(bytes: try Data(contentsOf: file), encoding: .utf8) else {
@@ -95,12 +159,143 @@ final class NoteStore: NoteStoring {
     }
 
     func saveRoles(_ text: String) throws {
-        let file = rolesFile
+        let file = try checkedRolesFile()
         try Self.write {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
         }
+    }
+
+    func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
+        try Self.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
+    }
+
+    /// Kept with the app's own state, outside the library, so a synced library never carries it to another Mac.
+    private func pendingFile() throws -> URL {
+        paths.state.appending(path: AppConfig.pendingMoveFile)
+    }
+
+    func readPendingMove() throws -> String? {
+        let file = try pendingFile()
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        return String(bytes: try Data(contentsOf: file), encoding: .utf8) ?? ""
+    }
+
+    func savePendingMove(_ text: String?) throws {
+        let file = try pendingFile()
+        try Self.write {
+            guard let text else {
+                // A record that cannot be removed is an error, so a move is never reported finished while it stays.
+                if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                    try FileManager.default.removeItem(at: file)
+                }
+                return
+            }
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .atomic)
+            // On disk before the folder moves: a record that vanishes in a crash would leave a move nobody knows of.
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.synchronize()
+        }
+    }
+
+    func diskSpelling(_ folder: String) -> String? {
+        var done: [String] = []
+        for part in folder.split(separator: "/").map(String.init) {
+            let dir = paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false)
+            let listed = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            guard case .name(let spelled) = DiskSpelling.resolve(part, listed: listed) else { return nil }
+            done.append(spelled)
+        }
+        return done.joined(separator: "/")
+    }
+
+    /// By the exact name in the parent's listing: on a disk that ignores capitals, "work" and "Work" are one folder, and
+    /// only the listing says which of the two names it has now. A listing that fails is "unknown", never "no".
+    func folderState(_ folder: String) -> FolderPresence {
+        // Every part is looked for by its exact name in its parent's listing: on a disk that ignores capitals a path
+        // spelled "travel/Japan" opens "Travel/Japan", which is not the folder asked about.
+        var done: [String] = []
+        for part in folder.split(separator: "/").map(String.init) {
+            let dir = paths.library.appending(path: done.joined(separator: "/"))
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))
+            } catch let error as NSError
+                where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+            {
+                return .no
+            } catch {
+                return .unknown
+            }
+            guard names.contains(part) else { return .no }
+            done.append(part)
+        }
+        var isFolder: ObjCBool = false
+        let there = FileManager.default.fileExists(
+            atPath: paths.library.appending(path: done.joined(separator: "/")).path(percentEncoded: false),
+            isDirectory: &isFolder)
+        // Named in the listing yet not readable (a permission or link problem) is not known, whereas a real file is "no".
+        guard there else { return .unknown }
+        return isFolder.boolValue ? .yes : .no
+    }
+
+    func ensureFolder(_ folder: String) throws {
+        guard LibraryRoles.isPlainFolder(folder) else { throw VaultError.UnsafePath }
+        var url = paths.library
+        for part in folder.split(separator: "/") {
+            url.append(path: String(part))
+            guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+                throw VaultError.UnsafePath
+            }
+        }
+        try Self.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    }
+
+    func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool {
+        let top = paths.library.appending(path: folder).path(percentEncoded: false)
+        guard let walk = FileManager.default.enumerator(atPath: top) else { return false }
+        while let name = walk.nextObject() as? String {
+            if walk.fileAttributes?[.type] as? FileAttributeType == .typeDirectory { continue }
+            if (name as NSString).lastPathComponent == ".DS_Store" { continue }
+            if !notes.contains(folder + "/" + name) { return true }
+        }
+        return false
+    }
+
+    func removeEmptyFolders(_ folder: String) -> [String] {
+        guard LibraryRoles.isPlainFolder(folder) else { return [] }
+        // Plain strings with no trailing slash: with one, `lstat` would follow a link.
+        var top = paths.library.path(percentEncoded: false)
+        while top.count > 1, top.hasSuffix("/") { top.removeLast() }
+        func kind(_ path: String) -> mode_t? {
+            var info = stat()
+            return lstat(path, &info) == 0 ? info.st_mode & S_IFMT : nil
+        }
+        for part in folder.split(separator: "/") {
+            top += "/" + part
+            guard kind(top) == S_IFDIR else { return [] }
+        }
+        var removed: [String] = []
+        func sweep(_ dir: String, _ name: String) {
+            let inside = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            for child in inside where !child.hasPrefix(".") && kind(dir + "/" + child) == S_IFDIR {
+                sweep(dir + "/" + child, name + "/" + child)
+            }
+            let finder = ".DS_Store"
+            if (try? FileManager.default.contentsOfDirectory(atPath: dir)) == [finder],
+                kind(dir + "/" + finder) == S_IFREG
+            {
+                unlink(dir + "/" + finder)
+            }
+            // `rmdir` refuses a folder that holds anything.
+            if rmdir(dir) == 0 { removed.append(name) }
+        }
+        sweep(top, folder)
+        return removed
     }
 
     func delete(_ id: String) throws -> DeletedNote {
@@ -121,6 +316,12 @@ final class NoteStore: NoteStoring {
 
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
         try Self.write { try vault.saveLooks(text: text, baseHash: baseHash) }
+    }
+
+    func readLibrary() throws -> LooksFile { try vault.readLibrary() }
+
+    func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave {
+        try Self.write { try vault.saveLibrary(text: text, baseHash: baseHash) }
     }
 
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment {

@@ -27,6 +27,7 @@ struct AppPaths: Equatable {
     /// The core also moves unfinished writes here.
     var recovered: URL { state.appending(path: AppConfig.recoveredFolderName, directoryHint: .isDirectory) }
 
+    var drafts: URL { state.appending(path: AppConfig.draftFolderName, directoryHint: .isDirectory) }
     var logs: URL { state.appending(path: AppConfig.logFolderName, directoryHint: .isDirectory) }
 
     /// The evaluation library, or the folder named by the environment (for tests).

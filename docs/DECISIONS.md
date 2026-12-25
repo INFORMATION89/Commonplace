@@ -76,19 +76,23 @@ This settles where the information belongs. The exact format, stable identifiers
 
 ### D-011 addendum — Optional task due dates
 
-**Tasks are created explicitly · Owner decision · Model: GPT-6.2 Sol.** Tasks lists only deliberately created tasks. A reminder is an optional alert date and time on a task, with no separate item, creation command or count. A task can have a reminder without a deadline. Ordinary Markdown checkboxes stay in their notes. They do not appear in Tasks, affect its count or schedule alerts by themselves. This supersedes the earlier aggregation rules. Preserve existing checklists and intentionally scheduled items. Review how to carry forward existing alerts before changing writes.
-
 **Recurring tasks · Option B approved · Model: GPT-6.** Offer Daily, Weekly, Monthly and Yearly in Schedule. Completing an occurrence advances the due date on the same checkbox in its original note. Leave custom intervals, weekday combinations and schedules relative to completion for later. See [T11](DESIGN_DIRECTION.md#task-and-reminder-trial) for proposed calendar behavior and verification.
 
 **Notification actions · Option B approved · Model: GPT-6.** Offer Open Note, Complete and Snooze. Open Note reveals the original checkbox. Complete updates that checkbox only when its identity is certain. Snooze postpones the alert and preserves the deadline. Keep Reschedule in Commonplace. See [T9b](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
 **Reminder notifications · Option C approved · Model: GPT-6.** Each device has its own default for reminders, including those received through PSC. Allow individual reminders to override that default locally. Settings → Notifications holds Allow Reminders on This Device, Show Task Content, Default Reminder Time and Notification Sound. Schedule holds Alert on This Device. Changing local delivery preserves the shared reminder and other devices’ choices. See [T9a](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
+**Tasks are created explicitly · Owner decision · Model: GPT-6.2 Sol.** Tasks lists only deliberately created tasks. A reminder is an optional alert date and time on a task, with no separate item, creation command or count. A task can have a reminder without a deadline. Ordinary Markdown checkboxes stay in their notes. They do not appear in Tasks, affect its count or schedule alerts by themselves. This supersedes the earlier aggregation rules. Preserve existing checklists and intentionally scheduled items. Review how to carry forward existing alerts before changing writes.
+
+**Known limit (2026-12-22).** A note with no `id:` in its file is told apart only by its path. Renaming or moving it loses its snoozes and this device's alert choices for its tasks, which return to the device default, and Complete on an alert already waiting only opens the note.
+
 **Schedule · Option C approved · Model: GPT-6.** Use one Schedule popover with Today, Tomorrow and Next Week above independent Due Date and Reminder sections. Opening either value focuses its section. Offer one Cancel and Save pair for the whole schedule. See [T2b](DESIGN_DIRECTION.md#task-and-reminder-trial). Device delivery defaults remain separate.
 
 **Inside notes · Option C approved · Model: GPT-6.** Show the deadline followed by the reminder inline when they fit. Move the pair below the task text when space is tight. A plain checkbox needs no extra controls. Keep completed dates visible with less emphasis. See [T2a](DESIGN_DIRECTION.md#task-and-reminder-trial). The separate Tasks list keeps its own row layout.
 
 **Unified Tasks destination · Owner approved · Model: GPT-6.3 Astra.** Place Tasks between Loose Notes and Recently Deleted in the library sidebar. Show tasks and reminders together in the secondary list, grouped by Overdue, Today, Upcoming and No Deadline. A reminder can be set independently of a deadline. Each item links back to its original checkbox. Opening reveals that line and completing it updates the original note. See [T5](DESIGN_DIRECTION.md#task-and-reminder-trial).
+
+**Only scheduled tasks · Owner approved (2026-12-22).** Tasks lists only checkbox lines carrying a due date, reminder or repeat, completed ones included. A plain checkbox stays in its note, unchanged. A reminder is an alert on its task, never a row of its own.
 
 Owner approved including due dates with optional times in the initial tasks and reminders design. A due date is a deadline for completing a task. A timed reminder is when to alert someone. A Markdown checkbox may have either, both or neither. See the [experience review](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). Portable representation, calendar rules and PSC interoperability need validation before implementation.
 
@@ -372,6 +376,10 @@ Use a compact page title for web links and offer a choice to include the parent 
 
 **Curated icons · Owner approved · Model: GPT-6.** Bundle a curated set of monochrome website symbols with the shared editor. Use the destination host to choose a symbol for both labeled links and plain web addresses. Use a globe for unknown or unsuitable sites. This supersedes downloadable favicons, cache management and permission prompts. Preserve the full URL. See [E15–E18](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons).
 
+**Bundled site icons (2026-12-21, owner decision relayed by the coordinator).** Ship a curated set of monochrome symbols for frequently linked sites, chosen by destination host from one shared table. Include a symbol only after its file licence and the brand's use rules are both checked. Unknown sites keep the globe. No retrieval, remote icon service, persistent image cache or tracking. This supersedes the retrieval and cache direction above and in E15–E17.
+
+Model: Claude Sonnet 5.6
+
 ## D-040 — Typography customization and synchronized appearance (2026-12-13, Owner-approved design; implementation not authorized)
 - **Presets:** Curated, fully editable and reusable typography presets; semantic-role defaults and local overrides, not arbitrary per-word fonts.
 - **Inheritance:** Application → binder → notebook → page → heading-defined section or individual paragraph. Each level can override and reset to inherited settings. Nested boundary precedence, exact available role controls and stable anchors remain to be specified.
@@ -469,6 +477,7 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 ## D-049 — Move Up/Down on a heading moves its section (2026-12-16, owner decision)
 
 - **Rule.** With the caret (or a selection inside the heading line) on an ATX or Setext heading, Move Up/Down moves the whole section, as dragging does. It swaps only with the neighbouring sibling section: same level, same parent. A higher heading, a skipped level, the note's intro text or the end of the note means nothing moves, so no text changes which heading it belongs to.
+- **Long notes (2026-12-23).** Commands that carry a whole block (move, drag, Select Block, indent, fold) first read the note to its end. If that takes longer than `reading.wholeParseMs` they do nothing, never part of the block; asking again carries on. Model: Claude Sonnet 5.6.
 - **Unchanged.** A paragraph, item, quote, code block or several selected blocks move exactly as before. A heading inside a quote or list item is not a section. Dragging can still land anywhere.
 - **Why.** Moving a heading alone left its text behind, which surprised people. The owner chose the section move on 2026-12-16.
 
@@ -601,8 +610,8 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 ## D-083 — The note list looks like Apple Notes on macOS 26 (2026-12-18, Mac batch 4)
-- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the column's **top accessory** (`NSSplitViewItemAccessoryViewController`, macOS 26), so rows scroll under it with the system's scroll-edge effect; before macOS 26 it is the top of the column. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
-- **Seen:** on a tinted palette the accessory's scroll-edge area is the system's lighter surface, not the paper; the full-screen band check treats the list column as its own surface.
+- **Decision:** the list is drawn in the window's own colour; the place, the count and the search field are the top of the column on every macOS version (changed from a top accessory with rows scrolling under it, see the D-109 addendum), so header, list and Tasks share the column's one background. Bold section headings (sticky, in the window colour), thin separators inset from both edges (none under the selection or a heading), and the system's rounded selection: accent when the list has the keyboard, grey when not (text colours follow).
+- **Seen:** on a tinted palette the accessory's scroll-edge area was the system's lighter surface, not the paper, with a hard edge above the first heading; the full-screen band check treats the list column as its own surface.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
@@ -612,7 +621,6 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 - **Not done:** the slash and table menus are drawn by the host (the Mac app), so their motion belongs to the Mac session.
 
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
-
 
 ## D-084 — One message component for the whole app (2026-12-18, Mac batch 5, owner feedback G5)
 Every transient message (undo-delete, failures, save problems, and the page's brief words such as copy) goes through one `MessageCenter` and is drawn by the one D-080 capsule, in one place (bottom centre of the writing area). One at a time; the newest replaces the old. How long each kind stays is in `AppConfig` (brief 3 s, Undo 10 s, problems 15 s); the pointer over a message pauses it; VoiceOver announces it. An action button only for Undo (nothing exists to retry). Alerts stay only where a decision is needed or the app cannot go on. Problems used to stay until closed; they now go after 15 s because the save state in the toolbar keeps saying "Not saved" if the problem remains.
@@ -672,6 +680,7 @@ A grouped form with a "Swipe Left" and a "Swipe Right" section, each with "Full 
 It stays a standard popover (of the public surfaces tried beside a real menu, its glass is the closest), with the highlight inset as in a menu. A real `NSMenu` would take the typing from the note. It keeps its arrow. Scrolling the note closes it, as the system's completion lists do.
 
 ## D-103 — Full screen keeps the transparent title bar (2026-12-18, Mac batch 8)
+The transparent title bar is superseded by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision).
 Switching it off in full screen put a white bar over a tinted page. It now stays transparent, so the page runs under the toolbar with the system's scroll-edge effect. The pale rectangle that was the reason for switching it off appears only with a full-height inspector and no sidebar; in full screen the inspector therefore starts below the toolbar (`allowsFullHeightLayout`).
 
 ## D-104 — Focus mode keeps the page's width (2026-12-18, Mac batch 9; the owner chose it)
@@ -753,6 +762,8 @@ Preset layout decision recorded by GPT-6 (version not exposed).
 
 ### D-109 addendum — Mac toolbar and style choices (owner decision)
 
+- The gray band at the top of the list (2026-12-23, owner chose option B after removing `.soft` did not help): the place, count and search field are no longer the column's top accessory. They are the top of the column on every macOS version, the list starts below them, and nothing is painted over an edge. Removed with it: `headerInAccessory`, the accessory margin (`Metric.listInset` is one 24 pt value), and the accessory handling in `focusIsInList`. Its commit can be reverted alone; the checkpoint tag `checkpoint/before-list-rebuild` is the state before both list changes.
+- The header as a bar over the list (2026-12-23, owner chose J/K): on macOS 26 the note list reaches the window's top and the place, count, search (and the Tasks switch, and Recently Deleted's actions) are a `safeAreaBar` over it; before 26 the same header is a `safeAreaInset` above the list. The table's top inset follows the bar's height (`NoteListView.topInset`). More room opens the list: an empty first line (`Metric.listLead`, 16 pt) scrolls with the content, so a pinned heading never carries it. Tasks headings use `HeadingCount` (VoiceOver says tasks).
 Group save status and optional word count on the left of the writing toolbar, in that order, as “Saved · 34 words”. Keep writing controls on the right. Use compact style rows in the inspector and a two-by-two grid for the four built-in styles in Settings. The inspector prioritizes access to nearby controls while Settings gives the previews room for comparison.
 
 The owner chose plain, noninteractive status text with a small icon beside each label. Leave the background clear. Hide the word-count icon and separator with the count. Move **New Note** to the top right of the note list, above Search Notes. Keep the editor’s + for inserting content into the open note. Defer the [F7 follow-up](F7.md#word-count-and-style-picker) until visual refinement and experience research are finished.
@@ -786,9 +797,16 @@ When an approved typography update changes a built-in preset, existing notes tha
 
 - The inspector's Info, Outline, Appearance and Search tabs stay visible in one system segmented control, in every pane. Search's field and Done sit beneath them.
 - Inspector style rows drop the "Aa" sample. Each shows the name in the style's body typeface, a short description and a trailing check: Everyday "Clean and versatile", Editorial "Classic serif, long-form writing", Journal "Personal and relaxed", Technical "Precise and monospaced". Saved styles say "Saved style". The Settings comparison cards keep "Aa". This replaces the row design in the addendum above.
+- From macOS 26 (2026-12-23, owner requests: "I want to use this type of component for the inspector", then "Inspector not using the actual material glass component", then "Maybe 3 but it doesnt have that sliding glass behaviour", then "which version matches the already existing toolbar buttons? Also apply this style of slider on the new inbox today upcoming all thingy and everywhere else where it applies") the tabs are one shared sliding glass switch (`GlassSwitch`): a single piece of the system's regular glass, the style of the toolbar buttons and `Glass.shell`, that slides to the chosen tab over a quiet track, one 30 pt height in all four places (Craft's is about 30 pt; ours was first 44). Text tabs are as wide as their own label plus an even share of the spare width, so Inbox, Today, Upcoming and All fit a 240 pt list column at the standard text size. It is custom because the native capsule segmented control, tried first, showed a solid blue selection at rest and dividers between segments; the glass slide cannot be had from it. It is used in four places: the inspector tabs, the Tasks views (a pop-up menu stands in when the four names do not fit), the search scope, and the search matching. Menus, radio buttons, Settings, date pickers and the three-stop sliders are unchanged. The choice is made once, when a click or drag is let go. The model is the truth: the glass rests on its value, also when a choice is refused or answered late. Arrow keys move it (clamped, right-to-left aware) and the group is one Tab stop. Older systems keep the plain segmented picker.
 - Scope and inheritance explanations move into a help button beside **Change**. Sliders name the chosen stop once, under the slider.
 
 Model: Claude Sonnet 5.5
+
+### D-109 addendum — Paper grain on Mac (2026-12-22)
+
+On Mac the grain shows only on Everyday with Accent Only. It never shows under Increase Contrast, in print, on stickies or on a chosen paper.
+
+Model: Claude Sonnet 5.6
 
 ## D-110 — Explicit book roles and the first note move (2026-12-21, owner decision)
 
@@ -816,6 +834,8 @@ Model: Claude Opus 5.6
 
 ## D-112 — The editor toolbar is translucent glass (2026-12-21, owner request)
 
+Superseded on 2026-12-22 by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision), then confirmed again on 2026-12-23 (see the end of this entry). The later decision stands. The app has not caught up: it still uses D-117's system toolbar.
+
 On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
 
 Model: Claude Sonnet 5.5
@@ -823,3 +843,206 @@ Model: Claude Sonnet 5.5
 **Confirmed 23 December 2026 (owner decision).** The glass stays. A design guide note that went back to the default toolbar material no longer applies.
 
 Model: Claude Opus 5.6
+
+## D-113 — One editor bridge message for the link display preference (2026-12-21, owner approval relayed by the coordinator)
+
+- **Decision.** Settings → Writing → Links → Default Display offers Title (initial), Site / Title and Simplified Address. The Mac sends it to the page with `linkDisplay` ([Editor host](specs/EDITOR_HOST.md)). Only this preference is added.
+- **Limits.** It applies to newly written link names. Saved and typed labels are never rewritten. Hosts that do not send it behave as before.
+
+Model: Claude Sonnet 5.6
+
+## D-114 — Batch 2 storage and reminder contracts
+
+- **Status.** Approved by the owner on 2026-12-21. Relayed by the coordinator session, which quoted the reply "Yes, I approve the full set, continue batch 2".
+- **Asked.** A created date in each new note, the file's own date for Last Edited, one library file for book and sticky details, task dates on the checkbox line with deadline times as plain text, the reminder defaults including the last day of shorter months, and creating notes directly inside books and binders.
+- **Contracts.** [Core API](specs/CORE_API.md#batch-2-additions-approved-d-114): A, C, D, E and F.
+- **Known costs.** The library file does not sync, so type and tint stay on one device. Other Markdown task tools may read these lines differently ([compatibility](specs/CORE_API.md#third-party-compatibility-limitations-not-acceptance-items); [D-115](#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)).
+- **Editor bridge, approved later the same day.** Checkbox messages only, shapes in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-approved-2026-12-21-d-114). Relayed by the coordinator session, which quoted: "Yes, I approve the checkbox scheduling change" and "I also approve the minimal editor bridge additions necessary for the already-approved Tasks and Reminders experience. Keep these changes narrowly scoped, documented and independently reviewed."
+- **Not covered.** The open sticky's paper message, and any other bridge change. The bridge commits still need independent review.
+
+Model: Claude Sonnet 5.6
+
+## D-115 — Task scheduling needs no Obsidian trial (2026-12-21, owner decision)
+
+- **Decision.** Commonplace's scheduling controls are on. Its deadlines, reminders, repeats and notifications work by themselves, checked by our own regression tests. Readable Markdown and compatibility are kept where practical; other tools' limits are documented [separately](specs/CORE_API.md#third-party-compatibility-limitations-not-acceptance-items) and are not acceptance items. Data-safety checks and independent reviews stay required, and application builds stay deferred.
+- **The owner's words**, relayed by the coordinator session: "Obsidian compatibility is desirable but is not a prerequisite for Commonplace's functionality. I do not want to install or manually test Obsidian. Remove the requirement for an Obsidian trial before enabling Commonplace's task scheduling controls. Preserve readable Markdown and compatibility wherever practical. Commonplace's own deadlines, reminders, recurrence and notifications must work independently. Prioritize correct behavior, data preservation and cross-platform Commonplace compatibility. Verify our own Markdown reading and writing through appropriate regression coverage. Document third-party compatibility limitations separately. Keep all required data-safety checks and independent reviews. Continue Batch 2 without waiting for me to test another application. Keep application builds deferred."
+
+Model: Claude Sonnet 5.6
+
+## D-116 — Repeat completion, repeat end dates and sticky paper on the page (2026-12-21, owner approval relayed by the coordinator)
+
+- **Asked.** (1) Checking a repeating task's box inside a note moves it to its next date, using a small editor-to-app message. (2) End dates written "every week until 2027-03-01"; 29 February repeats on 28 February in ordinary years. (3) Open stickies and Quick Sticky show their paper color on the writing page, using a small app-to-editor message.
+- **The owner's words**, relayed by the coordinator session: "Yes, I approve all three changes, including the minimal editor bridge additions and repeat-rule format. Please include these requirements: Completing a repeating task from the editor, Tasks list or notification must use consistent behavior. Preserve the original checkbox, note context and recurrence schedule. Provide Undo for advancing a recurring task. Advance overdue recurring tasks to the next future occurrence without creating duplicates. February 29 repeats fall on February 28 in ordinary years and return to February 29 in leap years. Preserve the equivalent original-day behavior for monthly repeats. Support an optional recurrence end date. The final occurrence stays completed. Apply the approved Wada paper tint to stickies, with a slightly stronger tint for Quick Sticky. Respect inheritance, manual overrides, dark mode and readability. Preserve all data-safety protections and independent review requirements. Continue implementation and review. Keep the combined build deferred."
+- **Contracts.** [Core API E](specs/CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line), [Editor host](specs/EDITOR_HOST.md).
+- **Paper color.** A chosen Sticky Color, else the fixed writing palette the note inherits (its lightest colorful one), else Pale Lemon Yellow. D-043's stable automatic color does not exist yet, so an Automatic scheme uses the fallback.
+
+Model: Claude Sonnet 5.6
+
+**Addendum (2026-12-23): the end day is the person's.** Owner's words: "For tasks copy what other apps do instead." Completing never creates an occurrence after the end day. A person may move a task past it; such a task stays open, and completing it is final. The end day changes only when the person changes it.
+
+Model: Claude Sonnet 5.6
+
+## D-117 — The toolbar is the system's own (2026-12-22, owner decision)
+
+**Status.** Contradicted by the owner's later confirmation of [D-112](#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request) (2026-12-23). The app still behaves as below until the coordinator settles it with the owner.
+
+The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.
+
+Model: Claude Sonnet 5.6
+
+**Addendum (2026-12-23, owner approval relayed by the coordinator).** The line under the note's toolbar is removed: `titlebarSeparatorStyle = .none` on the note's split item only. The list header, list and sidebar are unchanged. Model: Claude Sonnet 5.6.
+
+## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
+
+Model: Claude Sonnet 5.5
+
+- **The owner's words**, relayed by the coordinator session: "yes, I approve all three" (moving and renaming books and binders that contain notes, saving the sidebar order, saving binder icon colors).
+- **Core.** `move_folder(from, to_parent, new_name)`: one rename of the folder, no replacement, cycle and link checks, case-only rename allowed. [Contract](specs/CORE_API.md#folder-move-and-rename-saved-order-binder-color-owner-approved-2026-12-22).
+- **Library file.** Additive keys `order` (names of child binders and books per parent) and `binders` (color per path) in `library.json`. No format change.
+- **Mac.** The app saves every open editor under the folder (or refuses the move), moves the folder, then rewrites `roles.json` and `library.json`. The rewrite is repeatable. Both files are checked as writable before anything moves.
+- **Interrupted move.** The owner approved a temporary record with two fields, `from` and `to` ("yes, I approve both", relayed 2026-12-22), kept only while a move is unfinished. It is written before the move and removed after the labels are written. It is kept in the app's own state folder, not in the library, so a synced library never carries it to another Mac (a second Mac has no record and sees only folders and labels as the first one left them). At launch the app decides from the exact folder names in the parent's listing: moved (finish the labels, which is repeatable), not moved (drop it), or unclear or unreadable (keep it, say so, refuse new moves). Menu: Forget Unfinished Folder Move clears a kept record and changes nothing else; Finish Unfinished Folder Move writes the labels of the new folder, and with both folders still there asks first, naming both, because the old folder would lose its labels to the new one. Before a move, `to` must be free and `from` must exist.
+- **Labels under another spelling.** Matching stays exact. Before a move, labels (roles, book entries, binder colors, saved order) kept under another capitalization of the folder's name, including a differently spelled parent, are brought to the disk's spelling as a step of their own, and only when no separate folder with the stored spelling is on the disk. A spelling that cannot be checked refuses the move with nothing written. An entry the disk's spelling already has wins; the other is left where it is. The sidebar can still list both spellings until that first move or rename.
+- **Known limits.** Relative links in a note (pictures, attachments) are not rewritten when a folder changes depth. Commonplace still shows them, because the editor drops leading "../" before resolving (`files.mjs`), but the written link would be wrong in other apps. Finish Unfinished Folder Move writes labels only when the new folder is there. A folder is named to the core as the disk spells it, so accented names in another Unicode form still move. If only the parent's saved order holds the other spelling, and no role, color or book does, the folder loses its place in line when renamed. Renaming a folder to the exact capitals that an old label still holds is refused with "There is already a folder with that name there"; nothing is changed.
+- **Fixes after review.** A library that cannot be listed refuses the move. `roles.json` is read again just before it is written (it has no hash). A leftover label at the new place never beats the folder that arrived. The folder rename refuses to replace on macOS as on Linux.
+- **Not done.** Links inside notes are not rewritten, as with moving one note. Recently Deleted keeps the old path.
+
+## D-119 — Undated tasks use `#task`; New Task writes to a "Tasks" note (2026-12-22, owner approval relayed by the coordinator)
+
+- **Which checkboxes are tasks.** A checkbox line with a due date, reminder or repeat, or the whole tag `#task` (not `#tasks`, `#task/x`, or inside code, a link or a comment). Every other checkbox stays in its note. Existing checklists are never tagged or rewritten.
+- **New Task** adds `- [ ] … #task` to the end of the loose note `Tasks.md`, made on first use. A note of that name the app did not set up is used only after the person agrees. If the note used before is no longer `Tasks.md` and there is a `Tasks.md` too, the person is asked which. Nothing is added while that note cannot be read or saved, or while Quick Sticky keeps it.
+- **Clearing** a task's last date, reminder or repeat adds `#task` to that line only, also when the note is open (the editor may add it, and take it off again on Undo; owner approval, 2026-12-22); Undo restores the line.
+- **Which note.** Remembered on this device only; nothing new is written to the library. Another device asks once.
+- **Limit.** An existing checkbox is not tagged from inside the editor: that needs a bridge change, which is not approved.
+
+Model: Claude Sonnet 5.6
+
+## D-120 — View Options and Add live in the window toolbar (2026-12-23, owner request relayed by the coordinator)
+
+- View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. This replaces their place in the list header.
+- Recently Deleted has neither. With the list hidden only Add stays.
+- The header keeps Back, book symbol, title menu, count, search, scope and filters.
+
+Model: Claude Sonnet 5.6
+
+## D-121 — Mac Tasks views and Undo (2026-12-23, relayed by the coordinator)
+
+- Tasks views are Today, Upcoming and All (default). Today includes overdue. Upcoming is after today. All is every explicit task; undated ones are under No Deadline. The Inbox view (undated tasks in the Tasks note) was removed on 2026-12-23: the owner could not tell what Inbox was for. A new task without a date still saves to the Tasks note.
+- A rename from the list changes only the words of one line, and writes nothing when the line cannot be proved to be the same task.
+- Ticking a task always offers Undo.
+
+Model: Claude Sonnet 5.6
+
+## D-122 — The "/" command list is a glass panel (2026-12-23, owner request relayed by the coordinator; replaces D-097 and D-102 for this list only)
+
+The owner asked, as relayed by the coordinator: "could we also rework the / menu? Something more like this, maybe not with the subtitle but in that shape, using swift ui liquid glass and done properly please". Their picture shows a rounded panel with no arrow, opening under the typed text, with roomy rows and a soft gray rounded highlight inset from the panel edge.
+
+- It is the app's `FloatingPanel` with the system's own glass (a material with an edge before macOS 26). It never takes the keyboard, so the note keeps the caret and typing, as D-097 required. The arrowed popover is gone.
+- Rows are a symbol and the name, no subtitle, with the shortcut at the trailing edge in secondary text. The highlight is a neutral system fill, inset from the panel edge with its corner concentric with the panel's; with Increase Contrast it is the system's strong selection colour.
+- It lines up with the start of the "/" text and sits below it, or above when there is no room below. Like a menu it may run past the window's bottom and sides, to the screen's visible edge; its top stays at the top of the visible text, so it never covers the toolbar. The side is chosen when it opens and kept until it closes, so it does not slide across the typed line while the matches narrow; it crosses only when its side cannot hold one row. When neither side holds every match it shows fewer rows and scrolls. Only when not even one row fits is it hidden, which the page does not know (a known limit). It never covers the line being typed. Its height follows the matches with the app's short ease (none with Reduce Motion).
+- Kept from D-097 and D-102: scrolling the note closes it, and the commands and their order. It also closes when the window loses focus, closes or shows another note.
+- Not changed: the editor, the bridge and the core. The Task and Mention rows in the picture are a later batch.
+
+Model: Claude Sonnet 5.5
+
+## D-123 — Starting a Task in a note, and Add to Tasks (2026-12-23, owner approval relayed by the coordinator)
+
+The coordinator asked the owner: "Do you approve step 1, including that small connection between the editor and the app?" The owner typed "yes aprove!". Step 1: "Task in the `/` menu: this starts a task inside a note that also shows in Tasks. You could also add an existing checkbox to Tasks, or take it out." This replaces D-119's limit (an existing checkbox could not be tagged from inside the editor) for this command only. No file format change.
+
+- **Task** (`newTask`) writes D-119's line, `- [ ] … #task`. It is beside Checklist in "/", Insert and Command-K, and "task" finds it first. Checklist is unchanged. No default shortcut.
+- **Return** at the end of a Task's title starts the next Task. On an empty Task it leaves the list (one level out when nested) and removes the tag. Backspace on an empty Task takes the tag with the box. In a numbered Task, the next one gets a checkbox too; plain numbered checklists behave as before. This is for undated Tasks: after a dated one, a list gets what Return gives any checkbox line there (a numbered one gets `2. ` with no box).
+- **Keeping the tag with its box.** Forward Delete cannot remove the space before an empty Task's title, and lines pasted into a title go after the Task's line, which keeps its tag and dates (a line whose markers cannot be told apart, or that ends in a block id, is pasted into as ordinary text). Only a deletion inside one line is ever held back.
+- **Add to Tasks / Remove from Tasks** (`tasksTag`) changes the tag only. Dates are never removed; a line in Tasks by its date alone, or an ambiguous line is left alone. In front of a block id the tag can be removed, with the id kept last and as written, but is never added; Task over several lines skips such lines. A right-click command runs only while the line still matches what its menu named. The tag goes before a completion date.
+- **Symbol.** An undated checkbox line shows a Tasks symbol in place of `#task`, also while the caret is in its title. A dated line shows its date and keeps `#task` written.
+- **Dates in words (2026-12-23, owner feedback).** A task's words and symbol stay while the caret is anywhere in its title, including its end and a line opened from Tasks. The Markdown shows only when the person goes into it (a click on the words, Left or Right), or has it selected, and the words return when the caret moves back to the title or leaves. End, Up, Down and a click past the line go to the end of the title; Return there, or before nothing but closing marks, leaves the dates on their line; further in, it splits the title as before. Deleting to the end of the line from inside the title stops at the title's end, swapping characters across it does nothing, and dropped text lands there, keeping the closing marks of bold, code or a link balanced. Several lines dropped, dragged or pasted on the words go after the Task and its subtasks; into a title, the first line stays there and the rest follow the same way (with `tasks: true`). The dated Return and the words apply without `tasks: true` too (Android); the symbol does not. A deletion that would enter what is hidden, or write the next line onto it, shows it and removes nothing on that press. Presentation only: no text, format or bridge change. Model: Claude Sonnet 5.6.
+- **Empty Task.** The line is `- [ ]  #task` (two spaces) until a title is typed, so the box leaves the second space to the text. This part is not limited to the Mac: on every host, a box followed by two or more spaces or tabs and then only `#task` takes one of them, and the rest is text.
+- **Hosts.** Both commands and the symbol need `tasks: true`, sent only by the Mac.
+
+Model: Claude Sonnet 5.6
+
+## D-124 — Mac Tasks list: rows that open in place (2026-12-23, owner approval relayed by the coordinator)
+
+The owner approved a mockup with changes, and asked for the date panel to be improved. Replaces the New Task panel, View Options > Show Completed, and on the Mac the quick dates at the top of the Schedule popover (Option C in DESIGN_DIRECTION).
+
+- One click opens a row: title, then Date, Reminder, Repeat and Note as standard buttons with system menus. No extra card behind it: the open row is not the List's selection, so no system fill shows either. The title renames on a double click or Return.
+- The date panel has one subject (date and repeat, or reminder), a month calendar, and Cancel and Save below. Saving one subject leaves the other as written.
+- "Alert on This Mac" is a switch showing what will happen. Untouched, nothing new is stored.
+- A new task is typed into the list. Words are kept until added or discarded with Escape.
+- A tick is written at once; the row moves about 2 seconds later. Completed is a section at the bottom, closed by default.
+
+Model: Claude Sonnet 5.6
+
+## D-125 — Moving a repeating task asks: only this one, or all future (2026-12-23, owner approval relayed by the coordinator)
+
+The owner's choice: "Ask me, like Things". Changing the due date of a weekly, monthly or yearly task asks with a standard dialog: Only This One, All Future, Cancel. The dialog says when the task comes up next after each. Daily repeats, a time-only change, and a rule changed in the same edit do not ask; neither does a move where both answers mean the same.
+
+Approved addition to the task line format: `every week on Monday`, and `every March on the 3rd` (the February 29th form, for any day). The end day is unaffected. Android and the editor read the words but do not act on them.
+
+A move that keeps the rule's days (the 5th of one month to the 5th of a later one) keeps the rule as written. A reminder moves with the date and keeps its distance from it.
+
+**Moved earlier (owner decision the same day, relayed by the coordinator).** The line remembers the original day while the task is moved, and completion removes it: `🔁 every month on the 15th, moved from 2027-01-15`, after any `until`. The owner was shown that older versions and the phone cannot move such a task on until updated. Written only for Only This One moved earlier; the first original day is kept until the date reaches it, or All Future, another repeat or no repeat removes it. Completing goes to the first rule day after the original day, the date and today.
+
+Open: when that completion passes the end day, the box is ticked and the clause stays, because removing it in the same edit needs an editor change.
+
+Model: Claude Sonnet 5.6
+
+## Book colors addendum (2026-12-23, relayed by the coordinator)
+
+Pair names are `pair-<cover name>`; derived colors come only from `BookPalette`; the card keeps 3:1 against the sidebar in both modes by lightness only; Automatic stays uncolored. An open note's page takes its notebook's pair, on screen only; a sticky's paper and chosen looks win; Increase Contrast removes the tint.
+
+Model: Claude Sonnet 5.6
+
+## D-126 — Deleting a task from the Tasks list (2026-12-23, owner request relayed by the coordinator)
+
+A task can be deleted by swiping left, from the right-click and More menus, or with the Delete key while it is selected. Delete removes that task's line and nothing else, and offers Undo. When lines are nested under the task, the app asks first and deletes them with it. It refuses, with a message, when the line no longer reads as shown, or when identical tasks make the choice unclear. Undo puts the same bytes back in the same place, and refuses when the lines around that place changed.
+
+Model: Claude Sonnet 5.6
+
+## D-127 — A new task goes to the Tasks note without asking (2026-12-23, owner decision relayed by the coordinator)
+
+A task added with no note chosen goes to the end of the note named Tasks. The app adds the line and changes nothing else in the note. This replaces the earlier question before using a Tasks note the app had not made. With no note named Tasks, the app uses the one it remembers, or makes one.
+
+Model: Claude Sonnet 5.6
+
+## D-128 — One heading for every list (2026-12-23, owner request relayed by the coordinator)
+
+Every list uses one heading component. The system's floating group row gives its material, the same line sits under every heading, nothing paints a background, and no first row of empty space leads the list.
+
+Model: Claude Sonnet 5.6
+
+## D-129 — Sidebar and inspector shortcuts (2026-12-23, owner approval relayed by the coordinator)
+
+Command-\ shows or hides the sidebar, and Control-Command-S still works. Option-Command-\ shows or hides the inspector, and Option-Command-I still works. Known limit: not tried on a Latin American keyboard layout.
+
+Model: Claude Sonnet 5.6
+
+## D-130 — Task dates in a Mac note are chips that stay (2026-12-23, owner feedback relayed by the coordinator)
+
+Where the app has Tasks, a readable date, reminder or repeat in a note always shows as a chip, and its Markdown never shows. Backspace removes date, reminder and repeat together. This replaces D-123's showing of the Markdown on a click or selection for those hosts.
+
+Model: Claude Sonnet 5.6
+
+## D-131 — Pinning gives a note its id line (2026-12-24, owner approval relayed by the coordinator; addendum to D-006 and D-017)
+
+A note with no `id:` line also gets one when the person pins it, through `ensure_id(id, base_hash)`. Only that line is added, atomically. It conflicts if the file changed elsewhere, and the earlier version goes to history. It never happens on opening, listing or launch. The note's Modified date becomes the time of pinning, once.
+
+Model: Claude Sonnet 5.6
+
+## D-132 — Deleting a binder or book sends its notes to Recently Deleted (2026-12-24, owner choice relayed by the coordinator)
+
+Deleting a binder or book on the Mac removes it, everything nested in it and its notes from the sidebar. The notes go to Recently Deleted and can be restored. A confirmation with the number of notes always comes first. A folder that holds anything Commonplace does not list as a note stays on disk. No core or file format change.
+
+Model: Claude Sonnet 5.6
+
+## D-133 — Mac 1.0 scope and order of work (2026-12-25, owner approval relayed by the coordinator)
+
+- **Mac 1.0 is a fixed list.**
+  - The toolbar and inspector fix.
+  - Renaming the visible words "binders" to "sections" and "books" to "notebooks". Stored data, file formats, folder names and code names stay as they are.
+  - Note mentions with `@`. Their safety plan goes to the owner before any of it is built.
+  - Full checks and merge.
+- **Then the Mac is frozen.** The owner uses it for a week. Only lost notes, crashes and work-stopping bugs are fixed.
+- **Next:** Android, then Windows, each from a short fixed feature list.
+- **Moved to 1.1:** task mentions, the heading crossfade and most of the app review findings.
+- **Unchanged:** location reminders stay in version 2 ([D-011](#d-011--tasks-with-timed-reminders-and-links-in-v1-location-reminders-in-v2-2026-11-28-accepted)) and alert on Android only.
+
+Model: Claude Sonnet 5.6

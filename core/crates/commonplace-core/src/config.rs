@@ -50,6 +50,11 @@ pub const MAX_LOOKS_BYTES: usize = 4 * 1024 * 1024;
 /// Folder in `RECOVERED_FOLDER` for looks files this app did not write and has replaced.
 pub const LOOKS_RECOVERED_FOLDER: &str = "looks";
 
+/// The one file of book and sticky details in `APP_FOLDER`. Stored like the looks file.
+pub const LIBRARY_FILE: &str = "library.json";
+/// Folder in `RECOVERED_FOLDER` for library files this app did not write and has replaced.
+pub const LIBRARY_RECOVERED_FOLDER: &str = "library";
+
 /// The one file of pins in `APP_FOLDER`: note ids, one per line, in pin order. Core-owned.
 pub const PINS_FILE: &str = "pins.txt";
 /// Most pins the core keeps; more are ignored when reading and refused when pinning.

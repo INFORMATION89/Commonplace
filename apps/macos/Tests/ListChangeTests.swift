@@ -102,8 +102,12 @@ struct ListChangeTests {
             notes: notes, pinned: ["b"], nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
         let rows = ListRow.rows(groups: groups, notes: notes, query: "", now: now, calendar: calendar)
         #expect(rows.map(\.id) == ["h-" + groups[0].listID, "n-b", "h-" + groups[1].listID, "n-a"])
+        // Each heading says how many notes are under it.
+        #expect(
+            rows.compactMap { row -> Int? in if case .heading(_, _, let count) = row { count } else { nil } }
+                == [1, 1])
         let found = ListRow.rows(groups: groups, notes: notes, query: "x", now: now, calendar: calendar)
-        #expect(found.map(\.id) == ["h-results", "n-a", "n-b"])
+        #expect(found.map(\.id) == ["n-a", "n-b"])
         #expect(ListRow.rows(groups: [], notes: [], query: "x", now: now, calendar: calendar).isEmpty)
     }
 
@@ -123,7 +127,7 @@ struct ListChangeTests {
             notes: notes, pinned: [], nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
         func rows(_ group: ListGrouping, _ sort: ListSorting) -> [ListRow] {
             ListRow.rows(
-                groups: groups, notes: notes, query: "Trip", now: now, calendar: .current, grouping: group,
+                groups: groups, notes: notes, query: "", now: now, calendar: .current, grouping: group,
                 sorting: sort)
         }
         #expect(rows(.none, .title).compactMap(\.hit).map(\.meta.id) == ["loose", "travel", "work"])
@@ -148,5 +152,53 @@ struct ListChangeTests {
         await rig.clock.advance(AppConfig.searchPause)
         await rig.model.idle()
         #expect(rig.model.countText == "0 found")
+    }
+}
+
+@Suite("The list's place when its header changes height")
+struct ListTopTests {
+    @Test func aListAtItsTopStaysThereWhenTheInsetGrowsOrShrinks() {
+        // Placed under a header 100 pt tall (origin -100), then the system settles on 119.
+        let top = ListTop.place(origin: -100, inset: 100)
+        #expect(top == 0)
+        #expect(ListTop.origin(place: top, inset: 119) == -119)
+        #expect(ListTop.origin(place: top, inset: 100) == -100)
+        // Placed before the system had set any inset (origin 0, inset 0).
+        #expect(ListTop.origin(place: 0, inset: 120) == -120)
+    }
+
+    @Test func aPlaceComesBackAtTheSameOffsetFromTheMiddleAndTheBottomWhateverTheInsetWhenItWasPlaced() {
+        // A list 1500 pt tall in a 700 pt view, under a header of 142 pt. The row at 900 is first in view; the list is saved from
+        // the middle (origin 600) and from the very bottom (origin 800, the most it can scroll).
+        let inset: CGFloat = 142
+        for origin: CGFloat in [600, 800] {
+            let row: CGFloat = 900
+            let top = ListTop.place(origin: origin, inset: inset)
+            let offset = row - top
+            // Placed again with no inset yet: the place is kept as asked, then converted when the inset arrives.
+            let place = row - offset
+            #expect(place == top)
+            #expect(ListTop.origin(place: place, inset: inset) == origin)
+            // The row is at the same distance under the header as before.
+            #expect(
+                row - ListTop.place(origin: ListTop.origin(place: place, inset: inset), inset: inset)
+                    == offset)
+        }
+        // The bottom case is beyond what a list can scroll while the inset is zero (942 against 800): converting at once would lose
+        // the 142 pt, converting after the inset arrives does not.
+        #expect(ListTop.place(origin: 800, inset: 142) == 942)
+        #expect(ListTop.origin(place: 942, inset: 142) == 800)
+    }
+}
+
+@Suite("The room under the list header")
+struct ListLeadTests {
+    @Test func aListStartsWithTheRoomAndAnEmptyOneHasNone() {
+        #expect(ListRow.withLead([]).isEmpty)
+        let lines = ListRow.withLead([.heading(id: "today", title: "Today", count: 0)])
+        #expect(lines.first == .lead)
+        #expect(lines.count == 2)
+        #expect(lines.first?.isSelectable == false && lines[1].isSelectable == false)
+        #expect(lines.first?.isHeading == false && lines.first?.hit == nil && lines.first?.container == nil)
     }
 }

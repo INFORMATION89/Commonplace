@@ -31,6 +31,8 @@ export function contrast(a, b) {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
+// `share` of the first colour in the second, mixed as CSS mixes in sRGB.
+export const mix = (a, b, share) => "#" + rgb(a).map((v, i) => Math.round((v * share + rgb(b)[i] * (1 - share)) * 255).toString(16).padStart(2, "0")).join("");
 // Keep hue and, where possible, chroma. Move lightness away from the
 // background only as far as the required contrast needs.
 export function legible(hex, background, ratio) {

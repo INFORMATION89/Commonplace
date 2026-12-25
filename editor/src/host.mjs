@@ -2,11 +2,12 @@ import { assets as assetLimits } from "./config.mjs";
 import { refusal } from "./files.mjs";
 import { commands, matchingCommands } from "./commands.mjs";
 import { codeLanguages } from "./editor.mjs";
+import { linkAt } from "./links.mjs";
 import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
 import { families, familyCss, presets as builtInPresets } from "./appearance.mjs";
-import { fontPreview, motion } from "./config.mjs";
+import { fontPreview } from "./config.mjs";
 
 // Evaluation-only connection to the Mac practice window. Plain data in both
 // directions, synthetic notes only. It is not the real-note bridge, which
@@ -26,14 +27,21 @@ export class NativeHost {
   attach(writing, notes) {
     this.writing = writing;
     this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
-      changed: ({ items, index, request }) => this.post({ type: "slash", items: items.map(item => item.id), index, rect: request?.rect() ?? null }) });
+      changed: list => {
+        const { items, index, request } = list, rect = request?.rect() ?? null;
+        const inView = !!rect && rect.bottom > 0 && rect.top < innerHeight;
+        list.hidden = !!request && !inView;
+        this.post({ type: "slash", items: items.map(item => item.id), index, rect: inView ? rect : null });
+      } });
     window.addEventListener("keydown", event => this.keydown(event), true);
-    window.addEventListener("pointerdown", event => { if (event.button === 0) { this.dragging = true; this.hideTools(); } }, true);
+    window.addEventListener("pointerdown", event => { if (event.button === 0) this.pressed(); }, true);
     for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { this.dragging = this.extending = false; writing.publish(); }, true);
     window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
+    // A click elsewhere in the app takes the keyboard from the page: the command list goes with it.
+    window.addEventListener("blur", () => this.slashList?.update(null));
     this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
@@ -82,13 +90,22 @@ export class NativeHost {
   send(message) { this.post(message); }
   insertable() { return commands.filter(command => /^(Format|Paragraph|Insert)$/.test(command.category) && command.id !== "link" && this.writing.status(command.id).enabled && !/^(toggleTask|indent|outdent)$/.test(command.id)); }
   keydown(event) {
+    this.menu = false;
+    // The paste chooser has the keys while it is open.
+    if (this.writing.chooser) return;
     if (this.slashList.key(event)) return;
     if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
     if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
     else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
   }
+  pressed() { this.menu = false; this.dragging = true; this.hideTools(); }
   context(event) {
+    // The right-click menu and the command list never stand together.
+    this.slashList?.update(null);
     this.dismissed = true;
+    // A Mac right-click also selects the word under the pointer, sometimes after this: until the person's next click
+    // or key, that selection must not bring the bar back over the menu. An Android long press is how its bar comes.
+    this.menu = !this.android;
     this.hideTools();
     const { view } = this.writing, inText = event.target.closest?.(".cm-editor");
     const pos = inText ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
@@ -97,9 +114,19 @@ export class NativeHost {
     const grip = event.target.closest?.(".tablegrip");
     if (grip) this.writing.cells.focus(view.posAtDOM(grip.closest(".tablewrap")), +grip.dataset.row, +grip.dataset.column);
     if (cell && !cell.editor) this.writing.cells.open(view, cell.closest(".tablewrap"), cell, { x: event.clientX, y: event.clientY });
-    this.post({ type: "context", editor: !!inText, link: pos !== null && !!event.target.closest(".link") ? pos : null,
+    const found = pos !== null && !!event.target.closest(".link") && linkAt(view.state, pos);
+    // A number is sent only for something found and held, never a bare position an older place could answer to.
+    // The Tasks command of the clicked line, where there is one. Its line is held, as a picture's is.
+    // Held before it is asked about, so an earlier click's place never answers for this one.
+    if (pos !== null) this.writing.holdTag(pos);
+    const tag = pos === null ? null : this.writing.status("tasksTag", pos);
+    const clicked = pos === null ? null : this.writing.app?.clickedTask(pos);
+    const link = found ? pos : null, target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
+    if (found) this.writing.hold("contextLink", found.from, found.to, link);
+    if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
+    this.post({ type: "context", editor: !!inText, link,
       table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
-      ...this.pictureTarget(event.target.closest?.(".picture, .filecard")) });
+      ...(tag?.enabled ? { task: pos, tagged: tag.active } : {}), ...clicked, ...target });
   }
   pictureTarget(node) {
     const picture = node && this.writing.pictureAt(this.writing.view.posAtDOM(node));
@@ -110,6 +137,7 @@ export class NativeHost {
   update(snapshot) {
     const parts = {};
     const { styles, note, view } = this.writing;
+    if (!this.android) this.writing.app?.reportTask();
     for (const [name, value] of Object.entries({ ...snapshot, colors: styles.colors, appearance: styles.describe(note, view.state), appearanceScopes: Object.fromEntries(["application", "notebook", "document"].map(scope => [scope, styles.describe(note, view.state, scope)])) })) {
       // The very same object as last time needs no comparing.
       if (value !== null && typeof value === "object" && this.objects[name] === value) continue;
@@ -119,20 +147,16 @@ export class NativeHost {
     }
     if (Object.keys(parts).length) this.post({ type: "state", state: parts });
   }
-  place({ selection, empty, focused, scrolled, source }) {
+  place({ selection, empty, focused, source }) {
     const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
     const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
-    // The selection scrolls with the text, so its controls step aside and
-    // return beside the selection instead of chasing it.
-    // A little scrolling is ignored: the bar stays until the page has moved this far from where it appeared.
-    if (scrolled) {
-      if (this.tools && Math.abs(scrollY - this.toolsAt) < motion.toolsHideScroll) return;
-      this.hideTools();
-      return;
-    }
-    if (visible) { if (!this.tools) this.toolsAt = scrollY; this.tools = true; this.post({ type: "tools", rect: selection }); } else this.hideTools();
+    if (!visible) return this.hideTools();
+    // The bar follows the part of the selection that is in view.
+    this.tools = true;
+    this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(0, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
-  selectionChanged() { this.dismissed = false; }
+  selectionChanged() { if (!this.menu) this.dismissed = false; }
+  slashMove() { this.slashList?.move(); }
   slash(request) {
     // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.
     if (!this.android) this.slashList.update(request);
@@ -164,7 +188,11 @@ export class NativeHost {
     switch (name) {
       case "run":
         if (this.android && this.titleOwnsEditing && value.id !== "source") return false;
-        return writing.run(value.id, value.args ?? {});
+        {
+        const args = value.args ?? {};
+        // A Tasks position is followed by the command itself, which also checks what its menu named.
+        return writing.run(value.id, args.position === undefined || value.id === "tasksTag" ? args : { ...args, position: writing.placed(["picture"], args.position) });
+      }
       case "slashChoose": return this.slashList.choose(value.index);
       case "slashHover": return this.slashList.hover(value.index);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
@@ -181,6 +209,10 @@ export class NativeHost {
       case "adopt": return writing.app?.adopt(value) ?? null;
       case "close": return writing.app?.close(value) ?? null;
       case "attached": return writing.app?.attached(value) ?? null;
+      case "revealTask": return writing.app?.revealTask(value) ?? null;
+      case "paper": return writing.app?.setPaper(value) ?? null;
+      case "notebook": return writing.app?.setNotebook(value) ?? null;
+      case "setTaskLine": return writing.app?.setTaskLine(value) ?? null;
       case "focusTitle": writing.titleField.focus(); return writing.titleField.select();
       case "note": return writing.app ? null : writing.show(value.id);
       case "title": return writing.app ? null : writing.rename(value.text);
@@ -192,12 +224,15 @@ export class NativeHost {
       case "foldAt": writing.fold(value.index === undefined ? value.position : writing.headingStart(value.index)); return writing.publish();
       case "link": return writing.applyLink(value);
       case "linkAction": return writing.linkAction(value);
+      // The default shape of new link names (EDITOR_HOST.md). Apps that never send it keep "title".
+      case "linkDisplay": return writing.linkDisplay = ["siteTitle", "address"].includes(value.display) ? value.display : "title";
       case "language": writing.setLanguage(value); return writing.view.focus();
       case "imageWidth": writing.setImageWidth(value); return writing.view.focus();
       case "attachTooLarge": return this.notice(refusal(value.name, value.size) ?? "That file could not be read.");
       case "attach": return writing.addFiles([new File([Uint8Array.from(atob(value.data), c => c.charCodeAt(0))], value.name, { type: value.type })]);
       case "style": return writing.restyle((styles, note, view) => styles.set(note, view, value), value.role ? null : value.property);
-      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope));
+      // A reset can move everything a preset can, so it moves the same way.
+      case "styleReset": return writing.restyle((styles, note, view) => styles.reset(note, view, value.scope), "preset");
       case "regenerate": return writing.restyle((styles, note) => styles.regenerate(note));
       case "savePreset": return writing.restyle((styles, note) => styles.savePreset(note, value.label));
       case "savePalette": return writing.restyle((styles, note, view) => { const id = styles.savePalette(value); if (id) styles.set(note, view, { scope: value.scope ?? "document", property: "palette", value: id }); });

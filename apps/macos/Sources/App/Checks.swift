@@ -21,7 +21,8 @@
   }
 
   @MainActor enum Checks {
-    fileprivate static var front: NSWindow? { unattended ? (lastKey ?? window?.window) : nil }
+    fileprivate static var front: NSWindow? { unattended || pretending ? (lastKey ?? window?.window) : nil }
+    private static var pretending = false
     private static weak var lastKey: NSWindow?
     private static let unattended = ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
     private static var window: WindowController!
@@ -29,21 +30,33 @@
     private static var web: WritingView { window.editor.web }
     private static var shots: URL? { ProcessInfo.processInfo.environment["W1_SHOTS"].map { URL(fileURLWithPath: $0) } }
 
+    /// Makes the app and this window answer as the key ones without being them, and keeps a covered page drawing.
+    private static func actKey() {
+      for (owner, real, stand): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.testKey)),
+        (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.testActive)),
+        (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.testKeyWindow))] {
+        method_exchangeImplementations(class_getInstanceMethod(owner, real)!, class_getInstanceMethod(owner, stand)!)
+      }
+      let visible = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+      if web.responds(to: visible) {
+        typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
+        unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
+      }
+    }
+    /// For `Measure`: the same, leaving the window where it is.
+    static func pretendInFront(_ controller: WindowController) {
+      window = controller
+      pretending = true
+      actKey()
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+      NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window.window)
+    }
     static func run(_ controller: WindowController) {
       window = controller
       let name = #selector(getter: NSEvent.pressedMouseButtons)
       method_exchangeImplementations(class_getClassMethod(NSEvent.self, name)!, class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.testButtons))!)
       if unattended {
-        for (owner, real, stand): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.testKey)),
-          (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.testActive)),
-          (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.testKeyWindow))] {
-          method_exchangeImplementations(class_getInstanceMethod(owner, real)!, class_getInstanceMethod(owner, stand)!)
-        }
-        let visible = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        if web.responds(to: visible) {
-          typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
-          unsafeBitCast(web.method(for: visible), to: Setter.self)(web, visible, false)
-        }
+        actKey()
         // Stage Manager shelves a window of an app that is not in front, which left
         // blank pictures. Present in every Space and on top, without activating.
         window.window?.collectionBehavior = [.canJoinAllSpaces, .stationary, .auxiliary, .ignoresCycle]
@@ -83,7 +96,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "web links show", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "the palette in pictures",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "a book's list tint", "the palette in pictures",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -101,7 +114,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       print("✗ \(message)")
       exit(1)
     }
-    private static func views<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
+    static func views<T: NSView>(_ type: T.Type, in view: NSView?) -> [T] {
       guard let view else { return [] }
       return ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
@@ -228,7 +241,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     /// The first words fully visible below the toolbar.
     private static func topLine() async -> String {
-      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, 30); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
+      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, \(web.safeAreaInsets.top + 30)); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
     }
     private static func drag(_ from: CGPoint, _ to: CGPoint) async {
       mouse(.leftMouseDown, from)
@@ -256,10 +269,15 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     }
     /// How far, out of 255, the top band of the page is from the paper colour.
     private static func bandOff() async -> [CGFloat]? {
+      // The paper grain is specks over that colour, so it is put aside for the comparison.
+      let grained = await js("document.documentElement.hasAttribute('data-grain')") as? Bool == true
+      _ = await js("document.documentElement.removeAttribute('data-grain')")
       let configuration = WKSnapshotConfiguration()
       configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
       configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
-      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image = try? await web.takeSnapshot(configuration: configuration),
+      let image = try? await web.takeSnapshot(configuration: configuration)
+      if grained { _ = await js("document.documentElement.setAttribute('data-grain', '')") }
+      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image,
         let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB),
         let want = paper.usingColorSpace(.sRGB) else { return nil }
       print("  top band seen \(Int(seen.redComponent * 255)),\(Int(seen.greenComponent * 255)),\(Int(seen.blueComponent * 255)) paper \(Int(want.redComponent * 255)),\(Int(want.greenComponent * 255)),\(Int(want.blueComponent * 255)) appearance \(NSApp.effectiveAppearance.name.rawValue)")
@@ -282,7 +300,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       await pause(500)
       return !window.isInFullScreen
     }
-    private static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
+    static func capture(_ target: NSWindow) -> (image: CGImage, frame: CGRect)? {
       typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
       // In full screen the picture is the screen itself, as a person sees it.
       if target.styleMask.contains(.fullScreen), let screen = target.screen {
@@ -309,6 +327,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: shots.appending(path: name + ".png"))
     }
 
+    /// Photographs one Settings pane, in a window opened on it.
+    private static func settingsShot(_ pane: SettingsPane, _ name: String) async {
+      let settings = SettingsWindow.make(model, usesLibrary: window.library != nil, pane: pane) {}
+      settings.showWindow(nil)
+      await pause(400)
+      guard let opened = settings.window, opened.isVisible else { fail("Settings did not open on \(pane)") }
+      await shoot(name, opened)
+      opened.close()
+    }
+
     private static let all: [(String, @MainActor () async -> Void)] = [
       ("calls to a page that is not ready give up within the old bound (quit and saving never wait longer)", {
         let idle = EditorModel()  // a page that never loads
@@ -323,7 +351,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(ContinuousClock.now - closing < AppConfig.pageAnswer + .seconds(2), "closing a note on a page that is not ready waited too long")
       }),
       ("web links show a site icon or a globe and stay plain Markdown", {
-        let markdown = "A [word](https://example.com/path) [other](https://elsewhere.invalid/) Z"
+        let markdown = "A [word](https://github.com/path) [other](https://elsewhere.invalid/) Z"
         // Requests are kept here: nothing opens in a browser or reaches the clipboard.
         var copied: [String] = [], opened: [String] = []
         let handle = model.received
@@ -339,15 +367,16 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         func body() async -> String { let all = await source(); return all.hasPrefix("---\nid: ") ? all.components(separatedBy: "\n---\n").dropFirst().joined(separator: "\n---\n") : all }
         await load(markdown)
         let icons = "[...document.querySelectorAll('.link-icon-start')].map(e => { const s = getComputedStyle(e, '::before'); return [e.textContent, String(parseFloat(s.width) > 5), String((s.maskImage || s.webkitMaskImage || '').includes('blob:'))].join('|'); }).join(' ')"
-        // Only the practice notes carry an invented local icon, for example.com. A library has none: every site is a globe.
-        let wanted = window.library == nil ? "word|true|true other|true|false" : "word|true|false other|true|false"
+        // github.com has a bundled symbol; an unknown site is a globe.
+        let wanted = "word|true|true other|true|false"
         await until("each web link has one icon: \(wanted)") { await js(icons) as? String == wanted }
         await same(await text, "A word other Z")
         await shoot("web-links-" + (window.library == nil ? "practice" : "library") + "-" + (ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"))
-        // A click on the icon or the label puts the caret there. Only Command opens the link.
+        // A plain click on the icon or the label puts the caret there and opens the link once (EDITOR_HOST.md).
         let word = await edge("word")
         await click(CGPoint(x: word.x - 8, y: word.y))
-        expect(opened.isEmpty, "a plain click opened \(opened)")
+        await until("a plain click opens the address once (opened \(opened))") { opened == ["https://github.com/path"] }
+        opened = []
         await type("X")
         let typed = await body()
         expect(["A X[word]", "A [Xword]"].contains { typed.hasPrefix($0) }, "typing after a click on the icon gave \(typed)")
@@ -359,7 +388,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             windowNumber: window.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: pressure)!
           if kind == .leftMouseDown { web.mouseDown(with: event) } else { web.mouseUp(with: event) }
         }
-        await until("Command-click opens the address (opened \(opened))") { opened == ["https://example.com/path"] }
+        await until("Command-click opens the address (opened \(opened))") { opened == ["https://github.com/path"] }
         // Arrow keys: typing before a link stays before it, and its whole label can be selected and copied.
         let right = { (extra: NSEvent.ModifierFlags) async in await key("\u{f703}", 124, extra.union([.function, .numericPad])) }
         let home = { () async in await key("\u{f702}", 123, [.command, .function, .numericPad]) }
@@ -375,7 +404,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await click(await edge("ord"))
         await model.call("linkAction", ["action": "copy"])
         await until("the label, the line and the address were copied") { copied.count == 3 }
-        expect(copied == ["word", markdown, "https://example.com/path"], "copied \(copied)")
+        expect(copied == ["word", markdown, "https://github.com/path"], "copied \(copied)")
         await same(await body(), markdown)
         if let library = window.library, let path = library.notes.openPath, let folder = library.folder {
           _ = await library.notes.save()
@@ -446,6 +475,19 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("the command list closes") { !window.editor.slashPanel.isVisible }
         await type("Title")
         await same(await source(), "## Title")
+        // A real click on a row chooses it, and the note keeps the keyboard.
+        await load("")
+        await type("/head")
+        await until("the command list opens again") { window.editor.slashPanel.isVisible }
+        await pause(400)
+        guard let list = window.editor.slashPanel.contentView, let panel = list.window,
+          let rows = views(NSScrollView.self, in: list).first else { fail("no slash list") }
+        let area = rows.convert(rows.bounds, to: nil)
+        await press(at: NSPoint(x: area.midX, y: area.maxY - Metric.slash.row * 1.5), in: panel)
+        await until("a click on a row closes the list") { !window.editor.slashPanel.isVisible }
+        expect(window.window!.isKeyWindow && window.editor.hasFocus, "clicking a row took the keyboard from the note")
+        await type("Clicked")
+        await same(await source(), "## Clicked")
       }),
       ("accents and composed text", {
         await load("")
@@ -545,6 +587,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(200)
         let width = web.bounds.width
         let line = await topLine()
+        expect(!line.isEmpty, "no line of text was read below the toolbar")
         model.run("outline")
         await pause(600)
         expect(web.bounds.width <= width - Metric.inspector.minimum, "the inspector covers the text")
@@ -654,19 +697,19 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           expect(await selection().isEmpty, "a click in the clear margin did not reach the note")
         }
       }),
-      ("toolbar glass: over the note only, and clicks in the bar go to the title bar", {
-        guard #available(macOS 26, *) else { return }
+      ("toolbar: the system's own material, nothing of ours behind it, and clicks in the bar go to the title bar", {
         let w = window.window!, page = window.editor.view
         window.closeInspector()
         w.setContentSize(Metric.window)
         await pause(500)
-        guard let glass = page.subviews.compactMap({ $0 as? ToolbarGlass }).first, let frame = whole else { expect(false, "no glass over the note"); return }
-        expect(w.titlebarAppearsTransparent, "the title bar draws its own background over the page")
-        let want = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency || !w.isMainWindow ? "wash" : "glass"
-        expect(glass.showing == want, "the bar shows \(glass.showing), expected \(want), main \(w.isMainWindow)")
+        guard let frame = whole else { expect(false, "the window has no frame view"); return }
+        expect(!w.titlebarAppearsTransparent && w.titlebarSeparatorStyle == .automatic, "the title bar is not the system's default")
+        expect(w.toolbarStyle == .unified && w.toolbar?.isVisible == true, "the toolbar lost its place")
+        // The page carries the writing area, the empty-note line and the message capsule; no surface of ours covers the bar.
         let bar = page.safeAreaInsets.top
-        expect(bar > 0 && abs(glass.frame.height - bar - Metric.toolbarGlass.below) < 1 && abs(glass.frame.width - page.bounds.width) < 1,
-          "the glass \(glass.frame) does not cover the bar of \(page.bounds), inset \(bar)")
+        let inBar = page.subviews.filter { !$0.isHidden && $0 !== window.editor.web
+          && (page.isFlipped ? $0.frame.minY < bar : $0.frame.maxY > page.bounds.maxY - bar) }
+        expect(bar > 0 && inBar.isEmpty, "something of ours lies behind the toolbar: \(inBar.map { Swift.type(of: $0) })")
         // The middle of the bar above the note: the title bar answers, so dragging and double-click still work.
         let middle = page.convert(NSPoint(x: page.bounds.midX, y: page.isFlipped ? bar / 2 : page.bounds.maxY - bar / 2), to: nil)
         let hit = frame.hitTest(frame.convert(middle, from: nil))
@@ -813,9 +856,11 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         model.run("focus.chrome")
         window.showSettings()
         await pause(300)
-        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
-        for index in 0..<3 { tabs.selectedTabViewItemIndex = index; await pause(300); await shoot(scheme + "-11-settings\(index)", settings) }
-        settings.close()
+        guard let opened = NSApp.windows.first(where: { $0.title == "Settings" && $0.isVisible }) else { fail("Settings did not open") }
+        opened.close()
+        for (index, pane) in SettingsPane.allCases.filter({ SettingsWindow.listed($0, usesLibrary: window.library != nil) }).enumerated() {
+          await settingsShot(pane, scheme + "-11-settings\(index)")
+        }
         await model.call("note", ["id": "shore"])
         await model.call("style", ["scope": "document", "property": "palette", "value": model.catalogue.palettes[3].id])
         await model.call("style", ["scope": "document", "property": "treatment", "value": "tinted"])
@@ -916,13 +961,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await shot("B6-reset-arrow-shown")
         await model.call("style", ["scope": "document", "property": "lineSpacing", "value": NSNull()])
         // B5: the Shortcuts page.
-        window.showSettings()
-        await pause(300)
-        let settings = NSApp.windows.first { $0.contentViewController is NSTabViewController }!, tabs = settings.contentViewController as! NSTabViewController
-        tabs.selectedTabViewItemIndex = 2
-        await pause(400)
-        await shoot(scheme + "-B5-shortcuts-settings", settings)
-        settings.close()
+        await settingsShot(.shortcuts, scheme + "-B5-shortcuts-settings")
         // B12: the selection bar fading out when the page scrolls; B4: the same glass as the toolbar.
         await model.call("note", ["id": "shore"])
         await pause(300)
@@ -1426,7 +1465,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             for (index, (a, b)) in zip(samples, samples.dropFirst()).enumerated() {
               // The note list is its own surface by design: the band must be even on each side of it, not across it.
               if let listEdge, points[index] < listEdge, points[index + 1] >= listEdge { across += 1; continue }
-              // On macOS 26 the note list's top accessory draws the system's own scroll-edge effect, a lighter surface than the paper.
+              // The list column is its own surface by design, so the band is not compared across it.
               if #available(macOS 26, *), let listEdge, let column = window.noteList, !column.isCollapsed,
                 points[index] < listEdge + column.viewController.view.frame.width || points[index + 1] < listEdge + column.viewController.view.frame.width { listSkipped += 1; across += 1; continue }
               counted += 1
@@ -1512,6 +1551,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         expect(list.isCollapsed, "the list did not collapse in the narrow window")
         expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "newNote" }) == true,
           "New Note is missing when the list collapses")
+        expect(w.toolbar?.items.contains(where: { $0.itemIdentifier.rawValue == "listViewOptions" }) == false,
+          "View Options stays in the toolbar while the list is hidden")
         for count in [false, true] {
           model.showDetails = count
           await pause(400)
@@ -1743,10 +1784,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         // Hidden columns and focus mode do not hide it.
         window.enterFocusMode()
         await until("focus hides the interface") { window.isChromeHidden }
+        if #available(macOS 26, *) { expect(window.editor.pageBelowToolbar, "focus mode left the page under the toolbar") }
         expect(!capsule.isHidden && notes.notice != nil, "focus mode hid the message")
         await shoot(scheme + "-A-undo-in-focus")
         window.leaveFocusMode()
         await until("focus leaves") { !window.isChromeHidden }
+        expect(!window.editor.pageBelowToolbar, "leaving focus mode left the page below the toolbar")
         notes.dismissNotice()
         await until("the capsule hides when closed") { capsule.isHidden }
       }),
@@ -1808,15 +1851,36 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         for part in [WindowController.FocusPart.hideChrome, .paragraph] { UserDefaults.standard.removeObject(forKey: part.key) }
         UserDefaults.standard.removeObject(forKey: AppConfig.focusKeys.typewriter)
       }),
-      ("the note list is drawn in the window's colour with a header, bold headings and a rounded selected row", {
+      ("the note list is drawn in the window's colour with a header, quiet headings and a rounded selected row", {
         guard window.library != nil, let w = window.window else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }
         let scheme = ProcessInfo.processInfo.environment["W1_SCHEME"] ?? "light"
         w.setContentSize(Metric.window)
         window.noteList?.isCollapsed = false
         await pause(500)
+        let listItems = (w.toolbar?.items ?? []).map(\.itemIdentifier.rawValue)
+        if let toggle = listItems.firstIndex(of: "NSToolbarToggleSidebarItem"), let divider = listItems.firstIndex(of: "listTrackingSeparator") {
+          let between = listItems[(toggle + 1)..<divider].filter { $0 != "NSToolbarFlexibleSpaceItem" }
+          expect(between == ["listViewOptions", "newNote"] || between == ["listViewOptions", "newTask"] || between.isEmpty,
+            "the list's buttons are not View Options then Add before the list divider: \(between)")
+        } else { expect(false, "the toolbar lacks the sidebar toggle or the list divider: \(listItems)") }
+        // The header (place, count, search) is the list item's top accessory on macOS 26: the list reaches the column's top and the
+        // system's top inset covers the toolbar and the accessory. Before that the header is a bar above the list, which starts below it.
         if #available(macOS 26, *) {
-          expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header (place and count) is not in the column's top accessory")
+          expect(window.noteList?.topAlignedAccessoryViewControllers.count == 1, "the list's header is not the list's one top accessory")
         }
+        if let column = window.noteList?.viewController.view, let table = Self.noteTable(in: column), let scroll = table.enclosingScrollView {
+          let top = column.convert(scroll.frame, from: scroll.superview).minY, edge = column.isFlipped ? top : column.bounds.height - column.convert(scroll.frame, from: scroll.superview).maxY
+          if #available(macOS 26, *) {
+            expect(edge < Metric.barControl, "the list starts \(edge) pt below the top of the column: it should reach it, under the header bar")
+            expect(scroll.contentInsets.top >= Metric.barControl, "the list's top inset (\(scroll.contentInsets.top) pt) does not cover the header")
+          } else {
+            expect(edge >= Metric.barControl, "the list starts \(edge) pt below the top of the column, not below its header")
+          }
+          if table.numberOfRows > 1 {
+            let first = table.convert(table.rect(ofRow: 1), to: column), covered = column.convert(scroll.frame, from: scroll.superview).minY + scroll.contentInsets.top
+            expect(first.minY >= covered - 1 || table.visibleRect.isEmpty || !column.isFlipped, "the first row is under the header")
+          }
+        } else { expect(false, "the note list's scroll view is missing") }
         if let table = Self.noteTable(in: window.noteList?.viewController.view) {
           expect(table.backgroundColor == .clear, "the table paints its own background")
         }
@@ -1826,6 +1890,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.editor.focus()
         await pause(400)
         await shoot(scheme + "-D-list-unfocused")
+      }),
+      ("a book's list tint is one color per pair, so the list does not reload for nothing", {
+        let a = BookAppearance(color: "pair-orange"), b = BookAppearance(symbol: "leaf", color: "pair-orange")
+        expect(a.listTint != nil && a.listTint === b.listTint, "the same pair gave two tint objects")
+        expect(BookAppearance(color: "pair-orange").listTint !== BookAppearance(color: "pair-brick-red").listTint, "two pairs share a tint")
+        expect(BookAppearance(color: "wada-carmine").listTint == nil, "an earlier ink has a tint")
       }),
       ("the palette in pictures: note open, then the list focused", {
         guard window.library != nil else { return }

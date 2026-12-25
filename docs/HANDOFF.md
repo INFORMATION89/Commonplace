@@ -1,9 +1,558 @@
 # Handoff
 
+## Mac work merged with main, Mac 1.0 scope recorded · 2026-12-25
+
+Claude Sonnet 5.6, on `claude/mac-1-0-merge-9e730f`.
+
+- **Done:** `origin/main` is merged into the Mac work. The Mac 1.0 list is [D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator).
+- **Tested:** core fmt, clippy and tests; editor lint, unit, build, browser suites and Android transport contract; Mac swift format lint, logic tests (670), build and self-test type check. The Mac format check failed on this work and passes after formatting.
+- **Not run:** self-test, `measure.sh`, `xcodebuild test`, the app itself.
+- **Next:** the draft PR waits for CI and an independent data-safety review. The toolbar and inspector fix on `claude/mac-check-tools-ed4d3d` follows.
+- **Risk:** the toolbar is undecided. The owner confirmed the D-112 glass on 2026-12-23, after D-117 chose the system toolbar. The app uses the system toolbar.
+
+## Mac: Tasks click lag, bold "All Notes", Tasks header · 2026-12-25
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed. Dark, 300 sample tasks, median and worst in ms.
+
+- **Click on a task:** 52.5 / 54.4 before, 10.3 / 14.4 after. Every update refilled all visible rows, every chip redrew, and each redraw built a new symbol image. Rows with an unchanged line are now left alone and symbol images are cached. Date words are redone at midnight and when the locale or time zone changes.
+- **View switches:** Today, Upcoming and All now switch in about 11 to 13 (worst 72). Notes to Tasks 87 to 93 / 95 to 96 over two runs (110 / 132 before), Tasks to Notes 68 to 74 / 93 (80 / 101). Stalls of 50 to 60 ms remain on view switches, and the first one can take about 85. What remains on opening Tasks is SwiftUI and AppKit drawing the header, mostly outside our code.
+- **Bold "All Notes":** a sidebar row the app selected itself could keep its bold lettering after the selection moved on. A row that is left is now built again. Binder and book rows are built separately and were not checked for the same fault.
+- **Tasks header:** the task list started below the header, so the first heading had its own band. It now reaches the top, as the note list does.
+
+The sidebar scenario checks the last two.
+
+## Mac: task rows drawn with AppKit, folder deletion fixes · 2026-12-24
+
+- **Done:** the Tasks list is now an `NSTableView` with AppKit cells (`TaskTable.swift`, `TaskCell.swift`, `TaskListLines.swift`). Only the new-task row and the date panel are SwiftUI. Four faults from the folder deletion review are fixed.
+- **Safety check fixes:** the list's keys and Edit > Delete act only when the list itself has the keyboard. An open title belongs to its rename, so it follows its task when lines shift (`TaskRename.key`). A held key on a row's button presses once. A kept folder that had no notes no longer mentions Recently Deleted.
+- **Tested:** logic tests (669 passed) and the strict build.
+- **Not run:** the display was asleep. No in-app checks (`build-app.sh --test`), no `measure.sh` (Tasks, switch, scroll, task menu) and no pictures. The new list has never been seen on screen.
+- **Next:** with the display awake, run those, compare Tasks speed with the table below, and try the list by hand with sample notes: swipes, right-click, keys, the date panel, VoiceOver. Also: keys on a focused row button, a held Space on a repeating task's check, and renaming while another app adds a line above (the cursor should stay in the title).
+- **"All Notes" bold:** no cause found in the code. It has the same modifiers as the other rows and only differs in being the first one. Take the pictures with Tasks, Recently Deleted and a binder chosen at the next awake run.
+
+## Mac: Tasks speed and "All Notes" bold, still open · 2026-12-24
+
+- **Done:** a misplaced comment in `MeasureScenarios.swift`. No app code changed.
+- **Not run:** the display was asleep, so there is no new profile, no window pictures and no measurements.
+- **Tasks speed, from earlier runs the same day** (median / worst ms, one run each, about 20% noise). These are trial builds made before commit `3464cf6`:
+
+  | Rows | Today to Upcoming | Upcoming to All |
+  | --- | --- | --- |
+  | Committed build | 129 / 180 | 78 / 137 |
+  | Without the date, reminder, repeat and note line | 62 / 70 | 35 / 42 |
+  | Without its buttons | 90 / 93 | 64 / 87 |
+  | Plain text rows | 37 / 42 | 31 / 46 |
+
+  The cost is inside the rows, mostly the line under the title (`TaskChips`). A table that still hosts these SwiftUI rows would keep that cost.
+- **Next:** with the display awake, profile again, then draw the line under the title with standard AppKit controls. If Today to Upcoming still misses 50 ms, move the whole row to AppKit cells in an `NSTableView`, as `NoteTable.swift` does.
+- **"All Notes" bold:** still bold with Recently Deleted, a binder, a book or Tasks chosen, in pictures taken before commit `b8402e3`. No code sets its weight. Cause not found, and no font weight was forced.
+
+## Mac: delete a binder or book · 2026-12-24
+
+Done (D-132): "Delete Binder…" and "Delete Book…" in the sidebar menu, the menu bar and the Delete key. Logic in `NotesModel` and `NoteStore.removeEmptyFolders`, tests in `FolderDeleteTests`.
+
+How it behaves:
+- One note that cannot be deleted stops the job. The folder and the rest stay.
+- Colors, icons and order stay in `library.json`, so Undo and a later restore get them back. A new folder with the same name gets them too.
+- A binder or book's role is removed from `roles.json` and remembered in this Mac's preferences, so a later restore brings it back on this Mac only.
+- A later restore brings back the note's own folders. Empty nested folders come back with Undo only.
+
+Next: independent safety review. Not accepted until it passes. Not checked by hand: the dialog, the menus, the Delete key and VoiceOver.
+
+## Mac: Tasks lag · 2026-12-24
+
+Clicking a task now meets the target. Changing Tasks views does not.
+
+Causes found by profiling 7d6df8a:
+- The list header was asked for its minimum size again and again, and each time measured both the view switch and its fallback menu. About a third of the busy time. Fixed: `ListBarAccessory` asks only for the content's size.
+- Every row held four live menus and was rebuilt when the selection changed. Fixed: the buttons are plain and open a system menu on click, and a row is rebuilt only when something it shows changes.
+
+Times in ms, median / worst, on the same Mac (load average 6 to 8, so expect about 20% noise):
+
+| Action | 7d6df8a | Now | Target |
+|---|---|---|---|
+| Click a task | 62 / 68 | 40 / 43 | 50 / 100 (met) |
+| All to Today | 60 / 67 | 16 / 23 | met |
+| Today to Upcoming | 193 / 217 | 129 / 180 | missed |
+| Upcoming to All | 152 / 183 | 78 / 137 | missed |
+| Notes to Tasks | 139 / 177 | 128 / 136 | missed |
+| First opening of Tasks | 515 | 415 | |
+
+What is left is the cost of building each visible row in SwiftUI. In trials, rows of plain text switched in 13 to 37 ms (median), rows without the date line in 12 to 62 ms, and full rows in 14 to 141 ms. So the list itself is not the limit. Next options: draw the date line as one AppKit view inside the SwiftUI list, or move the list to `NSTableView`. Owner or coordinator decides.
+
+The `task-draft` scenario fails in some runs ("New Task from Notes gives the new row the keyboard"), on 7d6df8a too (4 of 6 runs). Not investigated.
+
+Not checked: VoiceOver by ear (the row's buttons are now buttons, not menu buttons), large text, the search scope row and the Deleted header after the header change.
+
+## Ready tasks from the owner · 2026-12-24
+
+The owner gave the go on 2026-12-24: R5 first, then R1 to R4. For R4, findings with pictures come first and nothing in the sidebar changes until the owner has seen them. Model: Claude Opus 5.6.
+
+- [ ] **R1. Lag when opening Recently Deleted.** Owner report. Cause measured 2026-12-24, see "Mac: page switches". Still open. Look first at `NotesModel.showDeleted()`: it saves and leaves the open note, then `store.listDeleted()` reads the list on the main thread, and `arriving` in `Sidebar.swift` builds the new list during the fade. Measure each part with an empty list and with 200 deleted notes, coming from Notes and from Tasks. Done when the click responds at once and the fade is not cut short, with before and after times. The Tasks half of this report (every row builds five layouts and all its menus) is in the fix list already in progress.
+- [x] **R2. Heading crossfade.** While scrolling, "Today" should fade into "Yesterday" (Notes, Tasks, Recently Deleted). Today the system pushes one heading out with the next, and nothing fades the words. Try it with standard parts only: no painted cover, fake blur or hidden layer. If it flickers or needs a workaround, show the owner both versions. Check slow, fast, stopping halfway, scrolling back up, and Reduce Motion.
+- [x] **R3. Page switches that feel like the inspector's.** Both already use the same fade (`arriving`, `Tokens.swift`). In the inspector the tabs stay still, the glass slides, and the content is light. Do R1 and the Tasks speed fix first, then compare on screen. Change the fade only if a difference remains. Applies to Notes, Tasks, Recently Deleted and Today/Upcoming/All.
+- [ ] **R4. Sidebar review.** Recent work covered hiding and showing, shortcuts, notebook colors and moves. The sidebar's own look has had no review. Check spacing, row height, icons, counts, selection, hover, headings, expanding and collapsing, drag feedback, empty state, keyboard and VoiceOver against the Mac's own sidebars, and look for arbitrary values and duplicated pieces. Bring findings with pictures to the owner before changing anything.
+- [x] **R5. Checking tools.** `apps/macos/measure.sh` (see the [Mac README](../apps/macos/README.md#measure-and-photograph-the-app)) times page switches, saves frame sequences and tries task actions on sample notes, in the test build only. Every scenario ran with the display on and its pictures were checked (2026-12-24, app code of 25680d8). Found, not fixed: opening Tasks alternates between about 0.1 s and 1.5 to 4 s; some page changes show a blank or half-drawn page, then pop in. The Delete key did nothing on a chosen task then; on the current code it deletes it and Undo restores the file byte for byte (`task-delete`). Real clicks, swipes and the overall feel still need a look on screen.
+
+Suggested order: R5, R1, R3, R2, then R4.
+
+## Mac: page switches (R1, R3) · 2026-12-24
+
+Measured with `measure.sh` in the test build, light mode, list width 300, sample notes, window behind other windows. Times are from the click to the new page, median and worst of 5 visits. Model: Claude Sonnet 5.6.
+
+The cause of the lag: each switch rebuilt the whole list, and a task row is costly to build. The note list and, once shown, the task list now stay built (`page` and `refading` in `Tokens.swift`). The deleted list is still built each time.
+
+| Switch | Before (ms) | After (ms) |
+| --- | --- | --- |
+| Notes to Tasks | 278 / 298 | 124 / 160 |
+| Tasks to Notes | 132 / 156 | 110 / 145 |
+| All to Today | 138 / 172 | 35 / 44 |
+| Today to Upcoming | 158 / 159 | 167 / 176 |
+| Upcoming to All | 202 / 209 | 135 / 152 |
+| Tasks to Recently Deleted (empty) | 101 / 105 | 103 / 118 |
+| Recently Deleted to Tasks | 256 / 271 | 131 / 136 |
+| Notes to Recently Deleted (empty) | 23 / 84 | 96 / 108 |
+
+- [ ] R1 is not finished to "responds at once". The first Tasks opening still takes about 0.4 s, views with new rows take 0.1 to 0.17 s, and Notes to Recently Deleted got slower. Saving the open note is about 30 ms of each departure and did not change.
+- Why Notes to Recently Deleted got slower: the hidden Tasks list. In trial runs the switch took about 60 ms without keeping that list and 90 to 110 ms with it. Skipping its redraws made no difference, and the exact step inside the system's layout is unknown. Keeping it is what makes opening Tasks and returning from Recently Deleted faster, so it stays.
+- [ ] Choice for the owner: building each task's date menus only when the pointer or selection is on the row should make Tasks views faster. Not tried.
+- [x] R3: no change to the fade. Frame by frame, the inspector's tabs and the page switches both clear at once, keep the header still and fade the content in over about 0.13 s. The one difference is a slightly longer blank before page rows appear, which is layout time (R1).
+
+Fixed after review: a half-typed new task with its date panel open was lost on leaving Tasks. It is now added once. The `task-draft` scenario checks this, and `hidden-keys` now also checks more keys and the arrow keys.
+
+## Mac: heading crossfade tried (R2) · 2026-12-24
+
+Kept today's behaviour; no code changed. Model: Claude Sonnet 5.6.
+
+- On this Mac the headings do not push each other. The pinned heading stays still, the next one slides under the header bar, then the words swap.
+- Fading the pinned heading in Notes only dimmed "Today" slightly for about one frame. The same idea in Tasks had no effect. A real crossfade needs a second, hidden copy of the heading, which the task ruled out.
+- Recently Deleted has no section heading, so there is nothing to fade there.
+- Checked only scrolling down in small steps. Fast scrolling, scrolling back up and Reduce Motion were not checked, since nothing was kept.
+- Pictures of both versions and the trial code are on the owner's Mac in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r2-headings/`.
+
+## Mac: sidebar fixes · 2026-12-24
+
+From the review below. Model: Claude Sonnet 5.6. Logic tests (648) and the strict build pass. **Nothing here has been seen in a window:** the screen locked before the window checks could run.
+
+- [ ] 2: File menu has Rename and Move To for the chosen binder or book; Return renames it.
+- [ ] 4: every row shows its full name on hover; the minimum width went from 170 to 180 so "Recently Deleted" fits.
+- [ ] 7: dragging notes onto Recently Deleted deletes the dragged ones, with the usual Undo. Folders are refused. The row lights with the same tint as the other drop rows, because a list row offers no system drop highlight here.
+- [ ] 8: the "Evaluation library" text moved to the About window.
+- [ ] 6: "All Notes" staying heavier is not looked at yet. The cause is unknown.
+- To run with the screen unlocked: `./measure.sh switch-views switch-tasks switch-deleted task-click task-menu task-delete hidden-keys sidebar widths`. The `sidebar` scenario now also pictures a chosen place and tries both new menu commands.
+- To try by hand: the drag, the hover names, Return, the About window.
+- #1 (deleting a binder or book) waits for the owner's choice about its notes.
+
+## Mac: sidebar review (R4) · 2026-12-24
+
+Findings as reviewed; see "Mac: sidebar fixes" for what changed since. Model: Claude Sonnet 5.6. Sizes: S is under an hour of work, M is a few hours, L needs design first.
+
+Pictures (test build, sample notes) are in `~/Library/Application Support/Claude/side-session-notes/local_0df2bb81-b722-4227-9ee0-4bc322a050b0/r4-sidebar/`: `widths.png` (left to right: one binder, closed, then open at 170, 190 and 260), `chosen.png` (a book, a binder, Recently Deleted chosen), `dark.png`.
+
+| # | What is wrong | Suggested fix | Size |
+|---|---|---|---|
+| 1 | No binder or book can be deleted from the sidebar: its menu and the menu bar have no command for it. | Decide what deleting a binder does to its notes, then add the command. | L |
+| 2 | Renaming and moving a binder or book are only in the right-click menu. No Return to rename, no menu bar command. | Add menu bar commands and Return to rename. | M |
+| 3 | No counts on any row. Apple Notes shows a count beside each folder. | Owner choice. If yes, the system badge in secondary text. | M |
+| 4 | Names cut off with no way to read them: at width 170, "Recently Deleted" and most nested names (`widths.png`, `dark.png`). | Show the full name on hover. Consider a minimum width that fits "Recently Deleted". | S |
+| 5 | Nesting has no limit; Apple suggests two levels in a sidebar. Four levels leaves about seven letters at 170. | Keep nesting and add the hover name (4), or show deeper levels in the note list only. | S or L |
+| 6 | "All Notes" stays in heavier text after another place is chosen (`chosen.png`). May be only how the picture was taken. | Check on screen first. | S |
+| 7 | Dropping onto a row draws our own tint inside the row, not the Mac's row highlight. All Notes, Tasks and Recently Deleted take no drops, so a note cannot be dragged to the trash. | Use the system highlight if the list offers it. Let Recently Deleted accept a note. | M |
+| 8 | The "Evaluation library" note always takes three or four lines at the bottom. Apple advises against important text there. | Remove it before release, or move it to About. | S |
+| 9 | With no binders, the "Binders" heading has only a small + and no hint (read in code, not pictured). | A quiet "New Binder" row while there are none. | S |
+| 10 | The book symbol on a solid card is very small and hard to make out ("Recipes", "Field notes"). The drawing uses bare numbers in `BookViews.swift`. | Larger symbol; name the proportions in `Tokens.swift`. | S |
+| 11 | The two move sheets repeat the destination list. One shows folder icons for books and uses 12 pt padding; the other sheets use 16. | One shared list with `BookIcon`, one padding value. | M |
+
+Matches the Mac as it is: row height (32 pt at the Medium sidebar size in System Settings, so it follows that setting), spacing, headings, the choice highlight, the disclosure triangles (open folders are remembered), and hiding or showing the sidebar.
+
+Not checked: hover and drag while they happen (the window stays behind, so no pointer), icon accent color (grey because the window is not in front), a side-by-side with Finder or Mail, the other sidebar sizes, and VoiceOver. VoiceOver finds a list named "Sidebar" and a "New Binder or Book" button, but the rows cannot be read without running it; check that it says which rows are binders and which are books. Apple's guidance read: [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars). Apple Notes counts are from memory.
+
+## Mac: Tasks list and heading fixes · 2026-12-24
+
+Implemented on `mac/stab-editor`. Logic tests and the strict build pass. Checked in pictures of a window that was never shown, with made-up notes; not seen on screen. Model: Claude Sonnet 5.6.
+
+- [ ] Tasks speed: row menus are built when they open, and each row lays out one line. Not enough: see "Mac: Tasks lag".
+- [x] Dates, words and note names follow the shrink order (`TaskLineFit`); set and unset buttons look different.
+- [x] Task rows, the new-task row included, are one height.
+- [x] One line under headings in Tasks and Notes.
+- [x] Times show no seconds.
+- [x] A VoiceOver press chooses the row. Edit > Delete uses `onDeleteCommand`.
+- [ ] To check on screen: opening and scrolling Tasks, lines under pinned headings, space around headings, Edit > Delete and the Delete key, a real click, and note chips with a changed 12/24-hour setting.
+- [ ] Light mode: the list header stays white over the cream list. The split view's accessory bar has no color setting, so it was left. Its scroll edge style (macOS 26.1) is untried.
+
+## Mac and editor: date chips in notes · 2026-12-24
+
+Implemented on `mac/stab-editor`, not seen on screen. Clicking a task's date, reminder or repeat chip in a note opens the Tasks list's choices beside it (`chip` in [EDITOR_HOST.md](specs/EDITOR_HOST.md)), and right-click on a task line offers the same three. A repeat rule the Mac cannot follow gets no chips: the line stays as written.
+
+- To check on screen: the menu beside each chip, right-click, the calendar panel and the caret after it closes, Return and Space on selected chips, and VoiceOver on a chip.
+- A Quick Sticky does not change dates from a chip; it says to open the note in Commonplace.
+- A chip on a line that reads the same as another line opens nothing and says so. Right-click on such a line offers no dates.
+- While a find matches text under chips, that line shows as written, so hidden parts (such as `moved from`) are not replaced unseen.
+- A copy of a note with the same id line is not pinned, and says so.
+- Follow-up: pasting several lines at the end of a tagged or dated task's title puts the extra lines after the unindented lines that follow it (older behaviour, do not fix).
+
+## Mac: pin any note, one heading line · 2026-12-24
+
+Implemented on `mac/stab-library`, not seen on screen. A note without an id line gets one when it is pinned (`ensure_id` in [CORE_API.md](specs/CORE_API.md)); this changes the note's Modified date and keeps the earlier version in history. Decision: [D-131](DECISIONS.md). Notes and Tasks headings draw their line through `ListHeading.drawRule`.
+
+- To check on screen: pinning an open note with unsaved typing, from swipe, right-click and menu; one line, not two, under each heading (also while it floats at the top), at the same width in Notes and Tasks.
+- The pinning write still needs the Reviewer.
+
+## Mac: owner feedback batch · 2026-12-23
+
+Everything in this batch is **Implemented, awaiting visual verification**, including preset and note-change motion and the page width held while panels slide. Decisions: D-117 addendum and [D-128 to D-130](DECISIONS.md).
+
+## Mac: Tasks list, owner feedback part B · 2026-12-23
+
+Implemented on `mac/stabilization`, not seen on screen. Logic tests and the strict build pass. The Reviewer still has to check delete and add.
+
+- Each task has one fixed row of date, reminder, repeat, More and note name. It shortens as the column narrows.
+- Delete (D-126), adding without a question (D-127), swipes, sorting and Show Completed. The new-task row sits in the group of its date. Escape or a click on empty space deselects and keeps a typed task.
+- Moving a repeating task earlier now asks when neither answer has a next date.
+- To check on screen: rows at 240 pt, both swipes, the Delete key, a click on empty space, the sort menu, and arrow keys and clicks in the date panel. The panel no longer lets keys reach the list behind it, which may be why "Next" did not change.
+- Uses the shared list heading (`ffb7bd8`, cherry-picked); Today, Upcoming and All fade with `.arriving`.
+- Known limit: in a note with identical tasks, Delete refuses when the note's tasks differ from the list.
+- Undo refuses when the nearest lines with words on them beside the task changed, or when a code block or comment has opened above the place since.
+- Known behavior: a new task still goes to a remembered Tasks note that was archived (D-127).
+
+## Mac: only this one, or all future · 2026-12-23
+
+Moving a weekly, monthly or yearly task's date now asks ([D-125](DECISIONS.md)), from the chips, the Date menu and both date panels. Quick notes have no date editing. An independent safety review is still to come.
+
+- To check on screen: the dialog after the date panel closes, Cancel, both answers, and Undo.
+- After Only This One the row and menu say Weekly (or Monthly, Yearly) while the date is off that day.
+- A reminder moves with the date. An occurrence moved earlier carries `moved from` its original day; rows and the panel do not show it, and the note shows it as written.
+- Known limit: a last occurrence that carries `moved from` keeps those words in its completed line.
+- Known limit: postponed past its next occurrence and then pulled back with Only This One, a task counts from the postponed day (4 → 13 → 5 January goes on to the 18th, skipping the 11th). The question shows that date. A reminder set in the same edit as the date would not keep the old distance; no screen does that today.
+- Android ticks a repeating box like any other and never reads or rewrites the rule.
+
+## Mac notebook colors · 2026-12-23
+
+Colors in the sidebar, lists, All Notes titles (trial, `AppConfig.colorsTitlesByBook`) and the page: implemented, awaiting visual verification.
+
+The open page gets its notebook's cover and band when the note's book has a pair; it is told again only when the note, the book or its color changes. A page colored by its notebook leaves the window, sidebar, list and toolbar plain. A book's list tint is one color per pair, so the list does not reload for nothing. Implemented, awaiting visual verification.
+
+Book Info's Done now writes only the fields the person changed (`7162ddf`, with tests). Outstanding, both Low:
+- A book moved or renamed while its Info sheet is open saves the change under the old path. Possible fix: Done refuses when the book is no longer there.
+- A color stored as something other than text shows as Automatic, so clearing it means picking a color first, then Automatic.
+
+Outstanding from the page-color review (none blocking):
+- A message sent just as the page becomes ready can overtake a waiting `open`.
+- The window may tint briefly when leaving a colored note.
+- If the page does not answer, its color stays wrong until the next change or reopen.
+- A conflict copy of a sticky may keep sticky paper until reopened.
+- No tests for a folder move, a conflict copy or a change during an open. `FakeStore` puts conflict copies in the library root; core keeps them in the note's folder.
+
+## Mac list header · 2026-12-23
+
+- On macOS 26 the place, count and search are the list column's top accessory again (`ce7e733`); the note list, Tasks and Recently Deleted reach the window's top under it. Before 26 they stay a bar above the list.
+- The list's place is kept as a distance under the header, read from the scroll view's inset (`198d4ee`).
+- macOS before 26 keeps an empty first row (`Metric.listLead`) that scrolls with the list and cannot be selected. Tasks headings use `HeadingCount`.
+- Status: Implemented, awaiting visual verification (one even surface light and dark, scrolling, pinned heading, gap, scroll memory, empty states, focus mode; macOS 14 and 15 not run).
+
+## Mac repeat end day and known limits · 2026-12-23
+
+A repeating task's end day now changes only when the person changes it: moving the due date or choosing another rule keeps it. Due after it, the task stays open and completing it is final (same rule for Tasks, the note's checkbox and the notification). The date panel's end-day picker was not seen on screen.
+
+- The panel's "follows the due day until chosen" logic has no test.
+- To check on screen: open a task already past its end day, move its due date both ways and save.
+- Older behaviour: saving the date panel on a repeat with no due date makes it due today.
+
+Known limits, all low:
+- Undoing a tick or date on one of two identical tasks closes the other one's open rename.
+- From 6f1732c: a paste in a very long, unusually laid out note can land among or just after a task's subtasks (Undo restores it); renumbering is skipped in lists of several MB; unfolding may need a second press; on a very slow machine, pasting right after a jump in a 1.2 MB note can still move the date to the next line.
+
+## Mac Tasks list rework · 2026-12-23 · Model: Claude Sonnet 5.6
+
+- Done ([D-124](DECISIONS.md)): rows open in place with system menus; one-subject date panel; new tasks typed into the list; delayed row movement; Completed section. Replaces the New Task panel and Show Completed described below.
+- Known limits: a new task has no per-Mac alert switch; words typed but not added survive an ordinary quit (held once), not a forced one.
+- Independent review said not ready; its nine findings are fixed (the panel and open row follow the task's exact line, renames live in the model, a tick waits for the row to settle, quit warns once per new words). Next: the reviewer rechecks, then the screen checks.
+- Second recheck: a rename dropped during a quit holds it once and quotes the words; an unreadable note keeps its renames and open row; twins that cannot be told apart are not guessed. All tested. Open: after lines shift, an open date panel can jump or close and lose its choices, and a rename field can lose the keyboard (a known limit: it needs stable row identity, which is not being built). A rename dropped by the quit's own add holds it too, and the app's edit of one twin leaves the other open with its typed words.
+- Tested: quit warnings, following a line, a second rename, a refused title, a repeat ticked twice and undone, quitting during an add. Read only: the panel, held keys, disabled chips, the field focus changes, the empty row after Return.
+- The open row is not a List selection, so the system paints nothing behind it. A click, Up and Down open rows; Escape closes.
+- Flaky under load, cause unproven: `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` failed once ("not listed", 8 cases, load average about 20) and passed on one rerun.
+- Not verified on screen:
+  - [ ] One click opens a row with no delay, pointer stays an arrow, no gray or accent fill behind the open row, focused or not.
+  - [ ] Double-click on a title renames; on a closed row's date opens the date panel.
+  - [ ] Chip menus, checkmarks and narrow-column wrapping.
+  - [ ] Date panel: calendar, footer, position at the row and from the menu bar.
+  - [ ] New row: focus, Return, click away, Escape, the two questions; hidden list column comes back.
+  - [ ] Tick, wait, glide; Completed opens by keyboard and VoiceOver says expanded or collapsed.
+  - [ ] After a click: Up, Down (scrolls, stops at the ends), Return, Space, D, R, Escape; also after a tick and after closing a panel.
+  - [ ] Tab reaches the list (ring round it only while no row is open); chips and fields keep their focus rings.
+  - [ ] Right-click acts on the row under the pointer; VoiceOver says the open row is selected and can open a row.
+  - [ ] Reduce Motion; VoiceOver labels.
+
+## Task command and Add to Tasks · 2026-12-23 · Model: Claude Sonnet 5.6
+
+- Done (D-123): Task in "/", Insert and Command-K; Add to / Remove from Tasks in the menu bar and the right-click menu; Tasks symbol on undated lines; Mac symbols (Task `checklist`, Checklist `checkmark.square`). Messages: [EDITOR_HOST](specs/EDITOR_HOST.md).
+- Safety review of ffe0fd4: M1, M2 and L1–L3 fixed; that fix commit still needs the reviewer. L2 is documented, not gated: on every host the box prefix leaves one space before a lone `#task`.
+- Open: adding to an empty `- [ ]` with no space, then removing, leaves `- [ ] ` (Undo gives the exact text).
+- Not verified on screen:
+  - [ ] "/task" lists Task above Checklist, with the right symbols.
+  - [ ] Task and Return behave as described; the title is typed before the symbol.
+  - [ ] The symbol's size and colour in light and dark, and VoiceOver reads "Shows in Tasks".
+  - [ ] The menu bar title follows the caret's line; the right-click item acts on the clicked line.
+  - [ ] Command-K finds both commands.
+
+Review follow-up: Redo keeps the caret in the title, two Returns leave a nested numbered Task, lines pasted into a dated Task leave its tag and date on it, and deleting a whole empty Task line works. Not verified on screen.
+
+Worded dates (D-123, 2026-12-23): a task's dates stay in words while the caret is in its title. Also changes Android's date display, which shares this code. Not seen in the app window yet. Known limits, not fixed: in an empty Task, Backspace on a selected space and then typing gives `m#task`; plain text placed after a last subtask reads as part of it; Ctrl-K inside double-backtick code that contains a backtick.
+
+Focus mode (2026-12-23): when the side columns leave, the editor holds the text width it had, so the web view may fill the window (paper grain) without re-wrapping. It lets go on leaving, once the page is that narrow again or has stopped resizing. Needs the Mac to widen the web view only after the flag changes. Not seen in the app window yet.
+
+## Stabilization and tasks batch · 2026-12-23 · Model: Claude Sonnet 5.6
+
+Branch `mac/stabilization`, local only; nothing pushed, nothing into main. Adds to the section below.
+
+**Done.**
+- New Task is a floating panel (title, due date and time, reminder, note). Tasks has Today, Upcoming and All (Inbox was removed: the owner could not tell what it was for); the task check is the editor's round check. Titles and dates are editable from the list; ticking offers Undo. The command palette and New Task share one motion.
+- View Options and Add (New Task in Tasks) are native toolbar items at the trailing end of the list column. Recently Deleted has neither. With the list hidden only Add stays. This replaces the header placement in the section below.
+- List headings are small and quiet, and draw no background unless pinned.
+- The "/" command list is a rounded glass panel under the start of the typed text (D-122), not an arrowed popover: taller rows, a neutral gray highlight, shortcut at the trailing edge. It may run past the window's bottom to the screen's edge, keeps the side it opened on, and shows fewer rows when short. Known limit: with room for not even one row it hides while the page still offers the list.
+- Mac Everyday note page: Archivo, warm paper in light and dark, still grain. Android unchanged. Left out: the 12 pt paragraph gap (it would make the typed line jump) and warm paper on custom looks saved from Everyday (it needs a new saved field and owner approval).
+- Fixes: title letters typed while the `id:` line changes are kept; a pin that cannot move to a new id is retried and its message stays.
+
+**Next.** Independent data-safety review (rename and date writes included), then the screen checks below.
+
+**Known limits.**
+- The gray band at the top of the list (option B): the header (place, count, search) is the column's top accessory again on macOS 26 (`ce7e733`), after a spell as part of the column. Seen on screen: the place, search, switch and list now share one colour, but the toolbar strip above the list column is still lighter with a hard edge at the toolbar's bottom (dark, All Notes and Tasks); its cause is open. Implemented, awaiting visual verification (All Notes and Tasks, light and dark; content below the toolbar, background up to the top edge). Tag `checkpoint/before-list-rebuild` marks the state before the list rebuild.
+- If someone removes the sidebar button while customizing the toolbar, each visit to Recently Deleted can add a blank space until relaunch.
+- A pin still owed to a new id is kept in memory only.
+- A save landing between a rename's read and write makes a conflict copy.
+- Renaming from the list resets the open note's editor undo history.
+- Tasks opens on All. A new task without a date is saved to the remembered Tasks note, otherwise `Tasks.md`; undated tasks show in All under No Deadline.
+- The core's check that an id is held elsewhere looks only at ids already in memory.
+- Undo matches a line's text: if the ticked line is deleted and an identical completed line appears elsewhere in that note, Undo would reopen that one. No Undo is offered when the twin is already there.
+- The alert choice Undo restores is kept in memory only.
+- Keeping a refused title in its field while another is being renamed has no automated test (view code).
+
+Nothing in this batch has been checked on screen. The independent safety re-check of a70cb2f is READY; its three Low points are fixed after it, with logic tests.
+
+### Checklist: stabilization and tasks
+
+“Verified” means a check that ran proves it. Screen observations from an earlier build do not count for code changed since.
+
+| Item | Status |
+|---|---|
+| Tasks lists only scheduled or `#task` lines; ordinary checkboxes stay in their notes | Fixed and verified (logic tests) |
+| New Task safety: refusals, taken names, renames, open blocks, “which note” rules | Fixed and verified (logic tests) |
+| Reminder alerts after delete, restore, rename and reuse of a file | Fixed and verified (logic tests) |
+| Complete’s notice says what happened | Fixed and verified (logic tests) |
+| Tasks list follows every write; a leftover row changes nothing and says why | Fixed and verified (logic tests) |
+| Rename a task from the list: only the words of one proven line change | Fixed and verified (logic tests); independent review outstanding |
+| A late or repeated Complete never changes the wrong item; repeats advance the same way from note, list and alert (D-116) | Fixed and verified (logic and editor tests) |
+| Ticking any task offers Undo | Fixed and verified (logic tests) |
+| Title letters and pins when the `id:` line changes | Fixed and verified (logic tests) |
+| Folder move and rename safety, saved order, labels under another spelling | Fixed and verified (logic tests); independent review outstanding |
+| Links keep their place through later changes; `#task` added on clearing a date | Fixed and verified (editor tests) |
+| Link form’s Open button and hover fixes | Implemented, awaiting visual verification |
+| Previewed or chosen font kept on quit and note switch | Implemented, awaiting visual verification (no automated test) |
+| Native toolbar material (D-117) | Implemented, awaiting visual verification |
+| View Options and Add in the toolbar (D-120) | Implemented, awaiting visual verification (placement rule has logic tests) |
+| Small, quiet list headings; Tasks headings match | Implemented, awaiting visual verification |
+| Sliding glass switch (D-109 addendum), 30 pt track in all four places, text tabs sized to their labels (Tasks fits a 240 pt column; the pop-up menu only when text is enlarged): inspector tabs, Tasks views (pop-up menu when narrow), search scope, search matching; slides on click and drag, one choice on release, glass follows the model when a choice is late or refused, arrows and one Tab stop, VoiceOver, Reduce Motion, Increase Contrast, right-to-left; fits the 270 pt inspector and the popover | Implemented, awaiting visual verification (position maths has logic tests) |
+| "/" list as glass panel (D-122): placement under the "/" (past the window's bottom to the screen edge, above when no room, side kept while typing, fewer rows when neither side fits, never over the typed line), height follows matches, neutral highlight, Increase Contrast highlight, hover moves the highlight in the non-key panel, first click chooses, closes on scroll, window blur, close and note change; light, dark, Reduce Motion and Quick Sticky at its smallest size | Implemented, awaiting visual verification (no automated test of placement) |
+| Window: Saved icon spacing, word count, palette shadow, clipping and resize | Implemented, awaiting visual verification |
+| A notice that never leaves | Outstanding: not reproduced, left unchanged |
+| Section and pane motion; palette and New Task motion; Reduce Motion | Implemented, awaiting visual verification |
+| Inspector: permanent tabs, Search spacing, narrow popover | Implemented, awaiting visual verification (inspector rules have logic tests; the self-test assertion has never run) |
+| Appearance: Find a Font, preview revert, width animation, resets, style picker | Implemented, awaiting visual verification |
+| New Task panel: layout, focus, Return, Command-Return, Escape | Implemented, awaiting visual verification |
+| Four task views, click to rename or re-date, list keys, VoiceOver, scroll place | Implemented, awaiting visual verification |
+| Add menu, binder and book menus, folder drag, location in search rows | Implemented, awaiting visual verification |
+| Everyday page: Archivo, warm paper, grain | Implemented, awaiting visual verification |
+| Fullscreen, dark, Increase Contrast, Reduce Transparency, large text | Implemented, awaiting visual verification |
+| Gray band at the top of the list | Tried without `.soft` edge style, awaiting visual verification |
+| Alert wiring to notices, New Task “which note” sheet, macOS notification delivery | Outstanding: not tested |
+| 12 pt paragraph gap on Everyday | Blocked by a specific decision: a way that does not move the typed line |
+| Warm paper on custom looks saved from Everyday | Blocked by a specific decision: a new saved field needs owner approval |
+| Tagging an existing checkbox from inside the editor | Blocked by a specific decision: bridge change not approved |
+| Independent data-safety review | Outstanding |
+| App launch, self-test, editor browser suites, Android build, CI | Outstanding: not run |
+
+## Stabilization batch · combined · 2026-12-22 · Model: Claude Sonnet 5.6
+
+Branch `mac/stabilization`: `mac/stab-window-tasks`, `mac/stab-editor` and `mac/stab-library` merged. Local only; nothing pushed, nothing into main.
+
+**Done.**
+- Window and tasks: system toolbar (D-117), no extra window motion on content changes, inspector popover when narrow, undated `#task` and New Task (D-119), reminder safety fixes.
+- Review fixes: snoozes and choices follow a renamed note; New Task asks which note when two could be meant; Complete says what really happened; clearing a last date in an open note keeps the task with `#task` (owner approved).
+- Library: folder move and rename, saved order, binder color (D-118), one Add menu.
+- Folder move fixes: a kept move record is finished before something is made at its folders; finishing with both folders there asks first; a taken name ignores capitals; a capitals-only rename never takes another folder’s labels.
+- Editor: link form and hover fixes.
+- Folder labels stored under another capitalization follow the folder when it moves or is renamed (limits in D-118).
+- Font list: a previewed font that autosave had already taken is now saved when chosen; a font is never put back into another note; choosing ends the preview at once.
+- Combined: one Add (+) menu (New Note, New Sticky, New Task) in the window toolbar (D-120), Tasks view included; the same commands in the File menu, greyed only when no library is open. An open Tasks view reloads after a folder move.
+
+**Next.** Independent data-safety review of the combined branch, then the visual and device checks below.
+
+**Risks and not verified.**
+- Nothing in this combined branch was run on screen: Add menu (header and toolbar), New Task sheet, narrow inspector, fullscreen, Reduce Transparency, dark appearance, folder drag and menus, link form.
+- The self-test was type-checked, not run.
+- The font list changes (switching notes or quitting with it open or closing) have no automated test: they are in the window code.
+- Not tested: how reminder alerts are wired to their notices, the New Task “which note” sheet, and macOS notification delivery.
+- Clearing a last date in an open note: the editor change (`mac/stab-editor`) is merged.
+- After New Task asks which note and the person picks the earlier one, it asks again each time while both exist.
+- A note with no `id:` in its file can still lose snoozes and device alert choices when it is renamed or moved outside the app, which gives it a new id.
+
+## Batch 2 · ungated work · 2026-12-21 · Model: Claude Sonnet 5.6
+
+Branch `mac/batch-2-books-stickies-tasks`, from `a7cfb81`, in `/private/tmp/commonplace-batch-2`. Local commits only.
+
+**Done.**
+- A click on a slash list row chooses it.
+- Searching inside a place offers "In <place> | All Notes".
+- Back and Forward after a deliberate jump (View menu; a Back button beside the list title).
+- A binder lists its binders and books above its notes. New Binder and New Book from the Binders heading; an empty library also offers New Binder. A name already in use is refused.
+- Grouped lists already distinguish same-named places; no change.
+- Storage and reminder contracts: [approved](specs/CORE_API.md#batch-2-additions-approved-d-114) ([D-114](DECISIONS.md)). [Quick Sticky draft safety](specs/LIBRARY_UI.md).
+
+**Review corrections.** Note commands act only on what is in view (selected rows from the list; nothing from the sidebar, search field or a binder row; the open note from the note and its ellipsis). A selected binder row survives refreshes and Back returns to it, with search text and scroll. Back returns to Recently Deleted. A book title menu has Show in Binder or Show in Library. New Binder and New Book use one sheet that shows the destination and can name a new binder. Binder and book rows have a context menu; New Binder is in the File menu.
+
+**Books, rest (built, unverified in the app).** Symbols, Automatic or six Wada inks, New Book preview, Book Info (title, sidebar and row menus), ink and symbol in sidebar, rows, location lines, header and pickers, New Note Here, and New Note inside the binder or book on screen. Sheet cleanups done.
+
+**Sticky notes (built, unverified in the app).** New Sticky (the arrow beside New Note, File menu, command search), Make Sticky and Convert to Note with Undo, six Wada papers in the row menu, Note Options and Note Info, tinted rows with a paper symbol, an untitled sticky named by its text, and View Options › Show (all, notes, stickies) with a Clear Filter way out. Only `.commonplace/library.json` changes; notes are never rewritten.
+Paper on the page ([D-116](DECISIONS.md), built, never run): the open sticky and Quick Sticky are tinted and show the folded-paper mark; a sticky with no chosen color follows the fixed writing palette it inherits; Use Inherited is offered. Existing stickies keep a chosen color; ones without a choice now show the inherited color where a fixed scheme applies, otherwise Pale Lemon Yellow as before. D-043's stable automatic color is not available. A scheme change shows when the page saves its looks. An inherited color outside the six papers appears only under Any Color.
+Limits: filter is not remembered after a restart; type and color stay on one device.
+Check in the app: row tint in light, dark and increased contrast; the two header buttons at narrow width; New Sticky puts the cursor in the text; S12.
+
+**Quick Sticky (built, never run).** [Design and limits](specs/LIBRARY_UI.md#mac-quick-sticky-built-never-run). Window (`App/QuickSticky.swift`), shortcut recorder, File › Quick Sticky and Unfinished Quick Stickies, Float on Top, Done, Open in Commonplace; rules in `Notes/QuickSession.swift` with tests. All of Q1–Q7 and Q2a is unverified on screen; Q6 concurrent editing stays off until independent review.
+
+**Tasks (built, unverified in the app).** Tasks in the sidebar lists every checkbox by Overdue, Today, Upcoming and No Deadline, with source note and search; Show Completed and Past Reminders are in View Options. A row opens its note at the line; its box checks or unchecks it (the note opens, only the box changes, then it saves). Due dates, "(due 17:00)", reminders and repeats are read. The three checkbox messages are approved and in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-approved-2026-12-21-d-114); **commits `b79128f` and `a961e5c` need independent review**. The coordinator reviewed `b79128f` and `36b729d` (source and tests only, ran nothing), accepted the design and asked for six fixes, now made. That is not the independent review of storage and drafts, still required before merge. Known behavior: checking a task from the list opens its note, so the open note changes (one save path).
+
+**Reminders on this Mac (built, never run).** Settings › Notifications: Allow (off by default), Show task content (off), sound. Waiting notifications are rebuilt from the lines and store only the note id; Complete and Snooze match the line first and otherwise open the note. Last review corrections (from reading the code, nothing run): combined rebuilds, the device choice kept in step, Quick Sticky return app, stuck drafts, one-time rename and silent editor, shortcut wording. Limit: a line the app rewrote but could not save yet loses its device choice.
+
+**Writing dates (on, never run; [D-115](DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)).** Set Due Date and Set Reminder (row menu, File menu), their sheet, the default reminder time and checking a repeating box from the list. A monthly repeat from the 29th to 31st keeps its day ("every month on the last" and "on the Nth"). A line with a repeat the app cannot follow keeps its dates and has no scheduling commands. Save is off for a new or moved reminder whose time has passed; an old one can stay. Cases: `fixtures/tasks/lines.json`.
+
+**Repeats ([D-116](DECISIONS.md), built, never run).** Ends: Never or On Date. A yearly repeat from 29 February works. Checking a repeating box in the note, the Tasks list or a notification advances it the same way, with Undo. Refused with a notice: a repeat the app cannot follow, or several repeating boxes at once.
+
+**Task limits.** Completing a repeat in Quick Sticky has no notice with Undo (the editor's own Undo applies) and does not carry over this Mac's alert choice. Complete from a notification changes the note shown in the window. The original time zone is not shown. Snooze buttons name the choice, not the new time. An unsigned build may be refused notification permission. Every note is read when the list is first opened and, with reminders on, on each sync; a change outside the app shows when the app is next active. A task change the editor answers after the app has stopped waiting is applied with no app Undo (the editor's Undo works). Completing a repeat while its note changed outside advances the line in the conflict copy only; the original task stays open, so both notes hold the series.
+
+**Quick Sticky known limits.** An unwritable drafts folder with a taken title says "not saved anywhere yet" although the text is in the note. A draft that cannot be removed is offered again after relaunch. A page process that ends loses typing not yet taken, and says so. Completing a repeat during a save conflict can leave both notes alerting until one is resolved. If typing never settles, a quit waits once (and brings Quick Sticky forward only if it was typing); a second quit goes ahead and can miss the last words. The wait ends when each editor that was typing has since saved with nothing outstanding, not on a timer. A Quick Sticky page that stays silent blocks its own note in the main window until it answers, ends or the app restarts; its text stays in the window.
+
+**Correction pass (built from source, never run). Model: Claude Sonnet 5.6.**
+- Saving and commands: quit saves Quick Sticky then the main editor in up to three passes (`AppConfig.quitPasses`), waits once if typing never settles, and a second quit goes ahead. A Quick Sticky page that ends with untaken typing says so. The main editor will not open a note Quick Sticky still holds typing for; the refusal says why (never "not lost" unless it is kept), and Back and Forward then change nothing, history included. The command palette keeps its target and checks it again before running; a new menu command that acts on notes needs `usesTarget = true`. `roles.json` is re-read after leaving and never written through a linked `.commonplace`. Unknown sticky kinds are kept: making one a sticky or converting it back is refused. Set Due Date and Set Reminder act on the open note only and use the palette's fixed target.
+- Tasks and reminders: completion requests carry an id and a late, unnamed or id-less one changes nothing; a note that cannot be read keeps its waiting and shown alerts, found by its path (alerts carry a digest of it, never the path), while everything else is cleaned up; with task content hidden a kept waiting alert is reworded, and with Allow off it stays only if chosen on for this device; device choices and snoozes are forgotten only after a complete read; a click or button on an unread note's alert changes nothing, opens no other note and says the note can't be read; more than 64 alerts refill while the app is open; identical lines keep separate alerts that only open the note; task dates read in words off the caret line; Set Due Date and Set Reminder start in their own section; the formatting bar stays away from the right-click menu.
+- Books and List: book symbols that still read as books, identity in group headings, Move a Note Here, Open Existing Book, Show in Book on the created notice (clears search and filters; Back restores them), Back and Forward on Control-Command-Left and Right.
+- Site symbols: GitHub and Figma only; the others keep the globe, with reasons in `editor/src/site-icons.mjs`.
+- Limits still open: `roles.json` has no compare-before-write; a folder renamed outside the app leaves a stale book entry; later alerts refill only while the app is open; one unreadable note still locks the per-device alert choice for every task; a note both renamed outside the app and unreadable loses its waiting alert until it reads; an unread note's already shown alert is not reworded; identical lines are review-only; an edited line is a new alert identity.
+- Checks: 78 focused Swift tests on the saving fixes and 191 on the books work (each on its own branch, as reported); on the combined code at `68d3f4e`, editor lint and 115 editor tests passing; app and tests type checked as one module before that last merge. After the skipped-note and worded-date fixes: 16 focused Swift tests in 3 suites (reminder cleanup, task requests, schedule), editor lint, 116 editor tests and the one-module type check passed. On the merged code at `7d9eeeb`: 244 focused Swift tests in 25 suites and the one-module type check (app with and without `SELF_TEST`, tests) passed; editor files unchanged since the 116 tests. After the path-based alert cleanup: 251 focused Swift tests in 25 suites and the same type check passed. After alerts were also acted on by path: 45 reminder, task and schedule tests in 5 suites and the type check passed. The editor build had failed on a hand-added notice, now in `editor/assets/licenses/`; `npm run build` (Mac and Android variants), lint and 116 editor tests passed. No self-test in `Checks.swift` relies on the old Set Due Date or Set Reminder availability. Then `build-app.sh` with its real flags (warnings are errors, optimised) and a `-D SELF_TEST` compile with the same flags both succeeded after one unused-variable fix, and the 45 reminder, task and schedule tests passed again. Not run: app launch, self-test, full Swift suite, editor browser suites, Android build, CI, real notifications, anything on screen.
+
+**New Binder/Book limit.** Cancel while Create is running does not stop it.
+
+**Safety review fixes (1a6a524).** Quick Sticky tracks whether its draft is on disk and keeps the window when the text is nowhere else; a quit waits once for each new problem, the main editor's and Quick Sticky's told separately; untaken typing keeps the window or schedules another save; a refused title and a restart no longer make a second note; typing during the closing save is taken; a damaged `library.json` is never started over and never stops the lists; a marker with a variation selector reads the same in app and editor; old daily and weekly repeats advance at once. Looks file: bytes that are not text still read as empty, and the replaced file is kept under `State/recovered/looks`. The App/QuickSticky window behavior itself is untested.
+
+**Final List review (by reading the code).** Fixed: New Note while Tasks was on screen made a note the list did not show; Tasks offered compose and kept its own switch row; a binder's menu had no New Sticky. Since then, a new note the list hides offers Show in Book or Show in Binder, and an empty book offers "Move a Note Here…".
+
+**Sticky color filter (S7, built, unverified).** View Options › Color inside Stickies Only, with an Any Color way out. Not remembered after a restart.
+
+**Dates (built, unverified in the app).** Sort by Created (offered once a note has a date) in both directions, date and other grouping, a Date Unknown group at the end, Created and Last Edited in Note Info. Search stays in Last Edited order. Notes made before this have no Created date and none is invented; a sync or restore that rewrites a file resets Last Edited.
+
+**Limits.** No rename, move or removal of a filled book or binder. Symbols are the motif alone, not a motif on a book. `library.json` is not synced. Item 9 from Batch 1: no new lead.
+
+**Not done.** The List review followed the coordinator's "addendum section 4" list and the control placement map.
+
+**Checks run.** Before the correction pass: core `fmt`, `clippy` and tests; editor lint and 108 editor tests; type check of app and tests; 264 logic tests in 25 suites, all passing. Correction pass checks are listed above. Not run: the app, its self-test, Android build, the editor browser suites, the full test suite, CI.
+
+**Combined deferred checks, Batch 1 and 2** (all required before merge).
+- [ ] App build, full Swift tests, self-test (its title-ordering loop now meets the new ordering rules), editor browser suites, format lint, CI.
+- [ ] List trial with 8 and 80 invented notes: scan speed, row heights, density, dates on and off.
+- [ ] Sidebar drop: one full-row highlight, hover-open, refused drops.
+- [ ] Selection bar and slash list at first and last line, both side columns open, narrow window, momentum scroll, Reduce Motion; click a slash row.
+- [ ] Links setting: each default on paste and Replace with Link; click elsewhere closes the slash list; no tooltip over the paste chooser.
+- [ ] Pinned header gap and inspector field edge measured on screen.
+- [ ] Child rows: click, Return, arrow keys, VoiceOver label, large text, dark; a modified click only selects.
+- [ ] New Binder and New Book: empty library, taken name, unreadable `roles.json`, Back afterwards.
+- [ ] Back and Forward and the search scope picker in a narrow list.
+- [ ] Delete, Pin, Move, Rename with a binder row, an empty list, the sidebar, the search field, the editor and its ellipsis, each with an unrelated note open.
+- [ ] Back from a book with the sidebar hidden: row, search text, scroll. Back to Recently Deleted.
+- [ ] New sheet: with the sidebar hidden, New Binder from the picker, taken name keeps what was typed, Escape, large text, VoiceOver.
+- [ ] Book title menu and binder row menu: keyboard, VoiceOver, long names.
+- [ ] Independent review and the safety tests: filing, roles writes, library file, Quick Sticky drafts, task line writing, repeats and reminders (including turning scheduling on).
+- [ ] Independent review of D-116: the `complete` request, the relaxed box rule, Undo, end dates, and paper storage.
+- [ ] Repeats: check a repeating box in the note, the list and an alert; Undo each; last occurrence before an end date; an unfollowable repeat; several at once.
+- [ ] Sticky paper: six papers, light, dark, Increase Contrast; Use Inherited; change the scheme while open (caret, scroll, Undo stay); Convert to Note; Quick Sticky; window chrome stays plain; title mark position.
+- [ ] Paste chooser: both choices, Escape, click away, note switch, one Undo, VoiceOver.
+- [ ] Link: click, drag, right-click, menu order, edit form at large text, text display menu.
+- [ ] Site symbols: GitHub and Figma black in light, white in dark, untinted on a sticky; other links keep the globe.
+- [ ] Sidebar selection with `.tag` on `DisclosureGroup`: a binder with children is selectable and its children keep their own tags.
+- [ ] Scroll position across places, searches, a cleared search and a new note made while scrolled down.
+- [ ] Slash list after typing with an input method (no automated test covers composing).
+- [ ] Checkbox fade and struck selection, light and dark; keyboard and VoiceOver throughout.
+- [ ] Android build against the new core.
+- [ ] Quick Sticky: record a shortcut (also one another app uses: both may react); press the current one while recording; invoke from another app, then from inside Commonplace, then close; rename the note elsewhere and keep typing; a silent or reloaded editor on close; press it from another app and in full screen; nothing typed leaves no note; type, Done, back to the other app; a title, a taken title; Float on Top; each color; Escape and close keep the text; quit and relaunch with unsaved text; Open in Commonplace; open the same note in the main window; editor commands stay in the small window; keyboard, VoiceOver, large text, dark.
+- [ ] Books: symbols and inks in light, dark and increased contrast; Book Info; New Note Here; New Note inside a book.
+- [ ] Sort by Created both ways; Date Unknown group; Note Info dates.
+- [ ] Tasks: groups, View Options switches, search, empty states, opening a task, Back, New Note from Tasks, keyboard and VoiceOver on rows. Checking a box opens that note; a quick double click changes it once.
+- [ ] Reminders: permission allowed and refused; content hidden by default; "Alert on this device" On, Off, back to Device Default and after completing a repeat; an alert while the app is closed; Open, Complete, each Snooze; a line changed or duplicated after scheduling; a repeating task completed twice from one alert; quit and relaunch; the same task on two devices.
+- [ ] Set Due Date and Set Reminder: Save, Escape, Today/Tomorrow/Next Week, repeat preview, a time skipped or repeated by daylight saving.
+- [ ] Sticky color filter, with search; New Sticky Here from a binder.
+- [ ] From Tasks: open a task, see its line marked, check and uncheck it, Undo once; try two identical lines and a note edited since the list was read.
+- [ ] Quit while typing in either editor and in both; a second quit; a Quick Sticky page that dies with untaken typing; opening a note Quick Sticky still holds.
+- [ ] Command palette: change selection, rename or delete the target while it is open. A linked `.commonplace`; `roles.json` changed outside; an unknown sticky kind.
+- [ ] Worded task dates: inline and wrapped, completed, caret and selection on the line, copy, Undo, VoiceOver, large text, dark, Find, Android and Windows pages.
+- [ ] Schedule popover focus; right-click menu without the formatting bar; long press on Android still shows it.
+- [ ] More than 64 alerts; identical lines; an unreadable or non-text note (its reminders kept, others still cancelled, device choice locked).
+- [ ] Book symbols and heading identity; Move a Note Here; Open Existing Book; Show in Book then Back; Control-Command-arrows.
+
+## Batch 1 · Mac List and writing · started 2026-12-21
+
+Branch `mac/batch-1-list-and-writing`, from `main` (`08ed61b`), in `/private/tmp/commonplace-batch-1`. The owner approved Batch 1 and its design recommendations. One coordinator reviews; one session implements.
+
+- **A, Mac List.** L1–L3, L5, L6, L21–L27, and L10–L20 only where they concern existing workflows.
+- **B, Writing.** E1–E14 and E18, within the current editor contract.
+- **E19 (default link display).** Added after the owner approved one editor message for it ([D-113](DECISIONS.md)).
+- **Out.** Books, stickies, tasks, Canvas, PSC, website icon retrieval, and recovery MR1–MR3 (paused).
+- **Not built.** No app build, app run, walkthrough, push or PR in this batch. Those checks are deferred to the integration pass and stay required before merge.
+
+### Result · Model: Claude Sonnet 5.6
+
+**Done.** A: L1–L3, L5, L6, L10, L12–L18, L21, L23–L26. B: E1–E6, E11, E12, E14, E18, E19 (code paths). Partly: L22, E7–E10, E13.
+
+**Limitations.**
+- L: no "New Binder" command, so an empty library offers New Note only; an empty book says "Move a note here with Move To."; no Created sort (notes carry no creation date); no Back button (no return history); the excerpt is only the core's preview (L22); no attachment label; error notices still time out; the Pinned header gap (L2) and the inspector field edge are unchanged and unchecked. L4, L7–L9, L11, L19, L20 are out of scope.
+- E7: not checked whether WebKit selects the clicked word on a right-click.
+- E8: touch and Android keep the modifier click.
+- E9, E13: no Clean Link (needs agreed removal rules). A repeated site name is removed from a pasted title only at its ends and only when it matches the address. The link form's Text Display menu does not mark the default.
+- E10: the selection bar now shows a mixed style as a dash, not as On. Its groups are otherwise unchanged.
+- Held or deferred: E15–E17.
+
+**Review corrections.** Scroll position (new places start at the top, searches are not remembered, a newly opened note stays in view), only changed rows redraw, slash list position through composing, pasted links use the Title form (rules now in `Sources/Notes/LinkText.swift`), Include Nested Notes always in the menu and offered in an empty binder, spec wording and small cleanups.
+
+**Regression addendum** (checked against the source; nothing was run on screen).
+
+| # | Report | Result |
+| --- | --- | --- |
+| 1 | Find a Font placeholder | Already handled (`SearchField.swift`) |
+| 2 | Column width animates | Already handled (`editor.mjs` `glideColumn`, `writing.css` `--column`) |
+| 3 | Width and spacing reset arrows | **Fixed:** they compared with the style's default, not an inherited choice |
+| 4 | Saved label spacing, list shown and hidden | Same toolbar items in both; visual check |
+| 5 | Show Word Count | Already wired (`refreshCount`); it also needs an open note and a wide enough window |
+| 6 | Full-window toolbar strip | Superseded by D-117: the system toolbar is used and `ToolbarGlass` is gone |
+| 7 | Square shadow behind the command palette | Already handled (`CommandSearch.swift`) |
+| 8 | View Options button | Same native button as New Note (`ListActionButton`); visual check |
+| 9 | Appearance controls stop responding | **Cause not found.** Ruled out in source: the slider's stop tracking and the one-at-a-time style queue |
+| 10 | Inspector tabs during Find | Already handled (`Inspector.swift`) |
+| 11 | Find spacing under the divider | Uses the same inset as Outline; visual check against Appearance and Info |
+| 12 | Temporary messages | Already handled (`Notice.swift`); "Not saved" and conflict stay in the toolbar. One-off errors still time out |
+| 13 | Inline and slash menus anchored | Already handled (`Floating.swift`, `slash.mjs` `move`); visual check |
+| 14 | Right-click and formatting menus together | Selection bar was handled; **fixed** for the slash list |
+
+**Site icons.** The owner approved the download. Bundled from Simple Icons 16.41.0: GitHub and Figma, the two whose published rules allow linking with the logo. Drawn in black (white in dark); every other link keeps the globe; the invented evaluation icon is gone. Left out: Apple and Discord (need permission); Google (colour only); Spotify (at least 21 px); Wikipedia (rules cover websites, not apps); Instagram (unclear); GitLab, YouTube, Reddit, X, Medium, Stack Overflow and Notion (rules could not be read); LinkedIn (not in the release). GitHub also limits the mark on its own to places where the brand is clear; a link to GitHub was read as such. Unverified: the look on screen, light and dark; the browser and app checks for it were edited but not run.
+
+**Left for Batch 2 or later.** New Binder and book creation, Back, sort by creation date, Clean Link.
+
+**Tests.** Ran: `npm test` (94 pass), `npm run lint`, a Swift type check of the app, the Notes module and the tests, `git diff --check`. Not run: `apps/macos/Tests` (type-checked only). No test covers the paste chooser, click-to-open, tooltip, tools placement, `LinkForm` or the Links setting, which need a browser or the app.
+
+**Deferred verification.** In the combined checklist under Batch 2 above.
+
+## Design decisions from main · 2026-12-23
+
 **Design decisions brought into main · 23 December 2026 · Model: Claude Opus 5.6.** Documents only.
 
 - Done: the desk, sticky, notebook color, naming, link, task, typeface and paper decisions from several sessions are now in [the decision log](DECISIONS.md) and the design guides. Proposals and drafts keep their labels.
-- Settled: the Mac toolbar keeps its translucent glass ([D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request)). The desktop guide now says the same.
+- Settled: the Mac toolbar keeps its translucent glass ([D-112](DECISIONS.md#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request)). The desktop guide now says the same. The app on the Mac branch still uses the system toolbar (D-117).
 - Risks: nothing here is built, and no entry authorizes implementation unless it says so. The linked design canvas is private.
 
 **Visual direction B chosen · 22 December 2026 · Model: Claude Opus 5.6.** An open book colors its list and page. [The guidance](LIST_AND_CANVAS.md#notebook-color-on-the-page) covers proposed values, checks and open questions. The Mac book screens are drawn (empty book, long titles, narrow windows, New Book and Book Info), and four choices from them are approved. The Android and Windows versions are not drawn. No implementation is authorized.
@@ -51,6 +600,7 @@ Compared the owner’s Find and Appearance screenshots with local Mac integratio
 Branch `mac/toolbar-translucency`, from `mac/inspector-notices` (`03f41b4`), merged with `main` after PR 50 (`5a247e5`), in `/private/tmp/commonplace-mac-toolbar`.
 
 - **Why it was solid.** With the title bar not transparent, the window's own opaque bar drew a hard line. With it transparent, the old `.headerView` material flattened text to a wash.
+- **Superseded 2026-12-22 by [D-117](DECISIONS.md): none of this is in the app now.**
 - **Done.** On macOS 26 the title bar is transparent in windowed mode too. `ToolbarGlass` (`WindowController.swift`) puts the system's regular `NSGlassEffectView`, tinted with the paper, over the editor column only. The glass is larger than what shows and is clipped, so its bent, lit rim (which mirrored text and drew a hard line) is cut off, and a 16 pt fade softens the bottom edge. Text blurs steadily from the first scrolled pixel. Clear glass alone only lensed the text, which stayed sharp, so it was not used. Tokens are in `Metric.toolbarGlass`. A window that is not the main window (another app in front, or Settings) gets a 92 % paper wash with the same fade, because the system draws such glass grey; the palette or a popover with a field leaves it glass. Reduce Transparency gets solid paper. Clicks and dragging in the bar still reach the title bar. Before macOS 26 nothing changed.
 - **Checked** (isolated build, invented notes): new permanent check for the glass; toolbar, full-screen and focus checks in light; captures (each logged as glass or wash) in light, dark, a tinted palette, inspector open and closed, list hidden, editor only, palette, Settings, another app in front, Increase Contrast, scroll at rest, and text across the bar's lower edge (the fade runs the right way). 174 logic tests; format lint.
 - **Not verified.** Reduce Transparency (needs the system setting; not seen on screen), VoiceOver, macOS before 26. In dark, the band above the page and the full-screen band checks fail the same way on `03f41b4` (the glass lifts dark about 10 levels toward grey; not caused here). The same three self-test checks as before fail without a library.
@@ -84,6 +634,8 @@ Branch `mac/link-icons`, from `mac/window-list-refinement` (`9c0d512`), in `/pri
 Branch `mac/window-list-refinement`, from `mac/binder-books-filing` (`4455202`), in `/private/tmp/commonplace-mac-window-list-refinement`. Local only (no push, PR or merge). **The filing and Undo changes need independent review before merge.**
 
 - **Toolbar.** The full-window material from `4455202` is gone and the title bar flags are as before it, so the sidebar, list and inspector reach the top again. The same material now sits only inside the editor's view, sized by its safe area. No private window views.
+- **Focus mode strip (macOS 26).** In focus mode the page starts below the toolbar (top edge on the safe area, no obscured inset) so scrolling no longer shows the system's lighter strip across the top; outside focus mode the text still scrolls under the toolbar. The toolbar's strip area shows the flat paper, so the paper grain stops at the toolbar's bottom line. Implemented, awaiting visual verification (reading position and caret on entry and exit, full screen, Hide Interface, Reduce Motion, light and dark).
+- **List counts.** The count ("5 open", "12 notes", "3 selected", "4 found") sits on the title's line at the trailing edge, small and secondary; the title shortens first. Each note-list group heading reads "Today · 3" (`HeadingCount`; VoiceOver "Today, 3 notes"). Implemented, awaiting visual verification (240 pt column, large text).
 - **List.** View Options and New Note are two system accessory-bar buttons on the title's line. Title, search, headings and rows share one margin (`Metric.listInset`). Headings are shorter; the system still adds its own space above each. A row's place has a book or folder symbol, keeps both ends when truncated, and "Show in Book" opens a book as a book.
 - **Filing findings, all five confirmed and fixed.** Plain text could file a note (now a private type and per-drag token, `NoteDrag.swift`, declared in `Info.plist` and `project.yml`); a multi-note drag moved one (now refused whole, with a message); the success message replaced a list-refresh failure; a source missing from the list recorded Loose Notes, so Undo went to the wrong place or did nothing (now read from the library); Book grouping stayed chosen inside a book (now shows Date there and returns outside).
 - **Also fixed.** A save conflict before a move no longer moves the original or hides the warning. A failed Undo keeps its offer. Undo leaves a note that has moved since.
@@ -145,6 +697,43 @@ Branch `mac/toolbar-status-inset`, from `main` (`e33d771`), local only (no PR). 
 - **Measured** in the evaluation app on synthetic notes at 1280 pt: divider → check glyph about 4–5 pt before and about 16 pt after. Checked with the note list shown and hidden, word count on and off, in light and dark appearance. Save states and their symbols are untouched, and each value keeps one VoiceOver label.
 - **Not done.** No check was added to `Checks.swift`, which the list session owns; the real-app measurement covers it for now. That harness could measure `stateSlot` against the divider if the session wants a regression check.
 
+## Mac List trial research · Model: GPT-6.3 Astra
+
+Model: GPT-6 · [Hybrid storage C](DECISIONS.md#d-010-addendum--hybrid-storage-for-list) approved for Batch 2. [Sequencing](DEVELOPMENT_PLAN.md#batch-2-storage-and-sequencing) records the remaining format and safety review. Batch 1 was at local a1b681b when checked. Recheck before branching. No build or dispatch in this pass.
+
+Model: GPT-6 · [T11](DESIGN_DIRECTION.md#task-and-reminder-trial) covers approved daily, weekly, monthly and yearly recurrence. Late completion, month-end and end-date behavior remain proposals.
+
+Model: GPT-6 · [Notification actions B](DESIGN_DIRECTION.md#task-and-reminder-trial) approved. Open Note, Complete and Snooze are covered by T9b. Device scope and snooze presets remain proposals. Direct completion needs independent safety review.
+
+Model: GPT-6 · [Per-device reminder preferences](DESIGN_DIRECTION.md#task-and-reminder-trial) approved with local exceptions. T9a covers phone-only delivery and offline sync. Initial defaults, portable storage and PSC reconciliation remain open.
+
+Model: GPT-6 · [Schedule option C](DESIGN_DIRECTION.md#task-and-reminder-trial) approved. One popover with quick dates and independent sections. T2b checks that changing one date preserves the other.
+
+Model: GPT-6 · [Task layout C](DESIGN_DIRECTION.md#task-and-reminder-trial) approved for notes. T2a covers adaptive placement. Reminder delivery, storage and PSC remain separate decisions.
+
+Model: GPT-6 · [Quick Sticky option A](LIST_AND_CANVAS.md#quick-sticky-on-mac) approved. The control map supersedes the earlier More menu suggestion. Q2a covers compact layout and tint continuity. Independent draft safety review still required.
+
+Model: GPT-6 · Batch 2 [sticky editor](LIST_AND_CANVAS.md#sticky-notes-in-list) approved for subtle Wada paper tint. S5a covers the proposed inheritance and Automatic behavior. No build or implementation.
+
+Model: GPT-6 · Batch 2 [book personalization](LIST_AND_CANVAS.md#book-symbol-and-color) approved for curated symbols and independent Wada colors. Picker details and small-size treatment are proposals. Storage remains open. No coding or builds.
+
+Model: GPT-6 · [Batch 1](DEVELOPMENT_PLAN.md#assignment-briefs-for-the-coordinator) approved for local work. Opus coordinates, Sonnet codes. [E15–E18](WRITING_EXPERIENCE_RESEARCH.md#link-display-and-offline-icons) now cover bundled monochrome icons, with GitHub first. No favicon downloads or persistent cache. Carry this change into the separate Batch 1 worktree. Build and live checks deferred until explicit owner request after both batches.
+
+Model: GPT-6 · [L21–L36 design approved](DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). [Control placement approved](DECISIONS.md#d-032-addendum--mac-list-controls). The [first Mac trial batch](DEVELOPMENT_PLAN.md#first-mac-trial-batch) is approved for local work. Reconcile the local research with integrated app changes before splitting work. No live layout checks or implementation in this pass. Recovery remains paused.
+
+[L28–L36](LIST_AND_CANVAS.md#selection-and-keyboard-on-mac) review Mac command targets at local origin/main `08ed61b`. Include Move To alongside Pin and Delete when checking an empty list. The editor ellipsis also shares File actions. Verify focus and stale targets live before implementation. MR1–MR3 remain paused. Model: GPT-6.3 Astra.
+
+Owner approved [Mac book browsing](DECISIONS.md#d-032-addendum--browsing-books-on-mac), including book-first search with an All Notes switch. Updated the library contract. [L21–L27](LIST_AND_CANVAS.md#density-previews-and-sorting-on-mac) record approved density, preview and sorting choices from the `111003a` source review. Visual comparison remains pending. Model: GPT-6.3 Astra.
+
+Owner approved [standalone stickies](DECISIONS.md#d-032-addendum--standalone-stickies-in-list) and [Quick Sticky on Mac](DECISIONS.md#d-032-addendum--quick-sticky-on-mac) while the app is running. [Q1–Q7](LIST_AND_CANVAS.md#quick-sticky-on-mac) await batch release. Settle persistence and independently review saving and recovery with both windows open. Model: GPT-6.3 Astra.
+
+Recorded the [owner’s link decisions](DECISIONS.md#d-039-addendum--link-labels-and-offline-site-icons) and [unified Tasks view](DECISIONS.md#d-011-addendum--optional-task-due-dates). The [pending plan](DEVELOPMENT_PLAN.md#pending-editor-and-task-work) includes E19 for global link display and T5 for integrated reminders. Storage and icon retrieval details remain open. Model: GPT-6.3 Astra.
+
+Link follow-up · Model: GPT-6.3 Astra. Reviewed `47f79b0` and the owner’s link popover screenshot. [E4 and E7–E10](WRITING_EXPERIENCE_RESEARCH.md#link-actions-and-selection-priorities) refine existing actions and prevent overlapping menus. The app still lacks a production site icon source. Pending batch authorization.
+
+Owner follow-up · Model: GPT-6.3 Astra. Book color choices reuse Wada. [Editor and task queue](DEVELOPMENT_PLAN.md#pending-editor-and-task-work) records the inline menu overlap, scroll behavior, paste and unlink, checkbox motion and reminders. Slash re-entry and the exact checkbox transition are proposals. No live motion check in this pass.
+
+Compared the owner’s Find and Appearance screenshots with local Mac integration `641b39c`. [L1–L10](LIST_AND_CANVAS.md#mac-list-daily-use-trial) cover inspector spacing, list layout, drag feedback and a multi-day book workflow. Pending owner go-ahead. Confirm motion on a synthetic build, book color persistence and sticky identity. The existing filing walkthrough verifies outcomes only. Recovery remains paused.
 
 ## Experience review · Model: GPT-6
 
@@ -511,7 +1100,7 @@ Not checked: real-hardware motion, Reduce Motion, pre-macOS-26 fallbacks.
 - **A (message):** one-line glass capsule (`NSGlassEffectView`, material before macOS 26) with a plain Undo and a ×; goes by itself after `AppConfig.undoMessage`, held while the pointer is over it; VoiceOver announces it; visible with columns hidden and in focus mode.
 - **B (⌘K):** Spotlight-style glass panel; Recent / Suggested when empty; Notes then Commands when typing, best match first; commands are the menu bar's own items with their own validation (new: Pin/Unpin Note ⇧⌘P, Show in Finder, View › Focus, View › Appearance Mode). Recent notes are in memory only (no new storage). Closing ends the field's typing and hands the keyboard back (and tells the page to focus).
 - **C (focus):** View › Focus: Enter/Leave (⇧⌘F), Hide Interface, Emphasize Paragraph, Typewriter Scrolling; remembered; exit capsule at the top edge; exact restore; Reduce Motion respected. `editor/` untouched.
-- **D (list):** window-coloured list, header (place, count, search) as the column's top accessory (macOS 26) with rows scrolling under it, bold sticky headings, inset separators, rounded selection (accent/grey).
+- **D (list):** window-coloured list, header (place, count, search) at the top of the column (not an accessory) with the list below it, bold sticky headings, inset separators, rounded selection (accent/grey).
 - **Tested:** `PaletteTests` (ranking, disabled commands vanish, recent order) and a hold-the-Undo model test; self-test checks for A, C, D and B pictures (light and dark, library mode on a synthetic library, and no-library mode).
 - **Not verified:** a real ⌘K press and real Escape after the palette on hardware (in the self-test the app is not truly in front, and Escape in the page stops working after the palette opens; the palette check therefore runs last and does not assert Escape in the page); real pointer hover on the capsule and the top edge (simulated); Reduce Motion on screen; the pre-macOS 26 fallbacks (material instead of glass, header inside the column).
 - **For the editor session:** with hide interface off, the page has no Escape to leave focus mode (it only handles Escape while its `chrome` flag is on). Nothing else was needed from `editor/`.

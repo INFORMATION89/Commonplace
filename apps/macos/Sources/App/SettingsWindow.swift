@@ -1,8 +1,15 @@
 import SwiftUI
 
 @MainActor enum SettingsWindow {
-  static func make(_ model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void) -> NSWindowController {
-    let controller = NSHostingController(rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed))
+  /// Notifications need a library.
+  static func listed(_ pane: SettingsPane, usesLibrary: Bool) -> Bool { usesLibrary || pane != .notifications }
+
+  /// `pane` is the one the window opens on: the self-test photographs each in turn.
+  static func make(
+    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane = .general, changed: @escaping () -> Void
+  ) -> NSWindowController {
+    let controller = NSHostingController(
+      rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed, pane: pane))
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
@@ -26,12 +33,20 @@ private struct SettingsView: View {
   let model: EditorModel
   let usesLibrary: Bool
   let changed: () -> Void
-  @State private var pane: SettingsPane? = .general
+  @State private var pane: SettingsPane?
+
+  init(model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void, pane: SettingsPane) {
+    self.model = model
+    self.usesLibrary = usesLibrary
+    self.changed = changed
+    _pane = State(initialValue: pane)
+  }
+
   var body: some View {
     NavigationSplitView {
       List(selection: $pane) {
         Section("Settings") {
-          ForEach(SettingsPane.allCases) { pane in
+          ForEach(SettingsPane.allCases.filter { SettingsWindow.listed($0, usesLibrary: usesLibrary) }) { pane in
             Label(pane.name, systemImage: pane.symbol).tag(pane)
           }
         }
@@ -44,13 +59,14 @@ private struct SettingsView: View {
       case .writing: WritingSettings(model: model)
       case .appearance: AppearanceSettings(model: model)
       case .shortcuts: ShortcutSettings(model: model)
+      case .notifications: NotificationSettings()
       }
     }
   }
 }
 
-private enum SettingsPane: String, CaseIterable, Identifiable {
-  case general, writing, appearance, shortcuts
+enum SettingsPane: String, CaseIterable, Identifiable {
+  case general, writing, appearance, shortcuts, notifications
   var id: String { rawValue }
   var name: String {
     switch self {
@@ -58,6 +74,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     case .writing: "Writing"
     case .appearance: "Appearance"
     case .shortcuts: "Shortcuts"
+    case .notifications: "Notifications"
     }
   }
   var symbol: String {
@@ -66,6 +83,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     case .writing: "pencil.line"
     case .appearance: "paintpalette"
     case .shortcuts: "keyboard"
+    case .notifications: "bell"
     }
   }
 }
@@ -85,6 +103,9 @@ private struct GeneralSettings: View {
       }
       Section("Toolbar") {
         Toggle("Show word count", isOn: $model.showDetails)
+      }
+      if usesLibrary {
+        Section("Quick Sticky") { QuickShortcutSetting() }
       }
       Section {
         Text("Appearance, focus, swipe, word count and shortcut choices are remembered on this Mac. "
@@ -118,11 +139,35 @@ private struct WritingSettings: View {
         // They are alternatives, not layers: one emphasis is active at a time.
         Text("Paragraph dims everything outside the paragraph at the caret; Sentence narrows that to the current sentence.")
       }
+      LinkSettings(model: model)
       SwipeSettings()
     }
     .formStyle(.grouped)
     // A consistent breath below the last section in every pane.
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
+  }
+}
+
+/// How a new link is named, each choice with what it would write.
+private struct LinkSettings: View {
+  @Bindable var model: EditorModel
+  var body: some View {
+    Section {
+      Picker("Default Display", selection: $model.linkDisplay) {
+        ForEach(LinkText.allCases.filter { $0 != .custom }) { choice in
+          VStack(alignment: .leading) {
+            Text(choice.label)
+            Text(choice.words(for: AppConfig.linkExample) ?? "").font(.caption).foregroundStyle(.secondary)
+          }
+          .tag(choice)
+        }
+      }
+      .pickerStyle(.radioGroup)
+    } header: {
+      Text("Links")
+    } footer: {
+      Text("For links pasted from now on. Names already in your notes stay as they are.")
+    }
   }
 }
 

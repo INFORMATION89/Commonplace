@@ -7,6 +7,11 @@ import AppKit
   var available: (@MainActor () -> Bool)?
   var checked: (@MainActor () -> Bool)?
   var retitle: (@MainActor () -> String)?
+  /// Also works while the Quick Sticky window has the keyboard. The rest act on the main window, so they wait.
+  var everywhere = false
+  /// Acts on the notes the command target names (the list's selection or the open note), so the palette fixes them
+  /// when it opens and checks them again before running.
+  var usesTarget = false
   init(_ title: String, key: String = "", symbol: String? = nil, run: @escaping @MainActor () -> Void) {
     self.run = run
     super.init(title: title, action: #selector(choose), keyEquivalent: key)
@@ -14,10 +19,12 @@ import AppKit
     if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) }
   }
   nonisolated required init(coder: NSCoder) { fatalError("Menus are built in code") }
-  @objc private func choose() { run() }
+  /// A command that cannot be used does nothing, whoever sends it.
+  @objc private func choose() { if validateMenuItem(self) { run() } }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     if let retitle { let next = retitle(); if title != next { title = next } }
     if let checked { state = checked() ? .on : .off }
+    if NSApp.keyWindow is QuickPanel, !everywhere { return false }
     return available?() ?? true
   }
 }
@@ -26,19 +33,21 @@ import AppKit
 /// check mark always come from the command catalogue.
 @MainActor final class CommandItem: NSMenuItem, NSMenuItemValidation {
   let id: String
-  private let model: EditorModel
+  private let main: EditorModel
+  /// The editor with the keyboard: Quick Sticky's own while its window has it, so no command reaches the hidden note.
+  private var model: EditorModel { (NSApp.keyWindow as? QuickPanel)?.model ?? main }
   private let live: Bool
   /// live: part of the menu bar, so its shortcut must work.
   init(_ id: String, _ model: EditorModel, live: Bool = false, title: String? = nil) {
-    (self.id, self.model, self.live) = (id, model, live)
-    super.init(title: title ?? model.command(id)?.label ?? id, action: #selector(choose), keyEquivalent: "")
+    (self.id, main, self.live) = (id, model, live)
+    super.init(title: title ?? main.command(id)?.label ?? id, action: #selector(choose), keyEquivalent: "")
     target = self
     image = Symbol.image(id, self.title)
     rebind()
   }
   nonisolated required init(coder: NSCoder) { fatalError("Menus are built in code") }
   func rebind() {
-    guard let key = model.bindings[id]?.key.flatMap(KeyCombination.init) else {
+    guard let key = main.bindings[id]?.key.flatMap(KeyCombination.init) else {
       (keyEquivalent, keyEquivalentModifierMask) = ("", [])
       return
     }
@@ -71,6 +80,7 @@ import AppKit
     add(ids, to: item.submenu!, model, live: live)
     return item
   }
+  static func tasksTitle(tagged: Bool) -> String { tagged ? "Remove from Tasks" : "Add to Tasks" }
   /// An empty identifier adds a separator.
   static func add(_ ids: [String], to menu: NSMenu, _ model: EditorModel, live: Bool = false) {
     for id in ids { menu.addItem(id.isEmpty ? .separator() : CommandItem(id, model, live: live)) }
@@ -100,47 +110,61 @@ import AppKit
     }
     return groups.filter { !$0.isEmpty }.enumerated().flatMap { ($0.offset == 0 ? [] : [NSMenuItem.separator()]) + $0.element }
   }
+  static let renameFolderID = NSUserInterfaceItemIdentifier("folder.rename")
+  static let moveFolderID = NSUserInterfaceItemIdentifier("folder.move")
   static let renameNoteID = NSUserInterfaceItemIdentifier("note.rename")
   static let deleteNoteID = NSUserInterfaceItemIdentifier("note.delete")
   static let pinNoteID = NSUserInterfaceItemIdentifier("note.pin")
   static let finderNoteID = NSUserInterfaceItemIdentifier("note.finder")
   static let goToListID = NSUserInterfaceItemIdentifier("note.goToList")
   /// What can be done to the note list and the open note.
-  static func noteActions(_ window: WindowController) -> [NSMenuItem] {
+  static func noteActions(_ window: WindowController, target: (@MainActor () -> [String])? = nil) -> [NSMenuItem] {
     guard window.library != nil else { return [] }
-    let open: @MainActor () -> Bool = { window.library?.notes.openID != nil }
-    let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote() }
+    let target = target ?? { window.commandNoteIDs }
+    let open: @MainActor () -> Bool = {
+      guard let id = window.library?.notes.openID else { return false }
+      return target() == [id]
+    }
+    let delete = ActionItem("Delete Note", key: "\u{8}", symbol: "trash") { window.deleteNote(target()) }
+    delete.usesTarget = true
     delete.identifier = Self.deleteNoteID
     delete.keyEquivalentModifierMask = [.command, .option]
-    delete.available = open
-    let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote() }
+    delete.available = { !target().isEmpty }
+    let rename = ActionItem("Rename Note", key: "r", symbol: "pencil") { window.renameNote(target()) }
+    rename.usesTarget = true
     rename.keyEquivalentModifierMask = [.command, .shift]
     rename.identifier = Self.renameNoteID
     rename.available = open
     // As in Apple Notes: Shift-Command-P. A note that has never been edited has no id to pin by yet.
-    let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin() }
+    let pin = ActionItem("Pin Note", key: "p", symbol: "pin") { window.togglePin(target()) }
+    pin.usesTarget = true
     pin.keyEquivalentModifierMask = [.command, .shift]
     pin.identifier = Self.pinNoteID
-    pin.retitle = { window.pinMenuTitle }
-    pin.available = { window.canPinTarget }
+    pin.retitle = { window.pinTitle(target()) }
+    pin.available = { window.canPin(target()) }
     let finder = ActionItem("Show in Finder", symbol: "folder") { window.showOpenNoteInFinder() }
     finder.identifier = Self.finderNoteID
-    finder.available = { window.library?.notes.openPath != nil && window.library?.folder != nil }
+    finder.usesTarget = true
+    finder.available = { open() && window.library?.notes.openPath != nil && window.library?.folder != nil }
     let binder = ActionItem("Show in Binder", symbol: "folder") {
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
       let folders = NoteFolders(path: path)
       guard !folders.isEmpty else { return }
-      Task { await notes.showContainer(folders.names.joined(separator: "/")) }
+      Task { await notes.jumpToContainer(folders.names.joined(separator: "/")) }
     }
     binder.retitle = {
       guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
       return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
     }
-    binder.available = { window.library?.notes.openFolders?.isEmpty == false }
+    binder.available = { open() && window.library?.notes.openFolders?.isEmpty == false }
+    binder.usesTarget = true
     let info = ActionItem("Note Info", symbol: "info.circle") { window.show(.info) }
     info.available = open
+    info.usesTarget = true
     let search = ActionItem("Search Notes", key: "f", symbol: "magnifyingglass") { window.focusSearch() }
     search.keyEquivalentModifierMask = [.command, .option]
+    // The field says what it searches: the tasks while Tasks shows, the notes everywhere else (Recently Deleted included).
+    search.retitle = { window.library?.notes.showingTasks == true ? "Search Tasks" : "Search Notes" }
     let deleted = ActionItem("Show Recently Deleted", key: "d", symbol: "trash.circle") { window.toggleDeleted() }
     deleted.keyEquivalentModifierMask = [.command, .shift]
     deleted.retitle = { window.library?.notes.showingDeleted == true ? "Hide Recently Deleted" : "Show Recently Deleted" }
@@ -148,14 +172,99 @@ import AppKit
     let toList = ActionItem("Go to Note List", key: "\r", symbol: "list.bullet") { window.focusListRow() }
     toList.keyEquivalentModifierMask = [.command]
     toList.identifier = Self.goToListID
-    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote() }
+    let move = ActionItem("Move To…", key: "m", symbol: "tray.and.arrow.up") { window.moveNote(target()) }
     // Not Shift-Command-M: that is Inline Code in the editor.
     move.keyEquivalentModifierMask = [.command, .option]
-    move.available = { window.commandNoteIDs.count == 1 }
+    move.available = { target().count == 1 }
+    move.usesTarget = true
     let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
     book.keyEquivalentModifierMask = [.command, .shift]
     book.available = { window.library != nil }
-    return [ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }, book, rename, pin, delete, move, binder, info, finder, .separator(), search, deleted, toList]
+    let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
+    newBinder.available = { window.library != nil }
+    // The binder or book row chosen in the note list, else the one the sidebar shows.
+    let folder: @MainActor () -> String? = { window.selectedContainer?.path ?? window.library?.notes.chosenFolder }
+    func folderCommand(_ verb: String, _ ending: String, symbol: String, _ run: @escaping @MainActor (SidebarState, SidebarState.InfoRequest) -> Void) -> ActionItem {
+      let kind: @MainActor () -> String = {
+        guard let path = folder(), let notes = window.library?.notes else { return "Binder" }
+        return notes.roles.isBook(path) ? "Book" : "Binder"
+      }
+      let item = ActionItem("\(verb) Binder\(ending)", symbol: symbol) {
+        if let path = folder(), let state = window.library?.sidebar { run(state, SidebarState.InfoRequest(id: path)) }
+      }
+      item.retitle = { "\(verb) \(kind())\(ending)" }
+      item.available = { folder() != nil }
+      return item
+    }
+    let renameFolder = folderCommand("Rename", "…", symbol: "pencil") { $0.renaming = $1 }
+    renameFolder.identifier = Self.renameFolderID
+    let moveFolder = folderCommand("Move", " To…", symbol: "tray.and.arrow.up") { $0.movingFolder = $1 }
+    moveFolder.identifier = Self.moveFolderID
+    let deleteFolder = folderCommand("Delete", "…", symbol: "trash") { state, request in
+      state.deletingFolder = window.library?.notes.folderDeletion(request.id)
+    }
+    // One rule for the three things the Add menu makes: there has to be a library to put them in.
+    let hasLibrary: @MainActor () -> Bool = { window.library != nil }
+    let note = ActionItem("New Note", key: "n", symbol: "square.and.pencil") { window.newNote() }
+    note.available = hasLibrary
+    let sticky = ActionItem("New Sticky", symbol: "note") { window.newSticky() }
+    sticky.available = hasLibrary
+    let newTask = ActionItem("New Task", key: "n", symbol: "checklist") { if let notes = window.library?.notes { Task { await notes.startTask() } } }
+    newTask.keyEquivalentModifierMask = [.command, .option]
+    newTask.available = hasLibrary
+    // Two ways out of a folder move that could not be finished or decided: forgetting its record changes nothing else,
+    // finishing it writes the labels of the new place.
+    let forget = ActionItem("Forget Unfinished Folder Move", symbol: "arrow.uturn.backward.circle") {
+      Task { await window.library?.notes.forgetUnfinishedMove() }
+    }
+    forget.available = { window.library?.notes.hasUnfinishedMove == true }
+    let finishMove = ActionItem("Finish Unfinished Folder Move", symbol: "checkmark.circle") {
+      guard let notes = window.library?.notes else { return }
+      Task { @MainActor in
+        // The old folder is still there: its labels would replace those of the new one, so the person is asked first.
+        if let move = notes.unfinishedMoveWithBothFolders() {
+          let alert = NSAlert()
+          alert.messageText = "Move the labels of “\(move.from)” to “\(move.to)”?"
+          alert.informativeText = "Both folders exist. The color, order and book details of “\(move.from)” move to “\(move.to)” and replace the ones it has now. No note is changed."
+          alert.addButton(withTitle: "Move Labels")
+          alert.addButton(withTitle: "Cancel")
+          guard alert.runModal() == .alertFirstButtonReturn else { return }
+          await notes.finishUnfinishedMove(replacingLabelsAtOldPlace: true)
+        } else {
+          await notes.finishUnfinishedMove()
+        }
+      }
+    }
+    finishMove.available = { window.library?.notes.hasUnfinishedMove == true }
+    let quick = ActionItem("Quick Sticky", symbol: "note.text.badge.plus") { window.quickSticky?.invoke() }
+    quick.available = { window.quickSticky != nil }
+    quick.everywhere = true
+    let unfinished = NSMenuItem(title: "Unfinished Quick Stickies", action: nil, keyEquivalent: "")
+    unfinished.submenu = NSMenu(title: unfinished.title)
+    unfinished.submenu?.delegate = window.unfinishedQuickStickies
+    // Set Due Date and Set Reminder act on the task line holding the caret.
+    var dates: [NSMenuItem] = []
+    let caret = { () -> NoteTask? in
+      // The caret is the open note's, so these commands are for the open note and its target alone.
+      guard open(), let notes = window.library?.notes, let at = window.editor.model.taskLine,
+        let task = notes.openTaskLine(session: at.session, line: at.line, text: at.text), task.task.canSchedule, !task.task.done
+      else { return nil }
+      return task
+    }
+    for (title, symbol, focus) in [("Set Due Date…", "calendar", ScheduleSheet.Focus.due), ("Set Reminder…", "bell", .reminder)] {
+      let item = ActionItem(title, symbol: symbol) {
+        if let task = caret(), let notes = window.library?.notes { ScheduleSheet.present(task, notes: notes, focus: focus) }
+      }
+      item.usesTarget = true
+      item.available = { caret() != nil }
+      dates.append(item)
+    }
+    // The line holding the caret, tagged for Tasks or not: the page says which, and whether either can be done.
+    let tag = ActionItem(tasksTitle(tagged: false), symbol: Symbol.names["tasksTag"]) { window.editor.model.run("tasksTag") }
+    tag.retitle = { tasksTitle(tagged: window.editor.model.state("tasksTag").isOn) }
+    tag.available = { open() && window.editor.model.state("tasksTag").enabled }
+    dates.append(tag)
+    return [note, newTask, sticky, quick, unfinished, finishMove, forget, newBinder, book, renameFolder, moveFolder, deleteFolder, rename, pin, delete, move, binder, info, finder] + dates + [.separator(), search, deleted, toList]
   }
 
   /// Focus Mode as three separate switches (and one that turns the remembered set on or off together).
@@ -243,9 +352,17 @@ import AppKit
     func shared(_ menu: NSMenu, _ ids: [String]) { add(ids, to: menu, model, live: true) }
 
     menu(AppConfig.appName) {
-      system($0, "About \(AppConfig.appName)", "orderFrontStandardAboutPanel:")
+      let about = ActionItem("About \(AppConfig.appName)") {
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: AppConfig.aboutNote, attributes: [
+          .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor,
+        ])])
+      }
+      about.everywhere = true
+      $0.addItem(about)
       $0.addItem(.separator())
-      $0.addItem(ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() })
+      let settings = ActionItem("Settings…", key: ",", symbol: "gearshape") { window.showSettings() }
+      settings.everywhere = true
+      $0.addItem(settings)
       $0.addItem(.separator())
       let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
       services.submenu = NSMenu(title: "Services")
@@ -306,24 +423,34 @@ import AppKit
     menu("View") {
       shared($0, ["commands", ""])
       if window.library != nil {
-        system($0, "Show Sidebar", "toggleSidebar:", "s", [.command, .control], symbol: "sidebar.leading")
-        shared($0, ["notelist"])
-        if let state = window.library?.sidebar {
-          nested($0, "Group By") { menu in
-            for choice in ListGrouping.allCases where !(choice == .book && window.library?.notes.scopeIsBook == true) {
-              let item = ActionItem(choice.rawValue) { state.grouping = choice }
-              item.checked = { state.grouping.effective(inBook: window.library?.notes.scopeIsBook == true) == choice }
-              menu.addItem(item)
-            }
-          }
-          nested($0, "Sort By") { menu in
-            for choice in ListSorting.allCases {
-              let item = ActionItem(choice.rawValue) { state.sorting = choice }
-              item.checked = { state.sorting == choice }
-              menu.addItem(item)
-            }
-          }
+        // Control-Command-arrows: Command-[ and Command-] already set the list level in the editor.
+        let back = ActionItem("Back", key: String(UnicodeScalar(NSLeftArrowFunctionKey)!), symbol: "chevron.backward") { Task { await window.library?.notes.goBack() } }
+        back.available = { window.library?.notes.canGoBack == true }
+        let forward = ActionItem("Forward", key: String(UnicodeScalar(NSRightArrowFunctionKey)!), symbol: "chevron.forward") { Task { await window.library?.notes.goForward() } }
+        forward.available = { window.library?.notes.canGoForward == true }
+        for item in [back, forward] { item.keyEquivalentModifierMask = [.control, .command] }
+        $0.addItem(back)
+        $0.addItem(forward)
+        $0.addItem(.separator())
+        system($0, "Show Sidebar", "toggleSidebar:", "\\", [.command], symbol: "sidebar.leading")
+        // The older and the second shortcuts: ordinary menu items that stay out of the menu, so each layout's own key mapping applies.
+        let sidebarAlso = ActionItem("Show Sidebar", key: "s") { window.toggleSidebarColumn() }
+        sidebarAlso.keyEquivalentModifierMask = [.command, .control]
+        let inspectorAlso = ActionItem("Show Inspector", key: "\\") { window.toggleInspector() }
+        inspectorAlso.keyEquivalentModifierMask = [.command, .option]
+        for item in [sidebarAlso, inspectorAlso] {
+          item.isHidden = true
+          item.allowsKeyEquivalentWhenHidden = true
+          $0.addItem(item)
         }
+        shared($0, ["notelist"])
+        if let library = window.library { nested($0, "List Options") { menu in
+          // Built again each time it opens: what it offers follows where the list is.
+          let options = ListOptionsMenu(library)
+          menu.delegate = options
+          objc_setAssociatedObject(menu, &ListOptionsMenu.owner, options, .OBJC_ASSOCIATION_RETAIN)
+          options.menuNeedsUpdate(menu)
+        } }
       }
       system($0, "Show Toolbar", "toggleToolbarShown:", symbol: "menubar.rectangle")
       system($0, "Customize Toolbar…", "runToolbarCustomizationPalette:", symbol: "slider.horizontal.3")

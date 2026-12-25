@@ -203,7 +203,7 @@ struct ModelReviewTests {
         #expect(rig.model.notes.count == 2)
     }
 
-    @Test func theSearchWordsAreOneCopyAndNewNoteClearsThem() async {
+    @Test func theSearchWordsAreOneCopyAndANewNoteKeepsThem() async {
         let rig = Rig()
         rig.note("a", "Alpha")
         await rig.model.start()
@@ -211,6 +211,9 @@ struct ModelReviewTests {
         await rig.model.idle()
         #expect(rig.model.query == "beta")
         await rig.model.newNote()
-        #expect(rig.model.query.isEmpty)
+        #expect(rig.model.query == "beta")
+        #expect(rig.model.openID != nil && rig.model.openID != "a")
+        #expect(!rig.model.notes.contains { $0.meta.id == rig.model.openID })
+        #expect(rig.model.notice?.title == "Created in Loose Notes")
     }
 }

@@ -6,6 +6,9 @@ enum AppConfig {
     static let appName = "Commonplace Evaluation"
     static let bundleIdentifier = "org.commonplace.mac.evaluation"
     static let dataFolderName = "Commonplace Evaluation"
+    /// Shown in the About window.
+    static let aboutNote =
+        "Evaluation library. Kept on this Mac, separate from any other version of Commonplace."
     /// Folders of other builds. This build never opens them, whatever it is told.
     static let otherFolderNames: Set<String> = ["Commonplace", "Commonplace M1 Preview"]
 
@@ -14,6 +17,30 @@ enum AppConfig {
     static let libraryFolderName = "Library"
     static let stateFolderName = "State"
     static let recoveredFolderName = "recovered"
+    /// Quick Sticky text not yet in a note, under the State folder.
+    static let draftFolderName = "drafts"
+
+    static let remindersKey = (
+        allowed: "reminders.allowed", content: "reminders.showContent", time: "reminders.defaultMinutes",
+        sound: "reminders.sound", snoozed: "reminders.snoozed", overrides: "reminders.overrides",
+        homes: "reminders.homes"
+    )
+    /// Trial: in a list across books (All Notes, a binder, a search), a note's title takes its book's cover color. Off, the
+    /// titles are plain; nothing else depends on it.
+    static let colorsTitlesByBook = true
+    /// Whether the Completed section of Tasks is open.
+    static let completedTasksKey = "tasks.completedExpanded"
+    static let showsCompletedKey = "tasks.showsCompleted"
+    static let taskSortKey = "tasks.sort"
+    static let taskSortReversedKey = "tasks.sortReversed"
+    static let reminderDefaultMinutes = 9 * 60
+    static let snoozeHours = (evening: 18, morning: 9)
+    /// macOS keeps no more than this many waiting notifications for an app.
+    static let pendingAlerts = 64
+    /// Saves arriving within this share one rebuild of the waiting reminders.
+    static let reminderSyncPause: Duration = .seconds(2)
+    /// The Quick Sticky system-wide shortcut.
+    static let quickShortcutKey = "quickSticky.shortcut"
     static let logFolderName = "logs"
 
     /// Typing must pause this long before the note is saved...
@@ -32,6 +59,8 @@ enum AppConfig {
     static let holdCheck: Duration = .milliseconds(500)
     /// How many times leaving a note saves again when the page says it holds something newer.
     static let leaveAttempts = 8
+    /// How many passes quitting saves both editors, so typing during a save is saved by the next.
+    static let quitPasses = 3
     /// How long a search waits for typing to pause.
     static let searchPause: Duration = .milliseconds(250)
 
@@ -42,9 +71,13 @@ enum AppConfig {
     /// The app's own folder in the library, and the explicit binder/book roles inside it.
     static let appFolder = ".commonplace"
     static let rolesFile = "roles.json"
+    /// Kept only while a folder move is unfinished.
+    static let pendingMoveFile = "pending-move.json"
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"
+    static let removedRolesKey = "removedRoles"
+    static let tasksNoteKey = "tasks.noteID"
     /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
     static let recentDays = (week: 7, month: 30)
 
@@ -69,6 +102,10 @@ enum AppConfig {
     static let appearanceModeKey = "appearance.mode"
     /// Whether the toolbar shows the word count.
     static let wordCountKey = "toolbar.wordCount"
+    /// Settings › Writing › Links: the shape of new link names (a `LinkText` raw value).
+    static let linkDisplayKey = "writing.linkDisplay"
+    /// The address the examples under that setting are made from.
+    static let linkExample = "https://example.com/guides/getting-started"
     /// The shortcuts the person changed, kept by command id ("", or a missing id, means the default).
     static let shortcutsKey = "shortcuts.custom"
     /// Focus Mode: what entering it turns on, and the choices the person made are kept under these keys.
@@ -95,8 +132,9 @@ enum AppConfig {
 
     /// How long a message of this kind stays.
     static func messageTime(_ notice: Notice) -> Duration {
-        if notice.undo != nil { return undoMessage }
-        return notice.kind == .info ? briefMessage : problemMessage
+        // A problem stays its full time; anything with something to press stays long enough to reach it.
+        if notice.kind != .info { return problemMessage }
+        return notice.undo != nil || notice.reveal != nil ? undoMessage : briefMessage
     }
 
     /// The right-click menu inside a table, group by group (the page's `table.*` commands; a group the page lacks is left out).

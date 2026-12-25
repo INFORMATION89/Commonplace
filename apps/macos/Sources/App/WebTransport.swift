@@ -62,6 +62,11 @@ import Foundation
     return ["session": leaving.session, "revision": leaving.revision, "title": leaving.title]
   }
 
+  private func object(_ notebook: NotebookColors?) -> Any {
+    guard let notebook else { return NSNull() }
+    return ["cover": notebook.cover, "band": notebook.band]
+  }
+
   private func answer(_ reply: Any?, session: String, opened: Bool) -> PageAnswer {
     guard let reply = reply as? [String: Any] else { return reply as? Bool == true && !opened ? .ready : .silent }
     if reply["behind"] as? Bool == true { return .behind }
@@ -70,7 +75,10 @@ import Foundation
 
   func open(_ request: OpenRequest) async -> PageAnswer {
     let reply = await call("open", ["session": request.session, "id": request.id, "title": request.title, "text": request.text,
-      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving)],
+      "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving),
+      // This app completes repeating tasks itself, so the page asks instead of checking the box (EDITOR_HOST.md).
+      "completes": true, "tasks": true, "paper": request.paper ?? NSNull(), "strong": request.strong,
+      "notebook": object(request.notebook)],
       patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }
@@ -108,6 +116,32 @@ import Foundation
   }
 
   func focusTitle() async { _ = await call("focusTitle", [:]) }
+
+  func revealTask(session: String, line: Int, text: String) async -> Bool {
+    await call("revealTask", ["session": session, "line": line, "text": text]) as? String == "shown"
+  }
+
+  func setPaper(session: String, paper: String?, strong: Bool) async {
+    _ = await call("paper", ["session": session, "paper": paper ?? NSNull(), "strong": strong])
+  }
+
+  func setNotebook(session: String, notebook: NotebookColors?) async {
+    _ = await call("notebook", ["session": session, "notebook": object(notebook)])
+  }
+
+  func setTaskLine(
+    session: String, revision: Int, line: Int, text: String, replacement: String, undo: Bool, request: String?
+  ) async -> TaskEdit {
+    var value: [String: Any] = [
+      "session": session, "revision": revision, "line": line, "text": text, "replacement": replacement, "undo": undo,
+    ]
+    if let request { value["request"] = request }
+    switch await call("setTaskLine", value) {
+    case is [String: Any]: return .changed
+    case let answer as String: return answer == "expired" ? .expired : .refused
+    default: return .unanswered
+    }
+  }
 
   func restart() { reload() }
 }

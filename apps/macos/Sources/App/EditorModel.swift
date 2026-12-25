@@ -45,6 +45,14 @@ final class EditorModel {
   private(set) var lastPane = Pane.info
   /// Whether the font menu in the Appearance panel is open.
   var fontMenu = false
+  /// The default shape of new link names; the labels already in notes are never rewritten.
+  var linkDisplay = UserDefaults.standard.string(forKey: AppConfig.linkDisplayKey).flatMap(LinkText.init) ?? .title {
+    didSet {
+      UserDefaults.standard.set(linkDisplay.rawValue, forKey: AppConfig.linkDisplayKey)
+      sendLinkDisplay()
+    }
+  }
+  private func sendLinkDisplay() { send("linkDisplay", ["display": linkDisplay.rawValue]) }
   /// Whether the toolbar shows the word count; remembered on this Mac.
   var showDetails = UserDefaults.standard.bool(forKey: AppConfig.wordCountKey) {
     didSet {
@@ -74,6 +82,10 @@ final class EditorModel {
     case leave
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
     case changed(session: String, revision: Int), titled(session: String), looks(session: String), attach(AttachRequest)
+    /// The person checked a repeating task's box; the line is unchanged and the app completes it.
+    case complete(session: String, revision: Int, line: Int, text: String, request: String)
+    /// The person pressed a task's chip; the app opens that field's choices beside it.
+    case chip(session: String, line: Int, text: String, field: TaskChoiceField, rect: ClientRect)
   }
 
   /// Whether this load of the page has already been given the remembered shortcuts.
@@ -131,17 +143,62 @@ final class EditorModel {
   /// A style change for one property goes to the page one at a time and only its newest value is kept while one is running:
   /// hovering over many fonts must not queue work the page then does one by one before the font goes back.
   func style(_ scope: Scope, role: String? = nil, _ property: String, _ value: Plain) {
-    let key = "\(scope.rawValue)/\(role ?? "")/\(property)"
-    stylePending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
+    // Per preview, so a call still running never goes on to send a later preview's value before its hold.
+    let preview = looksHold
+    let key = "\(previews.current?.id ?? 0)/\(scope.rawValue)/\(role ?? "")/\(property)"
+    previews.pending[key] = ["scope": scope.rawValue, "role": role ?? NSNull(), "property": property, "value": value.object]
     guard !styleBusy.contains(key) else { return }
     styleBusy.insert(key)
-    Task {
-      while let next = stylePending.removeValue(forKey: key) { _ = await call("style", next) }
+    styleTasks[key] = Task {
+      // A preview must not reach the page before what is already there has been saved.
+      await preview?.held.value
+      while let next = previews.pending.removeValue(forKey: key) { _ = await call("style", next) }
       styleBusy.remove(key)
+      styleTasks[key] = nil
     }
   }
-  @ObservationIgnored private var stylePending: [String: [String: Any]] = [:]
+  /// Saves and then holds the looks file while looks are previewed, and lets it be written again.
+  var holdLooks: () -> NotesModel.LooksPreview? = { nil }
+  var releaseLooks: (_ preview: Int, _ sent: @escaping () async -> Void) -> Void = { _, _ in }
+  var openSession: () -> String? = { nil }
+  /// Starts a font list's preview. It works without a library too, where there are no looks to hold.
+  func beginPreview(scope: Scope, role: String, font: String, own: Bool) -> FontPreviews.Preview {
+    let begun = previews.begin(.init(scope: scope.rawValue, role: role, session: openSession()), font: font, own: own)
+    if let old = begun.replaced {
+      // A list on another row or note: its font goes back first. After a note switch the page no longer shows it.
+      if old.changed, old.target.session == openSession(), let scope = Scope(rawValue: old.target.scope) {
+        style(scope, role: old.target.role, "family", old.own ? .text(old.font) : .none)
+      }
+      release()
+    }
+    looksHold = holdLooks()
+    return begun.preview
+  }
+  /// Sends a font the list is previewing, unless another list has taken over.
+  func previewFont(_ id: Int?, _ send: () -> Void) {
+    if previews.change(id) { send() }
+  }
+  func isPreviewing(_ id: Int?) -> Bool { id != nil && previews.current?.id == id }
+  /// Called after the chosen or restored look was sent: it is written once the page has it.
+  func endPreview(_ id: Int?) {
+    if previews.end(id) { release() }
+  }
+  private func release() {
+    guard let hold = looksHold else { return }
+    let sent = Array(styleTasks.values)
+    looksHold = nil
+    releaseLooks(hold.id) { for task in sent { await task.value } }
+  }
+  /// Returns once the page has every style asked of it, and so reports the current values.
+  func stylesSent() async {
+    for task in Array(styleTasks.values) { await task.value }
+  }
+  @ObservationIgnored private var looksHold: NotesModel.LooksPreview?
+  @ObservationIgnored private var previews = FontPreviews()
+  @ObservationIgnored private var styleTasks: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var styleBusy: Set<String> = []
+
+  private(set) var taskLine: (session: String, line: Int, text: String)?
 
   func receive(_ body: Any) {
     guard let body = body as? [String: Any], let type = body["type"] as? String else { return }
@@ -152,6 +209,7 @@ final class EditorModel {
       languages = read([Language].self, body["languages"]) ?? []
       catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
       ready = true
+      sendLinkDisplay()
       received(.ready)
       for waiter in waitingForReady { waiter.resume() }
       waitingForReady = []
@@ -181,6 +239,22 @@ final class EditorModel {
     case "state": apply(body["state"] as? [String: Any] ?? [:])
     case "changed":
       if let session = body["session"] as? String, let revision = body["revision"] as? Int { received(.changed(session: session, revision: revision)) }
+    case "task":
+      // The checkbox line the caret is on, for Set Due Date and Set Reminder once writing them is allowed.
+      if let line = body["line"] as? Int, let text = body["text"] as? String, let session = body["session"] as? String {
+        taskLine = (session, line, text)
+      } else { taskLine = nil }
+    case "complete":
+      // The person checked a repeating task's box in the page, which leaves the line for the app to change.
+      if let session = body["session"] as? String, let revision = body["revision"] as? Int,
+        let line = body["line"] as? Int, let text = body["text"] as? String, let request = body["request"] as? String {
+        received(.complete(session: session, revision: revision, line: line, text: text, request: request))
+      }
+    case "chip":
+      if let session = body["session"] as? String, let line = body["line"] as? Int, let text = body["text"] as? String,
+        let field = (body["field"] as? String).flatMap(TaskChoiceField.init), let rect {
+        received(.chip(session: session, line: line, text: text, field: field, rect: rect))
+      }
     case "title":
       if let session = body["session"] as? String { received(.titled(session: session)) }
     case "looks": if let session = body["session"] as? String { received(.looks(session: session)) }

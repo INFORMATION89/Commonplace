@@ -15,7 +15,7 @@ uuid.workspace = true
 trash.workspace = true
 
 # A rename that refuses to replace.
-[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))'.dependencies]
 rustix.workspace = true
 
 [dev-dependencies]

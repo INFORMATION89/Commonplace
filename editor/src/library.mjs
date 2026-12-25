@@ -1,5 +1,7 @@
 import { EditorSelection, Transaction } from "@codemirror/state";
-import { library as limits } from "./config.mjs";
+import { isolateHistory } from "@codemirror/commands";
+import { library as limits, motion } from "./config.mjs";
+import { still } from "./dropslot.mjs";
 import { markdownText, trusted, visual, endingsAt } from "./markdown.mjs";
 import { imageSizes, resizeImage } from "./widgets.mjs";
 import { localStyles, setLocals } from "./styles.mjs";
@@ -7,6 +9,14 @@ import { outline } from "./search.mjs";
 import { readLooks, writeLooks, textHash, storeLocals, placeLocals } from "./looks.mjs";
 import { separators } from "./structure.mjs";
 import { attachmentPath } from "./files.mjs";
+
+import { taskAt, findTask, lineChange } from "./tasks.mjs";
+import { tasks } from "./config.mjs";
+
+// The app's sticky paper and notebook colors for this page, or none. Anything that is not a colour is none.
+const color = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+const stickyOf = (paper, strong) => color(paper) ? { paper, strong: strong === true } : null;
+const notebookOf = value => color(value?.cover) && color(value?.band) ? { cover: value.cover, band: value.band } : null;
 
 const kinds = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf" };
 
@@ -34,16 +44,24 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null, leaving = null }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, tasks = false, paper = null, strong = false, notebook = null }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
+    const previous = this.id ?? null;
     this.leave();
+    this.answered();
+    // Only an app that says so is asked to complete repeating tasks; for any other, a box is just a box.
+    this.completes = completes === true;
+    this.tasks = tasks === true;
+    writing.styles.sticky = stickyOf(paper, strong);
+    writing.styles.book = notebookOf(notebook);
     this.session = session;
     this.revision = 0;
     this.id = id;
     this.taken.clear();
     this.readFile(looks);
+    const arrive = this.arrival(previous !== null && previous !== id);
     const known = writing.notes.get(id);
     // Only a note that was left exactly as the file is now: anything else starts fresh from the file.
     const reuse = known?.state && known.hash === hash && known.leftText === text;
@@ -57,8 +75,43 @@ export class Library {
     if (!reuse) this.applyLooks(note, text);
     if (place && !reuse) this.restorePlace(place);
     else if (!reuse) this.startOfBody();
+    arrive();
     this.forget();
     return { session, revision: 0 };
+  }
+
+  // Another note fades in, and its paper colour comes from the last one's, so neither jumps. Only opacity
+  // and the background move, so the page takes typing and scrolling at once. Called before the note is
+  // shown; the returned function starts the fade after. A newer note takes over from where this one got to.
+  arrival(changing) {
+    const root = document.documentElement, nodes = [document.getElementById("heading"), this.writing.view.dom];
+    const running = this.arriving ?? [], busy = running.some(animation => animation.playState === "running");
+    const paper = changing && getComputedStyle(root).backgroundColor;
+    const opacity = busy ? getComputedStyle(nodes[1]).opacity : 0;
+    return () => {
+      if (!changing) return;
+      for (const animation of running) animation.cancel();
+      const timing = { duration: motion.arriveMs, easing: motion.arriveEasing };
+      this.arriving = still() ? [] : [root.animate([{ backgroundColor: paper, offset: 0 }], timing),
+        ...nodes.map(node => node.animate([{ opacity, offset: 0 }], timing))];
+    };
+  }
+
+  // The open sticky's paper changed, or it stopped being a sticky. Only the colours change: not the text,
+  // the revision, the caret, the scroll position or Undo.
+  setPaper({ session, paper = null, strong = false }) {
+    if (!this.current(session)) return null;
+    this.writing.styles.sticky = stickyOf(paper, strong);
+    this.writing.restyle();
+    return true;
+  }
+
+  // The note moved to another notebook, or its notebook changed color. Only the colours change, as for paper.
+  setNotebook({ session, notebook = null }) {
+    if (!this.current(session)) return null;
+    this.writing.styles.book = notebookOf(notebook);
+    this.writing.restyle();
+    return true;
   }
 
   // The text exactly as it would be saved, with the looks that belong to it, for this session only.
@@ -102,6 +155,8 @@ export class Library {
   adopt({ session, id, title, hash }) {
     if (!this.current(session)) return null;
     const { writing } = this, note = writing.note;
+    // The same name under a new id: the `id:` line was edited, so nothing renamed the note.
+    const unnamed = id !== this.id && title === note.committed;
     if (id !== this.id) {
       writing.notes.delete(this.id);
       this.id = id;
@@ -113,7 +168,7 @@ export class Library {
     // typed since the title was taken, or spacing alone, stay as they are and remain pending.
     const field = writing.titleField.value, shown = field.replace(/\s+/g, " ").trim();
     const newer = this.fieldTaken != null && field !== this.fieldTaken;
-    const keep = newer || shown === title || (title === limits.untitled && !shown);
+    const keep = unnamed || newer || shown === title || (title === limits.untitled && !shown);
     writing.rename(keep ? field : title === limits.untitled ? "" : title);
     writing.publish();
     return true;
@@ -127,6 +182,73 @@ export class Library {
     this.id = null;
     this.writing.empty(true);
     return true;
+  }
+
+  // --- Checkbox lines ---
+
+  revealTask({ session, line, text }) {
+    if (!this.current(session)) return null;
+    const found = findTask(this.writing.view.state, line, text);
+    if (!found) return "ambiguous";
+    this.writing.revealLine(found.from);
+    return "shown";
+  }
+  // One undoable edit that neither moves the caret nor scrolls; saving is the ordinary save.
+  setTaskLine(request) {
+    // An answer naming a request that is no longer waiting changes nothing, whatever note or line it names. Nor does a
+    // change with no name to the line a request is waiting on: it cannot be told from an answer to that request.
+    const answer = request.request ?? null;
+    const waited = this.asking?.line === request.line && this.asking.text === request.text;
+    if (answer !== null ? answer !== this.asking?.request : waited) return "expired";
+    if (!this.current(request.session)) return null;
+    // Whatever becomes of it, this is the app's answer.
+    if (answer !== null) this.answered();
+    const { view } = this.writing, change = request.revision === this.revision ? lineChange(view.state, request) : null;
+    if (!change) return "changed";
+    view.dispatch({ changes: change, userEvent: "input.task", annotations: isolateHistory.of("full") });
+    return { revision: this.revision };
+  }
+  // A chip was pressed: the app shows that field's choices and answers with setTaskLine. Nothing is edited here.
+  chip(line, field, rect) {
+    if (!this.session) return;
+    const { view } = this.writing;
+    if (!findTask(view.state, line.number - 1, line.text)) {
+      return this.writing.host.notice("Another line reads the same, so its dates cannot be chosen here. Change one of them first.");
+    }
+    this.post({ type: "chip", session: this.session, revision: this.revision, line: line.number - 1, text: line.text, field, rect });
+  }
+  // The checkbox line that was right-clicked, for the app's date items, with or without `#task`. Nothing is edited.
+  clickedTask(position) {
+    if (!this.tasks || !this.session || this.writing.raw) return null;
+    const { state } = this.writing.view, line = state.doc.lineAt(position);
+    // A line that reads the same as another cannot be written, so it offers no dates.
+    return findTask(state, line.number - 1, line.text) && { session: this.session, revision: this.revision, line: line.number - 1, text: line.text };
+  }
+  // Asks the app to complete a repeating task, which moves its dates on. Nothing is edited here, and only one
+  // request waits at a time.
+  completeTask(line) {
+    if (!this.session || this.asking) return;
+    // Never reused, also by a page started again, so a late answer cannot pass for a later one.
+    this.asks = (this.asks ?? 0) + 1;
+    const asked = { line: line.number - 1, text: line.text, request: `${Date.now().toString(36)}-${this.asks}` };
+    this.asking = { ...asked, timer: setTimeout(() => {
+      this.asking = null;
+      this.writing.host.notice("Commonplace has not answered, so this task is not completed.");
+    }, tasks.answerWait) };
+    this.post({ type: "complete", session: this.session, revision: this.revision, ...asked });
+  }
+  answered() {
+    clearTimeout(this.asking?.timer);
+    this.asking = null;
+  }
+  // Which checkbox line the caret is on, told once each time it changes.
+  reportTask() {
+    if (!this.session) return;
+    const { state } = this.writing.view, found = taskAt(state, state.selection.main.head);
+    const next = JSON.stringify([this.session, this.revision, found]);
+    if (next === this.task || (!found && this.task === undefined)) return;
+    this.task = next;
+    this.post({ type: "task", session: this.session, revision: this.revision, ...found });
   }
 
   // --- Page to app ---

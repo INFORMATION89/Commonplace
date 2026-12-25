@@ -64,6 +64,14 @@ test("a setting reports its style default, and an explicit equal choice is still
     assert.equal(look("document").column.from, "document");
     set("document", "column", null);
     assert.equal(look("document").column.from, null);
+    // A wider scope's explicit choice is what a narrower one without its own style inherits.
+    set("document", "preset", null);
+    set("application", "column", "wide");
+    set("document", "column", "narrow");
+    assert.equal(look("document").column.preset, "wide");
+    assert.equal(look(null).column.preset, "wide");
+    set("document", "column", null);
+    assert.deepEqual([look("document").column.value, look("document").column.from], ["wide", "application"]);
   } finally {
     globalThis.matchMedia = previous;
   }

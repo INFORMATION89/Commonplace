@@ -13,6 +13,8 @@ pub struct NoteMeta {
     pub path: String,
     pub title: String,
     pub modified_ms: i64,
+    #[uniffi(default = None)]
+    pub created_ms: Option<i64>,
     pub has_stable_id: bool,
 }
 
@@ -53,6 +55,12 @@ pub struct NoteContent {
 pub enum SaveResult {
     Saved { note: NoteContent },
     Conflict { copy: NoteContent },
+}
+
+#[derive(uniffi::Record)]
+pub struct FolderMoved {
+    pub old_path: String,
+    pub new_path: String,
 }
 
 #[derive(uniffi::Record)]
@@ -124,6 +132,7 @@ impl From<core::NoteMeta> for NoteMeta {
             path: meta.path,
             title: meta.title,
             modified_ms: meta.modified_ms,
+            created_ms: meta.created_ms,
             has_stable_id: meta.has_stable_id,
         }
     }
@@ -185,6 +194,7 @@ impl From<NoteMeta> for core::NoteMeta {
             path: meta.path,
             title: meta.title,
             modified_ms: meta.modified_ms,
+            created_ms: meta.created_ms,
             has_stable_id: meta.has_stable_id,
         }
     }
@@ -245,6 +255,15 @@ impl From<core::Attachment> for Attachment {
     }
 }
 
+impl From<core::FolderMoved> for FolderMoved {
+    fn from(moved: core::FolderMoved) -> Self {
+        Self {
+            old_path: moved.old_path,
+            new_path: moved.new_path,
+        }
+    }
+}
+
 impl From<core::DeletedNote> for DeletedNote {
     fn from(note: core::DeletedNote) -> Self {
         Self {
@@ -288,8 +307,14 @@ impl Vault {
         Ok(self.0.read_note(&id)?.into())
     }
 
-    pub fn create_note(&self, title: Option<String>) -> Result<NoteContent, VaultError> {
-        Ok(self.0.create_note(title.as_deref())?.into())
+    #[uniffi::method(default(folder = None))]
+    pub fn create_note(
+        &self,
+        title: Option<String>,
+        folder: Option<String>,
+    ) -> Result<NoteContent, VaultError> {
+        let folder = folder.unwrap_or_default();
+        Ok(self.0.create_note_in(title.as_deref(), &folder)?.into())
     }
 
     pub fn save_note(
@@ -301,6 +326,13 @@ impl Vault {
         Ok(self.0.save_note(&id, &text, &base_hash)?.into())
     }
 
+    /// Writes the note's id line when its file has none, so it can be pinned. Nothing else in the file changes. `base_hash` is the
+    /// version the caller last read; a file that is not that version is left alone (`Conflict`). A note that has an id is returned
+    /// as it is. Front matter that is not plain, or not closed, is refused with `InvalidName`.
+    pub fn ensure_id(&self, id: String, base_hash: String) -> Result<NoteContent, VaultError> {
+        Ok(self.0.ensure_id(&id, &base_hash)?.into())
+    }
+
     pub fn rename_note(&self, id: String, new_title: String) -> Result<NoteMeta, VaultError> {
         Ok(self.0.rename_note(&id, &new_title)?.into())
     }
@@ -310,6 +342,18 @@ impl Vault {
     /// replaced. The note's bytes and id stay the same.
     pub fn move_note(&self, id: String, destination: String) -> Result<NoteMeta, VaultError> {
         Ok(self.0.move_note(&id, &destination)?.into())
+    }
+
+    /// Moves or renames a folder with everything in it: `to_parent` ("" is the library) and `new_name`.
+    /// One rename of the folder; nothing is replaced and the notes keep their bytes and ids. The caller
+    /// then updates what refers to the old path.
+    pub fn move_folder(
+        &self,
+        from: String,
+        to_parent: String,
+        new_name: String,
+    ) -> Result<FolderMoved, VaultError> {
+        Ok(self.0.move_folder(&from, &to_parent, &new_name)?.into())
     }
 
     pub fn delete_note(&self, id: String) -> Result<DeletedNote, VaultError> {
@@ -360,6 +404,14 @@ impl Vault {
 
     pub fn save_looks(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
         Ok(self.0.save_looks(&text, &base_hash)?.into())
+    }
+
+    pub fn read_library(&self) -> Result<LooksFile, VaultError> {
+        Ok(self.0.read_library()?.into())
+    }
+
+    pub fn save_library(&self, text: String, base_hash: String) -> Result<LooksSave, VaultError> {
+        Ok(self.0.save_library(&text, &base_hash)?.into())
     }
 
     pub fn add_attachment(

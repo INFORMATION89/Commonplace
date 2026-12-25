@@ -1,8 +1,8 @@
-import { StateEffect, StateField } from "@codemirror/state";
+import { StateField } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { editDistance } from "./commands.mjs";
 import { visibleLines, sourceRange, literal } from "./text.mjs";
-import { visual, markerRepairs, protectedAt } from "./markdown.mjs";
+import { visual, markerRepairs, protectedAt, setHits } from "./markdown.mjs";
 import { plainText } from "./inline.mjs";
 import { search as limits } from "./config.mjs";
 
@@ -151,7 +151,6 @@ export function replacement(state, hits, text) {
   return changes;
 }
 
-export const setHits = StateEffect.define();
 const all = Decoration.mark({ class: "hit" }), close = Decoration.mark({ class: "hit near" }), current = Decoration.mark({ class: "hit current" });
 export const highlights = StateField.define({
   create: () => Decoration.none,

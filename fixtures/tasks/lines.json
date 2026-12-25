@@ -1,0 +1,1090 @@
+{
+ "about": "Task lines and their expected readings (docs/specs/CORE_API.md, contract E). Invented text. `writable`: the dates of the line may be rewritten. `result` null: nothing is written. Times are wall-clock; `now` is read in UTC.",
+ "cases": [
+  {
+   "name": "each field and repeat on a plain box",
+   "line": "- [ ] Call",
+   "read": {
+    "text": "Call",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "- [ ] Call 📅 2026-12-25"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "dueTime": "17:00"
+     },
+     "result": "- [ ] Call (due 17:00) 📅 2026-12-25"
+    },
+    {
+     "schedule": {
+      "reminder": "2026-12-24 09:00"
+     },
+     "result": "- [ ] Call ⏰ 2026-12-24 09:00"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every day"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every day"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every week"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every week"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every month"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every month"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every year"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every year"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every month on the last"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every month on the last"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every month on the 30th"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every month on the 30th"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "dueTime": "17:00",
+      "reminder": "2026-12-24 09:00",
+      "repeats": "every week"
+     },
+     "result": "- [ ] Call (due 17:00) ⏰ 2026-12-24 09:00 📅 2026-12-25 🔁 every week"
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every week until 2027-03-01"
+     },
+     "result": "- [ ] Call 📅 2026-12-25 🔁 every week until 2027-03-01"
+    },
+    {
+     "schedule": {
+      "repeats": "every day"
+     },
+     "result": null
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every fortnight"
+     },
+     "result": null
+    },
+    {
+     "schedule": {},
+     "result": null
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "asterisk",
+   "line": "* [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "* [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "plus",
+   "line": "+ [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "+ [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "numbered",
+   "line": "12. [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "12. [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "numbered with a bracket",
+   "line": "3) [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "3) [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "nested",
+   "line": "    - [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "    - [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "tab nested",
+   "line": "\t- [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "\t- [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "quoted",
+   "line": "> - [ ] a",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": "> - [ ] a 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "emoji, combining marks, links, tags and trailing spaces",
+   "line": "- [ ] Café 👩‍👩‍👧 🇯🇵 [map](https://example.com/a_(b)) [[Trip]] #travel/japan  ",
+   "read": {
+    "text": "Café 👩‍👩‍👧 🇯🇵 [map](https://example.com/a_(b)) [[Trip]] #travel/japan",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "dueTime": "08:05",
+      "reminder": "2026-12-25 07:00"
+     },
+     "result": "- [ ] Café 👩‍👩‍👧 🇯🇵 [map](https://example.com/a_(b)) [[Trip]] #travel/japan (due 08:05) ⏰ 2026-12-25 07:00 📅 2026-12-25  "
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "markers in another order keep their bytes until something changes",
+   "line": "- [ ] a 🔁 every week 📅 2026-12-25",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2026-12-25",
+    "repeats": "every week"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "repeats": "every week"
+     },
+     "result": null
+    },
+    {
+     "schedule": {
+      "due": "2026-12-26",
+      "repeats": "every week"
+     },
+     "result": "- [ ] a 📅 2026-12-26 🔁 every week"
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": "- [ ] a 📅 2027-01-01 🔁 every week"
+    }
+   ]
+  },
+  {
+   "name": "markers without the space",
+   "line": "- [ ] a  📅2026-12-25",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2026-12-25"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    },
+    {
+     "schedule": {
+      "due": "2026-12-26"
+     },
+     "result": "- [ ] a 📅 2026-12-26"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "a completed line",
+   "line": "- [x] a 📅 2026-12-25 ✅ 2026-12-26",
+   "read": {
+    "text": "a",
+    "done": true,
+    "writable": false,
+    "due": "2026-12-25"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-01"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2027-01-01 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a repeated date",
+   "line": "- [ ] a 📅 2026-12-24 📅 2026-12-26",
+   "read": {
+    "text": "a 📅 2026-12-24 📅 2026-12-26",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "a repeated repeat",
+   "line": "- [ ] a 📅 2026-12-25 🔁 every day 🔁 every week",
+   "read": {
+    "text": "a 📅 2026-12-25 🔁 every day 🔁 every week",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a day that does not exist",
+   "line": "- [ ] a 📅 2027-02-29",
+   "read": {
+    "text": "a 📅 2027-02-29",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "words after a marker",
+   "line": "- [ ] a 📅 2026-12-25 then more",
+   "read": {
+    "text": "a 📅 2026-12-25 then more",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "an unknown repeat",
+   "line": "- [ ] a 📅 2026-12-25 🔁 every fortnight",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": false,
+    "due": "2026-12-25",
+    "repeats": "every fortnight"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-01"
+     },
+     "result": null
+    },
+    {
+     "schedule": {},
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a repeat with more words than the app follows",
+   "line": "- [ ] a 📅 2026-12-25 🔁 every week when done",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": false,
+    "due": "2026-12-25",
+    "repeats": "every week when done"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-01"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a block id stays last",
+   "line": "- [ ] a ^id",
+   "read": {
+    "text": "a ^id",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "a typed (due) with no date is text",
+   "line": "- [ ] Call (due 17:00)",
+   "read": {
+    "text": "Call (due 17:00)",
+    "done": false,
+    "writable": true
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2026-12-25"
+     },
+     "result": null
+    },
+    {
+     "schedule": {
+      "due": "2026-12-25",
+      "dueTime": "08:00"
+     },
+     "result": "- [ ] Call (due 17:00) (due 08:00) 📅 2026-12-25"
+    }
+   ],
+   "completes": []
+  },
+  {
+   "name": "completed late, the reminder keeps its distance",
+   "line": "- [ ] a ⏰ 2026-12-23 09:00 📅 2026-12-24 🔁 every week",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2026-12-24",
+    "reminder": "2026-12-23 09:00",
+    "repeats": "every week"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-07 08:00",
+     "result": "- [ ] a ⏰ 2027-01-13 09:00 📅 2027-01-14 🔁 every week"
+    },
+    {
+     "now": "2026-12-01 08:00",
+     "result": "- [ ] a ⏰ 2026-12-30 09:00 📅 2026-12-31 🔁 every week"
+    }
+   ]
+  },
+  {
+   "name": "monthly from the 31st",
+   "line": "- [ ] a 📅 2027-01-31 🔁 every month",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-31",
+    "repeats": "every month"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-31 08:00",
+     "result": "- [ ] a 📅 2027-02-28 🔁 every month on the last"
+    }
+   ]
+  },
+  {
+   "name": "monthly from the 30th into a leap February",
+   "line": "- [ ] a 📅 2028-01-30 🔁 every month",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2028-01-30",
+    "repeats": "every month"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2028-01-30 08:00",
+     "result": "- [ ] a 📅 2028-02-29 🔁 every month on the 30th"
+    }
+   ]
+  },
+  {
+   "name": "monthly from the 29th out of February",
+   "line": "- [ ] a 📅 2027-02-28 🔁 every month on the 29th",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-02-28",
+    "repeats": "every month on the 29th"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-02-28 08:00",
+     "result": "- [ ] a 📅 2027-03-29 🔁 every month on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "weekly over a year end",
+   "line": "- [ ] a ⏰ 2026-12-28 09:00 📅 2026-12-28 🔁 every week",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2026-12-28",
+    "reminder": "2026-12-28 09:00",
+    "repeats": "every week"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2026-12-28 10:00",
+     "result": "- [ ] a ⏰ 2027-01-04 09:00 📅 2027-01-04 🔁 every week"
+    }
+   ]
+  },
+  {
+   "name": "daily into a leap day",
+   "line": "- [ ] a 📅 2028-02-28 🔁 every day",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2028-02-28",
+    "repeats": "every day"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2028-02-28 08:00",
+     "result": "- [ ] a 📅 2028-02-29 🔁 every day"
+    }
+   ]
+  },
+  {
+   "name": "yearly from 29 February remembers the day",
+   "line": "- [ ] a 📅 2028-02-29 🔁 every year",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2028-02-29",
+    "repeats": "every year"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2028-02-29 08:00",
+     "result": "- [ ] a 📅 2029-02-28 🔁 every February on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "29 February rests on the 28th",
+   "line": "- [ ] a 📅 2029-02-28 🔁 every February on the 29th",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2029-02-28",
+    "repeats": "every February on the 29th"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2029-02-28 08:00",
+     "result": "- [ ] a 📅 2030-02-28 🔁 every February on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "29 February comes back in a leap year",
+   "line": "- [ ] a 📅 2031-02-28 🔁 every February on the 29th",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2031-02-28",
+    "repeats": "every February on the 29th"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2031-02-28 08:00",
+     "result": "- [ ] a 📅 2032-02-29 🔁 every February on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "2100 is not a leap year",
+   "line": "- [ ] a 📅 2099-02-28 🔁 every February on the 29th",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2099-02-28",
+    "repeats": "every February on the 29th"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2099-02-28 08:00",
+     "result": "- [ ] a 📅 2100-02-28 🔁 every February on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "29 February completed years late",
+   "line": "- [ ] a 📅 2028-02-29 🔁 every year",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2028-02-29",
+    "repeats": "every year"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2032-02-28 08:00",
+     "result": "- [ ] a 📅 2032-02-29 🔁 every February on the 29th"
+    }
+   ]
+  },
+  {
+   "name": "a plain yearly 28 February stays on the 28th",
+   "line": "- [ ] a 📅 2031-02-28 🔁 every year",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2031-02-28",
+    "repeats": "every year"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2031-02-28 08:00",
+     "result": "- [ ] a 📅 2032-02-28 🔁 every year"
+    }
+   ]
+  },
+  {
+   "name": "the next occurrence is before the end",
+   "line": "- [ ] a 📅 2027-01-01 🔁 every day until 2027-01-03",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-01",
+    "repeats": "every day until 2027-01-03"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 08:00",
+     "result": "- [ ] a 📅 2027-01-02 🔁 every day until 2027-01-03"
+    }
+   ]
+  },
+  {
+   "name": "the next occurrence is on the end",
+   "line": "- [ ] a 📅 2027-01-02 🔁 every day until 2027-01-03",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-02",
+    "repeats": "every day until 2027-01-03"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-02 08:00",
+     "result": "- [ ] a 📅 2027-01-03 🔁 every day until 2027-01-03"
+    }
+   ]
+  },
+  {
+   "name": "the last occurrence stays completed",
+   "line": "- [ ] a 📅 2027-01-03 🔁 every day until 2027-01-03",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-03",
+    "repeats": "every day until 2027-01-03"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-03 08:00",
+     "result": "- [x] a 📅 2027-01-03 🔁 every day until 2027-01-03"
+    }
+   ]
+  },
+  {
+   "name": "overdue with every occurrence past",
+   "line": "- [ ] a 📅 2027-01-01 🔁 every week until 2027-01-31",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-01",
+    "repeats": "every week until 2027-01-31"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-03-01 08:00",
+     "result": "- [x] a 📅 2027-01-01 🔁 every week until 2027-01-31"
+    }
+   ]
+  },
+  {
+   "name": "an end before the due date",
+   "line": "- [ ] a 📅 2027-03-05 🔁 every week until 2027-03-01",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-03-05",
+    "repeats": "every week until 2027-03-01"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-03-05 08:00",
+     "result": "- [x] a 📅 2027-03-05 🔁 every week until 2027-03-01"
+    }
+   ]
+  },
+  {
+   "name": "monthly with an end keeps the end",
+   "line": "- [ ] a 📅 2027-01-31 🔁 every month until 2027-06-30",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-31",
+    "repeats": "every month until 2027-06-30"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-31 08:00",
+     "result": "- [ ] a 📅 2027-02-28 🔁 every month on the last until 2027-06-30"
+    }
+   ]
+  },
+  {
+   "name": "a named month day with an end",
+   "line": "- [ ] a 📅 2027-01-30 🔁 every month on the 30th until 2027-02-27",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-30",
+    "repeats": "every month on the 30th until 2027-02-27"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-30 08:00",
+     "result": "- [x] a 📅 2027-01-30 🔁 every month on the 30th until 2027-02-27"
+    }
+   ]
+  },
+  {
+   "name": "yearly with an end",
+   "line": "- [ ] a 📅 2027-05-01 🔁 every year until 2028-05-01",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-05-01",
+    "repeats": "every year until 2028-05-01"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-05-01 08:00",
+     "result": "- [ ] a 📅 2028-05-01 🔁 every year until 2028-05-01"
+    }
+   ]
+  },
+  {
+   "name": "29 February with an end",
+   "line": "- [ ] a 📅 2028-02-29 🔁 every year until 2029-03-01",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2028-02-29",
+    "repeats": "every year until 2029-03-01"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2028-02-29 08:00",
+     "result": "- [ ] a 📅 2029-02-28 🔁 every February on the 29th until 2029-03-01"
+    }
+   ]
+  },
+  {
+   "name": "the reminder keeps its distance with an end",
+   "line": "- [ ] a ⏰ 2026-12-31 18:00 📅 2027-01-01 🔁 every week until 2027-02-01",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": true,
+    "due": "2027-01-01",
+    "reminder": "2026-12-31 18:00",
+    "repeats": "every week until 2027-02-01"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 08:00",
+     "result": "- [ ] a ⏰ 2027-01-07 18:00 📅 2027-01-08 🔁 every week until 2027-02-01"
+    }
+   ]
+  },
+  {
+   "name": "an impossible end date",
+   "line": "- [ ] a 📅 2027-01-01 🔁 every week until 2027-02-30",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": false,
+    "due": "2027-01-01",
+    "repeats": "every week until 2027-02-30"
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-08"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2027-01-01 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "an end written in words",
+   "line": "- [ ] a 📅 2027-01-01 🔁 every week until June",
+   "read": {
+    "text": "a",
+    "done": false,
+    "writable": false,
+    "due": "2027-01-01",
+    "repeats": "every week until June"
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a repeat marker with a variation selector",
+   "line": "- [ ] a 📅 2026-12-25 🔁\ufe0f every day",
+   "read": {
+    "text": "a 📅 2026-12-25 🔁\ufe0f every day",
+    "done": false,
+    "writable": false
+   },
+   "writes": [
+    {
+     "schedule": {
+      "due": "2027-01-01"
+     },
+     "result": null
+    }
+   ],
+   "completes": [
+    {
+     "now": "2026-12-25 08:00",
+     "result": null
+    }
+   ]
+  },
+  {
+   "name": "a weekly rule that names its day",
+   "line": "- [ ] a 📅 2027-01-07 🔁 every week on Monday",
+   "read": {
+    "text": "a",
+    "due": "2027-01-07",
+    "repeats": "every week on Monday",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2027-01-11 🔁 every week on Monday"
+    }
+   ]
+  },
+  {
+   "name": "a monthly rule moved earlier meets its day again",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2027-01-15 🔁 every month on the 15th"
+    }
+   ]
+  },
+  {
+   "name": "a yearly rule that names its day",
+   "line": "- [ ] a 📅 2027-03-10 🔁 every March on the 3rd until 2029-01-01",
+   "read": {
+    "text": "a",
+    "due": "2027-03-10",
+    "repeats": "every March on the 3rd until 2029-01-01",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-01 12:00",
+     "result": "- [ ] a 📅 2028-03-03 🔁 every March on the 3rd until 2029-01-01"
+    }
+   ]
+  },
+  {
+   "name": "an occurrence moved earlier counts from its original day",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-15",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th, moved from 2027-01-15",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": "- [ ] a 📅 2027-02-15 🔁 every month on the 15th"
+    }
+   ]
+  },
+  {
+   "name": "the final occurrence moved earlier ends there",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th until 2027-01-15, moved from 2027-01-15",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th until 2027-01-15, moved from 2027-01-15",
+    "done": false,
+    "writable": true
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": "- [x] a 📅 2027-01-10 🔁 every month on the 15th until 2027-01-15, moved from 2027-01-15"
+    }
+   ]
+  },
+  {
+   "name": "an original day before the date makes no sense",
+   "line": "- [ ] a 📅 2027-01-10 🔁 every month on the 15th, moved from 2027-01-01",
+   "read": {
+    "text": "a",
+    "due": "2027-01-10",
+    "repeats": "every month on the 15th, moved from 2027-01-01",
+    "done": false,
+    "writable": false
+   },
+   "writes": [],
+   "completes": [
+    {
+     "now": "2027-01-10 12:00",
+     "result": null
+    }
+   ]
+  }
+ ]
+}

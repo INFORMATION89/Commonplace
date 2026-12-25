@@ -176,6 +176,32 @@ struct ModelFilingSafetyTests {
         #expect(NoteDrop.decide(session.current, tokens: [stale]) == .foreign)
     }
 
+    @Test func aDropOnRecentlyDeletedDeletesTheNotesDraggedNotTheOpenOne() async {
+        let session = NoteDragSession()
+        let rig = rig()
+        await rig.model.start()
+        await rig.model.openNote("root")
+        session.begin(["trip"])
+        #expect(NoteDrop.deleting(session.current, tokens: ["other"]).isEmpty)
+        #expect(NoteDrop.deleting(nil, tokens: [session.token]).isEmpty)
+        await rig.model.deleteNotes(NoteDrop.deleting(session.current, tokens: [session.token]))
+        #expect(rig.store.notes["trip"] == nil)
+        #expect(rig.store.notes["root"] != nil)
+        #expect(rig.model.openID == "root")
+        await rig.model.undoLast()
+        #expect(rig.store.notes["trip"] != nil)
+    }
+
+    @Test func theChosenFolderIsTheOneTheSidebarShows() async {
+        let rig = rig()
+        await rig.model.start()
+        #expect(rig.model.chosenFolder == nil)
+        await rig.model.showScope(.binder("Travel"))
+        #expect(rig.model.chosenFolder == "Travel")
+        await rig.model.showTasks()
+        #expect(rig.model.chosenFolder == nil)
+    }
+
     @Test func severalNotesAreRefusedWhole() async {
         let session = NoteDragSession()
         session.begin(["trip", "root"])
@@ -304,9 +330,9 @@ struct ModelFilingSafetyTests {
         let rig = rig()
         await rig.model.start()
         await rig.model.createBook(named: "Japan", under: "Travel")
-        await rig.model.showContainer("Travel/Japan")
+        await rig.model.jumpToContainer("Travel/Japan")
         #expect(rig.model.scope == .book("Travel/Japan"))
-        await rig.model.showContainer("Travel")
+        await rig.model.jumpToContainer("Travel")
         #expect(rig.model.scope == .binder("Travel"))
     }
 }

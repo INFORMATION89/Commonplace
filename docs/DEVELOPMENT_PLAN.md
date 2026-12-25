@@ -62,6 +62,10 @@ See [desktop research](DESKTOP_DESIGN_RESEARCH.md) and D-032.
 
 Continue developing the original List while researching Canvas. Both remain available on Android and desktop. All Notes covers the full library. Home, the desk, is the main view of the library and fills itself; people arrange what is there. List work can proceed independently of layout storage and canvas implementation. See the [cross-platform comparison](LIST_AND_CANVAS.md) for proposed interactions and work boundaries.
 
+### Current order: Mac 1.0 first (2026-12-25)
+
+[D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator) fixes the Mac 1.0 list, the one-week Mac freeze that follows, the Android then Windows order and what moves to 1.1. It wins over the roadmap below where they differ.
+
 ## 1. Product delivery roadmap (active order)
 
 Each slice delivers an observable end-to-end workflow; build only the core, UI and integration needed. Order is not blanket approval of feature designs or releases. An isolated prototype may validate a later risk early.

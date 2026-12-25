@@ -56,20 +56,19 @@ struct AppearanceControls<Header: View>: View {
     Form {
       Section { header }
       Section("Style") {
-        StyleCards(model: model, presets: look.presets, chosen: look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
-        if owns("preset") {
-          Button("Use Inherited Style") { model.style(scope, "preset", .none) }
-        }
+        if scope != .application { inheritedRow.arrives() }
+        StyleCards(model: model, presets: look.presets, chosen: scope != .application && !owns("preset") ? "" : look.settings["preset"]?.value.string ?? "", layout: styleLayout) { model.style(scope, "preset", .text($0)) }
       }
       Section("Typography") {
-        FontRow(model: model, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
+        FontRow(model: model, scope: scope, inspector: styleLayout == .rows, value: bodyFont, own: bodyFontOwned) { model.style(scope, role: "body", "family", $0) }
         if whole, let size = look.settings["bodySize"]?.value.double {
-          NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize")) { model.style(scope, "bodySize", $0) }
+          NumberRow(label: "Text Size", value: size, range: model.catalogue.bodySize.min...model.catalogue.bodySize.max, step: model.catalogue.bodySize.step, own: owns("bodySize") && size != look.settings["bodySize"]?.preset?.double) { model.style(scope, "bodySize", $0) }
+            .arrives()
         }
       }
       if whole {
         Section("Layout") {
-          LookSliders(model: model, scope: scope)
+          LookSliders(model: model, scope: scope).arrives()
         }
         Section("Color") {
           ThreeStops(label: "Color Use", options: model.catalogue.treatments, selection: look.settings["treatment"]?.value.string ?? "", own: owns("treatment"),
@@ -78,9 +77,9 @@ struct AppearanceControls<Header: View>: View {
             .help("Text colors are adjusted where needed so they stay readable in light and dark.")
         }
         // A saved style is applied to the open note, so it is offered only where that is the scope.
-        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true } }
+        if scope == .document { Button("Save as Style…") { presetName = ""; saving = true }.arrives() }
       } else {
-        Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary)
+        Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary).arrives()
       }
       Section {
         let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Notebook" : "Reset This Note"
@@ -89,6 +88,7 @@ struct AppearanceControls<Header: View>: View {
       }
     }
     .formStyle(.grouped)
+    .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: scope)
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
     .alert("Save as Style", isPresented: $saving) {
@@ -96,6 +96,25 @@ struct AppearanceControls<Header: View>: View {
       Button("Save") { model.send("savePreset", ["label": presetName]) }
       Button("Cancel", role: .cancel) {}
     } message: { Text("Keeps this note’s type and spacing as a style you can reuse in this library.") }
+  }
+
+  /// The style this scope would have with no choice of its own, and where it comes from.
+  private var inheritedRow: some View {
+    let setting = look.settings["preset"], selected = !owns("preset")
+    let id = (selected ? setting?.value : setting?.preset)?.string ?? ""
+    let parent: Scope = scope == .notebook ? .application : .notebook
+    let source = model.appearance(for: parent).settings["preset"]?.from.flatMap(Scope.init(rawValue:)) ?? .application
+    let detail = [look.presets.first { $0.id == id }?.label, source.label].compactMap { $0 }.joined(separator: " · ")
+    return Button { if !selected { model.style(scope, "preset", .none) } } label: {
+      HStack(spacing: Metric.gap) {
+        Text("Inherited")
+        Spacer()
+        Text(detail).foregroundStyle(.secondary).lineLimit(1)
+      }
+      .styleSelection(selected)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private var bodyFont: String { look.roles["body"]?["family"]?.value.string ?? "" }
@@ -139,35 +158,13 @@ private struct StyleCards: View {
     }
   }
 
-  /// What each built-in style is for; a style the person saved says only that.
-  private static let summaries = [
-    "everyday": "Clean and versatile", "editorial": "Classic serif, long-form writing",
-    "journal": "Personal and relaxed", "technical": "Precise and monospaced",
-  ]
-
-  /// The name in the style's typeface, what it is for under it, and the check
-  /// at the trailing edge, in the same place for every row.
   private func row(_ preset: Appearance.Preset) -> some View {
     let selected = preset.id == chosen
-    let summary = Self.summaries[preset.id] ?? "Saved style"
     return Button { choose(preset.id) } label: {
-      HStack(spacing: Metric.gap) {
-        VStack(alignment: .leading, spacing: 1) {
-          name(preset).lineLimit(1).truncationMode(.tail)
-          Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        checkmark(selected)
-      }
-      .padding(.vertical, Metric.styleRow.padding)
-      .padding(.horizontal, Metric.gap)
-      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
-      .contentShape(.rect)
+      name(preset).lineLimit(1).truncationMode(.tail).styleSelection(selected)
     }
     .buttonStyle(.plain)
-    .help(summary)
     .accessibilityLabel("\(preset.label) style")
-    .accessibilityHint(summary)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
@@ -226,6 +223,25 @@ private struct StyleCards: View {
   }
 }
 
+/// A quiet fill marks the chosen style row, with an outline when the Mac asks for more contrast.
+private struct StyleSelection: ViewModifier {
+  let selected: Bool
+  @Environment(\.colorSchemeContrast) private var contrast
+  func body(content: Content) -> some View {
+    content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, Metric.styleRow.padding)
+      .padding(.horizontal, Metric.gap)
+      .background(selected ? Color.accentColor.opacity(Metric.styleRow.tint) : Color.clear, in: .rect(cornerRadius: Metric.corner))
+      .overlay { if selected && contrast == .increased { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(Color.accentColor) } }
+      .contentShape(.rect)
+  }
+}
+
+private extension View {
+  func styleSelection(_ selected: Bool) -> some View { modifier(StyleSelection(selected: selected)) }
+}
+
 extension EditorModel {
   func palette(_ id: String) -> Palette? { appearance.palettes.first { $0.id == id } ?? catalogue.palettes.first { $0.id == id } }
 }
@@ -254,6 +270,16 @@ private extension View {
 /// note on hover or arrow keys. Leaving without choosing restores the font.
 private struct FontRow: View {
   @Bindable var model: EditorModel
+  let scope: Scope
+  /// The inspector's list can be opened from outside, through the model. Any other row keeps its own state, so two
+  /// rows never open together.
+  let inspector: Bool
+  @State private var ownList = false
+  /// The list is waiting for the page before it opens.
+  @State private var waiting = false
+  private var listOpen: Binding<Bool> {
+    Binding(get: { inspector ? model.fontMenu : ownList }, set: { if inspector { model.fontMenu = $0 } else { ownList = $0 } })
+  }
   let value: String
   let own: Bool
   let change: (Plain) -> Void
@@ -263,7 +289,15 @@ private struct FontRow: View {
     // the typeface previews live in the list the button opens.
     let label = model.catalogue.families.first { $0.id == value }?.label ?? value
     LabeledContent("Font") {
-      Button { model.fontMenu = true } label: {
+      // A list closed a moment ago may not have reached the page: the new one starts from its choice.
+      Button {
+        waiting = true
+        Task {
+          await model.stylesSent()
+          waiting = false
+          listOpen.wrappedValue = true
+        }
+      } label: {
         // What a pop-up beside it draws: the value in the primary colour and a round chevron badge.
         HStack(spacing: Metric.popUpGap) {
           Text(label).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
@@ -273,17 +307,19 @@ private struct FontRow: View {
         .padding(.trailing, Metric.popUpInset).frame(height: Metric.popUpHeight)
       }
       .buttonStyle(.plain)
+      .disabled(waiting)
       .accessibilityLabel("Font").accessibilityValue(label)
     }
     // Anchored to the whole row, so it stays put whatever the name or the arrow beside it does.
-    .popover(isPresented: $model.fontMenu, arrowEdge: .leading) {
-      FontList(model: model, original: value, own: own, change: change) { model.fontMenu = false }
+    .popover(isPresented: listOpen, arrowEdge: .leading) {
+      FontList(model: model, scope: scope, original: value, own: own, change: change) { listOpen.wrappedValue = false }
     }
   }
 }
 
 private struct FontList: View {
   let model: EditorModel
+  let scope: Scope
   let original: String
   let own: Bool
   let change: (Plain) -> Void
@@ -292,6 +328,10 @@ private struct FontList: View {
   @State private var chosen = false
   /// The font when the list opened. The values passed in follow the previews.
   @State private var opened: (font: String, own: Bool)?
+  /// The note the list opened on: a font is never put back into another one.
+  @State private var session: String?
+  /// This list's preview: it ends and restores only that one.
+  @State private var preview: Int?
   /// Opening the list must not count as a change of font.
   @State private var touched = false
   @State private var filter = ""
@@ -315,9 +355,7 @@ private struct FontList: View {
           if own {
             Section {
               Button("Use Inherited Value") {
-                chosen = true
-                change(.none)
-                close()
+                commit(.none)
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("fontUseInherited")
@@ -344,9 +382,13 @@ private struct FontList: View {
         .scrollContentBackground(.hidden)
         .overlay { if shown.isEmpty && moreFonts { Text("No matching fonts").foregroundStyle(.secondary).allowsHitTesting(false) } }
         .onAppear {
-          if opened == nil { opened = (original, own) }
-          current = original
-          DispatchQueue.main.async { scroll.scrollTo(original, anchor: .center) }
+          if opened == nil {
+            let started = model.beginPreview(scope: scope, role: "body", font: original, own: own)
+            (preview, opened, touched, session) = (started.id, (started.font, started.own), started.changed, started.target.session)
+          }
+          let font = opened?.font ?? original
+          current = font
+          DispatchQueue.main.async { scroll.scrollTo(font, anchor: .center) }
         }
         .onChange(of: current) { _, id in if let id { scroll.scrollTo(id) } }
       }
@@ -354,15 +396,18 @@ private struct FontList: View {
     .frame(width: Metric.fontList.width, height: Metric.fontList.height)
     // The pointer leaving the list ends the preview at once: the font is back, not after a delay.
     .onContinuousHover { phase in
-      guard case .ended = phase, !chosen, touched, let opened else { return }
+      guard case .ended = phase, !chosen, touched, let opened, session == model.openSession() else { return }
       restore()
       touched = false
       current = opened.font
     }
-    .onChange(of: current) { _, id in if let id, !chosen, id != opened?.font || touched { touched = true; change(.text(id)) } }
+    .onChange(of: current) { _, id in if let id, !chosen, session == model.openSession(), id != opened?.font || touched { touched = true; model.previewFont(preview) { change(.text(id)) } } }
     .onKeyPress(.return) { choose(current); return .handled }
     .onExitCommand { restore(); close() }
-    .onDisappear { if !chosen { restore() } }
+    .onDisappear {
+      if !chosen { restore() }
+      model.endPreview(preview)
+    }
   }
   /// By family or by the name this Mac shows for it.
   private func matches(_ id: String) -> Bool {
@@ -401,13 +446,23 @@ private struct FontList: View {
   }
   private func choose(_ id: String?) {
     guard let id else { return }
+    commit(.text(id))
+  }
+  /// Keeps `value` as this scope's font, or `.none` for the inherited one, and closes the list.
+  private func commit(_ value: Plain) {
     chosen = true
-    change(.text(id))
+    // Another list has taken over: the choice still counts, so this one takes the preview back to send it.
+    if !model.isPreviewing(preview) {
+      preview = model.beginPreview(scope: scope, role: "body", font: opened?.font ?? original, own: opened?.own ?? own).id
+    }
+    model.previewFont(preview) { change(value) }
+    // Now, not when the list has finished closing: quitting in between would lose the choice.
+    model.endPreview(preview)
     close()
   }
   private func restore() {
-    guard touched, let opened else { return }
-    change(opened.own ? .text(opened.font) : .none)
+    guard !chosen, touched, let opened, session == model.openSession() else { return }
+    model.previewFont(preview) { change(opened.own ? .text(opened.font) : .none) }
   }
 }
 
@@ -446,7 +501,8 @@ struct LookSliders: View {
         // The catalogue's name is shared with the editor; the Mac panel says what the choice changes.
         ThreeStops(label: name == "column" ? "Column Width" : choice.label, options: choice.options, selection: current ?? "regular",
           own: model.appearance(for: scope).settings[name]?.from == scope.rawValue,
-          preset: model.appearance(for: scope).settings[name]?.preset?.string,
+          // With nothing inherited the page draws the regular stop.
+          preset: model.appearance(for: scope).settings[name]?.preset?.string ?? "regular",
           change: { model.style(scope, name, .text($0)) }, reset: { model.style(scope, name, .none) })
       }
     }
@@ -469,7 +525,7 @@ private struct ThreeStops: View {
       HStack {
         Text(label)
         Spacer()
-        ResetButton(shown: own, action: reset)
+        ResetButton(shown: own && selection != preset, action: reset)
       }
       Slider(value: Binding(get: { Double(index) }, set: {
         // Compared with the stop last chosen, not the one shown: that only catches up after the change has travelled.
@@ -517,9 +573,10 @@ private struct PaletteRow: View {
         .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
         if scope == .document, look.automatic {
           Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette")
+            .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette").arrives()
         }
       }
+      .animation(Motion.still ? nil : .easeIn(duration: Timing.arrive), value: look.automatic)
     }
   }
 }

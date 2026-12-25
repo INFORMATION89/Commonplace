@@ -3,7 +3,7 @@ import Foundation
 /// The evaluation library as the window uses it: the notes model, the list's own state and the page's pictures.
 @MainActor final class Library {
   let notes: NotesModel
-  let sidebar = SidebarState()
+  let sidebar: SidebarState
   let pictures: AttachmentScheme
   /// The folder the notes' library-relative paths start from (for Show in Finder); nil when not known.
   let folder: URL?
@@ -15,5 +15,7 @@ import Foundation
     self.notes = notes
     self.pictures = pictures
     self.folder = folder
+    sidebar = SidebarState(library: folder?.path ?? "")
+    if !sidebar.preferences.includeNested { Task { await notes.setIncludesNested(false) } }
   }
 }

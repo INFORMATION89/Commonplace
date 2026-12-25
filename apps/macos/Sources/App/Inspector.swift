@@ -9,25 +9,32 @@ struct Inspector: View {
   var body: some View {
     VStack(spacing: 0) {
       // The tabs stay in place in every pane, search included, so the system can slide the selection between them.
-      // Keep the explicit closure: Swift 6.3 (CI's Xcode) crashes compiling `set: show`.
-      Picker("Panel", selection: Binding(get: { model.pane }, set: { show($0) })) {
-        ForEach([Pane.info, .outline, .appearance, .find]) { pane in
-          Image(systemName: pane.symbol).accessibilityLabel(pane.label).help(pane.label).tag(pane)
+      tabs
+        .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
+      Divider()
+      // One stack, not a Group: the frame and fade below apply to the pane as a whole. A Group gives them to each
+      // of its parts, and a pane of two parts (Search) then splits the height between them.
+      VStack(spacing: 0) {
+        switch model.pane {
+        case .find: SearchPane(model: model) { window?.closeSearch() }
+        case .outline: OutlinePane(model: model)
+        case .info: InfoPane(model: model, notes: notes)
+        case .appearance: AppearancePane(model: model)
         }
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
-      Divider()
-      switch model.pane {
-      case .find: SearchPane(model: model) { window?.closeSearch() }
-      case .outline: OutlinePane(model: model)
-      case .info: InfoPane(model: model, notes: notes)
-      case .appearance: AppearancePane(model: model)
-      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .arriving(model.pane)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
   }
+
+  /// The four tabs: the shared sliding glass switch (the plain segmented picker before macOS 26). Search goes through
+  /// `searchInInspector`, which also opens the inspector and takes the keyboard; choosing Search again takes it once more.
+  private var tabs: some View {
+    GlassSwitch(label: "Panel", options: Self.panes.map { GlassSwitchOption(value: $0, name: $0.label, symbol: $0.symbol) },
+      selection: model.pane, again: { pane in if pane == .find { window?.searchInInspector() } }) { pane in show(pane) }
+  }
+  private static let panes: [Pane] = [.info, .outline, .appearance, .find]
 
   private func show(_ pane: Pane) {
     if pane == .find { window?.searchInInspector(); return }
@@ -69,11 +76,8 @@ struct SearchPane: View {
         Button("Done", action: close)
       }
       HStack {
-        Picker("Matching", selection: option("fuzzy", \.fuzzy)) {
-          Text("Similar").tag(true)
-          Text("Exact").tag(false)
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        GlassSwitch(label: "Matching", options: [GlassSwitchOption(value: true, name: "Similar"), GlassSwitchOption(value: false, name: "Exact")],
+          selection: search.query.fuzzy, fills: false) { fuzzy in model.send("search", ["fuzzy": fuzzy, "text": text]) }
         Menu {
           Toggle("Match Case", isOn: option("matchCase", \.matchCase))
           Toggle("Match Accents", isOn: option("matchAccents", \.matchAccents))
@@ -102,7 +106,7 @@ struct SearchPane: View {
       }
       Text(status(search)).font(.callout).foregroundStyle(.secondary)
     }
-    .padding(.horizontal, PaneLayout.margin).padding(.vertical, Metric.gap)
+    .padding(.horizontal, PaneLayout.margin).padding(.top, Metric.paneInset).padding(.bottom, Metric.gap)
     ScrollViewReader { scroll in
       List {
         ForEach(search.groups) { group in
@@ -186,7 +190,7 @@ struct OutlinePane: View {
             .background(index == model.section ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
           }
         }
-        .padding(.horizontal, PaneLayout.margin - Metric.gap / 2).padding(.vertical, Metric.gap)
+        .padding(.horizontal, PaneLayout.margin - Metric.gap / 2).padding(.top, Metric.paneInset).padding(.bottom, Metric.gap)
       }
     }
   }
@@ -199,11 +203,14 @@ struct InfoPane: View {
   var notes: NotesModel?
   var body: some View {
     Form {
-      Section("Writing") {
-        LabeledContent("Words", value: model.statistics.words.formatted())
-        LabeledContent("Characters", value: model.statistics.characters.formatted())
-        LabeledContent("Reading time", value: "\(model.statistics.minutes) min")
-        LabeledContent("Headings", value: model.outline.count.formatted())
+      // With no note open the page still holds the last one's counts, so none are shown.
+      if notes.map({ $0.openID != nil }) ?? true {
+        Section("Writing") {
+          LabeledContent("Words", value: model.statistics.words.formatted())
+          LabeledContent("Characters", value: model.statistics.characters.formatted())
+          LabeledContent("Reading time", value: "\(model.statistics.minutes) min")
+          LabeledContent("Headings", value: model.outline.count.formatted())
+        }
       }
       if let notes {
         Section("Note") {
@@ -211,9 +218,13 @@ struct InfoPane: View {
           LabeledContent("Status", value: saved(notes))
           LabeledContent("Sync", value: "Off")
             .help("Saved on this Mac in the evaluation library; nothing is synced.")
+          if let id = notes.openID, notes.openHasStableID { sticky(id, notes) }
         }
         if let modified = notes.openModified {
-          Section("Dates") { LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened)) }
+          Section("Dates") {
+            LabeledContent("Created", value: notes.openCreated?.formatted(date: .long, time: .shortened) ?? "Unknown")
+            LabeledContent("Last Edited", value: modified.formatted(date: .long, time: .shortened))
+          }
         }
       } else {
         Section("Practice Note") {
@@ -228,6 +239,19 @@ struct InfoPane: View {
     .formStyle(.grouped)
     .contentMargins(.bottom, Metric.gap, for: .scrollContent)
     .scrollContentBackground(.hidden)
+  }
+  @ViewBuilder private func sticky(_ id: String, _ notes: NotesModel) -> some View {
+    Toggle("Sticky", isOn: Binding(get: { notes.details.stickies[id] != nil },
+      set: { on in Task { await notes.setSticky(id, on) } }))
+    if let sticky = notes.details.stickies[id] {
+      let chosen = sticky.tint == nil ? "" : sticky.paper.id
+      Picker("Sticky Color", selection: Binding(get: { chosen }, set: { tint in Task { await notes.setTint(tint.isEmpty ? nil : tint, of: id) } })) {
+        Text("Use Inherited").tag("")
+        ForEach(Sticky.papers) { paper in
+          Label { Text(paper.name) } icon: { Image(nsImage: StickyMenu.swatch(paper)) }.tag(paper.id)
+        }
+      }
+    }
   }
   /// The library and, inside it, the note's folders.
   private func location(_ notes: NotesModel) -> String {

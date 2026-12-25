@@ -1,7 +1,8 @@
 import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
-import { assets as limits } from "./config.mjs";
+import { assets as limits, tasks, taskChips } from "./config.mjs";
+import { readRepeat } from "./tasks.mjs";
 
 // What the surrounding editor supplies to widgets. Widgets never reach a
 // platform host directly.
@@ -33,14 +34,9 @@ export class Marker extends WidgetType {
 export class Checkbox extends WidgetType {
   constructor(done) { super(); this.done = done; }
   eq(other) { return other.done === this.done; }
-  // Kept and changed in place, so checking it can animate; a fresh element would just appear.
-  updateDOM(dom, view, previous) {
+  // Kept and changed in place, so its mark can fade; a fresh element just appears.
+  updateDOM(dom) {
     dom.setAttribute("aria-checked", String(this.done));
-    if (previous.done !== this.done) {
-      dom.classList.remove("toggled");
-      void dom.offsetWidth;
-      dom.classList.add("toggled");
-    }
     return true;
   }
   toDOM(view) {
@@ -49,6 +45,91 @@ export class Checkbox extends WidgetType {
     return box;
   }
   ignoreEvent() { return true; }
+}
+
+const sayDate = ({ date, timed }) => date.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric",
+  year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric", ...(timed && { hour: "numeric", minute: "2-digit" }) });
+
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const dayWords = date => {
+  const now = new Date(), day = offset => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  const near = [[0, taskChips.today], [1, taskChips.tomorrow], [-1, taskChips.yesterday]].find(([offset]) => sameDay(date, day(offset)));
+  return near?.[1] ?? date.toLocaleDateString(undefined, { month: "long", day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+const timeWords = date => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+// A rule in the words the app's list uses, with its last day said on hover. The day an occurrence was moved from
+// is not said. Chips are drawn only for a rule `readRepeat` can read.
+const repeatWords = stored => {
+  const read = readRepeat(stored), words = read ? taskChips.repeatNames[read.frequency] : stored;
+  const [year, month, day] = read?.until?.split("-").map(Number) ?? [];
+  const end = read?.until ? `, ${taskChips.until} ${dayWords(new Date(year, month - 1, day))}` : "";
+  return { words, label: `${taskChips.repeats} ${words.toLowerCase()}` + end };
+};
+// What each chip shows, and what it says to VoiceOver and on hover.
+const chipList = ({ due, reminder, repeats, completed }) => {
+  const list = [], dated = ({ date, timed }) => dayWords(date) + (timed ? `, ${timeWords(date)}` : "");
+  const said = (verb, { date, timed }) => `${verb} ${dayWords(date)}${timed ? ` ${taskChips.at} ${timeWords(date)}` : ""}`;
+  if (due) list.push({ icon: "due", words: dated(due), label: said(taskChips.due, due) });
+  if (reminder) list.push({ icon: "reminder", label: said(taskChips.reminds, reminder),
+    words: due && reminder.timed && sameDay(due.date, reminder.date) ? timeWords(reminder.date) : dated(reminder) });
+  if (repeats) list.push({ icon: "repeats", ...repeatWords(repeats) });
+  if (completed) list.push({ icon: "completed", words: dated(completed), label: said(taskChips.completed, completed) });
+  return list;
+};
+const glyph = path => {
+  const drawing = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+  const picture = drawing("svg"), line = drawing("path");
+  picture.setAttribute("viewBox", tasks.symbolBox);
+  picture.setAttribute("aria-hidden", "true");
+  line.setAttribute("d", path);
+  picture.append(line);
+  return picture;
+};
+
+// The deadline first, then the reminder, whatever order the line stores them in.
+export class TaskDates extends WidgetType {
+  constructor(fields, chips = false, selected = false) {
+    super();
+    const { due, reminder, repeats, completed } = fields;
+    this.list = chips ? chipList(fields) : [];
+    this.words = [due && `Due ${sayDate(due)}`, reminder && `Reminder ${sayDate(reminder)}`, repeats && `Repeats ${repeats}`,
+      completed && `Completed ${sayDate(completed)}`].filter(Boolean);
+    this.text = chips ? this.list.map(chip => chip.label).join(", ") : this.words.join(" · ");
+    this.shown = JSON.stringify(this.list);
+    Object.assign(this, { chips, selected });
+  }
+  eq(other) { return other.text === this.text && other.shown === this.shown && other.chips === this.chips && other.selected === this.selected; }
+  // Selecting keeps the chips themselves, so the click that selects them still lands on one.
+  updateDOM(dom) {
+    if (!this.chips || dom.dataset.shown !== this.shown) return false;
+    dom.toggleAttribute("data-selected", this.selected);
+    return true;
+  }
+  toDOM() {
+    if (!this.chips) return element("span", { class: "task-dates" }, this.text);
+    // One piece to the caret. Each chip that has choices is a button, which is VoiceOver's way to them.
+    const node = element("span", { class: "task-dates task-chips", role: "group", "aria-label": this.text, "data-shown": this.shown });
+    if (this.selected) node.dataset.selected = "";
+    node.append(...this.list.map(({ icon, words, label }) =>
+      element("span", { class: "task-chip", title: label, "aria-label": label,
+        ...(icon === "completed" ? { role: "img" } : { role: "button", "aria-haspopup": "menu", "data-field": taskChips.fields[icon] }) },
+      glyph(taskChips.icons[icon]), words)));
+    return node;
+  }
+  // A click puts the caret there, which shows the line as written.
+  ignoreEvent() { return false; }
+}
+
+// Stands where a line's `#task` is written: the line shows in Tasks. Drawn by the style sheet.
+export class TaskSymbol extends WidgetType {
+  eq() { return true; }
+  toDOM() {
+    const mark = element("span", { class: "task-symbol", role: "img", "aria-label": tasks.symbolLabel, title: tasks.symbolLabel });
+    mark.append(glyph(tasks.symbolPath));
+    return mark;
+  }
+  ignoreEvent() { return false; }
 }
 
 export class Rule extends WidgetType {

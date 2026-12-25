@@ -68,7 +68,10 @@ fn create_edit_save_reopen_gives_exact_bytes() {
     let vault = library.open();
     let note = vault.create_note(Some("Groceries")).unwrap();
     assert_eq!(note.meta.path, "Groceries.md");
-    assert_eq!(note.text, format!("---\nid: {}\n---\n", note.meta.id));
+    let lines: Vec<&str> = note.text.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[1], format!("id: {}", note.meta.id));
+    assert!(lines[2].starts_with("created: ") && note.meta.created_ms.is_some());
 
     let text = format!("{}# Milk\n- [ ] eggs\t \n", note.text);
     let after = saved(vault.save_note(&note.meta.id, &text, &note.hash).unwrap());

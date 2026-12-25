@@ -39,7 +39,7 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 - The search field sits below the list title and actions. Search matches every word in titles or text in any order. All Notes searches the library. On Mac, starting inside a book defaults to that book. Show the scope and offer All Notes without retyping. [Owner-approved book navigation](../DECISIONS.md#d-032-addendum--browsing-books-on-mac) · Model: GPT-6.3 Astra.
 - **⌘F / Ctrl+F follows keyboard focus, never the pointer.** With focus in the list or sidebar it searches notes. With focus in the
   note it finds in the note. Clicking a column, or Escape from the note (below), moves focus there first.
-- Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note clears the search.
+- Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note where you are keeps the search and says “Created in …”; a new note that does not match is not added to the results. Type and color filters stay too, with the same message when they hide it. New Note Here in another place, or from Tasks, goes there and clears the search; Back returns it.
 - The search words live once, in the model, not in the view.
 
 ## 3. Escape and moving between columns
@@ -63,6 +63,8 @@ highlighted. Hover highlights the row under the pointer (every list does).
 | Row menu | Right-click or Control-click: Open, Rename, Pin or Unpin, Show in Finder (desktop), Delete | Long press |
 | Pin, Delete | Row menu. Delete key for deletion. | Swipe exposes configured actions. Mac defaults to Delete then Pin on the left swipe and Pin on the right swipe. |
 | Full swipe | Mac uses native row actions under D-100 and D-101. | On Mac the first configured action runs. A deletion offers Undo. |
+
+On Mac a row shows the title with its date (Show Dates, per Mac), the core's preview in Standard density (dropped when it only repeats the title) and the location only where it distinguishes notes. Pinned notes appear once, at the top, in every grouping. Search is one result list, newest first, whatever the grouping; clearing it restores the browsing order. Grouping and direction are saved per library.
 
 Pin, Unpin, Delete and Undo change **rows, not the whole list**: the row moves to Pinned in one animated move, and an undone delete puts the row back where it was.
 
@@ -138,3 +140,57 @@ The behaviour above is shared. The controls are each platform's own ([D-003](../
 Shared, built once: the writing area (CodeMirror), the library engine in the Rust core (saving, conflicts, search, looks, pins,
 date grouping, Recently Deleted), the command list, the design tokens' names. Not shared: the frame around them. Logic that
 Android or Windows would also need does not go in Swift.
+
+## Mac List: places and history (Batch 2, built, not yet verified live)
+
+- Browsing a binder lists its binders, then its books, above its notes, each with a symbol, name and note count. Click or Return opens one. A search shows notes only.
+- While searching inside a place, "In <place> | All Notes" sets the scope.
+- Back and Forward return to where a deliberate jump was made (a search result, Show in Binder, a child row, a new binder or book). Sidebar clicks and plain list selection are not recorded.
+- Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Binder and Show in Finder need the open note to be that one target.
+- The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
+
+## Mac Quick Sticky (built, never run)
+
+Model: Claude Sonnet 5.6. Depends on [contracts C and D](CORE_API.md#batch-2-additions-approved-d-114) for tint and destinations; Loose Notes capture alone needs neither.
+
+1. Opening creates nothing. The first real input creates one note, and the typed text is held in the window until that succeeds. A never-edited capture leaves no file.
+2. One save queue per draft, using the editor's normal save with `base_hash`. A conflict keeps both, as everywhere else.
+3. One editor per note: Open in Commonplace saves, hands the note over and closes the capture. If the main window already shows it, the capture brings that forward.
+4. Escape closes a child menu, then saves and closes the window. If it cannot save, the draft is kept; if the editor does not answer, the window stays once and says so. With the text in neither the note nor the draft, the window always stays, also when the main window takes the note over. Quitting waits once for that, or for a silent editor; a second quit goes through, and a later, new problem holds a quit again. The main editor and Quick Sticky are told separately. Typing not yet taken keeps the window or schedules another save. Command-Return saves and closes; a failed save keeps the window open and names the note.
+5. Unsaved text is also written to a private file in the State folder (never the library, never logged) until the save succeeds, and offered again after a restart. A draft that cannot be written is tried again on every take and save, and never stops the save to the library; "kept on this Mac" is said only when it is true. Two drafts are listed separately; retry reuses the note already created.
+6. Clearing a saved body never deletes the note.
+
+Built: `Notes/QuickDraft.swift` and `Notes/QuickSession.swift` (the rules, with tests), `App/QuickSticky.swift` (window) and `App/GlobalShortcut.swift`. Drafts are one file per capture in `State/drafts`; File › Unfinished Quick Stickies lists them, and Quick Sticky brings forward the capture on screen, else the first unsaved one, else starts a new one. After a successful Done or close the next one is new. A draft that cannot be saved into the note open in the main window is reported, kept, and set aside while that note stays open. A crash between making the note and recording it in the draft leaves that first note empty and the retry makes a second holding the text: text is never lost. The core's create cannot take a chosen id, so the gap stays. A capture whose note was removed or moved to Recently Deleted makes a new note; the deleted one is left as it is, to be restored or not.
+
+- The shortcut is unset until recorded in Settings › General, works only while Commonplace runs, and needs Command or Control. One already used by the menus or refused by the system is rejected. macOS does not report a shortcut another app already listens for, so both apps may react. The current shortcut is switched off while a new one is recorded.
+- While the Quick Sticky window has the keyboard, editor commands act on it, and the main window's note commands are greyed.
+- When the main window opens the capture's note, the capture saves and closes first.
+- Paper ([D-116](../DECISIONS.md)): the frame wears the paper and the page a light tint of it, a little stronger than an open sticky's. Color offers Use Inherited. A row, the open sticky and Quick Sticky show the same hue; converting to a note removes it.
+- Limits: The page's title field shows; a title typed there renames the note. Files cannot be added here; use Open in Commonplace. Looks chosen in this window are not saved.
+
+This changes where recovery data lives, so it needs the independent safety review before building is called done.
+
+## Mac Tasks and reminders (built, never run)
+
+Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task (from the list, a notification or the box in the note, with Undo; [D-116](../DECISIONS.md)) write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
+
+Model: Claude Sonnet 5.6. Inside a note, a task's dates read in words, deadline before reminder, also while the caret is in the task's title; they show exactly as written once the person goes into them or selects them (D-123). The stored text never changes, and markers that cannot be told apart or dates that do not exist stay as written. Schedule opens with the keyboard on the section asked for.
+
+- A scheduled notification stores only the note's id. An action finds the task by matching the alert's identifier against the note's current lines; none or several opens the note and changes nothing.
+- Rebuilds after saves are combined, unchanged waiting reminders are left alone, and nothing is cancelled or forgotten when a note could not be read.
+- Identical open lines in one note keep separate alerts that only open the note, and share one "Alert on this device" choice. The sheet says so.
+- macOS holds 64 waiting notifications. More are added while Commonplace is open (on a change, activation, wake, a new day or a clock change, and after the next one fires). Settings says how many of the upcoming ones are scheduled.
+- Rows ([D-124](../DECISIONS.md)): closed, they show the title, then date, note name and bell or repeat marks. Overdue has a red heading and date, and VoiceOver says Overdue. The selected row is open, with Date, Reminder, Repeat and Note menus; arrows move it. Double-click or Return renames; a double click on a closed row's date opens the date panel. ⌘Return or Note opens the note beside the list.
+- Headings show their count ("Today · 1"), read as "Today, 1 task".
+- Menus: Date offers None, Today, Tomorrow, This Weekend (the coming Saturday, when it is neither), Next Week (the calendar's first weekday) and Custom…, keeping a due time. Reminder offers only moments still to come. Repeat without a date also dates the task today; Date None also ends a repeat.
+- The date panel opens at its row, or beside the pointer from the menu bar. Unsaved choices are dropped when it closes.
+- New Task (row, button or command) types into the list; Today dates it today, Upcoming tomorrow. Return adds and starts another; leaving with words adds; Escape discards. Quitting with words adds them first.
+- Ticked rows wait about 2 seconds, restarted by each tick; changing view or search moves them at once. Completed is at the bottom, closed by default, and remembered.
+- "Alert on This Mac" shows what will happen. It is stored only when moved, once the line is saved, follows a line the app rewrites, and is dropped when its task is gone. A monthly rule is respelled when the due date changes.
+
+## 8. Moving, renaming and ordering binders and books (Mac, D-118)
+
+- **Commands.** Right-click a binder or book in the sidebar or the list: Rename…, Move To…, Move Up, Move Down, then Info. Move To… lists the library and every binder except the folder itself and what is inside it. Move Up and Down change only the saved order (`library.json` `order`), never a folder.
+- **Drag.** Drag a binder or book onto a binder to file it there, or onto the Binders heading for the top level. Books never accept a drop of a folder. Dropping onto itself, something inside it or where it already is, is refused before it looks accepted. Dragging notes is unchanged. Placing a folder between siblings by drag is not built: use Move Up and Down.
+- **Safety.** Every editor holding a note inside is saved (Quick Sticky lets go of it) or the move is refused. The folder moves in one step, then the roles, book entries, order and binder colors follow; an interrupted move is finished or dropped at the next launch from the folders alone. Undo moves it back. Nothing with the same name is replaced.
+- **Binder color.** Binder Info sets the binder's icon color from the Wada inks (Automatic by default), kept by path in `library.json`. It never changes a note or the writing palette.

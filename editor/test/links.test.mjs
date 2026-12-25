@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel } from "../src/links.mjs";
+import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel, readableLabel, addressParts, openDestination } from "../src/links.mjs";
+import { Slash } from "../src/slash.mjs";
 import { visual } from "../src/markdown.mjs";
 import { documentState, change } from "./support.mjs";
 
@@ -33,4 +34,46 @@ test("backslashes before a bracket or the end survive editing twice", () => {
     }
     assert.equal(documentState(text).field(visual).links.length, 1, text);
   }
+});
+
+test("generated labels are readable and never change the address", () => {
+  const cases = [
+    ["https://www.example.com/", "example.com"],
+    ["https://example.com/guides/getting-started.html?utm=x#part", "Getting started"],
+    ["https://example.com/p/8f3a9c2b7d1e", "example.com"],
+    ["https://example.com/12345", "example.com"],
+    ["https://example.com/%D9%85%D9%82%D8%A7%D9%84", "مقال"],
+    ["HTTPS://WWW.Example.com/", "example.com"],
+    ["mailto:a@example.com", "a@example.com"],
+  ];
+  for (const [url, expected] of cases) assert.equal(readableLabel(url), expected, url);
+  assert.equal(readableLabel("https://example.com/a", "  A page\n title "), "A page title");
+  assert.equal(readableLabel("https://example.com/", "https://example.com/"), "example.com");
+  // A site name repeated at an end of a title goes; anything else stays.
+  assert.equal(readableLabel("https://www.github.com/a", "A page - GitHub"), "A page");
+  assert.equal(readableLabel("https://github.com/a", "GitHub - owner/repo"), "owner/repo");
+  assert.equal(readableLabel("https://example.com/a", "A page | Another Site"), "A page | Another Site");
+  assert.equal(readableLabel("https://github.com/", "GitHub"), "GitHub");
+  // The default display shapes only new names; queries never appear.
+  const long = "https://www.example.com/guides/getting-started?ref=1#top";
+  assert.equal(readableLabel(long, "", "siteTitle"), "example.com / Getting started");
+  assert.equal(readableLabel(long, "Start here", "siteTitle"), "example.com / Start here");
+  assert.equal(readableLabel(long, "Start here", "address"), "example.com/guides/getting-started");
+  assert.equal(readableLabel("https://example.com/", "", "siteTitle"), "example.com");
+  assert.equal(readableLabel("mailto:a@example.com", "", "siteTitle"), "a@example.com");
+  assert.deepEqual(addressParts("https://example.com/a?b=1"), ["example.com", "/a?b=1"]);
+});
+test("an address typed inside a link is not wrapped again", () => {
+  assert.equal(openDestination(documentState("see [a]("), 8), true);
+  assert.equal(openDestination(documentState("see <"), 5), true);
+  assert.equal(openDestination(documentState("see "), 4), false);
+});
+test("moving the slash list keeps its current row, and a list out of view takes no keys", () => {
+  const list = new Slash({ available: () => [{ id: "heading1", label: "Heading 1", aliases: [] }, { id: "heading2", label: "Heading 2", aliases: [] }], run() {}, changed() {} });
+  list.update({ query: "/head", range: { from: 0, to: 5 } });
+  list.hover(1);
+  list.move();
+  assert.equal(list.index, 1);
+  list.hidden = true;
+  assert.equal(list.key({ key: "Enter" }), false);
 });

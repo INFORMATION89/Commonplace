@@ -24,19 +24,7 @@ const early = new Proxy(host, { get: (target, name) => {
 // A window whose notes come from the app starts with none; the browser and Android previews keep invented ones.
 const library = native && (android || !!window.commonplaceLibrary);
 const shown = library ? [] : notes;
-// Invented offline site icon for the evaluation notes. A production cache and
-// any acquisition of icons remain outside the editor.
-const favicons = new Map();
-if (!library) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 16;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "black"; context.font = "bold 15px sans-serif"; context.fillText("E", 2, 13);
-  const encoded = canvas.toDataURL("image/png").split(",")[1];
-  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
-  favicons.set("https://example.com", URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
-}
-const writing = new Writing({ parent: document.getElementById("editor"), titleField: document.getElementById("title"), notes: shown, host: early, assets, favicons, library });
+const writing = new Writing({ parent: document.getElementById("editor"), titleField: document.getElementById("title"), notes: shown, host: early, assets, library });
 if (android) window.commonplace = { call: (name, value) => host.call(name, value) ?? null };
 host.attach(writing, shown.map(({ id, title }) => ({ id, title })));
 if (native && !library) for (const file of sampleFiles) host.stored(file);

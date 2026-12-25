@@ -28,6 +28,7 @@
   --touch-control: 48px;
   --ui: 400 .9rem/1.4 system-ui, sans-serif;
   --heading-color: var(--accent);
+  --chip-gap: .4em; --chip-pad: .55em; --chip-icon: 1em; --chip-icon-gap: .3em; --chip-icon-drop: -.125em; --chip-line: 1.3; --chip-ring: 1.5px;
 }
 [data-treatment="tinted"], [data-treatment="expressive"] { --heading-color: var(--second); }
 * { box-sizing: border-box; }
@@ -35,6 +36,8 @@
 html { background: var(--paper); color: var(--ink); overflow-anchor: none; }
 body { margin: 0; font: var(--ui); }
 main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; }
+/* Never shown: read to find the room for text inside the gutters. */
+.roomprobe { width: calc(100cqi - 2 * var(--gutter)); }
 [hidden] { display: none !important; }
 
 /* Title. The hidden copy gives the field its natural height. */
@@ -69,6 +72,10 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 }
 #title { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); resize: none; overflow: hidden; }
 #title::placeholder { color: var(--quiet); opacity: .6; }
+/* A sticky: the folded-paper mark above its title, and a placeholder at full strength on the tint. */
+:root[data-sticky] #heading::before { content: ""; grid-area: 1 / 1; width: 1em; height: 1em; margin-bottom: calc(var(--unit) / 2); background: var(--sticky-mark); clip-path: polygon(0 0, 100% 0, 100% 65%, 65% 100%, 0 100%); }
+:root[data-sticky] :is(#title, #heading::after) { grid-area: 2 / 1; }
+:root[data-sticky] #title::placeholder { opacity: 1; }
 
 /* Writing surface. The gutter belongs to each line, not to the content box:
    CodeMirror measures selection bands from line padding. */
@@ -86,11 +93,14 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   overflow-wrap: anywhere;
 }
 .cm-editor .cm-cursor { border-left: 2px solid var(--accent); margin-left: -1px; }
+.cm-editor .cm-line.flash { background: var(--wash); }
 .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--quiet) 30%, transparent); }
 .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--selection); }
 .cm-editor ::selection { background: var(--selection); }
 /* Coloured headings and links would be hard to read on the selection. */
 .cm-editor .cm-line::selection, .cm-editor .cm-line ::selection { color: var(--ink); }
+/* The line through selected words takes the same colour as the words. */
+.cm-editor .strike .struck-selected { color: var(--ink); text-decoration: line-through; }
 .cm-editor .cm-foldPlaceholder { border: 0; border-radius: var(--round); padding: 0 .5em; margin-left: .3em; background: var(--wash); color: var(--accent); }
 .raw .cm-line { font-family: var(--codeBlock-family); font-size: calc(var(--body-size) * .9); }
 
@@ -102,8 +112,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h1-weight);
   line-height: var(--h1-lineHeight);
   letter-spacing: var(--h1-letterSpacing);
-  padding-top: calc(var(--h1-spacing) * .6);
-  padding-bottom: calc(var(--h1-spacing) * .3);
+  padding-top: calc(var(--h1-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h1-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h2 {
   font-family: var(--h2-family);
@@ -111,8 +121,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h2-weight);
   line-height: var(--h2-lineHeight);
   letter-spacing: var(--h2-letterSpacing);
-  padding-top: calc(var(--h2-spacing) * .6);
-  padding-bottom: calc(var(--h2-spacing) * .3);
+  padding-top: calc(var(--h2-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h2-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h3 {
   font-family: var(--h3-family);
@@ -120,8 +130,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h3-weight);
   line-height: var(--h3-lineHeight);
   letter-spacing: var(--h3-letterSpacing);
-  padding-top: calc(var(--h3-spacing) * .6);
-  padding-bottom: calc(var(--h3-spacing) * .3);
+  padding-top: calc(var(--h3-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h3-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h4 {
   font-family: var(--h4-family);
@@ -129,8 +139,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h4-weight);
   line-height: var(--h4-lineHeight);
   letter-spacing: var(--h4-letterSpacing);
-  padding-top: calc(var(--h4-spacing) * .6);
-  padding-bottom: calc(var(--h4-spacing) * .3);
+  padding-top: calc(var(--h4-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h4-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h5 {
   font-family: var(--h5-family);
@@ -138,8 +148,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h5-weight);
   line-height: var(--h5-lineHeight);
   letter-spacing: var(--h5-letterSpacing);
-  padding-top: calc(var(--h5-spacing) * .6);
-  padding-bottom: calc(var(--h5-spacing) * .3);
+  padding-top: calc(var(--h5-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h5-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.h6 {
   font-family: var(--h6-family);
@@ -147,8 +157,8 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   font-weight: var(--h6-weight);
   line-height: var(--h6-lineHeight);
   letter-spacing: var(--h6-letterSpacing);
-  padding-top: calc(var(--h6-spacing) * .6);
-  padding-bottom: calc(var(--h6-spacing) * .3);
+  padding-top: calc(var(--h6-spacing) * var(--above, .6));
+  padding-bottom: calc(var(--h6-spacing) * var(--below, .3));
 }
 .cm-editor .cm-line.quote {
   font-family: var(--quote-family);
@@ -185,25 +195,53 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .link { color: var(--accent); text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .15em; }
 .link-icon-start { position: relative; padding-left: 1.05em; }
 .link-icon-start::before { content: ""; position: absolute; left: 0; top: .15em; box-sizing: border-box; width: .8em; height: .8em; border: 1px solid currentColor; border-radius: 50%; background: linear-gradient(transparent 45%, currentColor 45%, currentColor 55%, transparent 55%), radial-gradient(ellipse 35% 100% at center, transparent 58%, currentColor 62%, currentColor 75%, transparent 79%); }
-.link-icon-start[style]::before { border: 0; border-radius: 0; background: currentColor; mask: var(--site-icon) center / contain no-repeat; }
+/* A brand symbol is never tinted: plain black, or white in dark. */
+.link-icon-start[style]::before { border: 0; border-radius: 0; background: black; mask: var(--site-icon) center / contain no-repeat; }
+@media (prefers-color-scheme: dark) { .link-icon-start[style]::before { background: white; } }
 .cm-editor .cm-line.metadata { font-family: var(--codeBlock-family); font-size: .8em; color: var(--quiet); }
+
+/* The Everyday page (D-109 addendum), in body sizes so it follows Text Size: the title 32 pt down (20 when narrow),
+   20 pt to the first block, a heading's space all above and a third of it below, and a slim rule 12 pt from a quote. */
+:root[data-everyday] { --top-space: calc(var(--body-size) * 32 / 17); --above: 1; --below: .333; }
+:root[data-everyday] .cm-editor:not(.dragcard > *) .cm-content { padding-top: calc(var(--body-size) * 20 / 17); }
+:root[data-everyday] .cm-editor .cm-line.quote { color: var(--ink); padding-left: calc(var(--column) + var(--body-size) * 14 / 17); background-size: 2px 100%; }
+@container (max-width: 520px) { :root[data-everyday] #heading { padding-top: calc(var(--body-size) * 20 / 17); } }
+/* Paper grain: specks behind the text on the writing page alone, never in print. */
+:root[data-grain] { background-image: var(--grain); background-size: 128px 128px; }
+@media print { :root[data-grain] { background-image: none; } }
 
 /* Quotes and lists hang inside the writing column. Both use the line's own
    padding, so wrapped rows and selection bands agree. */
 .cm-editor .cm-line.quote { color: var(--quiet); padding-left: calc(var(--column) + 1.1em); background: linear-gradient(var(--accent), var(--accent)) var(--column) 0 / 3px 100% no-repeat; }
+/* The open note's notebook colors its page, on screen only: print keeps the page's own. */
+@media screen {
+  :root[data-notebook] { --paper: var(--notebook-paper) !important; --ink: var(--notebook-ink) !important; --quiet: var(--notebook-quiet) !important; --accent: var(--notebook-accent) !important; --second: var(--notebook-second) !important; }
+  :root[data-notebook] :is(#title, .cm-editor .cm-line.quote) { color: var(--accent); }
+}
 .cm-editor .cm-line.list { padding-left: calc(var(--column) + var(--depth, 1) * var(--indent)); }
 .cm-editor .cm-line.list.bare { text-indent: calc(-1 * var(--indent)); }
 .marker { display: inline-block; width: var(--indent); margin-left: calc(-1 * var(--indent)); color: var(--accent); white-space: nowrap; line-height: 1.2; vertical-align: baseline; }
 .marker[data-mark]::before { content: attr(data-mark); }
 .checkbox { height: 1em; vertical-align: -.1em; cursor: default; }
-.checkbox::before { content: ""; display: block; width: 1em; height: 1em; border: 1.5px solid var(--quiet); border-radius: 50%;
-  transition: border-color var(--appear, 0s) var(--handle-ease, linear); }
-.checkbox[aria-checked="true"]::before { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
-/* A short pop when a box is checked or unchecked; the class is set only for the change. */
-.checkbox.toggled::before { animation: checkbox-pop var(--appear, 0s) var(--handle-ease, linear); }
-@keyframes checkbox-pop { from { transform: scale(.72); } to { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .checkbox::before { transition: none; } .checkbox.toggled::before { animation: none; } }
+/* Checking pops the mark in and unchecking draws it back. Only transforms and
+   colours move, so the text and the line stay put. */
+.checkbox { position: relative; }
+.checkbox::before, .checkbox::after { content: ""; display: block; box-sizing: border-box; border-radius: 50%; }
+.checkbox::before { width: calc(1em + 3px); height: calc(1em + 3px); border: 1.5px solid var(--quiet); transition: border-color var(--check-time, 0s) var(--handle-ease, linear); }
+.checkbox::after { position: absolute; top: calc(.18em + 1.5px); left: calc(.18em + 1.5px); width: .64em; height: .64em; background: var(--accent); transform: scale(0);
+  transition: transform var(--check-time, 0s) var(--handle-ease, linear); }
+.checkbox[aria-checked="true"]::before { border-color: var(--accent); }
+.checkbox[aria-checked="true"]::after { transform: scale(1); transition-timing-function: var(--check-ease, linear); }
+@media (prefers-reduced-motion: reduce) { .checkbox::before, .checkbox::after { transition: none; } }
 .cm-editor .cm-line.done { color: var(--quiet); }
+.cm-line .task-dates { display: inline-block; max-width: 100%; color: var(--quiet); font-size: 0.85em; }
+.cm-editor .cm-line.done .task-dates { opacity: .85; }
+.task-chips .task-chip { display: inline-block; margin-inline-end: var(--chip-gap); padding: 0 var(--chip-pad); border-radius: var(--round); background: var(--wash); }
+/* The glyphs are strokes, as the Tasks symbol's is. */
+.task-chips .task-chip svg { width: var(--chip-icon); height: var(--chip-icon); margin-inline-end: var(--chip-icon-gap); vertical-align: var(--chip-icon-drop); fill: none; stroke: currentColor; stroke-width: var(--chip-line); stroke-linecap: round; stroke-linejoin: round; }
+.task-chips[data-selected] .task-chip { outline: var(--chip-ring) solid var(--accent); }
+/* The Tasks symbol, in the dates' quiet colour. */
+.task-symbol svg { --task-symbol: .9em; width: var(--task-symbol); height: var(--task-symbol); vertical-align: -.1em; fill: none; stroke: var(--quiet); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .divider { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--rule); }
 
 /* Code. The header and each line form one panel. */
@@ -233,14 +271,15 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .tablewrap :is(td, th) { border: 1px solid var(--rule); padding: calc(var(--unit) * .75) var(--unit); min-width: 5em; max-width: 24em; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
 .tablewrap th { font-weight: 600; background: var(--wash); }
 .tablewrap :is(td, th):empty::after { content: "\200b"; }
-.tablewrap { position: relative; }
+/* Room under the table for the "+" that adds a row: the box scrolls sideways, so whatever hangs below it is cut off. */
+.tablewrap { position: relative; --tableadd: calc(2.5 * var(--unit)); --tableadd-gap: 2px; padding-bottom: max(var(--unit), calc(var(--tableadd) + var(--tableadd-gap))); }
 /* The cell being edited has a thin outline, as in Notion; nothing outside the table shows a caret or selection. */
 .tablewrap .editing { outline: 1px solid var(--accent); outline-offset: -1px; }
 [data-in-cell] > .cm-scroller > :is(.cm-cursorLayer, .cm-selectionLayer) { visibility: hidden !important; }
 /* "+" at the right and bottom edges: add a column or a row. */
-.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: calc(2.5 * var(--unit)); min-height: calc(2.5 * var(--unit)); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
-.tableadd.column { margin-left: 2px; width: calc(2.5 * var(--unit)); }
-.tableadd.row { margin-top: 2px; height: calc(2.5 * var(--unit)); }
+.tableadd { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: var(--tableadd); min-height: var(--tableadd); padding: 0; border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--quiet); font: 600 14px/1 system-ui, sans-serif; opacity: 0; cursor: pointer; transition: opacity var(--appear, 0s) var(--handle-ease, linear); }
+.tableadd.column { margin-left: var(--tableadd-gap); width: var(--tableadd); }
+.tableadd.row { margin-top: var(--tableadd-gap); height: var(--tableadd); }
 .tablewrap:hover .tableadd, .tablewrap:focus-within .tableadd { opacity: .75; }
 .tablewrap .tableadd:hover, .tablewrap .tableadd:focus-visible { opacity: 1; color: var(--ink); }
 /* Row and column grips: shown beside the cell under the pointer. */
@@ -356,3 +395,17 @@ kbd { float: right; font: inherit; opacity: .7; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 /* No note open: nothing to edit, nothing to type in. */
 html.empty #heading, html.empty #editor { visibility: hidden; }
+
+/* Asking how to paste an address over selected words. */
+.pastechooser { position: fixed; z-index: var(--layer); box-sizing: border-box; display: flex; flex-direction: column; gap: calc(var(--unit) / 4); width: max-content; max-width: min(var(--panel-width), calc(100vw - 2 * var(--unit))); padding: var(--unit); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--round); box-shadow: 0 var(--unit) calc(4 * var(--unit)) #0003; font: menu; }
+.pastechooser button { display: flex; flex-direction: column; align-items: start; min-width: 0; padding: calc(var(--unit) / 2) var(--unit); border: 0; border-radius: var(--round); background: none; color: inherit; font: inherit; text-align: start; }
+.pastechooser button:hover, .pastechooser button:focus { background: var(--wash); outline: 2px solid var(--accent); outline-offset: -2px; }
+.pastechooser :is(span, small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
+.pastechooser small { padding: 0 var(--unit); }
+
+/* Where a link goes: a compact glass pane under it that nothing can click. */
+.linkhover { position: fixed; z-index: var(--layer); display: flex; gap: calc(var(--unit) / 2); box-sizing: border-box; padding: calc(var(--unit) / 2) var(--unit); background: color-mix(in srgb, var(--paper) 72%, transparent); -webkit-backdrop-filter: blur(calc(2 * var(--unit))) saturate(1.6); backdrop-filter: blur(calc(2 * var(--unit))) saturate(1.6); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--round); box-shadow: 0 calc(var(--unit) / 4) var(--unit) #0002; font: menu; white-space: nowrap; pointer-events: none; }
+.linkhover[hidden] { display: none; }
+.linkhover strong { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.linkhover span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
+@media (prefers-reduced-transparency: reduce) { .linkhover { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }

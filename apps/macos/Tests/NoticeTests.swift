@@ -18,6 +18,24 @@ import Testing
         return messages
     }
 
+    @Test func theSameMessageShownAgainGetsItsOwnTime() async {
+        let messages = center(Pointer())
+        messages.show(brief)
+        await clock.advance(AppConfig.briefMessage * 0.8)
+        messages.show(brief)
+        // The first showing's timer comes due here and must leave the second one up.
+        await clock.advance(AppConfig.briefMessage * 0.5)
+        #expect(messages.current == brief)
+    }
+
+    @Test func aMessageWithAPlaceToShowStaysAsLongAsUndo() {
+        let show = Notice(
+            kind: .info, title: "Created in Japan", message: "",
+            reveal: .init(note: "a", folder: "Travel/Japan"))
+        #expect(AppConfig.messageTime(show) == AppConfig.undoMessage)
+        #expect(AppConfig.messageTime(brief) == AppConfig.briefMessage)
+    }
+
     @Test func aMissedPointerExitStillLetsTheMessageGo() async {
         let pointer = Pointer()
         let messages = center(pointer)

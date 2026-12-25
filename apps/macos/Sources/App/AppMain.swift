@@ -11,6 +11,10 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     let app = NSApplication.shared, delegate = Evaluation()
     app.delegate = delegate
     app.setActivationPolicy(.regular)
+    #if SELF_TEST
+      // The checking tool's window is never the front one, and has no Dock icon.
+      if Measure.requested { app.setActivationPolicy(.accessory) }
+    #endif
     withExtendedLifetime(delegate) { app.run() }
   }
 
@@ -19,6 +23,12 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     // Grammar > Check Spelling While Typing. A default, not a write: that menu item still overrides it.
     UserDefaults.standard.register(defaults: [AppConfig.spellCheckKey: true])
     #if SELF_TEST
+      if Measure.requested {
+        Measure.prepare()
+        guard let controller = open() else { return }
+        window = controller
+        return Measure.run(controller)
+      }
       // The self-test drives the window on the editor's practice notes, never on a library, unless it is given a
       // throwaway folder (COMMONPLACE_DATA_DIR): then the checks that depend on the note list run with it.
       let throwaway = ProcessInfo.processInfo.environment[AppConfig.dataDirectoryVariable] != nil
@@ -27,13 +37,23 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       controller.showWindow(nil)
       NSApp.activate()
       if ProcessInfo.processInfo.environment["SELF_TEST_SIDEBAR"] == "hidden" { controller.sidebar?.isCollapsed = true }
+      // A library build opens a note as the app does; a new library with no last place opens its first one.
+      if let notes = library?.notes {
+        Task {
+          await notes.start()
+          if notes.openID == nil, let first = notes.notes.first?.meta.id { await notes.openNote(first) }
+        }
+      }
       Checks.run(controller)
     #else
       guard let made = open() else { return }
       window = made
       made.showWindow(nil)
       NSApp.activate()
-      Task { await library?.notes.start() }
+      if let notes = library?.notes {
+        ReminderCenter.shared.attach(notes, starting: Task { await notes.start() })
+        notes.tasksMayHaveChanged = { ReminderCenter.shared.sync() }
+      }
       NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated { if let notes = self?.library?.notes { Task { await notes.save() } } }
       }
@@ -53,6 +73,9 @@ final class Evaluation: NSObject, NSApplicationDelegate {
           refused ? "The folder asked for belongs to another version of Commonplace. Nothing was changed." : "Nothing was changed. Quit and open Commonplace again.")
         return nil
       }
+      #if SELF_TEST
+        if Measure.requested { Measure.opened(store) }
+      #endif
       NSSetUncaughtExceptionHandler { exception in
         if let paths = try? AppPaths.evaluation() { try? CrashLog.write(paths, kind: exception.name.rawValue, stack: exception.callStackSymbols) }
       }
@@ -64,21 +87,60 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       self.library = library
       let controller = WindowController(model: model, library: library)
       transport.reload = { [weak controller] in controller?.editor.reloadPage() }
+      // Which note New Task writes to, per library and on this Mac only.
+      let tasksNoteKey = AppConfig.tasksNoteKey + "." + ((try? AppPaths.evaluation())?.library.path(percentEncoded: false) ?? "")
+      notes.tasksNoteID = { UserDefaults.standard.string(forKey: tasksNoteKey) }
+      notes.rememberTasksNote = { UserDefaults.standard.set($0, forKey: tasksNoteKey) }
+      let folder = library.folder
+      notes.isNameTaken = { name in folder.map { NewTask.isTaken(name, in: $0) } ?? false }
+      model.holdLooks = { notes.beginLooksPreview() }
+      model.releaseLooks = { notes.endLooksPreview($0, after: $1) }
+      model.openSession = { notes.openSession }
       controller.editor.onPageEvent = { request in
         switch request {
         case .changed(let session, let revision): notes.pageChanged(session: session, revision: revision)
         case .titled(let session): notes.pageTitled(session: session)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
+        case .complete(let session, let revision, let line, let text, let request):
+          Task { await notes.completeFromPage(session: session, revision: revision, line: line, text: text, request: request) }
+        case .chip(let session, let line, let text, let field, let rect):
+          guard let item = notes.openTaskLine(session: session, line: line, text: text) else { break }
+          guard item.task.canSchedule, !item.task.done else { notes.notice = TaskChoicePopUp.unavailableNotice; break }
+          controller.editor.showChoices(item, field: field, at: rect, notes: notes)
         case .leave: controller.focusListRow()
+        case .ready:
+          notes.setPalettes(Dictionary(model.catalogue.palettes.map { ($0.id, $0.colors.compactMap { StickyScheme.hex($0.hex) }) }, uniquingKeysWith: { first, _ in first }))
         default: break
         }
       }
+      controller.editor.taskItems = { target, rect, view in
+        // The clicked line as the menu opened, never the caret's: a selection can end on another task.
+        guard let session = target.session, target.revision != nil, let line = target.line, let text = target.text,
+          let item = notes.schedulableTaskLine(session: session, line: line, text: text)
+        else { return [] }
+        return TaskChoicePopUp.items(item, beside: rect, of: view, notes: notes)
+      }
       controller.editor.onProcessEnded = { Task { await notes.pageStopped() } }
+      if let paths = try? AppPaths.evaluation() {
+        let quick = QuickSticky(notes: notes, store: store, drafts: QuickDraftStore(folder: paths.drafts), pictures: pictures)
+        quick.showMain = { [weak controller] in controller?.showWindow(nil) }
+        controller.quickSticky = quick
+        GlobalShortcut.shared.pressed = { [weak quick] in quick?.invoke() }
+        // A shortcut another app has taken since is shown as it was set; the File command still works.
+        #if SELF_TEST
+          if !Measure.requested { _ = GlobalShortcut.shared.restore() }
+        #else
+          _ = GlobalShortcut.shared.restore()
+        #endif
+      }
       return controller
     }
 
     private func stop(_ title: String, _ message: String) {
+      #if SELF_TEST
+        if Measure.requested { Measure.refuse(title) }
+      #endif
       let alert = NSAlert()
       alert.messageText = title
       alert.informativeText = message
@@ -89,17 +151,26 @@ final class Evaluation: NSObject, NSApplicationDelegate {
 
   func applicationDidBecomeActive(_ notification: Notification) {
     if let notes = library?.notes { Task { await notes.refresh() } }
+    #if !SELF_TEST
+      ReminderCenter.shared.sync()
+    #endif
   }
 
   func applicationDidResignActive(_ notification: Notification) {
-    if let notes = library?.notes { Task { await notes.save() } }
+    Task {
+      await window?.quickSticky?.save()
+      await library?.notes.save()
+    }
   }
 
   /// Quitting waits for the save. A failed save keeps a recovery copy, and if even that fails the app stays open.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let notes = library?.notes else { return .terminateNow }
     Task {
-      let allowed = await notes.prepareToQuit()
+      let (allowed, held) = await notes.quit(typed: { window?.quickSticky?.typed ?? 0 }) {
+        await window?.quickSticky?.save()
+      }
+      if !allowed, held != nil { window?.quickSticky?.reveal() }
       NSApp.reply(toApplicationShouldTerminate: allowed)
     }
     return .terminateLater
