@@ -81,6 +81,7 @@ pub fn rename_folder_new(from: &Path, to: &Path, case_only: bool) -> io::Result<
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
+    }
     fs::rename(from, to)?;
     sync_folder(from);
     sync_folder(to);
