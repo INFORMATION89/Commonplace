@@ -551,7 +551,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.
-  private func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
+  func setCollapsed(_ item: NSSplitViewItem?, _ collapsed: Bool) {
     guard let item, item.isCollapsed != collapsed else { return }
     var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     #if SELF_TEST

@@ -77,8 +77,43 @@
       return (grain > 0.8 ? seen.filter { $0.spread < grain * 0.4 }.count : 0, seen.map { abs($0.mean - middle) }.max() ?? 0)
     }
 
-    private static func inspectorFrames(_ what: String, _ action: () -> Void) async {
+    /// The left edge of the note's text as it is on screen, in window points: the first pixel column of the editor, between
+    /// the toolbar and the bottom margin, with more than a few pixels of ink.
+    private static func textEdge(_ image: CGImage) -> Double? {
+      let c = column(image)
+      let x = Int(c.left) + Int(4 * c.scale), y = Int(c.bar) + Int(10 * c.scale)
+      let width = Int(c.right) - x - Int(4 * c.scale), height = image.height - y - Int(50 * c.scale)
+      guard width > 0, height > 0, let cropped = image.cropping(to: CGRect(x: x, y: y, width: width, height: height)) else { return nil }
+      var bytes = [UInt8](repeating: 0, count: cropped.width * cropped.height)
+      bytes.withUnsafeMutableBytes { pointer in
+        CGContext(data: pointer.baseAddress, width: cropped.width, height: cropped.height, bitsPerComponent: 8, bytesPerRow: cropped.width,
+          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+          .draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
+      }
+      var histogram = [Int](repeating: 0, count: 256)
+      for byte in bytes { histogram[Int(byte)] += 1 }
+      let paper = histogram.indices.max { histogram[$0] < histogram[$1] } ?? 0
+      for column in 0..<cropped.width {
+        var ink = 0
+        for row in 0..<cropped.height where abs(Int(bytes[row * cropped.width + column]) - paper) > 60 { ink += 1 }
+        if ink > 6 { return Double((CGFloat(x + column) / c.scale * 2).rounded() / 2) }
+      }
+      return nil
+    }
+
+    /// What the page itself says: its width and where its first line of text starts.
+    private static func page() async -> String {
+      let found = try? await controller.editor.web.evaluateJavaScript("""
+        (() => { const line = document.querySelector('.cm-line'), range = document.createRange(); range.selectNodeContents(line);
+          return window.innerWidth + '/' + Math.round(range.getBoundingClientRect().left) })()
+        """)
+      return found as? String ?? "?"
+    }
+
+    private static func slideFrames(_ what: String, _ action: () -> Void) async {
       var worst = (flat: 0, off: 0.0), frames: [(label: String, image: CGImage)] = []
+      var edges: [Double] = [], log: [String] = []
+      if let before = Measure.grab(), let edge = textEdge(before) { edges.append(edge) }
       action()
       let start = CACurrentMediaTime()
       while CACurrentMediaTime() - start < 0.5, frames.count < 30 {
@@ -86,12 +121,28 @@
         guard let image = Measure.grab() else { continue }
         let found = bands(image)
         worst = (max(worst.flat, found.flat), max(worst.off, found.off))
+        let edge = textEdge(image)
+        if let edge { edges.append(edge) }
+        log.append("\(Int((CACurrentMediaTime() - start) * 1000)):web \(Int(controller.editor.web.frame.width)) page \(await page()) seen \(edge.map { String($0) } ?? "-")")
         frames.append(("\(Int((CACurrentMediaTime() - start) * 1000)) ms, flat \(found.flat)", image))
       }
       Measure.sheet(what, frames)
       Measure.record(what, ["flat": worst.flat, "off": worst.off, "frames": frames.count],
         String(format: "%d frames, at most %d flat blocks, color differs by %.1f", frames.count, worst.flat, worst.off))
       Measure.check(frames.count >= 4 && worst.flat == 0 && worst.off < 2.5, "\(what): no side bands in any frame")
+      print("    " + log.joined(separator: " | "))
+      guard edges.count >= 5, let first = edges.first, let last = edges.last else {
+        return Measure.failures.append("\(what): the text was not found in enough frames")
+      }
+      let travel = last - first, direction: Double = travel < 0 ? -1 : 1
+      let steps = zip(edges, edges.dropFirst()).map { ($1 - $0) * direction }
+      let back = max(0, -(steps.min() ?? 0)), jump = steps.max() ?? 0
+      let beyond = edges.map { max((($0 - last) * direction), ((first - $0) * direction)) }.max() ?? 0
+      Measure.record("\(what) text", ["from": first, "to": last, "back": back, "beyond": beyond, "jump": jump],
+        String(format: "text %.1f to %.1f, back %.1f, past the ends %.1f, largest step %.1f", first, last, back, max(0, beyond), jump))
+      Measure.check(back <= 2 && beyond <= 2, "\(what): the text moves one way, without overshoot")
+      // A slide shown in steps: no single frame carries most of the way.
+      Measure.check(abs(travel) < 24 || jump <= abs(travel) * 0.7, "\(what): the text does not jump there in one frame")
     }
 
     /// Where each toolbar item is, left to right.
@@ -151,14 +202,42 @@
       }
     }
 
+    /// Opens and closes the inspector over a note of short lines and one whose paragraphs re-wrap, at two window widths,
+    /// then hides and shows the sidebar and note list, which resize the same page.
     static func inspector() async {
       await pages { page in
         controller.closeInspector()
         await Measure.pause(600)
-        await inspectorFrames("\(page)-opening") { controller.show(.info) }
-        await Measure.pause(400)
-        await inspectorFrames("\(page)-closing") { controller.closeInspector() }
+        await inspectorFrames(page)
       }
+      guard let wrapped = Measure.notes.notes.first(where: { $0.meta.title == "Sample note 03" }) else {
+        return Measure.failures.append("there is no note with long paragraphs")
+      }
+      await Measure.notes.openNote(wrapped.meta.id)
+      await Measure.pause(800)
+      await inspectorFrames("wrapped")
+      let size = Measure.window.frame.size
+      Measure.window.setContentSize(CGSize(width: Metric.compactBelow + 10, height: size.height))
+      await Measure.pause(800)
+      await inspectorFrames("wrapped-narrow")
+      await openLongNote()
+      await inspectorFrames("narrow")
+      Measure.window.setContentSize(size)
+      await Measure.pause(800)
+      for (name, item) in [("sidebar", controller.sidebar), ("notelist", controller.noteList)] {
+        guard let item else { continue }
+        await slideFrames("\(name)-hiding") { controller.setCollapsed(item, true) }
+        await Measure.pause(400)
+        await slideFrames("\(name)-showing") { controller.setCollapsed(item, false) }
+        await Measure.pause(400)
+      }
+    }
+
+    private static func inspectorFrames(_ name: String) async {
+      await slideFrames("\(name)-opening") { controller.show(.info) }
+      await Measure.pause(400)
+      await slideFrames("\(name)-closing") { controller.closeInspector() }
+      await Measure.pause(400)
     }
 
   /// The same buttons in the same order, each edge within the few points the system pads a button group differently.
