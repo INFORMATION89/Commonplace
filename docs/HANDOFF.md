@@ -5,6 +5,8 @@
 Claude Sonnet 5.6, on `claude/mac-1-0-merge-9e730f`.
 
 - **Done:** `origin/main` is merged into the Mac work. The Mac 1.0 list is [D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator).
+- **Tested:** core fmt, clippy and tests; editor lint, unit, build, browser suites and Android transport contract; Mac swift format lint, logic tests (670), build and self-test type check. The Mac format check failed on this work and passes after formatting.
+- **Not run:** self-test, `measure.sh`, `xcodebuild test`, the app itself.
 - **Next:** the draft PR waits for CI and an independent data-safety review. The toolbar and inspector fix on `claude/mac-check-tools-ed4d3d` follows.
 - **Risk:** the toolbar is undecided. The owner confirmed the D-112 glass on 2026-12-23, after D-117 chose the system toolbar. The app uses the system toolbar.
 
