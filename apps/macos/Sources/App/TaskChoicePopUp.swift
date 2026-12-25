@@ -32,29 +32,6 @@ import AppKit
       schedule: item.task.schedule,
       set: { ScheduleSheet.write($0, of: item, choice: ReminderCenter.shared.choice(for: item), notes: notes) },
       custom: { [weak view] in ScheduleSheet.present(item, notes: notes, focus: $0, beside: rect, of: view) })
-    let menu = NSMenu()
-    menu.autoenablesItems = false
-    for entry in options.items(field) {
-      switch entry {
-      case .divider: menu.addItem(.separator())
-      case let .choice(name, current, enabled, run):
-        let row = Action(name, run)
-        row.state = current ? .on : .off
-        row.isEnabled = enabled
-        menu.addItem(row)
-      }
-    }
-    return menu
-  }
-
-  private final class Action: NSMenuItem {
-    private let run: () -> Void
-    init(_ title: String, _ run: @escaping () -> Void) {
-      self.run = run
-      super.init(title: title, action: #selector(fire), keyEquivalent: "")
-      target = self
-    }
-    @available(*, unavailable) required init(coder: NSCoder) { fatalError("not used") }
-    @objc private func fire() { run() }
+    return TaskMenu.menu(options.items(field))
   }
 }

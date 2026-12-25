@@ -68,6 +68,8 @@ struct TaskList: View {
     let shown = open.flatMap(\.tasks) + (showsCompleted ? done : [])
     // Delete checks a task against its note's tasks as they were when the row or key was built.
     let all = notes.tasks
+    let inNote = Dictionary(grouping: all, by: \.noteID)
+    let today = Day(now, Day.calendar())
     VStack(spacing: 0) {
       ScrollViewReader { scroll in
         // No List selection: the system would paint its own fill. A row is chosen from its own click and Up and
@@ -76,7 +78,7 @@ struct TaskList: View {
           if leads { LeadRoom() }
           ForEach(open, id: \.group) { section in
             Section {
-              ForEach(section.tasks) { item in row(item, of: all, calendar: calendar) }
+              ForEach(section.tasks) { item in line(item, among: inNote, today: today) }
               if drafted == section.group { draftRow(calendar: calendar).id(Self.draftRow) }
             } header: {
               heading(section.group, count: section.tasks.count)
@@ -90,7 +92,7 @@ struct TaskList: View {
           }
           if !done.isEmpty {
             Section {
-              if showsCompleted { ForEach(done) { item in row(item, of: all, calendar: calendar) } }
+              if showsCompleted { ForEach(done) { item in line(item, among: inNote, today: today) } }
             } header: {
               Button { showsCompleted.toggle() } label: {
                 HStack(spacing: Metric.rowGap) {
@@ -362,22 +364,31 @@ struct TaskList: View {
 
   // MARK: Rows
 
-  private func row(_ item: NoteTask, of all: [NoteTask], calendar: Calendar) -> some View {
-    let chosen = notes.taskSelection == item.id
-    let overdue = TaskGroup(item.task, now: Date(), calendar: calendar) == .overdue
+  private func line(_ item: NoteTask, among inNote: [String: [NoteTask]], today: Day) -> some View {
+    let key = RowKey(
+      item: item, siblings: inNote[item.noteID] ?? [], chosen: notes.taskSelection == item.id,
+      overdue: TaskGroup(item.task, now: Date(), calendar: Day.choiceCalendar()) == .overdue, asked: panel?.row == item.id,
+      today: today)
+    return EquatableRow(key: key) { row(key) }.equatable()
+  }
+
+  private func row(_ key: RowKey) -> some View {
+    let item = key.item, all = key.siblings, chosen = key.chosen, overdue = key.overdue
+    let name = item.task.title, schedulable = canSchedule(item)
     return HStack(alignment: .firstTextBaseline) {
       if item.canCheck() {
         Button { check(item) } label: { box(done: item.task.done) }
           .buttonStyle(.borderless)
-          .accessibilityLabel(item.task.done ? "Uncheck \(item.task.title)" : "Check \(item.task.title)")
+          .accessibilityLabel(item.task.done ? "Uncheck \(name)" : "Check \(name)")
       } else if item.task.done {
         Image(systemName: "checkmark").accessibilityLabel("Completed")
       }
       VStack(alignment: .leading, spacing: Metric.rowGap) {
         title(item)
         TaskChips(
-          schedule: item.task.schedule, enabled: canSchedule(item), overdue: overdue, set: { set(item, $0) },
-          custom: { schedule(item, $0) }, noteName: item.title
+          schedule: item.task.schedule, enabled: schedulable, overdue: overdue, set: { set(item, $0) },
+          custom: { schedule(item, $0) }, noteName: item.title,
+          more: { actions(item, of: all) }
         ) {
           Text(item.title)
             .font(.caption)
@@ -386,8 +397,6 @@ struct TaskList: View {
             .help("Open \(item.location)")
             .accessibilityAddTraits(.isLink)
             .accessibilityAction { open(item) }
-        } more: {
-          actions(item, of: all)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -401,7 +410,7 @@ struct TaskList: View {
         ScheduleSheet.editing(first, notes: notes, focus: asked.focus) { panel = nil }
       }
     }
-    .contextMenu { Deferred { actions(item, of: all) } }
+    .contextMenu { Deferred { TaskMenuContent(items: actions(item, of: all)) } }
     .swipeActions(edge: .leading) {
       if item.canCheck() {
         Button { check(item) } label: {
@@ -412,18 +421,18 @@ struct TaskList: View {
     }
     .swipeActions(edge: .trailing) {
       Button { remove(item, of: all) } label: { Label("Delete", systemImage: "trash") }.tint(.red)
-      if canSchedule(item) {
+      if schedulable {
         Button { schedule(item, .due) } label: { Label("Date", systemImage: "calendar") }.tint(.orange)
       }
     }
     .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     .listRowBackground(chosen ? RoundedRectangle(cornerRadius: Metric.corner).fill(.quaternary).padding(.horizontal, Metric.gap) : nil)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(overdue ? "Overdue, \(item.task.title)" : item.task.title)
+    .accessibilityLabel(overdue ? "Overdue, \(name)" : name)
     .accessibilityAddTraits(chosen ? .isSelected : [])
     .accessibilityAction { choose(item) }
     // Plain buttons only. With the date menus in here, VoiceOver's press ran "Date…" instead of choosing the row.
-    .accessibilityActions { Deferred { commands(item, of: all) } }
+    .accessibilityActions { Deferred { TaskMenuContent(items: edits(item) + [deletion(item, of: all)]) } }
   }
 
   // MARK: Deleting
@@ -475,30 +484,25 @@ struct TaskList: View {
     }
   }
 
-  @ViewBuilder private func actions(_ item: NoteTask, of all: [NoteTask]) -> some View {
-    edits(item)
+  private func actions(_ item: NoteTask, of all: [NoteTask]) -> [TaskMenuItem] {
+    var items = edits(item)
     if canSchedule(item) {
-      Divider()
-      TaskOptions(schedule: item.task.schedule, set: { set(item, $0) }, custom: { schedule(item, $0) }).all
+      items.append(.divider)
+      items += TaskOptions(schedule: item.task.schedule, set: { set(item, $0) }, custom: { schedule(item, $0) }).all
     }
-    Divider()
-    deleteButton(item, of: all)
+    return items + [.divider, deletion(item, of: all)]
   }
 
-  /// The same commands without the date menus, for VoiceOver's list of actions.
-  @ViewBuilder private func commands(_ item: NoteTask, of all: [NoteTask]) -> some View {
-    edits(item)
-    deleteButton(item, of: all)
+  /// What VoiceOver's list of actions offers too, with `deletion`: no date menus.
+  private func edits(_ item: NoteTask) -> [TaskMenuItem] {
+    var items: [TaskMenuItem] = [.command("Open in Note") { open(item) }]
+    if canRename(item) { items.append(.command("Rename") { rename(item) }) }
+    if item.canCheck() { items.append(.command(item.task.done ? "Mark as Not Done" : "Mark as Done") { check(item) }) }
+    return items
   }
 
-  @ViewBuilder private func edits(_ item: NoteTask) -> some View {
-    Button("Open in Note") { open(item) }
-    if canRename(item) { Button("Rename") { rename(item) } }
-    if item.canCheck() { Button(item.task.done ? "Mark as Not Done" : "Mark as Done") { check(item) } }
-  }
-
-  private func deleteButton(_ item: NoteTask, of all: [NoteTask]) -> some View {
-    Button("Delete", role: .destructive) { remove(item, of: all) }
+  private func deletion(_ item: NoteTask, of all: [NoteTask]) -> TaskMenuItem {
+    .command("Delete", destructive: true) { remove(item, of: all) }
   }
 
   // MARK: The new task
@@ -525,17 +529,15 @@ struct TaskList: View {
           .onSubmit { addDraft(again: true) }
         TaskChips(
           schedule: schedule, enabled: !notes.draftAdding, overdue: false, set: set, custom: custom, focus: $field,
-          noteName: "Save in: \(note)"
+          noteName: "Save in: \(note)",
+          more: { TaskOptions(schedule: schedule, set: set, custom: custom).all + [.submenu("Save in: \(note)") { places }] }
         ) {
-          Menu("Save in: \(note)") { places }
+          Menu("Save in: \(note)") { TaskMenuContent(items: places) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .font(.caption)
             .foregroundStyle(.secondary)
             .focused($field, equals: .chip(3))
             .disabled(notes.draftAdding)
-        } more: {
-          TaskOptions(schedule: schedule, set: set, custom: custom).all
-          Menu("Save in: \(note)") { places }
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -561,13 +563,10 @@ struct TaskList: View {
     }
   }
 
-  @ViewBuilder private var places: some View {
-    Toggle(NewTask.noteTitle, isOn: picked(nil))
-    ForEach(targets, id: \.id) { target in Toggle(target.name, isOn: picked(target.id)) }
-  }
-
-  private func picked(_ id: String?) -> Binding<Bool> {
-    Binding(get: { notes.taskDraft?.target == id }, set: { _ in notes.taskDraft?.target = id })
+  private var places: [TaskMenuItem] {
+    ([(nil, NewTask.noteTitle)] + targets.map { (Optional($0.id), $0.name) }).map { id, name in
+      .choice(name: name, current: notes.taskDraft?.target == id) { notes.taskDraft?.target = id }
+    }
   }
 
   /// Writes the typed task. `again` starts the next row for the same note.
@@ -598,6 +597,25 @@ struct TaskList: View {
       }
     }
   }
+}
+
+/// What a task's row is drawn from. A row with the same values is not built again, so choosing one does not rebuild
+/// the others. `siblings` are its note's tasks, which its Delete checks against.
+private struct RowKey: Equatable, Sendable {
+  let item: NoteTask
+  let siblings: [NoteTask]
+  let chosen, overdue: Bool
+  /// Its date panel is open.
+  let asked: Bool
+  /// Dates are worded from today.
+  let today: Day
+}
+
+private struct EquatableRow<Content: View>: View, Equatable {
+  nonisolated let key: RowKey
+  @ViewBuilder let content: () -> Content
+  var body: some View { content() }
+  nonisolated static func == (one: Self, other: Self) -> Bool { one.key == other.key }
 }
 
 /// A click on the empty space of a list, below or beside its rows. The click goes on to where it was going.

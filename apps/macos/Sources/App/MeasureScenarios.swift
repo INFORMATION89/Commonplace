@@ -49,7 +49,8 @@
       "scroll-notes": { await scrolling(tasks: false) },
       "scroll-tasks": { await scrolling(tasks: true) },
       "fades": fades,
-      "task-click": { _ = await clickTask() },
+      "task-click": timeClick,
+      "task-menu": menuTarget,
       "task-delete": deleteTask,
       "hidden-keys": hiddenKeys,
       "task-draft": draft,
@@ -296,7 +297,70 @@
 
     // MARK: Actions
 
+    /// A menu opened from a row's button acts on that row's task, after another task is chosen and the list reorders.
+    private static func menuTarget() async {
+      for (button, line) in [("first", "Today"), ("last", "Mark as Done")] {
+        notes.openedTask = nil
+        guard await clickTask(), let table = listScroll()?.documentView as? NSTableView, let asked = notes.openedTask,
+          let row = table.rowView(atRow: clicked, makeIfNecessary: false)
+        else { return Measure.failures.append("no task row to open a menu from") }
+        let buttons = anchors(in: row).sorted { $0.convert(NSPoint.zero, to: nil).x < $1.convert(NSPoint.zero, to: nil).x }
+        guard let anchor = button == "first" ? buttons.first : buttons.last else { return Measure.failures.append("the row has no menu button") }
+        var menu: NSMenu?
+        TaskMenu.opened = { menu = $0 }
+        defer { TaskMenu.opened = nil }
+        click(at: anchor.convert(NSPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil))
+        await Measure.until("the menu is built") { menu != nil }
+        guard let menu, let index = menu.items.firstIndex(where: { $0.title.hasPrefix(line) }) else {
+          return Measure.failures.append("the menu has no \(line)")
+        }
+        let before = files()
+        notes.openedTask = notes.tasks.first { $0.id != asked.id }
+        UserDefaults.standard.set(true, forKey: AppConfig.taskSortReversedKey)
+        await Measure.pause(400)
+        menu.performActionForItem(at: index)
+        await Measure.pause(1500)
+        UserDefaults.standard.set(false, forKey: AppConfig.taskSortReversedKey)
+        let changed = files().flatMap { path, text in
+          zip((before[path] ?? "").components(separatedBy: "\n"), text.components(separatedBy: "\n")).filter { $0 != $1 }
+        }
+        Measure.check(changed.count == 1 && changed[0].0.utf8.elementsEqual(asked.task.line.utf8),
+          "\(line) from a row's menu changes that row's task only (\(changed.count) lines changed)")
+      }
+    }
+
+    private static func anchors(in view: NSView) -> [TaskMenuAnchorView] {
+      (view as? TaskMenuAnchorView).map { [$0] } ?? view.subviews.flatMap(anchors)
+    }
+
+    /// Clicks a task, then times how long the next clicks take to choose a row.
+    private static func timeClick() async {
+      guard await clickTask(), let table = listScroll()?.documentView as? NSTableView else { return }
+      var row = 1
+      await Measure.series("Click a task", reset: { notes.openedTask = nil }, action: {
+        row = row == 1 ? 2 : 1
+        click(table, row: row)
+      }, arrived: { notes.taskSelection != nil })
+    }
+
+    /// A click on a row's title, queued so the app's own event loop delivers it.
+    private static func click(_ table: NSTableView, row: Int) {
+      let rect = table.convert(table.rect(ofRow: row), to: nil)
+      click(at: NSPoint(x: rect.minX + rect.width * 0.4, y: rect.midY + rect.height * 0.15))
+    }
+
+    private static func click(at point: NSPoint) {
+      let window = Measure.window
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
+      }
+    }
+
     /// Clicks the first task row. True when the row was chosen.
+    /// The table row that `clickTask` clicked last.
+    private static var clicked = 0
+
     private static func clickTask() async -> Bool {
       await showTasks()
       notes.taskView = .all
@@ -319,15 +383,8 @@
       }
       // Row 0 is the first heading, after any room left above it.
       for row in 1..<min(table.numberOfRows, 5) where notes.taskSelection == nil {
-        let rect = table.convert(table.rect(ofRow: row), to: nil)
-        let point = NSPoint(x: rect.minX + rect.width * 0.4, y: rect.midY + rect.height * 0.15)
-        func mouse(_ type: NSEvent.EventType) -> NSEvent {
-          NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
-        }
-        // Both queued, so the app's own event loop delivers them like a real click.
-        NSApp.postEvent(mouse(.leftMouseDown), atStart: false)
-        NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
+        click(table, row: row)
+        clicked = row
         await Measure.pause(500)
       }
       let chosen = notes.taskSelection != nil

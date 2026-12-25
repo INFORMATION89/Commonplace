@@ -9,14 +9,8 @@ enum TaskChoiceField: String { case due, reminder, repeats }
   let set: (Schedule) -> Void
   let custom: (ScheduleSheet.Focus) -> Void
 
-  /// One line of a choices menu.
-  enum Item {
-    case divider
-    case choice(name: String, current: Bool, enabled: Bool = true, run: () -> Void)
-  }
-
-  /// What one field's menu lists, for the list's SwiftUI menus and the menu a chip in a note opens.
-  func items(_ field: TaskChoiceField) -> [Item] {
+  /// What one field's menu lists, in the list and on a chip in a note.
+  func items(_ field: TaskChoiceField) -> [TaskMenuItem] {
     switch field {
     case .due:
       let offered = DueChoice.offered(now: Date(), calendar: Day.choiceCalendar())
@@ -42,15 +36,87 @@ enum TaskChoiceField: String { case due, reminder, repeats }
     }
   }
 
-  var dates: some View { TaskChoiceMenu(options: self, field: .due) }
-  var reminders: some View { TaskChoiceMenu(options: self, field: .reminder) }
-  var repeats: some View { TaskChoiceMenu(options: self, field: .repeats) }
-
   /// The three as submenus, for the right-click and "…" menus.
-  @ViewBuilder var all: some View {
-    Menu("Due Date") { dates }
-    Menu("Reminder") { reminders }
-    Menu("Repeat") { repeats }
+  var all: [TaskMenuItem] {
+    [("Due Date", .due), ("Reminder", .reminder), ("Repeat", .repeats)].map { name, field in
+      .submenu(name) { items(field) }
+    }
+  }
+}
+
+/// One line of a task's menus, written once for the system menu a button opens and for the SwiftUI right-click menu.
+@MainActor indirect enum TaskMenuItem {
+  case divider
+  case command(String, destructive: Bool = false, run: () -> Void)
+  case choice(name: String, current: Bool, enabled: Bool = true, run: () -> Void)
+  case submenu(String, () -> [TaskMenuItem])
+}
+
+/// The system menu for a list of lines. Each line keeps the task it was made for, whatever is chosen when it runs.
+@MainActor enum TaskMenu {
+  static func menu(_ items: [TaskMenuItem]) -> NSMenu {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for entry in items {
+      switch entry {
+      case .divider: menu.addItem(.separator())
+      case let .command(name, _, run): menu.addItem(Action(name, run))
+      case let .choice(name, current, enabled, run):
+        let row = Action(name, run)
+        row.state = current ? .on : .off
+        row.isEnabled = enabled
+        menu.addItem(row)
+      case let .submenu(name, inner):
+        let row = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+        row.submenu = TaskMenu.menu(inner())
+        menu.addItem(row)
+      }
+    }
+    return menu
+  }
+
+  #if SELF_TEST
+    /// Takes the menu a button would have opened.
+    static var opened: ((NSMenu) -> Void)?
+  #endif
+
+  /// Opens under `view`, as a menu button's does.
+  static func open(_ items: [TaskMenuItem], below view: NSView) {
+    let menu = menu(items)
+    #if SELF_TEST
+      if let opened { return opened(menu) }
+    #endif
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY : 0), in: view)
+  }
+
+  private final class Action: NSMenuItem {
+    private let run: () -> Void
+    init(_ title: String, _ run: @escaping () -> Void) {
+      self.run = run
+      super.init(title: title, action: #selector(fire), keyEquivalent: "")
+      target = self
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError("not used") }
+    @objc private func fire() { run() }
+  }
+}
+
+/// The same lines inside a SwiftUI menu, with the system's checkmark on the current choice.
+struct TaskMenuContent: View {
+  let items: [TaskMenuItem]
+
+  var body: some View {
+    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+      switch item {
+      case .divider: Divider()
+      case let .command(name, destructive, run): Button(name, role: destructive ? .destructive : nil, action: run)
+      case let .choice(name, current, enabled, run):
+        Toggle(name, isOn: Binding(get: { current }, set: { _ in run() })).disabled(!enabled)
+      case let .submenu(name, inner):
+        // Erased, as a view cannot name itself in its own body.
+        Menu(name) { AnyView(Deferred { TaskMenuContent(items: inner()) }) }
+      }
+    }
   }
 }
 
@@ -60,27 +126,41 @@ struct Deferred<Content: View>: View {
   var body: some View { content() }
 }
 
-/// One field's choices, with the system's checkmark on the current one. A view of its own, so the choices and their
-/// calendar are worked out when the menu opens.
-private struct TaskChoiceMenu: View {
-  let options: TaskOptions
-  let field: TaskChoiceField
+/// Where a task button's menu opens. It takes no clicks of its own.
+final class TaskMenuAnchorView: NSView {
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A plain button that opens a system menu. A SwiftUI `Menu` is a pop-up button of its own, and four in every row
+/// made the list slow to build and change.
+private struct TaskMenuButton<Label: View>: View {
+  let items: () -> [TaskMenuItem]
+  @ViewBuilder let label: () -> Label
+  @State private var anchor = Anchor()
 
   var body: some View {
-    ForEach(Array(options.items(field).enumerated()), id: \.offset) { _, item in
-      switch item {
-      case .divider: Divider()
-      case let .choice(name, current, enabled, run):
-        Toggle(name, isOn: Binding(get: { current }, set: { _ in run() })).disabled(!enabled)
-      }
+    Button {
+      if let view = anchor.view { TaskMenu.open(items(), below: view) }
+    } label: {
+      label().background(AnchorView(anchor: anchor))
     }
+    .buttonStyle(.plain)
+    .fixedSize()
+  }
+
+  @MainActor final class Anchor { weak var view: NSView? }
+
+  private struct AnchorView: NSViewRepresentable {
+    let anchor: Anchor
+    func makeNSView(context: Context) -> TaskMenuAnchorView { TaskMenuAnchorView() }
+    func updateNSView(_ view: TaskMenuAnchorView, context: Context) { anchor.view = view }
   }
 }
 
 /// One line of date, reminder and repeat, a "…" menu and the note. Set values are always there and unset ones are faint.
 /// As room runs out the note's name shortens and then goes, reminder and repeat lose their words, the date is shortened
 /// and last the unset buttons are left to the "…" menu. It never wraps.
-struct TaskChips<Note: View, More: View>: View {
+struct TaskChips<Note: View>: View {
   let schedule: Schedule
   /// False for a task whose dates cannot be changed.
   let enabled: Bool
@@ -91,8 +171,8 @@ struct TaskChips<Note: View, More: View>: View {
   var focus: FocusState<TaskField?>.Binding?
   /// The note's line as it reads, for its width.
   let noteName: String
+  let more: () -> [TaskMenuItem]
   @ViewBuilder let note: () -> Note
-  @ViewBuilder let more: () -> More
 
   /// One line is laid out, chosen from the widths, in a height that is the same for every row.
   var body: some View {
@@ -141,22 +221,21 @@ struct TaskChips<Note: View, More: View>: View {
     let reminds = fit.short ? text.reminderShort : text.reminder
     return HStack(spacing: Metric.taskChipGap) {
       if fit.unset || due != nil {
-        chip(0, "calendar", words: due, help: text.due.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.dates }
+        chip(0, "calendar", words: due, help: text.due.map { "Due \($0)" } ?? "Set Due Date", warns: overdue) { options.items(.due) }
       }
       if fit.unset || reminds != nil {
         chip(1, "bell", words: reminds, shown: fit.words, help: text.reminder.map { "Reminds \($0)" } ?? "Set Reminder") {
-          options.reminders
+          options.items(.reminder)
         }
       }
       if fit.unset || text.repetition != nil {
         chip(
           2, "repeat", words: text.repetition, shown: fit.words,
           help: text.repetition.map { "Repeats \($0.lowercased())" } ?? "Set Repeat"
-        ) { options.repeats }
+        ) { options.items(.repeats) }
       }
       tracked(
-        Menu { Deferred(content: more) } label: { symbol("ellipsis").accessibilityLabel("More") }
-          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        TaskMenuButton(items: more) { symbol("ellipsis").accessibilityLabel("More") }
           .foregroundStyle(.tertiary)
           .help("More Actions"), 4)
       if fit.note {
@@ -174,18 +253,15 @@ struct TaskChips<Note: View, More: View>: View {
 
   private func chip(
     _ index: Int, _ name: String, words: String?, shown: Bool = true, help: String, warns: Bool = false,
-    @ViewBuilder items: @escaping () -> some View
+    items: @escaping () -> [TaskMenuItem]
   ) -> some View {
     tracked(
-      Menu {
-        Deferred(content: items)
-      } label: {
+      TaskMenuButton(items: items) {
         HStack(spacing: Metric.taskSymbolGap) {
           symbol(name)
           if let words, shown { Text(words) }
         }
       }
-      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
       .foregroundStyle(words == nil ? AnyShapeStyle(.tertiary) : warns ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
       .contentTransition(.opacity)
       .disabled(!enabled)

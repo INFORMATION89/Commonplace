@@ -1,5 +1,30 @@
 # Handoff
 
+## Mac: Tasks lag · 2026-12-24
+
+Clicking a task now meets the target. Changing Tasks views does not.
+
+Causes found by profiling 7d6df8a:
+- The list header was asked for its minimum size again and again, and each time measured both the view switch and its fallback menu. About a third of the busy time. Fixed: `ListBarAccessory` asks only for the content's size.
+- Every row held four live menus and was rebuilt when the selection changed. Fixed: the buttons are plain and open a system menu on click, and a row is rebuilt only when something it shows changes.
+
+Times in ms, median / worst, on the same Mac (load average 6 to 8, so expect about 20% noise):
+
+| Action | 7d6df8a | Now | Target |
+|---|---|---|---|
+| Click a task | 62 / 68 | 40 / 43 | 50 / 100 (met) |
+| All to Today | 60 / 67 | 16 / 23 | met |
+| Today to Upcoming | 193 / 217 | 129 / 180 | missed |
+| Upcoming to All | 152 / 183 | 78 / 137 | missed |
+| Notes to Tasks | 139 / 177 | 128 / 136 | missed |
+| First opening of Tasks | 515 | 415 | |
+
+What is left is the cost of building each visible row in SwiftUI. In trials, rows of plain text switched in 13 to 37 ms (median), rows without the date line in 12 to 62 ms, and full rows in 14 to 141 ms. So the list itself is not the limit. Next options: draw the date line as one AppKit view inside the SwiftUI list, or move the list to `NSTableView`. Owner or coordinator decides.
+
+The `task-draft` scenario fails in some runs ("New Task from Notes gives the new row the keyboard"), on 7d6df8a too (4 of 6 runs). Not investigated.
+
+Not checked: VoiceOver by ear (the row's buttons are now buttons, not menu buttons), large text, the search scope row and the Deleted header after the header change.
+
 ## Ready tasks from the owner · 2026-12-24
 
 The owner gave the go on 2026-12-24: R5 first, then R1 to R4. For R4, findings with pictures come first and nothing in the sidebar changes until the owner has seen them. Model: Claude Opus 5.6.
@@ -74,7 +99,7 @@ Not checked: hover and drag while they happen (the window stays behind, so no po
 
 Implemented on `mac/stab-editor`. Logic tests and the strict build pass. Checked in pictures of a window that was never shown, with made-up notes; not seen on screen. Model: Claude Sonnet 5.6.
 
-- [x] Tasks speed: row menus are built when they open, and each row lays out one line.
+- [ ] Tasks speed: row menus are built when they open, and each row lays out one line. Not enough: see "Mac: Tasks lag".
 - [x] Dates, words and note names follow the shrink order (`TaskLineFit`); set and unset buttons look different.
 - [x] Task rows, the new-task row included, are one height.
 - [x] One line under headings in Tasks and Notes.

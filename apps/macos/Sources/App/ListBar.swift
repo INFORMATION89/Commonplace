@@ -15,6 +15,9 @@ import SwiftUI
 
   init(notes: NotesModel, state: SidebarState, column: @escaping () -> NSView?) {
     host = NSHostingView(rootView: SidebarBar(notes: notes, state: state, bottom: Metric.barBottom))
+    // Its height follows the content. Minimum and maximum sizes are not asked for: with them the system measured the whole
+    // header, the Tasks switch and its fallback menu included, again on every change.
+    host.sizingOptions = [.intrinsicContentSize]
     self.state = state
     self.column = column
     super.init(nibName: nil, bundle: nil)
