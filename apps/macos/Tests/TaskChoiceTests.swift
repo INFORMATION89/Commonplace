@@ -925,8 +925,10 @@ struct TaskLineFitTests {
 
     @Test func unsetButtonsAreTheLastToFold() {
         // Date, reminder, the unset repeat and "…", then without the repeat.
-        #expect(widths.line(TaskLineFit(short: true)) == 60 + 16 + 16 + 16 + 3 * 8)
-        #expect(widths.line(TaskLineFit(short: true, unset: false)) == 60 + 16 + 16 + 2 * 8)
+        let full: Double = 60 + 16 + 16 + 16 + 3 * 8
+        #expect(widths.line(TaskLineFit(short: true)) == full)
+        let folded: Double = 60 + 16 + 16 + 2 * 8
+        #expect(widths.line(TaskLineFit(short: true, unset: false)) == folded)
     }
 
     @Test func eachPartIsShownAtTheWidthItWasCounted() {

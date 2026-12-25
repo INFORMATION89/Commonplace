@@ -74,7 +74,13 @@ pub fn rename_folder_new(from: &Path, to: &Path, case_only: bool) -> io::Result<
                 Err(error) => return Err(error.into()),
             }
         }
-    }
+        // A plain rename replaces an empty folder, so look first. A folder made
+        // between the look and the rename is still replaced, with nothing in it.
+        match to.symlink_metadata() {
+            Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     fs::rename(from, to)?;
     sync_folder(from);
     sync_folder(to);
