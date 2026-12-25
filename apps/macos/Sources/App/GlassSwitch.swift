@@ -123,6 +123,8 @@ private struct SlidingSwitch<Value: Hashable>: View {
 
   private func cell(_ option: GlassSwitchOption<Value>) -> some View {
     let selected = option.value == shown, strong = selected && contrast == .increased
+    // Read here: the geometry closure below is Sendable and cannot reach the view's own type.
+    let area = Self.area
     return Group {
       if let symbol = option.symbol {
         Image(systemName: symbol).symbolVariant(strong ? .fill : .none)
@@ -134,7 +136,7 @@ private struct SlidingSwitch<Value: Hashable>: View {
     .padding(.horizontal, Metric.glassSwitch.padding)
     .foregroundStyle(!enabled ? AnyShapeStyle(.tertiary) : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
     .help(option.name)
-    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.area)) } action: { frames[option.value] = $0 }
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(area)) } action: { frames[option.value] = $0 }
     // Each choice is its own element with its name and state; the touch layer is the whole control.
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(option.name)

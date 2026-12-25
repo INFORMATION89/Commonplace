@@ -103,7 +103,9 @@ struct ListChangeTests {
         let rows = ListRow.rows(groups: groups, notes: notes, query: "", now: now, calendar: calendar)
         #expect(rows.map(\.id) == ["h-" + groups[0].listID, "n-b", "h-" + groups[1].listID, "n-a"])
         // Each heading says how many notes are under it.
-        #expect(rows.compactMap { row -> Int? in if case .heading(_, _, let count) = row { count } else { nil } } == [1, 1])
+        #expect(
+            rows.compactMap { row -> Int? in if case .heading(_, _, let count) = row { count } else { nil } }
+                == [1, 1])
         let found = ListRow.rows(groups: groups, notes: notes, query: "x", now: now, calendar: calendar)
         #expect(found.map(\.id) == ["n-a", "n-b"])
         #expect(ListRow.rows(groups: [], notes: [], query: "x", now: now, calendar: calendar).isEmpty)
@@ -178,7 +180,9 @@ struct ListTopTests {
             #expect(place == top)
             #expect(ListTop.origin(place: place, inset: inset) == origin)
             // The row is at the same distance under the header as before.
-            #expect(row - ListTop.place(origin: ListTop.origin(place: place, inset: inset), inset: inset) == offset)
+            #expect(
+                row - ListTop.place(origin: ListTop.origin(place: place, inset: inset), inset: inset)
+                    == offset)
         }
         // The bottom case is beyond what a list can scroll while the inset is zero (942 against 800): converting at once would lose
         // the 142 pt, converting after the inset arrives does not.

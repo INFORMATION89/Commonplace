@@ -13,9 +13,12 @@ struct FolderMoveTests {
     private func rig() throws -> Rig {
         let rig = Rig()
         rig.store.add("trip", title: "Packing list", in: "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder])
+            .text()
         rig.store.library = LooksFile(
-            text: #"{"books":{"b1":{"path":"Travel/Japan","symbol":"airplane"}},"order":{"":["Travel","Work"],"Travel":["Japan"]},"binders":{"Travel":{"color":"wada-carmine"}},"format":1,"extra":true}"# + "\n",
+            text:
+                #"{"books":{"b1":{"path":"Travel/Japan","symbol":"airplane"}},"order":{"":["Travel","Work"],"Travel":["Japan"]},"binders":{"Travel":{"color":"wada-carmine"}},"format":1,"extra":true}"#
+                + "\n",
             hash: "h")
         return rig
     }
@@ -28,7 +31,8 @@ struct FolderMoveTests {
         #expect(rig.store.notes["trip"]?.meta.path == "Work/Japan/Packing list.md")
         #expect(rig.model.roles.isBook("Work/Japan"))
         #expect(rig.model.roles["Travel/Japan"] == nil)
-        let library = try #require(try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
+        let library = try #require(
+            try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
         let books = try #require(library["books"] as? [String: [String: Any]])
         #expect(books["b1"]?["path"] as? String == "Work/Japan")
         #expect(books["b1"]?["symbol"] as? String == "airplane")
@@ -43,7 +47,8 @@ struct FolderMoveTests {
         let rig = try rig()
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
-        let library = try #require(try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
+        let library = try #require(
+            try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
         #expect((library["order"] as? [String: [String]])?[""] == ["Trips", "Work"])
         #expect((library["order"] as? [String: [String]])?["Trips"] == ["Japan"])
         #expect(((library["binders"] as? [String: [String: String]])?["Trips"])?["color"] == "wada-carmine")
@@ -138,7 +143,9 @@ struct FolderMoveTests {
     @Test func anEditorThatWillNotLetGoRefusesTheMove() async throws {
         let rig = try rig()
         await rig.model.start()
-        rig.model.claim = { _ in Notice(kind: .error, title: "Check what you typed in Quick Sticky", message: "") }
+        rig.model.claim = { _ in
+            Notice(kind: .error, title: "Check what you typed in Quick Sticky", message: "")
+        }
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)
         #expect(rig.store.notes["trip"]?.meta.path == "Travel/Japan/Packing list.md")
         #expect(rig.store.pendingMove == nil)
@@ -164,8 +171,11 @@ struct FolderMoveTests {
 struct SiblingOrderTests {
     private func rig() throws -> Rig {
         let rig = Rig()
-        for name in ["Alpha", "Beta", "Gamma"] { rig.store.add(name, title: name, in: name, text: "---\nid: \(name)\n---\n") }
-        rig.store.roles = try LibraryRoles(roles: ["Alpha": .binder, "Beta": .binder, "Gamma": .binder]).text()
+        for name in ["Alpha", "Beta", "Gamma"] {
+            rig.store.add(name, title: name, in: name, text: "---\nid: \(name)\n---\n")
+        }
+        rig.store.roles = try LibraryRoles(roles: ["Alpha": .binder, "Beta": .binder, "Gamma": .binder])
+            .text()
         return rig
     }
 
@@ -234,7 +244,8 @@ struct FolderMoveSafetyTests {
     }
 
     @Test func aStaleLabelAtTheDestinationNeverBeatsTheFolderThatArrived() throws {
-        let text = #"{"books":{"old":{"path":"Work/Japan","symbol":"star"},"new":{"path":"Travel/Japan","symbol":"airplane"}},"binders":{"Work/Japan":{"color":"wada-olive-green"},"Travel/Japan":{"color":"wada-carmine"}},"order":{"Work/Japan":["Stale"],"Travel/Japan":["Fresh"]},"format":1}"#
+        let text =
+            #"{"books":{"old":{"path":"Work/Japan","symbol":"star"},"new":{"path":"Travel/Japan","symbol":"airplane"}},"binders":{"Work/Japan":{"color":"wada-olive-green"},"Travel/Japan":{"color":"wada-carmine"}},"order":{"Work/Japan":["Stale"],"Travel/Japan":["Fresh"]},"format":1}"#
         for _ in 0..<20 {
             let moved = try LibraryDetails.text(text, folderFrom: "Travel/Japan", to: "Work/Japan")
             let details = LibraryDetails(text: moved)
@@ -294,7 +305,9 @@ struct FolderMoveSafetyTests {
         let rig = try rig()
         await rig.model.start()
         // Another program adds a binder after the app last read the file.
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Extra": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: [
+            "Travel": .binder, "Travel/Japan": .book, "Extra": .binder,
+        ]).text()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
         #expect(rig.model.roles["Extra"] == .binder)
         #expect(rig.model.roles["Trips"] == .binder)
@@ -331,7 +344,9 @@ struct FolderMoveReviewTests {
 
     @Test func anEmptyBinderThatIsOnlyARoleCanBeRenamedMovedIntoAndNotReplaced() async throws {
         let rig = try rig()
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Empty": .binder, "Other": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: [
+            "Travel": .binder, "Travel/Japan": .book, "Empty": .binder, "Other": .binder,
+        ]).text()
         await rig.model.start()
         // As the source: renamed though no folder exists yet.
         #expect(await rig.model.moveContainer("Empty", toParent: "", as: "Void"))
@@ -340,14 +355,17 @@ struct FolderMoveReviewTests {
         #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Other", as: "Japan"))
         #expect(rig.store.notes["trip"]?.meta.path == "Other/Japan/Packing list.md")
         // As the destination: a name held only by a role is taken, and nothing is replaced.
-        rig.store.roles = try LibraryRoles(roles: ["Other": .binder, "Other/Japan": .book, "Ghost": .binder, "Travel": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: [
+            "Other": .binder, "Other/Japan": .book, "Ghost": .binder, "Travel": .binder,
+        ]).text()
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Ghost") == false)
         #expect(rig.model.roles["Ghost"] == .binder)
     }
 
     @Test func labelsLeftAtAFreeDestinationAreClearedBeforeTheFolderMoves() throws {
-        let text = #"{"books":{"old":{"path":"Work/Japan","symbol":"star"},"keep":{"path":"Work","symbol":"x"}},"binders":{"Work/Japan":{"color":"wada-olive-green"},"Work":{"color":"c"}},"order":{"Work/Japan":["Stale"],"Work":["Japan"]},"format":1}"#
+        let text =
+            #"{"books":{"old":{"path":"Work/Japan","symbol":"star"},"keep":{"path":"Work","symbol":"x"}},"binders":{"Work/Japan":{"color":"wada-olive-green"},"Work":{"color":"c"}},"order":{"Work/Japan":["Stale"],"Work":["Japan"]},"format":1}"#
         let cleared = LibraryDetails(text: try LibraryDetails.text(text, clearingBelow: "Work/Japan"))
         #expect(cleared.binderColors["Work/Japan"] == nil)
         #expect(cleared.order["Work/Japan"] == nil)
@@ -360,10 +378,12 @@ struct FolderMoveReviewTests {
 
     @Test func aCrashAfterTheMoveCannotBringStaleLabelsBackOntoTheArrivedFolder() async throws {
         let rig = try rig()
-        rig.store.library = LooksFile(text: #"{"binders":{"Work/Japan":{"color":"stale"}},"order":{"Work/Japan":["Old"]},"format":1}"# + "\n", hash: "h")
+        rig.store.library = LooksFile(
+            text: #"{"binders":{"Work/Japan":{"color":"stale"}},"order":{"Work/Japan":["Old"]},"format":1}"#
+                + "\n", hash: "h")
         rig.store.add("w", title: "W", in: "Work", text: "---\nid: w\n---\n")
         await rig.model.start()
-        rig.store.failing.insert("saveRoles")   // the labels step after the move fails: the record is kept
+        rig.store.failing.insert("saveRoles")  // the labels step after the move fails: the record is kept
         #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Work", as: "Japan"))
         #expect(rig.model.hasUnfinishedMove)
         // The stale labels were removed before the folder moved, so finishing later finds none to keep.
@@ -385,7 +405,8 @@ struct FolderMoveReviewTests {
     @Test func undoPutsAFolderBackInItsPlaceInLine() async throws {
         let rig = try rig()
         rig.store.add("w", title: "W", in: "Work", text: "---\nid: w\n---\n")
-        rig.store.library = LooksFile(text: #"{"order":{"Travel":["A","Japan","Z"]},"format":1}"# + "\n", hash: "h")
+        rig.store.library = LooksFile(
+            text: #"{"order":{"Travel":["A","Japan","Z"]},"format":1}"# + "\n", hash: "h")
         rig.store.add("a", title: "A", in: "Travel/A", text: "---\nid: a\n---\n")
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Work", as: "Japan"))
@@ -433,7 +454,9 @@ struct FinishAnywayTests {
 
     private func rigWithRecord(to: String, exists: Bool) throws -> Rig {
         let rig = Rig()
-        rig.store.add("trip", title: "Packing list", in: exists ? to : "Travel/Japan", text: "---\nid: trip\n---\nSocks\n")
+        rig.store.add(
+            "trip", title: "Packing list", in: exists ? to : "Travel/Japan",
+            text: "---\nid: trip\n---\nSocks\n")
         rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book]).text()
         rig.store.pendingMove = PendingMove(from: "Travel/Japan", to: to).text()
         return rig
@@ -467,7 +490,9 @@ struct FinishAnywayTests {
         let rig = try rigWithRecord(to: "Travel/Nippon", exists: true)
         rig.store.add("other", title: "Old", in: "Travel/Japan", text: "---\nid: other\n---\n")
         let before = rig.store.roles
-        #expect(rig.model.unfinishedMoveWithBothFolders() == PendingMove(from: "Travel/Japan", to: "Travel/Nippon"))
+        #expect(
+            rig.model.unfinishedMoveWithBothFolders()
+                == PendingMove(from: "Travel/Japan", to: "Travel/Nippon"))
         // Without the person's say-so nothing changes.
         await rig.model.finishUnfinishedMove()
         #expect(rig.store.roles == before)
@@ -485,7 +510,8 @@ struct FinishAnywayTests {
     @Test func aKeptRecordIsFinishedBeforeANewBinderIsMadeAndItsOldNameIsRefusedUntilThen() async throws {
         let rig = try rig()
         // The book has an entry, so following it is a real change that can fail.
-        rig.store.library = LooksFile(text: #"{"books":{"b":{"path":"Travel/Japan","symbol":"star"}},"format":1}"# + "\n", hash: "h")
+        rig.store.library = LooksFile(
+            text: #"{"books":{"b":{"path":"Travel/Japan","symbol":"star"}},"format":1}"# + "\n", hash: "h")
         await rig.model.start()
         rig.store.broken.insert("saveLibrary")
         #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Travel", as: "Trips"))
@@ -505,7 +531,9 @@ struct FinishAnywayTests {
 
     @Test func aNameHeldByAnEmptyBinderIsTakenWhateverItsCapitals() async throws {
         let rig = try rig()
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Ghost": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: [
+            "Travel": .binder, "Travel/Japan": .book, "Ghost": .binder,
+        ]).text()
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "ghost") == false)
         // The capitals of a folder's own name can still be changed.
@@ -516,8 +544,10 @@ struct FinishAnywayTests {
         let rig = try self.rig()
         rig.store.add("t", title: "T", in: "TRAVEL", text: "---\nid: t\n---\n")
         rig.store.library = LooksFile(
-            text: #"{"binders":{"TRAVEL":{"color":"keep"}},"order":{"TRAVEL":["X"]},"format":1}"# + "\n", hash: "h")
-        let libraryBefore = rig.store.library.text, rolesBefore = rig.store.roles
+            text: #"{"binders":{"TRAVEL":{"color":"keep"}},"order":{"TRAVEL":["X"]},"format":1}"# + "\n",
+            hash: "h")
+        let libraryBefore = rig.store.library.text
+        let rolesBefore = rig.store.roles
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "TRAVEL") == false)
         #expect(rig.store.library.text == libraryBefore)
@@ -525,7 +555,9 @@ struct FinishAnywayTests {
         #expect(rig.store.pendingMove == nil)
         // A stored role of another folder at the new spelling refuses too, though no folder is there.
         let other = try self.rig()
-        other.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "TRAVEL/Spare": .book]).text()
+        other.store.roles = try LibraryRoles(roles: [
+            "Travel": .binder, "Travel/Japan": .book, "TRAVEL/Spare": .book,
+        ]).text()
         let before = other.store.roles
         await other.model.start()
         #expect(await other.model.moveContainer("Travel", toParent: "", as: "TRAVEL") == false)
@@ -544,7 +576,8 @@ struct FinishAnywayTests {
     }
 
     @Test func aNameWithTwoLikeListedNamesIsRefusedAndOneLikeNameIsFound() async throws {
-        #expect(DiskSpelling.resolve("Cafe\u{301}", listed: ["Cafe\u{301}", "Other"]) == .name("Cafe\u{301}"))
+        #expect(
+            DiskSpelling.resolve("Cafe\u{301}", listed: ["Cafe\u{301}", "Other"]) == .name("Cafe\u{301}"))
         #expect(DiskSpelling.resolve("Café", listed: ["Cafe\u{301}"]) == .name("Cafe\u{301}"))
         #expect(DiskSpelling.resolve("work", listed: ["Work"]) == .name("Work"))
         #expect(DiskSpelling.resolve("work", listed: ["Work", "WORK"]) == .ambiguous)
@@ -561,7 +594,8 @@ struct FinishAnywayTests {
         let folder = try Folder()
         defer { folder.remove() }
         let store = try NoteStore(paths: folder.paths)
-        try FileManager.default.createDirectory(at: folder.paths.library.appending(path: "Work/Japan"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: folder.paths.library.appending(path: "Work/Japan"), withIntermediateDirectories: true)
         #expect(store.diskSpelling("work/japan") == "Work/Japan")
         #expect(store.diskSpelling("Work/Japan") == "Work/Japan")
         #expect(store.diskSpelling("Elsewhere/Japan") == "Elsewhere/Japan")
@@ -578,7 +612,7 @@ struct FinishAnywayTests {
 struct DiskSpellingTests {
     @Test func theCoreIsGivenTheNamesAsTheDiskSpellsThem() async throws {
         let rig = Rig()
-        let decomposed = "Cafe\u{301}"   // e + combining accent: equal to "Café" in Swift, different bytes
+        let decomposed = "Cafe\u{301}"  // e + combining accent: equal to "Café" in Swift, different bytes
         rig.store.add("n", title: "N", in: decomposed, text: "---\nid: n\n---\n")
         rig.store.spellings = ["Café": decomposed]
         rig.store.roles = try LibraryRoles(roles: [decomposed: .binder]).text()
@@ -603,7 +637,8 @@ struct FolderMoveTaskTests {
         rig.store.add("a", title: "With id", in: "Travel/Japan", text: "---\nid: a\n---\n" + line + "\n")
         rig.store.add("b", title: "Without", text: line + "\n", hasId: false)
         rig.store.notes["b"]?.meta.path = "Travel/Japan/Without.md"
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder])
+            .text()
         await rig.model.start()
         await rig.model.showTasks()
         let until = Date(timeIntervalSinceNow: 3600)
@@ -633,7 +668,8 @@ struct FolderMoveTaskTests {
     @Test(arguments: [true, false]) func theRememberedTasksNoteIsStillUsed(hasId: Bool) async throws {
         let rig = Rig()
         rig.store.add("trip", title: "Packing list", in: "Travel/Japan", text: "---\nid: trip\n---\n")
-        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: ["Travel": .binder, "Travel/Japan": .book, "Work": .binder])
+            .text()
         // With an id it may sit inside the folder that moves; by path it is only ever the loose Tasks.md.
         if hasId {
             rig.store.add("t", title: "Tasks", in: "Travel/Japan", text: "---\nid: t\n---\n")
@@ -656,7 +692,9 @@ struct FolderMoveTaskTests {
 // with the stored spelling is on the disk.
 @MainActor
 struct FolderSpellingTests {
-    private func rig(roles: [String: LibraryRoles.Role], library: String, notes: [(String, String)]) throws -> Rig {
+    private func rig(roles: [String: LibraryRoles.Role], library: String, notes: [(String, String)]) throws
+        -> Rig
+    {
         let rig = Rig()
         for (id, folder) in notes { rig.store.add(id, title: id, in: folder, text: "---\nid: \(id)\n---\n") }
         rig.store.roles = try LibraryRoles(roles: roles).text()
@@ -665,13 +703,17 @@ struct FolderSpellingTests {
     }
 
     private func library(_ rig: Rig) throws -> [String: Any] {
-        try #require(try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
+        try #require(
+            try JSONSerialization.jsonObject(with: Data(rig.store.library.text.utf8)) as? [String: Any])
     }
 
-    private let lowercase = #"{"books":{"b1":{"path":"travel/Japan","symbol":"airplane"}},"binders":{"travel":{"color":"wada-carmine"}},"order":{"":["travel"],"travel":["Japan"]},"format":1}"#
+    private let lowercase =
+        #"{"books":{"b1":{"path":"travel/Japan","symbol":"airplane"}},"binders":{"travel":{"color":"wada-carmine"}},"order":{"":["travel"],"travel":["Japan"]},"format":1}"#
 
     @Test func labelsStoredInlowercaseFollowTheFolderThatTheDiskSpellsWithACapital() async throws {
-        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book], library: lowercase, notes: [("n", "Travel/Japan")])
+        let rig = try rig(
+            roles: ["travel": .binder, "travel/Japan": .book], library: lowercase,
+            notes: [("n", "Travel/Japan")])
         await rig.model.start()
         await rig.model.showScope(.book("travel/Japan"))
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
@@ -693,17 +735,22 @@ struct FolderSpellingTests {
     }
 
     @Test func aDifferentlySpelledParentIsMatchedToo() async throws {
-        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book, "Work": .binder], library: lowercase, notes: [("n", "Travel/Japan")])
+        let rig = try rig(
+            roles: ["travel": .binder, "travel/Japan": .book, "Work": .binder], library: lowercase,
+            notes: [("n", "Travel/Japan")])
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel/Japan", toParent: "Work", as: "Japan"))
         #expect(rig.model.roles.isBook("Work/Japan"))
         #expect(rig.model.roles["travel/Japan"] == nil)
-        #expect(((try library(rig)["books"] as? [String: [String: Any]])?["b1"]?["path"] as? String) == "Work/Japan")
+        #expect(
+            ((try library(rig)["books"] as? [String: [String: Any]])?["b1"]?["path"] as? String)
+                == "Work/Japan")
     }
 
     @Test func twoRealFoldersKeepTheirOwnLabelsByteForByte() async throws {
         let rig = try rig(
-            roles: ["travel": .binder, "Travel": .binder], library: #"{"binders":{"travel":{"color":"keep-me"},"Travel":{"color":"mine"}},"format":1}"#,
+            roles: ["travel": .binder, "Travel": .binder],
+            library: #"{"binders":{"travel":{"color":"keep-me"},"Travel":{"color":"mine"}},"format":1}"#,
             notes: [("a", "travel"), ("b", "Travel")])
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
@@ -718,7 +765,9 @@ struct FolderSpellingTests {
         let rig = try rig(
             roles: ["work": .binder, "work/travel": .book, "Work": .binder, "Work/Travel": .book],
             library: #"{"binders":{"work/travel":{"color":"a"}},"format":1}"#, notes: [("n", "Work/Travel")])
-        rig.store.roles = try LibraryRoles(roles: ["work/travel": .book, "Work/Travel": .book, "work": .binder, "Work": .binder]).text()
+        rig.store.roles = try LibraryRoles(roles: [
+            "work/travel": .book, "Work/Travel": .book, "work": .binder, "Work": .binder,
+        ]).text()
         await rig.model.start()
         let (roles, library) = (rig.store.roles, rig.store.library.text)
         rig.store.parentsFailing = ["work"]
@@ -731,7 +780,8 @@ struct FolderSpellingTests {
     @Test func labelsUnderBothSpellingsKeepTheDisksAndLeaveTheOtherWhereItIs() async throws {
         let rig = try rig(
             roles: ["travel": .binder, "Travel": .binder],
-            library: #"{"binders":{"travel":{"color":"other"},"Travel":{"color":"disk"}},"format":1}"#, notes: [("n", "Travel/x")])
+            library: #"{"binders":{"travel":{"color":"other"},"Travel":{"color":"disk"}},"format":1}"#,
+            notes: [("n", "Travel/x")])
         await rig.model.start()
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips"))
         let colors = try library(rig)["binders"] as? [String: [String: String]]
@@ -741,7 +791,9 @@ struct FolderSpellingTests {
     }
 
     @Test func aMoveThatFailsAfterTheLabelStepLeavesTheLabelsOnTheDisksSpelling() async throws {
-        let rig = try rig(roles: ["travel": .binder, "travel/Japan": .book], library: lowercase, notes: [("n", "Travel/Japan")])
+        let rig = try rig(
+            roles: ["travel": .binder, "travel/Japan": .book], library: lowercase,
+            notes: [("n", "Travel/Japan")])
         await rig.model.start()
         rig.store.failing.insert("moveFolder")
         #expect(await rig.model.moveContainer("Travel", toParent: "", as: "Trips") == false)

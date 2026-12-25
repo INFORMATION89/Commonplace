@@ -11,9 +11,13 @@ private var utc: Calendar { Day.calendar(TimeZone(identifier: "UTC")!) }
 private let now = Day("2027-01-06")!.date(minutes: 12 * 60, Day.calendar(TimeZone(identifier: "UTC")!))!
 
 private func removal(_ text: String, line number: Int) -> TaskRemoval? {
-    let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+    let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map {
+        String($0)
+    }
     var old = lines[number - 1]
-    if old.unicodeScalars.last == "\r" { old = String(String.UnicodeScalarView(old.unicodeScalars.dropLast())) }
+    if old.unicodeScalars.last == "\r" {
+        old = String(String.UnicodeScalarView(old.unicodeScalars.dropLast()))
+    }
     return NewTask.removing(old, at: number - 1, from: text)
 }
 
@@ -26,7 +30,10 @@ struct TaskRemovalTests {
         // The last line, with and without a newline.
         ("a\n- [ ] x #task", 2, "a\n"),
         ("- [ ] x #task", 1, ""),
-        ("\u{FEFF}---\nid: a\n---\n- [ ] x #task\ncafe\u{301}\n", 4, "\u{FEFF}---\nid: a\n---\ncafe\u{301}\n"),
+        (
+            "\u{FEFF}---\nid: a\n---\n- [ ] x #task\ncafe\u{301}\n", 4,
+            "\u{FEFF}---\nid: a\n---\ncafe\u{301}\n"
+        ),
         ("> - [x] done #task\n> more\n", 1, "> more\n"),
     ])
     func onlyThatLineGoesAndUndoGivesBackTheSameBytes(text: String, line: Int, left: String) throws {
@@ -137,7 +144,8 @@ struct TaskDeleteTests {
         // Only the id line, and the fences it needed, are new.
         let restored = try text(mac)
         let id = try #require(restored.split(separator: "\n").first { $0.hasPrefix("id: ") })
-        let without = original.hasPrefix("---\n")
+        let without =
+            original.hasPrefix("---\n")
             ? restored.replacingOccurrences(of: "\(id)\n", with: "")
             : restored.replacingOccurrences(of: "---\n\(id)\n---\n", with: "")
         #expect(without == original)
@@ -210,18 +218,22 @@ struct TaskDeleteTests {
         let (rig, _) = await listed("- [ ] one #task\n")
         var restored: [String] = []
         let item = task(rig, "one")
-        let result = await rig.model.deleteTask(item, shown: rig.model.tasks, restoringAlert: { restored.append($0) })
+        let result = await rig.model.deleteTask(
+            item, shown: rig.model.tasks, restoringAlert: { restored.append($0) })
         #expect(result == .deleted && restored.isEmpty)
         await rig.model.undoLast()
         #expect(restored == ["A.md"])
     }
 
-    private func task(_ rig: Rig, _ title: String) -> NoteTask { rig.model.tasks.first { $0.task.title == title }! }
+    private func task(_ rig: Rig, _ title: String) -> NoteTask {
+        rig.model.tasks.first { $0.task.title == title }!
+    }
 
     @Test func deleteTakesOneLineAndUndoPutsItBack() async {
         let (rig, note) = await listed("- [ ] one #task\n- [ ] two #task\n")
         #expect(await rig.model.deleteTask(task(rig, "one"), shown: rig.model.tasks) == .deleted)
-        #expect(rig.store.notes["a"]!.text == note.text.replacingOccurrences(of: "- [ ] one #task\n", with: ""))
+        #expect(
+            rig.store.notes["a"]!.text == note.text.replacingOccurrences(of: "- [ ] one #task\n", with: ""))
         #expect(rig.model.tasks.map(\.task.title) == ["two"])
         await rig.model.undoLast()
         #expect(rig.store.notes["a"]!.text == note.text)
@@ -257,7 +269,9 @@ struct TaskDeleteTests {
         rig.page.type("typed\n")
         await rig.model.showTasks()
         #expect(await rig.model.deleteTask(task(rig, "one"), shown: rig.model.tasks) == .deleted)
-        #expect(rig.store.notes["a"]!.text == note.text.replacingOccurrences(of: "- [ ] one #task\n", with: "") + "typed\n")
+        #expect(
+            rig.store.notes["a"]!.text == note.text.replacingOccurrences(of: "- [ ] one #task\n", with: "")
+                + "typed\n")
     }
 
     @Test func twinsAreRefusedWhenTheNoteNoLongerMatchesTheList() async {
@@ -284,7 +298,8 @@ struct TaskDeleteTests {
 struct TaskOrderTests {
     private func titles(_ order: TaskOrder) -> [String] {
         let tasks = [("b #task 📅 2027-02-01", 1), ("a #task 📅 2027-03-01", 2), ("c #task", 3)].map {
-            NoteTask(noteID: "n", title: "Note", path: "Note.md", task: TaskLine("- [ ] \($0.0)", number: $0.1)!)
+            NoteTask(
+                noteID: "n", title: "Note", path: "Note.md", task: TaskLine("- [ ] \($0.0)", number: $0.1)!)
         }
         return tasks.sorted(by: order.precedes).map(\.task.title)
     }
@@ -299,7 +314,8 @@ struct TaskOrderTests {
     @Test func theNewRowGetsItsGroupEvenWhenThatIsEmpty() {
         let group = TaskGroup(due: day("2027-01-06"), minutes: nil, now: now, calendar: utc)
         #expect(group == .today)
-        let later = NoteTask(noteID: "n", title: "N", path: "N.md", task: TaskLine("- [ ] a #task", number: 1)!)
+        let later = NoteTask(
+            noteID: "n", title: "N", path: "N.md", task: TaskLine("- [ ] a #task", number: 1)!)
         let sections = TaskGroup.adding(group, to: [(group: .noDeadline, tasks: [later])])
         #expect(sections.map(\.group) == [.today, .noDeadline])
     }
@@ -307,9 +323,12 @@ struct TaskOrderTests {
     @Test func chipWords() {
         let today = day("2027-01-06")
         func words(_ date: String, short: Bool = false) -> String {
-            TaskChipText.day(day(date), short: short, today: today, calendar: utc, locale: Locale(identifier: "en_US"))
+            TaskChipText.day(
+                day(date), short: short, today: today, calendar: utc, locale: Locale(identifier: "en_US"))
         }
-        #expect(words("2027-01-06") == "Today" && words("2027-01-07") == "Tomorrow" && words("2027-01-05") == "Yesterday")
+        #expect(
+            words("2027-01-06") == "Today" && words("2027-01-07") == "Tomorrow"
+                && words("2027-01-05") == "Yesterday")
         #expect(words("2027-01-15") == "January 15" && words("2027-01-15", short: true) == "Jan 15")
         #expect(words("2028-01-15") == "January 15, 2028")
     }

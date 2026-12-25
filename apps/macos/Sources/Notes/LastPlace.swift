@@ -43,6 +43,8 @@ final class DefaultsLastPlace: LastPlaceStoring {
     }
 
     func saveRemovedRoles(_ roles: [String: LibraryRoles.Role]) {
-        if let data = try? JSONEncoder().encode(roles) { defaults.set(data, forKey: AppConfig.removedRolesKey) }
+        if let data = try? JSONEncoder().encode(roles) {
+            defaults.set(data, forKey: AppConfig.removedRolesKey)
+        }
     }
 }

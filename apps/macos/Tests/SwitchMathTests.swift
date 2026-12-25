@@ -9,7 +9,8 @@ import Testing
 
 struct SwitchMathTests {
     private func math(_ widths: [CGFloat], inset: CGFloat = 2, rtl: Bool = false) -> SwitchMath {
-        SwitchMath(segments: SwitchMath.segments(widths: widths, inset: inset, rightToLeft: rtl), rightToLeft: rtl)
+        SwitchMath(
+            segments: SwitchMath.segments(widths: widths, inset: inset, rightToLeft: rtl), rightToLeft: rtl)
     }
 
     @Test func tabsKeepTheirOwnWidthAndShareWhatIsLeft() {
@@ -80,9 +81,12 @@ struct SwitchMathTests {
 
     @Test func noTabsOrOneTabNeverCrash() {
         let empty = math([])
-        #expect(empty.index(at: 10) == 0 && empty.position(atX: 10) == 0 && empty.step(from: 0, right: true) == 0)
+        #expect(
+            empty.index(at: 10) == 0 && empty.position(atX: 10) == 0 && empty.step(from: 0, right: true) == 0)
         #expect(empty.glass(at: 1) == .init(x: 0, width: 0))
         let one = math([40])
-        #expect(one.index(at: 900) == 0 && one.position(atX: 900) == 0 && one.glass(at: 3) == .init(x: 2, width: 40))
+        #expect(
+            one.index(at: 900) == 0 && one.position(atX: 900) == 0
+                && one.glass(at: 3) == .init(x: 2, width: 40))
     }
 }

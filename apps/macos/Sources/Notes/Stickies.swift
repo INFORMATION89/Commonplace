@@ -42,7 +42,9 @@ struct StickyLines: Equatable {
 
     static func of(_ text: String) -> StickyLines {
         var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") { lines.removeFirst(end + 1) }
+        if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") {
+            lines.removeFirst(end + 1)
+        }
         var found: [String] = []
         for line in lines {
             let shown = readable(line)
@@ -56,7 +58,9 @@ struct StickyLines: Equatable {
     private static func readable(_ line: String) -> String {
         var text = line.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("```") || text.hasPrefix("~~~") { return "" }
-        if text.count >= 3, ["-", "*", "_"].contains(where: { mark in text.allSatisfy { String($0) == mark || $0 == " " } }) {
+        if text.count >= 3,
+            ["-", "*", "_"].contains(where: { mark in text.allSatisfy { String($0) == mark || $0 == " " } })
+        {
             return ""
         }
         // Heading, quote, list and checkbox marks at the start.

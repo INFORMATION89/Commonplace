@@ -58,7 +58,7 @@ Owner approved the list organization direction. Model: GPT-6.2 Sol
 - Binders and books have explicit roles backed by ordinary library folders. A binder can contain books and directly filed notes. A book keeps its identity when moved to a different binder.
 - Existing notes and folders remain at their current paths and stay browsable. Role assignment is explicit. Empty books and binders remain visible. Loose Notes continues to show root notes, and All Notes shows each note once.
 - Start with filing and unfiling one note through **Move To…** before tackling populated container moves. Keep canvas placement separate from filing.
-- This updates the depth-based labels for the future organization experience. Role storage, compatibility for existing libraries, move safeguards and PSC behavior still need a contract. See the [hierarchy review](LIST_AND_CANVAS.md#how-binders-and-books-fit-existing-libraries).
+- This updates the depth-based labels for the future organization experience. Role storage, compatibility for existing libraries, move safeguards and PSC behavior still need a contract. See the [hierarchy review](LIST_AND_CANVAS.md#how-sections-and-notebooks-fit-existing-libraries).
 
 ### D-010 addendum — Hybrid storage for List
 
@@ -82,6 +82,8 @@ This settles where the information belongs. The exact format, stable identifiers
 
 **Reminder notifications · Option C approved · Model: GPT-6.** Each device has its own default for reminders, including those received through PSC. Allow individual reminders to override that default locally. Settings → Notifications holds Allow Reminders on This Device, Show Task Content, Default Reminder Time and Notification Sound. Schedule holds Alert on This Device. Changing local delivery preserves the shared reminder and other devices’ choices. See [T9a](DESIGN_DIRECTION.md#task-and-reminder-trial).
 
+**Tasks are created explicitly · Owner decision · Model: GPT-6.2 Sol.** Tasks lists only deliberately created tasks. A reminder is an optional alert date and time on a task, with no separate item, creation command or count. A task can have a reminder without a deadline. Ordinary Markdown checkboxes stay in their notes. They do not appear in Tasks, affect its count or schedule alerts by themselves. This supersedes the earlier aggregation rules. Preserve existing checklists and intentionally scheduled items. Review how to carry forward existing alerts before changing writes.
+
 **Known limit (2026-12-22).** A note with no `id:` in its file is told apart only by its path. Renaming or moving it loses its snoozes and this device's alert choices for its tasks, which return to the device default, and Complete on an alert already waiting only opens the note.
 
 **Schedule · Option C approved · Model: GPT-6.** Use one Schedule popover with Today, Tomorrow and Next Week above independent Due Date and Reminder sections. Opening either value focuses its section. Offer one Cancel and Save pair for the whole schedule. See [T2b](DESIGN_DIRECTION.md#task-and-reminder-trial). Device delivery defaults remain separate.
@@ -95,6 +97,15 @@ This settles where the information belongs. The exact format, stable identifiers
 Owner approved including due dates with optional times in the initial tasks and reminders design. A due date is a deadline for completing a task. A timed reminder is when to alert someone. A Markdown checkbox may have either, both or neither. See the [experience review](DESIGN_DIRECTION.md#tasks-and-reminders-in-context). Portable representation, calendar rules and PSC interoperability need validation before implementation.
 
 Model: GPT-6.2 Sol
+
+### D-011 addendum — Mentioning a task adds a short ID (2026-12-23, owner agreed; design only)
+
+- **Decision:** Mentioning a task in another note may add a short ID, such as `^k3f9`, to the end of the original task’s line. Commonplace hides it. Other text editors show it.
+- **Why:** The mention needs a reliable way back to one exact task, even when its wording changes or two tasks read the same.
+- **Limits:** Add an ID only when a task is mentioned for the first time. Change nothing else in that note, and never overwrite on conflict.
+- **Still open:** the exact link format, and what happens when the original is deleted, moved or edited on another device. Those need a storage contract and an independent review before any code.
+
+Model: Claude Opus 5.6. See [Tasks inside notes](LIST_AND_CANVAS.md).
 
 ## D-012 — PSC built now as a Rust library with Commonplace as first client; Google Drive sync ships in v2, GitHub after (2026-11-28, Historical; sync timing and provider order superseded by D-014)
 - **Decision:**
@@ -230,6 +241,12 @@ Owner-approved design direction · Model: GPT-6.2 Sol
 - **Why:** Spatial organization and conventional retrieval should coexist on the same library.
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
 
+### D-032 addendum — The desk is the main view
+
+Owner decision · 23 December 2026 · Model: Claude Opus 5.6
+
+The desk is the main view of the library and always has the library's contents on it. List is the secondary view. List is being developed first because it is the easier place to start, not because it matters more. This replaces earlier wording that Home is not a rendering of the whole library, and that people choose what to place there. A note that belongs to a notebook still appears inside its notebook, not loose on the desk. See [what follows from this](LIST_AND_CANVAS.md#the-desk-is-the-main-view). Implementation is not authorized.
+
 ### D-032 addendum — Mac List controls
 
 Owner-approved placement · Model: GPT-6
@@ -246,15 +263,31 @@ Right-click inside a selection targets the set, outside targets the clicked item
 
 ### D-032 addendum — Browsing books on Mac
 
-**Book personalization · Owner approved option B · Model: GPT-6.** Each book can have a curated monochrome symbol and an independently chosen Wada color. Default to the book symbol. Keep books recognizable as books, including without color. See [book symbol and color](LIST_AND_CANVAS.md#book-symbol-and-color) for proposed controls and acceptance checks. This decision does not authorize storage changes.
+**Book personalization · Owner approved option B · Model: GPT-6.** Each book can have a curated monochrome symbol and an independently chosen Wada color. Default to the book symbol. Keep books recognizable as books, including without color. See [book symbol and color](LIST_AND_CANVAS.md#notebook-symbol-and-color) for proposed controls and acceptance checks. This decision does not authorize storage changes.
+
+**Book colors are Wada pairs · Owner decision · 22 December 2026 · Model: Claude Opus 5.5.** A book’s color is one Wada combination with two parts: a cover color and a band color. Show it as a small book cover with a printed label band in the sidebar, the open book header, group headings and location lines. Keep the chosen symbol independent. See [book cover pairs](LIST_AND_CANVAS.md#notebook-cover-pairs). This replaces the single-ink shortlist in B3 and does not authorize storage changes.
+
+**No outline on books · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Offer eight pairs, including two bright covers: Apricot Yellow and Orange. Draw no outline around a book anywhere, in light or dark. This replaces the hairline edge chosen earlier the same day. The book’s name always sits beside or on its cover, so color never identifies a book alone.
+
+**Books color their pages · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Direction B is the chosen visual direction. An open book gives its Wada pair to the note list and the page: a full-width cover heads the list, both surfaces take a pale tint, and headings, links and quotes use the book’s ink. The sidebar and controls stay neutral. In All Notes the list stays neutral and the open note keeps its book’s colors. Notes outside a book use the neutral look. A paper or color someone picked for a note wins over its book. The full-width cover replaces the small cover in the open book header. See [book color on the page](LIST_AND_CANVAS.md#notebook-color-on-the-page) for proposed values, checks and open questions. This does not authorize implementation or storage changes.
+
+**Color in the Mac note list · Owner direction, not final · 22 December 2026 · Model: Claude Opus 5.6.** In All Notes, a note’s title takes the cover color of its book, adjusted until it reads. Everything else in the row stays neutral except the small cover beside the book’s name. Inside a book, titles and times are plain, because one color on every title would say nothing. A small solid card and the book’s name in color head the list instead of the full-width cover, and the pale tint stays. This changes the list part of “Books color their pages” above and the cover-title sizes in “Book screens” below; the redrawn sizes are proposals. See [color in the note list](LIST_AND_CANVAS.md#color-in-the-note-list). It does not authorize implementation.
+
+**Page grain · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Book pages carry the same subtle grain as Everyday. See [paper and grain](WRITING_EXPERIENCE_RESEARCH.md#everyday-paper-and-grain).
+
+**Book screens · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Cover titles step from 46 to 30 to 24 pt before they are cut short. New Note Here is the main button in an empty book, with Move a Note Here… as a quieter link. An arrow beside the cover title opens the book’s menu. A window showing only the note keeps a small cover and the book’s name in the toolbar. Details are in [book color on the page](LIST_AND_CANVAS.md#notebook-color-on-the-page). Implementation is not authorized.
 
 Owner-approved design · Model: GPT-6.3 Astra
 
-Create a book with a name, visible destination and Wada color. A binder shows its child books followed by directly filed notes. View Options offers Include Nested Notes. Opening a book replaces the secondary list and Back restores the prior visit. Keep empty books visible with creation actions. Offer Book Info and contextual management. See [B1–B10](LIST_AND_CANVAS.md#books-from-creation-to-return).
+Create a book with a name, visible destination and Wada color. A binder shows its child books followed by directly filed notes. View Options offers Include Nested Notes. Opening a book replaces the secondary list and Back restores the prior visit. Keep empty books visible with creation actions. Offer Book Info and contextual management. See [B1–B10](LIST_AND_CANVAS.md#notebooks-from-creation-to-return).
 
 Search started inside a book defaults to that book. Show the scope and allow switching to All Notes in one action with the same query. This refines Mac presentation of D-054 results. Direct creation, populated moves and persistence still require their respective safeguards.
 
 ### D-032 addendum — Standalone stickies in List
+
+**Sticky paper · Owner decision · 22 December 2026 · Model: Claude Opus 5.5.** Offer three paper finishes for a sticky: Plain (default), Ruled and Grid. Ruled and grid lines are printed faintly in the sticky's own ink. No grain, curled corners, photographic texture or printed header labels. The finish is chosen per sticky, independently of its color. See [sticky paper](LIST_AND_CANVAS.md#sticky-paper). Storage and PSC transfer follow the same open decision as sticky color.
+
+**Sticky shadow · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Use one soft shadow wherever a sticky appears as a piece of paper. Keep list rows flat. Stickies overlap only where someone places them, with a hairline ink-color edge there.
 
 **Sticky editor · Option B approved · Model: GPT-6.** Give the writing background a subtle Wada paper tint and the folded-paper symbol a stronger tint. Preserve normal editing and the existing appearance inheritance rules. See [sticky color behavior](LIST_AND_CANVAS.md#sticky-notes-in-list) for the proposed transition to Automatic.
 
@@ -497,6 +530,8 @@ Model: Claude Opus 5.5 (claude-opus-5-5)
 - **Alternatives:** Two columns (the M2 evaluation app); a search tab in the inspector.
 - **Consequences:** Spec: [LIBRARY_UI](specs/LIBRARY_UI.md). Built in Batch 2, not in M2-F1. Focus mode hides both columns.
 
+**Mac sidebar follow-up · Owner decision · Model: GPT-6.2 Sol.** Remove the Commands section entirely. New Note lives in the list header with its existing fallback when the list is hidden. Search Notes lives in the list search field. New Binder and New Book live in the collection heading’s add menu. Keep existing menu bar and keyboard routes. This supersedes the Mac sidebar command rows above. The collection heading’s display name is still open.
+
 ## D-056 — Pinned notes are stored by the core (2026-12-17, owner decision; storage approved)
 - **Decision:** Pin is the second swipe action. Pinned ids are kept in one small core-owned file beside `looks.json` in the library's `.commonplace` folder, in pin order. It is written atomically; a missing or damaged file means "nothing is pinned" and never blocks opening notes; a note deleted outside the app is dropped. The notes' own text is never touched. Syncing pins stays behind the sync safety gate.
 - **Why:** Same safety rules as looks, and one implementation for every platform.
@@ -737,9 +772,26 @@ Model: GPT-6
 
 ### D-109 addendum — Built-in typography updates
 
+**Archivo direction · Owner approved · Model: GPT-6.2 Sol.** Use one shared Archivo family across Mac, Windows and Android for Everyday prose and the principal note, book and sticky titles. Keep native menus and small controls, user overrides and separate preset identities. See the [Everyday preview roles](WRITING_EXPERIENCE_RESEARCH.md#everyday-first-visual-pass).
+
+**Everyday headings · Owner decision · 22 December 2026 · Model: Claude Opus 5.5.** Everyday headings also use Archivo, at 700, so the page keeps one voice without photos.
+
+**Quiet paper and grain · Owner decision · 22 December 2026 · Model: Claude Opus 5.6.** Everyday uses the Quiet paper look, on warm neutral paper. Its page carries a subtle paper grain at the middle of three strengths compared, in light and dark. Book pages carry the same grain over their own tint. Stickies stay without grain. See [paper and grain](WRITING_EXPERIENCE_RESEARCH.md#everyday-paper-and-grain). Implementation is not authorized.
+
 Owner approved the behavior for existing notes. Model: GPT-6.2 Sol
 
 When an approved typography update changes a built-in preset, existing notes that follow that preset pick up its revised defaults for values they inherit from it. Keep explicit overrides, including choices equal to a previous default. This applies to updates of built-in typography. The proposed typefaces and the update behavior for user-created styles remain open. See the [typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography).
+
+### Names under review
+
+**Sections and notebooks · Owner decision for the designs, not final · 23 December 2026 · Model: Claude Opus 5.6.** Binders are now **sections** and books are **notebooks**. The order is section, notebook, note. The owner chose to use the names on the whole [visual identity canvas](https://claude.ai/artifact/Ne1XDubkKug392cqmAwiun) and in the design notes. Earlier decisions, plans, build notes and the [desktop research](DESKTOP_DESIGN_RESEARCH.md) keep the names they were written with.
+
+- **Clash.** The editor already uses "section" for a heading and the text under it. Call that "text under this heading".
+- **In the app · Approved by the owner, not built · 23 December 2026.** Change only the words people see, in one batch on the Mac and in the editor, after the owner accepts the current Mac test build. Stored data, file formats, people's folder names and code names stay as they are. Keep the saved Group By choice working when its label changes.
+- **Labels approved with it.** The Mac sidebar heading is "Notebooks", with New Section and New Notebook in its + menu. "This Section" becomes "Text Under This Heading". The editor's fold commands say "heading".
+- **Appearance level · Owner decision, given in the Coordinador session · 23 December 2026.** "This Notebook" becomes "This Library". Its description must say that it covers every note in the library and wins over All Notes. Merging the two levels is not part of the rename. It needs its own plan, because saved looks must be carried over.
+- **Earlier meaning.** D-010 first used Sections for folders inside a book, one level lower than here.
+- **Similar app.** OneNote puts sections inside notebooks, the opposite order, which may confuse people coming from it.
 
 ### D-109 addendum — Inspector tabs, style rows and spacing (2026-12-21, owner decision)
 
@@ -782,11 +834,15 @@ Model: Claude Opus 5.6
 
 ## D-112 — The editor toolbar is translucent glass (2026-12-21, owner request)
 
-Superseded by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision).
+Superseded on 2026-12-22 by [D-117](#d-117--the-toolbar-is-the-systems-own-2026-12-22-owner-decision), then confirmed again on 2026-12-23 (see the end of this entry). The later decision stands. The app has not caught up: it still uses D-117's system toolbar.
 
 On macOS 26 the title bar is transparent in windowed mode as well as full screen (this refines [D-103](#d-103--full-screen-keeps-the-transparent-title-bar-2026-12-18-mac-batch-8)). The editor column's toolbar uses the system's regular glass tinted with the paper, clipped so its rim never shows and faded at the foot. Text under it is softened, never a solid bar. A window that is not the main window (the system greys glass then) uses a slightly see-through paper wash; Reduce Transparency uses solid paper. The palette or a popover taking the keyboard does not change the bar. No custom blur. Sidebar, list and inspector still reach the top.
 
 Model: Claude Sonnet 5.5
+
+**Confirmed 23 December 2026 (owner decision).** The glass stays. A design guide note that went back to the default toolbar material no longer applies.
+
+Model: Claude Opus 5.6
 
 ## D-113 — One editor bridge message for the link display preference (2026-12-21, owner approval relayed by the coordinator)
 
@@ -801,7 +857,7 @@ Model: Claude Sonnet 5.6
 - **Asked.** A created date in each new note, the file's own date for Last Edited, one library file for book and sticky details, task dates on the checkbox line with deadline times as plain text, the reminder defaults including the last day of shorter months, and creating notes directly inside books and binders.
 - **Contracts.** [Core API](specs/CORE_API.md#batch-2-additions-approved-d-114): A, C, D, E and F.
 - **Known costs.** The library file does not sync, so type and tint stay on one device. Other Markdown task tools may read these lines differently ([compatibility](specs/CORE_API.md#third-party-compatibility-limitations-not-acceptance-items); [D-115](#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)).
-- **Editor bridge, approved later the same day.** Checkbox messages only, shapes in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-d-114). Relayed by the coordinator session, which quoted: "Yes, I approve the checkbox scheduling change" and "I also approve the minimal editor bridge additions necessary for the already-approved Tasks and Reminders experience. Keep these changes narrowly scoped, documented and independently reviewed."
+- **Editor bridge, approved later the same day.** Checkbox messages only, shapes in [EDITOR_HOST](specs/EDITOR_HOST.md#batch-2-checkbox-messages-approved-2026-12-21-d-114). Relayed by the coordinator session, which quoted: "Yes, I approve the checkbox scheduling change" and "I also approve the minimal editor bridge additions necessary for the already-approved Tasks and Reminders experience. Keep these changes narrowly scoped, documented and independently reviewed."
 - **Not covered.** The open sticky's paper message, and any other bridge change. The bridge commits still need independent review.
 
 Model: Claude Sonnet 5.6
@@ -828,11 +884,13 @@ Model: Claude Sonnet 5.6
 
 ## D-117 — The toolbar is the system's own (2026-12-22, owner decision)
 
+**Status.** Contradicted by the owner's later confirmation of [D-112](#d-112--the-editor-toolbar-is-translucent-glass-2026-12-21-owner-request) (2026-12-23). The app still behaves as below until the coordinator settles it with the owner.
+
 The Mac window uses the default macOS toolbar material, windowed and in full screen. The app sets no title-bar transparency or separator style and draws nothing behind the toolbar: no glass, wash, mask, gradient or scroll-driven fade. Toolbar controls and their places are unchanged. This supersedes D-112 and the transparent title bar of D-103. Relayed by the coordinator session.
 
 Model: Claude Sonnet 5.6
 
-**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The app now passes that height to the editor instead ([D-133](#d-133--one-editor-bridge-message-for-the-covered-edges-2026-12-25-owner-approval-relayed-by-the-coordinator)), and scrolled text stays sharp under the toolbar. Model: Claude Sonnet 5.6.
+**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The app now passes that height to the editor instead ([D-134](#d-134--one-editor-bridge-message-for-the-covered-edges-2026-12-25-owner-approval-relayed-by-the-coordinator)), and scrolled text stays sharp under the toolbar. Model: Claude Sonnet 5.6.
 
 ## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
 
@@ -975,7 +1033,19 @@ Deleting a binder or book on the Mac removes it, everything nested in it and its
 
 Model: Claude Sonnet 5.6
 
-## D-133 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
+## D-133 — Mac 1.0 scope and order of work (2026-12-25, owner approval relayed by the coordinator)
+
+- **Mac 1.0 is a fixed list.**
+  - The toolbar and inspector fix.
+  - Renaming the visible words "binders" to "sections" and "books" to "notebooks". Stored data, file formats, folder names and code names stay as they are.
+  - Note mentions with `@`. Their safety plan goes to the owner before any of it is built.
+  - Full checks and merge.
+- **Then the Mac is frozen.** The owner uses it for a week. Only lost notes, crashes and work-stopping bugs are fixed.
+- **Next:** Android, then Windows, each from a short fixed feature list.
+- **Moved to 1.1:** task mentions, the heading crossfade and most of the app review findings.
+- **Unchanged:** location reminders stay in version 2 ([D-011](#d-011--tasks-with-timed-reminders-and-links-in-v1-location-reminders-in-v2-2026-11-28-accepted)) and alert on Android only.
+
+## D-134 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
 
 - **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.
 - **Decision.** One message, `covered` ([Editor host](specs/EDITOR_HOST.md)). On macOS 26 the app stops using `obscuredContentInsets`. Hosts that do not send it behave as before.

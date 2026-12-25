@@ -25,7 +25,9 @@ struct SwitchMath: Equatable {
             let spare = (total - sum) / CGFloat(naturals.count)
             return naturals.map { $0 + spare }
         }
-        var remaining = total, count = CGFloat(naturals.count), cap = CGFloat.infinity
+        var remaining = total
+        var count = CGFloat(naturals.count)
+        var cap = CGFloat.infinity
         for value in naturals.sorted() {
             if value * count <= remaining {
                 remaining -= value
@@ -52,7 +54,9 @@ struct SwitchMath: Equatable {
     /// The option whose tab is under `x`, for a plain click or the end of a drag. Outside the tabs it is the nearest end.
     func index(at x: CGFloat) -> Int {
         guard !segments.isEmpty else { return 0 }
-        func distance(_ segment: Segment) -> CGFloat { x < segment.x ? segment.x - x : x >= segment.maxX ? x - segment.maxX + 0.001 : 0 }
+        func distance(_ segment: Segment) -> CGFloat {
+            x < segment.x ? segment.x - x : x >= segment.maxX ? x - segment.maxX + 0.001 : 0
+        }
         return segments.indices.min { distance(segments[$0]) < distance(segments[$1]) } ?? 0
     }
 
@@ -61,8 +65,11 @@ struct SwitchMath: Equatable {
     func position(atX x: CGFloat) -> Double {
         guard segments.count > 1 else { return 0 }
         for index in 0..<(segments.count - 1) {
-            let from = segments[index].mid, to = segments[index + 1].mid
-            if x >= min(from, to) && x <= max(from, to) { return Double(index) + Double((x - from) / (to - from)) }
+            let from = segments[index].mid
+            let to = segments[index + 1].mid
+            if x >= min(from, to) && x <= max(from, to) {
+                return Double(index) + Double((x - from) / (to - from))
+            }
         }
         let towards = segments[1].mid - segments[0].mid
         return (x - segments[0].mid) * towards < 0 ? 0 : Double(segments.count - 1)
@@ -74,7 +81,9 @@ struct SwitchMath: Equatable {
         let clamped = min(max(position, 0), Double(segments.count - 1))
         let index = min(Int(clamped.rounded(.down)), segments.count - 1)
         guard index + 1 < segments.count else { return segments[index] }
-        let t = CGFloat(clamped - Double(index)), from = segments[index], to = segments[index + 1]
+        let t = CGFloat(clamped - Double(index))
+        let from = segments[index]
+        let to = segments[index + 1]
         return Segment(x: from.x + (to.x - from.x) * t, width: from.width + (to.width - from.width) * t)
     }
 

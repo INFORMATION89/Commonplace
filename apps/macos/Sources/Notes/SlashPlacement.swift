@@ -13,11 +13,15 @@ enum SlashPlacement {
     /// `keptAbove` is the side the open list is already on; nil when it is opening. An open list stays on its side while one
     /// row still fits there; only the number of rows changes. Opening, it goes below unless that holds fewer rows than
     /// above. Nil when neither side holds a row.
-    static func choose(below: CGFloat, above: CGFloat, matches: Int, maxRows: Int, row: CGFloat, chrome: CGFloat, keptAbove: Bool?) -> Choice? {
+    static func choose(
+        below: CGFloat, above: CGFloat, matches: Int, maxRows: Int, row: CGFloat, chrome: CGFloat,
+        keptAbove: Bool?
+    ) -> Choice? {
         let wanted = min(matches, maxRows)
         guard wanted > 0, row > 0 else { return nil }
         func rows(_ room: CGFloat) -> Int { max(0, min(wanted, Int(((room - chrome) / row).rounded(.down)))) }
-        let down = rows(below), up = rows(above)
+        let down = rows(below)
+        let up = rows(above)
         if let keptAbove {
             let kept = keptAbove ? up : down
             if kept >= 1 { return Choice(above: keptAbove, rows: kept) }

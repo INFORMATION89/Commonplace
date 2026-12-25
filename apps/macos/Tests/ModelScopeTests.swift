@@ -90,7 +90,8 @@ struct ModelScopeTests {
 extension ModelScopeTests {
     @Test func aSearchStaysInItsPlaceUntilEveryNoteIsAskedFor() async {
         let rig = Rig()
-        rig.store.add("japan", title: "Packing list", in: "Travel/Japan", text: "---\nid: japan\n---\ncharger\n")
+        rig.store.add(
+            "japan", title: "Packing list", in: "Travel/Japan", text: "---\nid: japan\n---\ncharger\n")
         rig.store.add("work", title: "Packing list", in: "Work/Japan", text: "---\nid: work\n---\ncharger\n")
         await rig.model.start()
         await rig.model.showScope(.binder("Travel"))
@@ -114,7 +115,8 @@ extension ModelScopeTests {
     @Test func backReturnsToTheSearchAndNoteAJumpLeft() async {
         let rig = Rig()
         rig.store.add("trip", title: "Trip", in: "Work", text: "---\nid: trip\n---\ncharger\n")
-        rig.store.add("packing", title: "Packing list", in: "Personal", text: "---\nid: packing\n---\nsocks\n")
+        rig.store.add(
+            "packing", title: "Packing list", in: "Personal", text: "---\nid: packing\n---\nsocks\n")
         await rig.model.start()
         #expect(!rig.model.canGoBack)
         rig.model.search("charger")
@@ -169,7 +171,9 @@ extension ModelScopeTests {
 
     @Test func aBinderRowStaysUnderTheKeyboardAndIsReturnedTo() {
         func kept(returning: Bool = false, moved: Bool = false, openChanged: Bool = false) -> String? {
-            ListRow.keptContainer(returning: returning, remembered: "Left", moved: moved, openChanged: openChanged, selected: "On")
+            ListRow.keptContainer(
+                returning: returning, remembered: "Left", moved: moved, openChanged: openChanged,
+                selected: "On")
         }
         #expect(kept() == "On")
         #expect(kept(returning: true, moved: true) == "Left")

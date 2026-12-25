@@ -137,6 +137,7 @@ For every external provider, check current official documentation, model availab
 
 - Sonnet is the default implementation model; Codex owns the active writing/UI slice and other approved product work. Opus coordinates architecture, acceptance criteria and independent reviews, and handles difficult problems. Avoid overlapping ownership; do not use Opus for routine coding either implementation agent can handle.
 - Reuse existing sessions, ask for one if unavailable, and do not spawn subagents. Assign substantial coherent batches with clear stop conditions; let the implementation session work independently until the checkpoint. Avoid repetitive polling, transfers and unnecessarily frequent reviews.
+- Start at medium effort. Use low for work that is quick to check, and higher only for data safety or a hard design problem.
 - Batch changes and run focused checks during iteration; diagnose CI failures before repeating a run. Match verification to risk: previews and human feedback for visual work; rigorous tests for source fidelity, persistence, sync and security. Never drop coverage, bypass required checks or compromise security for cost.
 - No AI-generated art. The project uses real art; mockups and design suggestions are allowed.
 - Treat the owner as a non-programmer; handle routine technical decisions within approved scope and explain material decisions in plain language.

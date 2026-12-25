@@ -14,14 +14,17 @@ import Testing
         calendar.locale = Locale(identifier: "en_US")
         return calendar
     }
-    private func hit(_ id: String, _ title: String, path: String? = nil, preview: String = "", ago: Double = 0) -> NoteHit {
+    private func hit(
+        _ id: String, _ title: String, path: String? = nil, preview: String = "", ago: Double = 0
+    ) -> NoteHit {
         let meta = NoteMeta(
             id: id, path: path ?? "\(id).md", title: title,
             modifiedMs: Int64((now.timeIntervalSince1970 - ago * 86_400) * 1000), hasStableId: true)
         return NoteHit(meta: meta, preview: preview)
     }
     private func groups(_ notes: [NoteHit], pinned: [String]) -> [NoteGroup] {
-        groupNotes(notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
+        groupNotes(
+            notes: notes, pinned: pinned, nowMs: Int64(now.timeIntervalSince1970 * 1000), utcOffsetSeconds: 0)
     }
 
     @Test func pinnedNotesLeadEveryGroupingOnceInPinOrder() {
@@ -39,7 +42,8 @@ import Testing
         let notes = [hit("old", "A", ago: 9), hit("new", "B")]
         for grouping in ListGrouping.allCases {
             let rows = ListRow.rows(
-                groups: groups(notes, pinned: ["old"]), notes: notes, query: "x", now: now, calendar: calendar,
+                groups: groups(notes, pinned: ["old"]), notes: notes, query: "x", now: now,
+                calendar: calendar,
                 grouping: grouping, sorting: .title)
             #expect(rows.map(\.id) == ["n-new", "n-old"])
         }
@@ -113,9 +117,13 @@ import Testing
 
     @Test func theEmptyListNamesThePlaceAndOffersOneThing() {
         #expect(
-            EmptyList.list(scope: .loose, placeTitle: "Loose Notes", query: "q", failed: false).action == .clearSearch)
-        #expect(EmptyList.list(scope: .all, placeTitle: "All Notes", query: "", failed: true).action == .retry)
-        #expect(EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action == .moveHere("A/B"))
+            EmptyList.list(scope: .loose, placeTitle: "Loose Notes", query: "q", failed: false).action
+                == .clearSearch)
+        #expect(
+            EmptyList.list(scope: .all, placeTitle: "All Notes", query: "", failed: true).action == .retry)
+        #expect(
+            EmptyList.list(scope: .book("A/B"), placeTitle: "B", query: "", failed: false).action
+                == .moveHere("A/B"))
     }
 
     @Test func aSearchThroughEveryNoteNamesTheLocationOfEachNoteEvenInTheOpenBook() {
@@ -142,11 +150,13 @@ import Testing
 
     @Test func theListGoesToANewNoteElseBackToWhereItWas() {
         func after(
-            moved: Bool = false, openChanged: Bool = false, openAppeared: Bool = false, openShown: Bool = true,
+            moved: Bool = false, openChanged: Bool = false, openAppeared: Bool = false,
+            openShown: Bool = true,
             saved: Bool = false
         ) -> ListScroll {
             ListScroll.after(
-                moved: moved, openChanged: openChanged, openAppeared: openAppeared, openShown: openShown, saved: saved)
+                moved: moved, openChanged: openChanged, openAppeared: openAppeared, openShown: openShown,
+                saved: saved)
         }
         #expect(after() == .held)
         #expect(after(openChanged: true) == .follow)
@@ -184,9 +194,12 @@ import Testing
         let cases: [(String, String?)] = [
             ("example.com/a", "https://example.com/a"), ("http://localhost:3000", "http://localhost:3000"),
             ("a@example.com", "mailto:a@example.com"), (" https://example.com ", "https://example.com"),
-            ("javascript:alert(1)", nil), ("file:///etc/hosts", nil), ("two words.com", nil), ("nodot", nil), ("", nil),
+            ("javascript:alert(1)", nil), ("file:///etc/hosts", nil), ("two words.com", nil), ("nodot", nil),
+            ("", nil),
         ]
-        for (typed, opened) in cases { #expect(LinkText.destination(typed)?.absoluteString == opened, "\(typed)") }
+        for (typed, opened) in cases {
+            #expect(LinkText.destination(typed)?.absoluteString == opened, "\(typed)")
+        }
     }
 }
 
@@ -207,7 +220,9 @@ extension ListViewTests {
             let rows = ListRow.rows(
                 groups: [], notes: notes, query: "", now: now, calendar: calendar, grouping: .date,
                 sorting: .created, reversed: reversed)
-            #expect(rows.compactMap(\.hit).map(\.meta.id) == (reversed ? ["old", "new", "none"] : ["new", "old", "none"]))
+            #expect(
+                rows.compactMap(\.hit).map(\.meta.id)
+                    == (reversed ? ["old", "new", "none"] : ["new", "old", "none"]))
             // The note keeps its own file date: only the headings are worked out from the creation date.
             #expect(rows.compactMap(\.hit).allSatisfy { $0.meta.modifiedMs == 0 })
             let flat = ListRow.rows(

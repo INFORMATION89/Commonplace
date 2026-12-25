@@ -191,7 +191,8 @@ final class NotesModel {
     @ObservationIgnored private var addingTask = false
     /// Tasks whose change is still running.
     @ObservationIgnored private var changingTasks: Set<String> = []
-    @ObservationIgnored private var tasksRead: [String: (path: String, at: Int64, tasks: [TaskLine], written: String?)] = [:]
+    @ObservationIgnored private var tasksRead:
+        [String: (path: String, at: Int64, tasks: [TaskLine], written: String?)] = [:]
     private(set) var query = ""
     /// A search looks in the place on screen until the person asks for every note.
     private(set) var searchesEverywhere = false
@@ -430,7 +431,9 @@ final class NotesModel {
 
     /// Goes into a binder or book from a row or from a note's own location.
     func jumpToContainer(_ path: String) async {
-        await jump { self.performShow(path.isEmpty ? .all : self.roles.isBook(path) ? .book(path) : .binder(path)) }
+        await jump {
+            self.performShow(path.isEmpty ? .all : self.roles.isBook(path) ? .book(path) : .binder(path))
+        }
     }
 
     /// Shows a note in its binder or book, with no search or filter left to hide it. Back brings them back.
@@ -442,7 +445,8 @@ final class NotesModel {
             self.attempt("Your notes could not be listed") { listed = try self.store.search("") }
             guard let listed else { return }
             guard let hit = listed.first(where: { $0.meta.id == id }) else {
-                self.notice = Notice(kind: .info, title: "That note is no longer in your library", message: "")
+                self.notice = Notice(
+                    kind: .info, title: "That note is no longer in your library", message: "")
                 return
             }
             await self.performOpen(id, place: nil)
@@ -454,7 +458,8 @@ final class NotesModel {
             self.query = ""
             self.typeFilter = .all
             self.colorFilter = nil
-            self.performShow(folder.isEmpty ? .loose : self.roles.isBook(folder) ? .book(folder) : .binder(folder))
+            self.performShow(
+                folder.isEmpty ? .loose : self.roles.isBook(folder) ? .book(folder) : .binder(folder))
             var now = self.visit()
             now.place = from.place
             guard now != from else { return }
@@ -472,7 +477,9 @@ final class NotesModel {
             let from = self.visit()
             await go()
             let now = self.visit()
-            guard (now.scope, now.note) != (from.scope, from.note) || (now.deleted, now.tasks) != (from.deleted, from.tasks)
+            guard
+                (now.scope, now.note) != (from.scope, from.note)
+                    || (now.deleted, now.tasks) != (from.deleted, from.tasks)
             else { return }
             self.backVisits.append(from)
             self.forwardVisits = []
@@ -481,7 +488,9 @@ final class NotesModel {
 
     private func step(back: Bool) async {
         await enqueue {
-            guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else { return }
+            guard let next = back ? self.backVisits.last : self.forwardVisits.last, await self.leave() else {
+                return
+            }
             let here = self.visit()
             // The note first, so the list arrives with it open and can then put the reader's row back.
             // A note that has since gone leaves the reader where they are. One Quick Sticky keeps leaves
@@ -509,7 +518,8 @@ final class NotesModel {
         let last = places.load()
         return Visit(
             scope: scope, query: query, everywhere: searchesEverywhere, note: open?.meta.id,
-            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted, tasks: showingTasks,
+            place: last?.id == open?.meta.id ? last?.place : nil, deleted: showingDeleted,
+            tasks: showingTasks,
             typeFilter: typeFilter, colorFilter: colorFilter)
     }
 
@@ -533,7 +543,9 @@ final class NotesModel {
             return nil
         }
         let calendar = Day.calendar()
-        if let reminder = draft.schedule.reminder, let at = reminder.day.date(minutes: reminder.minutes, calendar), at <= now {
+        if let reminder = draft.schedule.reminder,
+            let at = reminder.day.date(minutes: reminder.minutes, calendar), at <= now
+        {
             return .notAdded("Choose a reminder time in the future.")
         }
         let adding = Task<TaskAdded?, Never> {
@@ -563,7 +575,9 @@ final class NotesModel {
             defer { committingRenames[key] = nil }
             let saved = await renameTask(rename.item, to: rename.typed)
             // The row may have moved while this ran, and its old id may hold another rename by now.
-            if saved, let row = taskRenames.row(of: key), taskRenames[row]?.typed == rename.typed { taskRenames[row] = nil }
+            if saved, let row = taskRenames.row(of: key), taskRenames[row]?.typed == rename.typed {
+                taskRenames[row] = nil
+            }
             return saved
         }
         committingRenames[key] = commit
@@ -578,7 +592,8 @@ final class NotesModel {
             !tasksNotes.values.contains(item.noteID) && tasksUnread?.contains(item.path) != false
         }
         // A line the app has just rewritten is no longer a twin of those it left as they were.
-        let written = tasks.filter { rewrites[$0.id]?.utf8.elementsEqual($0.task.line.utf8) == true }.map(\.id)
+        let written = tasks.filter { rewrites[$0.id]?.utf8.elementsEqual($0.task.line.utf8) == true }.map(
+            \.id)
         let earlier = rows.filter { !written.contains($0.id) }
         if let open = openedTask, !unread(open) {
             let found = open.followed(from: earlier, to: tasks, written: rewrites[open.id])
@@ -614,7 +629,8 @@ final class NotesModel {
     func ignoresTick(_ item: NoteTask, done: Bool, now: Date = Date()) -> Bool {
         ticks.removeAll { $0.until <= now }
         if changingTasks.contains(item.id) { return true }
-        return done && ticks.contains { $0.note == item.noteID && $0.line.utf8.elementsEqual(item.task.line.utf8) }
+        return done
+            && ticks.contains { $0.note == item.noteID && $0.line.utf8.elementsEqual(item.task.line.utf8) }
     }
 
     private func performShowTasks() {
@@ -636,7 +652,8 @@ final class NotesModel {
         if showingTasks {
             do { try reloadTasks() } catch {
                 if notice == nil {
-                    notice = Notice(kind: .error, title: "Your tasks could not be listed", message: describe(error))
+                    notice = Notice(
+                        kind: .error, title: "Your tasks could not be listed", message: describe(error))
                 }
             }
         }
@@ -653,11 +670,14 @@ final class NotesModel {
         let lines = TaskLine.all(in: note.text)
         tasksUnread?.remove(meta.path)
         tasksRead[meta.id] = (
-            meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text))
+            meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text)
+        )
         if showingTasks {
             var next = tasks.filter { !ids.contains($0.noteID) }
             next.insert(
-                contentsOf: lines.map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) },
+                contentsOf: lines.map {
+                    NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0)
+                },
                 at: tasks.firstIndex { ids.contains($0.noteID) } ?? next.endIndex)
             if next != tasks { tasks = next }
         }
@@ -681,7 +701,9 @@ final class NotesModel {
         if let files = try? store.noteFiles() { unread = Set(files).subtracting(hits.map(\.meta.path)) }
         return hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
-            var known = tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil }
+            var known = tasksRead[meta.id].flatMap {
+                $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil
+            }
             if known == nil {
                 if let note = try? store.read(meta.id) {
                     let declared = meta.hasStableId ? meta.id : WrittenID.declared(in: note.text)
@@ -717,7 +739,9 @@ final class NotesModel {
         await openNote(item.noteID)
         await enqueue {
             guard let current = self.open, current.meta.id == item.noteID else { return }
-            if !(await self.page.revealTask(session: current.session, line: item.task.number, text: item.task.line)) {
+            if !(await self.page.revealTask(
+                session: current.session, line: item.task.number, text: item.task.line))
+            {
                 self.taskNotFound()
             }
         }
@@ -735,7 +759,8 @@ final class NotesModel {
     ) async -> Bool {
         guard item.canCheck() else { return false }
         let repeating = done && item.task.line.marked("🔁")
-        let replacement = done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
+        let replacement =
+            done ? item.task.completion(now: Date(), calendar: Day.calendar()) : item.task.checked(false)
         let mark = messages.showing
         let saved = await replaceLine(
             item, with: replacement, request: request,
@@ -748,7 +773,8 @@ final class NotesModel {
         // A ticked task leaves the list, so the way back is offered here. Unticking needs no message.
         guard saved, done, let replacement else { return saved }
         let last = TaskLine(replacement, number: item.task.number)?.done == true
-        let title = !repeating ? "Task completed" : last ? "Completed the last occurrence" : "Moved to the next date"
+        let title =
+            !repeating ? "Task completed" : last ? "Completed the last occurrence" : "Moved to the next date"
         tell(
             Notice(
                 kind: .info, title: title, message: "",
@@ -788,7 +814,9 @@ final class NotesModel {
 
     /// Loads what was written into the open note. It is saved by now: nothing here may report that it was
     /// not. If the page keeps the older text, its older base hash stops a later save from replacing the line.
-    private func showWritten(_ id: String, saying done: String, to place: String = "", without missing: String) async {
+    private func showWritten(
+        _ id: String, saying done: String, to place: String = "", without missing: String
+    ) async {
         var fresh: NoteContent?
         attempt("\(done), but the note could not be shown again") { fresh = try store.read(id) }
         guard let fresh, !(await show(fresh, place: places.load()?.place, replacing: true)) else { return }
@@ -796,22 +824,27 @@ final class NotesModel {
         if let copy = open?.meta, copy.id != id {
             notice = Notice(
                 kind: .warning, title: title,
-                message: "You typed while the note was being written, so what was open was saved as a separate note, "
+                message:
+                    "You typed while the note was being written, so what was open was saved as a separate note, "
                     + "“\(copy.title)” (file \(copy.path)), without \(missing).")
         } else if open == nil {
             // The editor did not answer, and the note was closed.
             notice = Notice(
-                kind: .warning, title: title, message: "The editor did not answer. Open the note again to see it.")
+                kind: .warning, title: title,
+                message: "The editor did not answer. Open the note again to see it.")
         } else if state != .failed {
             notice = Notice(
-                kind: .warning, title: title, message: "The open note still shows the older text. Open it again.")
+                kind: .warning, title: title,
+                message: "The open note still shows the older text. Open it again.")
         }
     }
 
     private func performAddTask(_ line: String, to target: String?) async -> TaskAdded {
         do {
             let remembered = tasksNoteID()
-            let file = try store.noteFiles().first { $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame }
+            let file = try store.noteFiles().first {
+                $0.caseInsensitiveCompare(NewTask.noteFile) == .orderedSame
+            }
             let notes = try store.search("").map(\.meta)
             let atName = notes.first { $0.path == file }
             if file != nil, atName == nil {
@@ -845,13 +878,15 @@ final class NotesModel {
             let id = meta.id
             // Quick Sticky lets go of the note first, so it is not changed under its typing.
             if let refusal = await claim(id) {
-                return .notAdded([refusal.title, refusal.message].filter { !$0.isEmpty }.joined(separator: ". "))
+                return .notAdded(
+                    [refusal.title, refusal.message].filter { !$0.isEmpty }.joined(separator: ". "))
             }
             let isOpen = open?.meta.id == id
             if isOpen {
                 let outcome = await performSave()
                 guard outcome == .saved || outcome == .clean, open?.meta.id == id else {
-                    return .notAdded("The note “\(meta.title)” has changes that aren’t saved yet, so nothing was added.")
+                    return .notAdded(
+                        "The note “\(meta.title)” has changes that aren’t saved yet, so nothing was added.")
                 }
             }
             let note = try store.read(id)
@@ -868,11 +903,17 @@ final class NotesModel {
                 result = .addedToCopy
                 notice = Notice(
                     kind: .warning, title: "“\(meta.title)” changed outside the app",
-                    message: "The whole note with your new task was saved as a separate note, “\(copy.meta.title)” "
+                    message:
+                        "The whole note with your new task was saved as a separate note, “\(copy.meta.title)” "
                         + "(file \(copy.meta.path)). “\(meta.title)” was left as it is.")
             case .saved(let written):
-                if target == nil { rememberTasksNote(written.meta.hasStableId ? id : Self.rememberedPath + written.meta.path) }
-                if isOpen, open?.meta.id == id { await showWritten(id, saying: "The task was added", to: " to “\(meta.title)”", without: "the new task") }
+                if target == nil {
+                    rememberTasksNote(written.meta.hasStableId ? id : Self.rememberedPath + written.meta.path)
+                }
+                if isOpen, open?.meta.id == id {
+                    await showWritten(
+                        id, saying: "The task was added", to: " to “\(meta.title)”", without: "the new task")
+                }
             }
             attempt("Your notes could not be listed") {
                 try reloadList()
@@ -920,12 +961,15 @@ final class NotesModel {
         guard await replaceLine(item, with: before, undo: true, otherwise: "") else { return }
         taskRewritten?(TaskAlert.id(note: note, line: after), TaskAlert.id(note: note, line: before))
         // Under the note's path now, since its title may have changed. Last, so what it puts back is not carried over by the line's move above.
-        if let kept = alertBeforeChange, kept.undo == .task(note: note, before: before, after: after) { kept.restore(current.meta.path) }
+        if let kept = alertBeforeChange, kept.undo == .task(note: note, before: before, after: after) {
+            kept.restore(current.meta.path)
+        }
     }
 
     /// Offers a tick or date change back, unless another line reads like the new one and Undo could not tell them apart.
     private func undoOffer(_ note: String, before: String, after: String) -> Notice.Undo? {
-        guard let text = try? store.read(note).text, TaskLine.all(in: text).filter({ $0.line == after }).count == 1
+        guard let text = try? store.read(note).text,
+            TaskLine.all(in: text).filter({ $0.line == after }).count == 1
         else { return nil }
         return .task(note: note, before: before, after: after)
     }
@@ -934,7 +978,8 @@ final class NotesModel {
     /// and adds what was not done. A message left from before is replaced as usual.
     private func tell(_ next: Notice, since mark: Int) {
         guard messages.showing > mark, let raised = notice, raised.kind != .info, raised != next else {
-            return notice = next
+            notice = next
+            return
         }
         notice = Notice(
             kind: raised.kind, title: raised.title,
@@ -944,10 +989,13 @@ final class NotesModel {
 
     /// Writes a task's dates, and offers them back.
     @discardableResult
-    func schedule(_ item: NoteTask, _ next: Schedule, restoringAlert restore: ((_ path: String) -> Void)? = nil) async -> Bool {
+    func schedule(
+        _ item: NoteTask, _ next: Schedule, restoringAlert restore: ((_ path: String) -> Void)? = nil
+    ) async -> Bool {
         let mark = messages.showing
         let replacement = item.task.line(with: next)
-        let saved = await replaceLine(item, with: replacement, otherwise: "These dates can’t be written to this line.")
+        let saved = await replaceLine(
+            item, with: replacement, otherwise: "These dates can’t be written to this line.")
         if saved, let replacement, !replacement.utf8.elementsEqual(item.task.line.utf8) {
             let undo = undoOffer(item.noteID, before: item.task.line, after: replacement)
             alertBeforeChange = undo.flatMap { offered in restore.map { (offered, $0) } }
@@ -955,7 +1003,6 @@ final class NotesModel {
         }
         return saved
     }
-
 
     /// The notes New Task can write to besides the Tasks note.
     func taskTargets() -> [NoteMeta] {
@@ -970,7 +1017,8 @@ final class NotesModel {
         guard let replacement = item.task.renamed(to: typed) else {
             notice = Notice(
                 kind: .error, title: "That title can’t be used",
-                message: "Nothing was changed. A title needs words, and can’t hold task markers such as 📅 or ⏰, "
+                message:
+                    "Nothing was changed. A title needs words, and can’t hold task markers such as 📅 or ⏰, "
                     + "or text that would be read as a tag, a time or a block link.")
             return false
         }
@@ -979,7 +1027,8 @@ final class NotesModel {
         var mark = 0
         await enqueue {
             mark = self.messages.showing
-            saved = await self.performRewrite(item.noteID, line: item.task.number, from: item.task.line, to: replacement)
+            saved = await self.performRewrite(
+                item.noteID, line: item.task.number, from: item.task.line, to: replacement)
         }
         if saved {
             let undo = Notice.Undo.taskTitle(
@@ -1027,9 +1076,14 @@ final class NotesModel {
             return false
         }
         guard let next = NewTask.replacing(old, at: number, with: new, in: note.text) else {
-            notice = !found ? Self.taskNotFoundNotice : Notice(
-                kind: .error, title: refused,
-                message: "With these words the rest of the note would read differently, so nothing was changed.")
+            notice =
+                !found
+                ? Self.taskNotFoundNotice
+                : Notice(
+                    kind: .error, title: refused,
+                    message:
+                        "With these words the rest of the note would read differently, so nothing was changed."
+                )
             tasksChanged(id)
             return false
         }
@@ -1066,7 +1120,9 @@ final class NotesModel {
 
     /// Puts a renamed task's old words back, when its line still reads as it was left.
     private func undoRename(_ note: String, line: Int, before: String, after: String) async {
-        await enqueue { _ = await self.performRewrite(note, line: line, from: after, to: before, undoing: true) }
+        await enqueue {
+            _ = await self.performRewrite(note, line: line, from: after, to: before, undoing: true)
+        }
     }
 
     enum TaskDeleted: Equatable {
@@ -1114,11 +1170,13 @@ final class NotesModel {
             let twins = [lines, shown.map(\.task)].contains {
                 $0.filter { $0.line.utf8.elementsEqual(item.task.line.utf8) }.count > 1
             }
-            let same = lines.map(\.number) == shown.map(\.task.number).sorted()
+            let same =
+                lines.map(\.number) == shown.map(\.task.number).sorted()
                 && zip(lines, shown.map(\.task).sorted { $0.number < $1.number })
                     .allSatisfy { $0.line.utf8.elementsEqual($1.line.utf8) }
             guard !twins || same,
-                  let found = NewTask.removing(item.task.line, at: item.task.number, from: text) else {
+                let found = NewTask.removing(item.task.line, at: item.task.number, from: text)
+            else {
                 return .refuse(Self.taskNotFoundNotice)
             }
             // What the person agreed to take along must still be exactly that.
@@ -1131,7 +1189,9 @@ final class NotesModel {
             return .write(found.text)
         }
         guard let written, let removal else {
-            return (removal.map { $0.nested > 0 && agreed == nil ? .hasNested($0) : .refused } ?? .refused, nil)
+            return (
+                removal.map { $0.nested > 0 && agreed == nil ? .hasNested($0) : .refused } ?? .refused, nil
+            )
         }
         // Keeps the alert's choice and snooze until Undo can no longer bring the line back.
         for row in shown where (removal.number..<removal.number + removal.lines).contains(row.task.number) {
@@ -1215,15 +1275,18 @@ final class NotesModel {
         await enqueue {
             let written = await self.performTaskWrite(id, refusal: "The task was not put back") { text in
                 guard let next = removal.restored(in: text) else {
-                    return .refuse(Notice(
-                        kind: .error, title: "The task was not put back",
-                        message: "Its note changed where the task was, so nothing was changed."))
+                    return .refuse(
+                        Notice(
+                            kind: .error, title: "The task was not put back",
+                            message: "Its note changed where the task was, so nothing was changed."))
                 }
                 return .write(next)
             }
             guard written != nil else { return }
             await self.finishTaskWrite(id, saying: "The task was put back", without: "it")
-            if let kept = self.alertBeforeChange, kept.undo == offer, let path = try? self.store.read(id).meta.path {
+            if let kept = self.alertBeforeChange, kept.undo == offer,
+                let path = try? self.store.read(id).meta.path
+            {
                 kept.restore(path)
             }
         }
@@ -1247,7 +1310,9 @@ final class NotesModel {
         var changedOutside = false
         await enqueue {
             // The row may be left over: its note can be gone by now.
-            guard let current = self.open, current.meta.id == item.noteID else { return self.tasksChanged(item.noteID) }
+            guard let current = self.open, current.meta.id == item.noteID else {
+                return self.tasksChanged(item.noteID)
+            }
             // Nor is a line changed in text the file no longer holds: saving that would only make a copy.
             guard (try? self.store.read(item.noteID))?.hash == current.hash else {
                 changedOutside = true
@@ -1265,7 +1330,8 @@ final class NotesModel {
                 return
             }
             switch await self.page.setTaskLine(
-                session: current.session, revision: self.reported, line: item.task.number, text: item.task.line,
+                session: current.session, revision: self.reported, line: item.task.number,
+                text: item.task.line,
                 replacement: replacement, undo: undo, request: request)
             {
             case .changed: break
@@ -1297,7 +1363,10 @@ final class NotesModel {
     /// Typing saved as a copy meanwhile has its own message, which must not hide that the box was not ticked.
     private func tellTaskNotChanged() {
         let dropped = Self.taskNoteChangedNotice
-        guard let shown = notice else { return notice = dropped }
+        guard let shown = notice else {
+            notice = dropped
+            return
+        }
         guard shown != dropped else { return }
         notice = Notice(
             kind: shown.kind == .error ? .error : .warning, title: shown.title,
@@ -1306,13 +1375,18 @@ final class NotesModel {
 
     /// The task on a line of the open note, as the page named it.
     func openTaskLine(session: String, line: Int, text: String) -> NoteTask? {
-        guard let current = open, current.session == session, let task = TaskLine(text, number: line) else { return nil }
-        return NoteTask(noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
+        guard let current = open, current.session == session, let task = TaskLine(text, number: line) else {
+            return nil
+        }
+        return NoteTask(
+            noteID: current.meta.id, title: current.meta.title, path: current.meta.path, task: task)
     }
 
     /// The same, only where its dates may be chosen: an open task whose line can be written.
     func schedulableTaskLine(session: String, line: Int, text: String) -> NoteTask? {
-        openTaskLine(session: session, line: line, text: text).flatMap { $0.task.canSchedule && !$0.task.done ? $0 : nil }
+        openTaskLine(session: session, line: line, text: text).flatMap {
+            $0.task.canSchedule && !$0.task.done ? $0 : nil
+        }
     }
 
     nonisolated static let taskNoteChangedNotice = Notice(
@@ -1385,7 +1459,11 @@ final class NotesModel {
         }
         guard await show(made, place: nil) else { return }
         // The search and filters stay as they are: when they hide it, the app says where it went instead.
-        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) { notice = Notice(kind: .info, title: "Created in \(name)", message: "", reveal: folder.isEmpty ? nil : .init(note: made.meta.id, folder: folder)) }
+        if marked && !notes.contains(where: { $0.meta.id == made.meta.id }) {
+            notice = Notice(
+                kind: .info, title: "Created in \(name)", message: "",
+                reveal: folder.isEmpty ? nil : .init(note: made.meta.id, folder: folder))
+        }
         // A sticky needs no name: the keyboard goes to its text.
         guard !sticky else { return }
         titleFocus += 1
@@ -1453,7 +1531,9 @@ final class NotesModel {
             request.notebook = notebookColors(of: note.meta)
             // Set before the page answers, so nothing it reports about this session can arrive first.
             reset()
-            open = Open(meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper, notebook: request.notebook)
+            open = Open(
+                meta: note.meta, hash: note.hash, text: note.text, session: session, paper: request.paper,
+                notebook: request.notebook)
             switch await page.open(request) {
             case .ready:
                 // The page now shows the file's looks, so what it hands over is no preview any more.
@@ -1555,10 +1635,14 @@ final class NotesModel {
             // The page's time runs from the queue reaching an ending, since `sent` may wait for the queued hold.
             // Endings already in line behind it share that time, so they are not waited for one after another.
             if self.looksClock.map({ id > $0.through }) ?? true {
-                self.looksClock = (self.looksEnded, Task { [sleep = self.sleep] in try? await sleep(AppConfig.pageAnswer) })
+                self.looksClock = (
+                    self.looksEnded, Task { [sleep = self.sleep] in try? await sleep(AppConfig.pageAnswer) }
+                )
             }
             var inTime = arrived
-            if !inTime, let limit = self.looksClock?.limit { inTime = await self.answered(sending, before: limit) }
+            if !inTime, let limit = self.looksClock?.limit {
+                inTime = await self.answered(sending, before: limit)
+            }
             if inTime { return await self.finishPreview() }
             // The page may still show the preview, so its looks stay held: none of them is written as a choice.
             let session = self.open?.session
@@ -1566,12 +1650,15 @@ final class NotesModel {
             self.looksHeld = true
             self.notice = Notice(
                 kind: .warning, title: Self.unconfirmedLooks,
-                message: "The editor has not confirmed it, so it was not saved. Check it after reopening the note.")
+                message:
+                    "The editor has not confirmed it, so it was not saved. Check it after reopening the note."
+            )
             Task {
                 await sending.value
                 self.submit {
                     // A late answer speaks for its own preview only, never once a newer one has begun.
-                    guard let stuck = self.looksStuck, stuck.preview == id, stuck.session == self.open?.session,
+                    guard let stuck = self.looksStuck, stuck.preview == id,
+                        stuck.session == self.open?.session,
                         self.looksPreviews == id
                     else { return }
                     await self.finishPreview()
@@ -1614,7 +1701,9 @@ final class NotesModel {
         _ = await performSave()
         adoptLooks()
         // What was said about an unconfirmed end no longer holds once its look is written.
-        if await performSave().isSafe, looksPending == nil, notice?.title == Self.unconfirmedLooks { notice = nil }
+        if await performSave().isSafe, looksPending == nil, notice?.title == Self.unconfirmedLooks {
+            notice = nil
+        }
     }
 
     /// Whether `sending` finished before the time the page has to answer ran out. Nothing queued is waited for here.
@@ -1784,7 +1873,9 @@ final class NotesModel {
         }
         // The looks just taken name the old id. The page is asked again, and now files them under the new one. Only
         // after the title: a take marks what the title field holds as told, and a rename would then replace it.
-        if moved, let looks = await page.take(session: current.session)?.looks, open?.session == current.session {
+        if moved, let looks = await page.take(session: current.session)?.looks,
+            open?.session == current.session
+        {
             if looksHeld { looksSeen = looks } else { looksTaken = looks }
         }
         // Neither of these is ever a preview, so a choice owed from before one is written during it too.
@@ -1874,7 +1965,9 @@ final class NotesModel {
                 tasksSaved(note, was: current.meta.id)
                 return .saved
             case .conflict(let copy):
-                open = Open(meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session, notebook: current.notebook)
+                open = Open(
+                    meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session,
+                    notebook: current.notebook)
                 clean = taken.revision
                 if unsavedCopy?.session == current.session { unsavedCopy = nil }
                 await page.adopt(
@@ -2019,7 +2112,8 @@ final class NotesModel {
     /// at the first pass in which neither editor reported typing, so typing in either one during a save is saved
     /// by the next. If the last pass still saw typing, the quit waits once with a message; asking again goes ahead,
     /// so typing cannot hold a quit for ever.
-    func quit(typed: () -> Int, saveQuickSticky: () async -> Notice?) async -> (allowed: Bool, held: Notice?) {
+    func quit(typed: () -> Int, saveQuickSticky: () async -> Notice?) async -> (allowed: Bool, held: Notice?)
+    {
         var held: Notice?
         var needs = (main: false, quick: false)
         quitting = true
@@ -2084,7 +2178,8 @@ final class NotesModel {
                         kind: .error, title: "Your looks were not saved",
                         message: (outcome.isSafe
                             ? "The text is saved, but the looks you changed are not."
-                            : "The looks you changed are not saved, and neither is the text.") + " Quit again to leave anyway."
+                            : "The looks you changed are not saved, and neither is the text.")
+                            + " Quit again to leave anyway."
                     )
                 } else {
                     nil
@@ -2191,7 +2286,9 @@ final class NotesModel {
         guard let path = store.diskSpelling(path) else {
             notice = Notice(
                 kind: .error, title: failed,
-                message: "Two folders have names that differ only in accents or capitals, so it is not clear which is meant.")
+                message:
+                    "Two folders have names that differ only in accents or capitals, so it is not clear which is meant."
+            )
             return nil
         }
         guard let inside = notesInside(path) else {
@@ -2236,11 +2333,17 @@ final class NotesModel {
 
         var gone: [DeletedNote] = []
         // The open note goes first: if it cannot, nothing else has gone.
-        let ordered = inside.sorted { ($0.id == openID ? 0 : 1, $0.path) < ($1.id == openID ? 0 : 1, $1.path) }
+        let ordered = inside.sorted {
+            ($0.id == openID ? 0 : 1, $0.path) < ($1.id == openID ? 0 : 1, $1.path)
+        }
         for note in ordered {
             var reason: String?
             if note.id == openID, let session = open?.session {
-                if let entry = await deleteOpen(session) { gone.append(entry) } else { reason = notice?.message ?? "" }
+                if let entry = await deleteOpen(session) {
+                    gone.append(entry)
+                } else {
+                    reason = notice?.message ?? ""
+                }
             } else {
                 do { gone.append(try store.delete(note.id)) } catch { reason = describe(error) }
             }
@@ -2249,7 +2352,8 @@ final class NotesModel {
             tasksChanged()
             notice = Notice(
                 kind: .error, title: "The folder was not deleted",
-                message: "\(gone.count) of \(inside.count) notes were moved to Recently Deleted. “\(note.title)” was kept, "
+                message:
+                    "\(gone.count) of \(inside.count) notes were moved to Recently Deleted. “\(note.title)” was kept, "
                     + "and so was everything after it. \(reason)",
                 undo: gone.isEmpty ? nil : .delete(deletionIds: gone.map(\.deletionId)))
             return nil
@@ -2266,14 +2370,18 @@ final class NotesModel {
         if store.folderState(path) != .no {
             notice = Notice(
                 kind: .warning, title: "The \(kind) “\(FolderPaths.name(path))” was kept",
-                message: (gone.isEmpty ? "" : "Its notes are in Recently Deleted. ") + "The folder still holds files, so it was not removed.",
+                message: (gone.isEmpty ? "" : "Its notes are in Recently Deleted. ")
+                    + "The folder still holds files, so it was not removed.",
                 undo: undo)
         } else if removedRoles == nil {
             notice = Notice(
-                kind: .warning, title: "Deleted “\(FolderPaths.name(path))”, but the library’s roles were not updated",
+                kind: .warning,
+                title: "Deleted “\(FolderPaths.name(path))”, but the library’s roles were not updated",
                 message: "It may still show as an empty \(kind).", undo: undo)
         } else {
-            notice = Notice(kind: .info, title: "Deleted the \(kind) “\(FolderPaths.name(path))”", message: "", undo: undo)
+            notice = Notice(
+                kind: .info, title: "Deleted the \(kind) “\(FolderPaths.name(path))”", message: "", undo: undo
+            )
         }
         return nil
     }
@@ -2292,7 +2400,8 @@ final class NotesModel {
             _ = try changeRoles { current in
                 var next = current
                 removed = [:]
-                for folder in current.folders where FolderPaths.isInside(folder, path) && store.folderState(folder) == .no {
+                for folder in current.folders
+                where FolderPaths.isInside(folder, path) && store.folderState(folder) == .no {
                     removed[folder] = current[folder]
                     next.set(folder, nil)
                 }
@@ -2358,7 +2467,8 @@ final class NotesModel {
             self.tasksChanged()
             if failed > 0 {
                 self.notice = Notice(
-                    kind: .error, title: failed == 1 ? "1 note was not restored" : "\(failed) notes were not restored",
+                    kind: .error,
+                    title: failed == 1 ? "1 note was not restored" : "\(failed) notes were not restored",
                     message: "They are still in Recently Deleted.")
             }
         }
@@ -2411,14 +2521,20 @@ final class NotesModel {
             self.owedPins.remove(id)
             var wroteID = false
             // The menu can name the open note, or one the list is not showing: its file says whether it has an id.
-            if pin, let meta = self.notes.first(where: { $0.meta.id == id })?.meta
-                ?? (self.open?.meta.id == id ? self.open?.meta : (try? self.store.read(id))?.meta),
-                !meta.hasStableId {
+            if pin,
+                let meta = self.notes.first(where: { $0.meta.id == id })?.meta
+                    ?? (self.open?.meta.id == id ? self.open?.meta : (try? self.store.read(id))?.meta),
+                !meta.hasStableId
+            {
                 guard await self.writeID(of: id) else { return }
                 wroteID = true
             }
             // The id stays once it is written, so pinning again works.
-            self.attempt(pin ? (wroteID ? "The note was given its id but not pinned" : "The note was not pinned") : "The note was not unpinned") {
+            self.attempt(
+                pin
+                    ? (wroteID ? "The note was given its id but not pinned" : "The note was not pinned")
+                    : "The note was not unpinned"
+            ) {
                 if pin { try self.store.pin(id) } else { try self.store.unpin(id) }
                 self.pinned = (try? self.store.pinned()) ?? []
             }
@@ -2437,14 +2553,20 @@ final class NotesModel {
             guard outcome == .saved || outcome == .clean, let saved = open, saved.meta.id == id else {
                 // A save that failed or made a conflict copy has already said why.
                 if messages.showing == mark {
-                    notice = Notice(kind: .error, title: title, message: "The note could not be saved first, so it was left as it is.")
+                    notice = Notice(
+                        kind: .error, title: title,
+                        message: "The note could not be saved first, so it was left as it is.")
                 }
                 return false
             }
             if saved.meta.hasStableId { return true }
             // The page must hold exactly what the file does, so the line can be applied to it as the first save's id is.
-            guard let taken = await page.take(session: saved.session), open?.session == saved.session, same(taken.text, saved.text) else {
-                notice = Notice(kind: .warning, title: title, message: "Typing went on while the note was being saved. Pin it again.")
+            guard let taken = await page.take(session: saved.session), open?.session == saved.session,
+                same(taken.text, saved.text)
+            else {
+                notice = Notice(
+                    kind: .warning, title: title,
+                    message: "Typing went on while the note was being saved. Pin it again.")
                 return false
             }
             reported = max(reported, taken.revision)
@@ -2455,7 +2577,9 @@ final class NotesModel {
                 open?.hash = note.hash
                 open?.text = note.text
                 clean = taken.revision
-                await page.saved(session: saved.session, revision: taken.revision, id: id, hash: note.hash, text: same(note.text, taken.text) ? nil : note.text)
+                await page.saved(
+                    session: saved.session, revision: taken.revision, id: id, hash: note.hash,
+                    text: same(note.text, taken.text) ? nil : note.text)
                 finishID(note)
                 return true
             } catch {
@@ -2531,8 +2655,9 @@ final class NotesModel {
             // Only a folder the restore makes again takes its role back: one already there is the person's own now.
             let entry = (try? self.store.listDeleted())?.first { $0.deletionId == deletionId }
             let names = entry.map { NoteFolders(path: $0.path).names } ?? []
-            let missing = Set(names.indices.map { names[...$0].joined(separator: "/") }
-                .filter { self.store.folderState($0) == .no })
+            let missing = Set(
+                names.indices.map { names[...$0].joined(separator: "/") }
+                    .filter { self.store.folderState($0) == .no })
             var meta: NoteMeta?
             self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
             if meta != nil { self.giveBack(self.places.removedRoles().filter { missing.contains($0.key) }) }
@@ -2629,13 +2754,16 @@ final class NotesModel {
 
     /// Keeps a book's symbol and color. False when the library file could not take them.
     /// With `was`, the look the person started from, only what they changed is written.
-    @discardableResult func setAppearance(_ look: BookAppearance, was: BookAppearance? = nil, book path: String) async -> Bool {
+    @discardableResult func setAppearance(
+        _ look: BookAppearance, was: BookAppearance? = nil, book path: String
+    ) async -> Bool {
         var saved = false
         await enqueue { saved = self.performSetAppearance(look, was: was, book: path) }
         return saved
     }
 
-    private func performSetAppearance(_ look: BookAppearance, was: BookAppearance?, book path: String) -> Bool {
+    private func performSetAppearance(_ look: BookAppearance, was: BookAppearance?, book path: String) -> Bool
+    {
         writeDetails("The book’s symbol and color were not saved") {
             try LibraryDetails.text($0, setting: look, was: was, book: path)
         }
@@ -2649,7 +2777,8 @@ final class NotesModel {
             let title = sticky ? "Made a sticky" : "Converted to a note"
             let hidden = !self.typeFilter.includes(sticky: sticky)
             self.notice = Notice(
-                kind: .info, title: title, message: hidden ? "It is hidden by \(self.typeFilter.rawValue)." : "",
+                kind: .info, title: title,
+                message: hidden ? "It is hidden by \(self.typeFilter.rawValue)." : "",
                 undo: .sticky(id: id, was: !sticky))
         }
     }
@@ -2665,18 +2794,23 @@ final class NotesModel {
     func markQuickSticky(_ id: String, tint: String?) -> Bool {
         guard performSetSticky(id, true) else { return false }
         guard let tint else { return true }
-        return writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
+        return writeDetails("The sticky’s color was not saved") {
+            try LibraryDetails.text($0, tint: tint, note: id)
+        }
     }
 
     /// Nil is Use Inherited.
     func setTint(_ tint: String?, of id: String) async {
         await enqueue {
-            let saved = self.writeDetails("The sticky’s color was not saved") { try LibraryDetails.text($0, tint: tint, note: id) }
+            let saved = self.writeDetails("The sticky’s color was not saved") {
+                try LibraryDetails.text($0, tint: tint, note: id)
+            }
             guard saved, let shown = self.colorFilter else { return }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             // Why the row left, with the way back in the filter button above the list.
             if self.details.stickies[id]?.hex != shown.hex {
-                self.notice = Notice(kind: .info, title: "Sticky color changed", message: "It is hidden by \(shown.name).")
+                self.notice = Notice(
+                    kind: .info, title: "Sticky color changed", message: "It is hidden by \(shown.name).")
             }
         }
     }
@@ -2708,14 +2842,18 @@ final class NotesModel {
             if !detailsUnreadable {
                 notice = Notice(
                     kind: .warning, title: "Book and sticky details can’t be read",
-                    message: "The library file is damaged, unreadable or from a newer version. It is left unchanged.")
+                    message:
+                        "The library file is damaged, unreadable or from a newer version. It is left unchanged."
+                )
             }
             detailsUnreadable = true
         }
     }
 
     /// One change to the library file. False when the file could not take it.
-    @discardableResult private func writeDetails(_ failed: String, _ change: (String) throws -> String) -> Bool {
+    @discardableResult private func writeDetails(_ failed: String, _ change: (String) throws -> String)
+        -> Bool
+    {
         do {
             // Changed meanwhile: the one change is applied again to what the file holds now.
             for _ in 0..<2 {
@@ -2755,13 +2893,16 @@ final class NotesModel {
         await create(.binder, named: name, under: binder)
     }
 
-    private func create(_ role: LibraryRoles.Role, named name: String, under binder: String) async -> String? {
+    private func create(_ role: LibraryRoles.Role, named name: String, under binder: String) async -> String?
+    {
         var made: String?
         await enqueue { made = await self.performCreate(role, named: name, under: binder) }
         return made
     }
 
-    private func performCreate(_ role: LibraryRoles.Role, named name: String, under binder: String) async -> String? {
+    private func performCreate(_ role: LibraryRoles.Role, named name: String, under binder: String) async
+        -> String?
+    {
         let kind = role == .book ? "book" : "binder"
         let failed = "The \(kind) was not created"
         guard let folder = LibraryRoles.folderName(name) else {
@@ -2779,7 +2920,9 @@ final class NotesModel {
             if kept == nil || FolderPaths.isInside(path, kept!.from) || FolderPaths.isInside(path, kept!.to) {
                 notice = Notice(
                     kind: .error, title: failed,
-                    message: "An earlier folder move is not finished, so nothing could be made there. Finish or forget it first.")
+                    message:
+                        "An earlier folder move is not finished, so nothing could be made there. Finish or forget it first."
+                )
                 return nil
             }
         }
@@ -2799,12 +2942,16 @@ final class NotesModel {
         }
         // A folder that is already there is never given a new role by making something with its name.
         func isTaken(_ next: LibraryRoles) -> Bool {
-            guard let taken = (binders + next.paths).first(where: { $0.caseInsensitiveCompare(path) == .orderedSame })
+            guard
+                let taken = (binders + next.paths).first(where: {
+                    $0.caseInsensitiveCompare(path) == .orderedSame
+                })
             else { return false }
             roles = next
             attempt("Your notes could not be listed") { try reloadList() }
             let what = next.isBook(taken) ? "book" : "binder"
-            notice = Notice(kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
+            notice = Notice(
+                kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
             return true
         }
         guard let first = current(), !isTaken(first) else { return nil }
@@ -2964,7 +3111,9 @@ final class NotesModel {
 
     /// Moves a binder or book, with everything in it, under `parent` as `name` ("" is the library); a rename keeps the
     /// parent. True when the folder moved. Every editor holding a note inside is saved first, or nothing moves.
-    @discardableResult func moveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
+    @discardableResult func moveContainer(_ path: String, toParent parent: String, as name: String) async
+        -> Bool
+    {
         var moved = false
         await enqueue { moved = await self.performMoveContainer(path, toParent: parent, as: name) }
         return moved
@@ -2980,10 +3129,12 @@ final class NotesModel {
 
     /// A name is taken whatever its capitals, as when something is created.
     private static func isInsideIgnoringCase(_ path: String, _ folder: String) -> Bool {
-        path.caseInsensitiveCompare(folder) == .orderedSame || path.lowercased().hasPrefix(folder.lowercased() + "/")
+        path.caseInsensitiveCompare(folder) == .orderedSame
+            || path.lowercased().hasPrefix(folder.lowercased() + "/")
     }
 
-    private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool {
+    private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool
+    {
         defer { refreshMoveRecord() }
         // The core compares names by bytes, so the folders are named as the disk spells them ("Café" can be written two
         // ways; Swift treats them as equal, the core does not).
@@ -2991,7 +3142,9 @@ final class NotesModel {
         guard let path = store.diskSpelling(path), let parent = store.diskSpelling(parent) else {
             notice = Notice(
                 kind: .error, title: failed,
-                message: "Two folders have names that differ only in accents or capitals, so it is not clear which is meant. Nothing was moved.")
+                message:
+                    "Two folders have names that differ only in accents or capitals, so it is not clear which is meant. Nothing was moved."
+            )
             return false
         }
         guard let folder = LibraryRoles.folderName(name) else {
@@ -3020,17 +3173,23 @@ final class NotesModel {
         let caseOnly = to.caseInsensitiveCompare(path) == .orderedSame
         switch store.folderState(to) {
         case .unknown:
-            notice = Notice(kind: .error, title: failed, message: "The destination could not be checked, so nothing was moved.")
+            notice = Notice(
+                kind: .error, title: failed,
+                message: "The destination could not be checked, so nothing was moved.")
             return false
         case .yes:
             // Names are listed exactly, so for a change of capitals only this is a second, separate folder.
-            notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
+            notice = Notice(
+                kind: .error, title: failed, message: "There is already a folder with that name there.")
             return false
-        case .no where caseOnly
-            ? stored.paths.contains(where: { FolderPaths.isInside($0, to) && !FolderPaths.isInside($0, path) })
+        case .no
+        where caseOnly
+            ? stored.paths.contains(where: { FolderPaths.isInside($0, to) && !FolderPaths.isInside($0, path) }
+            )
             : stored.paths.contains(where: { Self.isInsideIgnoringCase($0, to) }):
             // A stored role other than the folder's own already sits at the new name.
-            notice = Notice(kind: .error, title: failed, message: "There is already a folder with that name there.")
+            notice = Notice(
+                kind: .error, title: failed, message: "There is already a folder with that name there.")
             return false
         case .no: break
         }
@@ -3039,11 +3198,14 @@ final class NotesModel {
                 switch store.folderState(folder) {
                 case .yes: continue
                 case .unknown:
-                    notice = Notice(kind: .error, title: failed, message: "The folder could not be checked, so nothing was moved.")
+                    notice = Notice(
+                        kind: .error, title: failed,
+                        message: "The folder could not be checked, so nothing was moved.")
                     return false
                 case .no:
                     guard holdsRole(folder) else {
-                        notice = Notice(kind: .error, title: failed, message: "The folder is no longer there.")
+                        notice = Notice(
+                            kind: .error, title: failed, message: "The folder is no longer there.")
                         return false
                     }
                     try store.ensureFolder(folder)
@@ -3067,7 +3229,9 @@ final class NotesModel {
         // the last wait below nothing suspends until the folder has moved, so no editor can take a note in between.
         guard await leave() else { return false }
         guard let inside = notesInside(path) else {
-            notice = Notice(kind: .error, title: failed, message: "The library could not be listed, so nothing was moved.")
+            notice = Notice(
+                kind: .error, title: failed, message: "The library could not be listed, so nothing was moved."
+            )
             return false
         }
         for note in inside {
@@ -3104,17 +3268,21 @@ final class NotesModel {
         if let id = openID, let meta = notesInside(to)?.first(where: { $0.id == id }) { open?.meta = meta }
         tasksMayHaveChanged?()
         let place = to.split(separator: "/").joined(separator: " › ")
-        let undo = Notice.Undo.folder(path: to, toParent: FolderPaths.parent(path), name: FolderPaths.name(path))
+        let undo = Notice.Undo.folder(
+            path: to, toParent: FolderPaths.parent(path), name: FolderPaths.name(path))
         attempt("Your notes could not be listed") {
             try self.reloadList()
             if self.showingTasks { try self.reloadTasks() }
         }
         if labels {
-            notice = Notice(kind: .info, title: "Moved “\(FolderPaths.name(path))” to \(place)", message: "", undo: undo)
+            notice = Notice(
+                kind: .info, title: "Moved “\(FolderPaths.name(path))” to \(place)", message: "", undo: undo)
         } else {
             notice = Notice(
                 kind: .warning, title: "Moved “\(FolderPaths.name(path))”, but its labels were not updated",
-                message: "It will be finished the next time Commonplace starts, or when you move something again.", undo: nil)
+                message:
+                    "It will be finished the next time Commonplace starts, or when you move something again.",
+                undo: nil)
         }
         return true
     }
@@ -3126,7 +3294,10 @@ final class NotesModel {
             let before = try store.readRoles()
             let current = try LibraryRoles.whole(text: before)
             let next = change(current)
-            if next == current { roles = next; return next }
+            if next == current {
+                roles = next
+                return next
+            }
             guard try store.readRoles() == before else { continue }
             try store.saveRoles(next.text())
             roles = next
@@ -3150,13 +3321,15 @@ final class NotesModel {
                 case .unknown:
                     notice = Notice(
                         kind: .error, title: failed,
-                        message: "The folder’s labels could not be matched to its name, so nothing was moved.")
+                        message: "The folder’s labels could not be matched to its name, so nothing was moved."
+                    )
                     return false
                 }
             }
             for spelling in mine {
                 _ = try changeRoles { $0.respelling(spelling, as: path) }
-                guard writeDetails(failed, { try LibraryDetails.text($0, respelling: spelling, as: path) }) else { return false }
+                guard writeDetails(failed, { try LibraryDetails.text($0, respelling: spelling, as: path) })
+                else { return false }
                 followFolder(from: spelling, to: path)
             }
             return true
@@ -3178,14 +3351,18 @@ final class NotesModel {
             unfinishedMove = move
             return false
         }
-        guard writeDetails("The library’s labels were not updated", { try LibraryDetails.text($0, folderFrom: move.from, to: move.to) })
+        guard
+            writeDetails(
+                "The library’s labels were not updated",
+                { try LibraryDetails.text($0, folderFrom: move.from, to: move.to) })
         else {
             unfinishedMove = move
             return false
         }
         do { try store.savePendingMove(nil) } catch {
             unfinishedMove = move
-            notice = Notice(kind: .warning, title: "A folder move is not marked finished", message: describe(error))
+            notice = Notice(
+                kind: .warning, title: "A folder move is not marked finished", message: describe(error))
             return false
         }
         unfinishedMove = nil
@@ -3199,11 +3376,14 @@ final class NotesModel {
         defer { refreshMoveRecord() }
         let text: String?
         do { text = try store.readPendingMove() } catch {
-            notice = Notice(kind: .error, title: "An earlier folder move could not be checked", message: describe(error))
+            notice = Notice(
+                kind: .error, title: "An earlier folder move could not be checked", message: describe(error))
             return false
         }
         guard let text else { return true }
-        guard let move = PendingMove(text: text), LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to) else {
+        guard let move = PendingMove(text: text), LibraryRoles.isPlainFolder(move.from),
+            LibraryRoles.isPlainFolder(move.to)
+        else {
             notice = Notice(
                 kind: .error, title: "An earlier folder move could not be checked",
                 message: "Its record could not be read, so nothing was changed.")
@@ -3213,7 +3393,9 @@ final class NotesModel {
         switch move.verdict(from: store.folderState(move.from), to: store.folderState(move.to)) {
         case .drop:
             do { try store.savePendingMove(nil) } catch {
-                notice = Notice(kind: .error, title: "An earlier folder move could not be cleared", message: describe(error))
+                notice = Notice(
+                    kind: .error, title: "An earlier folder move could not be cleared",
+                    message: describe(error))
                 return false
             }
             return true
@@ -3221,13 +3403,15 @@ final class NotesModel {
             unfinishedMove = move
             notice = Notice(
                 kind: .warning, title: "An earlier folder move could not be checked",
-                message: "The folders could not be listed, so nothing was changed. It is checked again next time.")
+                message:
+                    "The folders could not be listed, so nothing was changed. It is checked again next time.")
             return false
         case .unclear:
             unfinishedMove = move
             notice = Notice(
                 kind: .warning, title: "An earlier folder move was not finished",
-                message: "“\(move.from)” and “\(move.to)” both exist or neither does, so nothing was changed.")
+                message: "“\(move.from)” and “\(move.to)” both exist or neither does, so nothing was changed."
+            )
             return false
         case .finish:
             let done = writeFolderLabels(move)
@@ -3260,9 +3444,12 @@ final class NotesModel {
                 self.moveRecordUnreadable = false
                 self.notice = Notice(
                     kind: .info, title: "The unfinished folder move was forgotten",
-                    message: "Folders and labels were left as they are. A folder that had moved can show under its old name.")
+                    message:
+                        "Folders and labels were left as they are. A folder that had moved can show under its old name."
+                )
             } catch {
-                self.notice = Notice(kind: .error, title: "The record could not be removed", message: self.describe(error))
+                self.notice = Notice(
+                    kind: .error, title: "The record could not be removed", message: self.describe(error))
             }
         }
     }
@@ -3275,7 +3462,8 @@ final class NotesModel {
             guard let text = (try? self.store.readPendingMove()) ?? nil, let move = PendingMove(text: text),
                 LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to)
             else {
-                self.notice = Notice(kind: .error, title: "The record could not be read", message: "Nothing was changed.")
+                self.notice = Notice(
+                    kind: .error, title: "The record could not be read", message: "Nothing was changed.")
                 return
             }
             // Labels go only to a place that is there: for a folder that never moved, or one that cannot be listed,
@@ -3290,7 +3478,8 @@ final class NotesModel {
             case .unknown:
                 self.notice = Notice(
                     kind: .error, title: "The folder move was not finished",
-                    message: "“\(move.to)” could not be checked, so nothing was changed. The record was kept.")
+                    message: "“\(move.to)” could not be checked, so nothing was changed. The record was kept."
+                )
                 return
             }
             // With the old folder still there, finishing takes its labels away and puts them on the new one: only on the
@@ -3301,12 +3490,15 @@ final class NotesModel {
                 case .yes:
                     self.notice = Notice(
                         kind: .error, title: "The folder move was not finished",
-                        message: "“\(move.from)” is still there too, so nothing was changed. The record was kept.")
+                        message:
+                            "“\(move.from)” is still there too, so nothing was changed. The record was kept.")
                     return
                 case .unknown:
                     self.notice = Notice(
                         kind: .error, title: "The folder move was not finished",
-                        message: "“\(move.from)” could not be checked, so nothing was changed. The record was kept.")
+                        message:
+                            "“\(move.from)” could not be checked, so nothing was changed. The record was kept."
+                    )
                     return
                 }
             }
@@ -3337,8 +3529,16 @@ final class NotesModel {
             }
         }
         scope = follow(scope)
-        backVisits = backVisits.map { var visit = $0; visit.scope = follow(visit.scope); return visit }
-        forwardVisits = forwardVisits.map { var visit = $0; visit.scope = follow(visit.scope); return visit }
+        backVisits = backVisits.map {
+            var visit = $0
+            visit.scope = follow(visit.scope)
+            return visit
+        }
+        forwardVisits = forwardVisits.map {
+            var visit = $0
+            visit.scope = follow(visit.scope)
+            return visit
+        }
     }
 
     /// Undoes the move or delete the current message offers.
@@ -3520,7 +3720,9 @@ final class NotesModel {
     private func inheritedPaper(_ id: String?) -> UInt32? { stickyScheme().paper(note: id) }
 
     /// The paper of a sticky that may not be listed yet, for Quick Sticky.
-    func stickyPaper(tint: String?, note id: String?) -> Sticky { Sticky(tint: tint, inherited: inheritedPaper(id)) }
+    func stickyPaper(tint: String?, note id: String?) -> Sticky {
+        Sticky(tint: tint, inherited: inheritedPaper(id))
+    }
 
     private func inheritPapers() {
         let scheme = stickyScheme()
@@ -3542,7 +3744,9 @@ final class NotesModel {
     /// none (Automatic, an earlier ink, a name this version does not know).
     private func notebookColors(of meta: NoteMeta) -> NotebookColors? {
         let folder = NoteFolders(path: meta.path).names.joined(separator: "/")
-        guard !folder.isEmpty, roles.isBook(folder), let colors = details[folder].pageColors else { return nil }
+        guard !folder.isEmpty, roles.isBook(folder), let colors = details[folder].pageColors else {
+            return nil
+        }
         return NotebookColors(cover: colors.cover, band: colors.band)
     }
 
@@ -3567,7 +3771,8 @@ final class NotesModel {
 
     /// Reads the text of each listed sticky that is new or has changed, for the lines that name it.
     private func refreshStickyLines() {
-        for hit in notes where details.stickies[hit.meta.id] != nil && stickyRead[hit.meta.id] != hit.meta.modifiedMs {
+        for hit in notes
+        where details.stickies[hit.meta.id] != nil && stickyRead[hit.meta.id] != hit.meta.modifiedMs {
             // A note that cannot be read keeps its file name.
             guard let note = try? store.read(hit.meta.id) else { continue }
             stickyLines[hit.meta.id] = StickyLines.of(note.text)
@@ -3623,9 +3828,14 @@ final class NotesModel {
         await enqueue {
             let parent = FolderPaths.parent(path)
             var names = self.siblings(in: parent)
-            guard let index = names.firstIndex(of: FolderPaths.name(path)), names.indices.contains(index + step) else { return }
+            guard let index = names.firstIndex(of: FolderPaths.name(path)),
+                names.indices.contains(index + step)
+            else { return }
             names.swapAt(index, index + step)
-            guard self.writeDetails("The order was not saved", { try LibraryDetails.text($0, order: names, in: parent) }) else { return }
+            guard
+                self.writeDetails(
+                    "The order was not saved", { try LibraryDetails.text($0, order: names, in: parent) })
+            else { return }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
         }
     }
@@ -3634,7 +3844,9 @@ final class NotesModel {
     @discardableResult func setBinderColor(_ color: String?, binder path: String) async -> Bool {
         var saved = false
         await enqueue {
-            saved = self.writeDetails("The binder’s color was not saved") { try LibraryDetails.text($0, binderColor: color, binder: path) }
+            saved = self.writeDetails("The binder’s color was not saved") {
+                try LibraryDetails.text($0, binderColor: color, binder: path)
+            }
         }
         return saved
     }

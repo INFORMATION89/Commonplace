@@ -24,12 +24,15 @@ import Foundation
 
         /// What the window says, or nil.
         var message: String? {
-            let nowhere = "This Quick Sticky is not saved anywhere yet. Keep this window open; Done tries again."
+            let nowhere =
+                "This Quick Sticky is not saved anywhere yet. Keep this window open; Done tries again."
             return switch self {
             case .saved: nil
             case .silent(kept: true): "The editor is not answering. What you typed last may not be saved."
-            case .silent(kept: false): "The editor is not answering, and this Quick Sticky is not saved anywhere yet."
-            case .failed(titleTaken: true, kept: true): "Another note has that title. Change the title to finish saving."
+            case .silent(kept: false):
+                "The editor is not answering, and this Quick Sticky is not saved anywhere yet."
+            case .failed(titleTaken: true, kept: true):
+                "Another note has that title. Change the title to finish saving."
             case .failed(titleTaken: true, kept: false):
                 "Another note has that title, and this Quick Sticky is not saved anywhere yet. Change the title."
             case .failed(titleTaken: false, kept: true):
@@ -42,7 +45,8 @@ import Foundation
         var handOverMessage: String? {
             switch self {
             case .saved: nil
-            case .silent(kept: true): "The editor did not answer, so your last words may be missing from the note."
+            case .silent(kept: true):
+                "The editor did not answer, so your last words may be missing from the note."
             case .failed(_, kept: true):
                 "Some of it is not in the note yet. It is kept on this Mac, under File › Unfinished Quick Stickies."
             case .silent(kept: false), .failed(_, kept: false):
@@ -54,8 +58,10 @@ import Foundation
         var quitNotice: Notice? {
             let message: String? =
                 switch self {
-                case .silent: "What you typed last in Quick Sticky may not be saved. Quit again to leave anyway."
-                case .failed(_, kept: false): "Its text is not saved anywhere yet. Quit again to leave anyway."
+                case .silent:
+                    "What you typed last in Quick Sticky may not be saved. Quit again to leave anyway."
+                case .failed(_, kept: false):
+                    "Its text is not saved anywhere yet. Quit again to leave anyway."
                 case .saved, .failed: nil
                 }
             return message.map { Notice(kind: .error, title: "Check your Quick Sticky", message: $0) }
@@ -187,7 +193,8 @@ import Foundation
         await inOrder {
             let next = TaskLine(text, number: line)?.completion(now: Date(), calendar: Day.calendar())
             let edit = await self.page.setTaskLine(
-                session: self.session, revision: revision, line: line, text: text, replacement: next ?? text, undo: false,
+                session: self.session, revision: revision, line: line, text: text, replacement: next ?? text,
+                undo: false,
                 request: request)
             return next == nil && edit == .changed ? .refused : edit
         }
@@ -198,7 +205,9 @@ import Foundation
         guard paper != self.paper else { return }
         self.paper = paper
         guard isOpen else { return }
-        Task { await inOrder { await self.page.setPaper(session: self.session, paper: self.paper, strong: true) } }
+        Task {
+            await inOrder { await self.page.setPaper(session: self.session, paper: self.paper, strong: true) }
+        }
     }
 
     /// Nil is Use Inherited.

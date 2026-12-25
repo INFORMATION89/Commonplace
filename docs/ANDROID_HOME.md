@@ -4,7 +4,7 @@
 
 **Keep the arrangement. Change how much of it is visible.** A phone should open on a useful, readable part of the desk. Give people a one-handed way to jump to another part and an easy way back. They should never have to rearrange the desk just to read it.
 
-[Desktop direction and D-032](DESKTOP_DESIGN_RESEARCH.md) establish a personal Home canvas, a structured Binder bookshelf, a contained Notebook canvas and connected library lists. The [active roadmap](DEVELOPMENT_PLAN.md) allows a separate feasibility prototype after approval. The phone interaction below is a proposal. A2 remains the writing assignment. No layout format, sync model, new dependency or production Home implementation is authorized here.
+[Desktop direction and D-032](DESKTOP_DESIGN_RESEARCH.md) establish a personal Home canvas, a structured Section bookshelf, a contained Notebook canvas and connected library lists. The [active roadmap](DEVELOPMENT_PLAN.md) allows a separate feasibility prototype after approval. The phone interaction below is a proposal. A2 remains the writing assignment. No layout format, sync model, new dependency or production Home implementation is authorized here.
 
 The owner confirmed that [List and Canvas](LIST_AND_CANVAS.md) both remain available on Android and desktop. Continue developing All Notes alongside this research. The word “List” in the sketch opens the full library.
 
@@ -34,7 +34,7 @@ Overview of the whole desk                Phone focused on This week
                                           └────────────────────────────┘
 ~~~
 
-The earlier sectioned Home sketch made the binders and notes look like a fixed feed. This proposal preserves empty space, uneven placement and the relationship between nearby items. **All Notes** remains the complete, searchable library. A separate Tasks tab, fixed binder row and permanent miniature map are unnecessary for the first comparison.
+The earlier sectioned Home sketch made the sections and notes look like a fixed feed. This proposal preserves empty space, uneven placement and the relationship between nearby items. **All Notes** remains the complete, searchable library. A separate Tasks tab, fixed section row and permanent miniature map are unnecessary for the first comparison.
 
 ## How the references handle small screens
 
@@ -44,9 +44,9 @@ These are documented behaviors, not hands-on tests. Apple examples inform intera
 | --- | --- | --- |
 | [Obsidian Canvas on mobile](https://obsidian.md/help/Plugins/Canvas) | Drag pans, pinch zooms, hold enables manipulation. Tapping selects a card and reveals actions including zoom to selection and edit. | Keep familiar movement and a visible way to focus an item. Compare direct opening with selection first. Commonplace users may open notes more often than they edit the layout. |
 | [Milanote on iPhone and Android](https://help.milanote.com/en/articles/2966365-milanote-iphone-android-apps) | Double-tap opens a board. Holding and dragging repositions content. Quick Notes lets people postpone organizing. Its mobile guide says board editing requires connectivity. | Make ordinary capture work offline through the existing notes workflow. Avoid requiring a precise drop or a second tap to start writing. |
-| [Allume](https://allume.com/) and [updates](https://allume.com/updates/) | Nested boards and an Inbox separate collecting from arranging. Long breadcrumb trails can collapse into a menu of hidden steps. | Let the current title expose the path Home → Architecture → Material studies. Keep Binder and Notebook distinct. A collapsed path avoids a long horizontal strip on a phone. |
-| [Craft on iPhone](https://www.craft.do/blog/craft-update-3-4-2) and [folder identity](https://www.craft.do/blog/craft-update-3-4-4) | Optional Home sections can be hidden. Folder icons and colors help distinguish places. | Let a binder keep a recognizable icon and name at different scales. Keep color secondary to text. Craft's evidence here concerns navigation and identity, not mobile whiteboard gestures. |
-| [Apple Freeform scenes on iPhone](https://support.apple.com/guide/iphone/navigate-and-present-scenes-iphbe64aa259/27/ios/27) | Named views let people return to selected board regions. | Use the names people already gave groups and binders as jump targets. Avoid asking them to create or maintain a second set of bookmarks. |
+| [Allume](https://allume.com/) and [updates](https://allume.com/updates/) | Nested boards and an Inbox separate collecting from arranging. Long breadcrumb trails can collapse into a menu of hidden steps. | Let the current title expose the path Home → Architecture → Material studies. Keep Section and Notebook distinct. A collapsed path avoids a long horizontal strip on a phone. |
+| [Craft on iPhone](https://www.craft.do/blog/craft-update-3-4-2) and [folder identity](https://www.craft.do/blog/craft-update-3-4-4) | Optional Home sections can be hidden. Folder icons and colors help distinguish places. | Let a section keep a recognizable icon and name at different scales. Keep color secondary to text. Craft's evidence here concerns navigation and identity, not mobile whiteboard gestures. |
+| [Apple Freeform scenes on iPhone](https://support.apple.com/guide/iphone/navigate-and-present-scenes-iphbe64aa259/27/ios/27) | Named views let people return to selected board regions. | Use the names people already gave groups and sections as jump targets. Avoid asking them to create or maintain a second set of bookmarks. |
 | [Miro mobile](https://help.miro.com/hc/en-us/articles/360017572834-Mobile-app) | Boards open in a browsing state to prevent unintended moves. It offers one-finger zoom with a double tap and vertical drag. | Give panning priority over movement. Expose Fit desk and a destination picker for one-handed use before adding less discoverable gestures. |
 
 ## Three options, judged on the same tasks
@@ -64,13 +64,13 @@ Try the third option first. The existing library already answers “Which notes 
 ### 1. Start somewhere recognizable
 
 - Use the [empty desk choices](LIST_AND_CANVAS.md#home-across-devices). On a phone keep New note in thumb reach, Place from library in the empty area and All Notes available from the top bar.
-- For the first visit to an existing desk, show the whole arrangement if readable. Otherwise show an overview with legible group and binder targets and a visible invitation to choose a place. Never guess that the cluster nearest the coordinate origin is the most important.
+- For the first visit to an existing desk, show the whole arrangement if readable. Otherwise show an overview with legible group and section targets and a visible invitation to choose a place. Never guess that the cluster nearest the coordinate origin is the most important.
 - On return, keep the last useful location on that device. During rotation or a fold, preserve the item under the center of the unobscured area and adapt the surrounding view. Do not stretch the canvas or reset to Fit. For a prototype, hold this in memory only.
 - A distant stray card must not reduce the default reading scale. Fit desk is a deliberate action. Offer **Return to previous view** after Fit or a jump. Ordinary pans do not create a long Back history.
 
 ### 2. Get across a large desk with one hand
 
-Tap **Home ▾** for a native sheet with Fit desk, named groups, binders and loose objects already placed here. Use visible names and types. When there are no named groups, loose objects still provide destinations. Tapping a destination centers it. The sheet locates objects on this desk. **All Notes** searches the library, including notes never placed on Home.
+Tap **Home ▾** for a native sheet with Fit desk, named groups, sections and loose objects already placed here. Use visible names and types. When there are no named groups, loose objects still provide destinations. Tapping a destination centers it. The sheet locates objects on this desk. **All Notes** searches the library, including notes never placed on Home.
 
 A person who remembers the name but not the location can use A1 search → **Show on canvas**. If the page only lives in a notebook, offer **Open in notebook** or show the existing container. If there is no placement, say so and keep Open available. Returning restores the query, selected result and list position. No search, jump or view change may create a card.
 
@@ -78,8 +78,8 @@ A person who remembers the name but not the location can use A1 search → **Sho
 
 | What fits | Render | Tap behavior |
 | --- | --- | --- |
-| Whole desk | Prioritize named group outlines, binder icons and names. Preserve positions of smaller items as shapes. | Tap a labeled region to frame it. For crowded objects offer the destination sheet. |
-| Working area | Show recognizable note titles and binder covers. Hide preview lines before labels collide. | Tap an individually targetable note to enter the A2 editor. Tap a binder to open its shelf. |
+| Whole desk | Prioritize named group outlines, section icons and names. Preserve positions of smaller items as shapes. | Tap a labeled region to frame it. For crowded objects offer the destination sheet. |
+| Working area | Show recognizable note titles and section covers. Hide preview lines before labels collide. | Tap an individually targetable note to enter the A2 editor. Tap a section to open its shelf. |
 | Close view | Add the available preview and relevant context, keeping the sticky's footprint consistent. | Open the same note. Edit in the existing full-size editor so the keyboard never has to resize a tiny text field on the canvas. |
 
 Use the space available at the current text scale to choose detail. Keep controls and labels at accessible sizes. Do not scale every text glyph and touch target down with the artwork. Avoid inventing hardcoded zoom breakpoints or silently grouping objects. A labeled region looks and acts differently from an actionable card. If people hesitate about tapping, compare a consistent selection-first approach with an explicit Open action.
@@ -92,7 +92,7 @@ Use the space available at the current text scale to choose detail. Keep control
 | Pinch over an object | Keep that point under the fingers. Ignore rotation. A second pointer cancels a pending hold. |
 | Hold an item, then drag | Give standard feedback when movement begins. Preview its new position. Commit once on release and offer Undo. Cancellation restores the starting position. |
 | Hold and release without dragging, or use the item's actions | Offer Open, Focus and Move. A non-dragging alternative lets a person select Move, navigate and confirm **Place here**. Make Cancel available throughout. |
-| Drag over a binder or across a group outline | Only change visual position. Filing, membership, duplication and deleting a note require explicit decisions. |
+| Drag over a section or across a group outline | Only change visual position. Filing, membership, duplication and deleting a note require explicit decisions. |
 | Commit Android Back | Dismiss a sheet or pending move, then return from a focused detour or child destination. Preserve the previous view. A cancelled Back gesture changes nothing. |
 
 **A difficult case:** move a sticky from one end of a large desk to the other. Holding it while panning and zooming is awkward on a phone. Try **Move → This week → Place here** using the same destination picker. The target is a view of the desk. The action does not automatically join a group or file the note. For TalkBack, add named directional adjustments and an announced confirmation. This also serves people using one hand.
@@ -114,7 +114,7 @@ A1 reports Compose BOM 2026.12.00, UI 1.13.1 and Material 3 1.5.0. Confirm the r
 
 ## Smallest useful experiment after approval
 
-Use one synthetic desk and the same notes across comparisons. Include Architecture and Personal binders, a This week group, overlapping notes, a far-away reference, two notes with the same title and one note without a placement. Keep the arrangement in memory. Start with the existing A1 list and A2 editor as workflow references. Do not integrate writes into either branch.
+Use one synthetic desk and the same notes across comparisons. Include Architecture and Personal sections, a This week group, overlapping notes, a far-away reference, two notes with the same title and one note without a placement. Keep the arrangement in memory. Start with the existing A1 list and A2 editor as workflow references. Do not integrate writes into either branch.
 
 1. **Find and return.** Locate a far-away reference using the overview and then using the named destinations. Record repeat pinches, wrong openings and whether the person can return to the prior view.
 2. **Open versus move.** Compare tap-to-open against tap-to-select on the same crowded desk. Record unintended moves and unexpected openings. Reject any behavior in which a normal pan changes placement.

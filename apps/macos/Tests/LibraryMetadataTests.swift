@@ -52,12 +52,19 @@ import Testing
     }
 
     @Test func aKindOfEntryThisAppDoesNotKnowIsNotRemovedByConvertingBack() throws {
-        let file = "{\n  \"format\" : 1,\n  \"stickies\" : {\n    \"n\" : {\n      \"type\" : \"other\"\n    }\n  }\n}\n"
+        let file =
+            "{\n  \"format\" : 1,\n  \"stickies\" : {\n    \"n\" : {\n      \"type\" : \"other\"\n    }\n  }\n}\n"
         // Making it a sticky or converting it back refuses: the file is left as it is.
-        #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails.text(file, sticky: false, note: "n") }
-        #expect(throws: LibraryDetails.Unwritable.self) { try LibraryDetails.text(file, sticky: true, note: "n") }
+        #expect(throws: LibraryDetails.Unwritable.self) {
+            try LibraryDetails.text(file, sticky: false, note: "n")
+        }
+        #expect(throws: LibraryDetails.Unwritable.self) {
+            try LibraryDetails.text(file, sticky: true, note: "n")
+        }
         let ours = try LibraryDetails.text("", sticky: true, note: "m")
         #expect(try LibraryDetails.text(ours, sticky: true, note: "m") == ours)
-        #expect(LibraryDetails(text: try LibraryDetails.text(ours, sticky: false, note: "m")).stickies["m"] == nil)
+        #expect(
+            LibraryDetails(text: try LibraryDetails.text(ours, sticky: false, note: "m")).stickies["m"] == nil
+        )
     }
 }

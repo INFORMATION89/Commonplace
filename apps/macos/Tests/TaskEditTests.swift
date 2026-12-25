@@ -9,7 +9,9 @@ import Testing
     private let calendar = Day.calendar(TimeZone(identifier: "America/Toronto")!)
     private func day(_ text: String) -> Day { Day(text)! }
     private func item(_ note: String, _ line: String, _ number: Int = 3, path: String? = nil) -> NoteTask {
-        NoteTask(noteID: note, title: "Note \(note)", path: path ?? "\(note).md", task: TaskLine(line, number: number)!)
+        NoteTask(
+            noteID: note, title: "Note \(note)", path: path ?? "\(note).md",
+            task: TaskLine(line, number: number)!)
     }
     private func text(_ lines: String) -> String { "---\nid: a\n---\n" + lines }
 
@@ -28,7 +30,10 @@ import Testing
 
     @Test func wordsThatWouldReadAsSomethingElseAreRefused() {
         let dated = TaskLine("- [ ] Call 📅 2099-01-02", number: 0)!
-        for typed in ["", "  \n ", "Call 📅 2099-03-03", "Call ⏰", "Done ✅", "Every 🔁 day", "Call (due 10:00)", "Call ^here"] {
+        for typed in [
+            "", "  \n ", "Call 📅 2099-03-03", "Call ⏰", "Done ✅", "Every 🔁 day", "Call (due 10:00)",
+            "Call ^here",
+        ] {
             #expect(dated.renamed(to: typed) == nil, "\(typed)")
         }
         // Without the tag among its words this would no longer be a task.
@@ -39,8 +44,9 @@ import Testing
 
     @Test func aLineIsReplacedOnlyWhereItIsAndAlone() {
         let text = "Intro\r\n- [ ] Call #task\r\n- [ ] Other #task\n"
-        #expect(NewTask.replacing("- [ ] Call #task", at: 1, with: "- [ ] Ring #task", in: text)
-            == "Intro\r\n- [ ] Ring #task\r\n- [ ] Other #task\n")
+        #expect(
+            NewTask.replacing("- [ ] Call #task", at: 1, with: "- [ ] Ring #task", in: text)
+                == "Intro\r\n- [ ] Ring #task\r\n- [ ] Other #task\n")
         #expect(NewTask.replacing("- [ ] Call #task", at: 2, with: "- [ ] Ring #task", in: text) == nil)
         let twins = "- [ ] Call #task\n- [ ] Call #task\n"
         #expect(NewTask.replacing("- [ ] Call #task", at: 0, with: "- [ ] Ring #task", in: twins) == nil)
@@ -100,20 +106,25 @@ import Testing
             item("o", "- [ ] Plain checkbox", 6),
         ]
         func shown(_ view: TaskView) -> Set<String> {
-            Set(TaskGroup.sections(
-                tasks, view: view, pastReminders: false, now: now, calendar: calendar
-            ).flatMap(\.tasks).map(\.task.title))
+            Set(
+                TaskGroup.sections(
+                    tasks, view: view, pastReminders: false, now: now, calendar: calendar
+                ).flatMap(\.tasks).map(\.task.title))
         }
         // Undated tasks are in All, under No Deadline.
         #expect(shown(.all).isSuperset(of: ["Loose", "Remembered"]))
         // Completed tasks are always there: the list keeps them in their own section.
         #expect(shown(.today) == ["Late", "Now", "Done today"])
         #expect(shown(.upcoming) == ["Later"])
-        #expect(shown(.all) == ["Loose", "Remembered", "Elsewhere", "Late", "Now", "Later", "Done before", "Done today"])
+        #expect(
+            shown(.all) == [
+                "Loose", "Remembered", "Elsewhere", "Late", "Now", "Later", "Done before", "Done today",
+            ])
     }
 
     @Test func aDatedNewTaskNeedsNoTag() async {
-        let due = Schedule(due: day("2099-01-02"), dueMinutes: 600, reminder: Moment(day: day("2099-01-01"), minutes: 540))
+        let due = Schedule(
+            due: day("2099-01-02"), dueMinutes: 600, reminder: Moment(day: day("2099-01-01"), minutes: 540))
         #expect(NewTask.line("Call", due) == "- [ ] Call (due 10:00) ⏰ 2099-01-01 09:00 📅 2099-01-02")
         #expect(NewTask.line("Call", Schedule()) == "- [ ] Call #task")
         #expect(NewTask.line("Call 📅 2099-01-01", due) == nil)
@@ -127,7 +138,9 @@ import Testing
         let result = await rig.model.addTask("Call", schedule: Schedule(due: day("2099-01-02")), to: "a")
         #expect(result == .added)
         #expect(rig.store.notes["a"]?.text == text("Words\n- [ ] Call 📅 2099-01-02"))
-        #expect(await rig.model.addTask("Call", to: "gone") == .notAdded("That note is no longer there, so nothing was added."))
+        #expect(
+            await rig.model.addTask("Call", to: "gone")
+                == .notAdded("That note is no longer there, so nothing was added."))
     }
 
     @Test func aTickedTaskCanBeUndone() async {

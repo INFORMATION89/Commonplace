@@ -34,8 +34,8 @@ Consolidated from the decision log and the research on 19 December 2026. They ap
 
 1. **Markdown is the durable content.** A note stays readable and editable outside Commonplace. Never inject HTML font spans or proprietary markup; preserve unknown metadata, encoding and line endings.
 2. **Native by platform.** Material 3 on Android, WinUI 3 on Windows, SwiftUI on macOS. Use the platform's controls, fonts, icons, menus and input model. Shared behavior, not identical pixels.
-3. **One library, several arrangements.** List, Home, Binder and Notebook are views of the same notes, never copies. A note without a placement is still in All Notes.
-4. **Moving is not filing.** Layout, content and membership are separate operations. A drag never files, duplicates, edits or deletes.
+3. **One library, several arrangements.** List, Home, Section and Notebook are views of the same notes, never copies. Every note is reachable from both the desk and All Notes.
+4. **Moving is not filing.** Layout, content and membership are separate operations. A drag files only when it is dropped on a section or notebook that says so first. It never duplicates, edits or deletes.
 5. **Return people to their place.** Preserve search query, selection, scroll and the open editor across navigation, view switches and resizing.
 6. **Keep the writing surface quiet.** Two editable views only: Live Preview and Markdown source. No separate reading mode. Formatting appears as you write; chrome stays out of the page.
 7. **Content carries the color.** The interface stays neutral; notes, covers, stamps and images carry the character. Accents are rare, especially in dark mode.
@@ -55,8 +55,8 @@ Consolidated from the decision log and the research on 19 December 2026. They ap
 | Capture and organization | [Second review](LIST_AND_CANVAS.md#capture-search-and-placement) covers creation, scope and placement. See the navigation review for proposed filing vocabulary. |
 | Writing | [Source and reference review](WRITING_EXPERIENCE_RESEARCH.md#cross-platform-writing-review) covers first input, formatting, paste, focus and return. Device comparisons remain open. |
 | First run | [First five minutes](#the-first-five-minutes) covers the local folder, PSC setup, the first note, slash commands and the command palette. Whole-library sync is approved for the initial experience. |
-| Navigation and retrieval | [Reference review](LIST_AND_CANVAS.md#navigation-and-retrieval) covers search, names and returning from links. [List presentation](LIST_AND_CANVAS.md#grouping-book-rows-and-dates) proposes grouping, book rows, dates and contextual actions. Existing commands are in the [library contract](specs/LIBRARY_UI.md). |
-| Home and spatial organization | [Home across devices](LIST_AND_CANVAS.md#home-across-devices) compares desktop and touch. [Board format review](LIST_AND_CANVAS.md#one-json-file-per-board) compares three options for Home, moodboards and PSC. [Local desks](LIST_AND_CANVAS.md#when-notes-arrive-before-the-desk) remain a fallback. [Home C and moodboards A](DECISIONS.md#d-032-addendum--home-and-moodboard-formats) are approved. Sync scope and the experiment remain open. |
+| Navigation and retrieval | [Reference review](LIST_AND_CANVAS.md#navigation-and-retrieval) covers search, names and returning from links. [List presentation](LIST_AND_CANVAS.md#grouping-notebook-rows-and-dates) proposes grouping, notebook rows, dates and contextual actions. Existing commands are in the [library contract](specs/LIBRARY_UI.md). |
+| Home and spatial organization | [Home across devices](LIST_AND_CANVAS.md#home-across-devices) compares desktop and touch. [Board format review](LIST_AND_CANVAS.md#one-json-file-per-board) compares three options for Home, moodboards and PSC. [Local desks](LIST_AND_CANVAS.md#when-notes-arrive-before-the-desk) are an earlier fallback, now partly out of date. [Home C and moodboards A](DECISIONS.md#d-032-addendum--home-and-moodboard-formats) are approved. Sync scope and the experiment remain open. |
 | Rich content and portability | [Rich content review](WRITING_EXPERIENCE_RESEARCH.md#rich-content-and-attachments) covers offline availability, PSC scope, links, tables, code and portable copies. Image and PDF transfer remain proposals. |
 | Personalization | [Owner-approved direction](DECISIONS.md#d-040-addendum--personalization-across-devices) covers shared looks, local controls and font fallback. Saved-style updates and appearance sync details remain open. |
 | Trust and recovery | [Recovery review](#finding-and-restoring-work) covers drafts, conflicts, earlier versions and deleted notes. Receiving-device recovery and history presentation remain open. |
@@ -131,7 +131,7 @@ Keep the two invitations apart. A person who ignores both should still see famil
 | Situation | What the person sees | Useful action |
 |---|---|---|
 | Last note moved to Recently Deleted | “No notes left” with the existing Undo or recovery path still visible | Open Recently Deleted |
-| Binder has no notes | “No notes in Work” | Show All Notes. Offer local creation only when that destination is supported. |
+| Section has no notes | “No notes in Work” | Show All Notes. Offer local creation only when that destination is supported. |
 | Search has no matches | “No matches” with the query still visible | Clear or change the search |
 | Notes exist, none selected | “Select a note to start reading” | Choose a row |
 | Library still opening or unavailable | “Opening notes…” or a specific explanation of what failed | Wait or retry. Never present this as a fresh start. |
@@ -145,7 +145,7 @@ Keep the two invitations apart. A person who ignores both should still see famil
 **What should opening Commonplace reveal?** Distinguish resuming an interrupted task from deliberately starting again. [Android’s state restoration guidance](https://developer.android.com/develop/ui/compose/state-saving) distinguishes an interruption by the system from the person dismissing the task. Use that distinction on desktop too, while honoring native window restoration.
 
 - **Resume an existing task.** Keep its note, reading position, search and return path. On a phone, opening an existing note for reading should leave the keyboard closed. Returning from an interruption during writing should preserve the edit. A narrower window may hide the list without abandoning the search.
-- **Start fresh.** Recommend All Notes initially, with an eventual per-device choice of Home as described in [List and Canvas](LIST_AND_CANVAS.md). A fresh start need not expose the last private note or replay a search. Opening a specific note from a link should take priority over the start screen.
+- **Start fresh.** Use All Notes until the desk is built. After that, start on the desk, which is [the main view](LIST_AND_CANVAS.md#the-desk-is-the-main-view), with All Notes as a per-device choice (proposed). A fresh start need not expose the last private note or replay a search. Opening a specific note from a link should take priority over the start screen.
 - **Switch devices.** Keep the phone’s view independent of the computer’s. Opening a different note on the phone should never move the computer’s caret. If the previous note is unavailable, retain the originating list and explain what happened. Never silently substitute a same-titled note. Keep any recoverable draft accessible before navigating away.
 
 ### Knowing where the work is safe
@@ -170,7 +170,7 @@ Use text alongside icons and announce actionable failures without repeatedly ann
 
 | What happened | Where to go | What the person should see |
 |---|---|---|
-| I just deleted the wrong note | **Undo** where offered, then **Recently Deleted** where supported | Say what moved and what stayed. If one item in a batch fails, keep the error and offer Undo for the items that moved. Stay in the original binder even if it is now empty. |
+| I just deleted the wrong note | **Undo** where offered, then **Recently Deleted** where supported | Say what moved and what stayed. If one item in a batch fails, keep the error and offer Undo for the items that moved. Stay in the original section even if it is now empty. |
 | I want an earlier version of this note | **Version History** from the note, proposed | Show dated local snapshots in a read-only preview. Start with **Save a Copy** as the recommended action. If offering **Restore This Version**, first preserve the current version and any unsaved draft. Say “History on this device” when that is the available scope. |
 | Two devices edited the same note | **Review Versions** from sync status | Show the two actual copies with device labels when known. Offer the existing Keep Both, choose-version and Decide Later actions. If a copy changes during review, refresh the preview before accepting a choice. |
 | A recovered draft is waiting | Show a recovery notice when opening the affected note, proposed | Show which text was recovered and allow comparison or saving a copy. Preserve the draft until recovery succeeds. |
@@ -226,6 +226,12 @@ Imagine writing “Send booking details” in Trip on a laptop. The deadline is 
 
 #### Task and reminder trial
 
+**Craft reference · Documentation comparison · Model: GPT-6.2 Sol.** In Craft, a task can start independently in the Inbox or as a checkbox block inside a document. Quick Entry captures from the current view. Inbox, Today, Upcoming and All expose the same task in different contexts. Craft distinguishes a schedule, a deadline and an alert, and also offers standalone reminders. Sources are [Craft Tasks](https://support.craft.do/en/plan-and-do/tasks), [Creating tasks](https://support.craft.do/en/plan-and-do/tasks/creating-tasks) and [Reminders](https://support.craft.do/en/plan-and-do/reminders).
+
+For Commonplace, put one New Task (+) button in Tasks and focus the title immediately. A task can be saved with the title alone. In Schedule, an optional Reminder sets when that same task alerts. Keep its due date independent and show the reminder time on the same row. Clear Reminder removes the alert while keeping the task. There is no New Reminder command or standalone reminder row. Keep Completed available on demand. A future Create Task from Selection can retain a link to its source by explicit choice. Ordinary checkboxes stay in the note under D-011. Verify an undated task, a task with an alert but no deadline, and one row and count when both dates are set. Model: GPT-6.2 Sol.
+
+**Manual creation · Owner decision · Model: GPT-6.2 Sol.** D-011 supersedes checkbox aggregation below. Propose New Task in the Tasks header, with only a title required. Offer Schedule for optional due date, reminder and repeat. Keep a note link optional. Verify a library full of checklists leaves Tasks empty, a new task without dates appears once, and deliberately scheduled reminders survive the transition. Review the write contract before implementation.
+
 **Inside notes · Option C approved · Model: GPT-6.** Place the due date and then the reminder after the task text when both fit without forcing another word onto a new line. Otherwise move the controls together to a line aligned with the start of the task text. If that line is still too narrow, stack them in the same order. Show only the values present. Reserve no space for a missing value. Use actual available space and text size so opening the inspector or enlarging text produces the same behavior.
 
 Use a restrained red with an explicit Overdue label for missed deadlines, subtle emphasis for Today and secondary text for future dates. Use a bell and an accessible reminder label. Include the reminder day when it differs from the deadline or there is no deadline. Completed tasks keep subdued, readable dates without overdue warnings. Activating either value opens Schedule at that section without toggling the checkbox.
@@ -280,10 +286,11 @@ Model: GPT-6.3 Astra · Owner approved the unified Tasks view under D-011. A che
 ## Typography and color
 
 - UI type follows the platform: SF Pro on Apple, Segoe UI Variable on Windows, Roboto Flex/Material on Android. Document type is a separate, user-adjustable system.
-- [Default typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography) explores stronger list and book headings and more distinctive writing presets using existing families.
-- Document typography uses two mechanisms: **A** semantic content roles (title, body, quote, code, caption) and **B** section overrides. Arbitrary inline font changes for selected words are not selected.
+- [Default typography comparison](WRITING_EXPERIENCE_RESEARCH.md#stronger-default-typography) explores stronger list and notebook headings and more distinctive writing presets using existing families.
+- Document typography uses two mechanisms: **A** semantic content roles (title, body, quote, code, caption) and **B** overrides for the text under a heading. Arbitrary inline font changes for selected words are not selected.
 - Font direction (not a final library): neutral sans (Inter, Source Sans 3), expressive sans (Archivo, Space Grotesk), reading serif (Literata, Source Serif 4), editorial serif (Fraunces, Newsreader), matched families (IBM Plex), code (JetBrains Mono). No remote font requests; verify licenses before bundling.
 - Color comes from system accents and contrast themes first. Document palettes, page tints and Wada-inspired pairings are appearance choices, checked in light, dark and high contrast. Never encode meaning in color alone.
+- **No eyebrow labels · Owner feedback · 22 December 2026 · Model: Claude Opus 5.5.** Small uppercase, letter-spaced labels above titles look machine-made. Do not put location, date or category lines above a note title, notebook title or sticky. Use the platform's sentence-case section headers in sidebars and lists. Keep metadata in Note Info, list rows and captions written in sentence case.
 
 ## Motion
 

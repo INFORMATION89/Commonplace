@@ -32,7 +32,8 @@ import Testing
         rig.page.calls = []
         await editID(rig)
         let calls = rig.page.calls
-        #expect((calls.firstIndex(of: "adopt z") ?? .max) < (calls.firstIndex { $0.hasPrefix("saved") } ?? .min))
+        #expect(
+            (calls.firstIndex(of: "adopt z") ?? .max) < (calls.firstIndex { $0.hasPrefix("saved") } ?? .min))
         #expect(rig.model.openID == "z")
     }
 

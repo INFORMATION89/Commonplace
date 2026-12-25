@@ -87,7 +87,9 @@ import Testing
         let copy = try #require(capture.draft.noteID)
         try capture.type("mine again")
         try capture.save()
-        #expect(store.notes[copy]?.text == "---\nid: \(copy)\n---\nmine again" && store.notes[id]?.text == "theirs")
+        #expect(
+            store.notes[copy]?.text == "---\nid: \(copy)\n---\nmine again"
+                && store.notes[id]?.text == "theirs")
         store.removeOutside(copy)
         try capture.type("mine still")
         #expect(throws: (any Error).self) { try capture.save() }
@@ -289,24 +291,30 @@ import Testing
         var typed = 0
         var saves = 0
         // Typed during the quit: the second look finds a problem and holds the quit.
-        let held = await rig.model.quit(typed: { typed }) {
-            saves += 1
-            typed += 1
-            return saves == 1 ? nil : notice
-        }
+        let held = await rig.model.quit(
+            typed: { typed },
+            saveQuickSticky: {
+                saves += 1
+                typed += 1
+                return saves == 1 ? nil : notice
+            })
         #expect(!held.allowed && held.held == notice && saves == 2)
         // Typing that never stops waits once more with its own message, then cannot hold a quit.
-        let next = await rig.model.quit(typed: { typed }) {
-            saves += 1
-            typed += 1
-            return notice
-        }
+        let next = await rig.model.quit(
+            typed: { typed },
+            saveQuickSticky: {
+                saves += 1
+                typed += 1
+                return notice
+            })
         #expect(!next.allowed && saves == 2 + AppConfig.quitPasses)
-        let last = await rig.model.quit(typed: { typed }) {
-            saves += 1
-            typed += 1
-            return notice
-        }
+        let last = await rig.model.quit(
+            typed: { typed },
+            saveQuickSticky: {
+                saves += 1
+                typed += 1
+                return notice
+            })
         #expect(last.allowed)
     }
 

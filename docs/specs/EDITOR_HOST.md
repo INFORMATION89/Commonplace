@@ -59,7 +59,7 @@ chosen palette or a tinted page come first; automatic colors do not. The tint we
 miss its contrast, and Increase Contrast removes it. Nothing is printed in these colors. Like `paper`, it changes
 no text, revision, caret, scroll or Undo, and the looks file never stores it. `colors` reports the page as shown.
 
-**Covered edges ([D-133](../DECISIONS.md)).** `covered {top, left, right}` (app to page, answers `true`, no
+**Covered edges ([D-134](../DECISIONS.md)).** `covered {top, left, right}` (app to page, answers `true`, no
 `session`) says how much of the page the app's toolbar (top) and side panels (left, right) lie over, in CSS pixels.
 A value that is missing, not a number or below zero is zero, and a host that never sends it gets the page as
 before. The page keeps the title, caret, find results, task and heading jumps, keyboard scrolling, popups and the

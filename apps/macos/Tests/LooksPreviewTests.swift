@@ -487,12 +487,15 @@ struct FontPreviewsTests {
         #expect(ended4)
     }
 
-    @Test(arguments: [("application", "body", "one"), ("document", "heading", "one"), ("document", "body", "two")])
+    @Test(arguments: [
+        ("application", "body", "one"), ("document", "heading", "one"), ("document", "body", "two"),
+    ])
     func aListSomewhereElsePutsTheOlderOneBack(_ scope: String, _ role: String, _ session: String) {
         var previews = FontPreviews()
         let first = previews.begin(body, font: "original", own: true).preview
         _ = previews.change(first.id)
-        let second = previews.begin(.init(scope: scope, role: role, session: session), font: "theirs", own: false)
+        let second = previews.begin(
+            .init(scope: scope, role: role, session: session), font: "theirs", own: false)
         #expect(second.replaced?.id == first.id)
         #expect(second.replaced?.font == "original" && second.replaced?.changed == true)
         #expect(second.preview.font == "theirs" && !second.preview.own && !second.preview.changed)
@@ -509,7 +512,9 @@ struct FontPreviewsTests {
 
     @Test func aPreviewNeedsNoLibrary() {
         var previews = FontPreviews()
-        let preview = previews.begin(.init(scope: "document", role: "body", session: nil), font: "f", own: false).preview
+        let preview = previews.begin(
+            .init(scope: "document", role: "body", session: nil), font: "f", own: false
+        ).preview
         let sent5 = previews.change(preview.id)
         #expect(sent5)
         let ended6 = previews.end(preview.id)

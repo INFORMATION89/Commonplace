@@ -28,7 +28,9 @@ enum ListScroll: Equatable {
     case held
 
     /// `moved` is another place or search, `saved` a remembered position still to be restored.
-    static func after(moved: Bool, openChanged: Bool, openAppeared: Bool, openShown: Bool, saved: Bool) -> ListScroll {
+    static func after(moved: Bool, openChanged: Bool, openAppeared: Bool, openShown: Bool, saved: Bool)
+        -> ListScroll
+    {
         if openShown && openChanged { return .follow }
         if saved { return .saved }
         if moved { return .top }
