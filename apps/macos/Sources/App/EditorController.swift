@@ -109,11 +109,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
 
   private var notWiderThanPane: NSLayoutConstraint?
   private var heldWidth: NSLayoutConstraint?
+  private var centered: NSLayoutConstraint?
+  private var leftEdge: NSLayoutConstraint?
 
-  /// While a sidebar, the note list or the inspector slides, the page keeps one width, centred and clipped by the pane,
-  /// so its text is not laid out again at every step. `gaining` is what a closing column gives the pane: the page takes it
+  /// While a sidebar, the note list or the inspector slides, the page keeps one width, clipped by the pane, so its text
+  /// is not laid out again at every step. It is centred, except `leftAligned`: the inspector leaves the pane's left edge
+  /// where it is, so a page held there stays still. `gaining` is what a closing column gives the pane: the page takes it
   /// at once, so the pane never grows past the page and shows bare bands at its sides.
-  func holdPageWidth(gaining: CGFloat) {
+  func holdPageWidth(gaining: CGFloat, leftAligned: Bool) {
     guard isViewLoaded, web.frame.width > 0 else { return }
     if let heldWidth {
       heldWidth.constant += gaining
@@ -123,6 +126,10 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     notWiderThanPane?.isActive = false
     held.isActive = true
     heldWidth = held
+    if leftAligned {
+      centered?.isActive = false
+      leftEdge?.isActive = true
+    }
   }
   /// Lays the page out once at the pane's width.
   func releasePageWidth() {
@@ -130,6 +137,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     heldWidth.isActive = false
     self.heldWidth = nil
     notWiderThanPane?.isActive = true
+    leftEdge?.isActive = false
+    centered?.isActive = true
   }
 
   override func loadView() {
@@ -168,10 +177,13 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     if #available(macOS 26, *) { top = topOnEdge }
     let within = web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor)
     notWiderThanPane = within
+    let center = web.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+    centered = center
+    leftEdge = web.leftAnchor.constraint(equalTo: view.leftAnchor)
     view.clipsToBounds = true
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      web.centerXAnchor.constraint(equalTo: view.centerXAnchor), within,
+      center, within,
     ])
     // As wide as the pane, weakly: the page never sizes the pane.
     let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)

@@ -1045,10 +1045,13 @@ Model: Claude Sonnet 5.6
 - **Moved to 1.1:** task mentions, the heading crossfade and most of the app review findings.
 - **Unchanged:** location reminders stay in version 2 ([D-011](#d-011--tasks-with-timed-reminders-and-links-in-v1-location-reminders-in-v2-2026-11-28-accepted)) and alert on Android only.
 
+Model: Claude Sonnet 5.6
+
 ## D-134 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
 
 - **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.
 - **Decision.** One message, `covered` ([Editor host](specs/EDITOR_HOST.md)). On macOS 26 the app no longer insets the page by the toolbar's height. It sets `obscuredContentInsets` to 1 and back to 0 once, because WebKit otherwise insets a page under a toolbar by itself, and setting only 0 does not stop that. Hosts that do not send it behave as before.
-- **Not done.** The side panels. The message carries their widths, but the Mac does not use them yet: see the handoff.
+- **Inspector slide.** Of the options shown, the owner chose: the text stays still while the inspector slides, then eases to its new place (relayed by the coordinator).
+- **Not done.** The easing. The message carries the side panels' widths, but the Mac does not use them yet: see the handoff.
 
 Model: Claude Sonnet 5.6

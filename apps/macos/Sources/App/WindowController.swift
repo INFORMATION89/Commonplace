@@ -543,7 +543,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   private var slides = 0
   private func slide(_ item: NSSplitViewItem, collapsing: Bool) {
     slides += 1
-    editor.holdPageWidth(gaining: collapsing ? item.viewController.view.frame.width : 0)
+    editor.holdPageWidth(gaining: collapsing ? item.viewController.view.frame.width : 0, leftAligned: item === inspector)
     Motion.columns({ item.animator().isCollapsed = collapsing }) { [weak self] in
       guard let self else { return }
       slides -= 1
