@@ -1019,7 +1019,7 @@ Model: Claude Sonnet 5.6
 
 Where the app has Tasks, a readable date, reminder or repeat in a note always shows as a chip, and its Markdown never shows. Backspace removes date, reminder and repeat together. This replaces D-123's showing of the Markdown on a click or selection for those hosts.
 
-A click on a date, reminder or repeat chip opens its choices and leaves the caret at the end of the task's title, not the chips selected, so typing next never replaces a date the person only clicked (2026-12-25, owner approval relayed by the coordinator). Keyboard selection, Backspace, and Return or Space on selected chips are unchanged.
+A click on a date, reminder or repeat chip opens its choices and leaves the caret at the end of the task's title (before `#task`), not the chips selected, and so does a click between the chips, which opens nothing, and Left past them; typing next never replaces a date the person only clicked (2026-12-25, owner approval relayed by the coordinator). A click on the Completed chip still selects them. Keyboard selection, Backspace, and Return or Space on selected chips are unchanged.
 
 Model: Claude Sonnet 5.6
 

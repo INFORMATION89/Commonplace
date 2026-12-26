@@ -929,6 +929,47 @@ suite({
     const { text, start } = tasked({ call, run, page, settle, message });
     const body = "- [ ] ab ⏰ 2027-01-04 17:00 📅 2027-01-05 🔁 every week\ncd";
     const typed = body.replace("ab", "abx");
+    const chips = page.locator(".task-chips");
+    // The space between the first two chips belongs to neither.
+    const gap = async () => {
+      const [first, second] = await page.locator(".task-chip").evaluateAll(all => all.map(chip => chip.getBoundingClientRect().toJSON()));
+      assert.ok(second.x > first.right, "a gap between chips");
+      await page.mouse.click((first.right + second.x) / 2, first.y + first.height / 2); await settle();
+    };
+    // A tagged Task keeps its tag whole, with a title or without one.
+    for (const [doc, after, back] of [["- [ ] ab #task 📅 2027-01-05", "- [ ] abx #task 📅 2027-01-05", "- [ ] a #task 📅 2027-01-05"],
+      ["- [ ]  #task 📅 2027-01-05", "- [ ] x #task 📅 2027-01-05", null]]) {
+      await start(doc);
+      await page.locator(".task-chip").click(); await settle();
+      await type("x"); assert.equal(await text(), after);
+      if (!back) continue;
+      await start(doc);
+      await page.locator(".task-chip").click(); await settle();
+      await key("Backspace"); assert.equal(await text(), back);
+      // Left past the chips lands at the end of the title too.
+      await start(doc + "\ncd");
+      await key("ControlOrMeta+Home"); await key("ArrowDown"); await key("Home"); await key("ArrowLeft");
+      await type("x"); assert.equal(await text(), after + "\ncd");
+    }
+    // Between the chips: the same, with no choices opened.
+    await start(body);
+    const asked = (await sent("chip")).length;
+    await gap();
+    assert.equal(await page.locator(".task-chips[data-selected]").count(), 0);
+    assert.equal((await sent("chip")).length, asked);
+    await type("x"); assert.equal(await text(), typed);
+    // Dragging chips that were selected by the keyboard moves no text, from a chip or from between two.
+    for (const from of ["chip", "gap"]) {
+      await start(body);
+      await key("ControlOrMeta+Home"); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await key("Delete");
+      assert.equal(await page.locator(".task-chips[data-selected]").count(), 1);
+      const [first, second] = await page.locator(".task-chip").evaluateAll(all => all.map(chip => chip.getBoundingClientRect().toJSON()));
+      const to = await page.locator(".cm-line", { hasText: "cd" }).boundingBox();
+      await page.mouse.move(from === "chip" ? first.x + 5 : (first.right + second.x) / 2, first.y + first.height / 2); await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 }); await page.mouse.up(); await settle();
+      assert.equal(await text(), body, from);
+      assert.equal(await chips.count(), 1);
+    }
     const chip = field => page.locator(`.task-chip[data-field="${field}"]`);
     for (const field of ["due", "reminder", "repeats"]) {
       for (const after of [[], ["Escape"]]) {
