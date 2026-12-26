@@ -24,7 +24,7 @@ Windows and Android are the first pair. The Mac app is an evaluation build for n
 | --- | --- |
 | Understand the planned product | [Desktop experience](docs/DESKTOP_DESIGN_RESEARCH.md) · [Writing experience](docs/WRITING_EXPERIENCE_RESEARCH.md) |
 | See what has been agreed | [Decision log](docs/DECISIONS.md) |
-| See what we are building next | [Development plan](docs/DEVELOPMENT_PLAN.md) · [Handoff](docs/HANDOFF.md) |
+| See what we are building next | [Development plan](docs/DEVELOPMENT_PLAN.md) · [Status](docs/STATUS.md) |
 | Build or review a change | [Agent rules](AGENTS.md) · [Project rules](rules.md) · [AI usage policy](AI_USAGE_POLICY.md) |
 | Find the technical contract | [Core API](docs/specs/CORE_API.md) · [PSC SDK](docs/PSC_SDK.md) · [Licenses](docs/LICENSES.md) |
 | Read the background | [Research overview](docs/RESEARCH.md) · [Historical plan](docs/HISTORICAL_PLAN.md) · [Original pre-plan](PREPLAN.md) · [Licensing and updates brief](docs/OPUS_RESEARCH_BRIEF.md) |

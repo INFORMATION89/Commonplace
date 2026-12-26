@@ -73,6 +73,6 @@ Invented notes only; nothing is saved or sent.
 
 - `commonplace-w1-mac-…`: GitHub wraps the download in its own zip, which drops file permissions, so it holds a second zip, `Commonplace-W1-mac.zip`. Unzip that one with Finder. The app is not notarised: right-click it and choose Open the first time.
 - `commonplace-w1-browser-…`: open `index.html` in a browser.
-- `commonplace-w1-android-…`: install `Commonplace-W1.apk`. CI signs with a new debug key every time, so uninstall an earlier copy first (`adb uninstall org.commonplace.writing.preview`); its practice notes are only in memory.
+- `commonplace-w1-android-…` (level 3 changes and full runs only): install `Commonplace-W1.apk`. CI signs with a new debug key every time, so uninstall an earlier copy first (`adb uninstall org.commonplace.writing.preview`); its practice notes are only in memory.
 
 **Rebuild from source** (this always works, whatever has expired): clone the repository, then in `editor/` run `npm ci --ignore-scripts && npm run build`, and `bash mac/build.sh` (Swift 6 with the macOS 26 SDK). For Android run `bash apps/android/w1/build.sh` with `ANDROID_HOME` (platform `android-37.0`, build tools 36.0.0) and JDK 17. Outside Git you need only those toolchains; the build makes its own debug key if none exists.

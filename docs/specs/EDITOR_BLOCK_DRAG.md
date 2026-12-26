@@ -309,8 +309,7 @@ dependency or a bridge change.
 **Starting point:** `49063bb` (M2 F7, already in `main`). Branch from `main` as
 `claude/j16-block-drag` unless the coordinating session gives another integration branch.
 
-**Area:** `editor/` only, plus `docs/specs/EDITOR_BLOCK_DRAG.md` and an entry in
-`docs/HANDOFF.md`. Do not change `core/`, the file format, `docs/specs/EDITOR_HOST.md`, or
+**Area:** `editor/` only, plus `docs/specs/EDITOR_BLOCK_DRAG.md`. Do not change `core/`, the file format, `docs/specs/EDITOR_HOST.md`, or
 the editor bridge.
 
 **Order of work:**

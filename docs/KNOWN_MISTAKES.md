@@ -1,6 +1,6 @@
 # Known mistakes
 
-Short rules from the Mac evaluation feedback (M2, December 17, 2026), reviewed at the start of **every platform batch** and
+Short rules from the Mac evaluation feedback (M2, December 17, 2026), read before work on a screen and
 checked against each evaluation build before the owner sees it. Add a line when a new mistake is found; never remove one.
 
 ## Look and surfaces
@@ -51,7 +51,7 @@ checked against each evaluation build before the owner sees it. Add a line when 
 ## Process
 
 19. **Logic goes in the shared core**, not the platform's UI code, if another platform would need it.
-20. **Every editor bug gets a test in the shared browser or unit suite.**
+20. **An editor bug that could change or lose text gets a test** in the shared browser or unit suite. Others follow the [testing levels](../AGENTS.md#testing).
 21. **One behaviour spec per screen, before building** ([LIBRARY_UI](specs/LIBRARY_UI.md)).
 22. **Decision numbers:** take the next number after the highest on *any* open branch.
 23. **Never set a class or style on the CodeMirror editor's own element**: CodeMirror rewrites its class list. Use a data attribute (`data-in-cell`).

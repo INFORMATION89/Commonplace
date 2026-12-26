@@ -5,7 +5,7 @@ Shared design targets for the sidebar, list and note. Platform availability vari
 Alignment with later owner decisions · Model: GPT-6
 
 The Mac layout follows D-061, D-089, D-100, D-101 and the [D-109 toolbar addendum](../DECISIONS.md#d-109-addendum--mac-toolbar-and-style-choices-owner-decision).
-Use the [handoff](../HANDOFF.md) for implementation status.
+See [status](../STATUS.md) for where the work stands.
 
 On Mac follow the [approved presentation and selection rules](../DECISIONS.md#d-032-addendum--mac-list-presentation-and-selection). Check the [control placement map](../LIST_AND_CANVAS.md#mac-control-placement) before changing a button. Use the approved positions as each feature becomes available. Model: GPT-6.
 
@@ -172,7 +172,7 @@ This changes where recovery data lives, so it needs the independent safety revie
 
 ## Mac Tasks and reminders (built, never run)
 
-Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task (from the list, a notification or the box in the note, with Undo; [D-116](../DECISIONS.md)) write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF.md).
+Model: Claude Sonnet 5.6. The list, its View Options, and Settings › Notifications are on. Set Due Date and Set Reminder (row menu, File menu) and completing a repeating task (from the list, a notification or the box in the note, with Undo; [D-116](../DECISIONS.md)) write dates into the task line ([D-115](../DECISIONS.md#d-115--task-scheduling-needs-no-obsidian-trial-2026-12-21-owner-decision)). Format: [CORE_API E](CORE_API.md#e-tasks-and-reminders-in-the-checkbox-line). A notification action acts only when exactly one open task still reads as it did when scheduled; otherwise it opens the note. State and limits: [handoff](../HANDOFF_LOG.md).
 
 Model: Claude Sonnet 5.6. Inside a note, a task's dates read in words, deadline before reminder, also while the caret is in the task's title; they show exactly as written once the person goes into them or selects them (D-123). The stored text never changes, and markers that cannot be told apart or dates that do not exist stay as written. Schedule opens with the keyboard on the section asked for.
 
