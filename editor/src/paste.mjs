@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { placement } from "./config.mjs";
 
 // The two ways to paste an address over selected words. Nothing is edited until
@@ -39,13 +40,13 @@ export function pasteChooser({ rect, choices, url, done }) {
   const pointerdown = event => { if (!node.contains(event.target)) finish(null, false); };
   // Below the words, above them when there is no room; hidden while they are out of view.
   const move = () => {
-    const at = rect(), inView = at && at.bottom > 0 && at.top < innerHeight;
+    const at = rect(), inView = at && at.bottom > covered.top && at.top < innerHeight;
     node.style.visibility = inView ? "" : "hidden";
     if (!inView) return;
     const { width, height } = node.getBoundingClientRect(), { edge } = placement;
     const below = at.bottom + edge, top = below + height <= innerHeight - edge ? below : at.top - edge - height;
-    node.style.top = Math.max(edge, Math.min(top, innerHeight - edge - height)) + "px";
-    node.style.left = Math.max(edge, Math.min(at.left, innerWidth - edge - width)) + "px";
+    node.style.top = Math.max(covered.top + edge, Math.min(top, innerHeight - edge - height)) + "px";
+    node.style.left = Math.max(covered.left + edge, Math.min(at.left, innerWidth - covered.right - edge - width)) + "px";
   };
   document.body.append(node);
   window.addEventListener("keydown", keydown, true);

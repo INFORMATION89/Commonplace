@@ -1,5 +1,30 @@
 # Handoff
 
+## Mac: note toolbar line, inspector bands, full-screen layout · 2026-12-25
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
+
+- **The earlier line fix did not work.** `titlebarSeparatorStyle = .none` (ba962d6) changed nothing and is removed.
+- **Line and flat toolbar area: fixed and measured ([D-134](DECISIONS.md)).** The app sends the toolbar's height to the editor (`covered`). Not using `obscuredContentInsets` was not enough: WebKit set the same 52 pt by itself. Setting it to 1 and then 0 stops that. The editor keeps the title, caret, find results, task and heading jumps, page keys, popups and reading place below the toolbar.
+- **Text under the toolbar is sharp.** It passes behind the buttons and the Saved label with no blur or fade, and the scroll bar starts just below the toolbar.
+- **Inspector slide: half done.** The owner wants the text still during the slide, then eased to its new place ([D-134](DECISIONS.md)). The held page now stays against the pane's left edge: the overshoot and the bare first frame are gone. Opening, the text stays still and then moves in one step. Closing, it moves in one step as the slide starts, because the page takes the wider width then. The easing was tried once on 2026-12-25 and dropped. It held the page at its old width and column while the inspector slid, then moved it with the editor's 150 ms glide. Headless, the text stayed still. In the app, light appearance, it still moved sideways 62 to 100 pt in one frame, opening and closing, so none of it is committed. Why the glide did not show in the app is not known. Dark was not measured.
+- **Date pills: a click no longer selects them ([D-130](DECISIONS.md)).** The choices still open, and the caret goes to the end of the task's title, so typing never replaces a clicked date. A click between the pills and Left past them go there too, before `#task` where the line has it. Browser tested; the first safety review's findings are fixed and need its second look and a try in the app. Still open, as before with the keyboard: on an untagged Task with a date and no title, typing writes straight against the date (`- [ ] x📅 …`). Known and low, not being changed: typing over deliberately selected pills on a tagged task changes `#task`, and a tagged task with no title and a single space gives `x#task`.
+- **Sidebar and note list:** unchanged. They move the pane's left edge, so a strip without grain still shows beside the page on the first frame of hiding. Another anchor was not tried.
+- **Saved toolbar layouts:** none exist. The toolbar has never saved its layout (`autosavesConfiguration` is off), so the old inspector separator cannot come back.
+- **Full-screen layout: fixed in an off-screen check.** The system's inspector separator stops following the edge when the inspector is not full height. The toolbar now uses its own, swapped for a plain space beside a closed inspector.
+- **Not proven:** nothing was run in real full screen. The check applies the full-screen settings to a background window. The gray toolbar color in the owner's picture did not show up that way, and the item animation when the inspector toggles was not seen. A live look is needed.
+- **Fixes (2026-12-26, not pushed):** the page no longer keeps a 32 pt covered top under a 52 pt toolbar (`measure.sh toolbar-covered`; the top edge self-test checks it too and has not been run since). A task's empty date, reminder, repeat and more buttons are readable (3.9:1 in light, 6:1 in dark). Not checked: the system's Increase Contrast setting and a blue (frontmost) row selection. The unchecked task circle is still faint (1.8:1 in light).
+- **Checks (2026-12-25):** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` and `toolbar-fullscreen` pass. `toolbar-inspector` fails on the inspector's one-step text move and on the sidebar and note list. Logic tests (671), editor lint and tests (156) and the strict build pass.
+- **Two self-test checks rewritten, not yet run** (they bring the window forward, so they wait for a time the owner picks): the top edge check now expects the page to run to the top with no separate band. The panel spacing check now ignores the editor's empty cursor buffers, which stand 2.08 pt above the letters; the panel itself was already 8 pt from the text. Run: `W1_ONLY="the top edge|floating panels"`.
+
+## Mac 1.0 adds note-text sync · 2026-12-26
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Docs only; no sync code.
+
+- **Scope:** the Mac syncs note text through PSC, manually, as Android and Windows do ([D-133 addendum](DECISIONS.md#d-133-addendum--note-text-sync-joins-mac-10-2026-12-26-owner-decision-relayed-by-the-coordinator)). Attachment, `library.json`, look and pin sync wait for 1.1.
+- **Order:** toolbar work, binder and book rename, Mac sync, note mentions (safety plan to the owner first), full checks.
+- **Next:** the two self-test checks, at a time the owner gives.
+
 ## Mac work merged with main, Mac 1.0 scope recorded · 2026-12-25
 
 Claude Sonnet 5.6, on `claude/mac-1-0-merge-9e730f`.

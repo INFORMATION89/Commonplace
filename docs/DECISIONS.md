@@ -890,7 +890,7 @@ The Mac window uses the default macOS toolbar material, windowed and in full scr
 
 Model: Claude Sonnet 5.6
 
-**Addendum (2026-12-23, owner approval relayed by the coordinator).** The line under the note's toolbar is removed: `titlebarSeparatorStyle = .none` on the note's split item only. The list header, list and sidebar are unchanged. Model: Claude Sonnet 5.6.
+**Addendum (2026-12-23, owner approval relayed by the coordinator), corrected 2026-12-25.** The owner approved removing the line under the note's toolbar. The first attempt, `titlebarSeparatorStyle = .none` on the note's split item, did not remove it and has been taken out. WebKit draws the line itself, as a hard scroll edge, whenever the page is told the toolbar's height (`obscuredContentInsets`). The app now passes that height to the editor instead ([D-134](#d-134--one-editor-bridge-message-for-the-covered-edges-2026-12-25-owner-approval-relayed-by-the-coordinator)), and scrolled text stays sharp under the toolbar. Model: Claude Sonnet 5.6.
 
 ## D-118 — Moving and renaming binders and books, saved order, binder color (2026-12-22, owner decision)
 
@@ -1019,6 +1019,8 @@ Model: Claude Sonnet 5.6
 
 Where the app has Tasks, a readable date, reminder or repeat in a note always shows as a chip, and its Markdown never shows. Backspace removes date, reminder and repeat together. This replaces D-123's showing of the Markdown on a click or selection for those hosts.
 
+A click on a date, reminder or repeat chip opens its choices and leaves the caret at the end of the task's title (before `#task`), not the chips selected, and so does a click between the chips, which opens nothing, and Left past them; typing next never replaces a date the person only clicked (2026-12-25, owner approval relayed by the coordinator). A click on the Completed chip still selects them. Keyboard selection, Backspace, and Return or Space on selected chips are unchanged.
+
 Model: Claude Sonnet 5.6
 
 ## D-131 — Pinning gives a note its id line (2026-12-24, owner approval relayed by the coordinator; addendum to D-006 and D-017)
@@ -1044,5 +1046,22 @@ Model: Claude Sonnet 5.6
 - **Next:** Android, then Windows, each from a short fixed feature list.
 - **Moved to 1.1:** task mentions, the heading crossfade and most of the app review findings.
 - **Unchanged:** location reminders stay in version 2 ([D-011](#d-011--tasks-with-timed-reminders-and-links-in-v1-location-reminders-in-v2-2026-11-28-accepted)) and alert on Android only.
+
+Model: Claude Sonnet 5.6
+
+### D-133 addendum — Note-text sync joins Mac 1.0 (2026-12-26, owner decision relayed by the coordinator)
+
+- **Added.** Note-text sync on the Mac through PSC, behaving as on Android and Windows under the [sync contract](specs/SYNC_CONTRACT.md): manual, Markdown notes only.
+- **Order.** Toolbar work, the binder and book rename, Mac sync, note mentions (their safety plan goes to the owner first), then the full checks and merge.
+- **Out until 1.1.** Syncing attachments, `library.json` (colors, icons, order, stickies), looks and pins. That needs its own approved decision.
+
+Model: Claude Sonnet 5.6
+
+## D-134 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
+
+- **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.
+- **Decision.** One message, `covered` ([Editor host](specs/EDITOR_HOST.md)). On macOS 26 the app no longer insets the page by the toolbar's height. It sets `obscuredContentInsets` to 1 and back to 0 once, because WebKit otherwise insets a page under a toolbar by itself, and setting only 0 does not stop that. Hosts that do not send it behave as before.
+- **Inspector slide.** Of the options shown, the owner chose: the text stays still while the inspector slides, then eases to its new place (relayed by the coordinator).
+- **Not done.** The easing. The message carries the side panels' widths, but the Mac does not use them yet. One attempt (2026-12-25) held the page still and then glided it. The app still showed the text moving sideways in one frame, so it was dropped: see the handoff.
 
 Model: Claude Sonnet 5.6

@@ -74,7 +74,7 @@ jobs:
       - name: Browser suites
         run: |
           status=0
-          for suite in refine editing keyboard tables panels web selection library; do
+          for suite in refine editing keyboard tables panels web selection library covered; do
             echo "::group::$suite"
             node "test/$suite.cjs" || status=1
             echo "::endgroup::"

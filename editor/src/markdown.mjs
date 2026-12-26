@@ -469,14 +469,14 @@ const step = (right, move) => view => {
   if (chips(view.state) && entry.fields) {
     // One press passes the chips: the caret never rests after them, where typing would unmake them.
     const forward = right === (view.textDirection === Direction.LTR);
-    if (!forward) view.dispatch({ selection: { anchor: entry.edge }, scrollIntoView: true, userEvent: "select" });
+    if (!forward) view.dispatch({ selection: { anchor: entry.home }, scrollIntoView: true, userEvent: "select" });
     else if (entry.lineTo < view.state.doc.length) view.dispatch({ selection: { anchor: entry.lineTo + 1 }, scrollIntoView: true, userEvent: "select" });
     return true;
   }
   view.dispatch({ selection: next, effects: openDates.of(null), scrollIntoView: true, userEvent: "select" });
   return true;
 };
-// Asks the app for a chip's choices. The chips stay selected, so closing them leaves the person on the task.
+// Asks the app for a chip's choices. The selection is left as it is, so closing them leaves the person where they were.
 const openChip = (view, chip) => {
   const pos = view.state.doc.lineAt(view.posAtDOM(chip)).from;
   view.state.facet(environment).openChip?.(view, pos, chip.dataset.field, chip.getBoundingClientRect());
@@ -495,15 +495,17 @@ const dateKeys = Prec.high(keymap.of([
   { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: step(false, "moveByGroup") },
   { key: "Mod-ArrowRight", mac: "Alt-ArrowRight", run: step(true, "moveByGroup") },
 ]));
-// A click on the words or the symbol goes in at the end of the line. A click on a chip also opens its choices.
+// A click on the words or the symbol goes in at the end of the line. A click on the chips puts the caret at the end of
+// the title, so typing never replaces a date that was only clicked; one on a chip with choices also opens them. Only a
+// click on a chip with none, Completed, selects them.
 const dateClicks = EditorView.domEventHandlers({
   click(event, view) {
     const chip = event.button === 0 && !event.shiftKey && event.target.closest?.(".task-chip[data-field]");
     const entry = chip && covering(view.state, view.state.doc.lineAt(view.posAtDOM(chip)).to);
     if (!entry) return false;
     event.preventDefault();
-    // VoiceOver presses without a mouse button going down, so select here too.
-    view.dispatch({ selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" });
+    // VoiceOver presses without a mouse button going down, so place the caret here too.
+    view.dispatch({ selection: { anchor: entry.home }, userEvent: "select.pointer" });
     openChip(view, chip);
     return true;
   },
@@ -514,9 +516,10 @@ const dateClicks = EditorView.domEventHandlers({
     if (!entry || words.isContentEditable) return false;
     event.preventDefault();
     view.focus();
-    // A chip is selected as a whole; the caret on its line is what the app's date commands act on.
-    view.dispatch(chips(view.state) && entry.fields ? { selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" } :
-      { selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" });
+    // Either way the caret is on the task's line, which is what the app's date commands act on.
+    const whole = chips(view.state) && entry.fields, chip = whole && event.target.closest(".task-chip");
+    view.dispatch(!whole ? { selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" } :
+      { selection: chip && !chip.dataset.field ? { anchor: entry.edge, head: entry.lineTo } : { anchor: entry.home }, userEvent: "select.pointer" });
     return true;
   },
 });
@@ -536,7 +539,7 @@ const matched = StateField.define({
 export function titleEndForHidden(state) {
   if (!chips(state)) return null;
   const { from, to } = state.selection.main;
-  return state.field(visual).taskDates.find(entry => entry.fields && [from, to].some(pos => pos > entry.edge && pos < entry.lineTo))?.edge ?? null;
+  return state.field(visual).taskDates.find(entry => entry.fields && [from, to].some(pos => pos > entry.edge && pos < entry.lineTo))?.home ?? null;
 }
 
 // A task's dates move as one piece: beside the task where they fit, below it where they do not. In words, and the

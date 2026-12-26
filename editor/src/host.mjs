@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { assets as assetLimits } from "./config.mjs";
 import { refusal } from "./files.mjs";
 import { commands, matchingCommands } from "./commands.mjs";
@@ -29,7 +30,7 @@ export class NativeHost {
     this.slashList = new Slash({ available: () => this.insertable(), run: (id, args) => writing.run(id, args),
       changed: list => {
         const { items, index, request } = list, rect = request?.rect() ?? null;
-        const inView = !!rect && rect.bottom > 0 && rect.top < innerHeight;
+        const inView = !!rect && rect.bottom > covered.top && rect.top < innerHeight;
         list.hidden = !!request && !inView;
         this.post({ type: "slash", items: items.map(item => item.id), index, rect: inView ? rect : null });
       } });
@@ -148,12 +149,12 @@ export class NativeHost {
     if (Object.keys(parts).length) this.post({ type: "state", state: parts });
   }
   place({ selection, empty, focused, source }) {
-    const inside = selection && selection.bottom > 0 && selection.top < innerHeight;
+    const inside = selection && selection.bottom > covered.top && selection.top < innerHeight;
     const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
     if (!visible) return this.hideTools();
     // The bar follows the part of the selection that is in view.
     this.tools = true;
-    this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(0, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
+    this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(covered.top, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
   selectionChanged() { if (!this.menu) this.dismissed = false; }
   slashMove() { this.slashList?.move(); }
@@ -210,6 +211,7 @@ export class NativeHost {
       case "close": return writing.app?.close(value) ?? null;
       case "attached": return writing.app?.attached(value) ?? null;
       case "revealTask": return writing.app?.revealTask(value) ?? null;
+      case "covered": writing.cover(value); return true;
       case "paper": return writing.app?.setPaper(value) ?? null;
       case "notebook": return writing.app?.setNotebook(value) ?? null;
       case "setTaskLine": return writing.app?.setTaskLine(value) ?? null;

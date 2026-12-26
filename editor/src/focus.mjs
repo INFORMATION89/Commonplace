@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { Compartment, EditorState, Facet, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
 import { motion } from "./config.mjs";
@@ -88,7 +89,7 @@ export function glideToCaret(view) {
   cancelAnimationFrame(glide);
   const box = view.coordsAtPos(view.state.selection.main.head);
   if (!box) return;
-  const delta = (box.top + box.bottom) / 2 - innerHeight / 2;
+  const delta = (box.top + box.bottom) / 2 - (covered.top + innerHeight) / 2;
   if (Math.abs(delta) < 1) return;
   if (reduced.matches || motion.typewriterMs <= 0) return scrollBy(0, delta);
   const began = performance.now();

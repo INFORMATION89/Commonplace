@@ -67,6 +67,10 @@ final class EditorModel {
   var replacement = ""
 
   @ObservationIgnored weak var web: WKWebView?
+  /// How much of the top of the page the toolbar lies over, in points (EDITOR_HOST.md, `covered`). A page that loads is
+  /// told before it is given a note, so a saved reading place lands below the toolbar.
+  @ObservationIgnored var coveredTop: CGFloat = 0 { didSet { if coveredTop != oldValue { sendCovered() } } }
+  private func sendCovered() { send("covered", ["top": Double(coveredTop), "left": 0, "right": 0]) }
   /// Callers waiting for the page to say it is ready.
   @ObservationIgnored private var waitingForReady: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored var received: (Request) -> Void = { _ in }
@@ -210,6 +214,7 @@ final class EditorModel {
       catalogue = read(Catalogue.self, body["appearance"]) ?? Catalogue()
       ready = true
       sendLinkDisplay()
+      sendCovered()
       received(.ready)
       for waiter in waitingForReady { waiter.resume() }
       waitingForReady = []
