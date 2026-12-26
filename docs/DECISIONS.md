@@ -1049,6 +1049,14 @@ Model: Claude Sonnet 5.6
 
 Model: Claude Sonnet 5.6
 
+### D-133 addendum — Note-text sync joins Mac 1.0 (2026-12-26, owner decision relayed by the coordinator)
+
+- **Added.** Note-text sync on the Mac through PSC, behaving as on Android and Windows under the [sync contract](specs/SYNC_CONTRACT.md): manual, Markdown notes only.
+- **Order.** Toolbar work, the binder and book rename, Mac sync, note mentions (their safety plan goes to the owner first), then the full checks and merge.
+- **Out until 1.1.** Syncing attachments, `library.json` (colors, icons, order, stickies), looks and pins. That needs its own approved decision.
+
+Model: Claude Sonnet 5.6
+
 ## D-134 — One editor bridge message for the covered edges (2026-12-25, owner approval relayed by the coordinator)
 
 - **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.

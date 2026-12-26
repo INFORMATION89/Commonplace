@@ -16,6 +16,14 @@ Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
 - **Checks (2026-12-25):** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` and `toolbar-fullscreen` pass. `toolbar-inspector` fails on the inspector's one-step text move and on the sidebar and note list. Logic tests (671), editor lint and tests (156) and the strict build pass.
 - **Two self-test checks rewritten, not yet run** (they bring the window forward, so they wait for a time the owner picks): the top edge check now expects the page to run to the top with no separate band. The panel spacing check now ignores the editor's empty cursor buffers, which stand 2.08 pt above the letters; the panel itself was already 8 pt from the text. Run: `W1_ONLY="the top edge|floating panels"`.
 
+## Mac 1.0 adds note-text sync · 2026-12-26
+
+Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Docs only; no sync code.
+
+- **Scope:** the Mac syncs note text through PSC, manually, as Android and Windows do ([D-133 addendum](DECISIONS.md#d-133-addendum--note-text-sync-joins-mac-10-2026-12-26-owner-decision-relayed-by-the-coordinator)). Attachment, `library.json`, look and pin sync wait for 1.1.
+- **Order:** toolbar work, binder and book rename, Mac sync, note mentions (safety plan to the owner first), full checks.
+- **Next:** the two self-test checks, at a time the owner gives.
+
 ## Mac work merged with main, Mac 1.0 scope recorded · 2026-12-25
 
 Claude Sonnet 5.6, on `claude/mac-1-0-merge-9e730f`.
