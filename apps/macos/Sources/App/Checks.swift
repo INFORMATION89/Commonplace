@@ -69,6 +69,10 @@
         await until("the editor is ready", within: 30) { model.ready && !model.states.isEmpty && model.colors != nil }
         if !failures.isEmpty { fail("the editor did not start (ready \(model.ready), states \(model.states.count), colors \(model.colors != nil))") }
         setbuf(stdout, nil)
+        // Read before any check changes the appearance: that lays the page out again and would hide a stale height.
+        await pause(600)
+        startupCovered = await js(coveredTopScript) as? Double
+        startupBar = Double(window.editor.view.safeAreaInsets.top)
         for (title, check) in all {
           if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !only.split(separator: "|").contains(where: { title.contains($0) }) { continue }
           failures = []
@@ -91,6 +95,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }
     }
     private static var failures: [String] = [], failed = false
+    private static var startupCovered: Double?, startupBar = 0.0
+    private static let coveredTopScript = "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--covered-top'))"
     /// With a library the app owns the open note, so a check that hands the page its own notes cannot run. These do:
     /// typing and editing (on a new note the library opens), the toolbar and menus, messages and full screen.
     private static func runWithLibrary(_ title: String) -> Bool {
@@ -726,13 +732,22 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       ("the top edge: the page runs to the top, with no separate band", {
         await model.call("note", ["id": "shore"])
         _ = await js("scrollTo(0, 0); 1")
+        if #available(macOS 26, *) {
+          expect(startupCovered == startupBar, "at startup the page was told \(String(describing: startupCovered)) for a toolbar \(startupBar) tall")
+          for appearance: NSAppearance.Name in [.aqua, .darkAqua, .aqua] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            await pause(600)
+            let told = await js(coveredTopScript) as? Double
+            expect(told == Double(window.editor.view.safeAreaInsets.top), "\(appearance.rawValue): the page was told \(String(describing: told))")
+          }
+        }
         NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_BAND"] == "dark" ? .darkAqua : .aqua)
         await pause(600)
         if #available(macOS 26, *) {
           let view = window.editor.view, bar = view.safeAreaInsets.top
           expect(abs(web.frame.height - view.bounds.height) < 0.5 && web.obscuredContentInsets.top == 0,
             "the page stops short of the top: web \(web.frame) in \(view.bounds), inset \(web.obscuredContentInsets.top)")
-          let covered = await js("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--covered-top'))") as? Double
+          let covered = await js(coveredTopScript) as? Double
           expect(bar > 0 && covered == Double(bar), "the page was told \(String(describing: covered)) for a toolbar \(bar) tall")
           let off = await topEdgeOff(below: bar)
           expect(off != nil && off!.allSatisfy { $0 < 2 }, "the page's top edge is not the colour of the page below it: \(String(describing: off))")

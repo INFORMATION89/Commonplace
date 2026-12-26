@@ -53,6 +53,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }()
   private var settings: NSWindowController?
   private var toolbarVisible: NSKeyValueObservation?
+  private var contentArea: NSKeyValueObservation?
   /// The old page of the note, kept on top while focus mode changes it, then faded out (the cross-fade).
   /// What was showing before focus mode hid the interface, so leaving puts back exactly that.
   private struct ChromeLayout { var sidebar: Bool, list: Bool, inspector: Bool, toolbar: Bool }
@@ -173,6 +174,9 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     toolbar.displayMode = .iconOnly
     window.toolbar = toolbar
     toolbarVisible = toolbar.observe(\.isVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.refreshTitle() } }
+    // A toolbar that grows (it is empty until the page is ready) changes the safe area without laying the page out again,
+    // and the page would keep the old covered height.
+    contentArea = window.observe(\.contentLayoutRect) { [weak editor] _, _ in MainActor.assumeIsolated { editor?.view.needsLayout = true } }
 
     watchListItems()
     watchNewTask()

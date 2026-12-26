@@ -202,7 +202,33 @@
       }
     }
 
-    /// Opens and closes the inspector over a note of short lines and one whose paragraphs re-wrap, at two window widths,
+    /// The page is told the toolbar's height at startup and keeps it as the appearance changes. Startup is read in a
+  /// new window on the practice note: its toolbar is empty until the page is ready, and then grows.
+  static func coveredTop() async {
+    guard #available(macOS 26, *) else { return Measure.skip("the page runs under the toolbar from macOS 26") }
+    func expect(_ step: String, _ shown: WindowController) async {
+      let bar = shown.editor.view.safeAreaInsets.top
+      let told = try? await shown.editor.web.evaluateJavaScript(
+        "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--covered-top'))") as? Double
+      Measure.check(bar > 0 && told == Double(bar), "\(step): the page was told \(told ?? -1) for a toolbar \(bar) tall")
+    }
+    let started = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua
+    let fresh = WindowController(model: EditorModel(), library: nil)
+    fresh.window?.collectionBehavior = [.ignoresCycle]
+    fresh.window?.orderBack(nil)
+    NSApp.appearance = NSAppearance(named: started)
+    await Measure.until("the practice page is ready", within: 30) { fresh.model.ready }
+    await Measure.pause(800)
+    await expect("startup", fresh)
+    fresh.close()
+    for appearance: NSAppearance.Name in [.aqua, .darkAqua, .aqua] {
+      NSApp.appearance = NSAppearance(named: appearance)
+      await Measure.pause(800)
+      await expect(appearance == .darkAqua ? "dark" : "light", controller)
+    }
+  }
+
+  /// Opens and closes the inspector over a note of short lines and one whose paragraphs re-wrap, at two window widths,
     /// then hides and shows the sidebar and note list, which resize the same page.
     static func inspector() async {
       await pages { page in

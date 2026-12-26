@@ -57,6 +57,7 @@
       "hidden-keys": hiddenKeys,
       "task-draft": draft,
       "toolbar-line": MeasureToolbar.line,
+      "toolbar-covered": MeasureToolbar.coveredTop,
       "toolbar-inspector": MeasureToolbar.inspector,
       "toolbar-fullscreen": MeasureToolbar.fullScreenLayout,
     ]
