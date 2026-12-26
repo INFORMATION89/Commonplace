@@ -476,7 +476,7 @@ const step = (right, move) => view => {
   view.dispatch({ selection: next, effects: openDates.of(null), scrollIntoView: true, userEvent: "select" });
   return true;
 };
-// Asks the app for a chip's choices. The chips stay selected, so closing them leaves the person on the task.
+// Asks the app for a chip's choices. The selection is left as it is, so closing them leaves the person where they were.
 const openChip = (view, chip) => {
   const pos = view.state.doc.lineAt(view.posAtDOM(chip)).from;
   view.state.facet(environment).openChip?.(view, pos, chip.dataset.field, chip.getBoundingClientRect());
@@ -495,15 +495,16 @@ const dateKeys = Prec.high(keymap.of([
   { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: step(false, "moveByGroup") },
   { key: "Mod-ArrowRight", mac: "Alt-ArrowRight", run: step(true, "moveByGroup") },
 ]));
-// A click on the words or the symbol goes in at the end of the line. A click on a chip also opens its choices.
+// A click on the words or the symbol goes in at the end of the line. A click on a chip with choices opens them and
+// puts the caret at the end of the title: typing never replaces a date that was only clicked.
 const dateClicks = EditorView.domEventHandlers({
   click(event, view) {
     const chip = event.button === 0 && !event.shiftKey && event.target.closest?.(".task-chip[data-field]");
     const entry = chip && covering(view.state, view.state.doc.lineAt(view.posAtDOM(chip)).to);
     if (!entry) return false;
     event.preventDefault();
-    // VoiceOver presses without a mouse button going down, so select here too.
-    view.dispatch({ selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" });
+    // VoiceOver presses without a mouse button going down, so place the caret here too.
+    view.dispatch({ selection: { anchor: entry.edge }, userEvent: "select.pointer" });
     openChip(view, chip);
     return true;
   },
@@ -514,8 +515,10 @@ const dateClicks = EditorView.domEventHandlers({
     if (!entry || words.isContentEditable) return false;
     event.preventDefault();
     view.focus();
-    // A chip is selected as a whole; the caret on its line is what the app's date commands act on.
-    view.dispatch(chips(view.state) && entry.fields ? { selection: { anchor: entry.edge, head: entry.lineTo }, userEvent: "select.pointer" } :
+    // Chips are selected as a whole, except by a click on one that has choices; the caret on its line is what the
+    // app's date commands act on.
+    const whole = chips(view.state) && entry.fields, choice = whole && event.target.closest(".task-chip[data-field]");
+    view.dispatch(whole ? { selection: { anchor: entry.edge, head: choice ? entry.edge : entry.lineTo }, userEvent: "select.pointer" } :
       { selection: { anchor: entry.lineTo }, effects: openDates.of(null), userEvent: "select.pointer" });
     return true;
   },
