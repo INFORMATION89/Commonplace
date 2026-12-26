@@ -1297,6 +1297,6 @@ A switch that would leave an open editor must use the existing save and conflict
 
 ## Parallel work without collisions
 
-The original comparison used Android `3a2eae0` and Mac `49063bb`. It led to the separate [L1 assignment](ANDROID_LIST_L1.md). See the [L1 results](testing/ANDROID_LIST_L1.md) for sticky headings and [Android handoff](HANDOFF.md) for later pin actions. The original A1 gaps are historical.
+The original comparison used Android `3a2eae0` and Mac `49063bb`. It led to the separate [L1 assignment](ANDROID_LIST_L1.md). See the [L1 results](testing/ANDROID_LIST_L1.md) for sticky headings and [handoff log](HANDOFF_LOG.md) for later pin actions. The original A1 gaps are historical.
 
 Keep list search, grouping, previews, duplicate-title disambiguation and return position independent of Home. Preserve desktop keyboard focus and per-window pane choices. Keep layout experiments isolated until approved. Changes to pin writes, deletion and recovery require independent review.

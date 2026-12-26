@@ -1,0 +1,39 @@
+# Status
+
+Where work stands, on one page. Replace lines when they change; never append a log. Evidence goes in the PR. Older entries are in [HANDOFF_LOG.md](HANDOFF_LOG.md): search it when you need the history of one thing.
+
+**Updated:** 2026-12-26, from the handoff log, the decision log and the open PRs. Nothing was retested.
+
+## Now
+
+- **Order of work:** Mac 1.0, a one-week Mac freeze, then Android, then Windows ([D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator)).
+- **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
+- **In progress:** toolbar, inspector and date pills in [#57](https://github.com/INFORMATION89/Commonplace/pull/57), a draft on `claude/mac-check-tools-ed4d3d`. Its top edge self-test still has to run on the final revision. It also adds manual note-text sync to the Mac 1.0 scope.
+- **Then, for Mac 1.0:** show "sections" and "notebooks" instead of binders and books, Mac sync, `@` note mentions (safety plan to the owner first), full checks.
+
+## Open PRs
+
+| PR | Waits for |
+|---|---|
+| [#40](https://github.com/INFORMATION89/Commonplace/pull/40) Android: text kept after a failed save | conflicts with `main`; it touches saved text, so level 3 |
+| [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#33](https://github.com/INFORMATION89/Commonplace/pull/33) Editor F7 items | #39 conflicts with `main`; #33 merges cleanly |
+| [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Block drag and nesting | conflicts with `main` |
+
+`claude/al-5-beta-prep` holds unmerged work, including a .NET 10 upgrade, on an old base. It needs its own session to bring it onto `main`. Do not delete it.
+
+## Before anyone uses real notes
+
+- **A deleted note came back** on the phone twice in the sync test. D-030 covers one cause; the first case is unexplained.
+- **Android certificates:** D-024 is a private-alpha workaround. Replacing it needs a PSC change and an approved dependency.
+- **Not tried on real devices:** a revoked or expired sign-in, disconnecting without syncing, phone-to-phone transfer, and the Windows checklist after D-030.
+- **Android** has no test for sync interrupted by a killed app. Uninstalling the app deletes every note, and there is no export yet.
+- **PSC:** the reconnect fix (PSC #94) is not in the pinned version yet.
+
+Details: [carried to AL-5](HANDOFF_LOG.md#carried-to-al-5) and [known limits](HANDOFF_LOG.md#known-limits-and-risks).
+
+## Mac loose ends
+
+- Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
+- Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
+- `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` has failed once under heavy load and passed on the next run.
+- The owner's Mac had no Java or Node on December 19, so Android checks ran only in CI.

@@ -2,11 +2,11 @@
 
 **Status:** Draft for owner review, 2026-12-18. Design and research only; no implementation or release authorization. Author: GPT-6.2 Sol.
 
-**Current reading guide · Model: GPT-6.** The draft originally reversed A1 and A2. The sequence below now follows D-106 through D-108 in [Decisions](DECISIONS.md). Later slices remain proposals. See [mobile design](DESIGN_MOBILE.md) for the experience and the [handoff](HANDOFF.md) for delivery status.
+**Current reading guide · Model: GPT-6.** The draft originally reversed A1 and A2. The sequence below now follows D-106 through D-108 in [Decisions](DECISIONS.md). Later slices remain proposals. See [mobile design](DESIGN_MOBILE.md) for the experience and [status](STATUS.md) for where work stands.
 
 ## Baseline and purpose
 
-Extend the [active development plan](DEVELOPMENT_PLAN.md), not replace it. Android should provide fast capture and comfortable writing while preserving the desktop-first workspace model. The [handoff](HANDOFF.md) and [Android README](../apps/android/README.md) describe the merged local-note foundation: native Compose shell, shared Rust storage, plain editor, autosave and Recently Deleted. AL-4 sync and W1 branch status must be reconciled before integration; main documentation alone is not proof of current branch acceptance.
+Extend the [active development plan](DEVELOPMENT_PLAN.md), not replace it. Android should provide fast capture and comfortable writing while preserving the desktop-first workspace model. The [handoff log](HANDOFF_LOG.md) and [Android README](../apps/android/README.md) describe the merged local-note foundation: native Compose shell, shared Rust storage, plain editor, autosave and Recently Deleted. AL-4 sync and W1 branch status must be reconciled before integration; main documentation alone is not proof of current branch acceptance.
 
 ## Product references
 

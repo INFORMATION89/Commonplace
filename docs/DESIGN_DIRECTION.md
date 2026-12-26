@@ -316,7 +316,7 @@ For Home, [List and Canvas](LIST_AND_CANVAS.md#home-across-devices) owns shared 
 | Question | Source |
 |---|---|
 | What did we decide? | [DECISIONS.md](DECISIONS.md) — always wins |
-| What is being built next? | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [HANDOFF.md](HANDOFF.md) |
+| What is being built next? | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [STATUS.md](STATUS.md) |
 | What should the app look and feel like? | This document, plus the platform design docs |
 | Which mistakes has the owner already caught? | [KNOWN_MISTAKES.md](KNOWN_MISTAKES.md), checked before every evaluation build |
 | Why was a design chosen? Detailed evidence and links | [DESKTOP_DESIGN_RESEARCH.md](DESKTOP_DESIGN_RESEARCH.md), [WRITING_EXPERIENCE_RESEARCH.md](WRITING_EXPERIENCE_RESEARCH.md), [ANDROID_RESEARCH.md](ANDROID_RESEARCH.md), [ANDROID_HOME.md](ANDROID_HOME.md), [LIST_AND_CANVAS.md](LIST_AND_CANVAS.md) |

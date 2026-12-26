@@ -1,13 +1,18 @@
 name: CI
 
-# Runs when a pull request is opened or marked ready, not on every push.
-# Start it again by hand from the Actions tab, or by reopening the pull request.
+# Runs once when a pull request is ready for review, on the parts it touches. Drafts and docs run nothing.
+# After a fix:       gh workflow run ci.yml --ref <branch>
+# Before a release:  gh workflow run ci.yml --ref main -f run=everything
 on:
   pull_request:
     types: [opened, reopened, ready_for_review]
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to run
+        type: choice
+        options: [touched, everything]
+        default: touched
 
 permissions:
   contents: read
@@ -22,8 +27,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Picks the jobs from the changed files. A job skipped by "if" counts as passed if it is ever made a
+  # required check. A workflow skipped by a path filter would stay waiting, so this is a job instead.
+  changes:
+    name: What changed
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.pick.outputs.core }}
+      editor: ${{ steps.pick.outputs.editor }}
+      windows: ${{ steps.pick.outputs.windows }}
+      android: ${{ steps.pick.outputs.android }}
+      mac: ${{ steps.pick.outputs.mac }}
+      slow: ${{ steps.pick.outputs.slow }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Pick the jobs
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN: ${{ inputs.run }}
+        run: |
+          # Level 3 files (AGENTS.md, Testing): they also run the slow parts. Add a file here when it
+          # starts to save, delete, move or sync notes. Android tests run only on the emulators.
+          slow='^(core/|rust-toolchain)
+          ^apps/android/app/src/(androidTest|backupOpen|backupRules)/
+          ^apps/android/app/src/main/(AndroidManifest\.xml|res/xml/)
+          ^apps/android/.*/(NoteStore|NotesSession|Document|EditorPage|WritingHost|TrustedRoots|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.kt$
+          ^apps/android/(ci/|w1/|gradle|build|settings|env|test-core|app/build)
+          ^apps/macos/Sources/Notes/(NoteStore|NotesModel|AppPaths|EditorPage|EvaluationLibrary|Folder[A-Za-z]*|LibraryRoles|Quick[A-Za-z]*|Stickies|Tasks|TaskSchedule|[A-Za-z]*Sync[A-Za-z]*)\.swift$
+          ^apps/macos/(Package\.swift|project\.yml|Info\.plist|build-)
+          ^apps/windows/Commonplace\.Notes/(NoteStore|NotesViewModel|LineEndings|AppPaths|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.cs$'
+
+          all=false
+          if [[ "$EVENT" == pull_request ]]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          elif [[ "$RUN" == everything ]]; then
+            all=true files=
+          else
+            files="$(git diff --name-only --no-renames origin/main...HEAD)"
+          fi
+          # Docs run nothing. The Markdown files in fixtures/ are test data.
+          code="$(awk '/^fixtures\// || !/^docs\/|\.md$/' <<<"$files")"
+          if grep -qE '^\.github/workflows/ci\.yml$' <<<"$code"; then all=true; fi
+
+          pick() { # name, pattern
+            local value=$all
+            if grep -qE "$2" <<<"$code"; then value=true; fi
+            echo "$1=$value" | tee -a "$GITHUB_OUTPUT"
+          }
+          shared='^core/|^rust-toolchain\.toml$'
+          pick core "$shared|^fixtures/vaults/"
+          pick editor '^editor/|^fixtures/'
+          pick windows "$shared|^apps/windows/"
+          pick android "$shared|^apps/android/"
+          pick mac "$shared|^apps/macos/|^fixtures/tasks/"
+          pick slow "$slow"
+
   core:
     name: Core (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +107,8 @@ jobs:
 
   dependencies:
     name: Dependency licences and advisories
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,9 +116,10 @@ jobs:
         with:
           manifest-path: core/Cargo.toml
 
-  # No path filter on purpose: the job is short, and a skipped workflow can leave a required check waiting.
   shared-editor:
     name: Shared editor
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -96,6 +166,8 @@ jobs:
 
   windows-app:
     name: Windows app
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -126,12 +198,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet format Commonplace.Tests\Commonplace.Tests.csproj --verify-no-changes
       - name: Build (arm64, compile only)
+        if: needs.changes.outputs.slow == 'true'
         run: |
           rustup target add aarch64-pc-windows-msvc
           .\build.ps1 -Architecture arm64
 
   android:
-    name: Android app (API 31 and API 37 emulators)
+    name: Android app
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -188,10 +263,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Test on an API 31 emulator
+        if: needs.changes.outputs.slow == 'true'
         run: bash apps/android/ci/test-on-emulator.sh 31
       - name: Test on an API 37 emulator
         id: api37
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.slow == 'true' }}
         run: bash apps/android/ci/test-on-emulator.sh 37.0
       - name: Upload the W1 editor APK (built and tested above)
         # The API 37 step is the one that builds the APK (apps/android/w1/test-on-emulator.sh).
@@ -207,6 +283,8 @@ jobs:
 
   macos-app:
     name: Mac evaluation app
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -240,6 +318,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Test the shared core on macOS
+        if: needs.changes.outputs.slow == 'true'
         working-directory: core
         run: cargo test --locked
       - name: Build the core and Swift bindings
@@ -262,6 +341,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Build the Release app
+        if: needs.changes.outputs.slow == 'true'
         run: |
           xcodebuild build -project Commonplace.xcodeproj -scheme Commonplace -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath build/derived
@@ -272,6 +352,7 @@ jobs:
           xcodebuild -version
           ditto -c -k --keepParent "$app" "build/Commonplace-Evaluation-mac-$EVALUATION_COMMIT.zip"
       - name: The Command Line Tools build works too, and the self-test sources compile
+        if: needs.changes.outputs.slow == 'true'
         run: |
           ./build-core.sh --this-mac
           ./build-app.sh
@@ -279,6 +360,7 @@ jobs:
             -target "$(uname -m)-apple-macosx14.0" -I "${TMPDIR:-/tmp}/commonplace-app-build" -I build/generated/include \
             Sources/App/*.swift Sources/Notes/*.swift
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: needs.changes.outputs.slow == 'true'
         with:
           name: commonplace-evaluation-mac-${{ env.EVALUATION_COMMIT }}
           path: apps/macos/build/Commonplace-Evaluation-mac-*.zip

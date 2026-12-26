@@ -6,7 +6,7 @@
 
 **Start with the trip from a search result into a note and back.** On a phone, every trip replaces the list with the editor. Keeping the query, selected note and scroll position makes the library feel continuous. On a wider screen the same selection can stay beside the list. This is a useful first test of navigation, typography and motion together.
 
-The original A1 comparison considered native Material 3 Expressive, local Roboto Flex, Android motion and Haze. Later preview results and approval limits are recorded in the [handoff](HANDOFF.md).
+The original A1 comparison considered native Material 3 Expressive, local Roboto Flex, Android motion and Haze. Later preview results and approval limits are recorded in the [handoff log](HANDOFF_LOG.md).
 
 See [A2 writing research](ANDROID_A2.md) for the follow-up to A1, including keyboard behavior, the shared editor connection and saving. The [modern Android supplement](ANDROID_A2_MODERN.md) prioritizes Android 15–18 and records what the platform can handle. The owner approved A2 and AndroidX WebKit.
 

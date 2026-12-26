@@ -1,4 +1,4 @@
-# Handoff
+# Handoff log (entries up to 2026-12-26; search it, do not read it through)
 
 ## Mac work merged with main, Mac 1.0 scope recorded · 2026-12-25
 
