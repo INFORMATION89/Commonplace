@@ -539,7 +539,7 @@ const matched = StateField.define({
 export function titleEndForHidden(state) {
   if (!chips(state)) return null;
   const { from, to } = state.selection.main;
-  return state.field(visual).taskDates.find(entry => entry.fields && [from, to].some(pos => pos > entry.edge && pos < entry.lineTo))?.edge ?? null;
+  return state.field(visual).taskDates.find(entry => entry.fields && [from, to].some(pos => pos > entry.edge && pos < entry.lineTo))?.home ?? null;
 }
 
 // A task's dates move as one piece: beside the task where they fit, below it where they do not. In words, and the

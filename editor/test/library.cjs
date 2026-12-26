@@ -921,7 +921,9 @@ suite({
     const before = (await sent("chip")).length;
     await page.locator(".cm-line").nth(1).locator(".task-chip", { hasText: /Jan|January/ }).last().click(); await settle();
     assert.equal((await sent("chip")).length, before, "completed");
+    // The clicked line's chips take the selection over from the first line's.
     assert.equal(await selected(), 1);
+    assert.equal(await page.locator(".cm-line").nth(1).locator(".task-chips[data-selected]").count(), 1);
     assert.equal(await text(), body);
   },
 
@@ -1085,6 +1087,13 @@ suite({
       await type("x");
       assert.equal(await text(), body.replace("ab", typed), hidden);
     }
+    // A tagged Task keeps its tag whole.
+    await start("- [ ] ab #task 📅 2027-01-05");
+    await call("search", { text: "2027" });
+    await call("hit", { index: 0 });
+    await call("endSearch");
+    await type("x");
+    assert.equal(await text(), "- [ ] abx #task 📅 2027-01-05");
   },
 
   async "Cut, paste, replace, drag and composed typing keep a chipped task's text"({ call, run, page, key, type, settle, message, clipboard }) {
