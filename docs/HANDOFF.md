@@ -5,7 +5,9 @@
 Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
 
 - **The earlier line fix did not work.** `titlebarSeparatorStyle = .none` (ba962d6) changed nothing and is removed.
-- **Line and flat toolbar area: changed, not yet seen in the app ([D-134](DECISIONS.md)).** The app sends the toolbar's height to the editor (`covered`) and no longer sets `obscuredContentInsets`. The editor keeps the title, caret, find results, task and heading jumps, page keys, popups and reading place below it. Scrolled text stays sharp under the toolbar, and the scroll bar now probably runs under it too.
+- **Line and flat toolbar area: fixed and measured ([D-134](DECISIONS.md)).** The app sends the toolbar's height to the editor (`covered`). Not using `obscuredContentInsets` was not enough: WebKit set the same 52 pt by itself. Setting it to 1 and then 0 stops that. The editor keeps the title, caret, find results, task and heading jumps, page keys, popups and reading place below the toolbar.
+- **Text under the toolbar is sharp.** It passes behind the buttons and the Saved label with no blur or fade, and the scroll bar starts just below the toolbar.
+- **First frame of a closing or hiding slide:** a strip without grain still shows beside the page (inspector closing, sidebar and note list hiding).
 - **Text jump and grain gaps while a column slides: not fixed.** The app changes the page's width once per slide, and the window shows the new frame before WebKit repaints. Moving the page's own column with the slide (option A) was not built. The page cannot follow the system's animation exactly: a CSS transition copies the curve on its own clock, starting an unmeasured moment late, and needs two more fields in `covered`. Sending a width on every frame guesses nothing but trails each frame. Only the inspector (and the sidebar while the note list is hidden) could work this way, because the note list is a column beside the page, not over it. Options:
   - **A1:** the inspector only, with the transition. Needs `NSSplitViewItem.automaticallyAdjustsSafeAreaInsets`, a wider message and a measured check.
   - **A2:** the inspector only, a width on every frame.
@@ -14,8 +16,8 @@ Claude Sonnet 5.6, on `claude/mac-check-tools-ed4d3d`. Not pushed.
 - **Saved toolbar layouts:** none exist. The toolbar has never saved its layout (`autosavesConfiguration` is off), so the old inspector separator cannot come back.
 - **Full-screen layout: fixed in an off-screen check.** The system's inspector separator stops following the edge when the inspector is not full height. The toolbar now uses its own, swapped for a plain space beside a closed inspector.
 - **Not proven:** nothing was run in real full screen. The check applies the full-screen settings to a background window. The gray toolbar color in the owner's picture did not show up that way, and the item animation when the inspector toggles was not seen. A live look is needed.
-- **Checks:** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` failed before D-134 and has not been run since; `toolbar-inspector` now also records where the text is in every frame and fails on the jumps, on 889826d and on this branch.
-- **Two self-test checks rewritten, not yet run** (the display was asleep): the top edge check now expects the page to run to the top with no separate band. The panel spacing check now ignores the editor's empty cursor buffers, which stand 2.08 pt above the letters; the panel itself was already 8 pt from the text. Run: `W1_ONLY="the top edge|floating panels"`.
+- **Checks (2026-12-25):** `measure.sh toolbar-line toolbar-inspector toolbar-fullscreen`, light and `--dark`. `toolbar-line` and `toolbar-fullscreen` pass. `toolbar-inspector` fails on the text jumps and the first-frame strip. Logic tests (671), editor lint and tests (156) and the strict build pass.
+- **Two self-test checks rewritten, not yet run** (they bring the window forward, so they wait for a time the owner picks): the top edge check now expects the page to run to the top with no separate band. The panel spacing check now ignores the editor's empty cursor buffers, which stand 2.08 pt above the letters; the panel itself was already 8 pt from the text. Run: `W1_ONLY="the top edge|floating panels"`.
 
 ## Mac work merged with main, Mac 1.0 scope recorded · 2026-12-25
 

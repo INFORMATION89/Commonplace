@@ -74,7 +74,9 @@ enum ListToolbar {
             let followed = at + 1 < current.count && current[at + 1] == flexibleSpace
             return Plan(remove: followed ? [at + 1, at] : [at], insertAt: at, insert: [space])
         }
-        guard !current.contains(divider), let at = current.firstIndex(of: button), at > 0, current[at - 1] == space else { return nil }
+        guard !current.contains(divider), let at = current.firstIndex(of: button), at > 0,
+            current[at - 1] == space
+        else { return nil }
         return Plan(remove: [at - 1], insertAt: at - 1, insert: [divider, flexibleSpace])
     }
 

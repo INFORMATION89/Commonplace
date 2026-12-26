@@ -179,6 +179,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     fill.isActive = true
     self.view = view
     installNotices()
+    // WebKit insets the page under a toolbar by itself and draws a line and a flat fill there. Setting the inset
+    // once, to anything but zero, stops that; the page keeps its own text clear with `covered`.
+    if #available(macOS 26, *) {
+      web.obscuredContentInsets.top = 1
+      web.obscuredContentInsets.top = 0
+    }
     model.web = web
     model.received = { [weak self] in self?.handle($0) }
     load()
@@ -245,8 +251,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   override func viewDidLayout() {
     super.viewDidLayout()
-    // The page runs under the toolbar and keeps its own text clear of it. The system's `obscuredContentInsets` would do
-    // that too, but it draws a line and a flat fill across the top of the page.
+    // The page runs under the toolbar and keeps its own text clear of it.
     if #available(macOS 26, *) { model.coveredTop = pageBelowToolbar ? 0 : view.safeAreaInsets.top }
   }
   func load() {

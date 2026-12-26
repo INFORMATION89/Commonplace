@@ -167,7 +167,9 @@ struct ListToolbarTests {
     private let plain = ["format", ListToolbar.space, "inspectorButton"]
 
     private func end(_ current: [String], plainSpace: Bool) -> [String] {
-        guard let plan = ListToolbar.inspectorEnd(current: current, divider: "divider", button: "inspectorButton", plainSpace: plainSpace)
+        guard
+            let plan = ListToolbar.inspectorEnd(
+                current: current, divider: "divider", button: "inspectorButton", plainSpace: plainSpace)
         else { return current }
         var result = current
         for index in plan.remove { result.remove(at: index) }
