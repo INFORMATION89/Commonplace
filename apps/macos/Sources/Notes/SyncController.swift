@@ -149,7 +149,11 @@ struct SignInCode: Equatable {
             do {
                 try SyncFile.store(wanted, to: paths.syncSettings)
             } catch {
-                // Without its settings the connection would be half there, so none of it is kept.
+                // An earlier connection stays, so its deletions and conflict copies stay held.
+                if settings != nil {
+                    return SyncResult(status: .problem, message: SyncMessages.signInNotSaved)
+                }
+                // Without its settings a first connection would be half there, so none of it is kept.
                 try? new.disconnect(keepLocalFiles: true)
                 try? FileManager.default.removeItem(at: paths.syncSettings)
                 (client, settings) = (nil, nil)

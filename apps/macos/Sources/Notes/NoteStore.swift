@@ -101,7 +101,7 @@ protocol NoteStoring: AnyObject {
     /// The text is in its note: the private copy goes. Only one written in this run.
     func dropHeldCopy(id: String)
     /// Sets aside the copies an earlier run left behind. Returns one of them, to show.
-    func keepInterruptedCopies() -> URL?
+    func keepInterruptedCopies() -> [URL]
 }
 
 extension NoteStoring {
@@ -109,7 +109,7 @@ extension NoteStoring {
     func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String? { nil }
     func keepHeldCopy(_ text: String, id: String) {}
     func dropHeldCopy(id: String) {}
-    func keepInterruptedCopies() -> URL? { nil }
+    func keepInterruptedCopies() -> [URL] { [] }
 }
 
 /// The only door to the note library. Every call that can change a file goes
@@ -442,11 +442,11 @@ final class NoteStore: NoteStoring {
         try? FileManager.default.removeItem(at: file)
     }
 
-    func keepInterruptedCopies() -> URL? {
+    func keepInterruptedCopies() -> [URL] {
         let folder = paths.recovered.path(percentEncoded: false)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
         return names.sorted().filter { $0.hasPrefix("held-") && !heldHere.contains($0) }
-            .compactMap { setAside(paths.recovered.appending(path: $0)) }.first
+            .compactMap { setAside(paths.recovered.appending(path: $0)) }
     }
 
     /// Under a name nothing writes over. A move never replaces a file.

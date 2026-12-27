@@ -7,8 +7,10 @@ enum ConflictResolution: Equatable { case done, changed, failed, held }
 /// The two notes of a conflict, as they were when shown.
 struct ConflictPair {
     var conflict: Conflict
-    var original: NoteContent
-    var copy: NoteContent
+    // PSC keeps the other device's text under the original name and puts this Mac's in the conflict copy
+    // (sync contract, section 5). The screen and the resolver both go by these names.
+    var thisMac: NoteContent
+    var other: NoteContent
 }
 
 /// Carries out the person's choice, and only on the two files they were shown.
@@ -25,7 +27,7 @@ struct ConflictPair {
         guard !conflict.pending, let original = read(conflict.path), let copy = read(conflict.copyPath) else {
             return nil
         }
-        return ConflictPair(conflict: conflict, original: original, copy: copy)
+        return ConflictPair(conflict: conflict, thisMac: copy, other: original)
     }
 
     /// Takes a conflict that cannot be shown off the list. No file changes.
@@ -36,22 +38,22 @@ struct ConflictPair {
 
     func apply(_ shown: ConflictPair, _ choice: ConflictChoice, held: Bool) -> ConflictResolution {
         if held { return .held }
-        guard let current = open(shown.conflict), current.original.hash == shown.original.hash,
-            current.copy.hash == shown.copy.hash
+        guard let current = open(shown.conflict), current.other.hash == shown.other.hash,
+            current.thisMac.hash == shown.thisMac.hash
         else { return .changed }
         guard choice != .keepBoth else { return record(shown.conflict) }
         // Both steps or neither: a refused removal must not follow a saved original.
         guard !store.gate.isHeld,
-            store.syncHold(current.copy.meta.path, isFolder: false, deletion: true) == nil
+            store.syncHold(current.thisMac.meta.path, isFolder: false, deletion: true) == nil
         else { return .held }
         do {
             if choice == .keepThisDevice {
                 guard
                     case .saved = try store.save(
-                        current.original.meta.id, text: current.copy.text, baseHash: current.original.hash)
+                        current.other.meta.id, text: current.thisMac.text, baseHash: current.other.hash)
                 else { return .changed }
             }
-            _ = try store.delete(current.copy.meta.id)
+            _ = try store.delete(current.thisMac.meta.id)
         } catch {
             return .failed
         }

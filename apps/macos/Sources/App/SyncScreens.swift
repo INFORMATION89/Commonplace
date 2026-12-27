@@ -173,8 +173,8 @@ struct ConflictsView: View {
         if let note { Text(note).foregroundStyle(.secondary) }
         if let pair {
           HStack(spacing: Metric.gap) {
-            version("This Mac’s version", pair.original.text)
-            version("The other version", pair.copy.text)
+            version("This Mac’s version", pair.thisMac.text)
+            version("The other version", pair.other.text)
           }
         } else if conflict.pending {
           Text("This copy is still being synced. Sync once more, then try again.")

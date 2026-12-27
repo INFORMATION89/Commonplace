@@ -335,17 +335,21 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(await before.notes.holdWrites())
         before.type("typed during a sync\n")
         _ = await before.notes.save()
+        try Data("an earlier one\n".utf8).write(to: before.paths.recovered.appending(path: "held-earlier.md"))
         // Dropped without a release, as a crash would. The same folder opens again.
         let after = try world.start("a")
         await after.notes.start()
-        let kept = try #require(after.notes.notice?.file)
+        let shown = try #require(after.notes.notice?.files)
+        #expect(shown.count == 2)
+        let kept = try #require(
+            shown.first { (try? String(contentsOf: $0, encoding: .utf8))?.hasSuffix("sync\n") == true })
         try await after.openTitled("Idea")
         #expect(await after.notes.holdWrites())
         after.type("typed again\n")
         _ = await after.notes.save()
         await after.notes.releaseWrites()
         #expect(try String(contentsOf: kept, encoding: .utf8).hasSuffix("typed during a sync\n"))
-        #expect(world.files(under: after.paths.recovered) == [kept.lastPathComponent])
+        #expect(world.files(under: after.paths.recovered).sorted() == shown.map(\.lastPathComponent).sorted())
     }
 
     @Test func aRefusedRemovalLeavesTheOriginalAsItWas() async throws {
@@ -367,6 +371,41 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(device.sync.settings == nil)
         #expect(!device.sync.awaitsFirstSync)
         await world.connect(device, "Mac", createNew: false)
+    }
+
+    @Test func aFailedSignInAgainKeepsTheEarlierConnection() async throws {
+        let world = try World()
+        let device = try world.start("a")
+        await world.connect(device, "Mac", createNew: true)
+        try await device.syncApproving()
+        let file = device.paths.syncSettings.path(percentEncoded: false)
+        let earlier = try #require(device.sync.settings)
+        let saved = try Data(contentsOf: device.paths.syncSettings)
+        // A locked file refuses both the new write and a removal.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file) }
+        let result = await device.sync.connect(earlier, createNew: false) { _ in }
+        #expect(result.message == SyncMessages.signInNotSaved)
+        #expect(device.sync.settings == earlier)
+        #expect(try Data(contentsOf: device.paths.syncSettings) == saved)
+        try await device.syncApproving()
+    }
+
+    @Test(arguments: [ConflictChoice.keepThisDevice, .keepOther])
+    func theVersionCalledThisMacsIsWhatThisMacTyped(_ choice: ConflictChoice) async throws {
+        let world = try World()
+        // With an id already there, a save adds nothing of its own.
+        let head = "---\nid: 44444444-4444-4444-8444-444444444444\n---\n"
+        let (first, second) = try await world.conflicted(head: head)
+        // Only the device that made the copy lists the conflict, so "this Mac" is always the copy's maker.
+        #expect(first.sync.conflicts() == [])
+        let shown = try #require(second.resolver.open(try second.conflict()))
+        #expect(shown.thisMac.text == head + "from the Pixel\n")
+        #expect(shown.other.text == head + "from Windows\n")
+        #expect(try second.apply(choice) == .done)
+        let kept = choice == .keepThisDevice ? shown.thisMac.text : shown.other.text
+        #expect(second.read("Idea.md") == kept)
+        #expect(second.copyName == nil)
     }
 
     @Test func aLibraryReachedThroughALinkIsNamedNotCalledBusy() async throws {

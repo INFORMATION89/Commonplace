@@ -16,6 +16,8 @@ enum SyncMessages {
     static let keychain = "The Mac keychain could not be used. Choose Allow, then Sync again."
     static let saveFirst = "Save the open note first, then sync."
     static let failed = "Sync failed. Your notes are safe on this Mac."
+    static let signInNotSaved =
+        "The new sign-in could not be saved on this Mac. The earlier connection is still there."
     static let notKept =
         "The connection could not be saved on this Mac, so it was not kept. Your notes are unchanged."
 

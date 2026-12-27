@@ -721,8 +721,8 @@ private struct NoticeBar: View {
             .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
             .accessibilityIdentifier("showPlace")
           }
-          if let file = notice.file {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+          if !notice.files.isEmpty {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(notice.files) }
               .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
           }
           Button { messages.dismiss() } label: {
