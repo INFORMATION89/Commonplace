@@ -166,45 +166,85 @@ enum MentionWords {
         #/\[((?:\\.|[^\\\]])*)\]\(commonplace:note/[0-9a-fA-F-]*(?:\)|…?$)/#
     }
 
-    /// `typed` with the link put back round each mention of `source` whose words it still has. A mention whose words
-    /// were changed, or can no longer be told apart, stays as the plain words typed.
+    /// `typed` with the link put back round each mention of `source` that it still holds. A mention in the unchanged
+    /// start or end keeps its place. One in the changed middle keeps its link only if its words are there exactly once
+    /// in the whole title, before and after, and in the middle both times. Anything else stays as the plain words typed, so a link never moves to another occurrence.
     static func restored(_ typed: String, from source: String) -> String {
         let shownSource = shown(source)
         guard shownSource != source else { return typed }
-        var links: [(at: Range<String.Index>, link: Substring)] = []
+        // Whole characters, so an emoji or an accent is never split.
+        let old = Array(shownSource)
+        let new = Array(typed)
+        var mentions: [(at: Range<Int>, link: Substring)] = []
         var from = source.startIndex
         var before = ""
         for found in source.matches(of: Self.link) {
             before += shown(String(source[from..<found.range.lowerBound]))
             from = found.range.upperBound
             let label = plain(found.output.1)
-            let start = before.utf8.count
+            let start = before.count
             before += label
-            // Which of the places that read like this the mention is.
-            let then = places(of: label, in: shownSource)
-            let now = places(of: label, in: typed)
-            guard now.count == then.count,
-                let index = then.firstIndex(where: { shownSource[..<$0.lowerBound].utf8.count == start })
+            guard before.count <= old.count, start <= before.count, String(old[start..<before.count]) == label
             else { continue }
-            links.append((now[index], source[found.range]))
+            mentions.append((start..<before.count, source[found.range]))
         }
-        var result = typed
+        // Where one edit starts and ends can be read two ways when text repeats ("Ana Ana" to "Ana"). Both are
+        // tried, and a link stays only where they agree.
+        let spans = mentions.map(\.at)
+        let first = places(spans, old, new)
+        let second = places(spans.map { mirrored($0, old.count) }, old.reversed(), new.reversed())
+            .map { $0.map { mirrored($0, new.count) } }
+        var result = new.map(String.init)
+        var end = new.count
         // From the end, so the earlier places still hold.
-        var end = typed.endIndex
-        for (at, link) in links.sorted(by: { $0.at.lowerBound > $1.at.lowerBound }) where at.upperBound <= end
-        {
-            result.replaceSubrange(at, with: link)
+        for index in mentions.indices.reversed() {
+            guard let at = first[index], at == second[index], at.upperBound <= end else { continue }
+            result.replaceSubrange(at, with: [String(mentions[index].link)])
             end = at.lowerBound
         }
-        return result
+        return result.joined()
     }
 
-    /// Where `words` stands as whole words.
-    private static func places(of words: String, in text: String) -> [Range<String.Index>] {
-        let joins = { (character: Character?) in character.map { $0.isLetter || $0.isNumber } ?? false }
-        return text.ranges(of: words).filter { range in
-            !(joins(words.first) && joins(text[..<range.lowerBound].last))
-                && !(joins(words.last) && joins(text[range.upperBound...].first))
+    private static func mirrored(_ range: Range<Int>, _ count: Int) -> Range<Int> {
+        count - range.upperBound..<count - range.lowerBound
+    }
+
+    /// Where each of `spans` in `old` stands in `new`, taking the unchanged start as long as it goes and then the end.
+    private static func places(_ spans: [Range<Int>], _ old: [Character], _ new: [Character]) -> [Range<Int>?]
+    {
+        let limit = min(old.count, new.count)
+        var start = 0
+        while start < limit, old[start] == new[start] { start += 1 }
+        // Neither boundary cuts through a mention.
+        for span in spans where span.lowerBound < start && start < span.upperBound { start = span.lowerBound }
+        var tail = 0
+        while tail < limit - start, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
+        for span in spans where span.lowerBound < old.count - tail && old.count - tail < span.upperBound {
+            tail = old.count - span.upperBound
+        }
+        let typed = start..<new.count - tail
+        return spans.map { span in
+            if span.upperBound <= start { return span }
+            if span.lowerBound >= old.count - tail {
+                return span.lowerBound + new.count - old.count..<span.upperBound + new.count - old.count
+            }
+            let words = old[span]
+            let found = { (text: [Character]) in
+                text.indices.filter { $0 + words.count <= text.count && text[$0..<$0 + words.count] == words }
+            }
+            // Once in the whole title, not only in the middle: else it could move onto a twin just outside it.
+            let now = found(new)
+            guard found(old).count == 1, now.count == 1, typed.contains(now[0]),
+                typed.upperBound >= now[0] + words.count
+            else { return nil }
+            let at = now[0]..<now[0] + words.count
+            // No letter may touch it that did not before.
+            let joins = { (next: Character?, was: Character?) in
+                next.map { ($0.isLetter || $0.isNumber) && $0 != was } ?? false
+            }
+            if joins(new[..<at.lowerBound].last, old[..<span.lowerBound].last) { return nil }
+            if joins(new[at.upperBound...].first, old[span.upperBound...].first) { return nil }
+            return at
         }
     }
 

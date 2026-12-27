@@ -43,6 +43,9 @@ export class NativeHost {
     window.addEventListener("scrollend", () => writing.publish());
     // A click elsewhere in the app takes the keyboard from the page: the command list goes with it.
     window.addEventListener("blur", () => { this.slashList?.update(null); this.writing.mentions?.close(); });
+    // The note list does not stay behind once the person clicks or goes elsewhere. The list itself is the app's.
+    window.addEventListener("pointerdown", () => this.writing.mentions?.leave(null), true);
+    document.addEventListener("focusin", event => this.writing.mentions?.leave(event.target), true);
     this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
@@ -160,6 +163,20 @@ export class NativeHost {
     this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(covered.top, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
   selectionChanged() { if (!this.menu) this.dismissed = false; }
+  // The unseen field that takes the typing while another note is chosen for a mention.
+  mentionField(rect, typed) {
+    const field = Object.assign(document.createElement("input"), { className: "mentionquery", autocomplete: "off", spellcheck: false });
+    field.setAttribute("aria-label", "Find a note");
+    // Where the words are, so an input method's choices appear beside them.
+    if (rect) Object.assign(field.style, { left: rect.left + "px", top: rect.bottom + "px" });
+    field.addEventListener("input", () => typed(field.value));
+    document.body.append(field);
+    return {
+      target: field,
+      focus: () => field.focus({ preventScroll: true }),
+      remove: () => { const held = document.activeElement === field; field.remove(); if (held) this.writing.view.focus(); },
+    };
+  }
   slashMove() { this.slashList?.move(); }
   slash(request) {
     // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.

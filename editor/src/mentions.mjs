@@ -112,10 +112,15 @@ export class Mentions {
   }
   close() {
     const shown = this.answered && !this.hidden;
+    this.at?.field?.remove();
     Object.assign(this, { at: null, notes: [], index: 0, answered: false, hidden: false });
     if (shown) this.writing.host.mentionList?.(null, this);
   }
   get open() { return !!this.at && this.answered && !this.hidden; }
+  // A click, or the keyboard going to the title, a table cell or a search field: the person has moved on.
+  leave(target) {
+    if (this.at && (!target || (target !== this.writing.view.contentDOM && target !== this.at.field?.target))) this.close();
+  }
   move() { if (this.open) this.show(); }
   hover(index) {
     if (!this.open || index === this.index || !this.notes[index]) return false;
@@ -130,10 +135,7 @@ export class Mentions {
     if (step) { if (count) { this.index = (this.index + step + count) % count; this.show(); } }
     else if ((event.key === "Enter" || event.key === "Tab") && count) this.choose();
     else if (event.key === "Escape") this.close();
-    // Choosing another note leaves the text alone, so the list takes what is typed to narrow it.
-    else if (this.at.swap && !event.metaKey && !event.ctrlKey && event.key === "Backspace") this.ask([...this.at.query].slice(0, -1).join(""));
-    else if (this.at.swap && !event.metaKey && !event.ctrlKey && [...event.key].length === 1) this.ask(this.at.query + event.key);
-    else { if (this.at.swap && !["Shift", "Alt", "Meta", "Control"].includes(event.key)) this.close(); return false; }
+    else return false;
     event.preventDefault();
     event.stopPropagation();
     return true;
@@ -155,7 +157,10 @@ export class Mentions {
     if (!link || !mentionId(link.url)) return false;
     this.close();
     this.at = { from: link.from, to: link.to, swap: true, query: null };
-    this.writing.view.focus();
+    // What is typed narrows the list from a field of its own, so no key, dead or composing ones included, reaches the note.
+    this.at.field = this.writing.host.mentionField?.(this.writing.rect(link.from, link.to),
+      value => { if (this.at?.swap) this.ask(value); });
+    this.at.field?.focus();
     this.ask("");
     return true;
   }

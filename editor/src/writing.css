@@ -415,3 +415,5 @@ html.empty #heading, html.empty #editor { visibility: hidden; }
 .linkhover strong { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .linkhover span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); }
 @media (prefers-reduced-transparency: reduce) { .linkhover { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+.mentionquery { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

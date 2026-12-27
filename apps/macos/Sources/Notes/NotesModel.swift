@@ -2791,7 +2791,9 @@ final class NotesModel {
                 finishID(note)
                 return true
             } catch {
-                notice = Notice(kind: .error, title: title, message: idFailure(error))
+                notice =
+                    error is LibraryBusy
+                    ? Self.busyNotice() : Notice(kind: .error, title: title, message: idFailure(error))
                 return false
             }
         }

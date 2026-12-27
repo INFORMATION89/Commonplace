@@ -910,7 +910,7 @@ export class Writing {
     const { view } = this, link = (position === undefined ? null : linkFrom(view.state, position)) ?? linkAt(view.state, position ?? view.state.selection.main.head);
     if (!link) return false;
     const note = mentionId(link.url);
-    if (note && action === "open") { this.mentions.send({ type: "openNote", id: note }); return true; }
+    if (note && action === "open" && this.mentions.on) { this.mentions.send({ type: "openNote", id: note }); return true; }
     if (action === "choose") return this.mentions.swap(link.from);
     if (action === "open") { const url = safeUrl(link.url); if (url) this.host.open(url); else this.host.notice("Only web and email links can be opened."); }
     if (action === "copy") this.host.copy(link.url);

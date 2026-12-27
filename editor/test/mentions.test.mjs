@@ -17,7 +17,7 @@ const id = "0192f8a0-1111-7222-8333-444455556666";
 function page(doc = "") {
   const sent = [], places = new Places();
   const view = {
-    state: documentState(doc, doc.length), focus() {},
+    state: documentState(doc, doc.length), focus() {}, contentDOM: {},
     dispatch(...specs) {
       const tr = specs[0] instanceof Transaction ? specs[0] : view.state.update(...specs);
       view.state = tr.state;
@@ -124,4 +124,35 @@ test("a mention in a task keeps its date", () => {
 
 test("old [[Name]] links are found, embeds are not", () => {
   assert.deepEqual([...wikiLinks("[[A]] ![[B]] [[C#h|d]]")].map(found => found.name), ["A", "C"]);
+});
+
+test("a click or focus elsewhere closes the list, so its keys are free", () => {
+  for (const target of [null, { id: "title" }, { id: "cell" }]) {
+    const p = page();
+    p.type("@Tr");
+    p.answer();
+    p.mentions.leave(p.view.contentDOM);
+    assert.equal(p.mentions.open, true);
+    p.mentions.leave(target);
+    assert.equal(p.key("Enter"), false);
+    assert.equal(p.text(), "@Tr");
+    assert.equal(p.sent.some(message => message.type === "mention"), false);
+  }
+});
+
+test("Choose Another Note… types into its own field, never the note", () => {
+  const source = `see ${mention("Gone", id)}`, p = page(source), field = { target: {}, focus() {}, removed: false, remove() { this.removed = true; } };
+  let typed;
+  p.writing.host.mentionField = (rect, input) => { typed = input; return field; };
+  assert.equal(p.mentions.swap(6), true);
+  p.answer();
+  p.mentions.leave(field.target);
+  for (const name of ["Dead", "a", "Backspace", "Process"]) assert.equal(p.key(name), false);
+  assert.equal(p.mentions.open, true);
+  typed("é");
+  assert.equal(p.last("find").query, "é");
+  assert.equal(p.text(), source);
+  p.mentions.leave(null);
+  assert.equal(field.removed, true);
+  assert.equal(p.mentions.open, false);
 });

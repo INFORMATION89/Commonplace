@@ -129,17 +129,46 @@ import Testing
     @Test(arguments: [
         ("Call Mum today", "Phone Mum tomorrow", "Phone [Mum](L) tomorrow"),
         ("Call Mum today", "Call Dad today", "Call Dad today"),
-        ("Call Mum today", "Call Mums today", "Call Mums today"),
+        ("Call Mum today", "Call Mums today", "Call [Mum](L)s today"),
         ("Call Mum today", "Call today", "Call today"),
         ("Mum and Mum today", "Mum and Mum tonight", "Mum and [Mum](L) tonight"),
-        ("Mum and Mum today", "Dad and Mum today", "Dad and Mum today"),
-        ("Mum xMum", "Mum xMum now", "Mum xMum now"),
+        ("Mum and Mum today", "Dad and Mum today", "Dad and [Mum](L) today"),
+        ("Mum xMum", "Mum xMum now", "Mum x[Mum](L) now"),
     ])
     func aRenameKeepsALinkOnlyWhileItsWordsStay(old: String, typed: String, written: String) {
         let link = "[Mum](commonplace:note/\(target))"
         var source = old
         source.replaceSubrange(old.range(of: "Mum", options: .backwards)!, with: link)
         #expect(MentionWords.restored(typed, from: source) == written.replacing("[Mum](L)", with: link))
+    }
+
+    // `{…}` is a mention of one note and `<…>` of another with the same kind of words.
+    @Test(arguments: [
+        ("和{Ana}见面", "和{Ana}见面吧", "和{Ana}见面吧"),
+        ("{Ana}s brother", "Ana's sister", "{Ana}'s sister"),
+        ("{Ana}s brother", "Anas sister", "{Ana}s sister"),
+        ("Ask {Ana} about Ana", "Ask Bo about Ana and Ana", "Ask Bo about Ana and Ana"),
+        ("Ask {Ana} about Ana", "Ask about Ana", "Ask about Ana"),
+        ("{Ana} Ana", "Ana", "Ana"),
+        ("{Ana} and <Ana>", "{Ana} with <Ana>", "{Ana} with <Ana>"),
+        ("{Ana} and <Ana>", "{Ana} and <Ana> today", "{Ana} and <Ana> today"),
+        ("{Ana} and <Ana>", "Ana", "Ana"),
+        ("{Ana}", "{Ana}", "{Ana}"),
+        ("{Ana}", "Call Ana now", "Call {Ana} now"),
+        ("{Ana}", "Anastasia", "{Ana}stasia"),
+        ("{Ana}", "Bo", "Bo"),
+        ("Call {Ana}", "Call A Ana", "Call A {Ana}"),
+        ("👍🏽 {Zoë} ok", "👍 Zoë ok", "👍 {Zoë} ok"),
+    ])
+    func aRenameNeverMovesALinkToOtherWords(old: String, typed: String, written: String) {
+        let other = "0192f8a0-0000-7000-8000-000000000002"
+        let linked = { (text: String) in
+            text.replacing(#/\{([^}]*)\}/#) { "[\($0.output.1)](commonplace:note/\(self.target))" }
+                .replacing(#/<([^>]*)>/#) { "[\($0.output.1)](commonplace:note/\(other))" }
+        }
+        // The typed text is what the field holds: words only.
+        let plain = typed.filter { !"{}<>".contains($0) }
+        #expect(MentionWords.restored(plain, from: linked(old)) == linked(written))
     }
 
     @Test func renamingATaskShowsItsWordsAndNeverWritesHalfAnAddress() throws {
