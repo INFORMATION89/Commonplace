@@ -118,10 +118,12 @@ final class NoteStore: NoteStoring {
     let files: ManagedFileCoordinator
     /// Asked before a delete, rename or move. Set by the sync controller.
     var holds: (_ path: String, _ isFolder: Bool, _ deletion: Bool) -> String? = { _, _, _ in nil }
+    /// The folders the app and PSC take turns on.
+    private(set) var managedDirectories: [URL] = []
     private let vault: Vault
     private let paths: AppPaths
 
-    init(paths: AppPaths) throws {
+    init(paths: AppPaths, testSharedFolders: [URL] = []) throws {
         self.paths = paths
         // Restrict new libraries and private recovery data to the current user.
         // Leave permissions on existing folders unchanged.
@@ -130,7 +132,8 @@ final class NoteStore: NoteStoring {
         // Coordination needs both folders to be there.
         try FileManager.default.createDirectory(at: paths.library, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: paths.pscData, withIntermediateDirectories: true)
-        files = ManagedFileCoordinator(managedDirectories: [paths.library, paths.pscData])
+        managedDirectories = [paths.library, paths.pscData] + testSharedFolders
+        files = ManagedFileCoordinator(managedDirectories: managedDirectories)
         gate = LibraryGate(files: files, folders: [paths.library])
         // Opening can move a leftover temporary file, so it counts as a write.
         vault = try gate.write {

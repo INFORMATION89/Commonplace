@@ -28,5 +28,5 @@ let package = Package(
                 .linkedFramework("Security"), .linkedFramework("CoreFoundation"),
             ]),
         .target(name: "CommonplaceNotes", dependencies: ["CommonplaceCore", "PSC"], path: "Sources/Notes"),
-        .testTarget(name: "CommonplaceNotesTests", dependencies: ["CommonplaceNotes"], path: "Tests"),
+        .testTarget(name: "CommonplaceNotesTests", dependencies: ["CommonplaceNotes", "PSC"], path: "Tests"),
     ])

@@ -140,7 +140,7 @@ struct SignInCode: Equatable {
             try SyncFile.store(wanted, to: paths.syncSettings)
             return SyncResult(status: .done, message: "Connected. Press Sync now to send your notes.")
         } catch {
-            return failure(error)
+            return Self.failure(error)
         }
     }
 
@@ -171,7 +171,7 @@ struct SignInCode: Equatable {
         } catch PscError.StaleDeletionBatch {
             // The files changed since: the next sync asks again with what is true now.
         } catch {
-            return failure(error)
+            return Self.failure(error)
         }
         return await sync()
     }
@@ -220,7 +220,7 @@ struct SignInCode: Equatable {
             client = new
             return nil
         } catch {
-            return failure(error)
+            return Self.failure(error)
         }
     }
 
@@ -245,10 +245,10 @@ struct SignInCode: Equatable {
 
         switch outcome {
         case .failure(let error):
-            return (failure(error), false)
+            return (Self.failure(error), false)
         case .success(var report):
             if let error = report.error {
-                var failed = failure(error)
+                var failed = Self.failure(error)
                 failed.report = report
                 let retry: Bool
                 switch error {
@@ -266,7 +266,7 @@ struct SignInCode: Equatable {
         }
     }
 
-    private func failure(_ error: any Error) -> SyncResult {
+    static func failure(_ error: any Error) -> SyncResult {
         guard let error = error as? PscError else {
             return SyncResult(status: .problem, message: SyncMessages.failed)
         }
@@ -302,11 +302,11 @@ struct SignInCode: Equatable {
             }
             result = await confirmDeletions(batch)
         }
-        if let why = whyStillConnected(result) { return SyncResult(status: .problem, message: why) }
+        if let why = Self.whyStillConnected(result) { return SyncResult(status: .problem, message: why) }
         return disconnect()
     }
 
-    private func whyStillConnected(_ result: SyncResult) -> String? {
+    static func whyStillConnected(_ result: SyncResult) -> String? {
         guard result.status == .done, let report = result.report, Self.sawEverything(report) else {
             return "Still connected. \(result.message)"
         }
@@ -326,7 +326,7 @@ struct SignInCode: Equatable {
             let current = try client ?? create(settings)
             try current.disconnect(keepLocalFiles: true)
         } catch {
-            return failure(error)
+            return Self.failure(error)
         }
         client = nil
         self.settings = nil
@@ -401,7 +401,7 @@ struct SignInCode: Equatable {
         return copiesHere()?.contains(where: copies.isHeld) ?? false
     }
 
-    private static func sawEverything(_ report: SyncReport) -> Bool {
+    static func sawEverything(_ report: SyncReport) -> Bool {
         !report.incompleteListing && !report.staleFullReconcile
     }
 

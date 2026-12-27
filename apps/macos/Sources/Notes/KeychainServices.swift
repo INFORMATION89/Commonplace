@@ -74,7 +74,11 @@ final class KeychainServices: PlatformServices, @unchecked Sendable {
     private var cache: [String: Saved] = [:]
     private var refused = false
 
-    init(store: SecretStore = MacKeychain()) { self.store = store }
+    private let offline: @Sendable () -> Bool
+
+    init(store: SecretStore = MacKeychain(), offline: @escaping @Sendable () -> Bool = { false }) {
+        (self.store, self.offline) = (store, offline)
+    }
 
     private var unwritten: Set<String> = []
 
@@ -134,7 +138,7 @@ final class KeychainServices: PlatformServices, @unchecked Sendable {
         }
     }
 
-    func isOffline() -> Bool { false }
+    func isOffline() -> Bool { offline() }
 
     private func available(_ saved: Saved) -> CredentialLookup {
         .available(
