@@ -2,7 +2,9 @@ import CommonplaceCore
 import Foundation
 import Testing
 
-@testable import CommonplaceNotes
+#if canImport(CommonplaceNotes)
+    @testable import CommonplaceNotes
+#endif
 
 private let alpha = "01900000-0000-7000-8000-000000000001"
 
