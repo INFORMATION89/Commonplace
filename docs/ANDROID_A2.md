@@ -2,7 +2,7 @@
 
 18 December 2026 · Model: GPT-6 · Owner-approved A2 assignment including AndroidX WebKit
 
-**Scope update · Model: GPT-6.** Read this as the original preview assignment. D-107 governs slash input. D-108 sets Android 12 as the floor. For delivered behavior use [mobile design](DESIGN_MOBILE.md#writing-on-the-phone), [A2 results](testing/ANDROID_A2.md) and the [handoff](HANDOFF.md).
+**Scope update · Model: GPT-6.** Read this as the original preview assignment. D-107 governs slash input. D-108 sets Android 12 as the floor. For delivered behavior use [mobile design](DESIGN_MOBILE.md#writing-on-the-phone), [A2 results](testing/ANDROID_A2.md) and the [handoff](HANDOFF_LOG.md).
 
 **The first useful demonstration is editing a search result with the keyboard open.** Find Work/Trip from A1, select a phrase, make it bold, inspect the Markdown, undo and redo, then go Back while a save is pending. Return to the same results. Reopen after a cold start and check the exact saved text. A convincing toolbar alone cannot answer whether the editor is safe to leave.
 

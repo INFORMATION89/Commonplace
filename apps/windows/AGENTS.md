@@ -1,6 +1,6 @@
 # Windows app notes for agents
 
-- Build and test with `build.ps1 -Test` (see `README.md`).
+- Build with `build.ps1` and test with `-Test` (see `README.md`).
 - All note writes go through `Commonplace.Notes/NoteStore.cs`. AL-4 wraps that
   one place in PSC's `ManagedFileCoordinator`.
 - The editor control reports line breaks as `\r`; `LineEndings` restores the

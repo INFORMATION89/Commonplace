@@ -1,6 +1,7 @@
 # Mac app notes for agents
 
-- Build and test as in `README.md`. Edit `project.yml`; never commit the `.xcodeproj`.
+- Build as in `README.md`; `./test-logic.sh` runs the logic tests. Run `build-app.sh --test` and `measure.sh` only for
+  level 3 work that needs them or when the owner asks. Edit `project.yml`; never commit the `.xcodeproj`.
 - This is the evaluation build: it can only open `~/Library/Application Support/Commonplace Evaluation`
   (`AppPaths` refuses the other builds' folders, and a test proves it). Never run it on the owner's notes.
 - All note writes go through `Sources/Notes/NoteStore.swift`, and all page traffic through the one queue in

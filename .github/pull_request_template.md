@@ -1,22 +1,13 @@
-## Task
-<!-- Active batch / approved task in docs/DEVELOPMENT_PLAN.md -->
+## What changed
+<!-- Plain language: before and after. Name the task, and any decision or dependency the owner approved. -->
 
-## What changed (plain language)
-
-## Decisions made / dependencies added
-<!-- Anything not already in the plan must have owner approval -->
-
-## Tests run and results
-
-## Not verified / known limitations
+## Testing
+<!-- Level 1, 2 or 3 (AGENTS.md). What you ran, and what is unverified or still weak. -->
 
 ## Data or format changes
-<!-- None, or migration plan -->
+<!-- None, or the migration plan -->
 
-- [ ] Acceptance criteria met
-- [ ] HANDOFF.md updated
-- [ ] 🔒 task: independent review done
+- [ ] Level 3 only: independent review done, signed by the reviewer
+- [ ] `docs/STATUS.md` corrected, if the next session needs it
 
-## Model attribution
-<!-- Identify the actual model for this contribution. Each reviewer signs their own review. No generic client signature or guessed version. -->
-Model: <!-- actual model name and version; if unavailable, say version not exposed -->
+Model: <!-- actual model and version, or "version not exposed". Each contributor signs their own work. -->

@@ -40,7 +40,7 @@ Two ways; both need Rust (version from `rust-toolchain.toml`) and `npm run build
 xcodebuild test -project Commonplace.xcodeproj -scheme Commonplace -destination 'platform=macOS'
 ```
 
-CI uploads `commonplace-evaluation-mac-<commit>` with the built app. Check formatting of the logic and
+CI uploads `commonplace-evaluation-mac-<commit>` with the built app for level 3 changes and full runs. Check formatting of the logic and
 tests with `swift format lint --strict --recursive Sources/Notes Tests UITests`.
 
 The build is ad-hoc signed and not sandboxed.

@@ -43,7 +43,7 @@ Each entry: date, decision, why, alternatives, consequences, status. Changing an
 - **Why:** AI agents must never hand-edit Xcode `.pbxproj` files. Text configs can be reviewed in diffs.
 
 ## D-009 — Development model policy: Sonnet default, Opus by exception (2026-11-28, Superseded by D-033)
-- **Decision:** See DEVELOPMENT_PLAN.md §9 and AI_USAGE_POLICY.md §8.1.
+- **Decision:** See [AI_USAGE_POLICY.md](../AI_USAGE_POLICY.md).
 - **Why:** The owner is on a limited plan, so this maximizes progress per session.
 
 ## D-010 — Organization: Books → Sections → Pages, plus Loose notes (2026-11-28, Accepted)
@@ -333,6 +333,8 @@ This approves where the controls go. The hierarchy, durable dates, exact menu in
 - **Consequences:** Applies prospectively to all agents, including model-generated commit messages, PRs, reviews, substantive comments and reports. No application behavior or Git history changes.
 
 ## D-036 — Parallel product delivery and proportional verification (2026-12-12, Owner-approved methodology)
+**Verification replaced by [D-135](#d-135--three-testing-levels-and-lighter-agent-rules-2026-12-26-owner-decision).**
+
 - **Decision:** Retain AL-1–AL-5 as the reliability/private-beta track. Proceed independently with approved product slices, starting with W1 and a minimal visual system that evolves with the application. Develop complete user workflows rather than entire technical layers. Preserve the existing W1 proposal and D-035 on its branch; W1 screen approval is separate. Sonnet and Codex own non-overlapping batches; Opus coordinates and reviews.
 - **Verification:** Match new checks to change risk. Preserve existing safety coverage, independent high-risk reviews, required CI, physical acceptance, synthetic-data restrictions, and owner merge/release approvals. Infrastructure work requires a demonstrated product need or risk. Design feedback should be early and practical.
 - **Scope:** Roadmap order is approved; later specific designs, contracts, new dependencies, provider changes and releases are not. No application or PSC implementation changes in this documentation update.
@@ -577,9 +579,11 @@ Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
 
 ## D-063 — Proportionate testing and parallel batches (2026-12-18, owner decision)
+**Testing parts replaced by [D-135](#d-135--three-testing-levels-and-lighter-agent-rules-2026-12-26-owner-decision).**
+
 - **Decision:** Testing matches what can break. Standard platform controls, system materials and system colours are trusted for appearance, text size and contrast; no light/dark picture pairs or tests for them. Each behaviour is tested once. Rigorous regression tests and independent review stay for anything that can lose data (saving, files, deletion and undo, pins, sync, recovery, migration). Work runs as parallel batches split by area, each on its own branch merged by the coordinator into the single PR line: code first, test once at the end, push once, report once.
 - **Why:** The owner found batches too slow, with the same behaviour checked repeatedly across suites, appearances and pictures.
-- **Where:** [AGENTS.md definition of done](../AGENTS.md), [rules §12 proportionate testing](../rules.md#12-testing-and-verification).
+- **Where:** [AGENTS.md, Testing](../AGENTS.md#testing).
 
 Model: Claude Opus 5.5 (claude-opus-5-5)
 
@@ -825,7 +829,7 @@ Model: SubQ Savant 1.4 Free
 
 The owner found that agents asked for approval at every step, and that a session would not act on the coordinator's instructions until the owner repeated them.
 
-- **Decision.** The routine steps in [rules.md §14, item 11](../rules.md#14-git-and-delivery) have standing owner approval inside an assigned batch, including one assigned by the session the owner chose as coordinator. Agents report them afterwards.
+- **Decision.** The routine steps in [rules.md §14](../rules.md#14-git-and-delivery) have standing owner approval inside an assigned batch, including one assigned by the session the owner chose as coordinator. Agents report them afterwards.
 - **Still the owner's.** Dependencies, unplanned systems, file format, core API and editor bridge changes, uncovered design choices, possible data loss, force pushes, deleting unmerged work, releases, money, accounts, credentials and permission settings.
 - **Unchanged.** Independent review for data-safety work, and green CI before a merge.
 - **Limit.** This file cannot switch off an app's own permission prompts or an agent's built-in safety rules.
@@ -1034,6 +1038,18 @@ Model: Claude Sonnet 5.6
 Deleting a binder or book on the Mac removes it, everything nested in it and its notes from the sidebar. The notes go to Recently Deleted and can be restored. A confirmation with the number of notes always comes first. A folder that holds anything Commonplace does not list as a note stays on disk. No core or file format change.
 
 Model: Claude Sonnet 5.6
+
+## D-135 — Three testing levels and lighter agent rules (2026-12-26, owner decision)
+
+- **Why.** The owner: "right now every single change gets a test and slows down development considerably while also taking usage". D-063 asked for testing by risk, but the definition of done still required full checks, green CI on every job and a handoff update for each batch. Agents also loaded a 200 KB handoff.
+- **Decision.** [Three levels](../AGENTS.md#testing). Looks, text and layout: build and look once. Normal features: one small test only where the logic is tricky. Code that saves, deletes, moves or syncs notes: a test for the exact risk and one independent review before merge. Sync sign-in, undo, pins, recovery and file format count as level 3.
+- **CI.** One run when a PR is ready, on the parts it touches, and none for docs. Emulators and Release builds run for level 3 files and before a release. Pushes to `main` no longer start a run. Agents do not wait for CI or run the full checks locally.
+- **Reading.** Agents start with AGENTS.md and the one-page [status](STATUS.md) and open the rest when needed. `HANDOFF.md` became `HANDOFF_LOG.md`.
+- **Considered.** A heavier version (full checks before each merge) and a lighter one (no tests or CI below level 3). The owner asked for something in between.
+- **Consequence.** A small visual or feature bug can reach the owner or the release run. Android's own tests need an emulator, so they skip level 1 and 2 changes unless the PR edits those tests.
+- **Replaces** the testing parts of [D-036](#d-036--parallel-product-delivery-and-proportional-verification-2026-12-12-owner-approved-methodology) and [D-063](#d-063--proportionate-testing-and-parallel-batches-2026-12-18-owner-decision). D-036's product order and D-063's parallel batches stay. D-111 stays; its "green CI" now means the parts the PR touches.
+
+Model: Claude Opus 5.6
 
 ## D-133 — Mac 1.0 scope and order of work (2026-12-25, owner approval relayed by the coordinator)
 

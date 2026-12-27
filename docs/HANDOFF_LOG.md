@@ -1,4 +1,4 @@
-# Handoff
+# Handoff log (entries up to 2026-12-26; search it, do not read it through)
 
 ## Mac: note toolbar line, inspector bands, full-screen layout · 2026-12-25
 

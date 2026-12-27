@@ -2,7 +2,7 @@
 
 **Status:** Owner-approved delivery methodology, 2026-12-12. AL-1–AL-5 remain the reliability/private-beta track. Independent product slices proceed in parallel. W1's specific screen approval remains a separate gate. Historical specifications and tasks are reference material, not execution authorization.
 **Date:** Initial plan 2026-11-28; reconciled 2026-12-08.
-**Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [HANDOFF.md](HANDOFF.md)
+**Decision log:** [DECISIONS.md](DECISIONS.md) · **Agent rules:** [AGENTS.md](../AGENTS.md) · **Current state:** [STATUS.md](STATUS.md)
 
 This is the active delivery plan. Follow the parallel reliability and product tracks and approved feature briefs; §10 links the archived backlog; it is not an execution sequence. The decision log records accepted decisions; [desktop](DESKTOP_DESIGN_RESEARCH.md) and [writing](WRITING_EXPERIENCE_RESEARCH.md) research record confirmed directions and distinguish open proposals. Current implementation contracts (including [CORE_API](specs/CORE_API.md)) govern the alpha. Material changes require owner approval and updated decisions.
 
@@ -116,7 +116,7 @@ The owner’s screenshot shows All Notes with eight entries, “Untitled 4” op
 - [ ] **UI7 Medium — Review toolbar grouping.** Check whether New Note beside Saved is easy to distinguish from note editing actions. Verify that the first line and caret remain visible at the top and after scrolling back. Present any proposed rearrangement for approval.
 - [ ] **UI8 High — Verify the whole flow once.** Use mixed-length notes with headings, paragraphs, lists and images. Search inside a binder, select several rows, pin, delete and undo. Check keyboard and VoiceOver access, focus, selection and scrolling as rows move. Open and close inspector Find without losing the writing position. Check what ⌘N does from an empty binder and whether its hint explains the return to All Notes. Record unexpected behavior separately from design preferences.
 
-**Finish the batch** with the Mac README checks and focused regression tests. Use UI8 for the shared live check. Follow [proportionate testing](../rules.md#12-testing-and-verification) for screenshots and accessibility. Record results, open choices and unverified items in the handoff. Require independent review of deletion, pins and recovery before merge. Stay within the Mac app. New sorting controls and binder management are outside this batch.
+**Finish the batch** at the [testing level](../AGENTS.md#testing) each item needs. MR1, MR2 and pins are level 3. Use UI8 for the shared live check. Record results, open choices and unverified items in the PR. Stay within the Mac app. New sorting controls and binder management are outside this batch.
 
 ### Pending editor and task work
 
@@ -236,14 +236,14 @@ Consolidated agent-facing summaries: [design direction](DESIGN_DIRECTION.md), [d
 | Guardrail | How |
 |---|---|
 | Formatting and lint | Rust: `cargo fmt` + `clippy -D warnings`. Editor: Prettier + ESLint (strict TypeScript). Swift: `swift-format`. C#: `dotnet format` + analyzers as errors. |
-| Tests | Rust: unit tests and property tests (round-trip, conflicts) on the fixture vaults. Editor: Vitest plus Playwright tests in a real browser. Apps: XCTest/XCUITest on Mac, MSTest + UI smoke test on Windows. |
-| CI | Retain current Rust Windows/Linux, dependency, Windows app and Android emulator coverage (API 26 and current target). Add relevant checks as features/platforms are implemented. Required CI must pass on the final PR revision; diagnose failures before rerunning, batch changes and prefer focused checks during iteration. |
+| Tests | Rust: unit tests and property tests (round-trip, conflicts) on the fixture vaults. Editor: Vitest plus Playwright tests in a real browser. Apps: XCTest/XCUITest on Mac, MSTest + UI smoke test on Windows. How much to test: [AGENTS.md](../AGENTS.md#testing). |
+| CI | One run per PR on the parts it touches, and a full run before a release ([AGENTS.md](../AGENTS.md#ci), D-135). Core on Windows and Linux, dependencies, editor, Windows, Mac, and Android on API 31 and 37 emulators. |
 | Data-safety suite | Required tests: never lose or rewrite unknown content; conflict instead of overwrite; behavior when power is lost mid-save; mass-delete protection; behavior with cloud placeholder files. |
 | Performance budgets | With a 10,000-note fixture vault: cold index under 10 s; search under 100 ms; opening a note under 100 ms; no dropped frames while typing. Budgets are defined in `docs/specs/PERFORMANCE.md` and checked by benchmark tests. |
 | Dependencies | Only explicitly approved dependencies, with pinned versions and recorded license checks. §8 links historical candidates, not blanket approval; additions require owner approval. |
 | Licenses | `docs/LICENSES.md` inventory. `cargo-deny` and npm license checks run in CI. |
 | Security | No core/editor network access, a strict editor CSP, vault-bounded file serving, opt-in PSC provider transport in the host, secure credential storage and no secrets in the repository. |
-| Review | Every PR: CI plus a self-review against the task's acceptance criteria. Data-safety PRs also get an independent review session (§9). |
+| Review | The author checks the PR against the task. Level 3 changes also get one independent review ([AGENTS.md](../AGENTS.md#testing)). |
 | Versioning | SemVer `0.x` before 1.0. Public version and release timing remain open. File-format changes need a migration plan. |
 
 ## 8. Dependencies
@@ -252,17 +252,7 @@ Current manifests, lockfiles, [license inventory](LICENSES.md), [PSC SDK](PSC_SD
 
 ## 9. AI development workflow
 
-See D-033, [AGENTS.md](../AGENTS.md) and [AI_USAGE_POLICY.md](../AI_USAGE_POLICY.md).
-
-- Opus coordinates: interpret approved design, establish bounded contracts and acceptance criteria, make architectural recommendations, investigate difficult technical/security problems, and independently review completed batches. Do not implement routine application code that Sonnet can handle.
-- Sonnet implements coherent batches, makes routine decisions within approved contracts, tests and documents the work, and prepares working builds and PRs.
-- Reuse existing sessions; ask the owner for a session if none is available. Do not spawn subagents. Assign substantial related work with a clear stop condition; let Sonnet work independently, avoid repetitive polling and handoffs, and review at meaningful checkpoints.
-- Work on focused branches, consolidate related changes, test locally where practical, run appropriate CI once on the coherent revision, and investigate actual failure evidence before another run. Never drop coverage or bypass required checks to save usage.
-- Use real Windows/Android device feedback early. No dependency on local Android Studio/emulators; command-line tools and CI emulator coverage are valid. Do not require system virtualization changes.
-- Follow approved acceptance criteria, dependency/license reviews, privacy, no hard-coded UI values outside design tokens, no duplicated components or animations, no speculative frameworks/abstractions. Escalate material product, architecture, format, dependency and security decisions. Keep the owner informed in plain language, record limitations, update handoff, and merge/release only with approval.
-- Codex owns W1 and design-intensive work; Sonnet owns AL-5 and may take later approved product batches. Coordinate shared boundaries and avoid duplicate changes. Design review authorizes only the specific approved implementation slice.
-- Each product batch demonstrates a usable improvement; infrastructure-only work requires a concrete risk or dependency. Use risk-proportional verification per AGENTS.md; keep existing safety and required CI gates.
-- Every agent must sign its contributions with its actual model identity ([D-034](DECISIONS.md), [signature rule](../rules.md#14-git-and-delivery)).
+How to work is in [AGENTS.md](../AGENTS.md). Who does what is in [AI_USAGE_POLICY.md](../AI_USAGE_POLICY.md). Codex owns W1 and design-heavy work, and Sonnet owns AL-5. Test early on real Windows and Android devices; Android Studio, local emulators and system virtualization changes are not required. A design review authorizes only the approved slice.
 
 ## 10. Historical backlog
 
