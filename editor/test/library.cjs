@@ -864,8 +864,8 @@ suite({
     await run("undo");
     await key("ArrowLeft"); await type("y"); assert.equal(await text(), "- [ ] aby" + dates + "\ncd"); assert.equal(await chips(), 1);
     await run("undo");
-    // A click selects the chips and changes nothing; copying gives the Markdown.
-    await page.locator(".task-chips").click(); await settle();
+    // A first Delete selects the chips and changes nothing; copying gives the Markdown.
+    await key("ControlOrMeta+Home"); await key(end); await key("Delete");
     assert.equal(await chips(), 1); assert.equal(await selected(), 1); assert.equal(await text(), body);
     assert.equal(await clipboard("copy"), dates);
     for (const [at, press] of [[end, "Delete"], ["ArrowDown", "Backspace"]]) {
@@ -888,7 +888,7 @@ suite({
     assert.match(await page.locator(".cm-line").first().textContent(), /📅 2027-02-30/);
   },
 
-  async "A chip asks the app for its own choices, by click, Return or Space, and Completed only selects"({ call, run, page, key, settle, message, sent }) {
+  async "A chip asks the app for its own choices, by click, Return or Space; only Completed is selected by a click"({ call, run, page, key, settle, message, sent }) {
     const { text, start } = tasked({ call, run, page, settle, message });
     const selected = () => page.locator(".cm-content span.task-chips[data-selected]").count();
     const dates = " ⏰ 2027-01-04 17:00 📅 2027-01-05 🔁 every month on the 31st until 2027-03-01, moved from 2027-01-15";
@@ -906,9 +906,11 @@ suite({
       const { line, text: written, field: named, rect, session, revision } = asked.at(-1);
       assert.deepEqual([line, written, named], [front(ID).split("\n").length - 1, "- [ ] ab" + dates, field]);
       assert.ok(session && Number.isInteger(revision) && rect.right > rect.left && rect.bottom > rect.top);
-      assert.equal(await selected(), 1);
+      assert.equal(await selected(), 0, field);
     }
-    // Return and Space open the first chip's choices without typing over the chips.
+    // Return and Space on selected chips open the first one's choices without typing over them.
+    await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await key("Delete");
+    assert.equal(await selected(), 1);
     for (const press of ["Enter", "Space"]) {
       const before = (await sent("chip")).length;
       await key(press);
@@ -919,8 +921,83 @@ suite({
     const before = (await sent("chip")).length;
     await page.locator(".cm-line").nth(1).locator(".task-chip", { hasText: /Jan|January/ }).last().click(); await settle();
     assert.equal((await sent("chip")).length, before, "completed");
+    // The clicked line's chips take the selection over from the first line's.
     assert.equal(await selected(), 1);
+    assert.equal(await page.locator(".cm-line").nth(1).locator(".task-chips[data-selected]").count(), 1);
     assert.equal(await text(), body);
+  },
+
+  async "Typing after a chip is clicked goes into the title and never replaces its date"({ call, run, page, key, type, settle, message, sent }) {
+    const { text, start } = tasked({ call, run, page, settle, message });
+    const body = "- [ ] ab ⏰ 2027-01-04 17:00 📅 2027-01-05 🔁 every week\ncd";
+    const typed = body.replace("ab", "abx");
+    const chips = page.locator(".task-chips");
+    // The space between the first two chips belongs to neither.
+    const gap = async () => {
+      const [first, second] = await page.locator(".task-chip").evaluateAll(all => all.map(chip => chip.getBoundingClientRect().toJSON()));
+      assert.ok(second.x > first.right, "a gap between chips");
+      await page.mouse.click((first.right + second.x) / 2, first.y + first.height / 2); await settle();
+    };
+    // A tagged Task keeps its tag whole, with a title or without one.
+    for (const [doc, after, back] of [["- [ ] ab #task 📅 2027-01-05", "- [ ] abx #task 📅 2027-01-05", "- [ ] a #task 📅 2027-01-05"],
+      ["- [ ]  #task 📅 2027-01-05", "- [ ] x #task 📅 2027-01-05", null]]) {
+      await start(doc);
+      await page.locator(".task-chip").click(); await settle();
+      await type("x"); assert.equal(await text(), after);
+      if (!back) continue;
+      await start(doc);
+      await page.locator(".task-chip").click(); await settle();
+      await key("Backspace"); assert.equal(await text(), back);
+      // Left past the chips lands at the end of the title too.
+      await start(doc + "\ncd");
+      await key("ControlOrMeta+Home"); await key("ArrowDown"); await key("Home"); await key("ArrowLeft");
+      await type("x"); assert.equal(await text(), after + "\ncd");
+    }
+    // Between the chips: the same, with no choices opened.
+    await start(body);
+    const asked = (await sent("chip")).length;
+    await gap();
+    assert.equal(await page.locator(".task-chips[data-selected]").count(), 0);
+    assert.equal((await sent("chip")).length, asked);
+    await type("x"); assert.equal(await text(), typed);
+    // Dragging chips that were selected by the keyboard moves no text, from a chip or from between two.
+    for (const from of ["chip", "gap"]) {
+      await start(body);
+      await key("ControlOrMeta+Home"); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await key("Delete");
+      assert.equal(await page.locator(".task-chips[data-selected]").count(), 1);
+      const [first, second] = await page.locator(".task-chip").evaluateAll(all => all.map(chip => chip.getBoundingClientRect().toJSON()));
+      const to = await page.locator(".cm-line", { hasText: "cd" }).boundingBox();
+      await page.mouse.move(from === "chip" ? first.x + 5 : (first.right + second.x) / 2, first.y + first.height / 2); await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 }); await page.mouse.up(); await settle();
+      assert.equal(await text(), body, from);
+      assert.equal(await chips.count(), 1);
+    }
+    const chip = field => page.locator(`.task-chip[data-field="${field}"]`);
+    for (const field of ["due", "reminder", "repeats"]) {
+      for (const after of [[], ["Escape"]]) {
+        await start(body);
+        await chip(field).click(); await settle();
+        for (const press of after) await key(press);
+        await type("x");
+        assert.equal(await text(), typed, [field, ...after].join(" "));
+        await run("undo"); assert.equal(await text(), body);
+      }
+    }
+    // Return after a click starts the next task and leaves the dates with their own.
+    await start(body);
+    await chip("due").click(); await settle();
+    await key("Enter"); await type("y");
+    assert.equal(await text(), body.replace("\ncd", "\n- [ ] y\ncd"));
+    // A date chosen from the chip's own choices, then typing; Undo takes back each in turn.
+    await start(body);
+    await chip("due").click(); await settle();
+    const { session, revision, line, text: written } = (await sent("chip")).at(-1);
+    const replacement = written.replace("2027-01-05", "2027-01-09");
+    assert.ok((await call("setTaskLine", { session, revision, line, text: written, replacement })).revision);
+    await type("x");
+    assert.equal(await text(), typed.replace("2027-01-05", "2027-01-09"));
+    await run("undo"); assert.equal(await text(), body.replace("2027-01-05", "2027-01-09"));
+    await run("undo"); assert.equal(await text(), body);
   },
 
   async "A repeat the app cannot follow stays as written, with no chips"({ call, run, page, settle, message }) {
@@ -1010,6 +1087,13 @@ suite({
       await type("x");
       assert.equal(await text(), body.replace("ab", typed), hidden);
     }
+    // A tagged Task keeps its tag whole.
+    await start("- [ ] ab #task 📅 2027-01-05");
+    await call("search", { text: "2027" });
+    await call("hit", { index: 0 });
+    await call("endSearch");
+    await type("x");
+    assert.equal(await text(), "- [ ] abx #task 📅 2027-01-05");
   },
 
   async "Cut, paste, replace, drag and composed typing keep a chipped task's text"({ call, run, page, key, type, settle, message, clipboard }) {
@@ -1019,7 +1103,7 @@ suite({
     const home = async () => { await page.keyboard.press("ControlOrMeta+Home"); await settle(); };
     // Cut takes exactly what the chips stand for, and pasting it back gives the line as it was.
     await start(body);
-    await page.locator(".task-chips").click(); await settle();
+    await home(); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await key("Delete");
     const cut = await clipboard("cut"); await settle();
     assert.equal(cut, dates); assert.equal(await text(), "- [ ] ab\ncd");
     await clipboard("paste", cut); await settle();
@@ -1043,7 +1127,7 @@ suite({
     assert.equal(await text(), "- [ ] ab日" + dates + "\ncd"); assert.equal(await chips(), 1);
     // Dragging from the chips moves no text.
     await start(body);
-    await page.locator(".task-chips").click(); await settle();
+    await home(); await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await key("Delete");
     const from = await page.locator(".task-chips").boundingBox(), to = await page.locator(".cm-line", { hasText: "cd" }).boundingBox();
     await page.mouse.move(from.x + 5, from.y + from.height / 2); await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 }); await page.mouse.up(); await settle();

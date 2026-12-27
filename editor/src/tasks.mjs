@@ -1,5 +1,6 @@
 // The checkbox messages of docs/specs/EDITOR_HOST.md, as pure work on the editor state. A line is named by its
 // number (from 0, over the whole text) and its exact text; anything that does not match both is left alone.
+import { covered } from "./covered.mjs";
 import { tasks as config } from "./config.mjs";
 import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { StateField } from "@codemirror/state";
@@ -59,7 +60,7 @@ export const holdPlace = [away, EditorView.scrollHandler.of((view, range) => {
   const at = view.state.field(away);
   if (at === null || range.head !== view.state.selection.main.head) return false;
   const block = view.lineBlockAt(at), top = view.documentTop + block.top;
-  if (top < 0 || top + block.height > innerHeight) scrollBy(0, top - innerHeight / 2);
+  if (top < covered.top || top + block.height > innerHeight) scrollBy(0, top - (covered.top + innerHeight) / 2);
   return true;
 })];
 

@@ -1,3 +1,4 @@
+import { covered } from "./covered.mjs";
 import { StateEffect, StateField, Prec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { dragging, motion } from "./config.mjs";
@@ -109,7 +110,7 @@ export const settle = () => { for (const animation of running) animation.cancel(
 
 // Run a change and keep the line at the top of the window where it was.
 export function holdReading(view, change) {
-  const pos = view.lineBlockAtHeight(-view.documentTop).from, before = view.documentTop + view.lineBlockAt(pos).top;
+  const pos = view.lineBlockAtHeight(covered.top - view.documentTop).from, before = view.documentTop + view.lineBlockAt(pos).top;
   change();
   view.measure();
   const after = view.documentTop + view.lineBlockAt(pos).top;

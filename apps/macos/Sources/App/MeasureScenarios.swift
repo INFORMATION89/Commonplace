@@ -15,6 +15,8 @@
           ofItemAtPath: folder.appending(path: made.meta.path).path(percentEncoded: false))
       }
       try store.ensureFolder("Garden")
+      // Long enough to scroll well past the toolbar.
+      try add("Long walk", (1...60).map { "Step \($0) along the water, looking slowly." }.joined(separator: "\n\n"), daysAgo: 300)
       // Enough of each age for the note list to scroll past its date headings.
       let prose = "The path runs beside the water, and the light changes every few minutes. Nothing is lost by looking slowly."
       for number in 1...40 {
@@ -54,6 +56,10 @@
       "task-delete": deleteTask,
       "hidden-keys": hiddenKeys,
       "task-draft": draft,
+      "toolbar-line": MeasureToolbar.line,
+      "toolbar-covered": MeasureToolbar.coveredTop,
+      "toolbar-inspector": MeasureToolbar.inspector,
+      "toolbar-fullscreen": MeasureToolbar.fullScreenLayout,
     ]
 
     // MARK: Places

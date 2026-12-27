@@ -55,7 +55,7 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     more.symbol = TaskChipWords.moreSymbol
     more.toolTip = TaskChipWords.moreHelp
     more.setAccessibilityLabel(TaskChipWords.moreLabel)
-    more.tint = .tertiaryLabelColor
+    more.tint = Metric.taskChipColor
   }
   required init?(coder: NSCoder) { nil }
 
@@ -91,6 +91,8 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     box.tint = item.canCheck() ? (done ? .controlAccentColor : .secondaryLabelColor) : .labelColor
     box.isEnabled = item.canCheck()
     box.dims = false
+    // The open circle keeps the fainter look it has always been drawn with.
+    box.faint = item.canCheck() && !done
     box.setAccessibilityLabel(!item.canCheck() ? "Completed" : done ? "Uncheck \(name)" : "Check \(name)")
 
     showTitle()
@@ -102,7 +104,7 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
       (repeats, TaskChipWords.repeatSymbol, words.repetition, words.repeatHelp),
     ] {
       button.symbol = symbol
-      button.tint = set == nil ? .tertiaryLabelColor : button === due && line.overdue ? .systemRed : .secondaryLabelColor
+      button.tint = set != nil && button === due && line.overdue ? .systemRed : Metric.taskChipColor
       button.isEnabled = schedulable
       button.toolTip = help
       button.setAccessibilityLabel(help)
@@ -257,6 +259,7 @@ final class TaskChipButton: NSButton {
   var tint = NSColor.secondaryLabelColor { didSet { if tint != oldValue { needsDisplay = true } } }
   /// False where a button that cannot be pressed still reads at full strength.
   var dims = true
+  var faint = false
   /// The date, reminder, repeat and "…" buttons: a click shows a menu.
   var opensMenu = false
 
@@ -290,11 +293,14 @@ final class TaskChipButton: NSButton {
 
   override func draw(_ dirtyRect: NSRect) {
     var left: CGFloat = 0
-    if let symbol, let image = SymbolImages.image(symbol, size: symbolSize, color: tint, in: effectiveAppearance) {
+    // A symbol colored with a see-through color comes out see-through twice over, much fainter than words in the same
+    // color. So it is made solid and drawn at the color's strength.
+    if let symbol, let image = SymbolImages.image(symbol, size: symbolSize, color: tint.withAlphaComponent(1), in: effectiveAppearance) {
       let size = image.size
       image.draw(
         in: NSRect(x: (Metric.taskSymbol - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height),
-        from: .zero, operation: .sourceOver, fraction: isEnabled || !dims ? 1 : 0.5, respectFlipped: true, hints: nil)
+        from: .zero, operation: .sourceOver, fraction: tint.alphaComponent * (faint ? tint.alphaComponent : 1) * (isEnabled || !dims ? 1 : 0.5),
+        respectFlipped: true, hints: nil)
       left = Metric.taskSymbol + Metric.taskSymbolGap
     }
     guard let words else { return }

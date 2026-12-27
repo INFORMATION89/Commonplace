@@ -162,6 +162,29 @@ struct ListToolbarTests {
     }
 }
 
+@Suite struct InspectorEndTests {
+    private let full = ["format", "divider", ListToolbar.flexibleSpace, "inspectorButton"]
+    private let plain = ["format", ListToolbar.space, "inspectorButton"]
+
+    private func end(_ current: [String], plainSpace: Bool) -> [String] {
+        guard
+            let plan = ListToolbar.inspectorEnd(
+                current: current, divider: "divider", button: "inspectorButton", plainSpace: plainSpace)
+        else { return current }
+        var result = current
+        for index in plan.remove { result.remove(at: index) }
+        result.insert(contentsOf: plan.insert, at: plan.insertAt)
+        return result
+    }
+
+    @Test func theMarkerGivesWayToAPlainSpaceAndComesBack() {
+        #expect(end(full, plainSpace: true) == plain)
+        #expect(end(plain, plainSpace: false) == full)
+        #expect(end(full, plainSpace: false) == full)
+        #expect(end(plain, plainSpace: true) == plain)
+    }
+}
+
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0

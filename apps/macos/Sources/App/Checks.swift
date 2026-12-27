@@ -69,6 +69,10 @@
         await until("the editor is ready", within: 30) { model.ready && !model.states.isEmpty && model.colors != nil }
         if !failures.isEmpty { fail("the editor did not start (ready \(model.ready), states \(model.states.count), colors \(model.colors != nil))") }
         setbuf(stdout, nil)
+        // Read before any check changes the appearance: that lays the page out again and would hide a stale height.
+        await pause(600)
+        startupCovered = await js(coveredTopScript) as? Double
+        startupBar = Double(window.editor.view.safeAreaInsets.top)
         for (title, check) in all {
           if let only = ProcessInfo.processInfo.environment["W1_ONLY"], !only.split(separator: "|").contains(where: { title.contains($0) }) { continue }
           failures = []
@@ -91,6 +95,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       }
     }
     private static var failures: [String] = [], failed = false
+    private static var startupCovered: Double?, startupBar = 0.0
+    private static let coveredTopScript = "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--covered-top'))"
     /// With a library the app owns the open note, so a check that hands the page its own notes cannot run. These do:
     /// typing and editing (on a new note the library opens), the toolbar and menus, messages and full screen.
     private static func runWithLibrary(_ title: String) -> Bool {
@@ -267,21 +273,28 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       let rect = window.editor.local(ClientRect(left: value[0], top: value[1], right: value[0], bottom: value[1]))
       return rect.origin
     }
-    /// How far, out of 255, the top band of the page is from the paper colour.
-    private static func bandOff() async -> [CGFloat]? {
-      // The paper grain is specks over that colour, so it is put aside for the comparison.
-      let grained = await js("document.documentElement.hasAttribute('data-grain')") as? Bool == true
-      _ = await js("document.documentElement.removeAttribute('data-grain')")
+    /// How far, out of 255, the page's top edge is from the same page below the toolbar, in the empty left margin.
+    /// Each patch is averaged, so the paper grain does not decide the answer.
+    private static func topEdgeOff(below bar: CGFloat) async -> [CGFloat]? {
+      let patch = CGRect(x: 8, y: 0, width: 32, height: 8), lower = bar + 20
       let configuration = WKSnapshotConfiguration()
-      configuration.rect = CGRect(x: 0, y: 0, width: web.bounds.width, height: 8)
-      configuration.snapshotWidth = NSNumber(value: Double(web.bounds.width))
-      let image = try? await web.takeSnapshot(configuration: configuration)
-      if grained { _ = await js("document.documentElement.setAttribute('data-grain', '')") }
-      guard let paper = model.colors.flatMap({ NSColor(hex: $0.paper) }), let image,
-        let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let seen = rep.colorAt(x: rep.pixelsWide / 2, y: 2)?.usingColorSpace(.sRGB),
-        let want = paper.usingColorSpace(.sRGB) else { return nil }
-      print("  top band seen \(Int(seen.redComponent * 255)),\(Int(seen.greenComponent * 255)),\(Int(seen.blueComponent * 255)) paper \(Int(want.redComponent * 255)),\(Int(want.greenComponent * 255)),\(Int(want.blueComponent * 255)) appearance \(NSApp.effectiveAppearance.name.rawValue)")
-      return [seen.redComponent - want.redComponent, seen.greenComponent - want.greenComponent, seen.blueComponent - want.blueComponent].map { abs($0 * 255) }
+      configuration.rect = CGRect(x: 0, y: 0, width: patch.maxX + patch.minX, height: lower + patch.height)
+      guard let image = try? await web.takeSnapshot(configuration: configuration), let tiff = image.tiffRepresentation,
+        let rep = NSBitmapImageRep(data: tiff) else { return nil }
+      let scale = CGFloat(rep.pixelsHigh) / configuration.rect.height
+      func mean(_ top: CGFloat) -> [CGFloat]? {
+        var sum: [CGFloat] = [0, 0, 0], count: CGFloat = 0
+        for y in Int(top * scale)..<Int((top + patch.height) * scale) {
+          for x in Int(patch.minX * scale)..<Int(patch.maxX * scale) {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            sum = [sum[0] + c.redComponent * 255, sum[1] + c.greenComponent * 255, sum[2] + c.blueComponent * 255]
+            count += 1
+          }
+        }
+        return count > 0 ? sum.map { $0 / count } : nil
+      }
+      guard let top = mean(patch.minY), let under = mean(lower) else { return nil }
+      return zip(top, under).map { abs($0 - $1) }
     }
     private static func selection() async -> String { await js("getSelection().toString()") as? String ?? "" }
     /// Pictures of this app's own windows only, never the rest of the screen.
@@ -672,7 +685,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await drag(await edge("The morning ferry"), await edge("marked its path.", end: true))
         await until("the selection tools open") { window.editor.tools.isVisible }
         let panel = window.editor.tools, glass = panel.frame.insetBy(dx: Metric.panelMargin, dy: Metric.panelMargin)
-        let box = await js("(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()") as? [Double] ?? [0, 0, 0, 0]
+        // Only rects with width: the editor's empty cursor buffers around hidden marks stand about 2 pt above the letters.
+        let box = await js("(() => { const r = [...getSelection().getRangeAt(0).getClientRects()].filter(r => r.width > 0); return [Math.min(...r.map(r => r.left)), Math.min(...r.map(r => r.top)), Math.max(...r.map(r => r.right)), Math.max(...r.map(r => r.bottom))]; })()") as? [Double] ?? [0, 0, 0, 0]
         let local = window.editor.local(ClientRect(left: box[0], top: box[1], right: box[2], bottom: box[3]))
         let text = window.window!.convertToScreen(web.convert(local, to: nil))
         let gap = min(abs(glass.minY - text.maxY), abs(text.minY - glass.maxY))
@@ -715,14 +729,28 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         let hit = frame.hitTest(frame.convert(middle, from: nil))
         expect(hit != nil && !hit!.isDescendant(of: page), "a click in the bar reaches \(String(describing: hit.map { Swift.type(of: $0) })), not the title bar")
       }),
-      ("the top edge: the band above the page is the paper colour", {
+      ("the top edge: the page runs to the top, with no separate band", {
         await model.call("note", ["id": "shore"])
         _ = await js("scrollTo(0, 0); 1")
+        if #available(macOS 26, *) {
+          expect(startupCovered == startupBar, "at startup the page was told \(String(describing: startupCovered)) for a toolbar \(startupBar) tall")
+          for appearance: NSAppearance.Name in [.aqua, .darkAqua, .aqua] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            await pause(600)
+            let told = await js(coveredTopScript) as? Double
+            expect(told == Double(window.editor.view.safeAreaInsets.top), "\(appearance.rawValue): the page was told \(String(describing: told))")
+          }
+        }
         NSApp.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["W1_BAND"] == "dark" ? .darkAqua : .aqua)
         await pause(600)
         if #available(macOS 26, *) {
-          let off = await bandOff()
-          expect(off != nil && off!.allSatisfy { $0 < 2 }, "the empty band above the page is not the paper colour: \(String(describing: off))")
+          let view = window.editor.view, bar = view.safeAreaInsets.top
+          expect(abs(web.frame.height - view.bounds.height) < 0.5 && web.obscuredContentInsets.top == 0,
+            "the page stops short of the top: web \(web.frame) in \(view.bounds), inset \(web.obscuredContentInsets.top)")
+          let covered = await js(coveredTopScript) as? Double
+          expect(bar > 0 && covered == Double(bar), "the page was told \(String(describing: covered)) for a toolbar \(bar) tall")
+          let off = await topEdgeOff(below: bar)
+          expect(off != nil && off!.allSatisfy { $0 < 2 }, "the page's top edge is not the colour of the page below it: \(String(describing: off))")
         }
       }),
       ("at the minimum width the selection bar and slash list stay inside the window", {

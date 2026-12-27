@@ -109,21 +109,36 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
 
   private var notWiderThanPane: NSLayoutConstraint?
   private var heldWidth: NSLayoutConstraint?
+  private var centered: NSLayoutConstraint?
+  private var leftEdge: NSLayoutConstraint?
 
-  /// While a sidebar, the note list or the inspector slides, the page keeps its width, centred and clipped by the pane,
-  /// so its text is not laid out again at every step. Releasing lays it out once.
-  func holdPageWidth(_ on: Bool) {
-    guard isViewLoaded, on != (heldWidth != nil), !on || web.frame.width > 0 else { return }
-    if on {
-      let held = web.widthAnchor.constraint(equalToConstant: web.frame.width)
-      notWiderThanPane?.isActive = false
-      held.isActive = true
-      heldWidth = held
-    } else {
-      heldWidth?.isActive = false
-      heldWidth = nil
-      notWiderThanPane?.isActive = true
+  /// While a sidebar, the note list or the inspector slides, the page keeps one width, clipped by the pane, so its text
+  /// is not laid out again at every step. It is centred, except `leftAligned`: the inspector leaves the pane's left edge
+  /// where it is, so a page held there stays still. `gaining` is what a closing column gives the pane: the page takes it
+  /// at once, so the pane never grows past the page and shows bare bands at its sides.
+  func holdPageWidth(gaining: CGFloat, leftAligned: Bool) {
+    guard isViewLoaded, web.frame.width > 0 else { return }
+    if let heldWidth {
+      heldWidth.constant += gaining
+      return
     }
+    let held = web.widthAnchor.constraint(equalToConstant: web.frame.width + gaining)
+    notWiderThanPane?.isActive = false
+    held.isActive = true
+    heldWidth = held
+    if leftAligned {
+      centered?.isActive = false
+      leftEdge?.isActive = true
+    }
+  }
+  /// Lays the page out once at the pane's width.
+  func releasePageWidth() {
+    guard let heldWidth else { return }
+    heldWidth.isActive = false
+    self.heldWidth = nil
+    notWiderThanPane?.isActive = true
+    leftEdge?.isActive = false
+    centered?.isActive = true
   }
 
   override func loadView() {
@@ -162,10 +177,13 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     if #available(macOS 26, *) { top = topOnEdge }
     let within = web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor)
     notWiderThanPane = within
+    let center = web.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+    centered = center
+    leftEdge = web.leftAnchor.constraint(equalTo: view.leftAnchor)
     view.clipsToBounds = true
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      web.centerXAnchor.constraint(equalTo: view.centerXAnchor), within,
+      center, within,
     ])
     // As wide as the pane, weakly: the page never sizes the pane.
     let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)
@@ -173,6 +191,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     fill.isActive = true
     self.view = view
     installNotices()
+    // WebKit insets the page under a toolbar by itself and draws a line and a flat fill there. Setting the inset
+    // once, to anything but zero, stops that; the page keeps its own text clear with `covered`.
+    if #available(macOS 26, *) {
+      web.obscuredContentInsets.top = 1
+      web.obscuredContentInsets.top = 0
+    }
     model.web = web
     model.received = { [weak self] in self?.handle($0) }
     load()
@@ -239,11 +263,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   override func viewDidLayout() {
     super.viewDidLayout()
-    if #available(macOS 26, *) {
-      // The text is inset past the toolbar, but the page's own background still shows under it.
-      let top = pageBelowToolbar ? 0 : view.safeAreaInsets.top
-      if web.obscuredContentInsets.top != top { web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0) }
-    }
+    // The page runs under the toolbar and keeps its own text clear of it.
+    if #available(macOS 26, *) { model.coveredTop = pageBelowToolbar ? 0 : view.safeAreaInsets.top }
   }
   func load() {
     slashPanel.hide()
@@ -260,10 +281,9 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
 
   // MARK: Places
 
-  private var inset: CGFloat { if #available(macOS 26, *) { web.obscuredContentInsets.top } else { 0 } }
   /// A rectangle reported by the page, in the web view's coordinates.
   func local(_ rect: ClientRect) -> NSRect {
-    NSRect(x: rect.left, y: rect.top + inset, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
+    NSRect(x: rect.left, y: rect.top, width: max(1, rect.right - rect.left), height: rect.bottom - rect.top)
   }
   private func screen(_ rect: NSRect) -> NSRect { view.window?.convertToScreen(web.convert(rect, to: nil)) ?? .zero }
   /// Under the start of the "/" text, or above it when there is no room below, and never over the line being typed or the
@@ -298,8 +318,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private var slashAbove: Bool?
   private var visibleText: NSRect {
     var area = web.bounds
-    area.origin.y += inset
-    area.size.height -= inset
+    area.origin.y += model.coveredTop
+    area.size.height -= model.coveredTop
     return screen(area)
   }
   private func place(_ panel: FloatingPanel, _ rect: ClientRect?, above: Bool, leading: Bool) {

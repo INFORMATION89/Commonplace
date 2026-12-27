@@ -240,7 +240,7 @@ struct TaskChips<Note: View>: View {
       }
       tracked(
         TaskMenuButton(items: more) { symbol(TaskChipWords.moreSymbol).accessibilityLabel(TaskChipWords.moreLabel) }
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(Color(nsColor: Metric.taskChipColor))
           .help(TaskChipWords.moreHelp), 4)
       if fit.note {
         // Its least width is what is asked for, so it is shortened before it is given up.
@@ -266,7 +266,7 @@ struct TaskChips<Note: View>: View {
           if let words, shown { Text(words) }
         }
       }
-      .foregroundStyle(words == nil ? AnyShapeStyle(.tertiary) : warns ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+      .foregroundStyle(words != nil && warns ? Color.red : Color(nsColor: Metric.taskChipColor))
       .contentTransition(.opacity)
       .disabled(!enabled)
       .help(help)

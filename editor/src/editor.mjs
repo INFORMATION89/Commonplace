@@ -1,4 +1,5 @@
 import { EditorState, EditorSelection, Compartment, Transaction } from "@codemirror/state";
+import { covered, setCovered, clearOfCovered, pageKeys } from "./covered.mjs";
 import { Direction, EditorView, drawSelection, keymap } from "@codemirror/view";
 import { history, historyKeymap, standardKeymap, deleteGroupBackward, insertNewline, isolateHistory, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { markdown, markdownLanguage, insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
@@ -144,7 +145,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, struckSelection,
+      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, clearOfCovered, struckSelection,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -178,7 +179,7 @@ export class Writing {
         { mac: "Ctrl-b", run: () => this.crossMarker(false, false) }, { mac: "Ctrl-f", run: () => this.crossMarker(true, false) },
         { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: () => this.leaveLine(false), shift: () => this.leaveLine(true) },
         { key: "Mod-Backspace", mac: "Alt-Backspace", run: () => this.deleteStyledWord() },
-        ...historyKeymap, ...standardKeymap,
+        ...historyKeymap, ...pageKeys, ...standardKeymap,
       ]),
     ];
   }
@@ -262,17 +263,26 @@ export class Writing {
     this.clearSearch();
     this.publish();
   }
-  // First row of text in the window and its offset, to survive any reflow. The
+  // How much of the page the app's toolbar and panels now lie over. The reading place is kept below them.
+  cover(sizes) {
+    const place = window.scrollY > 0 ? this.anchor() : null;
+    if (!setCovered(sizes)) return;
+    this.view.requestMeasure();
+    if (place) this.restore(place);
+    this.publish();
+  }
+  // First row of text in view and its offset below the covered top, to survive any reflow. The
   // row, not its paragraph: a long paragraph may begin far above the window.
   anchor() {
     const { view } = this, { doc } = view.state, x = view.contentDOM.getBoundingClientRect().left;
-    const block = view.lineBlockAtHeight(Math.max(0, -view.documentTop));
+    const { top } = covered;
+    const block = view.lineBlockAtHeight(Math.max(0, top - view.documentTop));
     // Half a row at a time, so that none is passed over.
-    const step = view.defaultLineHeight / 2, shown = pos => doc.lineAt(pos).text.trim() && view.coordsAtPos(pos, 1)?.bottom > 0;
+    const step = view.defaultLineHeight / 2, shown = pos => doc.lineAt(pos).text.trim() && view.coordsAtPos(pos, 1)?.bottom > top;
     let from = block.from;
-    for (let y = 0; y < window.innerHeight && !shown(from); y += step) from = Math.max(from, view.posAtCoords({ x, y }, false));
+    for (let y = top; y < window.innerHeight && !shown(from); y += step) from = Math.max(from, view.posAtCoords({ x, y }, false));
     // The top of the text itself, because that is what scrolling to it aligns.
-    return { from, offset: view.coordsAtPos(from, 1)?.top ?? view.documentTop + view.lineBlockAt(from).top };
+    return { from, offset: (view.coordsAtPos(from, 1)?.top ?? view.documentTop + view.lineBlockAt(from).top) - top };
   }
   // Put the remembered line back where it was, even when it began above the
   // window (a negative offset). Lines out of sight have estimated heights, so
@@ -282,7 +292,7 @@ export class Writing {
     for (let pass = 0; pass < reading.restorePasses; pass++) {
       view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: offset }) });
       const top = view.coordsAtPos(at, 1)?.top;
-      if (top !== undefined && Math.abs(top - offset) <= 1) break;
+      if (top !== undefined && Math.abs(top - covered.top - offset) <= 1) break;
     }
   }
 

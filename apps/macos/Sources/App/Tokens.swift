@@ -40,6 +40,9 @@ enum Metric {
   static let taskLine: CGFloat = 16
   static let taskSymbol: CGFloat = 16
   static let taskSymbolGap: CGFloat = 3
+  /// A task's date, reminder, repeat and more buttons, set or empty: an empty one has no words beside it.
+  /// Tertiary was too faint to find.
+  static let taskChipColor = NSColor.secondaryLabelColor
   static let taskChipGap: CGFloat = 8
   /// The note list's lines. A note row is its lines of text plus this padding above and below (less in Compact). A
   /// heading stays short: the system's inset table adds its own space above each later one.

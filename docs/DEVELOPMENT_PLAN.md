@@ -64,7 +64,7 @@ Continue developing the original List while researching Canvas. Both remain avai
 
 ### Current order: Mac 1.0 first (2026-12-25)
 
-[D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator) fixes the Mac 1.0 list, the one-week Mac freeze that follows, the Android then Windows order and what moves to 1.1. It wins over the roadmap below where they differ.
+[D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator) fixes the Mac 1.0 list, the one-week Mac freeze that follows, the Android then Windows order and what moves to 1.1. Its 2026-12-26 addendum adds manual note-text sync on the Mac through PSC. The order is now: toolbar work, the binder and book rename, Mac sync, note mentions (safety plan to the owner first), full checks. Attachment, `library.json`, look and pin sync wait for 1.1. It wins over the roadmap below where they differ.
 
 ## 1. Product delivery roadmap (active order)
 

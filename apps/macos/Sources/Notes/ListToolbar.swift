@@ -63,6 +63,23 @@ enum ListToolbar {
         return Plan(remove: remove, insertAt: insertAt, insert: wanted)
     }
 
+    static let space = "NSToolbarSpaceItem"
+
+    /// The end of the toolbar beside the inspector button. It marks the inspector's edge with `divider` and a flexible space;
+    /// beside a closed inspector that is not full height (full screen) the system draws that marker as a stray line that
+    /// takes room, so a plain space stands there instead. Nil when `current` is already right.
+    static func inspectorEnd(current: [String], divider: String, button: String, plainSpace: Bool) -> Plan? {
+        if plainSpace {
+            guard let at = current.firstIndex(of: divider) else { return nil }
+            let followed = at + 1 < current.count && current[at + 1] == flexibleSpace
+            return Plan(remove: followed ? [at + 1, at] : [at], insertAt: at, insert: [space])
+        }
+        guard !current.contains(divider), let at = current.firstIndex(of: button), at > 0,
+            current[at - 1] == space
+        else { return nil }
+        return Plan(remove: [at - 1], insertAt: at - 1, insert: [divider, flexibleSpace])
+    }
+
     /// Whether a toolbar item the person drags may land at `index`: not between the sidebar toggle and the list divider,
     /// which is the list's own place.
     static func allowsInsertion(
