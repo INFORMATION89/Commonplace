@@ -12,8 +12,9 @@ settings:
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
     SWIFT_INCLUDE_PATHS: '"$(SRCROOT)/build/generated/include" "$(SRCROOT)/build/psc/include"'
     # XcodeGen adds a framework search path for the embedded dylib. The
-    # app and test linkers also need the library path for -lcommonplace_ffi.
-    LIBRARY_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/build/core"'
+    # app and test linkers also need the library paths, for -lcommonplace_ffi
+    # and for PSC's static -lpsc_ffi.
+    LIBRARY_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/build/core" "$(SRCROOT)/build/psc"'
     # Development builds: ad-hoc signed, not sandboxed. See README.md.
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
