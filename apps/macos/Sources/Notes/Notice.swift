@@ -107,6 +107,8 @@ enum SaveState: Equatable {
     private func schedule() {
         dismissing?.cancel()
         guard let shown = current else { return }
+        // An Undo that was refused while writes were held waits for the release, however long that takes.
+        if shown.title == NotesModel.busyTitle, shown.undo != nil { return }
         let number = showing
         let wait = AppConfig.messageTime(shown)
         dismissing = Task { [sleep] in

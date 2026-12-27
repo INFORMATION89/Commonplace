@@ -391,23 +391,77 @@ final class NotesModel {
     /// Told after writes are let through again. Quick Sticky saves what it kept.
     var writesReleased: () -> Void = {}
 
-    /// Stops every change to the Library. It takes its turn, so a job already running finishes first.
-    func holdWrites() async { await enqueue { self.store.gate.hold() } }
+    /// Saves Quick Sticky before a hold. False when its words could not be put in their note.
+    var saveBeforeHold: () async -> Bool = { true }
+
+    /// Text a page restart took off the screen while writes were held: it goes to its note on release.
+    private var heldTexts: [(note: Open, text: String)] = []
+
+    /// Stops every change to the Library. It takes its turn, so a job already running finishes first, and it saves
+    /// what is still unsaved before holding. False, with nothing held, when that save fails.
+    @discardableResult func holdWrites() async -> Bool {
+        guard await saveBeforeHold() else { return false }
+        var held = false
+        await enqueue {
+            if self.open != nil, !self.store.gate.isHeld {
+                guard await self.performSave().isSafe else { return }
+            }
+            self.store.gate.hold()
+            held = true
+        }
+        return held
+    }
 
     /// Lets writes through, and saves what stayed in memory meanwhile.
     func releaseWrites() async {
         await enqueue {
             self.store.gate.release()
-            if self.notice?.title == Self.busyTitle { self.dismissNotice() }
+            // An Undo refused meanwhile is offered again; a bare busy message just goes.
+            let refused = self.notice?.title == Self.busyTitle ? self.notice : nil
+            if refused != nil { self.dismissNotice() }
+            self.saveHeldTexts()
             if self.open != nil {
-                _ = await self.performSave(applyingTitle: self.titleUnwritten)
+                if await self.performSave(applyingTitle: self.titleUnwritten) == .clean {
+                    await self.reloadOpenNote()
+                }
             } else if let looks = self.looksPending {
                 self.saveLooks(looks)
             }
             // Owed pins are tried again as the list is read.
             self.attempt("Your notes could not be listed") { try self.reloadList() }
+            if let undo = refused?.undo {
+                if self.notice == nil {
+                    self.notice = Notice(
+                        kind: .info, title: "Ready again", message: "You can undo now.", undo: undo)
+                } else if self.notice?.undo == nil {
+                    self.notice?.undo = undo
+                }
+            }
         }
         writesReleased()
+    }
+
+    /// Against the version each was typed on, so a note that changed since keeps both.
+    private func saveHeldTexts() {
+        let waiting = heldTexts
+        heldTexts = []
+        for held in waiting {
+            do {
+                switch try store.save(held.note.meta.id, text: held.text, baseHash: held.note.hash) {
+                case .saved(let note): tasksSaved(note, was: held.note.meta.id)
+                case .conflict(let copy):
+                    notice = Notice(
+                        kind: .warning, title: "This note changed outside the app",
+                        message: "Your version was saved as a separate note, “\(copy.meta.title)”.")
+                    tasksChanged(held.note.meta.id, copy.meta.id)
+                }
+            } catch {
+                // The recovery copy made at the restart still has it.
+                notice = Notice(
+                    kind: .error, title: "Your text was not put back in its note",
+                    message: "It is kept in the recovery folder. " + describe(error))
+            }
+        }
     }
 
     static let busyTitle = "Your notes are busy"
@@ -2139,7 +2193,9 @@ final class NotesModel {
     ) async {
         guard let current = open else { return }
         // Text from a failed save is in no file: it goes to a recovery copy before anything is reset.
+        let owed = store.gate.isHeld ? unsavedCopy?.text : nil
         let kept = writeRecoveryCopy()
+        if let owed { heldTexts.append((current, owed)) }
         page.restart()
         dropStuckLooks()
         var note: NoteContent?
@@ -2252,6 +2308,12 @@ final class NotesModel {
                         kind: .error, title: "The editor is not answering",
                         message:
                             "What you typed in the last moments may not be saved. Quit again to leave anyway."
+                    )
+                } else if self.store.gate.isHeld, self.unsavedCopy != nil || !self.heldTexts.isEmpty {
+                    Notice(
+                        kind: .warning, title: Self.busyTitle,
+                        message: "What you typed is not in the note yet. Quit again to leave anyway; "
+                            + "a copy is kept in the recovery folder."
                     )
                 } else if self.titleUnwritten {
                     Notice(
@@ -3724,33 +3786,37 @@ final class NotesModel {
             self.tasksMayHaveChanged?()
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.
-            guard self.open != nil, await self.performSave() == .clean, let current = self.open else {
-                return
-            }
-            do {
-                let latest = try self.store.read(current.meta.id)
-                if latest.hash != current.hash {
-                    _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
-                } else if latest.meta.path != current.meta.path {
-                    // Moved or renamed outside the app: the window's path follows.
-                    self.open?.meta = latest.meta
-                    if latest.meta.title != current.meta.title {
-                        await self.page.adopt(
-                            session: current.session, id: latest.meta.id, title: latest.meta.title,
-                            hash: latest.hash)
-                    }
-                } else if latest.meta.title != current.meta.title {
-                    self.open?.meta = latest.meta
+            guard self.open != nil, await self.performSave() == .clean else { return }
+            await self.reloadOpenNote()
+        }
+    }
+
+    /// Loads the open note again if its file changed, and closes it if it is gone. Only with nothing unsaved.
+    private func reloadOpenNote() async {
+        guard let current = open else { return }
+        do {
+            let latest = try self.store.read(current.meta.id)
+            if latest.hash != current.hash {
+                _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
+            } else if latest.meta.path != current.meta.path {
+                // Moved or renamed outside the app: the window's path follows.
+                self.open?.meta = latest.meta
+                if latest.meta.title != current.meta.title {
                     await self.page.adopt(
                         session: current.session, id: latest.meta.id, title: latest.meta.title,
                         hash: latest.hash)
                 }
-            } catch VaultError.NotFound {
-                await self.closeGone(current)
-            } catch {
-                self.notice = Notice(
-                    kind: .error, title: "The open note could not be read", message: self.describe(error))
+            } else if latest.meta.title != current.meta.title {
+                self.open?.meta = latest.meta
+                await self.page.adopt(
+                    session: current.session, id: latest.meta.id, title: latest.meta.title,
+                    hash: latest.hash)
             }
+        } catch VaultError.NotFound {
+            await self.closeGone(current)
+        } catch {
+            self.notice = Notice(
+                kind: .error, title: "The open note could not be read", message: self.describe(error))
         }
     }
 

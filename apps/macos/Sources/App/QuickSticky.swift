@@ -56,6 +56,7 @@ final class QuickPanel: NSPanel {
     notes.papersChanged = { [weak self] in self?.repaint() }
     notes.claim = { [weak self] in await self?.handOver($0) }
     notes.writesReleased = { [weak self] in self?.saveAfterHold() }
+    notes.saveBeforeHold = { [weak self] in await self?.saveBeforeHold() ?? true }
     // Once another window of the app is used, closing this one has no other app to go back to.
     NotificationCenter.default.addObserver(
       self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -174,6 +175,15 @@ final class QuickPanel: NSPanel {
       retire()
       present(draft)
     }
+  }
+
+  /// Writes are about to be held: what was typed goes into its note first. False when it could not.
+  private func saveBeforeHold() async -> Bool {
+    guard let session else { return true }
+    saving?.cancel()
+    let outcome = await session.settle()
+    guard self.session === session else { return true }
+    return report(outcome) && !session.isBehind
   }
 
   /// Writes were held: what waited is saved now. A closed window whose text is in the note ends its capture.
