@@ -33,9 +33,11 @@ struct SignInCode: Equatable {
     private let budget: UInt64
     private var client: Psc?
 
-    /// Test hooks: between the two passes, and after PSC returns while writes are still held.
+    /// Test hooks: between the two passes, after PSC returns while writes are still held, and before a
+    /// connection that is not cancelled yet is completed.
     var beforeSecondPass: () async -> Void = {}
     var afterSync: () async -> Void = {}
+    var beforeCompleteConnect: () async -> Void = {}
     /// Told when anything a screen would show changes.
     var changed: () -> Void = {}
 
@@ -140,6 +142,7 @@ struct SignInCode: Equatable {
                 }
                 showCode(SignInCode(page: url, code: code))
             }
+            await beforeCompleteConnect()
             _ = try await new.completeConnect(response: Self.response(wanted, createNew: createNew))
             guard attempt == connectAttempt else {
                 // Cancelled, and it went through all the same: nothing is left connected.
