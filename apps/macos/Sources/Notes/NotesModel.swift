@@ -386,6 +386,102 @@ final class NotesModel {
     /// Waits until everything queued so far has finished.
     func idle() async { await enqueue {} }
 
+    // MARK: Holding writes
+
+    /// Told after writes are let through again. Quick Sticky saves what it kept.
+    var writesReleased: () -> Void = {}
+
+    /// Saves Quick Sticky before a hold. False when its words could not be put in their note.
+    var saveBeforeHold: () async -> Bool = { true }
+
+    /// Text a page restart took off the screen while writes were held: it goes to its note on release.
+    private var heldTexts: [(note: Open, text: String)] = []
+
+    /// Stops every change to the Library. It takes its turn, so a job already running finishes first, and it saves
+    /// what is still unsaved before holding. False, with nothing held, when that save fails.
+    @discardableResult func holdWrites() async -> Bool {
+        guard await saveBeforeHold() else { return false }
+        var held = false
+        await enqueue {
+            if self.open != nil, !self.store.gate.isHeld {
+                guard await self.performSave().isSafe else { return }
+            }
+            self.store.gate.hold()
+            held = true
+        }
+        return held
+    }
+
+    /// Lets writes through, and saves what stayed in memory meanwhile.
+    func releaseWrites() async {
+        await enqueue {
+            self.store.gate.release()
+            // An Undo refused meanwhile is offered again; a bare busy message just goes.
+            let refused = self.notice?.title == Self.busyTitle ? self.notice : nil
+            if refused != nil { self.dismissNotice() }
+            self.saveHeldTexts()
+            if self.open != nil {
+                if await self.performSave(applyingTitle: self.titleUnwritten) == .clean {
+                    await self.reloadOpenNote()
+                }
+            } else if let looks = self.looksPending {
+                self.saveLooks(looks)
+            }
+            // Owed pins are tried again as the list is read.
+            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            if let undo = refused?.undo {
+                if self.notice == nil {
+                    self.notice = Notice(
+                        kind: .info, title: "Ready again", message: "You can undo now.", undo: undo)
+                } else if self.notice?.undo == nil {
+                    self.notice?.undo = undo
+                }
+            }
+        }
+        writesReleased()
+    }
+
+    /// Against the version each was typed on, so a note that changed since keeps both.
+    private func saveHeldTexts() {
+        let waiting = heldTexts
+        heldTexts = []
+        for held in waiting {
+            do {
+                switch try store.save(held.note.meta.id, text: held.text, baseHash: held.note.hash) {
+                case .saved(let note): tasksSaved(note, was: held.note.meta.id)
+                case .conflict(let copy):
+                    notice = Notice(
+                        kind: .warning, title: "This note changed outside the app",
+                        message: "Your version was saved as a separate note, “\(copy.meta.title)”.")
+                    tasksChanged(held.note.meta.id, copy.meta.id)
+                }
+            } catch {
+                // The recovery copy made at the restart still has it.
+                notice = Notice(
+                    kind: .error, title: "Your text was not put back in its note",
+                    message: "It is kept in the recovery folder. " + describe(error))
+            }
+        }
+    }
+
+    static let busyTitle = "Your notes are busy"
+
+    static func busyNotice(
+        _ message: String = "Nothing was changed. Try again in a moment.", undo: Notice.Undo? = nil
+    )
+        -> Notice
+    {
+        Notice(kind: .warning, title: busyTitle, message: message, undo: undo)
+    }
+
+    /// True while writes are held, with the person told. An action that would write more than once asks this
+    /// before it starts. An Undo on offer stays on offer.
+    func refusedWhileHeld(keeping undo: Notice.Undo? = nil) -> Bool {
+        guard store.gate.isHeld else { return false }
+        notice = Self.busyNotice(undo: undo ?? notice?.undo)
+        return true
+    }
+
     // MARK: Starting
 
     /// Lists the notes and reopens the one that was open last time, where the person was.
@@ -840,6 +936,7 @@ final class NotesModel {
     }
 
     private func performAddTask(_ line: String, to target: String?) async -> TaskAdded {
+        if store.gate.isHeld { return .notAdded("Your notes are busy. Try again in a moment.") }
         do {
             let remembered = tasksNoteID()
             let file = try store.noteFiles().first {
@@ -950,6 +1047,11 @@ final class NotesModel {
     /// Puts a completed repeat back. The line is found by exactly what was left there, never by position.
     private func undoTask(_ note: String, before: String, after: String) async {
         let mark = messages.showing
+        var refused = false
+        await enqueue {
+            refused = self.refusedWhileHeld(keeping: .task(note: note, before: before, after: after))
+        }
+        guard !refused else { return }
         await openNote(note)
         await enqueue { _ = await self.performSave() }
         guard let current = open, current.meta.id == note, let text = try? store.read(note).text else {
@@ -1043,6 +1145,7 @@ final class NotesModel {
     private func performRewrite(
         _ id: String, line number: Int, from old: String, to new: String, undoing: Bool = false
     ) async -> Bool {
+        guard !refusedWhileHeld() else { return false }
         let key = "\(id):\(number)"
         rewrites[key] = new
         defer { rewrites[key] = nil }
@@ -1121,6 +1224,8 @@ final class NotesModel {
     /// Puts a renamed task's old words back, when its line still reads as it was left.
     private func undoRename(_ note: String, line: Int, before: String, after: String) async {
         await enqueue {
+            let offer = Notice.Undo.taskTitle(note: note, line: line, before: before, after: after)
+            guard !self.refusedWhileHeld(keeping: offer) else { return }
             _ = await self.performRewrite(note, line: line, from: after, to: before, undoing: true)
         }
     }
@@ -1212,6 +1317,7 @@ final class NotesModel {
     private func performTaskWrite(_ id: String, refusal title: String, _ change: (String) -> TaskWrite) async
         -> String?
     {
+        guard !refusedWhileHeld() else { return nil }
         if let refusal = await claim(id) {
             notice = refusal
             return nil
@@ -1273,6 +1379,7 @@ final class NotesModel {
     private func undoTaskDelete(_ id: String, _ removal: TaskRemoval) async {
         let offer = Notice.Undo.taskDelete(note: id, removal: removal)
         await enqueue {
+            guard !self.refusedWhileHeld(keeping: offer) else { return }
             let written = await self.performTaskWrite(id, refusal: "The task was not put back") { text in
                 guard let next = removal.restored(in: text) else {
                     return .refuse(
@@ -1312,6 +1419,15 @@ final class NotesModel {
             // The row may be left over: its note can be gone by now.
             guard let current = self.open, current.meta.id == item.noteID else {
                 return self.tasksChanged(item.noteID)
+            }
+            if self.refusedWhileHeld() {
+                // A box checked in the page waits for an answer: the line as it is.
+                if let request {
+                    _ = await self.page.setTaskLine(
+                        session: current.session, revision: self.reported, line: item.task.number,
+                        text: item.task.line, replacement: item.task.line, undo: undo, request: request)
+                }
+                return
             }
             // Nor is a line changed in text the file no longer holds: saving that would only make a copy.
             guard (try? self.store.read(item.noteID))?.hash == current.hash else {
@@ -1429,6 +1545,7 @@ final class NotesModel {
     }
 
     private func performNewNote(in place: String?, sticky: Bool = false) async {
+        guard !refusedWhileHeld() else { return }
         let folder = place ?? newNoteFolder
         // New Note Here on another binder or book goes there first, so Back returns.
         // From Tasks the note is a loose one, and Back returns to them.
@@ -1491,7 +1608,9 @@ final class NotesModel {
     /// Saves what is open before it is left, always asking the page: the app's own record can lag behind it.
     /// True when it is safe to go on.
     private func leave() async -> Bool {
-        await performSave().isSafe
+        let safe = await performSave().isSafe
+        if !safe { _ = refusedWhileHeld() }
+        return safe
     }
 
     /// Everything about the open note that a failed hand-over puts back.
@@ -1808,7 +1927,12 @@ final class NotesModel {
     @discardableResult
     func save() async -> SaveOutcome {
         var outcome = SaveOutcome.clean
-        await enqueue { outcome = await self.performSave() }
+        await enqueue {
+            outcome = await self.performSave()
+            if !outcome.isSafe, self.store.gate.isHeld {
+                self.notice = Self.busyNotice("Your text is not saved yet. It saves by itself in a moment.")
+            }
+        }
         return outcome
     }
 
@@ -1862,7 +1986,11 @@ final class NotesModel {
         } else {
             outcome = await writeNote(current, taken)
         }
-        guard outcome.isSafe else { return outcome }
+        guard outcome.isSafe else {
+            // A title typed during a hold is renamed to on release, after the text.
+            if applyingTitle, store.gate.isHeld, taken.title != nil { titleUnwritten = true }
+            return outcome
+        }
         let moved = outcome == .saved && open?.meta.id != current.meta.id
         if applyingTitle {
             titleUnwritten = false
@@ -1931,6 +2059,9 @@ final class NotesModel {
             // Its tasks and any waiting reminder name the note.
             tasksChanged(meta.id)
             return true
+        } catch is LibraryBusy {
+            state = .failed
+            return false
         } catch {
             notice = Notice(kind: .error, title: "The note was not renamed", message: describe(error))
             state = .failed
@@ -1984,6 +2115,11 @@ final class NotesModel {
                 tasksChanged(current.meta.id, copy.meta.id)
                 return .conflict
             }
+        } catch is LibraryBusy {
+            // Not a failure to tell of: the text waits in memory, marked unsaved, and saves on release.
+            unsavedCopy = UnsavedCopy(session: current.session, text: taken.text)
+            state = .failed
+            return .failed
         } catch {
             unsavedCopy = UnsavedCopy(session: current.session, text: taken.text)
             state = .failed
@@ -2015,6 +2151,8 @@ final class NotesModel {
                     message: "Looks changed in this note since then are not kept. "
                         + "Open another note and come back to continue.")
             }
+        } catch is LibraryBusy {
+            looksPending = text
         } catch {
             looksPending = text
             notice = Notice(kind: .warning, title: "Looks could not be saved", message: describe(error))
@@ -2022,6 +2160,8 @@ final class NotesModel {
     }
 
     private func loadLooks() -> String {
+        // Looks still waiting for the hold to end are newer than the file.
+        if store.gate.isHeld, let looksPending { return looksPending }
         do {
             let file = try store.readLooks()
             looksBase = file.hash
@@ -2053,7 +2193,9 @@ final class NotesModel {
     ) async {
         guard let current = open else { return }
         // Text from a failed save is in no file: it goes to a recovery copy before anything is reset.
+        let owed = store.gate.isHeld ? unsavedCopy?.text : nil
         let kept = writeRecoveryCopy()
+        if let owed { heldTexts.append((current, owed)) }
         page.restart()
         dropStuckLooks()
         var note: NoteContent?
@@ -2167,6 +2309,12 @@ final class NotesModel {
                         message:
                             "What you typed in the last moments may not be saved. Quit again to leave anyway."
                     )
+                } else if self.store.gate.isHeld, self.unsavedCopy != nil || !self.heldTexts.isEmpty {
+                    Notice(
+                        kind: .warning, title: Self.busyTitle,
+                        message: "What you typed is not in the note yet. Quit again to leave anyway; "
+                            + "a copy is kept in the recovery folder."
+                    )
                 } else if self.titleUnwritten {
                     Notice(
                         kind: .error, title: "The new title was not saved",
@@ -2232,6 +2380,7 @@ final class NotesModel {
     func deleteOpenNote() async {
         let session = open?.session
         await enqueue {
+            guard !self.refusedWhileHeld() else { return }
             guard let session, let gone = await self.deleteOpen(session) else { return }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             self.notice = Notice(
@@ -2244,6 +2393,7 @@ final class NotesModel {
     /// saved and closed first, as for a single delete; the others are moved straight to Recently Deleted.
     func deleteNotes(_ ids: [String]) async {
         await enqueue {
+            guard !self.refusedWhileHeld() else { return }
             var gone: [DeletedNote] = []
             var failure: Error?
             for id in ids {
@@ -2309,6 +2459,7 @@ final class NotesModel {
     }
 
     private func performDeleteFolder(_ plan: FolderDeletion) async -> FolderDeletion? {
+        guard !refusedWhileHeld() else { return nil }
         let path = plan.path
         let failed = "Nothing was deleted"
         func refuse(_ message: String) -> FolderDeletion? {
@@ -2453,6 +2604,7 @@ final class NotesModel {
 
     private func undoFolderDelete(_ removal: FolderRemoval) async {
         await enqueue {
+            guard !self.refusedWhileHeld(keeping: .folderDelete(removal)) else { return }
             // A folder that cannot be made again is made by its notes' restore, or stays gone.
             for folder in removal.folders.reversed() { try? self.store.ensureFolder(folder) }
             var failed = 0
@@ -2518,6 +2670,7 @@ final class NotesModel {
     /// line is first given that one line (and nothing else), only because it is being pinned.
     func setPinned(_ id: String, _ pin: Bool) async {
         await enqueue {
+            guard !self.refusedWhileHeld() else { return }
             self.owedPins.remove(id)
             var wroteID = false
             // The menu can name the open note, or one the list is not showing: its file says whether it has an id.
@@ -2652,25 +2805,30 @@ final class NotesModel {
     /// Brings back a deleted note; `thenOpen` also shows it. Only a plain open can be replaced by a later one.
     func restore(_ deletionId: String, thenOpen: Bool) async {
         await enqueue {
-            // Only a folder the restore makes again takes its role back: one already there is the person's own now.
-            let entry = (try? self.store.listDeleted())?.first { $0.deletionId == deletionId }
-            let names = entry.map { NoteFolders(path: $0.path).names } ?? []
-            let missing = Set(
-                names.indices.map { names[...$0].joined(separator: "/") }
-                    .filter { self.store.folderState($0) == .no })
-            var meta: NoteMeta?
-            self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
-            if meta != nil { self.giveBack(self.places.removedRoles().filter { missing.contains($0.key) }) }
-            self.attempt("Your notes could not be listed") {
-                try self.reloadDeleted()
-                try self.reloadList()
-            }
-            if let meta { self.tasksChanged(meta.id) }
-            self.dropFromUndo(deletionId)
-            guard thenOpen, let meta else { return }
-            self.showingDeleted = false
-            await self.performOpen(meta.id, place: nil)
+            guard !self.refusedWhileHeld() else { return }
+            await self.performRestore(deletionId, thenOpen: thenOpen)
         }
+    }
+
+    private func performRestore(_ deletionId: String, thenOpen: Bool) async {
+        // Only a folder the restore makes again takes its role back: one already there is the person's own now.
+        let entry = (try? self.store.listDeleted())?.first { $0.deletionId == deletionId }
+        let names = entry.map { NoteFolders(path: $0.path).names } ?? []
+        let missing = Set(
+            names.indices.map { names[...$0].joined(separator: "/") }
+                .filter { self.store.folderState($0) == .no })
+        var meta: NoteMeta?
+        self.attempt("The note was not restored") { meta = try self.store.restore(deletionId) }
+        if meta != nil { self.giveBack(self.places.removedRoles().filter { missing.contains($0.key) }) }
+        self.attempt("Your notes could not be listed") {
+            try self.reloadDeleted()
+            try self.reloadList()
+        }
+        if let meta { self.tasksChanged(meta.id) }
+        self.dropFromUndo(deletionId)
+        guard thenOpen, let meta else { return }
+        self.showingDeleted = false
+        await self.performOpen(meta.id, place: nil)
     }
 
     /// The Undo drops an entry that has left Recently Deleted; it stays while others of its batch are there.
@@ -2689,12 +2847,18 @@ final class NotesModel {
         guard case .delete(let ids)? = notice?.undo, !ids.isEmpty else { return }
         // Cleared first, so a second click restores nothing more while these run.
         notice = nil
-        for (index, id) in ids.enumerated() { await restore(id, thenOpen: index == ids.count - 1) }
+        await enqueue {
+            guard !self.refusedWhileHeld(keeping: .delete(deletionIds: ids)) else { return }
+            for (index, id) in ids.enumerated() {
+                await self.performRestore(id, thenOpen: index == ids.count - 1)
+            }
+        }
     }
 
     /// Removes a deleted note for good. The caller asks the user first.
     func purge(_ deletionId: String) async {
         await enqueue {
+            guard !self.refusedWhileHeld() else { return }
             self.attempt("The note was not permanently deleted") {
                 try self.store.purge(deletionId)
                 self.dropFromUndo(deletionId)
@@ -2792,6 +2956,8 @@ final class NotesModel {
     /// For Quick Sticky's own note. Not queued, because a hand-over runs inside the queue; it shows no message and
     /// offers no Undo in the main window.
     func markQuickSticky(_ id: String, tint: String?) -> Bool {
+        // Tried again with Quick Sticky's next save.
+        guard !store.gate.isHeld else { return false }
         guard performSetSticky(id, true) else { return false }
         guard let tint else { return true }
         return writeDetails("The sticky’s color was not saved") {
@@ -2903,6 +3069,7 @@ final class NotesModel {
     private func performCreate(_ role: LibraryRoles.Role, named name: String, under binder: String) async
         -> String?
     {
+        guard !refusedWhileHeld() else { return nil }
         let kind = role == .book ? "notebook" : "section"
         let failed = "The \(kind) was not created"
         guard let folder = LibraryRoles.folderName(name) else {
@@ -3033,6 +3200,7 @@ final class NotesModel {
 
     /// `undoing` is set when this move takes an earlier one back; its offer stays if this one does not happen.
     private func performMove(_ id: String, to destination: String, undoing: Notice.Undo? = nil) async {
+        guard !refusedWhileHeld(keeping: undoing) else { return }
         let wasOpen = openID == id
         // A warning from the save before the move (such as the looks not being written) is not replaced by success.
         var earlier: Notice?
@@ -3135,6 +3303,7 @@ final class NotesModel {
 
     private func performMoveContainer(_ path: String, toParent parent: String, as name: String) async -> Bool
     {
+        guard !refusedWhileHeld() else { return false }
         defer { refreshMoveRecord() }
         // The core compares names by bytes, so the folders are named as the disk spells them ("Café" can be written two
         // ways; Swift treats them as equal, the core does not).
@@ -3459,6 +3628,7 @@ final class NotesModel {
     /// allowed, on the person's explicit choice.
     func finishUnfinishedMove(replacingLabelsAtOldPlace: Bool = false) async {
         await enqueue {
+            guard !self.refusedWhileHeld() else { return }
             defer { self.refreshMoveRecord() }
             guard let text = (try? self.store.readPendingMove()) ?? nil, let move = PendingMove(text: text),
                 LibraryRoles.isPlainFolder(move.from), LibraryRoles.isPlainFolder(move.to)
@@ -3549,6 +3719,7 @@ final class NotesModel {
         case .sticky(let id, let was):
             notice = nil
             await enqueue {
+                guard !self.refusedWhileHeld(keeping: .sticky(id: id, was: was)) else { return }
                 if self.performSetSticky(id, was) {
                     self.attempt("Your notes could not be listed") { try self.reloadList() }
                 }
@@ -3564,7 +3735,11 @@ final class NotesModel {
             await undoTask(note, before: before, after: after)
         case .folder(let path, let parent, let name):
             notice = nil
-            await enqueue { _ = await self.performMoveContainer(path, toParent: parent, as: name) }
+            await enqueue {
+                guard !self.refusedWhileHeld(keeping: .folder(path: path, toParent: parent, name: name))
+                else { return }
+                _ = await self.performMoveContainer(path, toParent: parent, as: name)
+            }
         case .folderDelete(let removal):
             notice = nil
             await undoFolderDelete(removal)
@@ -3611,33 +3786,37 @@ final class NotesModel {
             self.tasksMayHaveChanged?()
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.
-            guard self.open != nil, await self.performSave() == .clean, let current = self.open else {
-                return
-            }
-            do {
-                let latest = try self.store.read(current.meta.id)
-                if latest.hash != current.hash {
-                    _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
-                } else if latest.meta.path != current.meta.path {
-                    // Moved or renamed outside the app: the window's path follows.
-                    self.open?.meta = latest.meta
-                    if latest.meta.title != current.meta.title {
-                        await self.page.adopt(
-                            session: current.session, id: latest.meta.id, title: latest.meta.title,
-                            hash: latest.hash)
-                    }
-                } else if latest.meta.title != current.meta.title {
-                    self.open?.meta = latest.meta
+            guard self.open != nil, await self.performSave() == .clean else { return }
+            await self.reloadOpenNote()
+        }
+    }
+
+    /// Loads the open note again if its file changed, and closes it if it is gone. Only with nothing unsaved.
+    private func reloadOpenNote() async {
+        guard let current = open else { return }
+        do {
+            let latest = try self.store.read(current.meta.id)
+            if latest.hash != current.hash {
+                _ = await self.show(latest, place: self.places.load()?.place, replacing: true)
+            } else if latest.meta.path != current.meta.path {
+                // Moved or renamed outside the app: the window's path follows.
+                self.open?.meta = latest.meta
+                if latest.meta.title != current.meta.title {
                     await self.page.adopt(
                         session: current.session, id: latest.meta.id, title: latest.meta.title,
                         hash: latest.hash)
                 }
-            } catch VaultError.NotFound {
-                await self.closeGone(current)
-            } catch {
-                self.notice = Notice(
-                    kind: .error, title: "The open note could not be read", message: self.describe(error))
+            } else if latest.meta.title != current.meta.title {
+                self.open?.meta = latest.meta
+                await self.page.adopt(
+                    session: current.session, id: latest.meta.id, title: latest.meta.title,
+                    hash: latest.hash)
             }
+        } catch VaultError.NotFound {
+            await self.closeGone(current)
+        } catch {
+            self.notice = Notice(
+                kind: .error, title: "The open note could not be read", message: self.describe(error))
         }
     }
 
@@ -3900,7 +4079,8 @@ final class NotesModel {
     }
 
     private func describe(_ error: any Error) -> String {
-        switch error as? VaultError {
+        if error is LibraryBusy { return "Your notes are busy. Try again in a moment." }
+        return switch error as? VaultError {
         case .InvalidName(let reason): "That name can't be used: \(reason)."
         case .AlreadyExists: "A note with that name already exists."
         case .Conflict: "A file is already where this note was, so nothing was changed."

@@ -1,10 +1,29 @@
 import CommonplaceCore
 import Foundation
 
+/// A change to the Library that was refused because writes are held. Nothing was touched; ask again after release.
+struct LibraryBusy: Error {}
+
+/// The one way the app changes the Library. While held, every write is refused with `LibraryBusy`. Everything runs on
+/// the main actor, so a stretch of code with no `await` sees one answer from start to end. To hold without cutting a
+/// longer job in half, go through `NotesModel.holdWrites`.
+@MainActor final class LibraryGate {
+    private(set) var isHeld = false
+
+    func hold() { isHeld = true }
+    func release() { isHeld = false }
+
+    func write<T>(_ operation: () throws -> T) throws -> T {
+        guard !isHeld else { throw LibraryBusy() }
+        return try operation()
+    }
+}
+
 /// What the notes model needs from the note library. The vault is the only real
 /// one; tests supply others to make failures happen on purpose.
 @MainActor
 protocol NoteStoring: AnyObject {
+    var gate: LibraryGate { get }
     /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
     func search(_ query: String) throws -> [NoteHit]
     /// The path in the library of every file that is a note, whether or not it can be read.
@@ -66,6 +85,7 @@ extension NoteStoring {
 /// through `write`.
 @MainActor
 final class NoteStore: NoteStoring {
+    let gate = LibraryGate()
     private let vault: Vault
     private let paths: AppPaths
 
@@ -76,7 +96,7 @@ final class NoteStore: NoteStoring {
         try FileManager.default.createDirectory(
             at: paths.root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // Opening can move a leftover temporary file, so it counts as a write.
-        vault = try Self.write {
+        vault = try gate.write {
             try Vault.open(
                 libraryDir: paths.library.path(percentEncoded: false),
                 stateDir: paths.state.path(percentEncoded: false))
@@ -109,28 +129,28 @@ final class NoteStore: NoteStoring {
     }
 
     func pinned() throws -> [String] { try vault.listPinned() }
-    func pin(_ id: String) throws { try Self.write { try vault.pin(id: id) } }
-    func unpin(_ id: String) throws { try Self.write { try vault.unpin(id: id) } }
+    func pin(_ id: String) throws { try gate.write { try vault.pin(id: id) } }
+    func unpin(_ id: String) throws { try gate.write { try vault.unpin(id: id) } }
     func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
-        try Self.write { try vault.ensureId(id: id, baseHash: baseHash) }
+        try gate.write { try vault.ensureId(id: id, baseHash: baseHash) }
     }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
     func create(title: String?, folder: String) throws -> NoteContent {
-        try Self.write { try vault.createNote(title: title, folder: folder) }
+        try gate.write { try vault.createNote(title: title, folder: folder) }
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
-        try Self.write { try vault.saveNote(id: id, text: text, baseHash: baseHash) }
+        try gate.write { try vault.saveNote(id: id, text: text, baseHash: baseHash) }
     }
 
     func rename(_ id: String, to title: String) throws -> NoteMeta {
-        try Self.write { try vault.renameNote(id: id, newTitle: title) }
+        try gate.write { try vault.renameNote(id: id, newTitle: title) }
     }
 
     func move(_ id: String, to destination: String) throws -> NoteMeta {
-        try Self.write { try vault.moveNote(id: id, destination: destination) }
+        try gate.write { try vault.moveNote(id: id, destination: destination) }
     }
 
     private var rolesFile: URL {
@@ -160,7 +180,7 @@ final class NoteStore: NoteStoring {
 
     func saveRoles(_ text: String) throws {
         let file = try checkedRolesFile()
-        try Self.write {
+        try gate.write {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
@@ -168,7 +188,7 @@ final class NoteStore: NoteStoring {
     }
 
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
-        try Self.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
+        try gate.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
     }
 
     /// Kept with the app's own state, outside the library, so a synced library never carries it to another Mac.
@@ -184,7 +204,7 @@ final class NoteStore: NoteStoring {
 
     func savePendingMove(_ text: String?) throws {
         let file = try pendingFile()
-        try Self.write {
+        try gate.write {
             guard let text else {
                 // A record that cannot be removed is an error, so a move is never reported finished while it stays.
                 if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
@@ -252,7 +272,7 @@ final class NoteStore: NoteStoring {
                 throw VaultError.UnsafePath
             }
         }
-        try Self.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        try gate.write { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
     }
 
     func holdsFiles(_ folder: String, besides notes: Set<String>) -> Bool {
@@ -267,7 +287,7 @@ final class NoteStore: NoteStoring {
     }
 
     func removeEmptyFolders(_ folder: String) -> [String] {
-        guard LibraryRoles.isPlainFolder(folder) else { return [] }
+        guard !gate.isHeld, LibraryRoles.isPlainFolder(folder) else { return [] }
         // Plain strings with no trailing slash: with one, `lstat` would follow a link.
         var top = paths.library.path(percentEncoded: false)
         while top.count > 1, top.hasSuffix("/") { top.removeLast() }
@@ -299,33 +319,33 @@ final class NoteStore: NoteStoring {
     }
 
     func delete(_ id: String) throws -> DeletedNote {
-        try Self.write { try vault.deleteNote(id: id) }
+        try gate.write { try vault.deleteNote(id: id) }
     }
 
     func listDeleted() throws -> [DeletedNote] { try vault.listDeleted() }
 
     func restore(_ deletionId: String) throws -> NoteMeta {
-        try Self.write { try vault.restoreDeleted(deletionId: deletionId) }
+        try gate.write { try vault.restoreDeleted(deletionId: deletionId) }
     }
 
     func purge(_ deletionId: String) throws {
-        try Self.write { try vault.purgeDeleted(deletionId: deletionId) }
+        try gate.write { try vault.purgeDeleted(deletionId: deletionId) }
     }
 
     func readLooks() throws -> LooksFile { try vault.readLooks() }
 
     func saveLooks(_ text: String, baseHash: String) throws -> LooksSave {
-        try Self.write { try vault.saveLooks(text: text, baseHash: baseHash) }
+        try gate.write { try vault.saveLooks(text: text, baseHash: baseHash) }
     }
 
     func readLibrary() throws -> LooksFile { try vault.readLibrary() }
 
     func saveLibrary(_ text: String, baseHash: String) throws -> LooksSave {
-        try Self.write { try vault.saveLibrary(text: text, baseHash: baseHash) }
+        try gate.write { try vault.saveLibrary(text: text, baseHash: baseHash) }
     }
 
     func addAttachment(name: String, bytes: Data, noteID: String) throws -> Attachment {
-        try Self.write { try vault.addAttachment(name: name, bytes: bytes, noteId: noteID) }
+        try gate.write { try vault.addAttachment(name: name, bytes: bytes, noteId: noteID) }
     }
 
     func readAttachment(_ path: String) throws -> Data { try vault.readAttachment(path: path) }
@@ -346,10 +366,5 @@ final class NoteStore: NoteStoring {
         try files.linkItem(at: staging, to: file)
         try? files.removeItem(at: staging)
         return file.lastPathComponent
-    }
-
-    // Sync wraps this one method in a later batch.
-    private static func write<T>(_ operation: () throws -> T) rethrows -> T {
-        try operation()
     }
 }

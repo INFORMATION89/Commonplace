@@ -170,6 +170,8 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       let (allowed, held) = await notes.quit(typed: { window?.quickSticky?.typed ?? 0 }) {
         await window?.quickSticky?.save()
       }
+      // Closing the window is what asked to quit: cancelled, it needs a window to come back to.
+      if !allowed { window?.showWindow(nil) }
       if !allowed, held != nil { window?.quickSticky?.reveal() }
       NSApp.reply(toApplicationShouldTerminate: allowed)
     }

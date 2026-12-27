@@ -55,6 +55,8 @@ final class QuickPanel: NSPanel {
     editor.onProcessEnded = { [weak self] in self?.pageStopped() }
     notes.papersChanged = { [weak self] in self?.repaint() }
     notes.claim = { [weak self] in await self?.handOver($0) }
+    notes.writesReleased = { [weak self] in self?.saveAfterHold() }
+    notes.saveBeforeHold = { [weak self] in await self?.saveBeforeHold() ?? true }
     // Once another window of the app is used, closing this one has no other app to go back to.
     NotificationCenter.default.addObserver(
       self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
@@ -153,6 +155,11 @@ final class QuickPanel: NSPanel {
       if let session {
         let outcome = await session.settle()
         guard self.session === session else { return }
+        // Held: this capture stays, so it saves on release.
+        if case .busy = outcome {
+          report(outcome)
+          return front()
+        }
         switch session.closing(after: outcome, warned: warned) {
         case .end, .hide: break
         case .stay:
@@ -167,6 +174,30 @@ final class QuickPanel: NSPanel {
       }
       retire()
       present(draft)
+    }
+  }
+
+  /// Writes are about to be held: what was typed goes into its note first. False when it could not.
+  private func saveBeforeHold() async -> Bool {
+    guard let session else { return true }
+    saving?.cancel()
+    let outcome = await session.settle()
+    guard self.session === session else { return true }
+    return report(outcome) && !session.isBehind
+  }
+
+  /// Writes were held: what waited is saved now. A closed window whose text is in the note ends its capture.
+  private func saveAfterHold() {
+    guard let session else { return }
+    saving?.cancel()
+    Task {
+      let outcome = await session.settle()
+      guard self.session === session else { return }
+      let saved = report(outcome)
+      if session.isBehind { return saveSoon() }
+      guard saved, !panel.isVisible else { return }
+      retire()
+      await notes.refresh()
     }
   }
 
@@ -188,6 +219,10 @@ final class QuickPanel: NSPanel {
     capture.wrote = { [weak self] id in self?.notes.noteWrittenElsewhere(id) }
     // The main editor already holds this note: it takes the text, and there is no second editor.
     if let id = draft?.noteID, id == notes.openID {
+      if notes.refusedWhileHeld() {
+        NSApp.activate()
+        return showMain()
+      }
       do { try capture.save() } catch {
         queue.hold(capture.draft.key)
         notes.notice = Notice(
@@ -399,6 +434,11 @@ final class QuickPanel: NSPanel {
     guard let session, session.capture.draft.noteID == id else { return nil }
     saving?.cancel()
     let outcome = await session.settle()
+    // Held: the window keeps the capture and saves it on release, and the note is not opened meanwhile.
+    if case .busy = outcome {
+      report(outcome)
+      return NotesModel.busyNotice()
+    }
     let told = outcome.handOverMessage.map {
       Notice(kind: .warning, title: "Check what you typed in Quick Sticky", message: $0)
     }

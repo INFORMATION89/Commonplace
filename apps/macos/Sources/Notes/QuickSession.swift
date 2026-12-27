@@ -10,12 +10,14 @@ import Foundation
         case silent(kept: Bool)
         /// The text is not in the note. `kept`: it is in the private draft.
         case failed(titleTaken: Bool, kept: Bool)
+        /// Writes are held: the text is not in the note yet, and saves by itself on release.
+        case busy(kept: Bool)
 
         /// What was taken is in the note or in the draft file.
         var isKept: Bool {
             switch self {
             case .saved: true
-            case .silent(let kept), .failed(_, let kept): kept
+            case .silent(let kept), .failed(_, let kept), .busy(let kept): kept
             }
         }
 
@@ -38,6 +40,9 @@ import Foundation
             case .failed(titleTaken: false, kept: true):
                 "This Quick Sticky is not saved to Loose Notes yet. Its text is kept on this Mac; Done tries again."
             case .failed(titleTaken: false, kept: false): nowhere
+            case .busy(kept: true):
+                "Your notes are busy. This Quick Sticky is kept on this Mac and saves by itself in a moment."
+            case .busy(kept: false): nowhere
             }
         }
 
@@ -47,9 +52,9 @@ import Foundation
             case .saved: nil
             case .silent(kept: true):
                 "The editor did not answer, so your last words may be missing from the note."
-            case .failed(_, kept: true):
+            case .failed(_, kept: true), .busy(kept: true):
                 "Some of it is not in the note yet. It is kept on this Mac, under File › Unfinished Quick Stickies."
-            case .silent(kept: false), .failed(_, kept: false):
+            case .silent(kept: false), .failed(_, kept: false), .busy(kept: false):
                 "Some of it is not saved anywhere yet. It is still in the Quick Sticky window."
             }
         }
@@ -60,9 +65,9 @@ import Foundation
                 switch self {
                 case .silent:
                     "What you typed last in Quick Sticky may not be saved. Quit again to leave anyway."
-                case .failed(_, kept: false):
+                case .failed(_, kept: false), .busy(kept: false):
                     "Its text is not saved anywhere yet. Quit again to leave anyway."
-                case .saved, .failed: nil
+                case .saved, .failed, .busy: nil
                 }
             return message.map { Notice(kind: .error, title: "Check your Quick Sticky", message: $0) }
         }
@@ -178,6 +183,7 @@ import Foundation
                 self.markNote()
                 // A page that gave nothing matters more: the draft may be behind what was typed.
                 guard taken else { return .silent(kept: self.capture.isKept) }
+                if error is LibraryBusy { return .busy(kept: self.capture.isKept) }
                 var titleTaken = false
                 if case VaultError.AlreadyExists = error { titleTaken = true }
                 return .failed(titleTaken: titleTaken, kept: self.capture.isKept)
