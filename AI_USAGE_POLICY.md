@@ -11,6 +11,13 @@ Two separate subjects: AI that builds Commonplace, and AI features inside it. Pe
 - Reuse sessions. Do not spawn subagents. Give a whole batch with a clear stopping point and let it finish.
 - No extra paid model or API run without the owner's approval.
 
+**Codex** ([defaults](.codex/config.toml))
+- One session plans, codes and finishes a batch, with no coordinator session. Start a new session for the next batch.
+- GPT-6.2 Sol at low effort. Medium for tricky logic and level 3 code.
+- GPT-6 Luna at high effort for small, clear changes that are quick to check. If it gets one wrong, use Sol.
+- GPT-6.3 Astra at low effort, only when the owner asks, such as for a level 3 review. Never Fast, Max or Ultra with any model.
+- After two failed tries at the same problem, stop and tell the owner what you tried and which model or effort you suggest.
+
 **Spend less**
 - Search first, then read the lines you need. Do not reread files that have not changed.
 - Run a tool only if its result can change what you do next. Batch independent reads.

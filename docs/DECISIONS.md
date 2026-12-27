@@ -333,6 +333,12 @@ This approves where the controls go. The hierarchy, durable dates, exact menu in
 - **Why:** The owner confirmed this method worked well in the AL-3 batch; reduces context transfers and unnecessary CI without sacrificing quality.
 - **Consequences:** Supersedes one-task-per-session/fresh-context instructions and Opus-only-by-exception wording in D-009. No change to product scope, security, coverage or licensing rules.
 
+### D-033 addendum — Codex works in one session on lighter defaults (2026-12-26, owner request)
+- **Asked.** The owner wanted stricter Codex usage: a GPT-6.3 Astra session coordinating GPT-6.2 Sol at medium effort used the limit much faster than Claude.
+- **Rules.** [AI usage policy](../AI_USAGE_POLICY.md#ai-that-builds-commonplace), with the defaults in [`.codex/config.toml`](../.codex/config.toml). Codex starts a new session for each batch, where this decision says to reuse sessions.
+
+Model: Claude Opus 5.6
+
 ## D-034 — Actual-model attribution (2026-12-09, Owner requirement)
 - **Decision:** Every agent must sign its own contributions with its actual model identity, including its version where known. See [rules §14](../rules.md#14-git-and-delivery) for the canonical format and scope. Do not use generic client or provider branding as a substitute, guess versions or rewrite historical attribution.
 - **Why:** Make authorship and independent review traceable across implementation, research, documentation and coordination.
