@@ -125,8 +125,8 @@ private struct Held {
         #expect(!held.store.gate.isHeld)
 
         held.page.release()
-        await move.value
-        await hold.value
+        #expect(await move.value)
+        #expect(await hold.value)
         #expect(held.store.gate.isHeld)
         #expect(try held.disk()["Home/Work/Alpha.md"] != nil)
         #expect(try held.disk()["Work"] == nil)
