@@ -176,7 +176,7 @@ struct OutlinePane: View {
                 Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption).frame(width: Metric.swatch)
               }
               .buttonStyle(.plain).foregroundStyle(.secondary)
-              .help(item.folded ? "Unfold section" : "Fold section")
+              .help(item.folded ? "Unfold heading" : "Fold heading")
               .accessibilityLabel(item.folded ? "Unfold \(item.text)" : "Fold \(item.text)")
               Button { model.send("goTo", ["index": index]) } label: {
                 Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)

@@ -17,7 +17,7 @@ struct BookAppearance: Equatable {
     }
 
     static let symbols = [
-        Symbol(id: plain, name: "Book", systemName: "book.pages"),
+        Symbol(id: plain, name: "Notebook", systemName: "book.pages"),
         Symbol(id: "airplane", name: "Airplane", systemName: "airplane"),
         Symbol(id: "camera", name: "Camera", systemName: "camera"),
         Symbol(id: "briefcase", name: "Briefcase", systemName: "briefcase"),

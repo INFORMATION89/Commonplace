@@ -93,7 +93,7 @@ struct FolderCommand {
   let run: @MainActor () -> Void
 
   @MainActor static func all(_ path: String, isBook: Bool, notes: NotesModel, state: SidebarState) -> [FolderCommand] {
-    let kind = isBook ? "Book" : "Binder"
+    let kind = isBook ? "Notebook" : "Section"
     let moves = [
       FolderCommand(title: "Rename \(kind)…", symbol: "pencil", enabled: true) { state.renaming = SidebarState.InfoRequest(id: path) },
       FolderCommand(title: "Move \(kind) To…", symbol: "tray.and.arrow.up", enabled: true) {
@@ -200,22 +200,22 @@ struct LibrarySidebar: View {
         } header: {
           DropTarget(destination: "", notes: notes, folders: { from, to in state.follow(from: from, to: to) }) {
             HStack {
-              Text("Binders")
+              Text("Notebooks")
               Spacer()
               Menu {
-                Button("New Binder…") { state.askName(under: "", binder: true) }
-                Button("New Book…") { state.askName(under: notes.newBookParent) }
+                Button("New Section…") { state.askName(under: "", binder: true) }
+                Button("New Notebook…") { state.askName(under: notes.newBookParent) }
               } label: {
                 Image(systemName: "plus")
               }
               .menuStyle(.borderlessButton)
               .menuIndicator(.hidden)
               .fixedSize()
-              .accessibilityLabel("New Binder or Book")
+              .accessibilityLabel("New Section or Notebook")
               .accessibilityIdentifier("newContainer")
             }
           }
-          .help("Drop a binder or book here to move it to the top level")
+          .help("Drop a section or notebook here to move it to the top level")
         }
       }
       .listStyle(.sidebar)
@@ -257,7 +257,7 @@ private struct NewContainerSheet: View {
     let binder = state.newIsBinder
     let inNewBinder = destination == Self.newBinder
     VStack(alignment: .leading, spacing: Metric.gap) {
-      Text(binder ? "New Binder" : "New Book").font(.headline)
+      Text(binder ? "New Section" : "New Notebook").font(.headline)
       Form {
         HStack {
           Group {
@@ -272,11 +272,11 @@ private struct NewContainerSheet: View {
           }
           if !binder {
             Divider()
-            Text("New Binder…").tag(Self.newBinder)
+            Text("New Section…").tag(Self.newBinder)
           }
         }
         if inNewBinder {
-          TextField(state.newBinderBase.isEmpty ? "New binder in Library" : "New binder in \(state.newBinderBase)", text: $binderName)
+          TextField(state.newBinderBase.isEmpty ? "New section in Library" : "New section in \(state.newBinderBase)", text: $binderName)
         }
         if !binder { BookAppearancePickers(look: $look) }
       }
@@ -289,11 +289,11 @@ private struct NewContainerSheet: View {
       // An exact match is offered to open; Create still refuses it and changes nothing.
       let existing = binder || inNewBinder ? nil : notes.roles.book(named: state.newBookName, under: destination)
       if existing != nil, !creating {
-        Text("There is already a book with that name here.").font(.callout).foregroundStyle(.secondary)
+        Text("There is already a notebook with that name here.").font(.callout).foregroundStyle(.secondary)
       }
       HStack {
         if let existing {
-          Button("Open Existing Book") {
+          Button("Open Existing Notebook") {
             state.newBookParent = nil
             Task { await notes.jumpToContainer(existing) }
           }
@@ -333,7 +333,7 @@ private struct NewContainerSheet: View {
         : await notes.createBook(named: name, under: parent, appearance: look)
       guard let made else {
         if !addedBinder.isEmpty {
-          partial = "The binder “\(addedBinder)” was made, but the book was not. Change the name and try again, or Cancel to keep the empty binder."
+          partial = "The section “\(addedBinder)” was made, but the notebook was not. Change the name and try again, or Cancel to keep the empty section."
         }
         return
       }
@@ -358,7 +358,7 @@ private struct RenameFolderSheet: View {
   @State private var failed = false
 
   var body: some View {
-    let kind = notes.roles.isBook(path) ? "Book" : "Binder"
+    let kind = notes.roles.isBook(path) ? "Notebook" : "Section"
     VStack(alignment: .leading, spacing: Metric.gap) {
       Text("Rename \(kind)").font(.headline)
       TextField("Name", text: $name).onSubmit(rename)
@@ -590,10 +590,10 @@ private struct BinderRows: View {
       Button("New Note Here") { Task { await notes.newNote(in: node.path); state.focusNote() } }
       Button("New Sticky Here") { Task { await notes.newSticky(in: node.path); state.focusNote() } }
       // A book holds no books: from a book, the new one goes beside it.
-      Button("New Book…") {
+      Button("New Notebook…") {
         state.askName(under: node.isBook ? node.path.split(separator: "/").dropLast().joined(separator: "/") : node.path)
       }
-      Button(node.isBook ? "Book Info…" : "Binder Info…") { state.info = SidebarState.InfoRequest(id: node.path) }
+      Button(node.isBook ? "Notebook Info…" : "Section Info…") { state.info = SidebarState.InfoRequest(id: node.path) }
       Divider()
       ForEach(FolderCommand.all(node.path, isBook: node.isBook, notes: notes, state: state), id: \.title) { command in
         Button(command.title, action: command.run).disabled(!command.enabled)
@@ -758,7 +758,7 @@ struct Sidebar: View {
       isPresented: Binding(get: { state.deletingFolder != nil }, set: { if !$0 { state.deletingFolder = nil } }),
       presenting: state.deletingFolder
     ) { plan in
-      Button(plan.isBook ? "Delete Book" : "Delete Binder", role: .destructive) {
+      Button(plan.isBook ? "Delete Notebook" : "Delete Section", role: .destructive) {
         Task { if let again = await notes.deleteFolder(plan) { state.deletingFolder = again } }
       }
     } message: { plan in
@@ -781,7 +781,7 @@ struct Sidebar: View {
   static func deletionMessage(_ plan: FolderDeletion) -> String {
     let count = plan.notes.count
     let notes = count == 1 ? "1 note" : "\(count) notes"
-    let kind = plan.isBook ? "book" : "binder"
+    let kind = plan.isBook ? "notebook" : "section"
     var text: String
     if count > 0 {
       text = "It holds \(notes), nested ones included. You can restore \(count == 1 ? "it" : "them") from Recently Deleted."
@@ -894,7 +894,7 @@ struct Sidebar: View {
       case .newNote: Button("New Note") { Task { await notes.newNote() } }.accessibilityIdentifier("emptyNewNote")
       case .moveHere(let book):
         Button("Move a Note Here…") { state.movingHere = SidebarState.InfoRequest(id: book) }.accessibilityIdentifier("emptyMoveHere")
-      case .newBook(let parent): Button("New Book…") { state.askName(under: parent) }
+      case .newBook(let parent): Button("New Notebook…") { state.askName(under: parent) }
       case .clearSearch: Button("Clear Search") { notes.search("") }.accessibilityIdentifier("emptyClearSearch")
       case .retry: Button("Retry") { Task { await notes.retryList() } }
       case .includeNested: Button("Include Nested Notes") {
@@ -910,7 +910,7 @@ struct Sidebar: View {
         Button("New Note Here") { Task { await notes.newNote() } }.buttonStyle(.borderless).accessibilityIdentifier("emptyNewNoteHere")
       }
       if content.offersNewBinder {
-        Button("New Binder…") { state.askName(under: "", binder: true) }.buttonStyle(.borderless)
+        Button("New Section…") { state.askName(under: "", binder: true) }.buttonStyle(.borderless)
       }
     }
   }
@@ -1119,8 +1119,8 @@ struct ListHeader: View {
       let binder = path.split(separator: "/").dropLast().joined(separator: "/")
       Menu {
         Section(path.split(separator: "/").joined(separator: " › ")) {
-          Button(binder.isEmpty ? "Show in Library" : "Show in Binder") { Task { await notes.jumpToContainer(binder) } }
-          Button("Book Info…") { state.info = SidebarState.InfoRequest(id: path) }
+          Button(binder.isEmpty ? "Show in Library" : "Show in Section") { Task { await notes.jumpToContainer(binder) } }
+          Button("Notebook Info…") { state.info = SidebarState.InfoRequest(id: path) }
         }
       } label: {
         Text(notes.placeTitle).font(.title3.bold()).lineLimit(1).foregroundStyle(nameColor(path))

@@ -94,7 +94,7 @@ export function outline(state) {
   let list = outlines.get(rendered);
   if (!list) outlines.set(rendered, list = rendered.headings.map(({ from, level }) => {
     const text = state.doc.lineAt(from).text.replace(/^[ \t]*#{1,6}[ \t]+|[ \t]+#+[ \t]*$/g, "");
-    return { from, level, text: plainText(text) || "Untitled section" };
+    return { from, level, text: plainText(text) || "Untitled heading" };
   }));
   return list;
 }

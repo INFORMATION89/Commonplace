@@ -125,7 +125,7 @@ struct ModelFilingTests {
         rig.model.dismissNotice()
         await rig.model.createBook(named: "Japan", under: "Travel")
         #expect(rig.store.roles == file)
-        #expect(rig.model.notice?.title == "The book was not created")
+        #expect(rig.model.notice?.title == "The notebook was not created")
     }
 
     @Test func aRolesFileUnreadableAtStartKeepsItsRolesWhenABookIsMade() async throws {

@@ -219,7 +219,7 @@ struct BookInfoSheet: View {
   var body: some View {
     let parts = path.split(separator: "/").map(String.init)
     VStack(alignment: .leading, spacing: Metric.gap) {
-      Text("Book Info").font(.headline)
+      Text("Notebook Info").font(.headline)
       Form {
         LabeledContent("Name") {
           Label { Text(parts.last ?? path) } icon: { BookIcon(look: look) }
@@ -290,7 +290,7 @@ struct BinderInfoSheet: View {
     let parts = path.split(separator: "/").map(String.init)
     let below = notes.roles.folders.filter { $0.hasPrefix(path + "/") }
     VStack(alignment: .leading, spacing: Metric.gap) {
-      Text("Binder Info").font(.headline)
+      Text("Section Info").font(.headline)
       Form {
         LabeledContent("Name") { Label { Text(parts.last ?? path) } icon: { BinderIcon(color: color) } }
         LabeledContent("In") { Text(parts.count > 1 ? parts.dropLast().joined(separator: " › ") : "Library") }
@@ -305,7 +305,7 @@ struct BinderInfoSheet: View {
             .tag(String?.some(ink.id))
           }
         }
-        LabeledContent("Books") { Text("\(below.filter { notes.roles.isBook($0) }.count)") }
+        LabeledContent("Notebooks") { Text("\(below.filter { notes.roles.isBook($0) }.count)") }
         LabeledContent("Notes") { Text("\(notes.noteCount(in: path))") }
       }
       if saving, let notice = notes.notice {

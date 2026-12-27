@@ -9,8 +9,8 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **What 1.0 includes:** the owner locked the [Mac and Android lists](DEVELOPMENT_PLAN.md#10-scope) (D-136 to D-138). Windows has no list yet, and tags are undecided.
 - **Order of work:** Mac 1.0, a one-week Mac freeze, then Android, then Windows ([D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator)).
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
-- **In progress:** toolbar, inspector and date pills in [#57](https://github.com/INFORMATION89/Commonplace/pull/57), a draft on `claude/mac-check-tools-ed4d3d`. Its top edge self-test still has to run on the final revision.
-- **Then, for Mac 1.0:** show "sections" and "notebooks" instead of binders and books, manual Mac sync, `@` note mentions (safety plan to the owner first), sync by itself while the app is open (contract change to the owner first), full checks.
+- **Done for Mac 1.0:** toolbar, inspector and date pills ([#57](https://github.com/INFORMATION89/Commonplace/pull/57)), and the words "sections" and "notebooks" ([#60](https://github.com/INFORMATION89/Commonplace/pull/60)). Files and code keep the old names, binder and book.
+- **Next, for Mac 1.0:** manual Mac sync, `@` note mentions (safety plan to the owner first), automatic sync, full checks.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** designed in [sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet) (D-139), not built. It comes after manual Mac sync and needs PSC changes first (9.8).
 

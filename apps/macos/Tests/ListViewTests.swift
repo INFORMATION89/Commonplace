@@ -86,6 +86,16 @@ import Testing
         #expect(other.density == .compact && !other.showDates && other.grouping == .date)
     }
 
+    @Test func groupBySavedBeforeTheRenameStillLoads() {
+        let suite = "ListViewTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for (saved, shown) in [("Binder", "Section"), ("Book", "Notebook")] {
+            defaults.set(saved, forKey: "list.grouping./one")
+            #expect(ListPreferences(defaults: defaults, library: "/one").grouping.title == shown)
+        }
+    }
+
     @Test func rowsSayOnlyWhatAddsSomething() {
         let notes = [
             hit("a", "Milk", path: "Home/a.md", preview: "milk"), hit("b", "Blank", path: "Home/Sub/b.md"),

@@ -29,7 +29,7 @@ struct AppearancePane: View {
   private var explanation: String {
     switch scope {
     case .application: "The starting point for every note."
-    case .notebook: "Every note in this window."
+    case .notebook: "Every note in this library. Wins over All Notes."
     case .document: "Only “\(model.note.title)”."
     case .section: "The heading at the caret and everything under it."
     case .paragraph: "The paragraph at the caret."
@@ -82,7 +82,7 @@ struct AppearanceControls<Header: View>: View {
         Text("Size and spacing for the whole page, and color, belong to the note.").font(.callout).foregroundStyle(.secondary).arrives()
       }
       Section {
-        let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Notebook" : "Reset This Note"
+        let reset = scope == .application ? "Reset All Notes" : scope == .notebook ? "Reset This Library" : "Reset This Note"
         Button(reset) { model.send("styleReset", ["scope": scope.rawValue]) }
           .help("Clears every appearance choice at this scope. Other scopes keep theirs, and the note’s words are untouched.")
       }

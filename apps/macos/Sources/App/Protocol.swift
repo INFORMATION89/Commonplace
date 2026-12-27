@@ -98,9 +98,9 @@ enum Scope: String, CaseIterable, Identifiable {
   var label: String {
     switch self {
     case .application: "All Notes"
-    case .notebook: "This Notebook"
+    case .notebook: "This Library"
     case .document: "This Note"
-    case .section: "This Section"
+    case .section: "Text Under This Heading"
     case .paragraph: "This Paragraph"
     }
   }

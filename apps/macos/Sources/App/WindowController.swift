@@ -163,7 +163,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if let notes = library?.notes {
       editor.undo = { await notes.undoLast() }
       editor.reveal = { await notes.revealNote($0) }
-      editor.showPlaceTitle = { notes.roles.isBook($0) ? "Show in Book" : "Show in Binder" }
+      editor.showPlaceTitle = { notes.roles.isBook($0) ? "Show in Notebook" : "Show in Section" }
       editor.messages = notes.messages
     }
     Self.applyAppearanceMode(Self.appearanceMode)

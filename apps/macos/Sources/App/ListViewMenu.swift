@@ -55,7 +55,7 @@ import AppKit
     menu += [nested, .separator()]
 
     menu += section("Group By", ListGrouping.allCases.filter { !($0 == .book && inBook) }.map { group in
-      choice(group.rawValue, checked: { state.grouping.effective(inBook: notes.scopeIsBook) == group }) { state.preferences.choose(grouping: group) }
+      choice(group.title, checked: { state.grouping.effective(inBook: notes.scopeIsBook) == group }) { state.preferences.choose(grouping: group) }
     })
     // Always offered: notes without a creation date are grouped under Unknown.
     menu += section("Sort By", ListSorting.allCases.map { sort in

@@ -608,13 +608,13 @@ struct NoteListView: NSViewRepresentable {
     if let row = rows[table.clickedRow].container {
       // Selected first, so Back returns to this row.
       let index = table.clickedRow
-      menu.addItem(ActionItem(row.isBook ? "Open Book" : "Open Binder", symbol: view.books[row.path]?.systemName ?? "folder") { [weak table] in
+      menu.addItem(ActionItem(row.isBook ? "Open Notebook" : "Open Section", symbol: view.books[row.path]?.systemName ?? "folder") { [weak table] in
         table?.selectRowIndexes([index], byExtendingSelection: false)
         view.actions.openContainer(row.path)
       })
       menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { view.actions.newNoteHere(row.path) })
-      if !row.isBook { menu.addItem(ActionItem("New Book…", symbol: "book.pages") { view.actions.newBook(row.path) }) }
-      menu.addItem(ActionItem(row.isBook ? "Book Info…" : "Binder Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
+      if !row.isBook { menu.addItem(ActionItem("New Notebook…", symbol: "book.pages") { view.actions.newBook(row.path) }) }
+      menu.addItem(ActionItem(row.isBook ? "Notebook Info…" : "Section Info…", symbol: "info.circle") { view.actions.bookInfo(row.path) })
       menu.addItem(.separator())
       for command in view.actions.folderCommands(row.path, row.isBook) {
         let item = ActionItem(command.title, symbol: command.symbol, run: command.run)
@@ -634,7 +634,7 @@ struct NoteListView: NSViewRepresentable {
       menu.addItem(ActionItem("Rename") { actions.rename(hit.meta.id) })
       let place = NoteFolders(path: hit.meta.path)
       if !place.isEmpty {
-        let title = view.books[place.names.joined(separator: "/")] != nil ? "Show in Book" : "Show in Binder"
+        let title = view.books[place.names.joined(separator: "/")] != nil ? "Show in Notebook" : "Show in Section"
         menu.addItem(ActionItem(title) { actions.showInBinder(hit) })
       }
       menu.addItem(ActionItem("Move To…") { actions.move(hit) })
@@ -758,7 +758,7 @@ final class NoteHeadingCell: NSTableCellView {
     arrow.isHidden = expanded == nil
     press.isHidden = expanded == nil
     self.toggle = toggle
-    let spoken = (book == nil ? "" : "Book ") + heading.spoken(unit: unit)
+    let spoken = (book == nil ? "" : "Notebook ") + heading.spoken(unit: unit)
     if let expanded {
       arrow.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: ListHeading.fontSize, weight: .semibold))
@@ -818,7 +818,7 @@ private final class ContainerCell: NSTableCellView {
     count.stringValue = "\(row.count)"
     setAccessibilityElement(true)
     setAccessibilityRole(.button)
-    setAccessibilityLabel("\(row.isBook ? "Book" : "Binder") \(row.name), \(row.count) \(row.count == 1 ? "note" : "notes")")
+    setAccessibilityLabel("\(row.isBook ? "Notebook" : "Section") \(row.name), \(row.count) \(row.count == 1 ? "note" : "notes")")
   }
 }
 
@@ -963,7 +963,7 @@ private final class NoteCell: NSTableCellView {
     setAccessibilityRole(.row)
     setAccessibilityLabel([
       title, detail.sticky == nil ? nil : "sticky", detail.pinMark ? "pinned" : nil, detail.excerpt, detail.task.map(\.spoken).flatMap { $0.isEmpty ? nil : $0 }, detail.date.map { (detail.dateIsCreated ? "created " : "edited ") + $0 },
-      path.isEmpty ? nil : (isBook ? "in book " : "in binder ") + path.line,
+      path.isEmpty ? nil : (isBook ? "in notebook " : "in section ") + path.line,
     ].compactMap { $0 }.joined(separator: ", "))
     setAccessibilityIdentifier("noteRow." + hit.meta.id)
   }

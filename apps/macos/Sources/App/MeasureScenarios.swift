@@ -269,7 +269,7 @@
       let file = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.title == "File" }
       for (id, request) in [(MenuBuilder.renameFolderID, { controller.library?.sidebar.renaming }), (MenuBuilder.moveFolderID, { controller.library?.sidebar.movingFolder })] {
         guard let item = file?.items.first(where: { $0.identifier == id }) as? ActionItem else { Measure.failures.append("the File menu lacks \(id.rawValue)"); continue }
-        Measure.check(item.validateMenuItem(item) && item.title.contains("Binder"), "\(id.rawValue) is offered for a binder")
+        Measure.check(item.validateMenuItem(item) && item.title.contains("Section"), "\(id.rawValue) is offered for a section")
         _ = item.target?.perform(item.action)
         Measure.check(request()?.id == binder, "\(id.rawValue) asks about the chosen binder")
         controller.library?.sidebar.renaming = nil
