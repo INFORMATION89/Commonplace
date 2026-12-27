@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 test -s ../../editor/dist/index.html || { echo "Run npm run build in editor/ first" >&2; exit 1; }
-test -s build/core/libcommonplace_ffi.dylib || ./build-core.sh --this-mac
+[[ -s build/core/libcommonplace_ffi.dylib && -s build/psc/libpsc_ffi.a ]] || ./build-core.sh --this-mac
 app="dist/Commonplace Evaluation.app"
 flags=(-parse-as-library -swift-version 6 -warnings-as-errors -O)
 if [[ ${1:-} == --test ]]; then
@@ -29,8 +29,12 @@ mkdir -p "$work" "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/
 swiftc -c -parse-as-library -swift-version 5 -target "$target" -module-name CommonplaceCore \
     -emit-module -emit-module-path "$work/CommonplaceCore.swiftmodule" -I build/generated/include \
     -o "$work/CommonplaceCore.o" build/generated/CommonplaceCore.swift
-swiftc "${flags[@]}" -target "$target" -I "$work" -I build/generated/include \
-    Sources/App/*.swift Sources/Notes/*.swift "$work/CommonplaceCore.o" \
+swiftc -c -wmo -parse-as-library -swift-version 5 -target "$target" -module-name PSC \
+    -emit-module -emit-module-path "$work/PSC.swiftmodule" -I build/psc/include \
+    -o "$work/PSC.o" build/psc/generated/*.swift
+swiftc "${flags[@]}" -target "$target" -I "$work" -I build/generated/include -I build/psc/include \
+    Sources/App/*.swift Sources/Notes/*.swift "$work/CommonplaceCore.o" "$work/PSC.o" \
+    build/psc/libpsc_ffi.a -framework Security -framework CoreFoundation -liconv \
     -L build/core -lcommonplace_ffi -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$app/Contents/MacOS/CommonplaceEvaluation"
 cp ../../editor/dist/index.html "$app/Contents/Resources/"
