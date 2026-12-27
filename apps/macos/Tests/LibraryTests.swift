@@ -70,7 +70,7 @@ struct LibraryTests {
         await model.start()
         await model.createBook(named: "Japan", under: "Travel")
         #expect(folder.bytes(name) == damaged)
-        #expect(model.notice?.title == "The book was not created")
+        #expect(model.notice?.title == "The notebook was not created")
     }
 
     // MARK: Exact bytes
