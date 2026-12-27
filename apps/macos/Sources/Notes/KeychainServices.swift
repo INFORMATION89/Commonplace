@@ -72,7 +72,6 @@ final class KeychainServices: PlatformServices, @unchecked Sendable {
     private let store: SecretStore
     private let lock = NSLock()
     private var cache: [String: Saved] = [:]
-    private var refused = false
 
     private let offline: @Sendable () -> Bool
 

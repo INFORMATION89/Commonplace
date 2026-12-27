@@ -14,6 +14,8 @@ enum SyncMessages {
     static let keychain = "The Mac keychain could not be used. Choose Allow, then Sync again."
     static let saveFirst = "Save the open note first, then sync."
     static let failed = "Sync failed. Your notes are safe on this device."
+    static let notKept =
+        "The connection could not be saved on this Mac, so it was not kept. Your notes are unchanged."
 
     static func describe(_ error: PscError) -> String {
         switch error {

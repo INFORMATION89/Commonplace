@@ -135,9 +135,17 @@ struct SignInCode: Equatable {
                 if settings == nil, !isConnecting { try? new.disconnect(keepLocalFiles: true) }
                 return SyncResult(status: .cancelled, message: "")
             }
+            do {
+                try SyncFile.store(wanted, to: paths.syncSettings)
+            } catch {
+                // Without its settings the connection would be half there, so none of it is kept.
+                try? new.disconnect(keepLocalFiles: true)
+                try? FileManager.default.removeItem(at: paths.syncSettings)
+                (client, settings) = (nil, nil)
+                return SyncResult(status: .problem, message: SyncMessages.notKept)
+            }
             client = new
             settings = wanted
-            try SyncFile.store(wanted, to: paths.syncSettings)
             return SyncResult(status: .done, message: "Connected. Press Sync now to send your notes.")
         } catch {
             return Self.failure(error)
