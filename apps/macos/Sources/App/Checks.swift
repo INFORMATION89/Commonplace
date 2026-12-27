@@ -102,7 +102,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func runWithLibrary(_ title: String) -> Bool {
       let first = [
         "typing, Return and undo", "web links show", "shortcuts run once", "Command-Delete", "dragging forward", "slash commands", "accents and composed",
-        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "a book's list tint", "the palette in pictures",
+        "native context menu", "toolbar", "custom shortcuts", "focus hides", "the page cannot leave", "a message sits", "full screen", "the window title", "the command palette", "the list's rows", "list presentation walkthrough", "the list takes several rows", "the three columns", "a message is one line", "focus mode:", "the note list is drawn", "a book's list tint", "the palette in pictures", "sync screens",
       ]
       return first.contains { title.hasPrefix($0) }
     }
@@ -342,7 +342,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
 
     /// Photographs one Settings pane, in a window opened on it.
     private static func settingsShot(_ pane: SettingsPane, _ name: String) async {
-      let settings = SettingsWindow.make(model, usesLibrary: window.library != nil, pane: pane) {}
+      let settings = SettingsWindow.make(model, usesLibrary: window.library != nil, pane: pane, sync: window.sync) {}
       settings.showWindow(nil)
       await pause(400)
       guard let opened = settings.window, opened.isVisible else { fail("Settings did not open on \(pane)") }
@@ -350,7 +350,49 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
       opened.close()
     }
 
+    /// Connects through a shared folder beside the practice data, never to GitHub, and photographs each sync screen.
+    private static func syncScreens() async {
+      guard shots != nil, let data = ProcessInfo.processInfo.environment[AppConfig.dataDirectoryVariable] else { return }
+      guard let screens = window.sync else { fail("This window has no sync") }
+      await settingsShot(.sync, "sync-1-not-connected")
+      var wanted = SyncSettings()
+      wanted.owner = "example"
+      wanted.repository = "practice-notes"
+      wanted.deviceLabel = "Practice Mac"
+      let folder = URL(filePath: data).appending(path: "practice-shared")
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      wanted.sharedFolder = folder.path(percentEncoded: false)
+      await screens.model.connect(wanted, createNew: true)
+      if screens.model.settings == nil { fail("Not connected: \(screens.model.message ?? "no message")") }
+      _ = screens.model.finished(await screens.model.sync.sync())
+      await settingsShot(.sync, "sync-2-connected")
+
+      let path = "Shopping list.md"
+      let copy = "Shopping list (conflict).md"
+      let library = URL(filePath: data).appending(path: AppConfig.libraryFolderName)
+      try? "# Shopping list\n\n- Apples\n- Bread\n- Coffee\n".write(to: library.appending(path: path), atomically: true, encoding: .utf8)
+      try? "# Shopping list\n\n- Apples\n- Rice\n".write(to: library.appending(path: copy), atomically: true, encoding: .utf8)
+      await window.library?.notes.refresh()
+      screens.model.showPractice([Conflict(path: path, copyPath: copy, pending: false, records: 0)])
+      screens.reviewConflicts()
+      await pause(500)
+      guard let sheet = NSApp.windows.first(where: { $0.title == "Conflicts" && $0.isVisible }) else { fail("No conflicts sheet") }
+      await shoot("sync-3-conflicts", sheet)
+      sheet.sheetParent?.endSheet(sheet)
+
+      for (name, alert) in [
+        ("sync-4-deletions", SyncScreens.deletionQuestion(DeletionBatch(id: "practice", count: 12, total: 20))),
+        ("sync-5-disconnect", SyncScreens.disconnectQuestion()),
+      ] {
+        await pause(400)
+        alert.beginSheetModal(for: window.window!) { _ in }
+        await shoot(name, alert.window)
+        window.window?.endSheet(alert.window)
+      }
+    }
+
     private static let all: [(String, @MainActor () async -> Void)] = [
+      ("sync screens in pictures", syncScreens),
       ("calls to a page that is not ready give up within the old bound (quit and saving never wait longer)", {
         let idle = EditorModel()  // a page that never loads
         let transport = WebTransport(model: idle, reload: {})

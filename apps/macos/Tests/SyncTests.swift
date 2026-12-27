@@ -1074,6 +1074,20 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(hidden.isEmpty, "\(hidden)")
     }
 
+    @Test func aChoiceMadeOverUnsavedTypingSavesItAndAsksAgain() async throws {
+        let world = try World()
+        let (_, second) = try await world.conflicted()
+        let model = SyncScreenModel(
+            sync: second.sync, notes: second.notes, paths: second.paths, store: second.store)
+        let shown = try #require(second.resolver.open(try second.conflict()))
+        try await second.openTitled("Idea")
+        second.type("typed over the sheet\n")
+
+        #expect(await model.apply(shown, .keepOther) == .changed)
+        #expect(second.read("Idea.md")?.contains("typed over the sheet") == true)
+        #expect(second.copyName != nil)
+    }
+
     // MARK: Helpers
 
     /// Two devices that both hold Idea and the filler notes.

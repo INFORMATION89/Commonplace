@@ -379,6 +379,13 @@ import AppKit
       $0.delegate = window
       for item in noteActions(window) { $0.addItem(item) }
       if window.library != nil { $0.addItem(.separator()) }
+      if let sync = window.sync {
+        let now = ActionItem(sync.commandTitle, symbol: "arrow.triangle.2.circlepath") { sync.command() }
+        now.retitle = { sync.commandTitle }
+        now.everywhere = true
+        $0.addItem(now)
+        $0.addItem(.separator())
+      }
       system($0, "Close", "performClose:", "w")
     }
     menu("Edit") {
