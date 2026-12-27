@@ -8,6 +8,52 @@ This is the active delivery plan. Follow the parallel reliability and product tr
 
 ---
 
+## 1.0 scope
+
+Locked by the owner on 2026-12-26 ([D-136](DECISIONS.md#d-136--10-scope-for-mac-and-android-2026-12-26-owner-decision)). This list wins over every other list in this file, and only the owner adds to it. The Mac ships first and is then frozen for a week. Android follows, then Windows.
+
+### Mac 1.0
+
+Already in the evaluation build, with some parts still to be checked in the running app:
+
+- **Writing:** Markdown with Live Preview or source, tables, images, links, the `/` command list, focus mode, fonts and colors.
+- **Organizing:** sections, notebooks, pins, search, sorting, the ⌘K command palette and Recently Deleted.
+- **Stickies:** colored stickies, and Quick Sticky from any app while Commonplace is running.
+- **Tasks:** Today, Upcoming and All, with due dates, reminders and repeats.
+
+Left to do, in this order:
+
+1. The toolbar and inspector fix.
+2. Show the words "sections" and "notebooks" instead of binders and books.
+3. Sync note text through PSC with **Sync now**, Markdown notes only.
+4. `@` note mentions. The owner sees the safety plan before anything is built.
+5. Sync by itself while the app is open ([D-138](DECISIONS.md#d-138--sync-by-itself-while-the-app-is-open-2026-12-26-owner-decision)).
+6. Full checks, then merge.
+
+### Android 1.0
+
+`main` already has the note list, search, pins, Recently Deleted, the shared editor and manual GitHub sync. The Pixel check comes last; the rest has no set order.
+
+- **Sections and notebooks:** browse them, start a note inside one, move notes between them.
+- **Tasks:** Today, Upcoming and All, with due dates, repeats and timed reminders that alert on the phone.
+- **Location reminders:** an alert on arriving at or leaving a saved place ([D-137](DECISIONS.md#d-137--location-reminders-in-android-10-places-stay-on-the-phone-2026-12-26-owner-decision)).
+- **Share to Commonplace:** save text or a link from any app as a new note.
+- **`@` mentions:** add one, or tap one to open its note.
+- **Rescued text:** reopen text the app kept after a failed save.
+- **Sync by itself while the app is open** (D-138), after manual sync works on the Mac.
+- **A full check on the owner's Pixel.**
+
+**Open, for the owner:** the Mac records which folder is a section and which is a notebook in `.commonplace/roles.json`, and sync carries only `.md` files. Android would get the folders and notes without that label, and no empty folders. Decide how Android learns it before building sections and notebooks there.
+
+### Not in 1.0
+
+| When | What |
+|---|---|
+| 1.1 | Sync while the app is closed. On Android: images, sticky and notebook colors, and widgets; until then stickies look like regular notes there. Syncing attachments, `library.json`, looks and pins. Task mentions, the heading crossfade and most of the app review findings. |
+| After 1.0, no version set | Home, the desk. It stays the long-term main view of the library ([D-032](DECISIONS.md#d-032-addendum--the-desk-is-the-main-view)). |
+| Undecided | Tags. They are on no list, so do not build them. The `#task` marker is separate and stays. |
+| No list yet | Windows 1.0. The owner sets it before that work starts. |
+
 ## First milestone — private Commonplace sync alpha (active plan)
 
 The first real product slice is a Windows PC and Android phone sharing Markdown notes through PSC. Do not wait for the complete editor, organization system or PSC 1.0. Use this as the foundation of Commonplace, not a disposable parallel app.
@@ -35,7 +81,7 @@ PSC runs independently in its own repository. Commonplace owns Markdown and loca
 
 ## 0. Product direction after alpha
 
-The product is a native, Markdown-first personal workspace. Windows and Android are the initial consumer pair; macOS follows. No public release date or feature milestone numbering is set by this revision.
+The product is a native, Markdown-first personal workspace. Mac 1.0 ships first, then Android, then Windows ([1.0 scope](#10-scope)). No public release date is set.
 
 - Develop the writing experience and minimal visual system now, independently of AL-4/AL-5 acceptance. Later features remain in the ordered product backlog; detailed scope, contracts and release boundaries require approval.
 - Use the shared Rust core and pinned PSC SDK. Markdown files remain authoritative; native shells use WinUI 3, Jetpack Compose/Material 3 and later SwiftUI. CodeMirror 6 remains the approved editing-area-only direction (D-003); verify Android interaction feasibility before selecting a concrete host implementation.
@@ -77,7 +123,7 @@ Each slice delivers an observable end-to-end workflow; build only the core, UI a
 | Library | Browse and retrieve notes | Global/scoped list, title/preview/path, last-edited grouping, collapsible sidebar, optional split editor, search and native shortcuts. |
 | Organization | File and connect notes | Binders/notebooks/pages, loose notes, tags, links/backlinks and attachments in small slices. Preserve D-010 disk mapping until separately approved. |
 | Spatial workspace | See and arrange the library on a personal desk | Early isolated canvas prototype may validate interaction and identity; production Home, notebook canvases, stickies, stacks, moodboards and export follow stable note identity/navigation and an approved layout contract. |
-| Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations, location reminders and additional platforms/providers as independently scoped; retain earlier commitments. |
+| Extended workflows | Plan, personalize and extend | Timed reminders (D-011), further typography and focus controls, integrations and additional platforms/providers as independently scoped; retain earlier commitments. Location reminders are in [Android 1.0](#android-10). |
 
 W1 is the current product slice. Preserve the existing [Codex screen proposal and acceptance criteria](https://github.com/INFORMATION89/Commonplace/blob/codex/writing-editor-proposal/docs/WRITING_EXPERIENCE_RESEARCH.md#w1-screen-proposal-for-owner-approval). A local browser prototype is not a shipped Mac app. Windows and Android remain the initial product pair. No real libraries, credentials, PSC changes or new storage format are authorized by W1. No physical sync acceptance is an entry gate for isolated W1 work.
 

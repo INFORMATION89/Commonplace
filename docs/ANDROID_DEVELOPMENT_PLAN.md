@@ -4,6 +4,8 @@
 
 **Current reading guide · Model: GPT-6.** The draft originally reversed A1 and A2. The sequence below now follows D-106 through D-108 in [Decisions](DECISIONS.md). Later slices remain proposals. See [mobile design](DESIGN_MOBILE.md) for the experience and [status](STATUS.md) for where work stands.
 
+**Android 1.0 is locked (2026-12-26).** The [1.0 list](DEVELOPMENT_PLAN.md#android-10) decides what gets built and wins over the slices below. Use the slices for their acceptance notes.
+
 ## Baseline and purpose
 
 Extend the [active development plan](DEVELOPMENT_PLAN.md), not replace it. Android should provide fast capture and comfortable writing while preserving the desktop-first workspace model. The [handoff log](HANDOFF_LOG.md) and [Android README](../apps/android/README.md) describe the merged local-note foundation: native Compose shell, shared Rust storage, plain editor, autosave and Recently Deleted. AL-4 sync and W1 branch status must be reconciled before integration; main documentation alone is not proof of current branch acceptance.

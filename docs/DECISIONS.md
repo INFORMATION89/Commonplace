@@ -69,6 +69,8 @@ Portable library JSON carries book identity, symbol and Wada color, plus sticky 
 This settles where the information belongs. The exact format, stable identifiers, older-client behavior and conflict handling still require review before new writes. Preserve unknown data and unrelated Markdown. Do not assume an existing path identifies an item after a move. No migration or PSC protocol change is authorized here.
 
 ## D-011 — Tasks with timed reminders and links in v1; location reminders in v2 (2026-11-28, Accepted)
+**Location reminders move to Android 1.0: [D-137](#d-137--location-reminders-in-android-10-places-stay-on-the-phone-2026-12-26-owner-decision).**
+
 - **Decision:**
   - Tasks are Markdown checkboxes in any page or loose note. Timed reminders are stored in the text (`⏰ date time`) or in frontmatter (`remind:`). The native app schedules them as system notifications.
   - Wiki-links work between pages, sections and books, with autocomplete, backlinks and link updates on rename.
@@ -126,6 +128,8 @@ Model: Claude Opus 5.6. See [Tasks inside notes](LIST_AND_CANVAS.md).
 - **Consequences:** Private alpha with synthetic notes; GitHub via pinned PSC SDK first, no direct provider implementation in Commonplace. Bring the minimal PSC Windows binding forward; prove its C# integration, secure credentials and native coordination before claiming support. No full public Windows release, extra provider or breaking format decision implied. Advanced note functionality remains deferred until the first sync milestone. Explicit owner approval still required for merges and distribution. See [PSC #86](https://github.com/INFORMATION89/Personal-Systems-Coordinator/issues/86).
 
 ### D-014 addendum — Whole-library sync (owner decision)
+
+**"Sync is manual" is extended for 1.0 by [D-138](#d-138--sync-by-itself-while-the-app-is-open-2026-12-26-owner-decision).**
 
 Start with one optional PSC connection for the entire library. All existing and future Markdown notes in that library are in scope, including loose notes and notes in folders. Omit individual note and folder switches so people can predict what a sync includes. A person can keep the library local by leaving sync off. The [alpha sync contract](specs/SYNC_CONTRACT.md#2-folders-and-scope) still applies. Sync is manual and excludes attachments and local history.
 
@@ -242,6 +246,8 @@ Owner-approved design direction · Model: GPT-6.2 Sol
 - **Open:** Binder/notebook mapping to D-010, sticky identity, anchors, view modes, layout persistence/sync, exact controls, export formats and palettes. See [desktop research](DESKTOP_DESIGN_RESEARCH.md). No format, dependency, storage migration or milestone change authorized; D-010 and D-011 remain in force.
 
 ### D-032 addendum — The desk is the main view
+
+**Timing: after 1.0 ([D-136](#d-136--10-scope-for-mac-and-android-2026-12-26-owner-decision)).**
 
 Owner decision · 23 December 2026 · Model: Claude Opus 5.6
 
@@ -1051,7 +1057,41 @@ Model: Claude Sonnet 5.6
 
 Model: Claude Opus 5.6
 
+## D-136 — 1.0 scope for Mac and Android (2026-12-26, owner decision)
+
+- **Decision.** The owner locked both lists ("Lock it, open the PR"). They live in one place, the [1.0 scope](DEVELOPMENT_PLAN.md#10-scope) in the development plan.
+- **Mac.** The D-133 list and manual note-text sync, plus sync by itself while the app is open (D-138).
+- **Android.** Sections and notebooks, tasks with timed reminders, location reminders (D-137), sharing into the app, `@` mentions, rescued text, sync while open and a full Pixel check. This is the fixed Android list D-133 asked for.
+- **Home, the desk, waits until after 1.0** ("Yes, after 1.0"). D-032 still makes it the main view in the long term.
+- **1.1 also gets** sync while the app is closed and, on Android, images, sticky and notebook colors, and widgets.
+- **Not decided.** Tags, which are on no list, and the Windows 1.0 list.
+- **Replaces** the scope and slice order in D-004 and in the [Android plan](ANDROID_DEVELOPMENT_PLAN.md) where they differ. D-133's order of work and one-week Mac freeze stay.
+
+Model: Claude Opus 5.6
+
+## D-137 — Location reminders in Android 1.0; places stay on the phone (2026-12-26, owner decision)
+
+- **Decision.** Android 1.0 alerts on arriving at or leaving a saved place, such as Home. The owner asked for it "for 1.0 in mobile".
+- **Where a place is kept.** Its coordinates stay on the phone and never reach the library, sync or GitHub. The note holds only the place's name. The owner chose "Only on the phone" over keeping places in the synced notes.
+- **Consequences.** Places have to be set up again on a new phone. Alerts need location allowed all the time and can arrive a few minutes late, so they need trying outdoors on the Pixel. [Rules §6](../rules.md#6-privacy-location-and-sharing) apply.
+- **Still open, each for the owner first:** how the place name is written on a task line (a file format change) and any new dependency.
+- **Replaces** "location reminders in v2" in D-011 and D-133. They still alert on Android only.
+
+Model: Claude Opus 5.6
+
+## D-138 — Sync by itself while the app is open (2026-12-26, owner decision)
+
+- **Decision.** In 1.0 the Mac and Android apps sync when the app opens and shortly after the person stops typing. The owner chose "Add it while open". **Sync now** stays.
+- **Order.** Built last on the Mac before the full checks, once manual sync works there. Android follows in its own turn.
+- **Not in 1.0.** Sync while the app is closed. Android decides when background work runs, and a conflict could appear with nobody there.
+- **Design first.** This approves the scope, not the behavior. The [sync contract](specs/SYNC_CONTRACT.md) stays as it is until the owner approves a change to it. That design has to cover saving, which is held during a sync (D-022, D-028), deletions that wait for approval, new conflicts, and the promise that nothing leaves the device before a tap on Sync now. The code is testing level 3.
+- **Extends** the D-014 addendum and D-133, where sync is manual.
+
+Model: Claude Opus 5.6
+
 ## D-133 — Mac 1.0 scope and order of work (2026-12-25, owner approval relayed by the coordinator)
+
+**Extended by [D-136](#d-136--10-scope-for-mac-and-android-2026-12-26-owner-decision) and [D-138](#d-138--sync-by-itself-while-the-app-is-open-2026-12-26-owner-decision). Its line on location reminders is replaced by [D-137](#d-137--location-reminders-in-android-10-places-stay-on-the-phone-2026-12-26-owner-decision).**
 
 - **Mac 1.0 is a fixed list.**
   - The toolbar and inspector fix.
