@@ -11,7 +11,7 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
 - **Done for Mac 1.0:** toolbar, inspector and date pills ([#57](https://github.com/INFORMATION89/Commonplace/pull/57)), and the words "sections" and "notebooks" ([#60](https://github.com/INFORMATION89/Commonplace/pull/60)). Files and code keep the old names, binder and book.
 - **Mac manual sync:** built, waits for the owner's first GitHub sign-in.
-- **Note mentions:** built on `mac/mentions` (D-141), waits for review. Quick Sticky and table cells have no list.
+- **Note mentions:** built on `mac/mentions` (D-141), waits for review. Quick Sticky and table cells have no list, and a conflict copy with a copied id line cannot be mentioned.
 - **Next, for Mac 1.0:** automatic sync, full checks. The PSC additions for it are merged (PSC #97); the Mac still pins the older PSC version.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** designed in [sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet) (D-139), not built. It comes after manual Mac sync.

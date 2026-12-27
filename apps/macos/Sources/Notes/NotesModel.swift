@@ -2810,7 +2810,10 @@ final class NotesModel {
             finishID(note)
             return true
         } catch {
-            notice = Notice(kind: .error, title: title, message: idFailure(error))
+            // A sync can take the files between the choice and this write.
+            notice =
+                error is LibraryBusy
+                ? Self.busyNotice() : Notice(kind: .error, title: title, message: idFailure(error))
             return false
         }
     }

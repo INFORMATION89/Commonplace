@@ -64,12 +64,90 @@ import Testing
         #expect(rig.model.notice?.title == "The note was not mentioned")
     }
 
-    @Test func heldWritesRefuseTheIdWithTheUsualMessage() async {
+    @Test func writesHeldBeforeTheChoiceWriteAndInsertNothing() async {
         let rig = await rig()
         rig.store.gate.hold()
         await choose(rig)
         #expect(rig.page.mentionedReplies.isEmpty && rig.store.idsWritten.isEmpty)
-        #expect(rig.model.notice != nil)
+        #expect(rig.model.notice?.title == NotesModel.busyTitle)
+    }
+
+    @Test func writesHeldBetweenTheChoiceAndTheIdWriteInsertNothing() async {
+        let rig = await rig()
+        rig.store.beforeEnsure = { rig.store.gate.hold() }
+        await choose(rig)
+        #expect(rig.page.mentionedReplies.isEmpty && rig.store.idsWritten.isEmpty)
+        #expect(rig.store.notes[target]?.text == "Plain\n")
+        #expect(rig.model.notice == NotesModel.busyNotice())
+    }
+
+    @Test func aMentionThatArrivesWhileHeldSavesLikeAnyTyping() async {
+        let rig = await rig()
+        rig.page.duringMention = { rig.store.gate.hold() }
+        await choose(rig)
+        #expect(rig.page.mentionedReplies.map(\.id) == [target])
+        // The page puts it in and reports it, as it does any edit.
+        rig.page.type("[Trip](commonplace:note/\(target))")
+        await rig.autosave()
+        #expect(rig.store.saves.isEmpty)
+        await rig.model.releaseWrites()
+        #expect(rig.store.saves.last?.text.contains("](commonplace:note/\(target))") == true)
+    }
+
+    /// The real core: a conflict copy that carries its note's `id:` line.
+    @Test func aConflictCopyNeitherTakesAMentionNorStandsInForItsNote() async throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let store = try NoteStore(paths: folder.paths)
+        let page = FakePage()
+        let model = NotesModel(
+            store: store, page: page, places: MemoryPlaces(),
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+        page.model = model
+        let text = "---\nid: \(target)\n---\nbody\n"
+        let copy = "Trip (conflict 2026-12-26 101500)"
+        for (name, text) in [("Journal", "---\nid: \(here)\n---\n"), ("Trip", text), (copy, text)] {
+            try Data(text.utf8).write(to: folder.file(name + ".md"))
+        }
+        // As before a first sync: edits go on, and so does the id write.
+        store.holds = { _, _, _ in "Waiting for the first sync." }
+        await model.start()
+        await model.openNote(here)
+        let listed = try store.search("")
+        let copied = try #require(listed.first { $0.meta.title == copy })
+        #expect(copied.meta.id != target && !copied.meta.hasStableId)
+
+        await model.answerMention(.mention(session: page.session!, request: 1, id: copied.meta.id))
+        #expect(page.mentionedReplies.isEmpty)
+        #expect(model.notice?.title == "The note was not mentioned")
+        #expect(try Data(contentsOf: folder.file(copy + ".md")) == Data(text.utf8))
+
+        await model.answerMention(.open(session: page.session!, id: target))
+        #expect(model.openID == target)
+    }
+
+    @Test(arguments: [
+        ("Call Mum today", "Phone Mum tomorrow", "Phone [Mum](L) tomorrow"),
+        ("Call Mum today", "Call Dad today", "Call Dad today"),
+        ("Call Mum today", "Call Mums today", "Call Mums today"),
+        ("Call Mum today", "Call today", "Call today"),
+        ("Mum and Mum today", "Mum and Mum tonight", "Mum and [Mum](L) tonight"),
+        ("Mum and Mum today", "Dad and Mum today", "Dad and Mum today"),
+        ("Mum xMum", "Mum xMum now", "Mum xMum now"),
+    ])
+    func aRenameKeepsALinkOnlyWhileItsWordsStay(old: String, typed: String, written: String) {
+        let link = "[Mum](commonplace:note/\(target))"
+        var source = old
+        source.replaceSubrange(old.range(of: "Mum", options: .backwards)!, with: link)
+        #expect(MentionWords.restored(typed, from: source) == written.replacing("[Mum](L)", with: link))
+    }
+
+    @Test func renamingATaskShowsItsWordsAndNeverWritesHalfAnAddress() throws {
+        let link = "[Mum &#128197;](commonplace:note/\(target))"
+        let task = try #require(TaskLine.all(in: "- [ ] Call \(link) 📅 2027-01-05\n").first)
+        #expect(task.editableTitle == "Call Mum 📅")
+        #expect(task.renamed(to: "Ring Mum 📅") == "- [ ] Ring \(link) 📅 2027-01-05")
+        #expect(task.renamed(to: "Ring Dad") == "- [ ] Ring Dad 📅 2027-01-05")
     }
 
     @Test func aNoteNoLongerOpenGetsNothingAndNothingIsWritten() async {

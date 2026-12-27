@@ -161,7 +161,10 @@ final class FakeStore: NoteStoring {
     var refusesID = false
     /// Notes whose `id:` line is another note's too: `ensureID` hands them back unwritten.
     var copies: Set<String> = []
+    /// Runs as an id write starts, as when a sync takes the files just then.
+    var beforeEnsure: (() -> Void)?
     func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
+        beforeEnsure?()
         try check("ensureID")
         guard var entry = notes[id] else { throw VaultError.NotFound }
         if refusesID { throw VaultError.InvalidName(reason: "the note's front matter is never closed") }
@@ -492,8 +495,10 @@ final class FakePage: EditorPage {
     var foundReplies: [[MentionHit]] = []
     var mentionedReplies: [(request: Int, id: String, title: String)] = []
     var titleReplies: [[String: String?]] = []
+    var duringMention: (() -> Void)?
     func found(session: String, request: Int, notes: [MentionHit]) async { foundReplies.append(notes) }
     func mentioned(session: String, request: Int, id: String, title: String) async {
+        duringMention?()
         mentionedReplies.append((request, id, title))
     }
     func titles(session: String, titles: [String: String?]) async { titleReplies.append(titles) }

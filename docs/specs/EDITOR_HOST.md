@@ -154,6 +154,8 @@ No message or field changed for these; the page decides them.
 
 The list is the app's `/` panel: the page sends `slash {mention: true, items: [{id, title, where}], index, rect, query?}` and the app answers with `slashChoose` or `slashHover`. `context` gains `mention: "found"` or `"missing"` on a mention, and `linkAction` takes `choose` (Choose Another Note…) and `remove` (Turn into Plain Text). An id from a note is only compared with the notes there are: never a path, and never the web-link route.
 
+A conflict copy that carries its note's `id:` line has no id of its own: a mention of that id opens the note, and choosing the copy inserts nothing and says why. A task in Tasks reads as its words, also in the rename field; a mention keeps its link while its words stay, and becomes the plain words typed when they change.
+
 ## Looks
 
 One file, `.commonplace/looks.json` in the library, written by the core atomically with the

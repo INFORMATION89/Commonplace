@@ -16,7 +16,10 @@ struct MentionRow: Decodable, Equatable, Sendable {
     let id: String
     let title: String
     let place: String
-    enum CodingKeys: String, CodingKey { case id, title, place = "where" }
+    enum CodingKeys: String, CodingKey {
+        case id, title
+        case place = "where"
+    }
 }
 
 /// What the page asks about mentions. Every case names the session it came from.
@@ -66,7 +69,8 @@ extension NotesModel {
         }
         // Opening is a jump of its own, so Back returns to the place left.
         switch request {
-        case .open(let session, let id): await openMention(session: session) { $0.filter { self.sameID($0.meta.id, id) } }
+        case .open(let session, let id):
+            await openMention(session: session) { $0.filter { self.sameID($0.meta.id, id) } }
         case .openNamed(let session, let name):
             await openMention(session: session, named: name) {
                 $0.filter { $0.meta.title.compare(name, options: [.caseInsensitive]) == .orderedSame }
@@ -86,7 +90,9 @@ extension NotesModel {
         let found = pick(listed)
         guard let hit = found.first, name == nil || found.count == 1 else {
             let title =
-                name.map { found.isEmpty ? "No note is named “\($0)”" : "More than one note is named “\($0)”" }
+                name.map {
+                    found.isEmpty ? "No note is named “\($0)”" : "More than one note is named “\($0)”"
+                }
                 ?? "That note is not in your library"
             notice = Notice(kind: .info, title: title, message: "")
             return
@@ -105,7 +111,8 @@ extension NotesModel {
             hit.meta.id != openID && words.allSatisfy { hit.meta.title.localizedStandardContains($0) }
         }
         let starts = { (hit: NoteHit) in
-            hit.meta.title.range(of: query, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+            hit.meta.title.range(of: query, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+                != nil
         }
         let notes = (matches.filter(starts) + matches.filter { !starts($0) })
             .prefix(AppConfig.mentionMatches)
@@ -152,10 +159,53 @@ enum MentionWords {
     static func shown(_ text: String) -> String {
         guard text.contains("](commonplace:note/") else { return text }
         // A preview can be cut off inside the address.
-        return String(
-            text.replacing(#/\[((?:\\.|[^\\\]])*)\]\(commonplace:note/[0-9a-fA-F-]*(?:\)|…?$)/#) { found in
-                plain(found.output.1)
-            })
+        return String(text.replacing(link) { plain($0.output.1) })
+    }
+
+    private static var link: Regex<(Substring, Substring)> {
+        #/\[((?:\\.|[^\\\]])*)\]\(commonplace:note/[0-9a-fA-F-]*(?:\)|…?$)/#
+    }
+
+    /// `typed` with the link put back round each mention of `source` whose words it still has. A mention whose words
+    /// were changed, or can no longer be told apart, stays as the plain words typed.
+    static func restored(_ typed: String, from source: String) -> String {
+        let shownSource = shown(source)
+        guard shownSource != source else { return typed }
+        var links: [(at: Range<String.Index>, link: Substring)] = []
+        var from = source.startIndex
+        var before = ""
+        for found in source.matches(of: Self.link) {
+            before += shown(String(source[from..<found.range.lowerBound]))
+            from = found.range.upperBound
+            let label = plain(found.output.1)
+            let start = before.utf8.count
+            before += label
+            // Which of the places that read like this the mention is.
+            let then = places(of: label, in: shownSource)
+            let now = places(of: label, in: typed)
+            guard now.count == then.count,
+                let index = then.firstIndex(where: { shownSource[..<$0.lowerBound].utf8.count == start })
+            else { continue }
+            links.append((now[index], source[found.range]))
+        }
+        var result = typed
+        // From the end, so the earlier places still hold.
+        var end = typed.endIndex
+        for (at, link) in links.sorted(by: { $0.at.lowerBound > $1.at.lowerBound }) where at.upperBound <= end
+        {
+            result.replaceSubrange(at, with: link)
+            end = at.lowerBound
+        }
+        return result
+    }
+
+    /// Where `words` stands as whole words.
+    private static func places(of words: String, in text: String) -> [Range<String.Index>] {
+        let joins = { (character: Character?) in character.map { $0.isLetter || $0.isNumber } ?? false }
+        return text.ranges(of: words).filter { range in
+            !(joins(words.first) && joins(text[..<range.lowerBound].last))
+                && !(joins(words.last) && joins(text[range.upperBound...].first))
+        }
     }
 
     /// The label without its backslashes, and with the task marks it saves as numbers written out again.
