@@ -43,7 +43,7 @@ Left to do, in this order:
 - **Sync by itself while the app is open** (D-138), after manual sync works on the Mac.
 - **A full check on the owner's Pixel.**
 
-**Open, for the owner:** the Mac records which folder is a section and which is a notebook in `.commonplace/roles.json`, and sync carries only `.md` files. Android would get the folders and notes without that label, and no empty folders. Decide how Android learns it before building sections and notebooks there. Proposed: sync that one file ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)).
+**Decided (D-139):** the Mac records which folder is a section and which is a notebook in `.commonplace/roles.json`, and sync carries only `.md` files today. That one file will sync too, so Android learns the labels and the empty folders ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). It needs a PSC change before sections and notebooks are finished on Android.
 
 ### Not in 1.0
 

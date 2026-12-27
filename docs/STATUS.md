@@ -11,7 +11,7 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
 - **In progress:** toolbar, inspector and date pills in [#57](https://github.com/INFORMATION89/Commonplace/pull/57), a draft on `claude/mac-check-tools-ed4d3d`. Its top edge self-test still has to run on the final revision.
 - **Then, for Mac 1.0:** show "sections" and "notebooks" instead of binders and books, manual Mac sync, `@` note mentions (safety plan to the owner first), sync by itself while the app is open (contract change to the owner first), full checks.
-- **Waits for the owner:** how Android learns which folders are sections and which are notebooks. Sync carries only `.md` files, and the Mac keeps that in `roles.json`.
+- **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** designed in [sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet) (D-139), not built. It comes after manual Mac sync and needs PSC changes first (9.8).
 
 ## Open PRs
