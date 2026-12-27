@@ -28,6 +28,13 @@ struct AppPaths: Equatable {
     var recovered: URL { state.appending(path: AppConfig.recoveredFolderName, directoryHint: .isDirectory) }
 
     var drafts: URL { state.appending(path: AppConfig.draftFolderName, directoryHint: .isDirectory) }
+    /// PSC's private sync data, and the app's own sync files. Never in the library.
+    var pscData: URL { state.appending(path: AppConfig.pscFolderName, directoryHint: .isDirectory) }
+    var syncSettings: URL { state.appending(path: AppConfig.syncSettingsFile) }
+    var syncDefaults: URL { state.appending(path: AppConfig.syncDefaultsFile) }
+    var syncDecisions: URL { state.appending(path: AppConfig.syncDecisionsFile) }
+    var syncCopies: URL { state.appending(path: AppConfig.syncCopiesFile) }
+
     var logs: URL { state.appending(path: AppConfig.logFolderName, directoryHint: .isDirectory) }
 
     /// The evaluation library, or the folder named by the environment (for tests).

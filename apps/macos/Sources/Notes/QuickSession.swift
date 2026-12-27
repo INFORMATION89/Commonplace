@@ -122,15 +122,27 @@ import Foundation
 
     /// Shows the draft in the page. Called again, under a new session, after the page had to be reloaded.
     func open() async -> Bool {
+        await inOrder { await self.performOpen() }
+    }
+
+    /// Shows the note again if a sync changed it, and says if it is gone. Only with nothing untaken or unsaved.
+    func reload() async -> QuickCapture.Reload {
         await inOrder {
-            self.session = UUID().uuidString
-            let draft = self.capture.draft
-            let request = OpenRequest(
-                session: self.session, id: draft.noteID ?? "", title: draft.title ?? "", text: draft.body,
-                hash: draft.baseHash, looks: "", place: nil, leaving: nil, paper: self.paper, strong: true)
-            self.isOpen = await self.page.open(request) == .ready
-            return self.isOpen
+            guard await self.performTake(), !self.isBehind else { return .unchanged }
+            let result = self.capture.reload(ifStill: { !self.isBehind })
+            if result == .changed, self.isOpen { _ = await self.performOpen() }
+            return result
         }
+    }
+
+    private func performOpen() async -> Bool {
+        self.session = UUID().uuidString
+        let draft = self.capture.draft
+        let request = OpenRequest(
+            session: self.session, id: draft.noteID ?? "", title: draft.title ?? "", text: draft.body,
+            hash: draft.baseHash, looks: "", place: nil, leaving: nil, paper: self.paper, strong: true)
+        self.isOpen = await self.page.open(request) == .ready
+        return self.isOpen
     }
 
     /// The page reported a change.

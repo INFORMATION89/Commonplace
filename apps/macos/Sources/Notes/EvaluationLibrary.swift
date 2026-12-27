@@ -3,9 +3,9 @@ import Foundation
 /// Opens the evaluation library, and starts it with invented notes only the first time.
 @MainActor
 enum EvaluationLibrary {
-    static func open(_ paths: AppPaths) throws -> NoteStore {
+    static func open(_ paths: AppPaths, testSharedFolders: [URL] = []) throws -> NoteStore {
         let isNew = !FileManager.default.fileExists(atPath: paths.library.path(percentEncoded: false))
-        let store = try NoteStore(paths: paths)
+        let store = try NoteStore(paths: paths, testSharedFolders: testSharedFolders)
         if isNew { try addStarterNotes(to: store) }
         return store
     }

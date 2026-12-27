@@ -1152,3 +1152,10 @@ Model: Claude Sonnet 5.6
 - **Not done.** The easing. The message carries the side panels' widths, but the Mac does not use them yet. One attempt (2026-12-25) held the page still and then glided it. The app still showed the text moving sideways in one frame, so it was dropped: see the handoff.
 
 Model: Claude Sonnet 5.6
+
+## D-140 — On the Mac an unsent delete stays deleted after reconnecting (2026-12-26, owner decision relayed by the coordinator)
+
+- **Asked.** PSC at the Mac's pin keeps its sync record on disconnect, so a delete that was not synced travels after reconnecting, against [sync contract](specs/SYNC_CONTRACT.md) §4 case 7. The owner chose "Stay deleted".
+- **Decision.** The Mac keeps PSC `52264d4` and that behavior. Windows and Android keep D-025 until their pin moves.
+- **Consequences.** The Mac's "Disconnect without syncing" text must not say that deleted notes come back. Amends D-025 for the Mac.
+

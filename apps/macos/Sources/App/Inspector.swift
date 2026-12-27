@@ -18,7 +18,7 @@ struct Inspector: View {
         switch model.pane {
         case .find: SearchPane(model: model) { window?.closeSearch() }
         case .outline: OutlinePane(model: model)
-        case .info: InfoPane(model: model, notes: notes)
+        case .info: InfoPane(model: model, notes: notes, sync: window?.sync?.model)
         case .appearance: AppearancePane(model: model)
         }
       }
@@ -201,6 +201,7 @@ struct OutlinePane: View {
 struct InfoPane: View {
   let model: EditorModel
   var notes: NotesModel?
+  var sync: SyncScreenModel?
   var body: some View {
     Form {
       // With no note open the page still holds the last one's counts, so none are shown.
@@ -216,8 +217,8 @@ struct InfoPane: View {
         Section("Note") {
           LabeledContent("Location", value: location(notes))
           LabeledContent("Status", value: saved(notes))
-          LabeledContent("Sync", value: "Off")
-            .help("Saved on this Mac in the evaluation library; nothing is synced.")
+          LabeledContent("Sync", value: sync?.infoText ?? "Off")
+            .help(sync?.settings == nil ? "Saved on this Mac in the evaluation library; nothing is synced." : "Sync is in Settings and the File menu.")
           if let id = notes.openID, notes.openHasStableID { sticky(id, notes) }
         }
         if let modified = notes.openModified {

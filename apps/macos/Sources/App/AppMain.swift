@@ -64,7 +64,15 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     private func open() -> WindowController? {
       let store: NoteStore
       do {
-        store = try EvaluationLibrary.open(try AppPaths.evaluation())
+        let paths = try AppPaths.evaluation()
+        #if SELF_TEST
+          // A folder that stands in for GitHub in the self-test. The normal app manages no such folder.
+          let shared = [paths.root.appending(path: "practice-shared", directoryHint: .isDirectory)]
+          try FileManager.default.createDirectory(at: shared[0], withIntermediateDirectories: true)
+          store = try EvaluationLibrary.open(paths, testSharedFolders: shared)
+        #else
+          store = try EvaluationLibrary.open(paths)
+        #endif
       } catch {
         let refused = (error as? AppPaths.Failure) == .otherLibrary
         // Never the error's own text: it can contain a folder or note name.
@@ -124,9 +132,19 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       }
       controller.editor.onProcessEnded = { Task { await notes.pageStopped() } }
       if let paths = try? AppPaths.evaluation() {
+        #if SELF_TEST
+          // The self-test never touches the real keychain.
+          let services = KeychainServices(store: MemorySecrets())
+        #else
+          let services = KeychainServices()
+        #endif
+        let syncing = SyncScreenModel(
+          sync: SyncController(paths: paths, store: store, notes: notes, services: services), notes: notes, paths: paths, store: store)
+        controller.sync = SyncScreens(syncing, window: controller)
         let quick = QuickSticky(notes: notes, store: store, drafts: QuickDraftStore(folder: paths.drafts), pictures: pictures)
         quick.showMain = { [weak controller] in controller?.showWindow(nil) }
         controller.quickSticky = quick
+        syncing.saveElsewhere = { [weak quick] in await quick?.save() == nil }
         GlobalShortcut.shared.pressed = { [weak quick] in quick?.invoke() }
         // A shortcut another app has taken since is shown as it was set; the File command still works.
         #if SELF_TEST

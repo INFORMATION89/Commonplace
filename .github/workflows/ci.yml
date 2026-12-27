@@ -58,8 +58,8 @@ jobs:
           ^apps/android/app/src/main/(AndroidManifest\.xml|res/xml/)
           ^apps/android/.*/(NoteStore|NotesSession|Document|EditorPage|WritingHost|TrustedRoots|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.kt$
           ^apps/android/(ci/|w1/|gradle|build|settings|env|test-core|app/build)
-          ^apps/macos/Sources/Notes/(NoteStore|NotesModel|AppPaths|EditorPage|EvaluationLibrary|Folder[A-Za-z]*|LibraryRoles|NoteMentions|Quick[A-Za-z]*|Stickies|Tasks|TaskSchedule|[A-Za-z]*Sync[A-Za-z]*)\.swift$
-          ^apps/macos/(Package\.swift|project\.yml|Info\.plist|build-)
+          ^apps/macos/Sources/Notes/(NoteStore|NotesModel|AppPaths|EditorPage|EvaluationLibrary|Folder[A-Za-z]*|LibraryRoles|Conflict[A-Za-z]*|KeychainServices|NoteMentions|Quick[A-Za-z]*|Stickies|Tasks|TaskSchedule|[A-Za-z]*Sync[A-Za-z]*)\.swift$
+          ^apps/macos/(Package\.swift|project\.yml|Info\.plist|psc-revision|build-)
           ^apps/windows/Commonplace\.Notes/(NoteStore|NotesViewModel|LineEndings|AppPaths|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.cs$'
 
           all=false
@@ -321,8 +321,22 @@ jobs:
         if: needs.changes.outputs.slow == 'true'
         working-directory: core
         run: cargo test --locked
-      - name: Build the core and Swift bindings
-        run: ./build-core.sh
+      # The Mac has its own PSC commit, newer than the one the other apps pin.
+      - name: Read the Mac's PSC commit
+        id: psc
+        run: echo "revision=$(cat psc-revision)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: INFORMATION89/Personal-Systems-Coordinator
+          ref: ${{ steps.psc.outputs.revision }}
+          path: psc
+          persist-credentials: false
+      - name: Build the core, PSC and their Swift bindings
+        run: |
+          export COMMONPLACE_PSC="$GITHUB_WORKSPACE/psc"
+          echo "COMMONPLACE_PSC=$COMMONPLACE_PSC" >> "$GITHUB_ENV"
+          (cd "$COMMONPLACE_PSC" && rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+          ./build-core.sh
       - name: Generate the Xcode project
         run: xcodegen generate
       # The window code (Sources/App) came from the writing-experience work and keeps its own compact style.
@@ -357,7 +371,7 @@ jobs:
           ./build-core.sh --this-mac
           ./build-app.sh
           swiftc -typecheck -parse-as-library -swift-version 6 -warnings-as-errors -D SELF_TEST \
-            -target "$(uname -m)-apple-macosx14.0" -I "${TMPDIR:-/tmp}/commonplace-app-build" -I build/generated/include \
+            -target "$(uname -m)-apple-macosx14.0" -I "${TMPDIR:-/tmp}/commonplace-app-build" -I build/generated/include -I build/psc/include \
             Sources/App/*.swift Sources/Notes/*.swift
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: needs.changes.outputs.slow == 'true'

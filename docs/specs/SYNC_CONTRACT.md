@@ -95,6 +95,16 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 > and **Cancel**. Both choices always show. The app stays connected if the sync
 > fails, is stopped, is incomplete, finds a conflict, or a deletion is declined.
 
+> **Amendment (2026-12-26, D-140). Mac only.** At the Mac's PSC pin (`52264d4`)
+> disconnecting keeps the record of what was shared. A delete that was not synced
+> is sent after reconnecting to the same shared copy, and the note does not come
+> back. Another device's edit made meanwhile wins, and many deletions still wait
+> for approval. A moved copy of the shared folder starts without the record, so
+> no deletion is sent there. PSC refuses a different shared copy. "Disconnect
+> without syncing" says that changes and deletions not synced yet stay on this
+> Mac, and are sent if it reconnects to the same repository. The other two
+> choices are unchanged. Windows and Android keep D-025 until their pin moves.
+
 > **Amendment (2026-12-08, D-030).** PSC has no record of what both sides held
 > until a sync after connecting finishes, so a note deleted or renamed before
 > that comes back. Until then both apps refuse those two actions, change nothing

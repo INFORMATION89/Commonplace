@@ -19,6 +19,8 @@ pub use library::{Attachment, LooksFile, LooksSave};
 pub use pins::{group_hits, GroupKind, NoteGroup};
 
 const BOM: &str = "\u{FEFF}";
+/// What a conflict copy's name holds, before its time.
+const CONFLICT_MARK: &str = " (conflict ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteMeta {
@@ -554,7 +556,8 @@ impl Vault {
         }
 
         // Ids written in files win. A copied file keeps the same `id:`; the one
-        // already known by that id keeps it, otherwise the first by path.
+        // already known by that id keeps it, otherwise the first by path that is
+        // not a conflict copy, which sorts before the note it was copied from.
         let mut owner: HashMap<&str, &str> = HashMap::new();
         for (relative, own_id, _) in &files {
             if let Some(id) = own_id {
@@ -563,9 +566,13 @@ impl Vault {
                 }
             }
         }
-        for (relative, own_id, _) in &files {
-            if let Some(id) = own_id {
-                owner.entry(id).or_insert(relative);
+        for copy in [false, true] {
+            for (relative, own_id, _) in &files {
+                if let Some(id) = own_id {
+                    if relative.contains(CONFLICT_MARK) == copy {
+                        owner.entry(id).or_insert(relative);
+                    }
+                }
             }
         }
 
@@ -737,7 +744,7 @@ impl Vault {
         bom: bool,
     ) -> Result<SaveResult> {
         let (folder, name) = split(relative);
-        let suffix = format!(" (conflict {})", time::utc_stamp(SystemTime::now()));
+        let suffix = format!("{CONFLICT_MARK}{})", time::utc_stamp(SystemTime::now()));
         let stem = format!("{}{suffix}", stem_of(name));
         // The folder may have been removed along with the note.
         fs::create_dir_all(self.resolve(folder)?)?;

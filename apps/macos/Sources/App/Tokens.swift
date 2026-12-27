@@ -121,6 +121,9 @@ enum Metric {
   static let settings = CGSize(width: 620, height: 520)
   /// The Settings window's pane list, the same kind of column as the note sidebar.
   static let settingsSidebar = (minimum: CGFloat(150), ideal: CGFloat(170), maximum: CGFloat(220))
+  /// The conflicts sheet and its list.
+  static let conflictSheet = CGSize(width: 720, height: 460)
+  static let conflictList: CGFloat = 180
   /// Height of a button in the selection bar, the size of the window toolbar's own.
   static let barControl: CGFloat = 28
   /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).
