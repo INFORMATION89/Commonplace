@@ -1,0 +1,69 @@
+import Foundation
+@preconcurrency import PSC
+
+/// What the person is told. Never built from an error's own text, which can carry a name or a secret.
+enum SyncMessages {
+    static let signInAgain = "Sign in again."
+    static let beforeDeletion = "Sync once first, so this deletion reaches your other devices."
+    static let beforeChange = "Sync once first, so this change reaches your other devices."
+    static let stopping = "Stopping… If the last upload has already started, it will finish first."
+    static let busy = "Busy, try again."
+    static let notConnected = "Not connected. Connect first."
+    static let cancelled = "The sync was stopped before it finished. Your notes are safe."
+    static let copyHeld = "This copy is still being synced. Sync once more, then try again."
+    static let keychain = "The Mac keychain could not be used. Choose Allow, then Sync again."
+    static let saveFirst = "Save the open note first, then sync."
+    static let failed = "Sync failed. Your notes are safe on this device."
+
+    static func describe(_ error: PscError) -> String {
+        switch error {
+        case .Offline: "You're offline. Your notes are safe; sync when you're back online."
+        case .AuthExpired: signInAgain
+        case .CredentialStorage: keychain
+        case .GuardUnavailable, .SyncInProgress: busy
+        case .ConfirmationRequired: "Many deletions are waiting for your approval."
+        case .StaleDeletionBatch: "The deletions changed. Sync again to review them."
+        case .UpdateRequired: "Update Commonplace: the shared copy uses a newer format."
+        case .RouteMismatch:
+            "These notes are set up for another connection. Reconnect to the same one, or disconnect first."
+        case .WrongScope:
+            "This sync data belongs to another shared copy. Reconnect to that one, or disconnect first."
+        case .PendingRecovery: "An earlier sync must finish first. Press Sync now."
+        case .RateLimited: "GitHub is limiting requests. Wait a while, then sync again."
+        case .QuotaExceeded: "The shared storage is full."
+        case .PermissionDenied: "GitHub refused access. Check that the app is installed on this repository."
+        case .PublicRepoRejected: "That repository is public. Use a private repository."
+        case .FileTooLarge: "A note is too large to sync."
+        case .FolderNameConflict: "That place is already used by another app."
+        case .InvalidConfig: "Check the connection details and try again."
+        case .NotConnected: notConnected
+        case .Cancelled: cancelled
+        case .CorruptMetadata: "The shared copy's sync records are damaged. Nothing was changed."
+        case .StorageError: "Sync could not read or write on this device. Your notes are safe."
+        case .LocalCleanupFailed: "Some sync data could not be removed from this device."
+        case .ProviderError: "GitHub returned an error. Try again later."
+        @unknown default: failed
+        }
+    }
+
+    static func stoppedOnItsOwn(after elapsed: Duration) -> String {
+        let parts = elapsed.components
+        let seconds = max(1, parts.seconds + (parts.attoseconds > 0 ? 1 : 0))
+        return "The sync stopped on its own after \(seconds) second\(seconds == 1 ? "" : "s"). "
+            + "Your notes are safe. Try again."
+    }
+
+    static func summarize(_ report: SyncReport) -> String {
+        var text = "Sent \(report.uploaded), received \(report.downloaded), removed \(report.deleted), "
+        text += "renamed \(report.renamed)."
+        if !report.conflicts.isEmpty {
+            text += " Conflicts: \(report.conflicts.count). Both versions were kept."
+        }
+        if !report.unavailableFiles.isEmpty { text += " Shared copy disappeared; your copy was kept." }
+        if !report.unsupportedFiles.isEmpty { text += " Files not synced: \(report.unsupportedFiles.count)." }
+        if report.incompleteListing || report.staleFullReconcile {
+            text += " Not everything could be checked. Sync again."
+        }
+        return text
+    }
+}

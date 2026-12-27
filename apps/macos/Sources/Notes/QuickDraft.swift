@@ -159,12 +159,37 @@ struct QuickDraftStore {
         try? keep()
         // A title that is taken keeps the draft, so it can be changed and saved again.
         if let title = draft.title, title != draft.renamed, let id = draft.noteID {
-            _ = try store.rename(id, to: title)
+            do {
+                _ = try store.rename(id, to: title)
+            } catch is SyncHold {
+                // The text is in the note; the title waits in the draft until a sync.
+                return
+            }
             draft.renamed = title
         }
         unsaved = false
         // The text is in the note. A draft left behind is only offered again.
         try? drafts.remove(draft.key)
+    }
+
+    enum Reload { case unchanged, changed, gone }
+
+    /// Reads the note again after a sync. Only with nothing unsaved, so nothing typed is replaced.
+    func reload(ifStill untouched: () -> Bool) -> Reload {
+        guard !hasUnsavedText, let id = draft.noteID else { return .unchanged }
+        do {
+            let latest = try store.read(id)
+            guard latest.hash != draft.baseHash, untouched() else { return .unchanged }
+            draft.header = Self.header(of: latest.text)
+            draft.body = String(latest.text.dropFirst(draft.header.count))
+            draft.baseHash = latest.hash
+            (draft.title, draft.renamed) = (latest.meta.title, latest.meta.title)
+            return .changed
+        } catch VaultError.NotFound {
+            return .gone
+        } catch {
+            return .unchanged
+        }
     }
 
     /// The front matter of a note, which holds its id: the copy's own, never the original's.

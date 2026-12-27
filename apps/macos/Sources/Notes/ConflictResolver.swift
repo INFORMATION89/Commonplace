@@ -1,0 +1,76 @@
+import CommonplaceCore
+import Foundation
+
+enum ConflictChoice { case keepBoth, keepThisDevice, keepOther }
+enum ConflictResolution: Equatable { case done, changed, failed, held }
+
+/// The two notes of a conflict, as they were when shown.
+struct ConflictPair {
+    var conflict: Conflict
+    var original: NoteContent
+    var copy: NoteContent
+}
+
+/// Carries out the person's choice, and only on the two files they were shown.
+@MainActor struct ConflictResolver {
+    let paths: AppPaths
+    let store: NoteStoring
+
+    private var decisions: ConflictDecisions {
+        ConflictDecisions(file: paths.syncDecisions, library: paths.library)
+    }
+
+    /// Nil while PSC is still writing the copy, or when either file is gone.
+    func open(_ conflict: Conflict) -> ConflictPair? {
+        guard !conflict.pending, let original = read(conflict.path), let copy = read(conflict.copyPath) else {
+            return nil
+        }
+        return ConflictPair(conflict: conflict, original: original, copy: copy)
+    }
+
+    /// Takes a conflict that cannot be shown off the list. No file changes.
+    func dismiss(_ conflict: Conflict) -> ConflictResolution {
+        if conflict.pending || open(conflict) != nil { return .changed }
+        return record(conflict)
+    }
+
+    func apply(_ shown: ConflictPair, _ choice: ConflictChoice, held: Bool) -> ConflictResolution {
+        if held { return .held }
+        guard let current = open(shown.conflict), current.original.hash == shown.original.hash,
+            current.copy.hash == shown.copy.hash
+        else { return .changed }
+        guard choice != .keepBoth else { return record(shown.conflict) }
+        do {
+            if choice == .keepThisDevice {
+                guard
+                    case .saved = try store.save(
+                        current.original.meta.id, text: current.copy.text, baseHash: current.original.hash)
+                else { return .changed }
+            }
+            _ = try store.delete(current.copy.meta.id)
+        } catch {
+            return .failed
+        }
+        return record(shown.conflict)
+    }
+
+    private func record(_ conflict: Conflict) -> ConflictResolution {
+        do {
+            try decisions.record(conflict)
+            return .done
+        } catch {
+            return .failed
+        }
+    }
+
+    private func read(_ path: String) -> NoteContent? {
+        let listed = (try? store.search("")) ?? []
+        guard
+            let meta = listed.map(\.meta).first(where: {
+                $0.path.caseInsensitiveCompare(path) == .orderedSame
+            }),
+            let note = try? store.read(meta.id), note.meta.path.caseInsensitiveCompare(path) == .orderedSame
+        else { return nil }
+        return note
+    }
+}
