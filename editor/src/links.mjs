@@ -150,3 +150,21 @@ export function unlink(state, link) {
   }
   return [{ from: link.from, to: link.labelFrom }, { from: link.labelTo, to: link.to }];
 }
+
+// A mention is an ordinary link to a note's id (D-141). The id is untrusted text: only a UUID counts.
+export const mentionId = url => /^commonplace:note\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(url)?.[1].toLowerCase() ?? null;
+// The title as the link's words. Marks that could end the label early or restyle it elsewhere are escaped too.
+// The four task symbols are written as character references: as they are, a title holding one would be read as the
+// date of the task line the mention sits in.
+export const mention = (title, id) => `[${label(title).replace(/[&`<*_~$]/g, "\\$&")
+  .replace(/[📅⏰🔁✅]/gu, symbol => `&#${symbol.codePointAt(0)};`)}](commonplace:note/${id})`;
+// The words as a person reads them.
+export const mentionWords = written => written.replace(/&#(128197|9200|128257|9989);|\\([!-/:-@[-`{-~])/g,
+  (_, code, mark) => code ? String.fromCodePoint(+code) : mark);
+// The `[[Name]]` links in some text. Embeds are not links to open.
+export function* wikiLinks(text) {
+  for (const found of text.matchAll(/(!?)\[\[([^\[\]|#^\n]+)(?:[#^][^\[\]|\n]*)?(?:\|[^\[\]\n]*)?\]\]/g)) {
+    const name = found[2].trim();
+    if (!found[1] && name) yield { name, from: found.index, to: found.index + found[0].length };
+  }
+}

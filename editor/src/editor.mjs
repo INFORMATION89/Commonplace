@@ -1,3 +1,4 @@
+import { Mentions } from "./mentions.mjs";
 import { EditorState, EditorSelection, Compartment, Transaction } from "@codemirror/state";
 import { covered, setCovered, clearOfCovered, pageKeys } from "./covered.mjs";
 import { Direction, EditorView, drawSelection, keymap } from "@codemirror/view";
@@ -23,7 +24,7 @@ import { dragField, slide, still } from "./dropslot.mjs";
 import { LinkHover } from "./hover.mjs";
 import { BlockDrag } from "./dragging.mjs";
 import { Places } from "./places.mjs";
-import { linkFrom, linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
+import { linkFrom, linkAt, linkChange, linkDraft, pastedUrl, safeUrl, unlink, destination, mentionId, quoted, label, readableLabel, pastedTitle, openDestination } from "./links.mjs";
 import { symbolOf } from "./site-icons.mjs";
 import { pasteChooser } from "./paste.mjs";
 import { find, replacement, outline, highlights, highlightCells, defaults as searchDefaults } from "./search.mjs";
@@ -80,12 +81,15 @@ export class Writing {
     this.searching = false;
     this.pending = null;
     this.slashStart = null;
+    this.mentions = new Mentions(this);
     this.cells = new Cells({ main: () => this.view, language, keys: () => [keymap.of(this.bound(true))], touch: () => touch.matches,
       input: (view, from, to, text) => this.styledInput(view, from, to, text), changed: update => this.cellChanged(update),
       undo: view => undo(view), redo: view => redo(view) });
     this.environment = {
       // The app has a Tasks view (D-123).
       tasks: () => !!this.app?.tasks,
+      mentions: () => !!this.app?.mentions,
+      mention: id => this.mentions?.title(id),
       // The bundled symbol for a known site, made once each. Nothing is fetched.
       favicon: source => {
         const svg = symbolOf(source);
@@ -246,6 +250,7 @@ export class Writing {
     }
     this.note = next;
     this.slashStart = this.pending = this.counts = this.formats = null;
+    this.mentions.close();
     this.host.slash?.(null);
     this.chooser?.close();
     this.rename(this.app && next.title === libraryLimits.untitled ? "" : next.title);
@@ -369,6 +374,7 @@ export class Writing {
     const line = state.doc.lineAt(state.selection.main.head);
     const block = !this.raw && !cell && state.field(visual).blocks.get(line.from);
     switch (id) {
+      case "mention": return on(!!this.app?.mentions && !this.raw && !cell);
       case "newTask": return on(!!this.app?.tasks && !cell && this.canStartTask());
       case "tasksTag": {
         const found = this.app?.tasks && !this.raw && !cell ? this.tagFor(at) : null;
@@ -417,6 +423,7 @@ export class Writing {
     if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
     if (command.category === "Table") return this.cells.edit(id.slice(6)) || (id === "table.delete" && this.deleteTable());
     switch (id) {
+      case "mention": return this.mentions.begin();
       case "undo": return undo(view);
       case "redo": return redo(view);
       case "link": { const draft = linkDraft(view.state); if (draft) { this.hold("link", draft.from, draft.to, draft.from, draft); this.host.link({ ...draft, rect: this.rect(draft.from, draft.to) }); } return !!draft; }
@@ -902,9 +909,15 @@ export class Writing {
     if (position < 0) return false;
     const { view } = this, link = (position === undefined ? null : linkFrom(view.state, position)) ?? linkAt(view.state, position ?? view.state.selection.main.head);
     if (!link) return false;
+    const note = mentionId(link.url);
+    if (note && action === "open") { this.mentions.send({ type: "openNote", id: note }); return true; }
+    if (action === "choose") return this.mentions.swap(link.from);
     if (action === "open") { const url = safeUrl(link.url); if (url) this.host.open(url); else this.host.notice("Only web and email links can be opened."); }
     if (action === "copy") this.host.copy(link.url);
-    if (action === "remove") this.dispatch(view, { changes: unlink(view.state, link) });
+    // Turn into Plain Text: the words stay, with the task symbols as symbols again.
+    if (note && action === "remove") this.dispatch(view, { changes: { from: link.from, to: link.to,
+      insert: view.state.sliceDoc(link.labelFrom, link.labelTo).replace(/&#(128197|9200|128257|9989);/g, (_, code) => String.fromCodePoint(+code)) } });
+    else if (action === "remove") this.dispatch(view, { changes: unlink(view.state, link) });
     if (action === "edit") { view.dispatch({ selection: { anchor: link.labelFrom } }); this.run("link"); }
     return true;
   }
@@ -916,6 +929,14 @@ export class Writing {
     if (!modified && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
       || !this.view.state.selection.main.empty || !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) > dragging.threshold)) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
+    if (event.target.closest(".wikilink")) return pos !== null && this.mentions.clickedName(pos);
+    const chip = event.target.closest(".mention");
+    if (chip) {
+      // A missing note has nothing to open: its two choices are offered instead.
+      if (chip.classList.contains("missing-note")) this.host.context?.(event);
+      else this.actOnLink("open", this.view.posAtDOM(chip));
+      return true;
+    }
     return pos !== null && !!event.target.closest(".link") && this.actOnLink("open", pos);
   }
   // A triple click selects a line and its break, so the caret lands at the next
@@ -1150,6 +1171,7 @@ export class Writing {
     const { view } = this, anchor = this.anchor();
     this.cells.active?.close();
     this.slashStart = this.pending = this.painted = this.counts = null;
+    this.mentions.close();
     this.host.slash?.(null);
     this.chooser?.close();
     const source = !this.flags.source;
@@ -1389,6 +1411,7 @@ export class Writing {
     // Followed through every edit, those made while composing too.
     if (update.docChanged && this.slashStart !== null) this.slashStart = update.changes.mapPos(this.slashStart, -1);
     if (!raw && !update.view.composing && changed) {
+      this.mentions.update(update);
       const range = state.selection.main, line = state.doc.lineAt(range.head), previous = startState.doc.lineAt(startState.selection.main.head);
       if (update.docChanged && line.text === "/" && !previous.length && range.head === line.to && update.transactions.some(tr => tr.isUserEvent("input.type"))) this.slashStart = line.from;
       if (this.slashStart !== null) {
@@ -1471,7 +1494,7 @@ export class Writing {
       this.painted = rect;
     } else this.painted = this.flight = null;
     // After scrolling or reflow, open surfaces follow their place in the text.
-    if (this.moved) { this.host.slashMove?.(); this.chooser?.move(); }
+    if (this.moved) { this.host.slashMove?.(); this.mentions.move(); this.chooser?.move(); }
     this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, source: this.raw });
     this.moved = false;
     this.drag?.follow();

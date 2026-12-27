@@ -182,7 +182,7 @@ struct TaskLine: Equatable {
     /// The task's words as Tasks shows them: without a tag at the end.
     var title: String {
         let shown = String(text.replacing(/\s+#task$/, with: ""))
-        return shown.isEmpty ? text : shown
+        return MentionWords.shown(shown.isEmpty ? text : shown)
     }
 
     /// The words a rename changes: the title without a block id, which stays where it is.

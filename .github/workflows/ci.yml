@@ -58,7 +58,7 @@ jobs:
           ^apps/android/app/src/main/(AndroidManifest\.xml|res/xml/)
           ^apps/android/.*/(NoteStore|NotesSession|Document|EditorPage|WritingHost|TrustedRoots|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.kt$
           ^apps/android/(ci/|w1/|gradle|build|settings|env|test-core|app/build)
-          ^apps/macos/Sources/Notes/(NoteStore|NotesModel|AppPaths|EditorPage|EvaluationLibrary|Folder[A-Za-z]*|LibraryRoles|Quick[A-Za-z]*|Stickies|Tasks|TaskSchedule|[A-Za-z]*Sync[A-Za-z]*)\.swift$
+          ^apps/macos/Sources/Notes/(NoteStore|NotesModel|AppPaths|EditorPage|EvaluationLibrary|Folder[A-Za-z]*|LibraryRoles|NoteMentions|Quick[A-Za-z]*|Stickies|Tasks|TaskSchedule|[A-Za-z]*Sync[A-Za-z]*)\.swift$
           ^apps/macos/(Package\.swift|project\.yml|Info\.plist|build-)
           ^apps/windows/Commonplace\.Notes/(NoteStore|NotesViewModel|LineEndings|AppPaths|Conflict[A-Za-z]*|Sync[A-Za-z]*)\.cs$'
 

@@ -489,6 +489,14 @@ final class FakePage: EditorPage {
     var afterTake: (() -> Void)?
     var calls: [String] = []
     var openRequests: [OpenRequest] = []
+    var foundReplies: [[MentionHit]] = []
+    var mentionedReplies: [(request: Int, id: String, title: String)] = []
+    var titleReplies: [[String: String?]] = []
+    func found(session: String, request: Int, notes: [MentionHit]) async { foundReplies.append(notes) }
+    func mentioned(session: String, request: Int, id: String, title: String) async {
+        mentionedReplies.append((request, id, title))
+    }
+    func titles(session: String, titles: [String: String?]) async { titleReplies.append(titles) }
     var savedTexts: [String?] = []
     var attachedReplies: [(request: Int, link: String?, message: String?)] = []
     var restarts = 0

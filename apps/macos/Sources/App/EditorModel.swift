@@ -82,6 +82,8 @@ final class EditorModel {
     case ready, tools(ClientRect?), slash([CommandInfo], Int, ClientRect?), link(LinkDraft), languages(Int, String, ClientRect), sizes(Int, Int?, [SizeChoice], ClientRect)
     case copy(String), paste(String), preview(String), stored(String, Data), asset([String], Int), open(URL), notice(String), present(String)
     case bindings
+    /// The open mention list, drawn where the "/" list is. `query` is set when the typing is not in the note.
+    case mentionList([MentionRow], Int, String?, ClientRect?), mention(MentionRequest)
     /// The page has nothing left to close and Escape should leave the note for the list.
     case leave
     /// The notes contract (docs/specs/EDITOR_HOST.md): what the page reports about the open note.
@@ -270,6 +272,10 @@ final class EditorModel {
       }
     case "context": context = read(ContextTarget.self, body) ?? ContextTarget()
     case "tools": received(.tools(rect))
+    case "slash" where body["mention"] as? Bool == true:
+      received(.mentionList(read([MentionRow].self, body["items"]) ?? [], body["index"] as? Int ?? 0, body["query"] as? String, rect))
+    case "find", "mention", "titles", "openNote":
+      if let request = Self.mentionRequest(type, body) { received(.mention(request)) }
     case "slash":
       received(.slash((body["items"] as? [String] ?? []).compactMap(command), body["index"] as? Int ?? 0, rect))
     case "link": if let draft = read(LinkDraft.self, body["draft"]) { received(.link(draft)) }
@@ -290,6 +296,20 @@ final class EditorModel {
     case "leave": received(.leave)
     default: break
     }
+  }
+
+  private static func mentionRequest(_ type: String, _ body: [String: Any]) -> MentionRequest? {
+    guard let session = body["session"] as? String else { return nil }
+    let request = body["request"] as? Int, id = body["id"] as? String
+    switch type {
+    case "find": return request.map { .find(session: session, request: $0, query: body["query"] as? String ?? "") }
+    case "mention": if let request, let id { return .mention(session: session, request: request, id: id) }
+    case "titles": return (body["ids"] as? [String]).map { .titles(session: session, ids: $0) }
+    default:
+      if let id { return .open(session: session, id: id) }
+      if let name = body["name"] as? String { return .openNamed(session: session, name: name) }
+    }
+    return nil
   }
 
   private func read<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {

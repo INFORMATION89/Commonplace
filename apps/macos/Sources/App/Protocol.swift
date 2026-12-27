@@ -84,6 +84,8 @@ struct LinkDraft: Decodable { let from, to: Int; let text, url: String; let exis
 struct Language: Decodable { let id, label: String; let highlighted: Bool }
 struct ContextTarget: Decodable {
   var editor = false, link: Int?, table = false, file = false, picture: Int?, asFile: Bool?
+  /// "found" or "missing" when the link clicked is a note mention.
+  var mention: String?
   /// "row" or "column" when a whole table row or column is selected.
   var tableLine: String?
   /// The clicked checkbox line's Tasks command, when it has one: where it is, and whether it is tagged.
