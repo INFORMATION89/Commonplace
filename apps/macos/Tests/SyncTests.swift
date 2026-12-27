@@ -69,11 +69,11 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
     let sync: SyncController
 
     init(
-        paths: AppPaths, shared: URL, services: KeychainServices,
+        paths: AppPaths, shared: [URL], services: KeychainServices,
         budget: UInt64 = AppConfig.syncBudgetMilliseconds
     ) throws {
         self.paths = paths
-        store = try NoteStore(paths: paths, testSharedFolders: [shared])
+        store = try NoteStore(paths: paths, testSharedFolders: shared)
         notes = NotesModel(
             store: store, page: page, places: MemoryPlaces(),
             sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
@@ -148,6 +148,8 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 @MainActor private final class World {
     let root: URL
     let shared: URL
+    /// A second shared copy, somewhere else.
+    let elsewhere: URL
     let secrets = FakeSecrets()
 
     init() throws {
@@ -155,7 +157,10 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         root = URL.cachesDirectory.appending(
             path: "commonplace-sync-tests/\(UUID().uuidString)", directoryHint: .isDirectory)
         shared = root.appending(path: "Shared", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        elsewhere = root.appending(path: "Elsewhere", directoryHint: .isDirectory)
+        for folder in [shared, elsewhere] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
     }
 
     deinit { try? FileManager.default.removeItem(at: root) }
@@ -165,18 +170,19 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
     ) throws -> Device {
         try Device(
             paths: AppPaths(root: root.appending(path: name, directoryHint: .isDirectory)),
-            shared: shared, services: services ?? KeychainServices(store: secrets), budget: budget)
+            shared: [shared, elsewhere], services: services ?? KeychainServices(store: secrets),
+            budget: budget)
     }
 
-    func folder(_ label: String) -> SyncSettings {
+    func folder(_ label: String, at place: URL? = nil) -> SyncSettings {
         var settings = SyncSettings()
         settings.deviceLabel = label
-        settings.sharedFolder = shared.path(percentEncoded: false)
+        settings.sharedFolder = (place ?? shared).path(percentEncoded: false)
         return settings
     }
 
-    func connect(_ device: Device, _ label: String, createNew: Bool) async {
-        let result = await device.sync.connect(folder(label), createNew: createNew) { _ in }
+    func connect(_ device: Device, _ label: String, createNew: Bool, at place: URL? = nil) async {
+        let result = await device.sync.connect(folder(label, at: place), createNew: createNew) { _ in }
         #expect(result.status == .done, "\(result.message)")
     }
 
@@ -836,23 +842,70 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         }
     }
 
-    @Test(arguments: [false, true])
-    func aDeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting(_ restored: Bool) async throws {
+    // Mac only until the other apps move their PSC pin: D-140.
+    @Test func aDeleteNotSyncedBeforeDisconnectingTravelsAfterReconnecting() async throws {
         let (world, first, second) = try await synced()
         try await first.remove("Idea")
         #expect(first.sync.disconnect().status == .done)
-        if restored {
-            let entry = try #require(try first.store.listDeleted().first)
-            await first.notes.restore(entry.deletionId, thenOpen: false)
-        }
-        let before = second.names()
         try await second.syncOk()
-        #expect(second.names() == before)  // A disconnected delete goes nowhere.
+        #expect(second.read("Idea.md") != nil)  // Nothing is sent while disconnected.
         await world.connect(first, "Windows PC", createNew: false)
-        try await first.syncOk()
+        try await first.syncApproving()
+        try await second.syncApproving()
+        #expect(first.read("Idea.md") == nil && second.read("Idea.md") == nil)
+    }
+
+    @Test func anotherDevicesEditWinsOverADeleteMadeWhileDisconnected() async throws {
+        let (world, first, second) = try await synced()
+        try await first.remove("Idea")
+        #expect(first.sync.disconnect().status == .done)
+        try second.write("Idea.md", "edited meanwhile\n")
         try await second.syncOk()
-        world.same(first, second)
+        await world.connect(first, "Windows PC", createNew: false)
+        try await first.syncApproving()
+        try await second.syncApproving()
+        #expect(first.read("Idea.md") == "edited meanwhile\n")
+        #expect(second.read("Idea.md") == "edited meanwhile\n")
+    }
+
+    @Test func anotherSharedCopyIsRefusedAndGetsNoDeletions() async throws {
+        let (world, first, _) = try await synced()
+        let other = try world.start("c")
+        await world.connect(other, "Other Mac", createNew: true, at: world.elsewhere)
+        try other.write("Idea.md", "start\n")
+        try await other.syncOk()
+        try await first.remove("Idea")
+        #expect(first.sync.disconnect().status == .done)
+        let result = await first.sync.connect(
+            world.folder("Windows PC", at: world.elsewhere), createNew: false
+        ) { _ in }
+        #expect(result.status == .problem, "\(result.message)")
+        try await other.syncOk()
+        #expect(other.read("Idea.md") == "start\n")
+    }
+
+    // The same shared copy in another place: PSC forgets what was shared.
+    @Test func aMovedSharedCopyGetsNoDeletions() async throws {
+        let (world, first, _) = try await synced()
+        try FileManager.default.removeItem(at: world.elsewhere)
+        try FileManager.default.copyItem(at: world.shared, to: world.elsewhere)
+        try await first.remove("Idea")
+        #expect(first.sync.disconnect().status == .done)
+        await world.connect(first, "Windows PC", createNew: false, at: world.elsewhere)
+        #expect(first.sync.awaitsFirstSync)
+        try await first.syncOk()
         #expect(first.read("Idea.md") == "start\n")
+    }
+
+    @Test func manyDeletionsAfterReconnectingStillWaitForApproval() async throws {
+        let (world, first, second) = try await synced()
+        #expect(first.sync.disconnect().status == .done)
+        for index in 1...8 { try await first.remove("Filler \(index)") }
+        await world.connect(first, "Windows PC", createNew: false)
+        let result = await first.sync.sync()
+        #expect(result.status == .needsConfirmation, "\(result.message)")
+        try await second.syncOk()
+        #expect(second.names().count == 9)
     }
 
     // MARK: Sign-in and privacy
