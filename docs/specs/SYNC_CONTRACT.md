@@ -206,6 +206,10 @@ Known differences: Android does not have a killed-process test for an interrupte
 
 ## 8. What AL-4 does not promise
 
+> **Note (2026-12-26, D-138).** Sync by itself while the app is open is now in
+> the 1.0 scope. It needs its own design and an owner-approved change to this
+> contract. Until then every rule here applies, including no automatic sync.
+
 - Automatic or background sync.
 - Recovery of a remotely-deleted note on the receiving device through the UI.
 - Removal of content from GitHub history.
