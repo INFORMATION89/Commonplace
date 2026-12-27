@@ -483,7 +483,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
     }
 
     @Test(arguments: ["offline", "stopped"])
-    func choicesDeleteAndRenameAreHeldUntilASyncHasSeenTheCopy(_ how: String) async throws {
+    func choicesDeleteAndRenameAreHeldUntilTheCopyHasBeenSyncedAgain(_ how: String) async throws {
         let world = try World()
         let (_, second, result) = try await world.heldConflict(how)
         #expect(result.message.hasSuffix(SyncMessages.copyHeld), "\(result.message)")
@@ -567,7 +567,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(second.sync.conflicts()?.count == 1)
     }
 
-    @Test func dismissChangesNoFileAndTheDecisionsHoldNoNoteText() async throws {
+    @Test func dismissChangesNoFileAndANewFileAtTheCopyPathListsItAgain() async throws {
         let world = try World()
         let (_, second) = try await world.conflicted()
         let found = try second.conflict()
@@ -578,6 +578,8 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(second.names() == before && second.read(found.copyPath) == text)
         let decisions = try String(contentsOf: second.paths.syncDecisions, encoding: .utf8)
         #expect(!decisions.contains("from the Pixel") && !decisions.contains("from Windows"))
+        try second.write(found.copyPath, "something else\n")
+        #expect(second.sync.conflicts()?.count == 1)
     }
 
     @Test func aChoiceHoldsOnlyWhileTheCopyPathStaysAsItWas() async throws {
@@ -590,7 +592,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(second.sync.conflicts()?.count == 1)
     }
 
-    @Test func aNewConflictAtTheSamePathsShowsAgain() throws {
+    @Test func aNewConflictAtTheSamePathsShowsAgainEvenWithTheSameCopy() throws {
         let world = try World()
         let device = try world.start("a")
         try device.write("Copy.md", "copy\n")
@@ -604,6 +606,9 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         var pending = once
         pending.pending = true
         #expect(decisions.waiting([pending]) == [pending])
+        let resolver = ConflictResolver(paths: device.paths, store: device.store)
+        #expect(resolver.open(pending) == nil)
+        #expect(resolver.dismiss(pending) == .changed)
     }
 
     @Test func unreadableDecisionsCountEveryConflict() async throws {
@@ -842,14 +847,32 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         }
     }
 
+    @Test func syncThenDisconnectStaysConnectedWhenTheSyncIsStopped() async throws {
+        let world = try World()
+        let (first, _) = try await world.pair()
+        try world.bulk(first)
+        let limited = SyncController(
+            paths: first.paths, store: first.store, notes: first.notes,
+            services: KeychainServices(store: world.secrets), budget: 1)
+        let result = await limited.syncThenDisconnect { _ in true }
+        #expect(result.status == .problem, "\(result.message)")
+        #expect(
+            result.message.hasPrefix("Still connected. The sync stopped on its own after "),
+            "\(result.message)")
+        #expect(FileManager.default.fileExists(atPath: first.paths.syncSettings.path(percentEncoded: false)))
+    }
+
     // Mac only until the other apps move their PSC pin: D-140.
-    @Test func aDeleteNotSyncedBeforeDisconnectingTravelsAfterReconnecting() async throws {
+    @Test(arguments: [false, true])
+    func aDeleteNotSyncedBeforeDisconnectingTravelsAfterReconnecting(_ afterReconnecting: Bool) async throws {
         let (world, first, second) = try await synced()
-        try await first.remove("Idea")
+        if !afterReconnecting { try await first.remove("Idea") }
         #expect(first.sync.disconnect().status == .done)
         try await second.syncOk()
         #expect(second.read("Idea.md") != nil)  // Nothing is sent while disconnected.
         await world.connect(first, "Windows PC", createNew: false)
+        // Removed by another program, before the first sync.
+        if afterReconnecting { try FileManager.default.removeItem(at: first.file("Idea.md")) }
         try await first.syncApproving()
         try await second.syncApproving()
         #expect(first.read("Idea.md") == nil && second.read("Idea.md") == nil)
