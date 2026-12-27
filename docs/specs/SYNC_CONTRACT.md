@@ -206,12 +206,153 @@ Known differences: Android does not have a killed-process test for an interrupte
 
 ## 8. What AL-4 does not promise
 
-> **Note (2026-12-26, D-138).** Sync by itself while the app is open is now in
-> the 1.0 scope. It needs its own design and an owner-approved change to this
-> contract. Until then every rule here applies, including no automatic sync.
+> **Note (2026-12-26, D-138, D-139).** Automatic sync is in the 1.0 scope and
+> designed in [section 9](#9-automatic-sync-mac-and-android-10-not-built-yet).
+> Until it is built, sections 1 to 8 apply as written, including no automatic
+> sync. If you are building manual sync, skip section 9.
 
 - Automatic or background sync.
 - Recovery of a remotely-deleted note on the receiving device through the UI.
 - Removal of content from GitHub history.
 - Protection from other programs writing into `Library`. It is app-private on both platforms.
 - Sync of attachments.
+
+## 9. Automatic sync (Mac and Android 1.0, not built yet)
+
+**Applies only to the PR that builds automatic sync, once every item in 9.10 is done.** Until then, sections 1 to 8 are the whole contract. Windows stays manual. Where this section differs from 1 to 8, it wins for automatic syncs only; **Sync now** keeps its rules.
+
+The owner chose these rules on 2026-12-26 ([D-139](../DECISIONS.md#d-139--how-automatic-sync-behaves-2026-12-26-owner-choices-design-for-review)). A rule marked **◇** was added while writing the design and is approved by merging it.
+
+### 9.1 When it syncs
+
+| When | What happens |
+|---|---|
+| The app opens, comes back to the front, or the connection returns | Check at once. |
+| 30 seconds after the last change (typing, a ticked task, a move, a delete) | Sync. |
+| Every minute while the app is open | Check. Typing or using the app never resets this timer. |
+| The person leaves the app with something unsent | One last sync (9.5). |
+
+- **Check** means one small request that asks whether the shared copy changed since this device last synced. It holds nothing and writes nothing. If something changed there, a sync follows. ◇ So does one when something here has been unsent for 2 minutes, which covers an offline spell and someone who types without pausing. Otherwise nothing happens.
+- While a check or sync from the first row runs, the app shows "Checking for newer notes". The person can type.
+- ◇ A sync that a check asks for waits for a 5-second pause in typing, and for a half-typed title, an open dialog or an unfinished folder move (D-118) to be done.
+- The app keeps a private "something is unsent" mark, set before the first change after a sync and cleared by a complete sync. If it can't be read, assume unsent.
+- With both apps open, an edit should reach the other device within about 90 seconds: 30 for the pause and up to 60 for the next check.
+- If PSC's check (9.8, item 1) is late, run a full sync every 2 minutes instead. That fits GitHub's limits, but it holds saving every time.
+
+### 9.2 Limits
+
+- At most one automatic sync starts per minute on each device. A second pass (D-027) or a retry after "busy" belongs to the same sync. **Sync now** is exempt. ◇ So is the last sync on leaving, or the last words typed would stay behind.
+- If the provider names a wait, nothing is sent until it ends. If it doesn't, wait 1 minute, then 2, 4 and so on, up to 30. ◇ **Sync now** respects a wait the provider asked for and says when it ends, because GitHub can block an app that keeps asking.
+- Expected use on GitHub with two devices, from a simulated run: a sync with an edit makes about 20 requests, 3 of them writes. Two devices syncing nonstop make about 2,500 requests and 360 writes an hour. GitHub allows 5,000 and 500. Three devices doing that would pass the write limit, and then the waits above apply.
+
+### 9.3 Turning it on
+
+- It starts after the first **Sync now** since connecting finishes completely, the same moment that releases D-030. Before that there is no check and no sync, so "no network before the user asks" (section 6) holds.
+- ◇ A device that already synced by hand before the update also waits for its next **Sync now**.
+- Each device has a **Sync automatically** switch, on by default and never synced. Off stops the checks too. Disconnecting turns everything off.
+
+### 9.4 Saving, typing and the open note
+
+A sync still holds every write (D-022), and the final upload still can't be stopped (D-028).
+
+- **Typing** goes on. The text waits in memory and is saved when the sync ends. ◇ If the hold lasts more than 10 seconds, the app also keeps the unsaved text in the private recovery folder, and removes that copy once the note is saved.
+- ◇ **Anything else the person does goes first.** For a new note, delete, rename, move or ticked task, the app stops the automatic sync, does what was asked and syncs later. If the final upload has started, the action waits for it and then runs. It is never refused as "busy".
+- **Delete and rename right after connecting** stay held by D-030 until the first **Sync now**. After that, D-030 never applies to an automatic sync.
+- **A new conflict copy** stays held until the second pass (D-027), which runs straight after as part of the same sync. If leaving cuts it off, the copy stays held until the next sync.
+
+| The open note, when a newer version arrives | What the person sees |
+|---|---|
+| Nothing changed here | The new text loads in place, with the cursor and scroll position kept. |
+| Typed during the sync | The text on screen stays. The next save keeps both versions, as today. |
+| Changed here and there before the sync | ◇ The person's own text stays on screen. It is now the conflict copy, and typing continues there. A message says "This note also changed on another device. Both versions were kept" and offers **Review**. Reloading, as manual sync does, would replace the text they are writing. |
+| Deleted there, unchanged here | The note closes with a message and **Restore**. |
+| Deleted there, changed here | The edit wins and the note stays. |
+
+There is no automatic merging of notes. Both versions stay.
+
+### 9.5 Leaving the app
+
+The owner widened "while open" (D-138) to include one last sync. The order is: stop a running automatic sync as today, save, then sync if something is unsent.
+
+- **Android.** Leaving means `onStop`, except for rotation and a waiting sign-in.
+  - ◇ Use the system's `JobScheduler` with one expedited job that needs a network. It exists since Android 12, our minimum, so no dependency is added. WorkManager would be a new one.
+  - One try with a 1-minute budget. No repeat and no job after a restart. A job that starts more than 10 minutes after leaving does nothing, so this never becomes background sync. Offline, no job is made; the next opening sends the edit.
+  - If the person comes back meanwhile, the sync carries on as an ordinary automatic one.
+- **Mac.** Leaving means quitting. Closing the window or switching apps is not leaving, because the app keeps running. Quitting saves first, then waits at most 10 seconds under "Sending your last changes", with **Quit Now**. An interrupted sync finishes at the next opening. When the Mac goes to sleep the app tries the same, with no promise that macOS allows the time.
+- **With nobody there,** a conflict keeps both versions and is shown at the next opening. A large deletion or a sign-in waits for the person.
+
+### 9.6 Deletions
+
+- **Large deletions** still need approval: more than 25% of the notes, or more than 50. Automatic sync pauses on that device and a line stays visible: "Sync is waiting for you: 60 notes would be deleted". After **Not now** it stays paused, and **Sync now** asks again. PSC checks this before it changes anything, so new edits don't travel from that device either until the person answers.
+- **The limit counts one sync at a time.** Someone who deletes 60 notes over an hour sends them in small groups and is never asked. ◇ This is accepted, because each note stays in Recently Deleted on one device and in the list below on the others.
+- **Removed by sync** is a group inside Recently Deleted. It lists notes removed here because they were deleted elsewhere, with **Restore** and **Delete Forever**. Restore follows section 4, cases 3 and 4. Nothing expires, and the list stays on the device. ◇ A renamed or moved note is not listed.
+
+### 9.7 Sections and notebooks
+
+The folder roles in `.commonplace/roles.json` (D-110) sync together with the notes. Without them the phone can't tell a section from a notebook and never sees an empty one.
+
+| Way | Both devices change roles | Older apps | Verdict |
+|---|---|---|---|
+| ◇ Sync `roles.json` itself | One conflict copy, which the app settles | Ignore the file and leave it on GitHub (tried) | **Recommended.** One file, already the record on the Mac. |
+| A small file in every folder | Clash only on the same folder | Ignore it | Rejected in D-110: hidden files all over the library. |
+| A line inside a note | Hard to settle | Show it as a note | It mixes app data with writing. |
+| Guess from folder depth | Nothing to settle | Nothing to do | Rejected in D-110: moving a folder would change what it is. |
+
+- PSC gets this one extra file by its exact path (9.8, item 4). Allowing every `.json` would also send `looks.json`, `library.json` and attached files, which wait for 1.1.
+- **Both changed it.** PSC keeps the shared version and saves this device's as a copy. The app compares both with the version it last synced and puts this device's own changes on top of the shared one. If both changed the same folder, the shared version stays. The app then removes the copy after the second pass and never shows it as a conflict. Only the device that made the copy does this. No note text is touched.
+- A file the app can't read whole is left alone, and so is its copy, as in D-110.
+- A sync never starts between moving a folder and writing its role.
+
+### 9.8 What PSC needs
+
+For a later PSC task. Items 1 to 4 are needed before automatic sync is switched on.
+
+1. **A check for changes.** One conditional request for the branch tip, compared with the last synced one. It takes no file lease and reports a wait like a sync does. GitHub doesn't count a "nothing changed" answer (304) against the hourly limit. Not tried live yet.
+2. **Moves are not deletions.** If a note disappears under one path and the same bytes arrive under another in the same sync, don't count it toward the approval limit. In a simulated run, renaming a notebook with 4 of 10 notes on one device made the other ask to approve 4 deletions and stopped its sync.
+3. **A list of removed notes:** original path, time and device, with calls to read one and to forget one. PSC keeps the bytes today but forgets which note they were, and apps must not read its private folder.
+4. **One extra file by exact path,** together with its conflict copies.
+5. *Helpful:* don't write a device record after a sync that only received. Today every received edit adds a commit and makes the sender sync again for nothing.
+6. *Helpful:* hold the files only while reading and writing them, not while waiting for the network. Stop during the upload (D-028) and index a conflict copy when it is written (D-027).
+
+### 9.9 Problems
+
+| Problem | What happens |
+|---|---|
+| Offline, a GitHub error, the time limit, busy | Quiet. Try again at a later check with the waits in 9.2. The sync screen shows the last successful time. |
+| Sign-in expired | One message with **Sign in again**. Automatic sync stops until then. |
+| New conflict | One message with **Review**. Syncing goes on. |
+| Large deletion | The line in 9.6. |
+| ◇ Anything else that can't fix itself (access refused, app update needed, a note too large) | One message, like sign-in. |
+
+A message appears once per problem, never once a minute, and never takes the cursor.
+
+### 9.10 Before it is switched on
+
+1. **Manual sync works on that platform** and has had its review.
+2. **PSC items 1 to 4 are in both apps' pinned version.** Android's pin (`1107ca2`) also lacks PSC #94. There every sync writes a commit even when nothing changed (tried), so two open devices would keep waking each other.
+3. **Android can sync with a note open.** Today the new editor makes a sync refuse to start until the note is closed.
+4. **The deleted note that came back is explained or guarded.** Two ways to cause it are known: deleting without syncing and then disconnecting, and deleting right after reconnecting. In a simulated run both bring the note back on `1107ca2` and neither does on `52264d4`, which has PSC #94. The first return, on the Pixel on the AL-4 run, can't be tied to either ([evidence](../testing/AL-4_EVIDENCE.md#a-deleted-note-came-back-owners-run-build-3996d51)). So:
+   - PSC gets a test on the simulated GitHub: delete, another device commits during the sync, disconnect, reconnect, sync.
+   - ◇ Each app keeps a private record of its last 500 sync events: time, what started it, the result, counts, and deletes, restores and disconnects. No names and no text.
+   - ◇ If a note deleted here is back, unchanged, after the sync that should have sent the deletion, the app keeps it, turns automatic sync off on that device and says so.
+   - The owner repeats the delete, restore and disconnect steps of the AL-4 checklist on the Mac and the Pixel with practice notes, and uses both for a day.
+
+### 9.11 Cases to try
+
+The timing, the last sync, deletions and roles are testing level 3: one test for each exact risk and one independent review. Messages and the switch are level 1. "Test" is automatic, with the same name on both apps; "By hand" is the Mac and the Pixel.
+
+| Do this | Expect | How |
+|---|---|---|
+| Edit on the phone, leave it, open the Mac | The edit is there | By hand |
+| Edit the same note on both while offline, then reconnect | Both versions on both devices; your own text stays on screen | Test, by hand |
+| Delete on one while editing on the other | The edited note stays on both | Test |
+| Delete on the phone, open the Mac, restore from Removed by sync | It goes, then comes back on both and stays | Test, by hand |
+| Keep typing while a sync starts by itself | Every character is saved | Test |
+| Delete or rename a note while a sync runs | It works, and the sync follows later | Test |
+| Leave the phone during an upload and kill the app | The next opening finishes it; nothing is lost or doubled | Test on Android |
+| Rename a notebook that holds half the notes | The other device follows without asking | Test in PSC, by hand |
+| Delete 60 notes at once | The other device asks and waits; edits travel after the answer | Test |
+| Make a section on one device and a notebook on the other, both offline | Both devices show both | Test |
+| Connect and wait without pressing **Sync now** | No request is sent | Test |
+| GitHub asks for a wait | Nothing is sent until it ends; notes keep saving | Test |
+| Leave both apps open and untouched for an hour | No new commits | By hand |

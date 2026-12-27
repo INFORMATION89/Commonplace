@@ -1081,11 +1081,25 @@ Model: Claude Opus 5.6
 
 ## D-138 — Sync by itself while the app is open (2026-12-26, owner decision)
 
+**The behavior, and one last sync on leaving the app: [D-139](#d-139--how-automatic-sync-behaves-2026-12-26-owner-choices-design-for-review).**
+
 - **Decision.** In 1.0 the Mac and Android apps sync when the app opens and shortly after the person stops typing. The owner chose "Add it while open". **Sync now** stays.
 - **Order.** Built last on the Mac before the full checks, once manual sync works there. Android follows in its own turn.
 - **Not in 1.0.** Sync while the app is closed. Android decides when background work runs, and a conflict could appear with nobody there.
 - **Design first.** This approves the scope, not the behavior. The [sync contract](specs/SYNC_CONTRACT.md) stays as it is until the owner approves a change to it. That design has to cover saving, which is held during a sync (D-022, D-028), deletions that wait for approval, new conflicts, and the promise that nothing leaves the device before a tap on Sync now. The code is testing level 3.
 - **Extends** the D-014 addendum and D-133, where sync is manual.
+
+Model: Claude Opus 5.6
+
+## D-139 — How automatic sync behaves (2026-12-26, owner choices, design for review)
+
+- **Decision.** [Sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet). It applies once automatic sync is built and changes nothing for manual sync.
+- **What the owner chose.** Sync 30 seconds after typing stops, on opening, on returning and when the connection returns. A small check every minute. At most one automatic sync a minute, and longer waits when the provider asks. It starts after the first **Sync now**, with a switch on each device. Large deletions still wait for approval. A "Removed by sync" list. Quiet retries. Sections and notebooks sync. Both versions are kept, never merged.
+- **Wider than D-138.** The owner added one last sync when leaving the app ("Use all four"). Sync while the app is closed still waits for 1.1: the last sync gets one try, right after leaving.
+- **Added in the design,** marked ◇ there and approved by merging it. The main ones: after a conflict your own text stays on screen; your actions stop an automatic sync instead of being refused; the app settles two versions of `roles.json` by itself; Android's last sync uses the system's job scheduler, so no dependency is added.
+- **Does not work as first planned.** Frequent syncs make the large-deletion limit rare, because it counts one sync at a time. Renaming a notebook can trigger it on the other device until PSC changes.
+- **Considered.** Obsidian's automatic merging, whose own help says it can duplicate text. A full sync every 2 minutes without a check, which holds saving each time. WorkManager on Android, which is a new dependency.
+- **Answers** the open question on how Android learns sections and notebooks, for the owner to confirm here.
 
 Model: Claude Opus 5.6
 
