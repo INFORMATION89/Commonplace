@@ -146,15 +146,15 @@ import AppKit
     finder.identifier = Self.finderNoteID
     finder.usesTarget = true
     finder.available = { open() && window.library?.notes.openPath != nil && window.library?.folder != nil }
-    let binder = ActionItem("Show in Binder", symbol: "folder") {
+    let binder = ActionItem("Show in Section", symbol: "folder") {
       guard let notes = window.library?.notes, let path = notes.openPath else { return }
       let folders = NoteFolders(path: path)
       guard !folders.isEmpty else { return }
       Task { await notes.jumpToContainer(folders.names.joined(separator: "/")) }
     }
     binder.retitle = {
-      guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Binder" }
-      return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Book" : "Show in Binder"
+      guard let notes = window.library?.notes, let folders = notes.openFolders else { return "Show in Section" }
+      return notes.roles.isBook(folders.names.joined(separator: "/")) ? "Show in Notebook" : "Show in Section"
     }
     binder.available = { open() && window.library?.notes.openFolders?.isEmpty == false }
     binder.usesTarget = true
@@ -177,19 +177,19 @@ import AppKit
     move.keyEquivalentModifierMask = [.command, .option]
     move.available = { target().count == 1 }
     move.usesTarget = true
-    let book = ActionItem("New Book…", key: "b", symbol: "book.pages") { window.newBook() }
+    let book = ActionItem("New Notebook…", key: "b", symbol: "book.pages") { window.newBook() }
     book.keyEquivalentModifierMask = [.command, .shift]
     book.available = { window.library != nil }
-    let newBinder = ActionItem("New Binder…", symbol: "folder.badge.plus") { window.newBinder() }
+    let newBinder = ActionItem("New Section…", symbol: "folder.badge.plus") { window.newBinder() }
     newBinder.available = { window.library != nil }
     // The binder or book row chosen in the note list, else the one the sidebar shows.
     let folder: @MainActor () -> String? = { window.selectedContainer?.path ?? window.library?.notes.chosenFolder }
     func folderCommand(_ verb: String, _ ending: String, symbol: String, _ run: @escaping @MainActor (SidebarState, SidebarState.InfoRequest) -> Void) -> ActionItem {
       let kind: @MainActor () -> String = {
-        guard let path = folder(), let notes = window.library?.notes else { return "Binder" }
-        return notes.roles.isBook(path) ? "Book" : "Binder"
+        guard let path = folder(), let notes = window.library?.notes else { return "Section" }
+        return notes.roles.isBook(path) ? "Notebook" : "Section"
       }
-      let item = ActionItem("\(verb) Binder\(ending)", symbol: symbol) {
+      let item = ActionItem("\(verb) Section\(ending)", symbol: symbol) {
         if let path = folder(), let state = window.library?.sidebar { run(state, SidebarState.InfoRequest(id: path)) }
       }
       item.retitle = { "\(verb) \(kind())\(ending)" }
@@ -225,7 +225,7 @@ import AppKit
         if let move = notes.unfinishedMoveWithBothFolders() {
           let alert = NSAlert()
           alert.messageText = "Move the labels of “\(move.from)” to “\(move.to)”?"
-          alert.informativeText = "Both folders exist. The color, order and book details of “\(move.from)” move to “\(move.to)” and replace the ones it has now. No note is changed."
+          alert.informativeText = "Both folders exist. The color, order and notebook details of “\(move.from)” move to “\(move.to)” and replace the ones it has now. No note is changed."
           alert.addButton(withTitle: "Move Labels")
           alert.addButton(withTitle: "Cancel")
           guard alert.runModal() == .alertFirstButtonReturn else { return }

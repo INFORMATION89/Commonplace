@@ -16,11 +16,11 @@ rules every screen is checked against are in [KNOWN_MISTAKES](../KNOWN_MISTAKES.
 
 | Column | Holds | Hideable |
 | --- | --- | --- |
-| **Sidebar** | Library destinations and the binder and book tree. On Mac, the tree heading has one add menu. | Yes |
+| **Sidebar** | Library destinations and the section and notebook tree. On Mac, the tree heading has one add menu. | Yes |
 | **List** | Search, then rows grouped by date with Pinned first. The approved Mac layout puts New Note at the top right above search. | Yes (with the sidebar already hidden) |
 | **Note** | The title, the writing area, and the note's own commands in "…". | Never |
 
-The Mac sidebar has no Commands section under the D-055 follow-up. The collection heading’s add menu creates binders and books. The note list provides New Note and search. Other platforms follow their current contracts. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
+The Mac sidebar has no Commands section under the D-055 follow-up. The collection heading’s add menu creates sections and notebooks. The note list provides New Note and search. Other platforms follow their current contracts. The note's "…" menu holds only note commands: rename, find in note, outline, info, Markdown
 source, copy and paste as Markdown, Focus (one switch).
 
 ### Hide states
@@ -36,7 +36,7 @@ Three states, in this order: **all three**, **hide sidebar** (list and note), **
 
 ## 2. Search
 
-- The search field sits below the list title and actions. Search matches every word in titles or text in any order. All Notes searches the library. On Mac, starting inside a book defaults to that book. Show the scope and offer All Notes without retyping. [Owner-approved book navigation](../DECISIONS.md#d-032-addendum--browsing-books-on-mac) · Model: GPT-6.3 Astra.
+- The search field sits below the list title and actions. Search matches every word in titles or text in any order. All Notes searches the library. On Mac, starting inside a notebook defaults to that notebook. Show the scope and offer All Notes without retyping. [Owner-approved book navigation](../DECISIONS.md#d-032-addendum--browsing-books-on-mac) · Model: GPT-6.3 Astra.
 - **⌘F / Ctrl+F follows keyboard focus, never the pointer.** With focus in the list or sidebar it searches notes. With focus in the
   note it finds in the note. Clicking a column, or Escape from the note (below), moves focus there first.
 - Clearing the field restores the original list and filters. The field and the list never disagree. Making a new note where you are keeps the search and says “Created in …”; a new note that does not match is not added to the results. Type and color filters stay too, with the same message when they hide it. New Note Here in another place, or from Tasks, goes there and clears the search; Back returns it.
@@ -143,11 +143,11 @@ Android or Windows would also need does not go in Swift.
 
 ## Mac List: places and history (Batch 2, built, not yet verified live)
 
-- Browsing a binder lists its binders, then its books, above its notes, each with a symbol, name and note count. Click or Return opens one. A search shows notes only.
+- Browsing a section lists its sections, then its notebooks, above its notes, each with a symbol, name and note count. Click or Return opens one. A search shows notes only.
 - While searching inside a place, "In <place> | All Notes" sets the scope.
-- Back and Forward return to where a deliberate jump was made (a search result, Show in Binder, a child row, a new binder or book). Sidebar clicks and plain list selection are not recorded.
-- Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Binder and Show in Finder need the open note to be that one target.
-- The Binders heading is always shown, with New Binder and New Book. A name already in use is refused, never turned into another role.
+- Back and Forward return to where a deliberate jump was made (a search result, Show in Section, a child row, a new section or notebook). Sidebar clicks and plain list selection are not recorded.
+- Note commands never act on a note out of view: from list rows, the selection (none selected, none offered); from the sidebar, list header or search field, none; from the note, its ellipsis or the inspector, the open note. Rename, Note Info, Show in Section and Show in Finder need the open note to be that one target.
+- The Notebooks heading is always shown, with New Section and New Notebook. A name already in use is refused, never turned into another role.
 
 ## Mac Quick Sticky (built, never run)
 
@@ -188,9 +188,9 @@ Model: Claude Sonnet 5.6. Inside a note, a task's dates read in words, deadline 
 - Ticked rows wait about 2 seconds, restarted by each tick; changing view or search moves them at once. Completed is at the bottom, closed by default, and remembered.
 - "Alert on This Mac" shows what will happen. It is stored only when moved, once the line is saved, follows a line the app rewrites, and is dropped when its task is gone. A monthly rule is respelled when the due date changes.
 
-## 8. Moving, renaming and ordering binders and books (Mac, D-118)
+## 8. Moving, renaming and ordering sections and notebooks (Mac, D-118)
 
-- **Commands.** Right-click a binder or book in the sidebar or the list: Rename…, Move To…, Move Up, Move Down, then Info. Move To… lists the library and every binder except the folder itself and what is inside it. Move Up and Down change only the saved order (`library.json` `order`), never a folder.
-- **Drag.** Drag a binder or book onto a binder to file it there, or onto the Binders heading for the top level. Books never accept a drop of a folder. Dropping onto itself, something inside it or where it already is, is refused before it looks accepted. Dragging notes is unchanged. Placing a folder between siblings by drag is not built: use Move Up and Down.
-- **Safety.** Every editor holding a note inside is saved (Quick Sticky lets go of it) or the move is refused. The folder moves in one step, then the roles, book entries, order and binder colors follow; an interrupted move is finished or dropped at the next launch from the folders alone. Undo moves it back. Nothing with the same name is replaced.
-- **Binder color.** Binder Info sets the binder's icon color from the Wada inks (Automatic by default), kept by path in `library.json`. It never changes a note or the writing palette.
+- **Commands.** Right-click a section or notebook in the sidebar or the list: Rename…, Move To…, Move Up, Move Down, then Info. Move To… lists the library and every section except the folder itself and what is inside it. Move Up and Down change only the saved order (`library.json` `order`), never a folder.
+- **Drag.** Drag a section or notebook onto a section to file it there, or onto the Notebooks heading for the top level. Notebooks never accept a drop of a folder. Dropping onto itself, something inside it or where it already is, is refused before it looks accepted. Dragging notes is unchanged. Placing a folder between siblings by drag is not built: use Move Up and Down.
+- **Safety.** Every editor holding a note inside is saved (Quick Sticky lets go of it) or the move is refused. The folder moves in one step, then the roles, notebook entries, order and section colors follow; an interrupted move is finished or dropped at the next launch from the folders alone. Undo moves it back. Nothing with the same name is replaced.
+- **Section color.** Section Info sets the section's icon color from the Wada inks (Automatic by default), kept by path in `library.json`. It never changes a note or the writing palette.

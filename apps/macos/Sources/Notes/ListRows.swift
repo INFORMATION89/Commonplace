@@ -7,6 +7,15 @@ enum ListGrouping: String, CaseIterable {
     case book = "Book"
     case none = "None"
 
+    /// The name the menu shows. The raw values are what preferences save, so they stay.
+    var title: String {
+        switch self {
+        case .binder: "Section"
+        case .book: "Notebook"
+        case .date, .none: rawValue
+        }
+    }
+
     /// Inside one book, grouping by book would only repeat its title, so the list goes by date. The choice itself
     /// is kept for the places where it applies.
     func effective(inBook: Bool) -> ListGrouping { inBook && self == .book ? .date : self }

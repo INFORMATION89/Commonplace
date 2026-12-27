@@ -391,7 +391,7 @@ final class NotesModel {
     /// Lists the notes and reopens the one that was open last time, where the person was.
     func start() async {
         await enqueue {
-            self.attempt("Your binders could not be read") {
+            self.attempt("Your sections could not be read") {
                 self.roles = try LibraryRoles(text: self.store.readRoles())
             }
             self.readDetails()
@@ -2279,7 +2279,7 @@ final class NotesModel {
 
     // MARK: Deleting a binder or book
 
-    /// What "Delete Binder…" asks about. Nil, with the reason told, when it cannot be said which folder is meant or
+    /// What "Delete Section…" asks about. Nil, with the reason told, when it cannot be said which folder is meant or
     /// what is inside it.
     func folderDeletion(_ path: String) -> FolderDeletion? {
         let failed = "The folder can’t be deleted"
@@ -2364,7 +2364,7 @@ final class NotesModel {
         leaveRemovedPlaces(under: path)
         attempt("Your notes could not be listed") { try self.reloadList() }
         tasksChanged()
-        let kind = plan.isBook ? "book" : "binder"
+        let kind = plan.isBook ? "notebook" : "section"
         let undo = Notice.Undo.folderDelete(
             FolderRemoval(deletionIds: gone.map(\.deletionId), folders: folders, roles: removedRoles ?? [:]))
         if store.folderState(path) != .no {
@@ -2440,7 +2440,7 @@ final class NotesModel {
     /// Gives roles back to folders that have none. A role set since is kept.
     private func giveBack(_ roles: [String: LibraryRoles.Role]) {
         guard !roles.isEmpty else { return }
-        attempt("The binder or book was not brought back") {
+        attempt("The section or notebook was not brought back") {
             _ = try self.changeRoles { current in
                 var next = current
                 for (folder, role) in roles where current[folder] == nil { next.set(folder, role) }
@@ -2764,7 +2764,7 @@ final class NotesModel {
 
     private func performSetAppearance(_ look: BookAppearance, was: BookAppearance?, book path: String) -> Bool
     {
-        writeDetails("The book’s symbol and color were not saved") {
+        writeDetails("The notebook’s symbol and color were not saved") {
             try LibraryDetails.text($0, setting: look, was: was, book: path)
         }
     }
@@ -2841,7 +2841,7 @@ final class NotesModel {
         } catch {
             if !detailsUnreadable {
                 notice = Notice(
-                    kind: .warning, title: "Book and sticky details can’t be read",
+                    kind: .warning, title: "Notebook and sticky details can’t be read",
                     message:
                         "The library file is damaged, unreadable or from a newer version. It is left unchanged."
                 )
@@ -2903,7 +2903,7 @@ final class NotesModel {
     private func performCreate(_ role: LibraryRoles.Role, named name: String, under binder: String) async
         -> String?
     {
-        let kind = role == .book ? "book" : "binder"
+        let kind = role == .book ? "notebook" : "section"
         let failed = "The \(kind) was not created"
         guard let folder = LibraryRoles.folderName(name) else {
             notice = Notice(
@@ -2935,7 +2935,7 @@ final class NotesModel {
                 notice = Notice(
                     kind: .error, title: failed,
                     message:
-                        "The list of binders and books (\(AppConfig.rolesFile)) could not be read completely, "
+                        "The list of sections and notebooks (\(AppConfig.rolesFile)) could not be read completely, "
                         + "so it was left unchanged.")
                 return nil
             }
@@ -2949,7 +2949,7 @@ final class NotesModel {
             else { return false }
             roles = next
             attempt("Your notes could not be listed") { try reloadList() }
-            let what = next.isBook(taken) ? "book" : "binder"
+            let what = next.isBook(taken) ? "notebook" : "section"
             notice = Notice(
                 kind: .info, title: "There is already a \(what) called “\(folder)” here", message: "")
             return true
@@ -3156,7 +3156,8 @@ final class NotesModel {
         let to = FolderPaths.join(parent, folder)
         if to == path { return true }
         if FolderPaths.isInside(parent, path) {
-            notice = Notice(kind: .error, title: failed, message: "A binder or book cannot go inside itself.")
+            notice = Notice(
+                kind: .error, title: failed, message: "A section or notebook cannot go inside itself.")
             return false
         }
         guard await finishPendingMove() else { return false }
@@ -3844,7 +3845,7 @@ final class NotesModel {
     @discardableResult func setBinderColor(_ color: String?, binder path: String) async -> Bool {
         var saved = false
         await enqueue {
-            saved = self.writeDetails("The binder’s color was not saved") {
+            saved = self.writeDetails("The section’s color was not saved") {
                 try LibraryDetails.text($0, binderColor: color, binder: path)
             }
         }
