@@ -57,6 +57,7 @@ struct Failure: Error {}
 /// The note library in memory, with failures on demand.
 @MainActor
 final class FakeStore: NoteStoring {
+    let gate = LibraryGate()
     struct Entry {
         var meta: NoteMeta
         var text: String
@@ -131,7 +132,15 @@ final class FakeStore: NoteStoring {
         return NoteContent(meta: notes[id]!.meta, text: text, hash: Self.hash(text))
     }
 
+    private static let writes: Set<String> = [
+        "pin", "ensureID", "unpin", "create", "moveFolder", "savePendingMove", "ensureFolder", "saveLibrary",
+        "save",
+        "rename", "move", "saveRoles", "delete", "restore", "purge", "saveLooks", "addAttachment",
+    ]
+
     private func check(_ operation: String) throws {
+        // As the real store: a write is refused while the gate is held.
+        if gate.isHeld, Self.writes.contains(operation) { throw LibraryBusy() }
         if broken.contains(operation) { throw Failure() }
         if failing.remove(operation) != nil { throw Failure() }
     }
