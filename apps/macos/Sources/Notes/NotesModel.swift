@@ -517,6 +517,12 @@ final class NotesModel {
             }
             await self.performOpen(last.id, place: last.place)
         }
+        // Said once: the copies are renamed, so the next launch finds none.
+        if let kept = store.keepInterruptedCopies() {
+            notice = Notice(
+                kind: .warning, title: "Text from an interrupted sync was kept",
+                message: "It may be missing from its note.", file: kept)
+        }
     }
 
     // MARK: Back and Forward

@@ -68,12 +68,23 @@ struct SignInCode: Equatable {
 
     private var busy: Bool { isSyncing || isConnecting }
 
+    /// PSC takes its lease only on a folder named by its real path, and otherwise answers as if it were busy.
+    static func canSync(_ paths: AppPaths) -> Bool {
+        [paths.library, paths.pscData].allSatisfy {
+            let given = URL(filePath: $0.path(percentEncoded: false))
+            return given.standardizedFileURL.resolvingSymlinksInPath().path == given.path
+        }
+    }
+
     // MARK: Connect
 
     func connect(
         _ requested: SyncSettings, createNew: Bool, showCode: @escaping (SignInCode) -> Void
     ) async -> SyncResult {
         guard !busy else { return SyncResult(status: .problem, message: SyncMessages.busy) }
+        guard Self.canSync(paths) else {
+            return SyncResult(status: .problem, message: SyncMessages.unsupportedPlace)
+        }
         var wanted = requested.trimmed()
         (wanted.lastSync, wanted.lastResult) = (nil, nil)
         guard wanted.isComplete else {
@@ -157,6 +168,9 @@ struct SignInCode: Equatable {
     func sync() async -> SyncResult {
         guard settings != nil else { return SyncResult(status: .problem, message: SyncMessages.notConnected) }
         guard !busy else { return SyncResult(status: .problem, message: SyncMessages.busy) }
+        guard Self.canSync(paths) else {
+            return SyncResult(status: .problem, message: SyncMessages.unsupportedPlace)
+        }
         isSyncing = true
         cancellation = SyncCancellation()
         changed()
@@ -342,7 +356,7 @@ struct SignInCode: Equatable {
         try? FileManager.default.removeItem(at: paths.syncSettings)
         try? FileManager.default.removeItem(at: paths.syncCopies)
         changed()
-        return SyncResult(status: .done, message: "Disconnected. Your notes are still on this device.")
+        return SyncResult(status: .done, message: "Disconnected. Your notes are still on this Mac.")
     }
 
     // MARK: Conflicts and holds
@@ -373,7 +387,7 @@ struct SignInCode: Equatable {
         let held: Bool
         if isFolder {
             let inside = path.lowercased() + "/"
-            let listed = (try? store.search("")) ?? []
+            guard let listed = try? store.search("") else { return SyncMessages.copyHeld }
             held = listed.contains { $0.meta.path.lowercased().hasPrefix(inside) && isHeld($0.meta.path) }
         } else {
             held = isHeld(path)

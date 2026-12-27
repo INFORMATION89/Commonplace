@@ -721,6 +721,10 @@ private struct NoticeBar: View {
             .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
             .accessibilityIdentifier("showPlace")
           }
+          if let file = notice.file {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+              .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+          }
           Button { messages.dismiss() } label: {
             Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18, height: 18).contentShape(.rect)
           }

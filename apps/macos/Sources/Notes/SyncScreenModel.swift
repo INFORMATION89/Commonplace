@@ -105,7 +105,8 @@ import Observation
         }
         guard await saveElsewhere() else { return .failed }
         let result = resolver.apply(
-            shown, choice, held: sync.isSyncing || sync.isHeld(shown.conflict.copyPath))
+            shown, choice,
+            held: sync.isSyncing || sync.awaitsFirstSync || sync.isHeld(shown.conflict.copyPath))
         await notes.refresh()
         reload()
         return result

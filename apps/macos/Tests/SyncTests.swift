@@ -327,6 +327,59 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         #expect(texts.contains { $0.hasSuffix("typed during the sync\n") })
     }
 
+    @Test func textHeldWhenTheAppDiedIsStillThereAfterTheNextSave() async throws {
+        let world = try World()
+        let before = try world.start("a")
+        try before.write("Idea.md", "start\n")
+        try await before.openTitled("Idea")
+        #expect(await before.notes.holdWrites())
+        before.type("typed during a sync\n")
+        _ = await before.notes.save()
+        // Dropped without a release, as a crash would. The same folder opens again.
+        let after = try world.start("a")
+        await after.notes.start()
+        let kept = try #require(after.notes.notice?.file)
+        try await after.openTitled("Idea")
+        #expect(await after.notes.holdWrites())
+        after.type("typed again\n")
+        _ = await after.notes.save()
+        await after.notes.releaseWrites()
+        #expect(try String(contentsOf: kept, encoding: .utf8).hasSuffix("typed during a sync\n"))
+        #expect(world.files(under: after.paths.recovered) == [kept.lastPathComponent])
+    }
+
+    @Test func aRefusedRemovalLeavesTheOriginalAsItWas() async throws {
+        let world = try World()
+        let (_, second) = try await world.conflicted()
+        second.store.holds = { _, _, deletion in deletion ? "held" : nil }
+        let before = second.names().map { second.read($0) }
+        #expect(try second.apply(.keepThisDevice) == .held)
+        #expect(second.names().map { second.read($0) } == before)
+    }
+
+    @Test func aConnectionWhoseSettingsCannotBeSavedIsNotKept() async throws {
+        let world = try World()
+        let device = try world.start("a")
+        try FileManager.default.createDirectory(
+            at: device.paths.syncSettings, withIntermediateDirectories: true)
+        let result = await device.sync.connect(world.folder("Mac"), createNew: true) { _ in }
+        #expect(result.message == SyncMessages.notKept)
+        #expect(device.sync.settings == nil)
+        #expect(!device.sync.awaitsFirstSync)
+        await world.connect(device, "Mac", createNew: false)
+    }
+
+    @Test func aLibraryReachedThroughALinkIsNamedNotCalledBusy() async throws {
+        let world = try World()
+        let real = world.root.appending(path: "real", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: world.root.appending(path: "linked"), withDestinationURL: real)
+        let device = try world.start("linked/a")
+        let result = await device.sync.connect(world.folder("Mac"), createNew: true) { _ in }
+        #expect(result.message == SyncMessages.unsupportedPlace)
+    }
+
     // MARK: Carrying notes
 
     @Test func connectSendsNothingAndSyncCarriesExactBytes() async throws {

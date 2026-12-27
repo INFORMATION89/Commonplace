@@ -98,8 +98,10 @@ protocol NoteStoring: AnyObject {
     func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String?
     /// Keeps the text typed for a note while writes are held, in one private file per note, replaced each time.
     func keepHeldCopy(_ text: String, id: String)
-    /// The text is in its note: the private copy goes.
+    /// The text is in its note: the private copy goes. Only one written in this run.
     func dropHeldCopy(id: String)
+    /// Sets aside the copies an earlier run left behind. Returns one of them, to show.
+    func keepInterruptedCopies() -> URL?
 }
 
 extension NoteStoring {
@@ -107,6 +109,7 @@ extension NoteStoring {
     func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String? { nil }
     func keepHeldCopy(_ text: String, id: String) {}
     func dropHeldCopy(id: String) {}
+    func keepInterruptedCopies() -> URL? { nil }
 }
 
 /// The only door to the note library. Every call that can change a file goes
@@ -122,6 +125,8 @@ final class NoteStore: NoteStoring {
     private(set) var managedDirectories: [URL] = []
     private let vault: Vault
     private let paths: AppPaths
+    /// The held copies this run wrote. Any other one holds text that may be nowhere else.
+    private var heldHere: Set<String> = []
 
     init(paths: AppPaths, testSharedFolders: [URL] = []) throws {
         self.paths = paths
@@ -420,11 +425,36 @@ final class NoteStore: NoteStoring {
         guard (try? paths.recovered.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
         else { return }
         let file = heldCopy(id)
+        if !heldHere.contains(file.lastPathComponent),
+            files.fileExists(atPath: file.path(percentEncoded: false)),
+            setAside(file) == nil
+        {
+            return
+        }
         guard (try? Data(text.utf8).write(to: file, options: .atomic)) != nil else { return }
+        heldHere.insert(file.lastPathComponent)
         try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path(percentEncoded: false))
     }
 
-    func dropHeldCopy(id: String) { try? FileManager.default.removeItem(at: heldCopy(id)) }
+    func dropHeldCopy(id: String) {
+        let file = heldCopy(id)
+        guard heldHere.remove(file.lastPathComponent) != nil else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    func keepInterruptedCopies() -> URL? {
+        let folder = paths.recovered.path(percentEncoded: false)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        return names.sorted().filter { $0.hasPrefix("held-") && !heldHere.contains($0) }
+            .compactMap { setAside(paths.recovered.appending(path: $0)) }.first
+    }
+
+    /// Under a name nothing writes over. A move never replaces a file.
+    private func setAside(_ file: URL) -> URL? {
+        let kept = paths.recovered.appending(path: "interrupted-\(UUID().uuidString).md")
+        guard (try? FileManager.default.moveItem(at: file, to: kept)) != nil else { return nil }
+        return kept
+    }
 
     func keepRecoveryCopy(_ text: String) throws -> String {
         let files = FileManager.default

@@ -12,7 +12,7 @@ import SwiftUI
 
     If you disconnect without syncing, changes and deletions not synced yet stay on this Mac, and are sent if it reconnects to the same repository.
 
-    Disconnect forgets the sign-in on this device. Your notes stay here.
+    Disconnect forgets the sign-in on this Mac. Your notes stay here.
     """
 
   init(_ model: SyncScreenModel, window: WindowController) {
@@ -60,7 +60,7 @@ import SwiftUI
     let alert = NSAlert()
     alert.messageText = "Remove \(batch.count) of \(batch.total) notes?"
     alert.informativeText =
-      "This sync would remove them to match the other copy. Choose Cancel to remove nothing. "
+      "Syncing would remove them so that this Mac and GitHub match. Choose Cancel to remove nothing. "
       + "Earlier versions stay in the GitHub repository's history."
     let cancel = alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Remove").hasDestructiveAction = true
@@ -173,7 +173,7 @@ struct ConflictsView: View {
         if let note { Text(note).foregroundStyle(.secondary) }
         if let pair {
           HStack(spacing: Metric.gap) {
-            version("This Mac's version", pair.original.text)
+            version("This Mac’s version", pair.original.text)
             version("The other version", pair.copy.text)
           }
         } else if conflict.pending {
@@ -204,7 +204,7 @@ struct ConflictsView: View {
       Button("Decide Later", action: close).keyboardShortcut(.cancelAction)
       Spacer()
       Button("Keep the Other") { apply(.keepOther) }.disabled(pair == nil)
-      Button("Keep This Mac's") { apply(.keepThisDevice) }.disabled(pair == nil)
+      Button("Keep This Mac’s") { apply(.keepThisDevice) }.disabled(pair == nil)
       Button("Keep Both") { apply(.keepBoth) }.disabled(pair == nil)
     }
   }
@@ -272,13 +272,15 @@ struct SyncSettingsView: View {
       TextField("Repository name", text: $repository)
       TextField("Branch", text: $branch, prompt: Text("Empty for the default"))
       TextField("GitHub App client ID", text: $clientId)
-      TextField("Name of this device", text: $device)
+      Text("Shown as “Client ID” on your GitHub App’s settings page on GitHub.")
+        .font(.caption).foregroundStyle(.secondary)
+      TextField("Name of this Mac", text: $device)
     }
     .disabled(model.isConnecting)
     Section {
       Toggle("This repository is new and empty", isOn: $isNew).disabled(model.isConnecting)
     } footer: {
-      Text("Tick this on the first device only.").foregroundStyle(.secondary)
+      Text("Turn this on for the first device only.").foregroundStyle(.secondary)
     }
     Section { signIn { connect(createNew: isNew) } }
   }
@@ -309,7 +311,7 @@ struct SyncSettingsView: View {
   @ViewBuilder private func connected(_ settings: SyncSettings) -> some View {
     Section("Connected") {
       LabeledContent("Repository", value: "\(settings.owner)/\(settings.repository)" + (settings.branch.isEmpty ? "" : " (branch \(settings.branch))"))
-      LabeledContent("This device", value: settings.deviceLabel)
+      LabeledContent("This Mac", value: settings.deviceLabel)
       LabeledContent("Last successful sync", value: settings.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
       LabeledContent("Last result", value: model.isSyncing ? "Syncing…" : settings.lastResult ?? "None yet")
     }

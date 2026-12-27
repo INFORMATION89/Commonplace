@@ -16,13 +16,18 @@ struct Notice: Equatable {
     var undo: Undo?
     /// Set when the note the message is about is not on screen, so it can be shown where it is.
     var reveal: Reveal?
+    /// A file outside the library that the person may want to see in Finder.
+    var file: URL?
 
-    init(kind: Kind, title: String, message: String, undo: Undo? = nil, reveal: Reveal? = nil) {
+    init(
+        kind: Kind, title: String, message: String, undo: Undo? = nil, reveal: Reveal? = nil, file: URL? = nil
+    ) {
         self.kind = kind
         self.title = title
         self.message = message
         self.undo = undo
         self.reveal = reveal
+        self.file = file
     }
 
     struct Reveal: Equatable {
@@ -109,6 +114,8 @@ enum SaveState: Equatable {
         guard let shown = current else { return }
         // An Undo that was refused while writes were held waits for the release, however long that takes.
         if shown.title == NotesModel.busyTitle, shown.undo != nil { return }
+        // Said once, so it stays until it is closed.
+        if shown.file != nil { return }
         let number = showing
         let wait = AppConfig.messageTime(shown)
         dismissing = Task { [sleep] in

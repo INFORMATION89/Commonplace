@@ -8,12 +8,14 @@ enum SyncMessages {
     static let beforeChange = "Sync once first, so this change reaches your other devices."
     static let stopping = "Stopping… If the last upload has already started, it will finish first."
     static let busy = "Busy, try again."
+    static let unsupportedPlace =
+        "Sync cannot use the folder your notes are in, because it is reached through a link. Your notes are unchanged."
     static let notConnected = "Not connected. Connect first."
     static let cancelled = "The sync was stopped before it finished. Your notes are safe."
     static let copyHeld = "This copy is still being synced. Sync once more, then try again."
     static let keychain = "The Mac keychain could not be used. Choose Allow, then Sync again."
     static let saveFirst = "Save the open note first, then sync."
-    static let failed = "Sync failed. Your notes are safe on this device."
+    static let failed = "Sync failed. Your notes are safe on this Mac."
     static let notKept =
         "The connection could not be saved on this Mac, so it was not kept. Your notes are unchanged."
 
@@ -41,8 +43,8 @@ enum SyncMessages {
         case .NotConnected: notConnected
         case .Cancelled: cancelled
         case .CorruptMetadata: "The shared copy's sync records are damaged. Nothing was changed."
-        case .StorageError: "Sync could not read or write on this device. Your notes are safe."
-        case .LocalCleanupFailed: "Some sync data could not be removed from this device."
+        case .StorageError: "Sync could not read or write on this Mac. Your notes are safe."
+        case .LocalCleanupFailed: "Some sync data could not be removed from this Mac."
         case .ProviderError: "GitHub returned an error. Try again later."
         @unknown default: failed
         }
@@ -62,7 +64,11 @@ enum SyncMessages {
             text += " Conflicts: \(report.conflicts.count). Both versions were kept."
         }
         if !report.unavailableFiles.isEmpty { text += " Shared copy disappeared; your copy was kept." }
-        if !report.unsupportedFiles.isEmpty { text += " Files not synced: \(report.unsupportedFiles.count)." }
+        // The app's own files stay behind on every sync, so they are no news.
+        let left = report.unsupportedFiles.filter {
+            !$0.split(separator: "/").contains("\(AppConfig.appFolder)")
+        }
+        if !left.isEmpty { text += " Files not synced: \(left.count)." }
         if report.incompleteListing || report.staleFullReconcile {
             text += " Not everything could be checked. Sync again."
         }

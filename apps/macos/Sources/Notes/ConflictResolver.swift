@@ -40,6 +40,10 @@ struct ConflictPair {
             current.copy.hash == shown.copy.hash
         else { return .changed }
         guard choice != .keepBoth else { return record(shown.conflict) }
+        // Both steps or neither: a refused removal must not follow a saved original.
+        guard !store.gate.isHeld,
+            store.syncHold(current.copy.meta.path, isFolder: false, deletion: true) == nil
+        else { return .held }
         do {
             if choice == .keepThisDevice {
                 guard
