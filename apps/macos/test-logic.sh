@@ -4,7 +4,7 @@
 # tests through project.yml.
 set -euo pipefail
 cd "$(dirname "$0")"
-test -s build/core/libcommonplace_ffi.dylib || { echo "Run ./build-core.sh --this-mac first" >&2; exit 1; }
+[[ -s build/core/libcommonplace_ffi.dylib && -s build/psc/libpsc_ffi.a ]] || { echo "Run ./build-core.sh --this-mac first" >&2; exit 1; }
 # The Command Line Tools ship the newest SDK without SwiftUI's macro plugin.
 if [[ -z ${SDKROOT:-} && $(xcode-select -p) == */CommandLineTools ]]; then
     for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX26.[0-9]*.sdk; do export SDKROOT=$sdk; done

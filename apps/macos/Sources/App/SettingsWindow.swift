@@ -2,14 +2,14 @@ import SwiftUI
 
 @MainActor enum SettingsWindow {
   /// Notifications need a library.
-  static func listed(_ pane: SettingsPane, usesLibrary: Bool) -> Bool { usesLibrary || pane != .notifications }
+  static func listed(_ pane: SettingsPane, usesLibrary: Bool) -> Bool { usesLibrary || (pane != .notifications && pane != .sync) }
 
   /// `pane` is the one the window opens on: the self-test photographs each in turn.
   static func make(
-    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane = .general, changed: @escaping () -> Void
+    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane = .general, sync: SyncScreens? = nil, changed: @escaping () -> Void
   ) -> NSWindowController {
     let controller = NSHostingController(
-      rootView: SettingsView(model: model, usesLibrary: usesLibrary, changed: changed, pane: pane))
+      rootView: SettingsView(model: model, usesLibrary: usesLibrary, sync: sync, changed: changed, pane: pane))
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
@@ -32,10 +32,12 @@ import SwiftUI
 private struct SettingsView: View {
   let model: EditorModel
   let usesLibrary: Bool
+  let sync: SyncScreens?
   let changed: () -> Void
   @State private var pane: SettingsPane?
 
-  init(model: EditorModel, usesLibrary: Bool, changed: @escaping () -> Void, pane: SettingsPane) {
+  init(model: EditorModel, usesLibrary: Bool, sync: SyncScreens?, changed: @escaping () -> Void, pane: SettingsPane) {
+    self.sync = sync
     self.model = model
     self.usesLibrary = usesLibrary
     self.changed = changed
@@ -60,13 +62,14 @@ private struct SettingsView: View {
       case .appearance: AppearanceSettings(model: model)
       case .shortcuts: ShortcutSettings(model: model)
       case .notifications: NotificationSettings()
+      case .sync: if let sync { SyncSettingsView(screens: sync) }
       }
     }
   }
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-  case general, writing, appearance, shortcuts, notifications
+  case general, writing, appearance, shortcuts, notifications, sync
   var id: String { rawValue }
   var name: String {
     switch self {
@@ -75,6 +78,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .appearance: "Appearance"
     case .shortcuts: "Shortcuts"
     case .notifications: "Notifications"
+    case .sync: "Sync"
     }
   }
   var symbol: String {
@@ -84,6 +88,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case .appearance: "paintpalette"
     case .shortcuts: "keyboard"
     case .notifications: "bell"
+    case .sync: "arrow.triangle.2.circlepath"
     }
   }
 }

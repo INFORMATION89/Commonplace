@@ -186,3 +186,16 @@ fn pinning_works_after_the_id_is_written() {
     vault.pin(&id).unwrap();
     assert_eq!(vault.list_pinned().unwrap(), vec![id]);
 }
+
+#[test]
+fn a_conflict_copy_does_not_take_its_notes_id_when_nothing_is_remembered() {
+    let library = Library::new();
+    let id = "0b6f4f4e-6f4c-4a53-9d2e-1f7a3f0c9a11";
+    let text = format!("---\nid: {id}\n---\nbody\n");
+    library.write("Note.md", text.as_bytes());
+    library.write("Note (conflict 2026-12-26 101500).md", text.as_bytes());
+    let notes = library.open().list_notes().unwrap();
+    let owner = notes.iter().find(|note| note.id == id).unwrap();
+    assert_eq!(owner.path, "Note.md");
+    assert_eq!(notes.len(), 2);
+}

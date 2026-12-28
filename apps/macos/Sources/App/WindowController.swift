@@ -343,7 +343,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The status group: "✓ Saved · ≡ 34 words". The count follows "Show word count" and gives way on a narrow
   /// window before the save warning does. Every value is read once by VoiceOver, through the group's label.
   private func refreshStatus(saved: String) {
-    let state = model.flags.source ? AppConfig.sourceWord : saved
+    let syncing = sync?.model.savingText
+    let state = syncing ?? (model.flags.source ? AppConfig.sourceWord : saved)
     stateWordValue = state
     stateLabel.attributedStringValue = Self.status(state, symbol: Self.statusSymbol(state))
     stateLabel.setAccessibilityLabel(state)
@@ -373,6 +374,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
   /// The check is only for a confirmed save; the other states keep their own mark.
   private static func statusSymbol(_ state: String) -> String? {
+    if state == "Syncing…" || state == "Will save after sync" { return "arrow.triangle.2.circlepath" }
     if state == AppConfig.sourceWord { return "chevron.left.slash.chevron.right" }
     return switch state {
     case "Saved": "checkmark.circle"
@@ -669,8 +671,17 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     present(QuickAppearance(model: model) { [weak self] in self?.closePopover(); self?.show(.appearance) }, kind: "appearance",
       from: window?.toolbar?.visibleItems?.contains { $0.itemIdentifier == .quickAppearance } == true ? .quickAppearance : .options)
   }
-  func showSettings() {
-    if settings == nil { settings = SettingsWindow.make(model, usesLibrary: library != nil) { [weak self] in self?.refresh() } }
+  /// Nil on the practice note, which has nothing to sync.
+  var sync: SyncScreens?
+
+  func syncChanged() { refreshTitle() }
+
+  func showSettings(_ pane: SettingsPane? = nil) {
+    // A named pane opens a fresh window on it.
+    if pane != nil { settings?.close(); settings = nil }
+    if settings == nil {
+      settings = SettingsWindow.make(model, usesLibrary: library != nil, pane: pane ?? .general, sync: sync) { [weak self] in self?.refresh() }
+    }
     settings?.showWindow(nil)
     settings?.window?.makeKeyAndOrderFront(nil)
   }

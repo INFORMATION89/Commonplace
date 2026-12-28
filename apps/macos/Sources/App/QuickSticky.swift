@@ -195,6 +195,16 @@ final class QuickPanel: NSPanel {
       guard self.session === session else { return }
       let saved = report(outcome)
       if session.isBehind { return saveSoon() }
+      // A sync may have changed or removed the note, with nothing unsaved here.
+      let title = session.capture.draft.title ?? ""
+      let reloaded = saved ? await session.reload() : .unchanged
+      guard self.session === session else { return }
+      if reloaded == .gone {
+        hide()
+        retire()
+        notes.quickStickyGone(title)
+        return await notes.refresh()
+      }
       guard saved, !panel.isVisible else { return }
       retire()
       await notes.refresh()

@@ -74,6 +74,28 @@ enum AppConfig {
     /// Kept only while a folder move is unfinished.
     static let pendingMoveFile = "pending-move.json"
 
+    // MARK: Sync (values shared with the other apps: docs/specs/SYNC_CONTRACT.md)
+
+    static let pscFolderName = "psc"
+    static let syncSettingsFile = "sync.json"
+    static let syncDefaultsFile = "sync-defaults.json"
+    static let syncDecisionsFile = "sync-decisions.json"
+    static let syncCopiesFile = "sync-copies.json"
+    static let syncAppID = "commonplace"
+    static let syncAppName = "Commonplace"
+    static let syncFolderName = "commonplace"
+    static let syncFormat: UInt32 = 1
+    static let appVersion = "0.1.0"
+    static let defaultDeviceLabel = "Mac"
+    static let syncBudgetMilliseconds: UInt64 = 120_000
+    /// How long quitting or disconnecting waits for PSC to stop safely.
+    static let syncStopTimeout: Duration = .seconds(10)
+    static let syncExtensions = [".md"]
+    static let syncIgnoredNames = [
+        ".DS_Store", "Thumbs.db", "desktop.ini", "~$*", "*.tmp", ".~lock.*", ".cp-tmp-*",
+    ]
+    static let keychainService = "org.commonplace.mac.evaluation.github"
+
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"
     static let removedRolesKey = "removedRoles"

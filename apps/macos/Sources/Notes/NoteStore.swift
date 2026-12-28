@@ -1,21 +1,40 @@
 import CommonplaceCore
 import Foundation
+import PSC
 
 /// A change to the Library that was refused because writes are held. Nothing was touched; ask again after release.
 struct LibraryBusy: Error {}
+
+/// A change that waits for a sync (D-030). Nothing was touched.
+struct SyncHold: Error {
+    let reason: String
+}
 
 /// The one way the app changes the Library. While held, every write is refused with `LibraryBusy`. Everything runs on
 /// the main actor, so a stretch of code with no `await` sees one answer from start to end. To hold without cutting a
 /// longer job in half, go through `NotesModel.holdWrites`.
 @MainActor final class LibraryGate {
     private(set) var isHeld = false
+    /// The same coordinator PSC takes its lease from, so an app write never lands in the middle of a sync step.
+    private let files: ManagedFileCoordinator?
+    private let folders: [URL]
+
+    init(files: ManagedFileCoordinator? = nil, folders: [URL] = []) {
+        self.files = files
+        self.folders = folders
+    }
 
     func hold() { isHeld = true }
     func release() { isHeld = false }
 
     func write<T>(_ operation: () throws -> T) throws -> T {
         guard !isHeld else { throw LibraryBusy() }
-        return try operation()
+        guard let files else { return try operation() }
+        do {
+            return try files.withAccess(to: folders, operation)
+        } catch is ManagedFileCoordinator.CoordinationError {
+            throw LibraryBusy()
+        }
     }
 }
 
@@ -75,26 +94,52 @@ protocol NoteStoring: AnyObject {
     func readAttachment(_ path: String) throws -> Data
     /// Keeps text that could not be saved to its note, outside the library. Returns the file's name.
     func keepRecoveryCopy(_ text: String) throws -> String
+    /// Why a delete, rename or move at `path` waits for a sync, or nil.
+    func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String?
+    /// Keeps the text typed for a note while writes are held, in one private file per note, replaced each time.
+    func keepHeldCopy(_ text: String, id: String)
+    /// The text is in its note: the private copy goes. Only one written in this run.
+    func dropHeldCopy(id: String)
+    /// Sets aside the copies an earlier run left behind. Returns one of them, to show.
+    func keepInterruptedCopies() -> [URL]
 }
 
 extension NoteStoring {
     func create(title: String?) throws -> NoteContent { try create(title: title, folder: "") }
+    func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String? { nil }
+    func keepHeldCopy(_ text: String, id: String) {}
+    func dropHeldCopy(id: String) {}
+    func keepInterruptedCopies() -> [URL] { [] }
 }
 
 /// The only door to the note library. Every call that can change a file goes
 /// through `write`.
 @MainActor
 final class NoteStore: NoteStoring {
-    let gate = LibraryGate()
+    let gate: LibraryGate
+    /// Handed to PSC, which coordinates its own writes through it.
+    let files: ManagedFileCoordinator
+    /// Asked before a delete, rename or move. Set by the sync controller.
+    var holds: (_ path: String, _ isFolder: Bool, _ deletion: Bool) -> String? = { _, _, _ in nil }
+    /// The folders the app and PSC take turns on.
+    private(set) var managedDirectories: [URL] = []
     private let vault: Vault
     private let paths: AppPaths
+    /// The held copies this run wrote. Any other one holds text that may be nowhere else.
+    private var heldHere: Set<String> = []
 
-    init(paths: AppPaths) throws {
+    init(paths: AppPaths, testSharedFolders: [URL] = []) throws {
         self.paths = paths
         // Restrict new libraries and private recovery data to the current user.
         // Leave permissions on existing folders unchanged.
         try FileManager.default.createDirectory(
             at: paths.root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Coordination needs both folders to be there.
+        try FileManager.default.createDirectory(at: paths.library, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: paths.pscData, withIntermediateDirectories: true)
+        managedDirectories = [paths.library, paths.pscData] + testSharedFolders
+        files = ManagedFileCoordinator(managedDirectories: managedDirectories)
+        gate = LibraryGate(files: files, folders: [paths.library])
         // Opening can move a leftover temporary file, so it counts as a write.
         vault = try gate.write {
             try Vault.open(
@@ -146,11 +191,13 @@ final class NoteStore: NoteStoring {
     }
 
     func rename(_ id: String, to title: String) throws -> NoteMeta {
-        try gate.write { try vault.renameNote(id: id, newTitle: title) }
+        try refuseIfHeld(id)
+        return try gate.write { try vault.renameNote(id: id, newTitle: title) }
     }
 
     func move(_ id: String, to destination: String) throws -> NoteMeta {
-        try gate.write { try vault.moveNote(id: id, destination: destination) }
+        try refuseIfHeld(id)
+        return try gate.write { try vault.moveNote(id: id, destination: destination) }
     }
 
     private var rolesFile: URL {
@@ -188,7 +235,8 @@ final class NoteStore: NoteStoring {
     }
 
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
-        try gate.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
+        if let reason = holds(from, true, false) { throw SyncHold(reason: reason) }
+        return try gate.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
     }
 
     /// Kept with the app's own state, outside the library, so a synced library never carries it to another Mac.
@@ -287,7 +335,11 @@ final class NoteStore: NoteStoring {
     }
 
     func removeEmptyFolders(_ folder: String) -> [String] {
-        guard !gate.isHeld, LibraryRoles.isPlainFolder(folder) else { return [] }
+        (try? gate.write { sweepEmptyFolders(folder) }) ?? []
+    }
+
+    private func sweepEmptyFolders(_ folder: String) -> [String] {
+        guard LibraryRoles.isPlainFolder(folder) else { return [] }
         // Plain strings with no trailing slash: with one, `lstat` would follow a link.
         var top = paths.library.path(percentEncoded: false)
         while top.count > 1, top.hasSuffix("/") { top.removeLast() }
@@ -319,7 +371,8 @@ final class NoteStore: NoteStoring {
     }
 
     func delete(_ id: String) throws -> DeletedNote {
-        try gate.write { try vault.deleteNote(id: id) }
+        try refuseIfHeld(id, deletion: true)
+        return try gate.write { try vault.deleteNote(id: id) }
     }
 
     func listDeleted() throws -> [DeletedNote] { try vault.listDeleted() }
@@ -349,6 +402,59 @@ final class NoteStore: NoteStoring {
     }
 
     func readAttachment(_ path: String) throws -> Data { try vault.readAttachment(path: path) }
+
+    func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String? {
+        holds(path, isFolder, deletion)
+    }
+
+    private func refuseIfHeld(_ id: String, deletion: Bool = false) throws {
+        // A note that cannot be read has no path to compare; a wait for the first sync still applies to it.
+        let path = (try? vault.readNote(id: id))?.meta.path ?? ""
+        if let reason = holds(path, false, deletion) { throw SyncHold(reason: reason) }
+    }
+
+    /// Named by a digest: an `id:` line is whatever the person typed.
+    private func heldCopy(_ id: String) -> URL {
+        paths.recovered.appending(path: "held-\(Digest.hex(Data(id.utf8)).prefix(32)).md")
+    }
+
+    // Outside the library, so a hold does not refuse it.
+    func keepHeldCopy(_ text: String, id: String) {
+        let files = FileManager.default
+        try? files.createDirectory(at: paths.recovered, withIntermediateDirectories: true)
+        guard (try? paths.recovered.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
+        else { return }
+        let file = heldCopy(id)
+        if !heldHere.contains(file.lastPathComponent),
+            files.fileExists(atPath: file.path(percentEncoded: false)),
+            setAside(file) == nil
+        {
+            return
+        }
+        guard (try? Data(text.utf8).write(to: file, options: .atomic)) != nil else { return }
+        heldHere.insert(file.lastPathComponent)
+        try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path(percentEncoded: false))
+    }
+
+    func dropHeldCopy(id: String) {
+        let file = heldCopy(id)
+        guard heldHere.remove(file.lastPathComponent) != nil else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    func keepInterruptedCopies() -> [URL] {
+        let folder = paths.recovered.path(percentEncoded: false)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        return names.sorted().filter { $0.hasPrefix("held-") && !heldHere.contains($0) }
+            .compactMap { setAside(paths.recovered.appending(path: $0)) }
+    }
+
+    /// Under a name nothing writes over. A move never replaces a file.
+    private func setAside(_ file: URL) -> URL? {
+        let kept = paths.recovered.appending(path: "interrupted-\(UUID().uuidString).md")
+        guard (try? FileManager.default.moveItem(at: file, to: kept)) != nil else { return nil }
+        return kept
+    }
 
     func keepRecoveryCopy(_ text: String) throws -> String {
         let files = FileManager.default

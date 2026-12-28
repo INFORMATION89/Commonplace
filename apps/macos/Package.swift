@@ -17,6 +17,16 @@ let package = Package(
             exclude: ["include"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.unsafeFlags(["-L", "build/core", "-lcommonplace_ffi"])]),
-        .target(name: "CommonplaceNotes", dependencies: ["CommonplaceCore"], path: "Sources/Notes"),
-        .testTarget(name: "CommonplaceNotesTests", dependencies: ["CommonplaceNotes"], path: "Tests"),
+        .systemLibrary(name: "psc_ffiFFI", path: "build/psc/include"),
+        .target(
+            name: "PSC",
+            dependencies: ["psc_ffiFFI"],
+            path: "build/psc/generated",
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .unsafeFlags(["-L", "build/psc", "-lpsc_ffi"]), .linkedLibrary("iconv"),
+                .linkedFramework("Security"), .linkedFramework("CoreFoundation"),
+            ]),
+        .target(name: "CommonplaceNotes", dependencies: ["CommonplaceCore", "PSC"], path: "Sources/Notes"),
+        .testTarget(name: "CommonplaceNotesTests", dependencies: ["CommonplaceNotes", "PSC"], path: "Tests"),
     ])

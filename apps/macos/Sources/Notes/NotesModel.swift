@@ -394,6 +394,12 @@ final class NotesModel {
     /// Saves Quick Sticky before a hold. False when its words could not be put in their note.
     var saveBeforeHold: () async -> Bool = { true }
 
+    /// Asks a running sync to stop and waits for it, before a quit saves.
+    var stopSync: () async -> Void = {}
+
+    /// Set while what waited out a hold is being written.
+    private var releasing = false
+
     /// Text a page restart took off the screen while writes were held: it goes to its note on release.
     private var heldTexts: [(note: Open, text: String)] = []
 
@@ -416,6 +422,8 @@ final class NotesModel {
     func releaseWrites() async {
         await enqueue {
             self.store.gate.release()
+            self.releasing = true
+            defer { self.releasing = false }
             // An Undo refused meanwhile is offered again; a bare busy message just goes.
             let refused = self.notice?.title == Self.busyTitle ? self.notice : nil
             if refused != nil { self.dismissNotice() }
@@ -441,6 +449,13 @@ final class NotesModel {
         writesReleased()
     }
 
+    /// Quick Sticky's note went away during a sync.
+    func quickStickyGone(_ title: String) {
+        notice = Notice(
+            kind: .warning, title: "The Quick Sticky note is gone",
+            message: "“\(title)” was moved or deleted outside the app.")
+    }
+
     /// Against the version each was typed on, so a note that changed since keeps both.
     private func saveHeldTexts() {
         let waiting = heldTexts
@@ -448,8 +463,11 @@ final class NotesModel {
         for held in waiting {
             do {
                 switch try store.save(held.note.meta.id, text: held.text, baseHash: held.note.hash) {
-                case .saved(let note): tasksSaved(note, was: held.note.meta.id)
+                case .saved(let note):
+                    store.dropHeldCopy(id: held.note.meta.id)
+                    tasksSaved(note, was: held.note.meta.id)
                 case .conflict(let copy):
+                    store.dropHeldCopy(id: held.note.meta.id)
                     notice = Notice(
                         kind: .warning, title: "This note changed outside the app",
                         message: "Your version was saved as a separate note, “\(copy.meta.title)”.")
@@ -498,6 +516,13 @@ final class NotesModel {
                 return
             }
             await self.performOpen(last.id, place: last.place)
+        }
+        // Said once: the copies are renamed, so the next launch finds none.
+        let kept = store.keepInterruptedCopies()
+        if !kept.isEmpty {
+            notice = Notice(
+                kind: .warning, title: "Text from an interrupted sync was kept",
+                message: "It may be missing from its note.", files: kept)
         }
     }
 
@@ -1981,6 +2006,7 @@ final class NotesModel {
 
         var outcome = SaveOutcome.clean
         if same(taken.text, current.text) {
+            if !store.gate.isHeld { store.dropHeldCopy(id: current.meta.id) }
             clean = taken.revision
             if unsavedCopy?.session == current.session { unsavedCopy = nil }
         } else {
@@ -2062,6 +2088,12 @@ final class NotesModel {
         } catch is LibraryBusy {
             state = .failed
             return false
+        } catch let held as SyncHold {
+            // The text is saved; only the name waits. The field goes back, so leaving the note is not blocked.
+            notice = Notice(kind: .warning, title: "The note was not renamed", message: held.reason)
+            await page.adopt(
+                session: current.session, id: current.meta.id, title: current.meta.title, hash: current.hash)
+            return true
         } catch {
             notice = Notice(kind: .error, title: "The note was not renamed", message: describe(error))
             state = .failed
@@ -2073,6 +2105,7 @@ final class NotesModel {
         do {
             switch try store.save(current.meta.id, text: taken.text, baseHash: current.hash) {
             case .saved(let note):
+                store.dropHeldCopy(id: current.meta.id)
                 open?.meta = note.meta
                 open?.hash = note.hash
                 open?.text = note.text
@@ -2096,6 +2129,7 @@ final class NotesModel {
                 tasksSaved(note, was: current.meta.id)
                 return .saved
             case .conflict(let copy):
+                store.dropHeldCopy(id: current.meta.id)
                 open = Open(
                     meta: copy.meta, hash: copy.hash, text: copy.text, session: current.session,
                     notebook: current.notebook)
@@ -2118,6 +2152,8 @@ final class NotesModel {
         } catch is LibraryBusy {
             // Not a failure to tell of: the text waits in memory, marked unsaved, and saves on release.
             unsavedCopy = UnsavedCopy(session: current.session, text: taken.text)
+            // On disk too, so a crash during a long sync loses at most one autosave pause.
+            store.keepHeldCopy(taken.text, id: current.meta.id)
             state = .failed
             return .failed
         } catch {
@@ -2146,9 +2182,13 @@ final class NotesModel {
                 // whole file over the other device's entries. Looks are written again after the file is read again.
                 looksPending = nil
                 looksStale = true
+                // A file that is not synced changed during a hold: what was chosen here is kept aside.
+                let kept = releasing ? (try? store.keepRecoveryCopy(text)) : nil
                 notice = Notice(
                     kind: .warning, title: "The looks file changed outside the app",
-                    message: "Looks changed in this note since then are not kept. "
+                    message: kept.map { "Your looks were kept as “\($0)” in the recovery folder. " }
+                        .map { $0 + "Open another note and come back to continue." }
+                        ?? "Looks changed in this note since then are not kept. "
                         + "Open another note and come back to continue.")
             }
         } catch is LibraryBusy {
@@ -2256,6 +2296,8 @@ final class NotesModel {
     /// so typing cannot hold a quit for ever.
     func quit(typed: () -> Int, saveQuickSticky: () async -> Notice?) async -> (allowed: Bool, held: Notice?)
     {
+        // A sync that does not stop in time leaves the hold in place, and the quit says so.
+        await stopSync()
         var held: Notice?
         var needs = (main: false, quick: false)
         quitting = true
@@ -2394,6 +2436,12 @@ final class NotesModel {
     func deleteNotes(_ ids: [String]) async {
         await enqueue {
             guard !self.refusedWhileHeld() else { return }
+            let paths = ids.compactMap { try? self.store.read($0).meta.path }
+            if let reason = paths.lazy.compactMap({ self.store.syncHold($0, isFolder: false, deletion: true) }
+            ).first {
+                self.notice = Notice(kind: .warning, title: "Nothing was deleted", message: reason)
+                return
+            }
             var gone: [DeletedNote] = []
             var failure: Error?
             for id in ids {
@@ -2467,6 +2515,7 @@ final class NotesModel {
             return nil
         }
         guard store.diskSpelling(path) == path else { return refuse("The folder’s name is no longer clear.") }
+        if let reason = store.syncHold(path, isFolder: true, deletion: true) { return refuse(reason) }
         guard await finishPendingMove() else { return nil }
         // The roles are rewritten afterwards, so the file must be readable whole before anything goes.
         do { _ = try LibraryRoles.whole(text: store.readRoles()) } catch {
@@ -3316,6 +3365,10 @@ final class NotesModel {
             )
             return false
         }
+        if let reason = store.syncHold(path, isFolder: true, deletion: false) {
+            notice = Notice(kind: .warning, title: failed, message: reason)
+            return false
+        }
         guard let folder = LibraryRoles.folderName(name) else {
             notice = Notice(
                 kind: .error, title: "That name can't be used",
@@ -4080,6 +4133,7 @@ final class NotesModel {
 
     private func describe(_ error: any Error) -> String {
         if error is LibraryBusy { return "Your notes are busy. Try again in a moment." }
+        if let held = error as? SyncHold { return held.reason }
         return switch error as? VaultError {
         case .InvalidName(let reason): "That name can't be used: \(reason)."
         case .AlreadyExists: "A note with that name already exists."
