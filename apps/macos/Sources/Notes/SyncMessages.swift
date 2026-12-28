@@ -60,7 +60,7 @@ enum SyncMessages {
         case .PublicRepoRejected: "That repository is public. Use a private repository."
         case .FileTooLarge: "A note is too large to sync."
         case .FolderNameConflict: "That place is already used by another app."
-        case .InvalidConfig: "Check the connection details and try again."
+        case .InvalidConfig(let field): invalidDetail(field)
         case .NotConnected: notConnected
         case .Cancelled: cancelled
         case .CorruptMetadata: "The shared copy's sync records are damaged. Nothing was changed."
@@ -68,6 +68,21 @@ enum SyncMessages {
         case .LocalCleanupFailed: "Some sync data could not be removed from this Mac."
         case .ProviderError: "GitHub returned an error. Try again later."
         @unknown default: failed
+        }
+    }
+
+    /// Which detail PSC refused. `field` is one of PSC's own names, never what was typed.
+    static func invalidDetail(_ field: String) -> String {
+        switch field {
+        case "github_repository":
+            "The repository owner or name is not valid. Use only letters, digits, - _ and ., not a web address."
+        case "github_branch": "The branch name is not valid."
+        case "provider_client_ids": "The GitHub App client ID was not accepted."
+        case "device_label": "Enter a name for this Mac."
+        case "app_folder_name":
+            "This repository already holds Commonplace notes under a different folder name. Use another repository or branch."
+        default:
+            "This is a problem in Commonplace, not in what you typed. Please report it with this name: \(field)."
         }
     }
 

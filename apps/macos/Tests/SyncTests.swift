@@ -1241,4 +1241,16 @@ private final class OtherWriter: Sendable {
             unavailableFiles: [], unexpectedMetadata: [], pendingDeletions: [], staleFullReconcile: stale,
             incompleteListing: incomplete, error: nil, nextSuggestedSyncAt: nil)
     }
+
+    @Test(arguments: [
+        ("github_repository", "repository owner or name"),
+        ("github_branch", "branch name"),
+        ("provider_client_ids", "client ID"),
+        ("device_label", "name for this Mac"),
+        ("app_folder_name", "different folder name"),
+        ("data_dir", "not in what you typed. Please report it with this name: data_dir."),
+    ])
+    func aRefusedDetailIsNamed(field: String, says: String) {
+        #expect(SyncMessages.describe(.InvalidConfig(field: field)).contains(says))
+    }
 }
