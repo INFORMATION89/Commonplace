@@ -1103,6 +1103,23 @@ Model: Claude Opus 5.6
 
 Model: Claude Opus 5.6
 
+## D-141 — How `@` note mentions are saved (2026-12-26, owner decision)
+
+- **Decision.** The owner saw the safety plan and chose "By hidden ID" and "Yes, like pinning".
+- **In the file.** A mention is an ordinary Markdown link to the note's id: `[Trip to Lisbon](commonplace:note/<id>)`. The words are the note's title when the mention was made.
+- **On screen.** Commonplace shows the note's current title and opens the note on a click. Showing a new title never writes to a file.
+- **Renaming or moving a note** rewrites no other note. Nothing refreshes the saved words later either, so another editor may show an old title.
+- **A note without an id.** Its first mention adds the `id:` line with `ensure_id`, as pinning does. If the file changed in the meantime, nothing is written, no mention is added and the app says so.
+- **A note that is not found,** for example deleted or not synced yet. The mention keeps its saved words with a dotted underline and offers Choose Another Note… and Turn into Plain Text. The app never removes or changes it by itself.
+- **Existing `[[Name]]` links** are never changed. A click opens the note if exactly one note has that name. Typing `[[` opens the same list as `@`, and what it inserts is a mention by id.
+- **Not in 1.0.** Mentions of tasks and notebooks, and the Linked From list.
+- **Accepted cost.** Obsidian and other editors show the saved words, and a click there does not open the note.
+- **Considered.** `[[Name]]` links, which also work in Obsidian. A rename would rewrite every note that mentions the renamed one, which is riskier with sync, and two notes with the same name could be mixed up.
+- **Replaces** "link updates on rename" in [D-011](#d-011--tasks-with-timed-reminders-and-links-in-v1-location-reminders-in-v2-2026-11-28-accepted). It does not settle the format for task mentions.
+- **Testing level 3** for writing the id and inserting the mention, with one independent review.
+
+Model: Claude Opus 5.6
+
 ## D-133 — Mac 1.0 scope and order of work (2026-12-25, owner approval relayed by the coordinator)
 
 **Extended by [D-136](#d-136--10-scope-for-mac-and-android-2026-12-26-owner-decision) and [D-138](#d-138--sync-by-itself-while-the-app-is-open-2026-12-26-owner-decision). Its line on location reminders is replaced by [D-137](#d-137--location-reminders-in-android-10-places-stay-on-the-phone-2026-12-26-owner-decision).**

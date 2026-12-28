@@ -27,8 +27,9 @@ enum SaveOutcome: Equatable {
 final class NotesModel {
     typealias Sleeper = @MainActor (Duration) async throws -> Void
 
-    @ObservationIgnored private let store: any NoteStoring
-    @ObservationIgnored private let page: any EditorPage
+    @ObservationIgnored let store: any NoteStoring
+    @ObservationIgnored let page: any EditorPage
+    @ObservationIgnored var mentions = MentionState()
     @ObservationIgnored private let places: any LastPlaceStoring
     @ObservationIgnored private let sleep: Sleeper
     @ObservationIgnored private let makeSession: () -> String
@@ -343,7 +344,7 @@ final class NotesModel {
 
     /// Runs `work` after everything queued before it. A waiting open is replaced by a
     /// later open: only the last of several is carried out.
-    private func enqueue(isOpen: Bool = false, _ work: @escaping () async -> Void) async {
+    func enqueue(isOpen: Bool = false, _ work: @escaping () async -> Void) async {
         await withCheckedContinuation { waiter in
             if isOpen, let last = queue.last, last.isOpen {
                 queue[queue.count - 1].run = work
@@ -1673,6 +1674,7 @@ final class NotesModel {
             inheritPapers()
             request.paper = details.stickies[note.meta.id]?.css
             request.notebook = notebookColors(of: note.meta)
+            request.mentions = true
             // Set before the page answers, so nothing it reports about this session can arrive first.
             reset()
             open = Open(
@@ -2728,7 +2730,7 @@ final class NotesModel {
                     ?? (self.open?.meta.id == id ? self.open?.meta : (try? self.store.read(id))?.meta),
                 !meta.hasStableId
             {
-                guard await self.writeID(of: id) else { return }
+                guard await self.writeID(of: id, for: .pin) else { return }
                 wroteID = true
             }
             // The id stays once it is written, so pinning again works.
@@ -2747,8 +2749,10 @@ final class NotesModel {
     /// typing is saved first through the ordinary save, and the page is told of the line the way it is after any save. False
     /// (with a message, and nothing pinned) when the note could not be saved, the file changed elsewhere, or its front matter
     /// cannot take an id. Nothing is keyed by a new id: the line holds the id the note already has.
-    private func writeID(of id: String) async -> Bool {
-        let title = "The note was not pinned"
+    enum IDUse { case pin, mention }
+
+    func writeID(of id: String, for use: IDUse) async -> Bool {
+        let title = use == .pin ? "The note was not pinned" : "The note was not mentioned"
         if let current = open, current.meta.id == id {
             let mark = messages.showing
             let outcome = await performSave()
@@ -2768,13 +2772,15 @@ final class NotesModel {
             else {
                 notice = Notice(
                     kind: .warning, title: title,
-                    message: "Typing went on while the note was being saved. Pin it again.")
+                    message: use == .pin
+                        ? "Typing went on while the note was being saved. Pin it again."
+                        : "Typing went on while the note was being saved. Choose it again.")
                 return false
             }
             reported = max(reported, taken.revision)
             do {
                 let note = try store.ensureID(id, baseHash: saved.hash)
-                guard note.meta.hasStableId else { return refuseCopy() }
+                guard note.meta.hasStableId else { return refuseCopy(title) }
                 open?.meta = note.meta
                 open?.hash = note.hash
                 open?.text = note.text
@@ -2785,7 +2791,9 @@ final class NotesModel {
                 finishID(note)
                 return true
             } catch {
-                notice = Notice(kind: .error, title: title, message: idFailure(error))
+                notice =
+                    error is LibraryBusy
+                    ? Self.busyNotice() : Notice(kind: .error, title: title, message: idFailure(error))
                 return false
             }
         }
@@ -2800,19 +2808,22 @@ final class NotesModel {
             let read = try store.read(id)
             if read.meta.hasStableId { return true }
             let note = try store.ensureID(id, baseHash: read.hash)
-            guard note.meta.hasStableId else { return refuseCopy() }
+            guard note.meta.hasStableId else { return refuseCopy(title) }
             finishID(note)
             return true
         } catch {
-            notice = Notice(kind: .error, title: title, message: idFailure(error))
+            // A sync can take the files between the choice and this write.
+            notice =
+                error is LibraryBusy
+                ? Self.busyNotice() : Notice(kind: .error, title: title, message: idFailure(error))
             return false
         }
     }
 
     /// The core leaves a note unwritten when its `id:` line is also another note's.
-    private func refuseCopy() -> Bool {
+    private func refuseCopy(_ title: String) -> Bool {
         notice = Notice(
-            kind: .error, title: "The note was not pinned",
+            kind: .error, title: title,
             message: "It is a copy of another note and has the same id line, so it was left as it is.")
         return false
     }
@@ -3935,6 +3946,7 @@ final class NotesModel {
         }
         pinned = (try? store.pinned()) ?? []
         refreshStickyLines()
+        mentionsChanged()
     }
 
     // MARK: Sticky paper
@@ -4022,6 +4034,13 @@ final class NotesModel {
             ($0.element.meta.modifiedMs, $1.offset) > ($1.element.meta.modifiedMs, $0.offset)
         }.map(\.element)
         refreshStickyLines()
+        mentionsChanged()
+    }
+
+    /// A note was renamed, moved, made or deleted: the open page's mentions follow, and the next list reads again.
+    private func mentionsChanged() {
+        mentions.listed = nil
+        if !mentions.asked.isEmpty { Task { await self.tellMentionTitles() } }
     }
 
     private func childContainers(of listed: [NoteHit]) -> [ContainerRow] {

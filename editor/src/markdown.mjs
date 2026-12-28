@@ -2,9 +2,10 @@ import { Annotation, ChangeSet, countColumn, EditorSelection, EditorState, Facet
 import { Decoration, Direction, EditorView, keymap } from "@codemirror/view";
 import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import { mentionId, mentionWords, wikiLinks } from "./links.mjs";
 import { wholeTree } from "./blocks.mjs";
 import { prefix, separators, mapSeparators, removePrefix } from "./structure.mjs";
-import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
+import { Marker, Checkbox, Rule, CodeHeader, Picture, FileCard, Mention, TaskDates, TaskSymbol, environment, imageSizes } from "./widgets.mjs";
 import { TableWidget, parseTable } from "./table.mjs";
 import { dateFields, dateRange, readRepeat, tailStart, taskLineEnd, undatedTags } from "./tasks.mjs";
 
@@ -100,7 +101,7 @@ function render(state) {
   const { doc } = state, inline = state.facet(inlineOnly), env = state.facet(environment);
   const decorations = [], hidden = [], spans = [], blocks = new Map(), protectedRanges = [];
   const barriers = [], links = [], images = [], headings = [], escapes = [], tables = [], codes = [];
-  const taskDates = [];
+  const taskDates = [], mentions = [];
   const marks = new Set(), items = new Map();
   const end = inline ? 0 : metadataEnd(doc);
   const lineClass = (line, name, attributes) =>
@@ -163,6 +164,16 @@ function render(state) {
       return false;
     }
     links.push(info);
+    const note = mentionId(source);
+    if (note) {
+      // One thing on screen: the note's current title, with its words kept in the file.
+      const current = env.mention?.(note);
+      if (current !== undefined || env.mentions?.()) {
+        mentions.push({ from, to });
+        hide(from, to, new Mention(current ?? mentionWords(label), current === null));
+        return false;
+      }
+    }
     spans.push({ name: "Link", open: { from, to: open.to }, close: { from: close.from, to } });
     hide(from, open.to);
     hide(close.from, to);
@@ -305,8 +316,12 @@ function render(state) {
   }
   // Where the text a person can edit begins, and whether a line break has to be added before text that follows.
   const metadata = end ? { body: Math.min(end + 1, doc.length), needsBreak: end === doc.length } : null;
+  // An old `[[Name]]` link stays as written; only its look says that a click can open the note.
+  if (env.mentions?.() && !inline) for (const found of wikiLinks(doc.toString())) {
+    if (!codeAt(found.from)) decorations.push(Decoration.mark({ class: "wikilink" }).range(found.from, found.to));
+  }
   return { decorations: Decoration.set([...decorations, ...hidden], true), atomic: Decoration.set(hidden, true), metadata,
-    spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes, taskDates };
+    spans, blocks, protectedRanges, barriers, links, images, headings, escapes, tables, codes, taskDates, mentions };
 }
 
 // The task line whose words or symbol cover a position, or null.
@@ -792,11 +807,13 @@ export function markerRepairs(state, from, to, removing) {
 // delimiters together when their entire content disappears. Returns false
 // when the key should do nothing, null to continue with the default.
 export function boundaryDelete(state, backward) {
-  const { spans, blocks, escapes, barriers } = state.field(visual);
+  const { spans, blocks, escapes, barriers, mentions } = state.field(visual);
   const range = state.selection.main;
   let { from, to } = range;
   const line = state.doc.lineAt(from);
   if (range.empty) {
+    const whole = mentions.find(entry => (backward ? entry.to : entry.from) === from);
+    if (whole) return { from: whole.from, to: whole.to };
     const block = blocks.get(line.from);
     if (backward && block && from === line.from + block.raw.length) return removePrefix(line, block);
     if (!backward && block && from === line.from + block.indent.length) {

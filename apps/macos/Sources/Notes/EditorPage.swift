@@ -52,6 +52,8 @@ struct OpenRequest: Equatable, Sendable {
     var strong = false
     /// The colors of the note's notebook; nil outside one.
     var notebook: NotebookColors? = nil
+    /// This app answers the page's questions about note mentions.
+    var mentions = false
 }
 
 /// The page's answer to `take`.
@@ -87,6 +89,11 @@ protocol EditorPage: AnyObject {
     /// The answer to an `attach` message: the link to insert, or why there is none.
     func attached(request: Int, link: String?, message: String?) async
     func focusTitle() async
+    /// The answers about mentions. None edits the note; `mentioned` asks the page to insert what the person chose.
+    func found(session: String, request: Int, notes: [MentionHit]) async
+    func mentioned(session: String, request: Int, id: String, title: String) async
+    /// nil: no note has that id.
+    func titles(session: String, titles: [String: String?]) async
     /// False when that line changed or reads like another, or the page did not answer. Nothing is edited.
     func revealTask(session: String, line: Int, text: String) async -> Bool
     /// The open sticky's paper changed, or the note stopped being a sticky. Changes no text.

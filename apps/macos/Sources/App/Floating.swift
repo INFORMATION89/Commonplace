@@ -216,6 +216,12 @@ private struct BarSize: ViewModifier {
 /// Typed slash search. The note keeps the caret; this only shows matches.
 @Observable @MainActor final class SlashModel {
   var items: [CommandInfo] = []
+  /// Notes to mention, shown instead of commands; nil for the "/" list.
+  var notes: [MentionRow]?
+  /// What has been typed to narrow them, when it is not in the note.
+  var query: String?
+  var count: Int { notes.map { max($0.count, 1) + (query == nil ? 0 : 1) } ?? items.count }
+  var rowHeight: CGFloat { notes == nil ? Metric.slash.row : Metric.mentionRow }
   var index = 0
   /// Fewer than usual when neither side of the caret has room for them all.
   var rows = Metric.slash.rows
@@ -227,57 +233,109 @@ struct SlashList: View {
   @Environment(\.colorSchemeContrast) private var contrast
 
   /// The visible glass for `rows` rows: the rows and the inset around them, with room for a scroll bar that takes a column.
-  @MainActor static func glassSize(rows: Int) -> NSSize {
+  @MainActor static func glassSize(rows: Int, row: CGFloat = Metric.slash.row) -> NSSize {
     let legacy = NSScroller.preferredScrollerStyle == .legacy
     let bar = legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-    return NSSize(width: Metric.slash.width + bar + 2 * Metric.slash.inset, height: CGFloat(rows) * Metric.slash.row + 2 * Metric.slash.inset)
+    return NSSize(width: Metric.slash.width + bar + 2 * Metric.slash.inset, height: CGFloat(rows) * row + 2 * Metric.slash.inset)
   }
 
   var body: some View {
     // Room for the scroll bar only when the list scrolls: inside the rows when
     // it floats over them, beside them when it takes its own column.
-    let style = NSScroller.preferredScrollerStyle, scrolls = slash.items.count > slash.rows
+    let style = NSScroller.preferredScrollerStyle, scrolls = slash.count > slash.rows
     let bar = scrolls ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
     ScrollViewReader { scroll in
       ScrollView {
         VStack(spacing: 0) {
-          ForEach(Array(slash.items.enumerated()), id: \.element.id) { index, command in
-            Button { model.send("slashChoose", ["index": index]) } label: {
-              HStack {
-                Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
-                Text(command.name).lineLimit(1).truncationMode(.tail).padding(.leading, Metric.rowGap * 2)
-                Spacer(minLength: Metric.gap)
-                Text(model.shortcut(command.id)).foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary)).fixedSize()
+          if let notes = slash.notes {
+            mentions(notes, bar: style == .overlay ? bar : 0)
+          } else {
+            ForEach(Array(slash.items.enumerated()), id: \.element.id) { index, command in
+              Button { model.send("slashChoose", ["index": index]) } label: {
+                HStack {
+                  Image(systemName: Symbol.names[command.id] ?? "circle").frame(width: Metric.swatch)
+                  Text(command.name).lineLimit(1).truncationMode(.tail).padding(.leading, Metric.rowGap * 2)
+                  Spacer(minLength: Metric.gap)
+                  Text(model.shortcut(command.id)).foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.secondary)).fixedSize()
+                }
+                .padding(.horizontal, Metric.gap + Metric.rowGap)
+                // Inside the row, so the highlight runs the full width under a floating bar.
+                .padding(.trailing, style == .overlay ? bar : 0)
+                .frame(height: Metric.slash.row)
+                // A neutral system fill; with Increase Contrast the system's own strong selection, which cannot be missed.
+                .foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+                .background(index == slash.index ? Color(nsColor: contrast == .increased ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear,
+                  in: .rect(cornerRadius: Metric.slash.corner - Metric.slash.inset))
+                .contentShape(.rect)
               }
-              .padding(.horizontal, Metric.gap + Metric.rowGap)
-              // Inside the row, so the highlight runs the full width under a floating bar.
-              .padding(.trailing, style == .overlay ? bar : 0)
-              .frame(height: Metric.slash.row)
-              // A neutral system fill; with Increase Contrast the system's own strong selection, which cannot be missed.
-              .foregroundStyle(index == slash.index && contrast == .increased ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-              .background(index == slash.index ? Color(nsColor: contrast == .increased ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear,
-                in: .rect(cornerRadius: Metric.slash.corner - Metric.slash.inset))
-              .contentShape(.rect)
+              .buttonStyle(.plain)
+              // The highlight follows the pointer as well as the arrow keys. Rows sliding under a still pointer do not count.
+              .onContinuousHover { phase in
+                guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+                pointer = NSEvent.mouseLocation
+                if index != slash.index { model.send("slashHover", ["index": index]) }
+              }
+              .accessibilityAddTraits(index == slash.index ? .isSelected : [])
+              .id(index)
             }
-            .buttonStyle(.plain)
-            // The highlight follows the pointer as well as the arrow keys. Rows sliding under a still pointer do not count.
-            .onContinuousHover { phase in
-              guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
-              pointer = NSEvent.mouseLocation
-              if index != slash.index { model.send("slashHover", ["index": index]) }
-            }
-            .accessibilityAddTraits(index == slash.index ? .isSelected : [])
-            .id(index)
           }
         }
       }
-      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.items.count, slash.rows)) * Metric.slash.row)
+      .frame(width: Metric.slash.width + (style == .legacy ? bar : 0), height: CGFloat(min(slash.count, slash.rows)) * slash.rowHeight)
       // The panel already pads by `panelPadding`.
       .padding(Metric.slash.inset - Metric.panelPadding)
       .onChange(of: slash.index) { _, index in scroll.scrollTo(index) }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("Insert")
+    .accessibilityLabel(slash.notes == nil ? "Insert" : "Notes to mention")
+  }
+
+  /// The notes a mention can name: title, then section and notebook, so two with one name can be told apart.
+  @ViewBuilder private func mentions(_ notes: [MentionRow], bar: CGFloat) -> some View {
+    if let query = slash.query {
+      line(Text(query.isEmpty ? "Type to find a note" : query), symbol: "magnifyingglass", bar: bar).id(-1)
+    }
+    if notes.isEmpty { line(Text("No matching notes"), symbol: nil, bar: bar).id(0) }
+    ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
+      let selected = index == slash.index, strong = selected && contrast == .increased
+      let ink = strong ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary)
+      Button { model.send("slashChoose", ["index": index]) } label: {
+        HStack {
+          Image(systemName: Symbol.note).frame(width: Metric.swatch)
+          VStack(alignment: .leading, spacing: 0) {
+            Text(note.title).lineLimit(1).truncationMode(.tail)
+            Text(note.place).font(.caption).foregroundStyle(strong ? ink : AnyShapeStyle(.secondary)).lineLimit(1).truncationMode(.head)
+          }
+          .padding(.leading, Metric.rowGap * 2)
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metric.gap + Metric.rowGap)
+        .padding(.trailing, bar)
+        .frame(height: Metric.mentionRow)
+        .foregroundStyle(ink)
+        .background(selected ? Color(nsColor: contrast == .increased ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear,
+          in: .rect(cornerRadius: Metric.slash.corner - Metric.slash.inset))
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .onContinuousHover { phase in
+        guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+        pointer = NSEvent.mouseLocation
+        if index != slash.index { model.send("slashHover", ["index": index]) }
+      }
+      .accessibilityAddTraits(selected ? .isSelected : [])
+      .id(index)
+    }
+  }
+  private func line(_ words: Text, symbol: String?, bar: CGFloat) -> some View {
+    HStack {
+      Image(systemName: symbol ?? "circle").opacity(symbol == nil ? 0 : 1).frame(width: Metric.swatch)
+      words.lineLimit(1).truncationMode(.head).foregroundStyle(.secondary).padding(.leading, Metric.rowGap * 2)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, Metric.gap + Metric.rowGap)
+    .padding(.trailing, bar)
+    .frame(height: Metric.mentionRow)
   }
 }
 

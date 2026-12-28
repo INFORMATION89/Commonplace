@@ -182,11 +182,14 @@ struct TaskLine: Equatable {
     /// The task's words as Tasks shows them: without a tag at the end.
     var title: String {
         let shown = String(text.replacing(/\s+#task$/, with: ""))
-        return shown.isEmpty ? text : shown
+        return MentionWords.shown(shown.isEmpty ? text : shown)
     }
 
-    /// The words a rename changes: the title without a block id, which stays where it is.
-    var editableTitle: String {
+    /// The words a rename shows and changes. A mention reads as its words.
+    var editableTitle: String { MentionWords.shown(titleSource) }
+
+    /// The same words as the file has them: the title without a block id, which stays where it is.
+    private var titleSource: String {
         String(text.replacing(/\s+\^[\w-]+$/, with: "").replacing(/\s+#task$/, with: ""))
     }
 
@@ -194,9 +197,10 @@ struct TaskLine: Equatable {
     /// byte for byte. Nil when the line cannot be told apart, or the new words would not be read back as words.
     func renamed(to typed: String) -> String? {
         guard let head else { return nil }
-        let words = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(
+        let old = titleSource
+        let plain = typed.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(
             in: .whitespaces)
-        let old = editableTitle
+        let words = MentionWords.restored(plain, from: old)
         guard !words.isEmpty, !old.isEmpty, !["📅", "⏰", "🔁", "✅"].contains(where: { words.marked($0) }) else {
             return nil
         }
@@ -206,7 +210,7 @@ struct TaskLine: Equatable {
             String(decoding: line.utf8.prefix(start), as: UTF8.self) + words
             + String(decoding: line.utf8.dropFirst(start + old.utf8.count), as: UTF8.self)
         guard let read = TaskLine(next, number: number), read.head != nil,
-            read.editableTitle.utf8.elementsEqual(words.utf8),
+            read.titleSource.utf8.elementsEqual(words.utf8),
             read.done == done, read.due == due, read.dueMinutes == dueMinutes, read.reminder == reminder,
             read.repeats == repeats, read.listed == listed
         else { return nil }

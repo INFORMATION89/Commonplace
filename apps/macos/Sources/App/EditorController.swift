@@ -306,13 +306,13 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     guard area.height > 0 else { return slashPanel.hide() }
     // The side is chosen when the list opens and kept while it is open, so it never slides across the line being typed.
     guard let choice = SlashPlacement.choose(below: line.minY - Metric.gap - area.minY, above: area.maxY - line.maxY - Metric.gap,
-      matches: slash.items.count, maxRows: Metric.slash.rows, row: Metric.slash.row, chrome: 2 * Metric.slash.inset,
+      matches: slash.count, maxRows: Metric.slash.rows, row: slash.rowHeight, chrome: 2 * Metric.slash.inset,
       keptAbove: slashPanel.isShown ? slashAbove : nil)
     else { return slashPanel.hide() }
     slashAbove = choice.above
     slash.rows = choice.rows
     slashPanel.show(beside: line, within: area, above: choice.above, leading: true, over: window,
-      glass: SlashList.glassSize(rows: min(slash.items.count, slash.rows)), eases: !choice.moved)
+      glass: SlashList.glassSize(rows: min(slash.count, slash.rows), row: slash.rowHeight), eases: !choice.moved)
   }
   /// The side the open "/" list is on.
   private var slashAbove: Bool?
@@ -351,14 +351,29 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     case .tools(let rect): place(tools, linkPopover == nil ? rect : nil, above: true, leading: false)
     case .slash(let items, let index, let rect):
       // Only a new list or row is announced; the list following a scroll is not.
-      let changed = !slashPanel.isShown || slash.items.map(\.id) != items.map(\.id) || slash.index != index
+      let changed = !slashPanel.isShown || slash.notes != nil || slash.items.map(\.id) != items.map(\.id) || slash.index != index
       slash.items = items
+      slash.notes = nil
+      slash.query = nil
       slash.index = index
       if let rect, !items.isEmpty { placeSlash(at: local(rect)) } else { slashPanel.hide() }
       if changed, let command = items.indices.contains(index) ? items[index] : nil {
         NSAccessibility.post(element: web as Any, notification: .announcementRequested,
           userInfo: [.announcement: command.name, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
       }
+    case .mentionList(let notes, let index, let query, let rect):
+      let changed = !slashPanel.isShown || slash.notes != notes || slash.index != index
+      slash.items = []
+      slash.notes = notes
+      slash.query = query
+      slash.index = index
+      if let rect { placeSlash(at: local(rect)) } else { slashPanel.hide() }
+      if changed, rect != nil {
+        let spoken = notes.indices.contains(index) ? "\(notes[index].title), \(notes[index].place)" : "No matching notes"
+        NSAccessibility.post(element: web as Any, notification: .announcementRequested,
+          userInfo: [.announcement: spoken, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+      }
+    case .mention: onPageEvent(request)
     case .link(let draft): edit(draft)
     case .languages(let position, let current, let rect): chooseLanguage(position, current, local(rect))
     case .sizes(let position, let width, let choices, let rect): chooseSize(position, width, choices, local(rect))
@@ -478,7 +493,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     guard target.editor, !model.flags.source else { return }
     // What was clicked comes first: the link's actions lead the menu, the text actions follow.
     if let position = target.link {
-      let actions = [("Open Link", "open"), ("Copy Link", "copy"), ("Edit Link…", "edit"), ("Remove Link", "remove")]
+      // A mention whose note is gone offers another note, or the words alone.
+      let actions = switch target.mention {
+      case "missing": [("Choose Another Note…", "choose"), ("Turn into Plain Text", "remove")]
+      case "found": [("Open Note", "open"), ("Copy Link", "copy"), ("Turn into Plain Text", "remove")]
+      default: [("Open Link", "open"), ("Copy Link", "copy"), ("Edit Link…", "edit"), ("Remove Link", "remove")]
+      }
       for (offset, (title, action)) in actions.enumerated() {
         menu.insertItem(ActionItem(title) { [model] in model.send("linkAction", ["action": action, "position": position]) }, at: offset)
       }

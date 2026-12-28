@@ -29,6 +29,7 @@ export const commands = Object.freeze([
   c("table", "Table", "Insert", "Mod-Alt-t", { aliases: ["grid", "columns"], insert: true }),
   c("codeBlock", "Code Block", "Insert", "Mod-Alt-c", { aliases: ["fence", "program", "snippet"], insert: true }),
   c("divider", "Divider", "Insert", null, { aliases: ["horizontal rule", "line", "separator"], insert: true }),
+  c("mention", "Note Mention…", "Insert", undefined, { insert: true }),
   c("attachment", "Attach File…", "Insert", "Mod-Shift-a", { aliases: ["file", "document", "image", "picture", "photo"], insert: true }),
   // The ids stay (the bridge uses them); the titles are what a person reads.
   ...[["Above", "row", "Above"], ["Below", "row", "Below"], ["Before", "column", "Left"], ["After", "column", "Right"]].map(([where, what, side]) =>
