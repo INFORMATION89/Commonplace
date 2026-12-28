@@ -346,9 +346,13 @@ struct SyncSettingsView: View {
   @ViewBuilder private var connectForm: some View {
     Section("Connect to GitHub") {
       TextField("Repository owner", text: $owner)
+        .autocorrectionDisabled()
       TextField("Repository name", text: $repository)
+        .autocorrectionDisabled()
       TextField("Branch", text: $branch, prompt: Text("Empty for the default"))
+        .autocorrectionDisabled()
       TextField("GitHub App client ID", text: $clientId)
+        .autocorrectionDisabled()
       Text("Shown as “Client ID” on your GitHub App’s settings page on GitHub.")
         .font(.caption).foregroundStyle(.secondary)
       TextField("Name of this Mac", text: $device)

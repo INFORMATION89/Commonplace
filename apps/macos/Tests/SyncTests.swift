@@ -1253,4 +1253,13 @@ private final class OtherWriter: Sendable {
     func aRefusedDetailIsNamed(field: String, says: String) {
         #expect(SyncMessages.describe(.InvalidConfig(field: field)).contains(says))
     }
+
+    @Test func pastedLookAlikesAreCleaned() {
+        var typed = SyncSettings()
+        typed.owner = "\u{FEFF}some\u{2011}one\u{200B}\u{00A0}"
+        typed.branch = "notes\u{2013}old\u{200B}"
+        let clean = typed.trimmed()
+        #expect(clean.owner == "some-one")
+        #expect(clean.branch == "notes\u{2013}old")
+    }
 }

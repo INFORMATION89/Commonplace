@@ -81,8 +81,10 @@ enum SyncMessages {
         case "device_label": "Enter a name for this Mac."
         case "app_folder_name":
             "This repository already holds Commonplace notes under a different folder name. Use another repository or branch."
-        default:
+        // Named only if it has the shape of a PSC name, so no other text can reach the screen.
+        case _ where field.allSatisfy { $0 == "_" || ("a"..."z").contains($0) }:
             "This is a problem in Commonplace, not in what you typed. Please report it with this name: \(field)."
+        default: "This is a problem in Commonplace, not in what you typed. Please report it."
         }
     }
 

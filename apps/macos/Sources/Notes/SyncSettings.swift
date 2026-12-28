@@ -42,9 +42,25 @@ struct SyncSettings: Codable, Equatable {
 
     func trimmed() -> SyncSettings {
         func trim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // Pasted text can hold characters that look right and are refused.
+        func visible(_ text: String) -> String {
+            let noBreak: Set<Unicode.Scalar> = ["\u{00A0}", "\u{2007}", "\u{202F}"]
+            let kept = text.unicodeScalars.filter {
+                $0.properties.generalCategory != .format && !noBreak.contains($0)
+            }
+            return trim(String(String.UnicodeScalarView(kept)))
+        }
+        // GitHub names and client IDs only ever hold the plain hyphen.
+        func plain(_ text: String) -> String {
+            String(
+                visible(text).map { character in
+                    "\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2043}\u{2212}\u{FE58}\u{FE63}\u{FF0D}"
+                        .contains(character) ? "-" : character
+                })
+        }
         var copy = self
-        (copy.owner, copy.repository, copy.branch) = (trim(owner), trim(repository), trim(branch))
-        (copy.clientId, copy.deviceLabel) = (trim(clientId), trim(deviceLabel))
+        (copy.owner, copy.repository, copy.branch) = (plain(owner), plain(repository), visible(branch))
+        (copy.clientId, copy.deviceLabel) = (plain(clientId), trim(deviceLabel))
         copy.sharedFolder = sharedFolder.map(trim).flatMap { $0.isEmpty ? nil : $0 }
         return copy
     }
