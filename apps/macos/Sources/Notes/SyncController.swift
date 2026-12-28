@@ -324,6 +324,7 @@ struct SignInCode: Equatable {
             }
         }
         for note in removed() where !removedBefore.contains(note.id) { arrived.removed[note.path] = note.id }
+        arrived.putBack = { [weak self] id in _ = self?.putBack(id) }
         await notes.releaseWrites(arrived)
         await notes.refresh()
 
@@ -586,7 +587,8 @@ extension SyncController {
         else { return false }
         if let until = state.waitUntil, until > now(), !leaving || state.waitNamed == true { return false }
         // Never between moving a folder and writing its role.
-        return (try? store.readPendingMove()) == nil
+        // A record that cannot be read may be a move under way.
+        do { return try store.readPendingMove() == nil } catch { return false }
     }
 
     var namedWait: Date? {
@@ -727,6 +729,12 @@ extension SyncController {
     /// Back where it was, as an ordinary new note with the same bytes. Nil when done, else what to tell.
     func restoreRemoved(_ id: String) async -> String? {
         await makeWay()
+        if let failed = putBack(id) { return failed }
+        await notes.refresh()
+        return nil
+    }
+
+    private func putBack(_ id: String) -> String? {
         do {
             guard let psc = try current(),
                 let note = try psc.listRemovedNotes().first(where: { $0.id == id }),
@@ -746,7 +754,6 @@ extension SyncController {
         } catch {
             return SyncMessages.restoreFailed
         }
-        await notes.refresh()
         return nil
     }
 

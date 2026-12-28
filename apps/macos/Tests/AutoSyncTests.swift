@@ -294,6 +294,109 @@ import Testing
         #expect(first.device.notes.notice?.message == SyncMessages.cameBack)
     }
 
+    // MARK: From the safety review
+
+    @Test func looksTakenByTheTitleCheckAreStillSaved() async throws {
+        let world = try World()
+        defer { withExtendedLifetime(world) {} }
+        let device = try world.start("a")
+        try device.write("Idea.md", "start\n")
+        try await device.openTitled("Idea")
+        let session = try #require(device.page.session)
+        device.page.looks = #"{"version":1,"notes":{"x":{"widths":{"a":1}}}}"#
+        device.notes.pageLooksChanged(session: session)
+        #expect(await device.notes.titleIsHalfTyped() == false)
+        #expect(await device.notes.save().isSafe)
+        #expect(try device.store.readLooks().text.contains("widths"))
+    }
+
+    @Test func thePageIsAskedOnlyWhenASyncWouldStart() async throws {
+        let (world, first, second) = try await armed()
+        defer { withExtendedLifetime(world) {} }
+        try await edit(first.device, "Idea", to: "one\n")
+        await first.auto.checkNow()
+        try await edit(second.device, "Filler 1", to: "two\n")
+        await second.auto.checkNow()
+        var asked = 0
+        first.auto.personBusy = {
+            asked += 1
+            return true
+        }
+        // The other side changed, but a sync has only just started: nothing is asked while that gap lasts.
+        await first.auto.checkNow()
+        await first.auto.tick()
+        #expect(asked == 0)
+        first.clock.pass(AppConfig.autoStartGap)
+        await first.auto.tick()
+        #expect(asked == 1)
+    }
+
+    @Test(arguments: ["sticky", "tint", "appearance", "binder color"])
+    func aChangeToDetailsDuringASyncGoesFirst(action: String) async throws {
+        let (world, first, _) = try await armed()
+        defer { withExtendedLifetime(world) {} }
+        let notes = first.device.notes
+        let id = try #require(await first.device.id("Filler 1"))
+        try first.device.write("Binder/Inside.md", "inside\n")
+        await notes.refresh()
+        try await edit(first.device, "Idea", to: "changed\n")
+        let latch = Latch()
+        first.device.sync.afterSync = { await latch.wait() }
+        let running = Task { await first.auto.checkNow() }
+        await until { latch.reached }
+        let change = Task {
+            switch action {
+            case "sticky": await notes.setSticky(id, true)
+            case "tint": await notes.setTint("red", of: id)
+            case "appearance": _ = await notes.setAppearance(BookAppearance(), book: "Binder")
+            default: _ = await notes.setBinderColor(nil, binder: "Binder")
+            }
+        }
+        await until { first.device.sync.isInterrupted }
+        latch.open()
+        await change.value
+        await running.value
+        #expect(notes.notice?.title != NotesModel.busyTitle)
+        #expect(notes.notice?.kind != .error)
+    }
+
+    @Test(arguments: [false, true]) func aNoteDeletedElsewhereWhileTypingKeepsItsName(taken: Bool)
+        async throws
+    {
+        let (world, first, second) = try await armed()
+        defer { withExtendedLifetime(world) {} }
+        try await second.device.openTitled("Idea")
+        try await first.device.remove("Idea")
+        try await first.device.syncApproving()
+        second.device.sync.afterSync = {
+            second.device.type("typed during the sync\n")
+            _ = await second.device.notes.save()
+            if taken { try? second.device.write("Idea.md", "another\n") }
+        }
+        await second.auto.checkNow()
+        let typed = second.device.names().filter {
+            second.device.read($0)?.hasSuffix("typed during the sync\n") == true
+        }
+        if taken {
+            #expect(second.device.read("Idea.md") == "another\n")
+            #expect(typed.count == 1 && typed != ["Idea.md"])
+            #expect(second.device.notes.notice?.message.contains("was left as it is") == true)
+        } else {
+            #expect(typed == ["Idea.md"])
+            #expect(second.device.sync.removed().isEmpty)
+        }
+    }
+
+    @Test func aMoveRecordThatCannotBeReadHoldsSync() async throws {
+        let (world, first, _) = try await armed()
+        defer { withExtendedLifetime(world) {} }
+        #expect(first.device.sync.mayStart())
+        try FileManager.default.createDirectory(
+            at: first.device.paths.state.appending(path: AppConfig.pendingMoveFile),
+            withIntermediateDirectories: true)
+        #expect(!first.device.sync.mayStart())
+    }
+
     // MARK: Quitting
 
     @Test func quittingSendsWhatIsUnsentAndQuitNowDoesNotWait() async throws {

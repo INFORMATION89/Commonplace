@@ -440,7 +440,11 @@ final class NotesModel {
             if refused != nil { self.dismissNotice() }
             self.saveHeldTexts()
             self.removedBySync = arrived.removed
-            defer { self.removedBySync = [:] }
+            self.putBack = arrived.putBack
+            defer {
+                self.removedBySync = [:]
+                self.putBack = { _ in }
+            }
             await self.moveToCopy(arrived.conflicted)
             if self.open != nil {
                 if await self.performSave(applyingTitle: self.titleUnwritten) == .clean {
@@ -465,6 +469,13 @@ final class NotesModel {
 
     /// What the sync running now removed, by path, while its changes are being shown.
     private var removedBySync: [String: String] = [:]
+    private var putBack: (_ entry: String) -> Void = { _ in }
+
+    /// An edit wins over a deletion elsewhere (contract 9.4): the removed file goes back first, so the person's text
+    /// is saved under its own name. Nothing is replaced; if it cannot go back, the save keeps a copy instead.
+    private func putBackBeforeSaving(_ path: String) {
+        if let entry = removedBySync[path] { putBack(entry) }
+    }
 
     /// The open note changed here and on another device: the person's own text is the conflict copy now, so the
     /// same words stay on screen and typing goes on there.
@@ -499,6 +510,7 @@ final class NotesModel {
         heldTexts = []
         for held in waiting {
             do {
+                putBackBeforeSaving(held.note.meta.path)
                 switch try store.save(held.note.meta.id, text: held.text, baseHash: held.note.hash) {
                 case .saved(let note):
                     store.dropHeldCopy(id: held.note.meta.id)
@@ -1919,10 +1931,19 @@ final class NotesModel {
     func titleIsHalfTyped() async -> Bool {
         var half = false
         await enqueue {
-            guard let session = self.open?.session else { return }
-            half = await self.page.take(session: session)?.title != nil
+            guard let session = self.open?.session,
+                let reply = await self.page.take(session: session), self.open?.session == session
+            else { return }
+            // The page will not send these looks twice: the next save writes them.
+            if let looks = reply.looks { self.keepTaken(looks) }
+            half = reply.title != nil
         }
         return half
+    }
+
+    /// Looks from a reply, set aside while a choice is being previewed.
+    private func keepTaken(_ looks: String) {
+        if looksHeld { looksSeen = looks } else { looksTaken = looks }
     }
 
     /// The person finished editing the title. The title travels with the next `take`, so this only asks for a save.
@@ -1942,7 +1963,7 @@ final class NotesModel {
     func pageAttach(_ file: AttachRequest) {
         guard file.session == open?.session else { return }
         Task {
-            await enqueue {
+            await act {
                 guard let current = self.open, current.session == file.session else {
                     return await self.page.attached(request: file.request, link: nil, message: nil)
                 }
@@ -2032,9 +2053,7 @@ final class NotesModel {
                 return .unanswered
             }
             // Even from a reply that is asked again: the page will not send these looks twice.
-            if let looks = answer.looks {
-                if looksHeld { looksSeen = looks } else { looksTaken = looks }
-            }
+            if let looks = answer.looks { keepTaken(looks) }
             if answer.revision >= reported,
                 !(answer.text.isEmpty && answer.revision == 0 && !current.text.isEmpty)
             {
@@ -2080,7 +2099,7 @@ final class NotesModel {
         if moved, let looks = await page.take(session: current.session)?.looks,
             open?.session == current.session
         {
-            if looksHeld { looksSeen = looks } else { looksTaken = looks }
+            keepTaken(looks)
         }
         // Neither of these is ever a preview, so a choice owed from before one is written during it too.
         if outcome.isSafe, let looks = looksTaken ?? looksPending {
@@ -2153,6 +2172,7 @@ final class NotesModel {
 
     private func writeNote(_ current: Open, _ taken: Taken) async -> SaveOutcome {
         do {
+            putBackBeforeSaving(current.meta.path)
             switch try store.save(current.meta.id, text: taken.text, baseHash: current.hash) {
             case .saved(let note):
                 store.dropHeldCopy(id: current.meta.id)
@@ -2190,11 +2210,18 @@ final class NotesModel {
                 await page.saved(
                     session: current.session, revision: taken.revision, id: copy.meta.id, hash: copy.hash,
                     text: same(copy.text, taken.text) ? nil : copy.text)
+                // Removed by the sync and not put back: nothing is there to have been left as it is.
+                let gone =
+                    removedBySync[current.meta.path] != nil && (try? store.read(current.meta.id)) == nil
+                let rest =
+                    gone
+                    ? "“\(current.meta.title)” was deleted on another device and is in Removed by sync."
+                    : "“\(current.meta.title)” was left as it is."
                 notice = Notice(
                     kind: .warning,
                     title: "This note changed outside the app",
                     message: "Your version was saved as a separate note, “\(copy.meta.title)” "
-                        + "(file \(copy.meta.path)). “\(current.meta.title)” was left as it is.")
+                        + "(file \(copy.meta.path)). \(rest)")
                 attempt("Your notes could not be listed") { try reloadList() }
                 tasksChanged(current.meta.id, copy.meta.id)
                 return .conflict
@@ -3021,7 +3048,7 @@ final class NotesModel {
         _ look: BookAppearance, was: BookAppearance? = nil, book path: String
     ) async -> Bool {
         var saved = false
-        await enqueue { saved = self.performSetAppearance(look, was: was, book: path) }
+        await act { saved = self.performSetAppearance(look, was: was, book: path) }
         return saved
     }
 
@@ -3034,7 +3061,7 @@ final class NotesModel {
 
     /// Makes a note a sticky, or a sticky a note again. Only the library file changes.
     func setSticky(_ id: String, _ sticky: Bool) async {
-        await enqueue {
+        await act {
             guard self.performSetSticky(id, sticky) else { return }
             self.attempt("Your notes could not be listed") { try self.reloadList() }
             let title = sticky ? "Made a sticky" : "Converted to a note"
@@ -3066,7 +3093,7 @@ final class NotesModel {
 
     /// Nil is Use Inherited.
     func setTint(_ tint: String?, of id: String) async {
-        await enqueue {
+        await act {
             let saved = self.writeDetails("The sticky’s color was not saved") {
                 try LibraryDetails.text($0, tint: tint, note: id)
             }
@@ -3709,7 +3736,7 @@ final class NotesModel {
     /// One way out of an unfinished or unreadable record: forgetting it, on the person's explicit choice. Nothing else
     /// changes, so a folder that moved without its labels stays listed under its old name until it is set again.
     func forgetUnfinishedMove() async {
-        await enqueue {
+        await act {
             defer { self.refreshMoveRecord() }
             do {
                 try self.store.savePendingMove(nil)
@@ -4114,7 +4141,7 @@ final class NotesModel {
 
     /// Moves a binder or book one place up (-1) or down (1) among its neighbours. Only the order changes.
     func moveSibling(_ path: String, by step: Int) async {
-        await enqueue {
+        await act {
             let parent = FolderPaths.parent(path)
             var names = self.siblings(in: parent)
             guard let index = names.firstIndex(of: FolderPaths.name(path)),
@@ -4132,7 +4159,7 @@ final class NotesModel {
     /// A binder's icon color, by its Wada name; nil is Automatic.
     @discardableResult func setBinderColor(_ color: String?, binder path: String) async -> Bool {
         var saved = false
-        await enqueue {
+        await act {
             saved = self.writeDetails("The section’s color was not saved") {
                 try LibraryDetails.text($0, binderColor: color, binder: path)
             }
@@ -4210,4 +4237,6 @@ struct SyncArrived {
     var conflicted: [String: String] = [:]
     /// Notes removed here because they were deleted elsewhere: path and entry id.
     var removed: [String: String] = [:]
+    /// Puts one of those back where it was, never over another file.
+    var putBack: (_ entry: String) -> Void = { _ in }
 }

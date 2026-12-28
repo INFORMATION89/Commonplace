@@ -66,9 +66,15 @@ import Observation
         }
         let after = changeDue.map { time >= $0 } ?? false
         var asked = checkWants && time.timeIntervalSince(lastTyped) >= AppConfig.autoTypingPause
-        if asked, await personBusy() { asked = false }
         guard after || asked, time.timeIntervalSince(lastStart) >= AppConfig.autoStartGap, sync.mayStart()
         else { return }
+        // Asked only now: answering can ask the page, which is not for every tick of a wait.
+        if asked, await personBusy() {
+            asked = false
+            guard after else { return }
+        }
+        // The answer took a turn, in which something else may have begun.
+        guard sync.mayStart() else { return }
         lastStart = time
         let trigger: SyncEvent.Trigger = asked ? .check : .afterChange
         checkWants = false
