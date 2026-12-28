@@ -1,6 +1,6 @@
 import { covered } from "./covered.mjs";
 import { motion, placement } from "./config.mjs";
-import { addressParts } from "./links.mjs";
+import { addressParts, mentionId } from "./links.mjs";
 
 // The small pane that says where a link goes (E8a). It shows after a short rest
 // of the pointer, or when the keyboard moves the caret into a link, and never
@@ -28,7 +28,8 @@ export class LinkHover {
     for (const name of ["resize", "blur"]) window.addEventListener(name, hide);
   }
   show(link) {
-    if (!link.isConnected || this.busy()) return;
+    // A mention's address is a note's id, which means nothing to read: it gets no card.
+    if (!link.isConnected || this.busy() || mentionId(link.dataset.url)) return;
     const [first] = link.getClientRects();
     if (!first || first.bottom <= covered.top || first.top >= innerHeight) return;
     this.link = link;

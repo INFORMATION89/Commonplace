@@ -88,6 +88,19 @@ const glyph = path => {
   return picture;
 };
 
+const noteGlyph = "M3 1h6.5L13 4.5V15H3zm1.2 1.2v11.6h7.6V5.4H8.6V2.2zm1.6 5.6h4.4V9H5.8zm0 2.8h4.4v1.2H5.8z";
+
+// A note mention: a note symbol and the note's current title, or its saved words when no note has the id.
+export class Mention extends WidgetType {
+  constructor(words, missing) { super(); Object.assign(this, { words, missing }); }
+  eq(other) { return other.words === this.words && other.missing === this.missing; }
+  toDOM() {
+    return element("span", { class: "link mention" + (this.missing ? " missing-note" : ""), role: "link",
+      "aria-label": (this.missing ? "Note not found: " : "Note: ") + this.words }, glyph(noteGlyph), this.words);
+  }
+  ignoreEvent() { return false; }
+}
+
 // The deadline first, then the reminder, whatever order the line stores them in.
 export class TaskDates extends WidgetType {
   constructor(fields, chips = false, selected = false) {

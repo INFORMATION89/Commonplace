@@ -44,7 +44,7 @@ export class Library {
   // --- App to page ---
 
   // Opens a note: reuses what was left of it only if the file is the version it was left on.
-  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, tasks = false, paper = null, strong = false, notebook = null }) {
+  open({ session, id, title, text, hash, looks, place = null, leaving = null, completes = false, tasks = false, paper = null, strong = false, notebook = null, mentions = false }) {
     const { writing } = this;
     if (typeof session !== "string" || typeof id !== "string" || typeof text !== "string") return null;
     if (this.behind(leaving)) return { behind: true };
@@ -54,6 +54,7 @@ export class Library {
     // Only an app that says so is asked to complete repeating tasks; for any other, a box is just a box.
     this.completes = completes === true;
     this.tasks = tasks === true;
+    this.mentions = mentions === true;
     writing.styles.sticky = stickyOf(paper, strong);
     writing.styles.book = notebookOf(notebook);
     this.session = session;
@@ -73,6 +74,7 @@ export class Library {
     writing.empty(false);
     writing.show(id);
     if (!reuse) this.applyLooks(note, text);
+    writing.mentions.opened();
     if (place && !reuse) this.restorePlace(place);
     else if (!reuse) this.startOfBody();
     arrive();

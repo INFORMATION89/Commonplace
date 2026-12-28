@@ -56,7 +56,7 @@ struct StickyLines: Equatable {
     }
 
     private static func readable(_ line: String) -> String {
-        var text = line.trimmingCharacters(in: .whitespaces)
+        var text = MentionWords.shown(line).trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("```") || text.hasPrefix("~~~") { return "" }
         if text.count >= 3,
             ["-", "*", "_"].contains(where: { mark in text.allSatisfy { String($0) == mark || $0 == " " } })

@@ -90,6 +90,8 @@ enum Metric {
   /// The "/" command list: a rounded glass panel under the typed text. `inset` is the space between the panel's edge and a
   /// row's highlight, so the highlight's corner (`corner - inset`) is concentric with the panel's.
   static let slash = (width: CGFloat(300), rows: 8, row: CGFloat(36), corner: CGFloat(18), inset: CGFloat(6))
+  /// A note a mention can name: its title over its section and notebook.
+  static let mentionRow: CGFloat = 44
   static let gap: CGFloat = 8
   /// Below this window width the toolbar status keeps the save word but drops the optional word count.
   static let statusCountMinimum: CGFloat = 900
@@ -294,7 +296,9 @@ enum Timing {
 
 /// System symbols for shared commands. Commands without one use their name.
 enum Symbol {
+  static let note = "doc.text"
   static let names: [String: String] = [
+    "mention": "at",
     "bold": "bold", "italic": "italic", "strikethrough": "strikethrough", "code": "chevron.left.forwardslash.chevron.right",
     "link": "link", "paragraph": "paragraphsign", "heading1": "1.square", "heading2": "2.square", "heading3": "3.square",
     "heading4": "4.square", "heading5": "5.square", "heading6": "6.square", "bullet": "list.bullet", "number": "list.number",

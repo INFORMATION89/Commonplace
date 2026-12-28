@@ -138,6 +138,24 @@ No message or field changed for these; the page decides them.
 - Pasting an address over selected words opens a chooser drawn in the page. The edit happens only after a choice, and only if the note, its text and the selection are unchanged. Android keeps its earlier paste behavior.
 - A plain click on a link in Live Preview sends `open` (desktop; touch and Android keep the modifier).
 
+## Note mentions ([D-141](../DECISIONS.md))
+
+`open` carries `mentions: true` when the host can find and open notes (the Mac, not Quick Sticky). Without it the page offers no `＠` or `[[` list and no Note Mention, sends none of the messages below, and behaves as before. A mention is saved as `[Title](commonplace:note/<id>)`. The label escapes what Markdown would read and writes `📅 ⏰ 🔁 ✅` as character references, so a title is never read as a task's date.
+
+| Message | Direction | Meaning |
+| --- | --- | --- |
+| `find {session, request, query}` | Page to app | Which notes match what was typed |
+| `found {session, request, notes: [{id, title, where}]}` | App to page | The answer, without the open note |
+| `mention {session, request, id}` | Page to app | A note was chosen. The app gives the target its id line first |
+| `mentioned {session, request, id, title}` | App to page | Sent only when the id is safely written. Only then does the page insert, as one Undo step, and only if the note and the typed words are unchanged. No answer inserts nothing |
+| `titles {session, ids}` | Page to app | What these notes are called now |
+| `titles {session, titles: {id: title or null}}` | App to page | For display only; null is a note that is not there. The app sends it again after a rename. No file changes |
+| `openNote {session, id}` or `{session, name}` | Page to app | A click on a mention, or on an old `[[Name]]`, which opens only when exactly one note has that name |
+
+The list is the app's `/` panel: the page sends `slash {mention: true, items: [{id, title, where}], index, rect, query?}` and the app answers with `slashChoose` or `slashHover`. `context` gains `mention: "found"` or `"missing"` on a mention, and `linkAction` takes `choose` (Choose Another Note…) and `remove` (Turn into Plain Text). An id from a note is only compared with the notes there are: never a path, and never the web-link route.
+
+A conflict copy that carries its note's `id:` line has no id of its own: a mention of that id opens the note, and choosing the copy inserts nothing and says why. A task in Tasks reads as its words, also in the rename field; a mention keeps its link while its words stay, and becomes the plain words typed when they change.
+
 ## Looks
 
 One file, `.commonplace/looks.json` in the library, written by the core atomically with the

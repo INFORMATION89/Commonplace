@@ -3,7 +3,7 @@ import { assets as assetLimits } from "./config.mjs";
 import { refusal } from "./files.mjs";
 import { commands, matchingCommands } from "./commands.mjs";
 import { codeLanguages } from "./editor.mjs";
-import { linkAt } from "./links.mjs";
+import { linkAt, mentionId } from "./links.mjs";
 import { Slash } from "./slash.mjs";
 import { Styles } from "./styles.mjs";
 import { display } from "./keys.mjs";
@@ -42,7 +42,10 @@ export class NativeHost {
     window.addEventListener("contextmenu", event => this.context(event), true);
     window.addEventListener("scrollend", () => writing.publish());
     // A click elsewhere in the app takes the keyboard from the page: the command list goes with it.
-    window.addEventListener("blur", () => this.slashList?.update(null));
+    window.addEventListener("blur", () => { this.slashList?.update(null); this.writing.mentions?.close(); });
+    // The note list does not stay behind once the person clicks or goes elsewhere. The list itself is the app's.
+    window.addEventListener("pointerdown", () => this.writing.mentions?.leave(null), true);
+    document.addEventListener("focusin", event => this.writing.mentions?.leave(event.target), true);
     this.post({ type: "ready", notes, commands: commands.map(({ id, label, category, aliases }) => ({ id, label, category, aliases })),
       languages: codeLanguages, appearance: Styles.catalogue() });
     this.sendBindings();
@@ -94,7 +97,7 @@ export class NativeHost {
     this.menu = false;
     // The paste chooser has the keys while it is open.
     if (this.writing.chooser) return;
-    if (this.slashList.key(event)) return;
+    if (this.writing.mentions?.key(event) || this.slashList.key(event)) return;
     if (event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key)) { this.extending = true; this.hideTools(); }
     if (event.key === "Escape" && this.tools) { this.dismissed = true; this.hideTools(); }  // The key goes on to the editor, which collapses the selection.
     else if (event.key === "Escape" && this.writing.flags.chrome) { this.writing.run("focus.chrome"); event.preventDefault(); }
@@ -103,6 +106,7 @@ export class NativeHost {
   context(event) {
     // The right-click menu and the command list never stand together.
     this.slashList?.update(null);
+    this.writing.mentions?.close();
     this.dismissed = true;
     // A Mac right-click also selects the word under the pointer, sometimes after this: until the person's next click
     // or key, that selection must not bring the bar back over the menu. An Android long press is how its bar comes.
@@ -122,10 +126,12 @@ export class NativeHost {
     if (pos !== null) this.writing.holdTag(pos);
     const tag = pos === null ? null : this.writing.status("tasksTag", pos);
     const clicked = pos === null ? null : this.writing.app?.clickedTask(pos);
+    const note = found ? mentionId(found.url) : null;
+    const missing = note && this.writing.mentions?.title(note) === null;
     const link = found ? pos : null, target = this.pictureTarget(event.target.closest?.(".picture, .filecard"));
     if (found) this.writing.hold("contextLink", found.from, found.to, link);
     if (target.picture !== undefined) this.writing.holdLine("picture", target.picture);
-    this.post({ type: "context", editor: !!inText, link,
+    this.post({ type: "context", editor: !!inText, link, ...(note ? { mention: missing ? "missing" : "found" } : {}),
       table: !!event.target.closest?.(".tablewrap"), tableLine: grip ? grip.dataset.kind : null, file: event.target.closest?.(".filecard") ? true : false,
       ...(tag?.enabled ? { task: pos, tagged: tag.active } : {}), ...clicked, ...target });
   }
@@ -150,17 +156,40 @@ export class NativeHost {
   }
   place({ selection, empty, focused, source }) {
     const inside = selection && selection.bottom > covered.top && selection.top < innerHeight;
-    const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open;
+    const visible = !empty && focused && !source && inside && !this.dragging && !this.extending && !this.dismissed && !this.slashList.open && !this.writing.mentions?.open;
     if (!visible) return this.hideTools();
     // The bar follows the part of the selection that is in view.
     this.tools = true;
     this.post({ type: "tools", rect: { left: selection.left, right: selection.right, top: Math.max(covered.top, selection.top), bottom: Math.min(innerHeight, selection.bottom) } });
   }
   selectionChanged() { if (!this.menu) this.dismissed = false; }
+  // The unseen field that takes the typing while another note is chosen for a mention.
+  mentionField(rect, typed) {
+    const field = Object.assign(document.createElement("input"), { className: "mentionquery", autocomplete: "off", spellcheck: false });
+    field.setAttribute("aria-label", "Find a note");
+    // Where the words are, so an input method's choices appear beside them.
+    if (rect) Object.assign(field.style, { left: rect.left + "px", top: rect.bottom + "px" });
+    field.addEventListener("input", () => typed(field.value));
+    document.body.append(field);
+    return {
+      target: field,
+      focus: () => field.focus({ preventScroll: true }),
+      remove: () => { const held = document.activeElement === field; field.remove(); if (held) this.writing.view.focus(); },
+    };
+  }
   slashMove() { this.slashList?.move(); }
   slash(request) {
     // Until native dismissal is part of the contract, keep typed slash ordinary text on Android.
     if (!this.android) this.slashList.update(request);
+  }
+  // The mention search's messages, and its list, which the app draws where it draws the command list.
+  mention(message) { this.post(message); }
+  mentionList(list, owner) {
+    const rect = list?.rect() ?? null, inView = !!rect && rect.bottom > covered.top && rect.top < innerHeight;
+    owner.outOfView = !!list && !inView;
+    if (!list) return this.post({ type: "slash", items: [], index: 0, rect: null });
+    const { notes, index, query } = list;
+    this.post({ type: "slash", mention: true, items: notes, index, rect: inView ? rect : null, ...(query === undefined ? {} : { query }) });
   }
   link(draft) { this.post({ type: "link", draft }); }
   languages(request) { this.post({ type: "languages", ...request }); }
@@ -194,8 +223,11 @@ export class NativeHost {
         // A Tasks position is followed by the command itself, which also checks what its menu named.
         return writing.run(value.id, args.position === undefined || value.id === "tasksTag" ? args : { ...args, position: writing.placed(["picture"], args.position) });
       }
-      case "slashChoose": return this.slashList.choose(value.index);
-      case "slashHover": return this.slashList.hover(value.index);
+      case "slashChoose": return writing.mentions?.open ? writing.mentions?.choose(value.index) : this.slashList.choose(value.index);
+      case "slashHover": return writing.mentions?.open ? writing.mentions?.hover(value.index) : this.slashList.hover(value.index);
+      case "found": return writing.mentions?.found(value);
+      case "mentioned": return writing.mentions?.add(value);
+      case "titles": return writing.mentions?.titled(value);
       case "filter": return matchingCommands(value.text, value.available ? commands.filter(command => writing.status(command.id).enabled) : commands).map(command => command.id);
       // The contract with the app that owns the notes (docs/specs/EDITOR_HOST.md).
       case "open":

@@ -122,6 +122,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
         case .titled(let session): notes.pageTitled(session: session)
         case .looks(let session): notes.pageLooksChanged(session: session)
         case .attach(let file): notes.pageAttach(file)
+        case .mention(let request): notes.pageMention(request)
         case .complete(let session, let revision, let line, let text, let request):
           Task { await notes.completeFromPage(session: session, revision: revision, line: line, text: text, request: request) }
         case .chip(let session, let line, let text, let field, let rect):

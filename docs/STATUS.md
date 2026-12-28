@@ -10,9 +10,10 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Order of work:** Mac 1.0, a one-week Mac freeze, then Android, then Windows ([D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator)).
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
 - **Done for Mac 1.0:** toolbar, inspector and date pills ([#57](https://github.com/INFORMATION89/Commonplace/pull/57)), and the words "sections" and "notebooks" ([#60](https://github.com/INFORMATION89/Commonplace/pull/60)). Files and code keep the old names, binder and book.
-- **Paused for a trial:** a small native Mac editor, compared with the web one ([D-143](DECISIONS.md#d-143--try-a-native-mac-editor-before-going-further-2026-12-28-owner-decision)). Automatic sync and the final checks wait for it.
-- **Mac manual sync:** merged ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). The GitHub sign-in has not been tried; the owner does the first one.
-- **Next, for Mac 1.0:** `@` note mentions ([#65](https://github.com/INFORMATION89/Commonplace/pull/65)), review of automatic sync, full checks.
+- **Mac manual sync:** on `main` ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). The owner's first GitHub sign-in has failed so far; the likely cause is a look-alike character in a pasted name. The fix is in [#68](https://github.com/INFORMATION89/Commonplace/pull/68).
+- **Note mentions:** built (D-141, [#65](https://github.com/INFORMATION89/Commonplace/pull/65)), tried and accepted by the owner. Quick Sticky and table cells have no list, and a conflict copy with a copied id line cannot be mentioned.
+- **Editor:** the native Mac trial (D-143) is over and its code is deleted. The owner kept the web editor.
+- **Next, for Mac 1.0:** automatic sync (#68, reviewed once and fixed), then full checks.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), in a draft PR that waits for an independent safety review. Never run against real GitHub. Before real notes: the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
 

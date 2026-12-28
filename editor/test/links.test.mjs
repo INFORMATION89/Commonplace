@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { safeUrl, linkAt, linkChange, linkDraft, unlink, label, unlabel, readableLabel, addressParts, openDestination } from "../src/links.mjs";
 import { Slash } from "../src/slash.mjs";
+import { LinkHover } from "../src/hover.mjs";
 import { visual } from "../src/markdown.mjs";
 import { documentState, change } from "./support.mjs";
 
@@ -76,4 +77,14 @@ test("moving the slash list keeps its current row, and a list out of view takes 
   assert.equal(list.index, 1);
   list.hidden = true;
   assert.equal(list.key({ key: "Enter" }), false);
+});
+
+test("a mention's address gets no card, a web address still does", () => {
+  const measured = url => {
+    let asked = false;
+    LinkHover.prototype.show.call({ busy: () => false }, { isConnected: true, dataset: { url }, getClientRects: () => (asked = true, []) });
+    return asked;
+  };
+  assert.equal(measured("commonplace:note/11111111-1111-4111-8111-111111111111"), false);
+  assert.equal(measured("https://example.com"), true);
 });

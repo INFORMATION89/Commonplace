@@ -78,7 +78,7 @@ import Foundation
       "hash": request.hash, "looks": request.looks, "place": object(request.place), "leaving": object(request.leaving),
       // This app completes repeating tasks itself, so the page asks instead of checking the box (EDITOR_HOST.md).
       "completes": true, "tasks": true, "paper": request.paper ?? NSNull(), "strong": request.strong,
-      "notebook": object(request.notebook)],
+      "notebook": object(request.notebook), "mentions": request.mentions],
       patience: .fromReady)
     return answer(reply, session: request.session, opened: true)
   }
@@ -105,6 +105,17 @@ import Foundation
 
   func adopt(session: String, id: String, title: String, hash: String) async {
     _ = await call("adopt", ["session": session, "id": id, "title": title, "hash": hash])
+  }
+
+  func found(session: String, request: Int, notes: [MentionHit]) async {
+    _ = await call("found", ["session": session, "request": request,
+      "notes": notes.map { ["id": $0.id, "title": $0.title, "where": $0.place] }])
+  }
+  func mentioned(session: String, request: Int, id: String, title: String) async {
+    _ = await call("mentioned", ["session": session, "request": request, "id": id, "title": title])
+  }
+  func titles(session: String, titles: [String: String?]) async {
+    _ = await call("titles", ["session": session, "titles": titles.mapValues { $0.map { $0 as Any } ?? NSNull() }])
   }
 
   func close(session: String, leaving: Leaving?) async -> PageAnswer {

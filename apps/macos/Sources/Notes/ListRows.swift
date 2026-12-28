@@ -260,7 +260,7 @@ enum ListRow: Equatable {
                 continue
             }
             var detail = RowDetail()
-            var excerpt = hit.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+            var excerpt = MentionWords.shown(hit.preview).trimmingCharacters(in: .whitespacesAndNewlines)
             var title = hit.meta.title
             detail.sticky = stickies[hit.meta.id]
             if detail.sticky != nil, let lines = stickyLines[hit.meta.id] {

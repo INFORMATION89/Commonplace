@@ -2,6 +2,8 @@ import Foundation
 
 /// The app's configurable values: every name, limit and timing lives here.
 enum AppConfig {
+    /// The most notes a mention's list offers; typing narrows it.
+    static let mentionMatches = 50
     /// The one library this build uses (docs/specs/EDITOR_HOST.md, "Evaluation storage").
     static let appName = "Commonplace Evaluation"
     static let bundleIdentifier = "org.commonplace.mac.evaluation"
