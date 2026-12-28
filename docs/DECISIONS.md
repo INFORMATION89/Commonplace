@@ -1142,3 +1142,20 @@ Model: Claude Sonnet 5.6
 - **Decision.** The Mac keeps PSC `52264d4` and that behavior. Windows and Android keep D-025 until their pin moves.
 - **Consequences.** The Mac's "Disconnect without syncing" text must not say that deleted notes come back. Amends D-025 for the Mac.
 
+## D-142 — A task without a note is its own file in a Tasks folder (2026-12-28, owner decision)
+
+- **Asked.** Where a task with no note is saved. The owner said "Task without note, goes on tasks folder" and then chose "One small file per task" over one file per list.
+- **Decision.** Each such task is one small Markdown file in a Tasks folder, kept out of the ordinary note lists. Tasks written inside a note stay in that note. This will replace the single "Tasks" note of [D-119](#d-119--undated-tasks-use-task-new-task-writes-to-a-tasks-note-2026-12-22-owner-approval-relayed-by-the-coordinator).
+- **Why.** Each task has room for details, and two devices that add tasks do not edit the same file.
+- **Still open.** The file's exact format, the folder's name and place, how Android and Windows treat it, and what happens to tasks already in the "Tasks" note. Nothing is built, and D-119 stays in force until those are approved.
+
+Model: Claude Opus 5.6
+
+## D-143 — Try a native Mac editor before going further (2026-12-28, owner decision)
+
+- **Why now.** The owner said they did not remember choosing a web view for the editor. [D-003](#d-003--codemirror-6-editor-embedded-in-a-webview-editing-area-only-2026-11-28-accepted) was written on day one with no record of the owner being asked.
+- **Decision.** The owner chose "Test native now" over finishing Mac 1.0 first. New Mac 1.0 work waits for the trial: automatic sync and the final checks. Mentions, already built, can still merge.
+- **The trial.** A small separate Mac app on practice notes, using Apple's text system. It is compared with the current editor and never merged into the product.
+- **Not decided.** Whether to switch. D-003 stays in force until the owner has seen both. Windows and Android would each need their own native editor or keep the web one.
+
+Model: Claude Opus 5.6
