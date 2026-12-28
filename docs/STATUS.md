@@ -10,8 +10,8 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Order of work:** Mac 1.0, a one-week Mac freeze, then Android, then Windows ([D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator)).
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
 - **Done for Mac 1.0:** toolbar, inspector and date pills ([#57](https://github.com/INFORMATION89/Commonplace/pull/57)), and the words "sections" and "notebooks" ([#60](https://github.com/INFORMATION89/Commonplace/pull/60)). Files and code keep the old names, binder and book.
-- **Paused for a trial:** a small native Mac editor, compared with the web one ([D-143](DECISIONS.md#d-143--try-a-native-mac-editor-before-going-further-2026-12-28-owner-decision)). Automatic sync and the final checks wait for it.
-- **Mac manual sync:** engine and screens in a draft PR, reviewed once and fixed. CI has not passed and the GitHub sign-in has not been tried; the owner does the first one.
+- **Editor:** the shared web editor stays, and the native trial was stopped ([D-144](DECISIONS.md#d-144--keep-the-shared-web-editor-the-native-trial-ends-2026-12-28-owner-decision)). Mac 1.0 work goes on.
+- **Mac manual sync:** merged ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). It has never run against real GitHub: that waits for the owner's first sign-in, with practice notes.
 - **Next, for Mac 1.0:** `@` note mentions (safety plan to the owner first), automatic sync, full checks.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** designed in [sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet) (D-139), not built. It comes after manual Mac sync and needs PSC changes first (9.8).
@@ -50,6 +50,7 @@ Not on the Mac 1.0 list and nothing is built. The owner is defining the behavior
 
 ## Mac loose ends
 
+- **Editor edges to fix in the current editor:** text fading softly under the toolbar, the text and the page background while the inspector slides, and the text cursor over the date chips.
 - Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
 - `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` has failed once under heavy load and passed on the next run.
