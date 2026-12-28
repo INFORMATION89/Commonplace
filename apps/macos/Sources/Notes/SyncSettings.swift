@@ -31,6 +31,8 @@ struct SyncSettings: Codable, Equatable {
     /// A shared folder in place of GitHub.
     var sharedFolder: String?
     var lastSync: Date?
+    /// Sync automatically, on unless turned off. This device only.
+    var automatic: Bool?
     var lastResult: String?
 
     var isComplete: Bool {

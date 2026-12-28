@@ -217,9 +217,9 @@ Known differences: Android does not have a killed-process test for an interrupte
 ## 8. What AL-4 does not promise
 
 > **Note (2026-12-26, D-138, D-139).** Automatic sync is in the 1.0 scope and
-> designed in [section 9](#9-automatic-sync-mac-and-android-10-not-built-yet).
-> Until it is built, sections 1 to 8 apply as written, including no automatic
-> sync. If you are building manual sync, skip section 9.
+> designed in [section 9](#9-automatic-sync-mac-and-android-10).
+> It is built on the Mac. On Android, sections 1 to 8 apply as written, including
+> no automatic sync. If you are building manual sync, skip section 9.
 
 - Automatic or background sync.
 - Recovery of a remotely-deleted note on the receiving device through the UI.
@@ -227,9 +227,9 @@ Known differences: Android does not have a killed-process test for an interrupte
 - Protection from other programs writing into `Library`. It is app-private on both platforms.
 - Sync of attachments.
 
-## 9. Automatic sync (Mac and Android 1.0, not built yet)
+## 9. Automatic sync (Mac and Android 1.0)
 
-**Applies only to the PR that builds automatic sync, once every item in 9.10 is done.** Until then, sections 1 to 8 are the whole contract. Windows stays manual. Where this section differs from 1 to 8, it wins for automatic syncs only; **Sync now** keeps its rules.
+**Built on the Mac, not on Android.** It applies to an app once that app has built it and every item in 9.10 is done. On the Mac, real GitHub (item 1) and the owner's checklist (item 4) are still open. Otherwise sections 1 to 8 are the whole contract. Windows stays manual. Where this section differs from 1 to 8, it wins for automatic syncs only; **Sync now** keeps its rules.
 
 The owner chose these rules on 2026-12-26 ([D-139](../DECISIONS.md#d-139--how-automatic-sync-behaves-2026-12-26-owner-decision)). A rule marked **◇** was added while writing the design, and the owner approved it with the merge.
 

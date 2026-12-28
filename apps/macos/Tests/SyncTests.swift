@@ -12,7 +12,7 @@ import Testing
 // No network, no GitHub and no real keychain.
 
 /// A keychain in memory.
-private final class FakeSecrets: SecretStore, @unchecked Sendable {
+final class FakeSecrets: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     /// Returned for any account that has nothing of its own.
@@ -40,7 +40,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 }
 
 /// Holds whoever waits until the test opens it.
-@MainActor private final class Latch {
+@MainActor final class Latch {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var isOpen = false
     private(set) var reached = false
@@ -57,12 +57,12 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
     }
 }
 
-@MainActor private func until(_ condition: () -> Bool) async {
+@MainActor func until(_ condition: () -> Bool) async {
     for _ in 0..<3000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     #expect(condition())
 }
 
-@MainActor private final class Device {
+@MainActor final class Device {
     let paths: AppPaths
     let store: NoteStore
     let page = FakePage()
@@ -146,7 +146,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 }
 
 /// Temporary libraries and the shared folder they meet in.
-@MainActor private final class World {
+@MainActor final class World {
     let root: URL
     let shared: URL
     /// A second shared copy, somewhere else.

@@ -1093,7 +1093,7 @@ Model: Claude Opus 5.6
 
 ## D-139 — How automatic sync behaves (2026-12-26, owner decision)
 
-- **Decision.** [Sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet). It applies once automatic sync is built and changes nothing for manual sync.
+- **Decision.** [Sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10). It applies once automatic sync is built and changes nothing for manual sync.
 - **What the owner chose.** Sync 30 seconds after typing stops, on opening, on returning and when the connection returns. A small check every minute. At most one automatic sync a minute, and longer waits when the provider asks. It starts after the first **Sync now**, with a switch on each device. Large deletions still wait for approval. A "Removed by sync" list. Quiet retries. Sections and notebooks sync. Both versions are kept, never merged.
 - **Wider than D-138.** The owner added one last sync when leaving the app ("Use all four"). Sync while the app is closed still waits for 1.1: the last sync gets one try, right after leaving.
 - **Added in the design,** marked ◇ there and approved when the owner said yes to merging it. The main ones: after a conflict your own text stays on screen; your actions stop an automatic sync instead of being refused; the app settles two versions of `roles.json` by itself; Android's last sync uses the system's job scheduler, so no dependency is added.

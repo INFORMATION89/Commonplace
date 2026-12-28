@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import SwiftUI
 
 /// The sync questions and sheets. What they say and decide is in SyncScreenModel.
@@ -22,6 +23,69 @@ import SwiftUI
 
   /// The window the person is in: Settings when it is in front, else the main one.
   private var front: NSWindow? { NSApp.keyWindow.flatMap { $0.canBecomeMain ? $0 : nil } ?? window?.window }
+
+  private var ticking: Task<Void, Never>?
+  private var network: NWPathMonitor?
+
+  /// Starts automatic sync, once the library is open. Nothing is sent until the person has turned it on (9.3).
+  func startAutomatic() {
+    let auto = model.auto
+    let notes = model.notes
+    auto.personBusy = { [weak notes] in
+      if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) {
+        return true
+      }
+      guard let notes else { return false }
+      if notes.taskDraft != nil || !notes.taskRenames.isEmpty { return true }
+      return await notes.titleIsHalfTyped()
+    }
+    model.sync.announceConflicts()
+    ticking = Task {
+      await auto.checkNow()
+      while !Task.isCancelled {
+        try? await Task.sleep(for: AppConfig.autoTick)
+        await auto.tick()
+      }
+    }
+    let network = NWPathMonitor()
+    var connected = true
+    network.pathUpdateHandler = { path in
+      MainActor.assumeIsolated {
+        let now = path.status == .satisfied
+        if now, !connected { Task { await auto.checkNow() } }
+        connected = now
+      }
+    }
+    network.start(queue: .main)
+    self.network = network
+  }
+
+  static func sendingQuestion() -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = "Sending your last changes"
+    alert.informativeText =
+      "Your notes are saved on this Mac. What is not sent now is sent the next time Commonplace opens."
+    alert.addButton(withTitle: "Quit Now")
+    return alert
+  }
+
+  /// Quitting with something unsent: one last sync, for up to ten seconds or until Quit Now.
+  func sendBeforeQuitting() async {
+    guard model.sync.mayStart(leaving: true), model.sync.hasUnsent, let window, let parent = window.window
+    else { return }
+    window.showWindow(nil)
+    let alert = Self.sendingQuestion()
+    let pressed = Task { _ = await alert.beginSheetModal(for: parent) }
+    await model.auto.leaving {
+      let timer = Task {
+        try? await Task.sleep(for: AppConfig.quitSendWait)
+        if !Task.isCancelled { parent.endSheet(alert.window) }
+      }
+      await pressed.value
+      timer.cancel()
+    }
+    parent.endSheet(alert.window)
+  }
 
   var commandTitle: String { model.isSyncing ? "Stop Syncing" : "Sync Now" }
 
@@ -106,6 +170,19 @@ import SwiftUI
       model.reload()
       // Still connected: said where the person can see it, whichever window asked.
       if model.settings != nil { report(result.message) }
+    }
+  }
+
+  /// What a sync message offers.
+  func act(_ action: Notice.Action) {
+    switch action {
+    case .review: reviewConflicts()
+    case .signIn:
+      window?.showSettings(.sync)
+      if let settings = model.settings, !model.isConnecting {
+        Task { await model.connect(settings, createNew: false) }
+      }
+    case .restoreRemoved(let id): Task { await model.restoreRemoved(id) }
     }
   }
 
@@ -322,6 +399,16 @@ struct SyncSettingsView: View {
       Section {
         LabeledContent("Conflicts to review", value: model.conflicts.count.formatted())
         Button("Review conflicts") { screens.reviewConflicts() }
+      }
+    }
+    Section {
+      Toggle(
+        "Sync automatically",
+        isOn: Binding(get: { model.automatic }, set: { model.sync.setAutomatic($0) }))
+      if let line = model.statusLine { Text(line).foregroundStyle(.secondary) }
+    } footer: {
+      if model.automatic, model.sync.state.armed != true {
+        Text("Starts after your next Sync now finishes.").foregroundStyle(.secondary)
       }
     }
     Section {

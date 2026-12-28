@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PSC
 
 /// What the sync screens show, and the decisions they make. The windows and sheets are in the app.
 @MainActor @Observable final class SyncScreenModel {
@@ -8,6 +9,12 @@ import Observation
     @ObservationIgnored private let resolver: ConflictResolver
     /// Saves Quick Sticky. False when its text could not be saved.
     @ObservationIgnored var saveElsewhere: () async -> Bool = { true }
+    /// When syncing happens by itself.
+    @ObservationIgnored let auto: AutoSync
+    /// Notes removed here because they were deleted elsewhere.
+    private(set) var removed: [RemovedNote] = []
+    private(set) var automatic = true
+    private(set) var deletionsWaiting: Int?
     /// Told when the toolbar's status may be out of date.
     @ObservationIgnored var changed: () -> Void = {}
 
@@ -24,7 +31,9 @@ import Observation
     init(sync: SyncController, notes: NotesModel, paths: AppPaths, store: NoteStore) {
         (self.sync, self.notes) = (sync, notes)
         resolver = ConflictResolver(paths: paths, store: store)
+        auto = AutoSync(sync: sync)
         sync.changed = { [weak self] in self?.reload() }
+        notes.typed = { [weak auto] in auto?.typed() }
         reload()
     }
 
@@ -32,11 +41,36 @@ import Observation
         settings = sync.settings
         (isSyncing, isStopping, isConnecting) = (sync.isSyncing, sync.isStopping, sync.isConnecting)
         // Reading PSC's record while it works would only get in its way.
-        if !isSyncing, !isConnecting { conflicts = sync.conflicts() ?? [] }
+        if !isSyncing, !isConnecting {
+            conflicts = sync.conflicts() ?? []
+            removed = sync.removed()
+        }
+        (automatic, deletionsWaiting) = (sync.automatic, sync.state.deletionsWaiting)
+        if sync.state.needsSignIn == true { needsSignIn = true }
         changed()
     }
 
     // MARK: Words
+
+    /// The line under the sidebar, or nil.
+    var statusLine: String? {
+        if auto.isChecking { return SyncMessages.checking }
+        return deletionsWaiting.map(SyncMessages.waiting)
+    }
+
+    func restoreRemoved(_ id: String) async {
+        if let words = await sync.restoreRemoved(id) {
+            notes.notice = Notice(kind: .warning, title: "Sync", message: words)
+        }
+        reload()
+    }
+
+    func forgetRemoved(_ id: String) async {
+        if let words = await sync.forgetRemoved(id) {
+            notes.notice = Notice(kind: .warning, title: "Sync", message: words)
+        }
+        reload()
+    }
 
     /// The Info pane's line.
     var infoText: String {

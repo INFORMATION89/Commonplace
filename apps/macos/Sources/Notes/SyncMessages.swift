@@ -3,6 +3,25 @@ import Foundation
 
 /// What the person is told. Never built from an error's own text, which can carry a name or a secret.
 enum SyncMessages {
+    static let bothKept = "This note also changed on another device. Both versions were kept."
+    static let cameBack =
+        "A note you deleted came back. It was kept, and Sync automatically is now off on this Mac."
+    static let removedElsewhere = "This note was deleted on another device."
+    static let removedGone = "That note is no longer in Removed by sync."
+    static let restoreFailed = "The note was not restored."
+    static func nameTaken(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return
+            "A note named \((name as NSString).deletingPathExtension) already exists. Rename it, then restore."
+    }
+    static func providerWait(_ until: Date) -> String {
+        "GitHub asked to wait until \(until.formatted(date: .omitted, time: .shortened))."
+    }
+    static func waiting(_ count: Int) -> String {
+        "Sync is waiting for you: \(count) \(count == 1 ? "note" : "notes") would be deleted"
+    }
+    static let checking = "Checking for newer notes"
+
     static let signInAgain = "Sign in again."
     static let beforeDeletion = "Sync once first, so this deletion reaches your other devices."
     static let beforeChange = "Sync once first, so this change reaches your other devices."

@@ -16,12 +16,14 @@ struct Notice: Equatable {
     var undo: Undo?
     /// Set when the note the message is about is not on screen, so it can be shown where it is.
     var reveal: Reveal?
+    /// The one thing a sync message offers.
+    var action: Action?
     /// Files outside the library that the person may want to see in Finder.
     var files: [URL]
 
     init(
         kind: Kind, title: String, message: String, undo: Undo? = nil, reveal: Reveal? = nil,
-        files: [URL] = []
+        files: [URL] = [], action: Action? = nil
     ) {
         self.kind = kind
         self.title = title
@@ -29,6 +31,13 @@ struct Notice: Equatable {
         self.undo = undo
         self.reveal = reveal
         self.files = files
+        self.action = action
+    }
+
+    enum Action: Equatable {
+        case review
+        case signIn
+        case restoreRemoved(String)
     }
 
     struct Reveal: Equatable {

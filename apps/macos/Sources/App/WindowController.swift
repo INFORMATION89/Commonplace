@@ -672,7 +672,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       from: window?.toolbar?.visibleItems?.contains { $0.itemIdentifier == .quickAppearance } == true ? .quickAppearance : .options)
   }
   /// Nil on the practice note, which has nothing to sync.
-  var sync: SyncScreens?
+  var sync: SyncScreens? {
+    didSet {
+      library?.sidebar.sync = sync?.model
+      editor.noticeAction = { [weak self] in self?.sync?.act($0) }
+    }
+  }
 
   func syncChanged() { refreshTitle() }
 

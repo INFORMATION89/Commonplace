@@ -1,4 +1,5 @@
 import CommonplaceCore
+import PSC
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -6,6 +7,10 @@ import UniformTypeIdentifiers
 @Observable @MainActor final class SidebarState {
   /// Tasks lists the reminders that have gone by instead of its views.
   var showsPastReminders = false
+  /// Nil when this window has nothing to sync.
+  var sync: SyncScreenModel?
+  /// The Removed by sync entry about to be deleted for good.
+  var forgetting: RemovedNote?
   /// Raised to move focus into the search field.
   var searchFocus = 0
   /// How far the system sets the header bar in from the column's edge when the bar is a split-view accessory (macOS 26).
@@ -230,6 +235,11 @@ struct LibrarySidebar: View {
       // The Delete key asks about the chosen binder or book, as its menu command does.
       .onDeleteCommand {
         if let path = notes.chosenFolder { state.deletingFolder = notes.folderDeletion(path) }
+      }
+      if let line = state.sync?.statusLine {
+        Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(Metric.gap)
+          .accessibilityIdentifier("syncStatusLine")
       }
     }
     .sheet(isPresented: Binding(get: { state.newBookParent != nil }, set: { if !$0 { state.newBookParent = nil } })) {
@@ -772,6 +782,18 @@ struct Sidebar: View {
       Button("Delete Permanently", role: .destructive) {
         guard notes.deleted.contains(where: { $0.deletionId == note.deletionId }) else { return }
         Task { await notes.purge(note.deletionId) }
+        }
+      } message: { _ in
+        Text("This cannot be undone.")
+      }
+      .confirmationDialog(
+        "Delete “\(state.forgetting.map(DeletedCommands.title) ?? "")” forever?",
+        isPresented: Binding(
+          get: { state.forgetting != nil }, set: { if !$0 { state.forgetting = nil } }),
+        presenting: state.forgetting
+      ) { note in
+        Button("Delete Forever", role: .destructive) {
+          Task { await state.sync?.forgetRemoved(note.id) }
       }
     } message: { _ in
       Text("This cannot be undone.")
@@ -919,6 +941,8 @@ struct Sidebar: View {
   private func restoreDeleted(_ id: String) { deletedCommands.restore(id) }
   private func askPurge(_ id: String) { deletedCommands.askPurge(id) }
 
+  private var removed: [RemovedNote] { state.sync?.removed ?? [] }
+
   private var deleted: some View {
     // The place and count above already say "Recently Deleted": no second heading.
     VStack(spacing: 0) {
@@ -938,6 +962,24 @@ struct Sidebar: View {
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("deletedRow.\(note.deletionId)")
         }
+        if !removed.isEmpty {
+          Section("Removed by sync") {
+            ForEach(removed, id: \.id) { note in
+              let place = NoteFolders(path: note.path).names.joined(separator: " › ")
+              VStack(alignment: .leading, spacing: Metric.rowGap) {
+                Text(DeletedCommands.title(note)).lineLimit(1)
+                if !place.isEmpty {
+                  Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle)
+                }
+              }
+              .padding(.vertical, Metric.rowGap)
+              .tag(DeletedCommands.tag(note.id))
+              .accessibilityElement(children: .combine)
+              .accessibilityIdentifier("removedRow")
+            }
+          }
+        }
       }
       // The same list style as Tasks, so the spacing and the system's heading banner are the same in every list.
       .listStyle(.inset)
@@ -946,7 +988,10 @@ struct Sidebar: View {
         if let id = ids.first, ids.count == 1 {
           Button("Restore") { restoreDeleted(id) }
           Divider()
-          Button("Delete Permanently…", role: .destructive) { askPurge(id) }
+          Button(
+            DeletedCommands.removedID(id) == nil ? "Delete Permanently…" : "Delete Forever…",
+            role: .destructive
+          ) { askPurge(id) }
         }
       }
       .onKeyPress(.return) {
@@ -956,11 +1001,12 @@ struct Sidebar: View {
       }
       .onDeleteCommand { if let id = state.deletedSelection { askPurge(id) } }
       // An entry that is gone (restored, purged, removed elsewhere) leaves no selection pointing at nothing.
-      .onChange(of: notes.deleted.map(\.deletionId)) { _, ids in
+      .onChange(of: notes.deleted.map(\.deletionId) + removed.map { DeletedCommands.tag($0.id) }) {
+        _, ids in
         if let id = state.deletedSelection, !ids.contains(id) { state.deletedSelection = nil }
       }
       .overlay {
-        if notes.deleted.isEmpty {
+        if notes.deleted.isEmpty, removed.isEmpty {
           ContentUnavailableView("Nothing Deleted", systemImage: "trash", description: Text("Notes you delete appear here."))
         }
       }
@@ -973,13 +1019,31 @@ struct Sidebar: View {
   let notes: NotesModel
   let state: SidebarState
 
+  /// A Removed by sync row is chosen by its entry id behind this mark, which no deletion id starts with.
+  private static let mark = "removed:"
+  static func tag(_ id: String) -> String { mark + id }
+  static func removedID(_ selection: String) -> String? {
+    selection.hasPrefix(mark) ? String(selection.dropFirst(mark.count)) : nil
+  }
+  static func title(_ note: RemovedNote) -> String {
+    ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+  }
+
   func restore(_ id: String) {
+    if let removed = Self.removedID(id) {
+      Task { await state.sync?.restoreRemoved(removed) }
+      return
+    }
     // The identity is taken now: a selection that changes later never redirects the restore.
     guard notes.deleted.contains(where: { $0.deletionId == id }) else { return }
     Task { await notes.restore(id, thenOpen: false) }
   }
 
   func askPurge(_ id: String) {
+    if let removed = Self.removedID(id) {
+      state.forgetting = state.sync?.removed.first { $0.id == removed }
+      return
+    }
     guard let note = notes.deleted.first(where: { $0.deletionId == id }) else { return }
     state.purging = note
   }
@@ -1009,7 +1073,13 @@ private struct DeletedActions: View {
   let notes: NotesModel
   @Bindable var state: SidebarState
 
-  private var selected: DeletedNote? { notes.deleted.first { $0.deletionId == state.deletedSelection } }
+  private var selected: Bool {
+    guard let chosen = state.deletedSelection else { return false }
+    if let removed = DeletedCommands.removedID(chosen) {
+      return state.sync?.removed.contains { $0.id == removed } == true
+    }
+    return notes.deleted.contains { $0.deletionId == chosen }
+  }
 
   var body: some View {
     HStack(spacing: Metric.gap) {
@@ -1028,7 +1098,7 @@ private struct DeletedActions: View {
       .accessibilityIdentifier("deletedMore")
       Spacer(minLength: 0)
     }
-    .disabled(selected == nil)
+    .disabled(!selected)
     .frame(minHeight: Metric.barControl)
     .padding(.horizontal, state.barInset)
   }

@@ -1,7 +1,8 @@
 # Commonplace Evaluation for Mac
 
 A native Mac writing app over the shared Rust core and the shared editor page. Notes are local, and
-manual sync to a GitHub repository is optional: nothing goes over the network until you connect one.
+sync to a GitHub repository is optional: nothing goes over the network until you connect one. After your
+first **Sync now**, the app also syncs by itself until you turn **Sync automatically** off.
 It works on its own **evaluation library**, never on another version's notes.
 
 ## What it does
