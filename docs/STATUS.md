@@ -2,7 +2,7 @@
 
 Where work stands, on one page. Replace lines when they change; never append a log. Evidence goes in the PR. Older entries are in [HANDOFF_LOG.md](HANDOFF_LOG.md): search it when you need the history of one thing.
 
-**Updated:** 2026-12-26, from the handoff log, the decision log and the open PRs. Nothing was retested.
+**Updated:** 2026-12-28, from the handoff log, the decision log and the open PRs. Nothing was retested.
 
 ## Now
 
@@ -34,6 +34,18 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **PSC:** the reconnect fix (PSC #94) is not in the pinned version yet.
 
 Details: [carried to AL-5](HANDOFF_LOG.md#carried-to-al-5) and [known limits](HANDOFF_LOG.md#known-limits-and-risks).
+
+## Tasks: owner feedback, December 28
+
+Recorded only. The owner will define how tasks should work in a design session, and asked for a mockup before any code. It is not on the Mac 1.0 list.
+
+- **Tasks have to live in a note.** New ones always land in the "Tasks" note (D-119). The owner finds this odd.
+- **Task in the "/" menu** only takes a name: no date, reminder or repeat. The `#task` mark reads like leftover Markdown (D-119, D-123).
+- **Checking a repeating task gives no feedback.** The box stays empty and only the date moves, so it looks as if nothing happened. In the practice notes, one weekly task had moved 29 weeks ahead.
+- **The Tasks page always has a note open beside it.** The owner wants Tasks to feel like a separate place.
+- **The text cursor (I-beam) shows over buttons.** The date chips in a note set no pointer of their own (`.task-chip` in `writing.css`); other buttons are not checked.
+
+**Toolbar material.** There is no material now, and the owner is fine with the floating bar. They named the open source app Thaw as the look they meant. Its window uses Apple's soft scroll edge (`scrollEdgeEffectStyle(.soft, for: .top)`), so text fades under the bar. Thaw is GPL-3.0: use Apple's API, not its code. Our notes are a web view, where WebKit draws a hard edge (D-117), so whether the soft one can work there is unproven. D-112 and D-117 still disagree on the toolbar.
 
 ## Mac loose ends
 
