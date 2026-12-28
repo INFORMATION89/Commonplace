@@ -1,6 +1,7 @@
 import CommonplaceCore
 import Foundation
 @preconcurrency import PSC
+import SQLite3
 import Testing
 
 #if canImport(CommonplaceNotes)
@@ -260,6 +261,43 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         if how == "offline" { try FileManager.default.moveItem(at: away, to: shared) }
         return (first, second, result)
     }
+}
+
+/// Another program's hold on a folder, until released. The limit is only so a failed test ends.
+private final class OtherWriter: Sendable {
+    private let done = DispatchSemaphore(value: 0)
+
+    static func holding(_ folder: URL) async -> OtherWriter {
+        let writer = OtherWriter()
+        await withCheckedContinuation { taken in
+            let intent = NSFileAccessIntent.writingIntent(with: folder, options: [])
+            NSFileCoordinator().coordinate(with: [intent], queue: OperationQueue()) { _ in
+                taken.resume()
+                _ = writer.done.wait(timeout: .now() + 60)
+            }
+        }
+        return writer
+    }
+
+    func release() { done.signal() }
+}
+
+/// The route PSC is bound to and the one it was bound to before, empty where there is none.
+@MainActor private func routes(_ device: Device) -> [String] {
+    var database: OpaquePointer?
+    var row: OpaquePointer?
+    defer {
+        sqlite3_finalize(row)
+        sqlite3_close(database)
+    }
+    let file = device.paths.pscData.appending(path: "\(AppConfig.syncAppID).sqlite")
+    guard
+        sqlite3_open_v2(file.path(percentEncoded: false), &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+        sqlite3_prepare_v2(database, "SELECT route, base_route FROM scope WHERE slot = 1", -1, &row, nil)
+            == SQLITE_OK,
+        sqlite3_step(row) == SQLITE_ROW
+    else { return [] }
+    return (0..<2).map { sqlite3_column_text(row, $0).map { String(cString: $0) } ?? "" }
 }
 
 @Suite(.serialized) @MainActor struct SyncTests {
@@ -779,9 +817,14 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
         let world = try World()
         let (first, second) = try await world.pair()
         try world.bulk(first)
+        // PSC waits for the library while another writer has it, so the stop surely finds it running.
+        let writer = await OtherWriter.holding(first.paths.library)
         let running = Task { await first.sync.sync() }
         await until { first.store.gate.isHeld }
-        #expect(await first.sync.stop())
+        let stopping = Task { await first.sync.stop() }
+        await until { first.sync.isStopping }
+        writer.release()
+        #expect(await stopping.value)
         _ = await running.value
         try await first.openTitled("Bulk 1")
         first.type("after the stop\n")
@@ -1027,20 +1070,19 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 
     @Test func aCancelledConnectLeavesNothingConnected() async throws {
         let world = try World()
-        let stall = DispatchSemaphore(value: 0)
-        let services = KeychainServices(store: world.secrets) {
-            _ = stall.wait(timeout: .now() + 2)
-            return false
-        }
-        let device = try world.start("a", services: services)
+        let device = try world.start("a")
+        let latch = Latch()
+        device.sync.beforeCompleteConnect = { await latch.wait() }
         let connecting = Task {
             await device.sync.connect(world.folder("Windows PC"), createNew: true) { _ in }
         }
-        await until { device.sync.isConnecting }
+        await until { latch.reached }
         device.sync.cancelConnect()
         #expect(await connecting.value.status == .cancelled)
-        stall.signal()
-        try await Task.sleep(for: .seconds(1))
+        latch.open()
+        // The connection still goes through, and is then undone without telling anyone. PSC records
+        // the route it let go of, so this is only true once both have happened.
+        await until { routes(device) == ["", "folder"] }
         #expect(device.sync.settings == nil && !device.sync.isConnecting)
         #expect(
             !FileManager.default.fileExists(atPath: device.paths.syncSettings.path(percentEncoded: false)))
