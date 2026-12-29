@@ -329,6 +329,21 @@ private final class OtherWriter: Sendable {
         #expect(try device.store.read(note.meta.id).text == note.text)
     }
 
+    /// A second reading after the sync's own release would tell the reminders twice.
+    @Test func aSyncReadsTheLibraryAgainOnce() async throws {
+        let (world, first, second) = try await synced()
+        _ = world
+        try first.write("New.md", "- [ ] call\n")
+        try await first.syncOk()
+        var readings = 0
+        second.notes.tasksMayHaveChanged = { readings += 1 }
+
+        try await second.syncOk()
+
+        #expect(readings == 1)
+        #expect(second.notes.notes.contains { $0.meta.title == "New" })
+    }
+
     @Test func heldWritesKeepTypingAndBlockMoves() async throws {
         let world = try World()
         let device = try world.start("a")

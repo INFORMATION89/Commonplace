@@ -69,6 +69,20 @@ import Testing
         #expect(model.tasksUnread == ["B.md"])
     }
 
+    @Test func tasksShowTheNewStateWhenTheSearchChangesDuringTheRead() async throws {
+        let rig = Rig()
+        rig.note("a", "Note", body: "- [ ] call\n")
+        await rig.model.start()
+        await rig.model.showTasks()
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] call back\n")
+        // The list read is dropped, so it cannot be what clears the old listing.
+        rig.store.duringSearchAway = { rig.model.search("call") }
+
+        await rig.model.refresh()
+
+        #expect(rig.model.tasks.map(\.task.line) == ["- [ ] call back"])
+    }
+
     @Test func aListReadBeforeAWriteOrANewerSearchIsDropped() async throws {
         let rig = Rig()
         rig.note("a", "First")

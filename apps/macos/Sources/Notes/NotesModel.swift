@@ -3980,6 +3980,8 @@ final class NotesModel {
 
     /// Reads the library again after changes from elsewhere: details, lists and reminders.
     private func readAgain(_ failureTitle: String) async {
+        // Even if the list below is dropped or fails, tasks and reminders must not come from the old listing.
+        libraryChanged()
         readDetails()
         do {
             try await reloadListAway()
@@ -4194,14 +4196,17 @@ final class NotesModel {
         }
     }
 
-    /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
-    /// read again with the whole list, when the app becomes active, the person searches or a note is made.
     /// Something was written or listed: a read begun before this is out of date, and the task listing with it.
     private func libraryChanged() {
         listVersion += 1
         taskListing = nil
     }
 
+    /// Another program may have changed the library unannounced: the next task read lists it again.
+    func listAgainForTasks() { libraryChanged() }
+
+    /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
+    /// read again with the whole list, when the app becomes active, the person searches or a note is made.
     private func updateRow(_ meta: NoteMeta) {
         listVersion += 1
         guard let index = notes.firstIndex(where: { $0.meta.id == meta.id }) else { return }
