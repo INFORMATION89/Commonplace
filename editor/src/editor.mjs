@@ -296,7 +296,7 @@ export class Writing {
     // A hold is answered once the page has painted, so the app can uncover a wider web view without a bare strip.
     const painted = () => covered.right > 0 && covered.right < 1 && !document.hidden
       ? new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))) : true;
-    if (!changed) return painted();
+    if (!changed) return this.sideGlide == null ? painted() : this.sliding;
     // Less than a pixel on the right only holds the layout width, ahead of a wider web view.
     const held = covered.right > 0 && covered.right < 1;
     const moved = [covered.left, covered.right].join() !== sides;
@@ -311,6 +311,8 @@ export class Writing {
       this.settled = null;
     }
     if (ease) {
+      root.style.setProperty("--slide-time", motion.slideMs + "ms");
+      root.style.setProperty("--slide-ease", motion.slideEasing);
       // Start from where the margins are now, then let go.
       root.style.setProperty("--from-left", from[0]);
       root.style.setProperty("--from-right", from[1]);
@@ -341,7 +343,7 @@ export class Writing {
     clearTimeout(this.columnGlide);
     root.classList.remove("column-moving");
     this.columnGlide = null;
-    return new Promise(resolve => {
+    this.sliding = new Promise(resolve => {
       this.settled = resolve;
       this.sideGlide = setTimeout(() => {
         this.sideGlide = null;
@@ -350,8 +352,21 @@ export class Writing {
         settle();
         this.settled = null;
         resolve(true);
-      }, motion.columnMs);
+      }, motion.slideMs);
     });
+    this.follow();
+    return this.sliding;
+  }
+  // The caret and selection are drawn from measured places, and CodeMirror looks again only some time after its
+  // width stops changing. Measure on every frame of a slide, so that they stay on their text.
+  follow() {
+    cancelAnimationFrame(this.following);
+    const frame = () => {
+      this.view.requestMeasure();
+      this.cells.view?.requestMeasure();
+      if (this.sideGlide != null) this.following = requestAnimationFrame(frame);
+    };
+    this.following = requestAnimationFrame(frame);
   }
   // First row of text in view and its offset below the covered top, to survive any reflow. The
   // row, not its paragraph: a long paragraph may begin far above the window.

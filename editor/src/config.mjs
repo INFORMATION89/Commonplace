@@ -14,6 +14,10 @@ export const motion = Object.freeze({
   arriveMs: 180, arriveEasing: "ease-in", fontFadeFrom: 0.35,
   spacingMs: 180, // line and paragraph spacing gliding to their new values
   columnMs: 150, // the writing column gliding between width stops
+  // A sidebar, note list or inspector sliding on the Mac: the text moves with it. The same time as `Timing.columns` in
+  // apps/macos/Sources/App/Tokens.swift. The curve is ease in and out, which is how AppKit's split view slides a column
+  // (measured; it does not take `Motion.columnCurve` from that file).
+  slideMs: 250, slideEasing: "cubic-bezier(.42,0,.58,1)",
   columnSettleMs: 400, // after focus mode: a resized page this still is done, so the held text width is let go
   easing: "cubic-bezier(.2,0,.2,1)",
   hoverMs: 250, // the pointer rests this long on a link before its address shows

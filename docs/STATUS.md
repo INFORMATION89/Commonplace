@@ -50,7 +50,7 @@ The date chips and the task symbol in a note now show the arrow pointer. Other b
 ## Mac loose ends
 
 - Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
-- The text eases, not jumps, when the columns move (D-134). Nobody has judged the motion by eye at full speed, and `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
+- The text moves together with a sliding column, caret and selection with it (D-134). Nobody has judged this by eye at full speed, and `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
 - VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
 - `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` has failed once under heavy load and passed on the next run.

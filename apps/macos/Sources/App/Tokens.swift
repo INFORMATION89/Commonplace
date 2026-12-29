@@ -181,6 +181,8 @@ enum Surface {
   }
 
   /// Columns hiding or showing: starts fast and settles, in `Timing.columns`, as one animation.
+  /// A split view's columns slide ease in and out whatever the curve here, so the page's text does the same, for the same
+  /// time: `slideMs` and `slideEasing` in editor/src/config.mjs.
   static var columnCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) }
 
   /// Runs `changes` (columns collapsing or opening) as one animation with the columns' curve; none with Reduce Motion.

@@ -1148,8 +1148,9 @@ Model: Claude Sonnet 5.6
 
 - **Asked.** May the app send the writing page which parts of it the toolbar and side panels cover, as a new message between app and editor. The owner chose "Yes, add it". The option said it removes the line under the toolbar, runs the grain to the top, should make the inspector slide smooth (untried), and that scrolled text would pass sharp behind the buttons.
 - **Decision.** One message, `covered` ([Editor host](specs/EDITOR_HOST.md)). On macOS 26 the app no longer insets the page by the toolbar's height. It sets `obscuredContentInsets` to 1 and back to 0 once, because WebKit otherwise insets a page under a toolbar by itself, and setting only 0 does not stop that. Hosts that do not send it behave as before.
-- **Inspector slide.** Of the options shown, the owner chose: the text stays still while the inspector slides, then eases to its new place (relayed by the coordinator).
-- **Built (2026-12-28).** The web view keeps one width through a slide and the page eases its text from the widths in `covered`. An attempt on 2026-12-25 that changed the web view's width was dropped because the app still moved the text in one frame.
+- **Inspector slide (replaced 2026-12-29).** Of the options shown, the owner chose: the text stays still while the inspector slides, then eases to its new place (relayed by the coordinator).
+- **Move together (2026-12-29, owner decision relayed by the coordinator).** After trying the above, the owner chose "Move together": the text and the column start and stop together, at the same speed. This holds for the inspector, sidebar and note list. It uses the same `covered` message.
+- **Built (2026-12-28).** The web view keeps one width through a slide and the page moves its text from the widths in `covered`. An attempt on 2026-12-25 that changed the web view's width was dropped because the app still moved the text in one frame.
 
 Model: Claude Sonnet 5.6
 

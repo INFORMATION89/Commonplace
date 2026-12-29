@@ -61,7 +61,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   :root.column-moving, :root.column-moving main > * { transition: --column var(--column-time, 0ms) var(--column-ease, linear); }
   :root.column-moving main > #heading { transition: --column var(--column-time, 0ms) var(--column-ease, linear), opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
   /* A sidebar or panel moving an edge: only the margins ease, and the column follows the width they leave. */
-  :root.sides-moving main { transition: margin var(--column-time, 0ms) var(--column-ease, linear); }
+  :root.sides-moving main { transition: margin var(--slide-time, 0ms) var(--slide-ease, linear); }
   /* A table is sized from the measure, not the column: it glides alongside. */
   :root.column-moving .tablewrap { transition: padding-inline var(--column-time, 0ms) var(--column-ease, linear); }
   :root.column-moving .tablewrap table { min-width: 100%; }

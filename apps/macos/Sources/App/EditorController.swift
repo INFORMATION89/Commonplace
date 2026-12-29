@@ -141,7 +141,14 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     slidingSides = true
     model.coveredLeft = max(0, model.coveredLeft + delta)
   }
-  /// While the inspector slides, the page keeps one width, so its text stays still. `gaining` is what a closing inspector
+  /// The inspector begins to slide and will change the pane's width by `-delta`. The page, holding one width, eases there
+  /// meanwhile.
+  func slideInspector(by delta: CGFloat) {
+    guard isViewLoaded, let heldWidth else { return }
+    let right = max(0, heldWidth.constant - (view.bounds.width + paneStart - delta))
+    Task { await model.cover(right: right) }
+  }
+  /// While the inspector slides, the page's web view keeps one width. `gaining` is what a closing inspector
   /// gives the pane: the page takes it behind the inspector, once it has been told to keep its layout width.
   func holdPageWidth(gaining: CGFloat) async {
     guard isViewLoaded, web.frame.width > 0 else { return }
@@ -151,12 +158,12 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     guard gaining > 0 else { return }
     if model.coveredRight == 0 { await model.cover(right: Metric.holdCovered) }
     guard heldWidth === held else { return }
-    held.constant += gaining
+    held.constant = max(held.constant, view.bounds.width + paneStart + gaining)
     view.layoutSubtreeIfNeeded()
     await model.cover(right: model.coveredRight)
   }
-  /// The columns have stopped. The sides are sent as they are, and a held page eases to its new place and only then
-  /// takes the pane's width, which by then changes nothing on screen.
+  /// The columns have stopped. The sides are sent as they are, and a held page, once at rest, takes the pane's width,
+  /// which changes nothing on screen.
   func settlePage() {
     slidingSides = false
     model.coveredLeft = paneStart

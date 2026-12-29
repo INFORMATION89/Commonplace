@@ -553,7 +553,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     // A second press before the slide starts would add the inspector's width twice.
     if item === inspector, inspectorWaiting { return }
     slides += 1
-    let width = item.viewController.view.frame.width
+    // A column that has not been shown yet has no width: it opens at its narrowest.
+    let width = max(item.viewController.view.frame.width, item === inspector ? item.minimumThickness : 0)
     let move = { [weak self] in
       Motion.columns({ item.animator().isCollapsed = collapsing }) {
         guard let self else { return }
@@ -570,6 +571,8 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     let start = { [weak self] in
       guard let self, inspectorWaiting else { return }
       inspectorWaiting = false
+      // The page's text and the inspector start together.
+      editor.slideInspector(by: collapsing ? -width : width)
       move()
     }
     Task {
