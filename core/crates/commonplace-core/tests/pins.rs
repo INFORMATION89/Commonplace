@@ -264,3 +264,60 @@ fn a_search_is_one_group_without_pins() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn a_pin_follows_a_moved_note_and_drops_a_replaced_or_gone_one() {
+    let library = Library::new();
+    library.note("Moved", NOW);
+    library.note("Swap", NOW);
+    library.note("Gone", NOW);
+    library.note("Other", NOW);
+    let vault = library.open();
+    let [moved, replaced, gone] = ["Moved", "Swap", "Gone"].map(|title| id(&vault, title));
+    for note in [&moved, &replaced, &gone] {
+        vault.pin(note).unwrap();
+    }
+
+    let root = library.root();
+    fs::create_dir_all(root.join("Box")).unwrap();
+    fs::rename(root.join("Moved.md"), root.join("Box/Moved.md")).unwrap();
+    fs::write(
+        root.join("Swap.md"),
+        "---\nid: 01a28700-0000-7000-8000-00000000ffff\n---\nAnother.\n",
+    )
+    .unwrap();
+    fs::remove_file(root.join("Gone.md")).unwrap();
+
+    assert_eq!(vault.list_pinned().unwrap(), std::slice::from_ref(&moved));
+    // A fresh session, which remembers no paths, agrees.
+    assert_eq!(library.open().list_pinned().unwrap(), [moved]);
+}
+
+#[test]
+fn search_keeps_ids_and_order_and_leaves_out_only_what_it_cannot_read_as_text() {
+    let library = Library::new();
+    library.note("Old", NOW - DAY_MS);
+    library.note("New", NOW);
+    fs::write(library.root().join("Broken.md"), [0xff, 0xfe, 0x00]).unwrap();
+    fs::write(library.root().join("Plain.md"), "No id here.\n").unwrap();
+    let vault = library.open();
+
+    let listed = vault.list_notes().unwrap();
+    let hits = vault.search_notes("").unwrap();
+    let expected: Vec<_> = listed
+        .iter()
+        .filter(|note| note.title != "Broken")
+        .collect();
+    assert_eq!(listed.len(), 4);
+    assert_eq!(
+        hits.iter().map(|hit| &hit.meta).collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        hits.iter()
+            .find(|hit| hit.meta.title == "New")
+            .unwrap()
+            .preview,
+        "Words of New."
+    );
+}

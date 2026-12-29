@@ -76,13 +76,29 @@ impl Vault {
 
     /// Pinned note ids in pin order. Ids of notes that no longer exist are left out. Reads only.
     pub fn list_pinned(&self) -> Result<Vec<String>> {
-        let ids = self.read_pin_ids();
-        if ids.is_empty() {
-            return Ok(ids);
+        let pins = self.read_pin_ids();
+        if pins.is_empty() {
+            return Ok(pins);
         }
-        let existing: HashSet<String> =
-            self.list_notes()?.into_iter().map(|meta| meta.id).collect();
-        Ok(ids.into_iter().filter(|id| existing.contains(id)).collect())
+        let mut ids = self.lock();
+        // Only the pinned notes are read. One that is not where it was may have moved, so then, and only then,
+        // the whole library is read once.
+        let found = |ids: &_| -> Vec<bool> {
+            pins.iter()
+                .map(|pin| self.remembered(ids, pin).is_some())
+                .collect()
+        };
+        let mut present = found(&ids);
+        if present.contains(&false) {
+            self.scan(&mut ids)?;
+            present = found(&ids);
+        }
+        drop(ids);
+        Ok(pins
+            .into_iter()
+            .zip(present)
+            .filter_map(|(pin, present)| present.then_some(pin))
+            .collect())
     }
 
     /// Pins a note, last in the order. Pinning what is already pinned changes nothing. A note that has never been

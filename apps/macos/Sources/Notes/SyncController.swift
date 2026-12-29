@@ -335,7 +335,6 @@ struct SignInCode: Equatable {
         for note in removed() where !removedBefore.contains(note.id) { arrived.removed[note.path] = note.id }
         arrived.putBack = { [weak self] id in _ = self?.putBack(id) }
         await notes.releaseWrites(arrived)
-        await notes.refresh()
 
         switch outcome {
         case .failure(let error):
