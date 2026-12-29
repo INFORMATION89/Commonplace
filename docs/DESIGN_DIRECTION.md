@@ -224,6 +224,56 @@ Imagine writing “Send booking details” in Trip on a laptop. The deadline is 
 
 **Walkthrough to verify later.** Use a synthetic travel note with two identically named tasks and one timed reminder. Try permission denial, a phone that has not synced, a phone in another time zone, completion and Undo, and opening an alert after a task moves. Confirm that the original checkbox is still findable with touch, keyboard and a screen reader. Check actual platform delivery with an app closed and after a restart before promising alert timing.
 
+#### Tasks redesign for 1.1
+
+28 December 2026 · Owner's design, recorded by Claude Opus 5.6 · Decided in [D-146](DECISIONS.md#d-146--tasks-redesign-for-11-2026-12-28-owner-decision). Not built. Where the older notes in this section differ, this wins.
+
+| Screen | Shows |
+|---|---|
+| Today* | Late tasks, then today's |
+| Upcoming* | Later tasks, day by day |
+| All | Tasks without a note, then one group per note |
+| Completed* | Finished tasks, newest first |
+| Open task | Name, notes, date, reminder, repeat, link to its note |
+| Small box | Name, then Date, Reminder and Repeat |
+| Task in a note | Circle, name, pills, and its notes indented below |
+
+New Task on the page types into the list*. In Today the task gets today's date, and under a note's name in All it goes into that note.
+
+\* Proposed in the session. The owner did not object, and did not pick it from options either.
+
+| Action | Keys | Menu |
+|---|---|---|
+| Switch views | Cmd-1 to Cmd-4 | View |
+| New task | Option-Cmd-N | File |
+| Open, move through, close | Return, Tab, Escape | Task |
+| Date, reminder, repeat in a note | "/" on the task's line | Task |
+| Move | Option-Cmd-M | Task, Move To… |
+| Complete | Space, as today | Task |
+| Change date, reminder | D, R, as today | Task |
+| Skip | None yet | Task |
+| Delete | Delete, as today | Task |
+| Undo | Cmd-Z | Edit |
+
+**The owner's open questions**
+
+1. The task file's exact format, and the Tasks folder's name and place (D-142).
+2. Whether a repeating task keeps a record of each finished day. Without one, Completed cannot list them.
+3. What a device still on 1.0 shows when it syncs a Tasks folder it does not know.
+4. Whether the small box also opens from other apps, like Quick Sticky.
+5. Where a moved task lands in a note. Suggested: at the end.
+6. Whether a task can have steps (checkboxes indented under it).
+7. Return renames a task in the list today, so opening with Return needs a new way to rename. Option-Cmd-M moves notes today, so it must act on a task only when one is selected.
+8. Windows.
+
+**Found when checking the design against saving and sync** (Claude Opus 5.6, from the code and specs; nothing was run)
+
+- **Completed cannot be "newest first" yet, for any task.** The app reads a completion date (`✅ 2026-12-28`) but never writes one: ticking changes only the box. Proposed: write that date when a task is completed. It is a format change, so the owner approves it first. Tasks finished earlier have no date and would go last.
+- **Question 3, in part.** Sync carries every `.md` file in the library, so a 1.0 device receives the task files. It does not know the folder is special, so it lists each task as an ordinary note. How the sidebar shows the folder is not checked.
+- **Move To… changes two files.** If the app stops between the two writes, the task must end up twice, never nowhere. So the new copy is written first and the old one removed after, and the app must recognize and settle a leftover copy.
+- **Turning the "Tasks" note into files can happen on two devices before they sync,** which would make every task twice. The offer needs a rule that both devices reach the same files, or that only one converts.
+- **Notes under a task move with it.** Today every command changes one line, and the app finds a task by its exact line. Moving or deleting a task with its notes needs a rule for where the notes end, including nested tasks and lists.
+
 #### Task and reminder trial
 
 **Craft reference · Documentation comparison · Model: GPT-6.2 Sol.** In Craft, a task can start independently in the Inbox or as a checkbox block inside a document. Quick Entry captures from the current view. Inbox, Today, Upcoming and All expose the same task in different contexts. Craft distinguishes a schedule, a deadline and an alert, and also offers standalone reminders. Sources are [Craft Tasks](https://support.craft.do/en/plan-and-do/tasks), [Creating tasks](https://support.craft.do/en/plan-and-do/tasks/creating-tasks) and [Reminders](https://support.craft.do/en/plan-and-do/reminders).

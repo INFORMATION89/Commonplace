@@ -39,15 +39,11 @@ Where work stands, on one page. Replace lines when they change; never append a l
 
 Details: [carried to AL-5](HANDOFF_LOG.md#carried-to-al-5) and [known limits](HANDOFF_LOG.md#known-limits-and-risks).
 
-## Tasks: owner feedback, December 28
+## Tasks redesign (1.1)
 
-Not on the Mac 1.0 list and nothing is built. The owner is defining the behavior in a design session.
+The owner's [design](DESIGN_DIRECTION.md#tasks-redesign-for-11) is recorded (D-146) and nothing is built. Mac 1.0 does not change; Android 1.0 starts with the new screens. The task file's format, saving a completion date and the change to the "Tasks" note wait for the owner's approval.
 
-- **Tasks without a note:** decided, one small file each in a Tasks folder ([D-142](DECISIONS.md#d-142--a-task-without-a-note-is-its-own-file-in-a-tasks-folder-2026-12-28-owner-decision)). The format is still open.
-- **Task in the "/" menu** only takes a name: no date, reminder or repeat. The `#task` mark reads like leftover Markdown (D-119, D-123).
-- **Checking a repeating task gives no feedback.** The box stays empty and only the date moves. In the practice notes, one weekly task had moved 29 weeks ahead. [Todoist](https://www.todoist.com/help/articles/complete-a-task-with-a-recurring-date-dmI6SVqdP) shows Undo for a few seconds and records each completed day. [Things](https://culturedcode.com/things/blog/2026/08/repeating-to-dos-refined/) gives a repeating task an ordinary checkbox and schedules the next copy. Proposed: fill the circle, name the next date and offer Undo, then move the task.
-- **The Tasks page always has a note open beside it.** The owner wants it to be a separate place. Proposed: a full-width page where a task opens in place. A first sketch was shown on December 28, with no verdict yet.
-- **The text cursor (I-beam) shows over buttons.** The date chips and the task symbol in a note now show the arrow; other buttons are not checked. Apple keeps the [I-beam](https://developer.apple.com/documentation/appkit/nscursor/ibeam) for text that can be edited or selected.
+The date chips and the task symbol in a note now show the arrow pointer. Other buttons are not checked.
 
 **Toolbar material.** There is no material now, and the owner is fine with the floating bar. They named the open source app Thaw as the look they meant. Its window uses Apple's soft scroll edge (`scrollEdgeEffectStyle(.soft, for: .top)`), so text fades under the bar. Thaw is GPL-3.0: use Apple's API, not its code. Our notes are a web view, where WebKit draws a hard edge (D-117), so whether the soft one can work there is unproven. D-112 and D-117 still disagree on the toolbar.
 

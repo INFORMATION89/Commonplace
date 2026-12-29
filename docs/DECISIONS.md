@@ -1186,3 +1186,24 @@ Model: Claude Opus 5.6
 - **Consequences.** PSC gets one more allowed folder. Android and Windows need the same rule before edits made there carry their date. Other Markdown apps do not see it.
 
 Model: Claude Opus 5.6
+
+## D-146 — Tasks redesign for 1.1 (2026-12-28, owner decision)
+
+The owner designed this in a session with Claude Duet and pasted the result, to be recorded and not built. The screens, keys and open questions are in [DESIGN_DIRECTION](DESIGN_DIRECTION.md#tasks-redesign-for-11).
+
+- **When.** Version 1.1 on the Mac; Mac 1.0 does not change. Android 1.0 uses the new screens from the start.
+- **Tasks page.** It fills the window with no note beside it. Its views are Today, Upcoming, All and Completed. All is grouped by note, with tasks that have no note first. Grouping by date stays in View Options.
+- **Open task.** It opens in place in the list, with name, notes, date, reminder, repeat and a link to its note.
+- **Notes on a task.** In a note, they are the lines indented under the task, editable there or on the Tasks page. A task without a note keeps them in its own file ([D-142](#d-142--a-task-without-a-note-is-its-own-file-in-a-tasks-folder-2026-12-28-owner-decision)).
+- **Adding while writing.** After Task in the "/" menu, Date, Reminder and Repeat buttons sit beside the name. What is set stays as a pill, and unused buttons go when the person leaves the line.
+- **New Task shortcut.** In a note it opens a small box with a name and the same three buttons. The task is saved without a note, and writing goes on.
+- **Repeating tasks.** Completing one fills the circle and shows the next date with Undo, then the task moves. Skip is in its menu. Changing the date still asks Only This One or All Future (D-125).
+- **Inside a note.** Tasks have a circle and checklists keep a square. `#task` stays in the file and the app never shows it. Other apps still do.
+- **Move To…** takes a task from a note to the Tasks folder or back, with its notes and dates.
+- **The old "Tasks" note.** The app offers once to turn each task into its own file. Other text in the note stays.
+- **Android.** The same four views, with tasks opening in place. A + button opens the small box, and menus replace shortcuts.
+- **Tasks folder.** It reaches the Mac and Android together in 1.1. Until then a new task without a note still goes to the "Tasks" note (D-127).
+- **Changes when built:** D-119, D-121, D-123, D-124 and D-127. They stay in force until then.
+- **Needs the owner's approval before any code:** the task file's format, any sync change and the "Tasks" note change. This is testing level 3.
+
+Model: Claude Opus 5.6
