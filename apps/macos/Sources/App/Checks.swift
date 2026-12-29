@@ -22,6 +22,12 @@
 
   @MainActor enum Checks {
     fileprivate static var front: NSWindow? { unattended || pretending ? (lastKey ?? window?.window) : nil }
+    /// Full screen's toolbar band, as the checks sample it: how long to wait for the change (tenths of a second), where down
+    /// the band to sample (`bandEdge` with the note list's controls across the left), the distance either side of the
+    /// inspector's edge, and how many levels of 255 two neighbours or the paper may differ by.
+    private static let fullScreenWait = 100
+    private static let bandEdge: CGFloat = 3, bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
+
     private static var pretending = false
     private static weak var lastKey: NSWindow?
     private static let unattended = ProcessInfo.processInfo.environment["W1_UNATTENDED"] != nil
@@ -245,9 +251,30 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func same(_ value: String, _ expected: String) async {
       expect(value == expected, "expected \(String(reflecting: expected)), found \(String(reflecting: value))")
     }
-    /// The first words fully visible below the toolbar.
-    private static func topLine() async -> String {
-      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, \(web.safeAreaInsets.top + 30)); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
+    /// The first row of text below the toolbar, which is the row the page keeps in place (editor.mjs, `anchor`):
+    /// its paragraph's first words, the character it starts at, and how far below the toolbar it is.
+    private static func readingRow() async -> (line: String, at: Int, top: Double) {
+      let found = await js("""
+        (() => { const bar = \(coveredTopScript) || 0, r = document.createRange();
+          for (const line of document.querySelectorAll('.cm-line')) {
+            const walk = document.createTreeWalker(line, 4); let at = 0;
+            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+              for (let i = 0; i < node.length; i++, at++) { r.setStart(node, i); r.setEnd(node, i + 1);
+                const box = r.getBoundingClientRect(); if (box.width && box.bottom > bar) return [line.textContent.slice(0, 40), at, box.top - bar]; } } }
+          return null; })()
+        """) as? [Any] ?? []
+      return (found.first as? String ?? "", (found.dropFirst().first as? NSNumber)?.intValue ?? 0, (found.last as? NSNumber)?.doubleValue ?? 0)
+    }
+    /// How far below the toolbar that character is now.
+    private static func top(of row: (line: String, at: Int, top: Double)) async -> Double {
+      let quoted = String(decoding: (try? JSONEncoder().encode(row.line)) ?? Data("\"\"".utf8), as: UTF8.self)
+      return (await js("""
+        (() => { const line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent.slice(0, 40) === \(quoted)); if (!line) return null;
+          const walk = document.createTreeWalker(line, 4); let at = \(row.at), node = walk.nextNode();
+          while (node && at >= node.length) { at -= node.length; node = walk.nextNode(); }
+          if (!node) return null; const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 1);
+          return r.getBoundingClientRect().top - (\(coveredTopScript) || 0); })()
+        """) as? NSNumber)?.doubleValue ?? -10_000
     }
     private static func drag(_ from: CGPoint, _ to: CGPoint) async {
       mouse(.leftMouseDown, from)
@@ -303,13 +330,13 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func enterFullScreen(_ w: NSWindow) async -> Bool {
       w.collectionBehavior.insert(.fullScreenPrimary)
       w.toggleFullScreen(nil)
-      for _ in 0..<Metric.fullScreenWait where !window.isInFullScreen { await pause(100) }
+      for _ in 0..<fullScreenWait where !window.isInFullScreen { await pause(100) }
       return window.isInFullScreen
     }
     private static func leaveFullScreen(_ w: NSWindow) async -> Bool {
       NSApp.activate(ignoringOtherApps: true)
       w.toggleFullScreen(nil)
-      for _ in 0..<Metric.fullScreenWait where window.isInFullScreen { await pause(100) }
+      for _ in 0..<fullScreenWait where window.isInFullScreen { await pause(100) }
       await pause(500)
       return !window.isInFullScreen
     }
@@ -641,23 +668,23 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         _ = await js("scrollTo(0, 3000); 1")
         await pause(200)
         let width = web.bounds.width
-        let line = await topLine()
-        expect(!line.isEmpty, "no line of text was read below the toolbar")
-        model.run("outline")
+        let row = await readingRow()
+        expect(!row.line.isEmpty, "no line of text was read below the toolbar")
+                model.run("outline")
         await pause(600)
         expect(web.bounds.width <= width - Metric.inspector.minimum, "the inspector covers the text")
-        let open = await topLine()
-        expect(open == line, "opening the inspector moved the text: \(line) | \(open)")
+        let open = await top(of: row)
+        expect(abs(open - row.top) <= 2, "opening the inspector moved the text: \(row.top) then \(open)")
         model.run("outline")
         await pause(600)
-        let closed = await topLine()
-        expect(web.bounds.width == width && closed == line, "closing the inspector moved the text: \(line) | \(closed)")
+        let closed = await top(of: row)
+        expect(web.bounds.width == width && abs(closed - row.top) <= 2, "closing the inspector moved the text: \(row.top) then \(closed)")
         expect(window.editor.hasFocus, "the keyboard did not return to the text")
         let frame = window.window!.frame
         window.window!.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 620, height: frame.height), display: true)
         await pause(400)
-        let narrow = await topLine()
-        expect(narrow == line, "resizing moved the text: \(line) | \(narrow)")
+        let narrow = await top(of: row)
+        expect(abs(narrow - row.top) <= 2, "resizing moved the text: \(row.top) then \(narrow)")
         model.run("outline")
         await pause(400)
         expect(window.inspector.isCollapsed && window.popover?.isShown == true, "a narrow window did not use a popover")
@@ -714,7 +741,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
           await pause(500)
           let toolbar = window.window!.toolbar!, shown = Set(toolbar.visibleItems?.map(\.itemIdentifier.rawValue) ?? [])
           // Whatever is not shown sits behind the » button. Only the name may be missing, and only because it left on purpose.
-          for item in toolbar.items where !shown.contains(item.itemIdentifier.rawValue) && item.itemIdentifier.rawValue != "saveState" && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") {
+          for item in toolbar.items where !(item is NSTrackingSeparatorToolbarItem) && !shown.contains(item.itemIdentifier.rawValue) && item.itemIdentifier.rawValue != "saveState" && !item.itemIdentifier.rawValue.hasPrefix("NSToolbar") {
             expect(false, "\(item.itemIdentifier.rawValue) fell into the overflow at \(Int(width)) pt")
           }
         }
@@ -814,27 +841,21 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await load((0..<60).map { "Paragraph \($0) " + String(repeating: "lorem ipsum dolor sit amet ", count: 12) }.joined(separator: "\n\n"))
         _ = await js("scrollTo(0, 2000); 1")
         await pause(300)
-        let script = """
-          (() => { const line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent && l.getBoundingClientRect().bottom > 0),
-            r = document.createRange(), n = document.createTreeWalker(line, 4).nextNode(); r.setStart(n, 0); r.setEnd(n, 1);
-            return [line.textContent.slice(0, 14), r.getBoundingClientRect().top]; })()
-          """
-        let before = await js(script) as? [Any] ?? []
+        let before = await readingRow()
+        expect(!before.line.isEmpty, "no line of text was read below the toolbar")
         for value in ["tight", "loose", "regular"] {
           await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
           await pause(300)
-          let now = await js(script) as? [Any] ?? []
-          expect(now.first as? String == before.first as? String && abs((now.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-            "\(value) moved the reading place: \(before) then \(now)")
+          let now = await top(of: before)
+          expect(abs(now - before.top) <= 2, "\(value) moved the reading place: \(before) then \(now)")
         }
         // A slider sends many small changes. Their roundings must not add up.
         for value in Array(repeating: ["tight", "regular", "loose"], count: 12).flatMap({ $0 }) {
           await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
         }
         await pause(300)
-        let dragged = await js(script) as? [Any] ?? []
-        expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-          "a slider drag moved the reading place: \(before) then \(dragged)")
+        let dragged = await top(of: before)
+        expect(abs(dragged - before.top) <= 2, "a slider drag moved the reading place: \(before) then \(dragged)")
         // The column travels through the stops instead of jumping, and the reading place is kept.
         if await js("matchMedia('(prefers-reduced-motion: reduce)').matches") as? Bool == true {
           print("  NOT RUN: Reduce Motion is on, so the column does not glide")
@@ -857,9 +878,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         func number(_ index: Int) -> Double { (glide.indices.contains(index) ? glide[index] as? NSNumber : nil)?.doubleValue ?? -1 }
         expect(number(0) >= 3, "the column jumped instead of gliding: \(glide)")
         expect(number(1) < number(2), "the column did not widen its margins: \(glide)")
-        let settled = await js(script) as? [Any] ?? []
-        expect(settled.first as? String == before.first as? String && abs((settled.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-          "the column moved the reading place: \(before) then \(settled)")
+        let settled = await top(of: before)
+        expect(abs(settled - before.top) <= 2, "the column moved the reading place: \(before) then \(settled)")
         await model.call("style", ["scope": "document", "property": "column", "value": NSNull()])
         // Let the last glide finish so nothing of it runs during the next check.
         await pause(400)
@@ -924,9 +944,9 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await pause(300)
         await shot("10-focus")
         model.run("focus.chrome")
-        window.showSettings()
+        window.showSettings(.general)
         await pause(300)
-        guard let opened = NSApp.windows.first(where: { $0.title == "Settings" && $0.isVisible }) else { fail("Settings did not open") }
+        guard let opened = NSApp.windows.first(where: { $0.title == SettingsPane.general.name && $0.isVisible }) else { fail("Settings did not open") }
         opened.close()
         for (index, pane) in SettingsPane.allCases.filter({ SettingsWindow.listed($0, usesLibrary: window.library != nil) }).enumerated() {
           await settingsShot(pane, scheme + "-11-settings\(index)")
@@ -1142,28 +1162,30 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await appearancePane(scrolled: false)
         await pause(600)
         let w = window.window!
-        @MainActor func frame(_ role: String, _ value: String) -> NSRect? {
+        @MainActor func frame(_ role: String, _ value: String?, label: String? = nil) -> NSRect? {
           var found: NSRect?
           func walk(_ root: Any?, _ depth: Int = 0) {
             guard depth < 40, found == nil, let o = root as? NSObject else { return }
             func v(_ n: String) -> Any? { o.responds(to: NSSelectorFromString(n)) ? o.value(forKey: n) : nil }
-            if v("accessibilityRole") as? String == role, v("accessibilityValue") as? String == value, let f = v("accessibilityFrame") as? NSRect, f.minX > 1000 { found = f }
+            if v("accessibilityRole") as? String == role, value == nil || v("accessibilityValue") as? String == value, label == nil || v("accessibilityLabel") as? String == label, let f = v("accessibilityFrame") as? NSRect, f.minX > w.frame.midX { found = f }
             for c in v("accessibilityChildren") as? [Any] ?? [] { walk(c, depth + 1) }
           }
           walk(w.contentView!.superview)
           return found
         }
         let longest = model.catalogue.families.max { $0.label.count < $1.label.count }!
-        for current in ["System", longest.label] {
-          if current != "System" { await model.call("style", ["scope": "document", "role": "body", "property": "family", "value": longest.id]); await pause(700) }
-          guard let style = frame("AXPopUpButton", "Everyday"), let text = frame("AXPopUpButton", "Body"), let fontButton = frame("AXButton", current) else { expect(false, "rows not found"); return }
-            // The button's frame includes the font's preview picture, so the row is taken from its label and the pop-up rows' width.
-          let font = NSRect(x: style.minX, y: (frame("AXStaticText", "Font")?.midY ?? fontButton.midY) - 12, width: style.width, height: 24)
+        // The style's own font first, with no reset arrow, then the longest name.
+        for current in [nil, longest.label] {
+          if current != nil { await model.call("style", ["scope": "document", "role": "body", "property": "family", "value": longest.id]); await pause(700) }
+          guard let style = frame("AXPopUpButton", "This Note"), let fontButton = frame("AXButton", current, label: "Font"),
+            let column = frame("AXSlider", nil, label: "Column Width") else { expect(false, "rows not found"); return }
+          // The Font button's frame leaves out its trailing inset, so the row runs to the column's edge, where a slider ends.
+          let font = NSRect(x: fontButton.minX, y: (frame("AXStaticText", "Font")?.midY ?? fontButton.midY) - Metric.popUpHeight / 2, width: column.maxX - fontButton.minX, height: Metric.popUpHeight)
           guard let (image, area) = capture(w) else { return }
           let rep = NSBitmapImageRep(cgImage: image), scale = CGFloat(rep.pixelsWide) / area.width, top = NSScreen.screens[0].frame.height
           // What each row draws, in points on screen: the top edge of its label's capital, of its value's capital, the value's
           // right edge, and the right edge of its chevron badge. Rows differ by at most a point.
-          guard let styleLabel = frame("AXStaticText", "Style"), let textLabel = frame("AXStaticText", "Text"), let fontLabel = frame("AXStaticText", "Font") else { expect(false, "labels not found"); return }
+          guard let styleLabel = frame("AXStaticText", "Change"), let fontLabel = frame("AXStaticText", "Font") else { expect(false, "labels not found"); return }
           func ink(_ region: NSRect) -> (top: CGFloat, right: CGFloat)? {
             let x0 = Int((region.minX - area.minX) * scale), x1 = Int((region.maxX - area.minX) * scale), y0 = Int((area.maxY - region.maxY) * scale), y1 = Int((area.maxY - region.minY) * scale)
             guard let bg = rep.colorAt(x: x0, y: y0)?.usingColorSpace(.sRGB) else { return nil }
@@ -1175,23 +1197,26 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             return top == Int.max ? nil : (CGFloat(top) / scale, CGFloat(right) / scale)
           }
           var rows: [(label: CGFloat, value: CGFloat, text: CGFloat, badge: CGFloat)] = []
-          for (label, f) in [(styleLabel, style), (textLabel, text), (fontLabel, font)] {
+          for (label, f) in [(styleLabel, style), (fontLabel, font)] {
             let badgeLeft = f.maxX - Metric.popUpInset - Metric.popUpBadge - Metric.popUpGap / 2
             let band = NSRect(x: 0, y: f.minY - 2, width: 0, height: f.height + 4)
             guard let l = ink(NSRect(x: label.minX, y: label.minY, width: label.width + 2, height: label.height)),
               let v = ink(NSRect(x: f.minX - 8, y: band.minY, width: badgeLeft - f.minX + 8, height: band.height)),
-              let b = ink(NSRect(x: badgeLeft, y: band.minY, width: f.maxX - badgeLeft + 6, height: band.height)) else { expect(false, "a row drew nothing to measure: \(current) \(label) \(f)"); return }
+              let b = ink(NSRect(x: badgeLeft, y: band.minY, width: f.maxX - badgeLeft + 6, height: band.height)) else { expect(false, "a row drew nothing to measure: \(current ?? "own font") \(label) \(f)"); return }
             rows.append((l.top, v.top, v.right, b.right))
           }
           // A long name stops short of the chevron badge instead of running under it.
-          if current != "System", let last = rows.last { expect(last.text < last.badge - Metric.popUpBadge, "the long name ends at \(last.text), the badge spans to \(last.badge)") }
+          if current != nil, let last = rows.last { expect(last.text < last.badge - Metric.popUpBadge, "the long name ends at \(last.text), the badge spans to \(last.badge)") }
           print("  rows (label top, value top, value right, badge right): \(rows)")
           for i in 1..<rows.count {
-            expect(abs((rows[i].value - rows[i].label) - (rows[0].value - rows[0].label)) <= 1, "the value sits \(rows[i].value - rows[i].label) pt from its label's top, the Style row \(rows[0].value - rows[0].label)")
-            // A changed font shows its reset arrow, which the rows beside it do not: only the system font's row compares edge to edge.
-            if current == "System" {
-              expect(abs(rows[i].text - rows[0].text) <= 1, "the value ends \(rows[i].text) against \(rows[0].text)")
-              expect(abs(rows[i].badge - rows[0].badge) <= 1, "the chevron ends \(rows[i].badge) against \(rows[0].badge)")
+            expect(abs((rows[i].value - rows[i].label) - (rows[0].value - rows[0].label)) <= 1, "the value sits \(rows[i].value - rows[i].label) pt from its label's top, the Change row \(rows[0].value - rows[0].label)")
+            // A changed font shows its reset arrow, which the rows beside it do not: only the style's own font's row compares edge to edge.
+            if current == nil {
+              // The Change pop-up sits in the panel's head, not in the rows' column: each is measured from its own edge.
+              let gaps = (rows[i].badge - rows[i].text, rows[0].badge - rows[0].text)
+              expect(abs(gaps.0 - gaps.1) <= 1, "the value ends \(gaps.0) pt before the chevron's end, the Change row's \(gaps.1)")
+              let insets = (font.maxX - area.minX - rows[i].badge, style.maxX - area.minX - rows[0].badge)
+              expect(abs(insets.0 - insets.1) <= 1, "the chevron ends \(insets.0) pt inside its button, the Change pop-up's \(insets.1)")
             }
           }
           if shots != nil {
@@ -1503,7 +1528,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         guard await enterFullScreen(w) else { print("  NOT RUN: the system never finished entering full screen (no didEnter), so the band was not sampled"); return }
         await pause(1000)
         // The window fills the screen below any camera housing: its frame is the screen less the top safe area.
-        guard let screen = w.screen, abs(w.frame.width - screen.frame.width) < Metric.bandTolerance, abs(w.frame.height - (screen.frame.height - screen.safeAreaInsets.top)) < Metric.bandTolerance else {
+        guard let screen = w.screen, abs(w.frame.width - screen.frame.width) < bandTolerance, abs(w.frame.height - (screen.frame.height - screen.safeAreaInsets.top)) < bandTolerance else {
           print("  NOT RUN: the window does not fill the screen (\(w.frame) on \(screen_description(w)))"); _ = await leaveFullScreen(w); return
         }
         defer { Task { @MainActor in _ = await leaveFullScreen(w) } }
@@ -1523,12 +1548,12 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
             let rep = NSBitmapImageRep(cgImage: image), scale = CGFloat(rep.pixelsWide) / frame.width
             // A capture of a locked screen shows no window: nothing in it differs from its first pixel, where a real one has the toolbar's controls and the text.
             let grid = stride(from: 0, to: rep.pixelsWide, by: max(1, rep.pixelsWide / 40)).flatMap { x in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)).compactMap { y in rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) } }
-            guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > Metric.bandTolerance } }) else { blank += 1; continue }
+            guard let first = grid.first, grid.contains(where: { zip(level($0), level(first)).contains { abs($0 - $1) > bandTolerance } }) else { blank += 1; continue }
             // Across the left edge too: where the note list ends is where the owner saw a rectangle in another colour.
             let listEdge = (window.sidebar.map { $0.isCollapsed ? nil : $0.viewController.view.frame.width }) ?? nil
-            let points = ([4, Metric.inspector.minimum - Metric.bandStep, Metric.inspector.minimum + Metric.bandStep]
-              + (listEdge.map { [$0 - Metric.bandStep, $0 + Metric.bandStep] } ?? []) + [frame.width / 2]).map { CGFloat($0) }.sorted()
-            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int((gap + (window.library == nil ? Metric.bandSample : Metric.bandEdge)) * scale))?.usingColorSpace(.sRGB) }
+            let points = ([4, Metric.inspector.minimum - bandStep, Metric.inspector.minimum + bandStep]
+              + (listEdge.map { [$0 - bandStep, $0 + bandStep] } ?? []) + [frame.width / 2]).map { CGFloat($0) }.sorted()
+            let samples = points.compactMap { rep.colorAt(x: Int($0 * scale), y: Int((gap + (window.library == nil ? bandSample : bandEdge)) * scale))?.usingColorSpace(.sRGB) }
             expect(samples.count == points.count, "\(palette), inspector \(inspector): the band could not be sampled")
             let name = "\(palette), inspector \(inspector ? "open" : "closed"), \(scheme)"
             var counted = 0, across = 0
@@ -1539,7 +1564,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
               if #available(macOS 26, *), let listEdge, let column = window.noteList, !column.isCollapsed,
                 points[index] < listEdge + column.viewController.view.frame.width || points[index + 1] < listEdge + column.viewController.view.frame.width { listSkipped += 1; across += 1; continue }
               counted += 1
-              expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= Metric.bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
+              expect(zip(level(a), level(b)).allSatisfy { abs($0 - $1) <= bandTolerance }, "\(name): a step in the band, \(level(a)) beside \(level(b))")
             }
             expect(counted + across == points.count - 1, "\(name): only \(counted) of \(points.count - 1 - across) neighbouring pairs were compared")
             compared += counted
@@ -1843,7 +1868,7 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await until("the Undo message shows") { notes.notice?.undo != nil }
         await pause(400)
         guard let capsule = views(NSView.self, in: window.editor.view).first(where: { String(describing: Swift.type(of: $0)).contains("NSGlassEffectView") || $0 is NSVisualEffectView }) else { expect(false, "no capsule"); return }
-        expect(!capsule.isHidden && capsule.frame.height <= 2 * Metric.noticeHeight, "the capsule is not one line (\(capsule.frame.height) high)")
+        expect(!capsule.isHiddenOrHasHiddenAncestor && capsule.frame.height <= 2 * Metric.noticeHeight, "the capsule is not one line (\(capsule.frame.height) high)")
         expect(capsule.frame.height >= Metric.noticeHeight - 1, "the capsule is smaller than its height token")
         await shoot(scheme + "-A-undo-capsule")
         // The pointer over it holds it; leaving starts the time again.
@@ -1855,13 +1880,13 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         window.enterFocusMode()
         await until("focus hides the interface") { window.isChromeHidden }
         if #available(macOS 26, *) { expect(window.editor.pageBelowToolbar, "focus mode left the page under the toolbar") }
-        expect(!capsule.isHidden && notes.notice != nil, "focus mode hid the message")
+        expect(!capsule.isHiddenOrHasHiddenAncestor && notes.notice != nil, "focus mode hid the message")
         await shoot(scheme + "-A-undo-in-focus")
         window.leaveFocusMode()
         await until("focus leaves") { !window.isChromeHidden }
         expect(!window.editor.pageBelowToolbar, "leaving focus mode left the page below the toolbar")
         notes.dismissNotice()
-        await until("the capsule hides when closed") { capsule.isHidden }
+        await until("the capsule hides when closed") { capsule.isHiddenOrHasHiddenAncestor }
       }),
       ("focus mode: three switches, the interface comes back exactly as it was, the exit shows at the top edge", {
         guard let w = window.window, let list = window.noteList, let sidebar = window.sidebar else { print("  NOT RUN: needs a library (give COMMONPLACE_DATA_DIR)"); return }

@@ -20,6 +20,9 @@ enum Metric {
   static let sidebar = (minimum: CGFloat(180), ideal: CGFloat(190), maximum: CGFloat(260))
   /// The note list between the sidebar and the note.
   static let noteList = (minimum: CGFloat(240), ideal: CGFloat(300), maximum: CGFloat(420))
+  /// Spacing steps by 2 pt. The odd values here are kept on purpose, each a match or a fit that shows: `taskSymbolGap` (a
+  /// chip's width), `listRow` (a note row's height), `styleRow.padding` (a command row's height) and `popUpGap` and
+  /// `popUpInset` (measured on a system pop-up button).
   static let rowGap: CGFloat = 2
   /// Above the note's (250), below the sidebar's (260) and the inspector's (261): the note absorbs every column change.
   static let listHolding = NSLayoutConstraint.Priority(255)
@@ -62,6 +65,10 @@ enum Metric {
   /// The widest a message from the app grows, and the height of its capsule.
   static let notice: CGFloat = 420
   static let noticeHeight: CGFloat = 36
+  /// Inside the capsule: between its parts, and after the close button.
+  static let noticePadding = (spacing: CGFloat(10), trailing: CGFloat(12))
+  /// What cannot be used, or only hints, is drawn at this strength; quiet words on a selected row at the other.
+  static let faded: CGFloat = 0.5, quietSelected: CGFloat = 0.85
   /// The room a percentage gets beside a stepper, so the controls next to it stay put as 95% becomes 100%.
   static let percentField: CGFloat = 44
   /// Where the capsule rests above the window's bottom edge, and how far it rises as it comes in.
@@ -93,6 +100,8 @@ enum Metric {
   /// A note a mention can name: its title over its section and notebook.
   static let mentionRow: CGFloat = 44
   static let gap: CGFloat = 8
+  /// The smallest square a click is answered in (Apple's least size for a Mac control). What is drawn can be smaller.
+  static let clickMin: CGFloat = 20
   /// Below this window width the toolbar status keeps the save word but drops the optional word count.
   static let statusCountMinimum: CGFloat = 900
   static let swatch: CGFloat = 18
@@ -128,13 +137,6 @@ enum Metric {
   static let barControl: CGFloat = 28
   /// The round chevron a pop-up draws beside its value, and the space between them (as measured on the Style row).
   static let popUpBadge: CGFloat = 20, popUpGlyph: CGFloat = 10, popUpGap: CGFloat = 12.5, popUpInset: CGFloat = 3.5, popUpHeight: CGFloat = 24
-  /// Full screen's toolbar band, as the checks sample it: how far down, the
-  /// distance either side of the inspector's edge, and how many levels of
-  /// 255 two neighbours or the paper may differ by.
-  static let fullScreenWait = 100 // tenths of a second to wait for the system to finish a full-screen change
-  /// Where the band is sampled: through the middle of the toolbar's controls, or, with the note list's controls across the left, above them.
-  static let bandEdge: CGFloat = 3
-  static let bandSample: CGFloat = 24, bandStep: CGFloat = 4, bandTolerance: CGFloat = 4
 }
 
 /// Named surfaces, defined once and mapped to each platform's own material. Every panel, card and bar uses one.
@@ -292,6 +294,9 @@ enum Timing {
   static let reset = 0.15
   /// A dragged note rests this long over a closed binder before it opens.
   static let dragOpen = 0.6
+  /// A dragged folder: how often the mouse button is looked at, and how long after it is up the drag is forgotten.
+  static let dragPoll = 0.1
+  static let dragEnd = 0.3
 }
 
 /// System symbols for shared commands. Commands without one use their name.
@@ -312,5 +317,26 @@ enum Symbol {
   ]
   static func image(_ id: String, _ label: String) -> NSImage? {
     names[id].flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: label) }
+  }
+}
+
+extension View {
+  /// On a button's label: answers clicks this much further out. Follow the button with `reached` of the same, so nothing moves.
+  func reach(x: CGFloat = 0, y: CGFloat = 0) -> some View { padding(.horizontal, x).padding(.vertical, y).contentShape(.rect) }
+  func reached(x: CGFloat = 0, y: CGFloat = 0) -> some View { padding(.horizontal, -x).padding(.vertical, -y) }
+}
+
+/// A symbol button that takes the symbol's own room and answers clicks in at least a `Metric.clickMin` square.
+struct SymbolButton: View {
+  let symbol: String
+  let action: () -> Void
+
+  var body: some View {
+    Image(systemName: symbol).hidden().accessibilityHidden(true).overlay {
+      Button(action: action) {
+        Image(systemName: symbol).frame(minWidth: Metric.clickMin, minHeight: Metric.clickMin).contentShape(.rect)
+      }
+      .fixedSize()
+    }
   }
 }

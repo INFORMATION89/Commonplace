@@ -88,6 +88,8 @@ final class FakeStore: NoteStoring {
     var writes = 0
     /// How often the whole library was listed.
     var listings = 0
+    /// Runs once, after the next listing read away from the main thread and before it is handed back.
+    var duringSearchAway: (() -> Void)?
     private var counter = 0
     private(set) var reads = 0
     private var clock: Int64 = 1_000_000
@@ -193,6 +195,14 @@ final class FakeStore: NoteStoring {
     func noteFiles() throws -> [String] {
         try check("noteFiles")
         return notes.values.map(\.meta.path)
+    }
+
+    func searchAway(_ query: String) async throws -> [NoteHit] {
+        let hits = try search(query)
+        let meanwhile = duringSearchAway
+        duringSearchAway = nil
+        meanwhile?()
+        return hits
     }
 
     func search(_ query: String) throws -> [NoteHit] {

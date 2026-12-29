@@ -167,6 +167,10 @@ final class NotesModel {
     private var addingDraft: Task<TaskAdded?, Never>?
     /// Told when a note has been saved or the library read again, so that reminders can follow.
     @ObservationIgnored var tasksMayHaveChanged: (() -> Void)?
+    private typealias TaskListing = (hits: [NoteHit], files: [String]?)
+    /// The notes as last listed for their tasks; nil once anything but a plain save has happened.
+    @ObservationIgnored private var taskListing: TaskListing?
+    @ObservationIgnored private var listVersion = 0
     private(set) var tasks: [NoteTask] = [] {
         didSet { followTasks(from: oldValue) }
     }
@@ -447,15 +451,19 @@ final class NotesModel {
                 self.putBack = { _ in }
             }
             await self.moveToCopy(arrived.conflicted)
+            var reloaded = false
             if self.open != nil {
                 if await self.performSave(applyingTitle: self.titleUnwritten) == .clean {
                     await self.reloadOpenNote()
+                    reloaded = true
                 }
             } else if let looks = self.looksPending {
                 self.saveLooks(looks)
             }
-            // Owed pins are tried again as the list is read.
-            self.attempt("Your notes could not be listed") { try self.reloadList() }
+            self.releasing = false
+            // Everything the sync may have changed, read once. Owed pins are tried again as the list is read.
+            await self.readAgain("Your notes could not be listed")
+            if !reloaded, self.open != nil, await self.performSave() == .clean { await self.reloadOpenNote() }
             if let undo = refused?.undo {
                 if self.notice == nil {
                     self.notice = Notice(
@@ -819,6 +827,7 @@ final class NotesModel {
     /// Notes were written here: the Tasks list, when shown, reads them again. A list that cannot be read stays as it
     /// was, and never speaks over a message about the change itself.
     private func tasksChanged(_ ids: String...) {
+        libraryChanged()
         for id in ids { tasksRead[id] = nil }
         if showingTasks {
             do { try reloadTasks() } catch {
@@ -839,6 +848,14 @@ final class NotesModel {
         let ids = [meta.id, saved ?? meta.id]
         if let saved, saved != meta.id { tasksRead[saved] = nil }
         let lines = TaskLine.all(in: note.text)
+        listVersion += 1
+        // Only this note differs, so the last listing still stands, with its new details.
+        if let index = taskListing?.hits.firstIndex(where: { $0.meta.id == ids[1] }) {
+            let preview = taskListing?.hits[index].preview ?? ""
+            taskListing?.hits[index] = NoteHit(meta: meta, preview: preview)
+        } else {
+            taskListing = nil
+        }
         tasksUnread?.remove(meta.path)
         tasksRead[meta.id] = (
             meta.path, meta.modifiedMs, lines, meta.hasStableId ? meta.id : WrittenID.declared(in: note.text)
@@ -863,14 +880,37 @@ final class NotesModel {
 
     /// Every task in the library. A note is read again only when its file has changed.
     func allTasks() throws -> [NoteTask] {
-        var unread: Set<String>? = nil
+        let listing: TaskListing
+        do { listing = (try store.search(""), nil) } catch {
+            (tasksUnread, tasksNotes, tasksWritten) = (nil, [:], [:])
+            throw error
+        }
+        taskListing = (listing.hits, try? store.noteFiles())
+        return tasks(in: taskListing ?? listing)
+    }
+
+    /// `allTasks` without listing the library again when only a plain save has happened since the last listing. A new
+    /// listing is read away from the main thread.
+    func reminderTasks() async throws -> [NoteTask] {
+        if let taskListing { return tasks(in: taskListing) }
+        for _ in 0..<2 {
+            let asked = listVersion
+            let hits = try await store.searchAway("")
+            let files = try? await store.noteFilesAway()
+            guard asked == listVersion else { continue }
+            taskListing = (hits, files)
+            return tasks(in: (hits, files))
+        }
+        return try allTasks()
+    }
+
+    private func tasks(in listing: TaskListing) -> [NoteTask] {
         var read: [String: String] = [:]
         var written: [String: String] = [:]
-        defer { (tasksUnread, tasksNotes, tasksWritten) = (unread, read, written) }
-        let hits = try store.search("")
         // The core leaves a note it cannot read out of the search without saying so.
-        if let files = try? store.noteFiles() { unread = Set(files).subtracting(hits.map(\.meta.path)) }
-        return hits.flatMap { hit -> [NoteTask] in
+        var unread = listing.files.map { Set($0).subtracting(listing.hits.map(\.meta.path)) }
+        defer { (tasksUnread, tasksNotes, tasksWritten) = (unread, read, written) }
+        return listing.hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
             var known = tasksRead[meta.id].flatMap {
                 $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil
@@ -889,6 +929,12 @@ final class NotesModel {
             written[meta.path] = meta.hasStableId ? meta.id : known.written
             return known.tasks.map { NoteTask(noteID: meta.id, title: meta.title, path: meta.path, task: $0) }
         }
+    }
+
+    private func reloadTasksAway() async throws {
+        let next = try await reminderTasks()
+        guard showingTasks else { return }
+        if next != tasks { tasks = next } else { followTasks(from: tasks) }
     }
 
     private func performShow(_ next: Scope, everywhere: Bool = false) {
@@ -3903,7 +3949,7 @@ final class NotesModel {
         searching = Task { [sleep] in
             if !text.isEmpty { try? await sleep(AppConfig.searchPause) }
             guard !Task.isCancelled else { return }
-            await enqueue { self.attempt("Search failed") { try self.reloadList() } }
+            await enqueue { await self.searchAgain() }
         }
     }
 
@@ -3911,25 +3957,40 @@ final class NotesModel {
     func searchEverywhere(_ everywhere: Bool) async {
         await enqueue {
             self.searchesEverywhere = everywhere
-            self.attempt("Search failed") { try self.reloadList() }
+            await self.searchAgain()
         }
     }
 
     /// Picks up changes made outside the app.
     func refresh() async {
         await enqueue {
-            self.readDetails()
-            self.attempt("Your notes could not be refreshed") {
-                try self.reloadList()
-                if self.showingDeleted { try self.reloadDeleted() }
-                if self.showingTasks { try self.reloadTasks() }
-            }
-            self.tasksMayHaveChanged?()
+            await self.readAgain("Your notes could not be refreshed")
             // The page is asked first: typing it has not told us of yet is saved (as a copy if the file changed),
             // and nothing is loaded over it.
             guard self.open != nil, await self.performSave() == .clean else { return }
             await self.reloadOpenNote()
         }
+    }
+
+    private func searchAgain() async {
+        do { try await reloadListAway() } catch {
+            notice = Notice(kind: .error, title: "Search failed", message: describe(error))
+        }
+    }
+
+    /// Reads the library again after changes from elsewhere: details, lists and reminders.
+    private func readAgain(_ failureTitle: String) async {
+        // Even if the list below is dropped or fails, tasks and reminders must not come from the old listing.
+        libraryChanged()
+        readDetails()
+        do {
+            try await reloadListAway()
+            if showingDeleted { try reloadDeleted() }
+            if showingTasks { try await reloadTasksAway() }
+        } catch {
+            notice = Notice(kind: .error, title: failureTitle, message: describe(error))
+        }
+        tasksMayHaveChanged?()
     }
 
     /// Loads the open note again if its file changed, and closes it if it is gone. Only with nothing unsaved.
@@ -4013,6 +4074,30 @@ final class NotesModel {
     private func reloadList() throws {
         listFailed = true
         let listed = try store.search(query)
+        show(listed: listed)
+    }
+
+    /// `reloadList`, reading away from the main thread. A result that a newer search, list or write has overtaken is
+    /// dropped, so an older list never replaces a newer one.
+    private func reloadListAway() async throws {
+        for _ in 0..<2 {
+            let words = query
+            let asked = listVersion
+            let listed: [NoteHit]
+            do { listed = try await store.searchAway(words) } catch {
+                listFailed = true
+                throw error
+            }
+            // Newer words have their own search coming.
+            guard words == query else { return }
+            if asked == listVersion { return show(listed: listed) }
+        }
+        // Written to again and again: read here, where nothing can come between.
+        try reloadList()
+    }
+
+    private func show(listed: [NoteHit]) {
+        libraryChanged()
         listFailed = false
         // The sidebar's binders come from the whole library, so a search does not empty them.
         // A book with no notes is shown too, from its stored role.
@@ -4111,9 +4196,19 @@ final class NotesModel {
         }
     }
 
+    /// Something was written or listed: a read begun before this is out of date, and the task listing with it.
+    private func libraryChanged() {
+        listVersion += 1
+        taskListing = nil
+    }
+
+    /// Another program may have changed the library unannounced: the next task read lists it again.
+    func listAgainForTasks() { libraryChanged() }
+
     /// After a save or rename only this note's row changes: its title and place in the list. Its preview is
     /// read again with the whole list, when the app becomes active, the person searches or a note is made.
     private func updateRow(_ meta: NoteMeta) {
+        listVersion += 1
         guard let index = notes.firstIndex(where: { $0.meta.id == meta.id }) else { return }
         notes[index] = NoteHit(meta: meta, preview: notes[index].preview)
         notes = notes.enumerated().sorted {

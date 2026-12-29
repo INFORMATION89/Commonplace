@@ -584,8 +584,8 @@ private struct BinderRows: View {
       FolderDragSession.shared.begin(node.path)
       // The drag has no end signal here: it is over when the mouse button is up, and a stale one never reaches a drop.
       Task { @MainActor in
-        while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
-        try? await Task.sleep(for: .milliseconds(300))
+        while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .seconds(Timing.dragPoll)) }
+        try? await Task.sleep(for: .seconds(Timing.dragEnd))
         FolderDragSession.shared.end()
       }
       let provider = NSItemProvider()
@@ -1144,9 +1144,10 @@ struct ListHeader: View {
       // A filtered list says so, with the way out.
       if notes.typeFilter != .all && !notes.showingDeleted && !notes.showingTasks {
         Button { Task { await notes.setTypeFilter(.all) } } label: {
-          Label(notes.typeFilter.rawValue, systemImage: "xmark.circle.fill").font(.caption)
+          Label(notes.typeFilter.rawValue, systemImage: "xmark.circle.fill").font(.caption).reach(y: 4)
         }
         .buttonStyle(.borderless)
+        .reached(y: 4)
         .help("Clear Filter")
         .accessibilityLabel("Clear filter: \(notes.typeFilter.rawValue)")
         .accessibilityIdentifier("clearTypeFilter")
@@ -1155,9 +1156,10 @@ struct ListHeader: View {
       }
       if let paper = notes.colorFilter, !notes.showingDeleted && !notes.showingTasks {
         Button { Task { await notes.setColorFilter(nil) } } label: {
-          Label(paper.name, systemImage: "xmark.circle.fill").font(.caption)
+          Label(paper.name, systemImage: "xmark.circle.fill").font(.caption).reach(y: 4)
         }
         .buttonStyle(.borderless)
+        .reached(y: 4)
         .help("Any Color")
         .accessibilityLabel("Clear color filter: \(paper.name)")
         .accessibilityIdentifier("clearColorFilter")
@@ -1170,7 +1172,7 @@ struct ListHeader: View {
   /// Only there after a jump; the arrow alone says where it leads.
   @ViewBuilder private var backButton: some View {
     if notes.canGoBack && !notes.showingDeleted {
-      Button { Task { await notes.goBack() } } label: { Image(systemName: "chevron.backward") }
+      SymbolButton(symbol: "chevron.backward") { Task { await notes.goBack() } }
         .buttonStyle(.borderless)
         .help("Back")
         .accessibilityLabel("Back")

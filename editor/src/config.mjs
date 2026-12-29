@@ -56,6 +56,7 @@ export const search = Object.freeze({
   twoEditsFrom: 8,
 });
 export const reading = Object.freeze({
+  keepMs: 150, // how long the page is at rest before its first row is noted, to be kept through a resize
   wordsPerMinute: 238,
   flashMs: 1600, countAfterMs: 250,
   parseMs: 50, // longest wait to style text before it is shown

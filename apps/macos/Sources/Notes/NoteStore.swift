@@ -66,6 +66,9 @@ protocol NoteStoring: AnyObject {
     var gate: LibraryGate { get }
     /// Every note, newest first, with a one-line preview. A query lists the notes holding all its words.
     func search(_ query: String) throws -> [NoteHit]
+    /// `search` and `noteFiles`, read away from the main thread where the store can.
+    func searchAway(_ query: String) async throws -> [NoteHit]
+    func noteFilesAway() async throws -> [String]
     /// The path in the library of every file that is a note, whether or not it can be read.
     func noteFiles() throws -> [String]
     /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
@@ -126,6 +129,9 @@ protocol NoteStoring: AnyObject {
 }
 
 extension NoteStoring {
+    func searchAway(_ query: String) async throws -> [NoteHit] { try search(query) }
+    func noteFilesAway() async throws -> [String] { try noteFiles() }
+
     func create(title: String?) throws -> NoteContent { try create(title: title, folder: "") }
     func syncHold(_ path: String, isFolder: Bool, deletion: Bool) -> String? { nil }
     func keepHeldCopy(_ text: String, id: String) {}
@@ -176,6 +182,15 @@ final class NoteStore: NoteStoring {
 
     func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
     func noteFiles() throws -> [String] { try Self.noteFiles(in: paths.library) }
+    func searchAway(_ query: String) async throws -> [NoteHit] {
+        try await Task.detached(priority: .userInitiated) { [vault] in try vault.searchNotes(query: query) }
+            .value
+    }
+    func noteFilesAway() async throws -> [String] {
+        try await Task.detached(priority: .userInitiated) { [library = paths.library] in
+            try Self.noteFiles(in: library)
+        }.value
+    }
 
     /// The same files the core lists (`collect` in vault.rs): `.md` in any case, leaving out hidden names, links and
     /// the attachments folder at the top. Search silently drops one it cannot read, so this is how that shows.

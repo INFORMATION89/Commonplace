@@ -128,10 +128,9 @@ enum AppConfig {
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
     static let lastPlaceKey = "lastPlace"
+    static let settingsPaneKey = "settings.pane"
     static let removedRolesKey = "removedRoles"
     static let tasksNoteKey = "tasks.noteID"
-    /// Sidebar: the days that "Previous 7 Days" and "Previous 30 Days" reach back.
-    static let recentDays = (week: 7, month: 30)
 
     /// Where the window remembers which of its columns are hidden.
     static let hiddenSidebarKey = "library.sidebarHidden"
@@ -173,8 +172,6 @@ enum AppConfig {
         left: "Swipe Left", right: "Swipe Right", full: "Full swipe", second: "Second action", none: "None"
     )
     static let swipeSlots = 2
-    /// The save-state words the window's title keeps room for, so it does not shift between them.
-    static let stateWords = ["Saved", "Edited", sourceWord]
     /// Shown in place of the save state while the note is edited as Markdown source.
     static let sourceWord = "Source"
     /// What a note without a name is called in the window's title.

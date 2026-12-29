@@ -41,7 +41,10 @@ import UserNotifications
     ]
     for (source, name) in changes {
       source.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.sync() }
+        MainActor.assumeIsolated {
+          self?.notes?.listAgainForTasks()
+          self?.sync()
+        }
       }
     }
     sync()
@@ -115,7 +118,7 @@ import UserNotifications
       return
     }
     // A failed read leaves what is waiting as it was.
-    guard let tasks = try? notes.allTasks() else { return }
+    guard let tasks = try? await notes.reminderTasks() else { return }
     let now = Date(), calendar = Day.calendar()
     let cleanup = cleanup
     // An earlier build kept each line's file apart from the entry; it is read once and then dropped.
@@ -159,6 +162,7 @@ import UserNotifications
       let wait = max(first.fire.timeIntervalSinceNow, 0) + 60
       refill = Task { [weak self] in
         guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
+        self?.notes?.listAgainForTasks()
         self?.sync()
       }
     }

@@ -86,7 +86,9 @@ enum TaskChoiceField: String { case due, reminder, repeats }
     #if SELF_TEST
       if let opened { return opened(menu) }
     #endif
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY : 0), in: view)
+    // A list's button reaches past what it draws; the menu opens under what is drawn.
+    let drawn = (view as? TaskChipButton)?.drawn ?? view.bounds
+    menu.popUp(positioning: nil, at: NSPoint(x: drawn.minX, y: view.isFlipped ? drawn.maxY : 0), in: view)
   }
 
   private final class Action: NSMenuItem {
@@ -137,14 +139,17 @@ private struct TaskMenuButton<Label: View>: View {
   let items: () -> [TaskMenuItem]
   @ViewBuilder let label: () -> Label
   @State private var anchor = Anchor()
+  /// From the line's height and a lone symbol's width up to the least size a click is answered in.
+  private var reach: CGFloat { (Metric.clickMin - Metric.taskLine) / 2 }
 
   var body: some View {
     Button {
       if let view = anchor.view { TaskMenu.open(items(), below: view) }
     } label: {
-      label().background(AnchorView(anchor: anchor))
+      label().background(AnchorView(anchor: anchor)).reach(x: reach, y: reach)
     }
     .buttonStyle(.plain)
+    .reached(x: reach, y: reach)
     .fixedSize()
   }
 

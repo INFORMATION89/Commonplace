@@ -129,7 +129,8 @@ impl Vault {
     /// Every note in the library, newest first. Reads files; changes nothing.
     pub fn list_notes(&self) -> Result<Vec<NoteMeta>> {
         let mut ids = self.lock();
-        self.scan(&mut ids)
+        let notes = self.scan(&mut ids)?;
+        Ok(notes.into_iter().map(|(meta, _)| meta).collect())
     }
 
     /// Notes whose title or text contain every word of `query`, ignoring case,
@@ -139,10 +140,7 @@ impl Vault {
     pub fn search_notes(&self, query: &str) -> Result<Vec<NoteHit>> {
         let mut ids = self.lock();
         let mut hits = Vec::new();
-        for meta in self.scan(&mut ids)? {
-            let Ok(Some(bytes)) = self.read(&meta.path) else {
-                continue;
-            };
+        for (meta, bytes) in self.scan(&mut ids)? {
             let Ok(text) = strip_bom_str(&bytes) else {
                 continue;
             };
@@ -537,7 +535,8 @@ impl Vault {
         self.ids.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn scan(&self, ids: &mut HashMap<String, String>) -> Result<Vec<NoteMeta>> {
+    /// Every readable note, newest first, each with the bytes read for it, so a caller never reads a file twice.
+    fn scan(&self, ids: &mut HashMap<String, String>) -> Result<Vec<(NoteMeta, Vec<u8>)>> {
         let mut found = Vec::new();
         self.collect("", &mut found)?;
         found.sort();
@@ -577,7 +576,7 @@ impl Vault {
         }
 
         let mut claimed: HashSet<String> = owner.keys().map(|&id| id.to_owned()).collect();
-        let mut notes = Vec::new();
+        let mut metas = Vec::new();
         for (relative, own_id, bytes) in &files {
             let owned = own_id
                 .as_deref()
@@ -591,9 +590,16 @@ impl Vault {
             };
             claimed.insert(id.clone());
             ids.insert(relative.clone(), id.clone());
-            notes.push(self.meta(&id, relative, bytes)?);
+            metas.push(self.meta(&id, relative, bytes)?);
         }
-        notes.sort_by(|a, b| {
+        // The owners borrow the files, which move into the result.
+        drop(owner);
+        let mut notes: Vec<_> = metas
+            .into_iter()
+            .zip(files)
+            .map(|(meta, (_, _, bytes))| (meta, bytes))
+            .collect();
+        notes.sort_by(|(a, _), (b, _)| {
             b.modified_ms
                 .cmp(&a.modified_ms)
                 .then_with(|| a.path.cmp(&b.path))
