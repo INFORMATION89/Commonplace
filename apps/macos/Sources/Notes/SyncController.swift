@@ -115,7 +115,7 @@ struct SignInCode: Equatable {
         // Whichever answers first: PSC, or the person cancelling.
         let (stream, answer) = AsyncStream<SyncResult>.makeStream()
         cancelWaiting = {
-            answer.yield(SyncResult(status: .cancelled, message: "Sign-in cancelled."))
+            answer.yield(SyncResult(status: .cancelled, message: SyncMessages.signInCancelled))
             answer.finish()
         }
         Task {
@@ -124,7 +124,7 @@ struct SignInCode: Equatable {
             answer.yield(result)
             answer.finish()
         }
-        var result = SyncResult(status: .cancelled, message: "Sign-in cancelled.")
+        var result = SyncResult(status: .cancelled, message: SyncMessages.signInCancelled)
         for await first in stream {
             result = first
             break
@@ -190,7 +190,8 @@ struct SignInCode: Equatable {
                 $0.failures = nil
                 $0.told = nil
             }
-            return SyncResult(status: .done, message: "Connected. Press Sync now to send your notes.")
+            // The connected page says so itself.
+            return SyncResult(status: .done, message: "")
         } catch {
             return Self.failure(error)
         }

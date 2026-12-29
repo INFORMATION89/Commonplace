@@ -341,6 +341,12 @@ struct SyncSettingsView: View {
       (owner, repository, branch) = (start.owner, start.repository, start.branch)
       (clientId, device) = (start.clientId, start.deviceLabel)
     }
+    .onChange(of: model.code) {
+      if model.code != nil { AccessibilityNotification.Announcement("Waiting for GitHub").post() }
+    }
+    .onChange(of: model.isConnecting) {
+      if !model.isConnecting { AccessibilityNotification.Announcement(model.message ?? "Connected").post() }
+    }
   }
 
   @ViewBuilder private var connectForm: some View {
@@ -370,11 +376,20 @@ struct SyncSettingsView: View {
     if model.isConnecting {
       if let code = model.code {
         LabeledContent("Enter this code on GitHub") {
-          Text(code.code).font(.title2.monospaced()).textSelection(.enabled)
+          HStack {
+            Text(code.code).font(.title2.monospaced()).textSelection(.enabled)
+            Button("Copy") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(code.code, forType: .string)
+            }
+            .accessibilityLabel("Copy code")
+          }
         }
+        Button("Open GitHub") { NSWorkspace.shared.open(code.page) }
         HStack {
-          Button("Open GitHub") { NSWorkspace.shared.open(code.page) }
-          Text("This window finishes by itself.").foregroundStyle(.secondary)
+          ProgressView().controlSize(.small).accessibilityHidden(true)
+          Text("Waiting for GitHub. This can take a few seconds after you enter the code.")
+            .foregroundStyle(.secondary)
         }
       } else {
         HStack {
@@ -390,11 +405,20 @@ struct SyncSettingsView: View {
   }
 
   @ViewBuilder private func connected(_ settings: SyncSettings) -> some View {
-    Section("Connected") {
+    Section {
       LabeledContent("Repository", value: "\(settings.owner)/\(settings.repository)" + (settings.branch.isEmpty ? "" : " (branch \(settings.branch))"))
       LabeledContent("This Mac", value: settings.deviceLabel)
       LabeledContent("Last successful sync", value: settings.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
       LabeledContent("Last result", value: model.isSyncing ? "Syncing…" : settings.lastResult ?? "None yet")
+      if settings.lastSync == nil, !model.isSyncing, !model.needsSignIn {
+        Text("Press Sync now to send your notes.")
+      }
+    } header: {
+      if model.needsSignIn {
+        Text("Connected")
+      } else {
+        Label("Connected", systemImage: "checkmark.circle.fill")
+      }
     }
     if model.needsSignIn || model.isConnecting {
       Section("Sign in again") { signIn { Task { await model.connect(settings, createNew: false) } } }

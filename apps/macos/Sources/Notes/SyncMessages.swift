@@ -3,6 +3,7 @@ import Foundation
 
 /// What the person is told. Never built from an error's own text, which can carry a name or a secret.
 enum SyncMessages {
+    static let signInCancelled = "Sign-in cancelled. Nothing was connected."
     static let bothKept = "This note also changed on another device. Both versions were kept."
     static let cameBack =
         "A note you deleted came back. It was kept, and Sync automatically is now off on this Mac."
