@@ -116,7 +116,8 @@
       if let before = Measure.grab(), let edge = textEdge(before) { edges.append(edge) }
       action()
       let start = CACurrentMediaTime()
-      while CACurrentMediaTime() - start < 0.5, frames.count < 30 {
+      // Long enough for a column's slide and the page's ease after it.
+      while CACurrentMediaTime() - start < 0.8, frames.count < 30 {
         await Measure.pause(4)
         guard let image = Measure.grab() else { continue }
         let found = bands(image)

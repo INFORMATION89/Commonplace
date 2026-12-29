@@ -14,6 +14,8 @@ enum Metric {
   static let minimumEditor: CGFloat = 400
   /// How far inside the page's edge a click beside it lands.
   static let bandClickInset: CGFloat = 1
+  /// Under a pixel of `covered.right`: the page only keeps its layout width, ahead of a wider web view.
+  static let holdCovered: CGFloat = 0.5
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
   /// The sidebar (All Notes, Recently Deleted) on the far left. The minimum fits "Recently Deleted", the longest
   /// built-in label, with its icon and the row insets of macOS 26, which cut it off at 170.
@@ -160,6 +162,8 @@ enum Surface {
 
 /// Whether motion is skipped (Reduce Motion, or a test run on a locked screen that draws no animation frames).
 @MainActor enum Motion {
+  /// The longest a closing inspector waits for the page to paint before it slides anyway.
+  static let paintWait = Duration.milliseconds(250)
   /// A test run on a locked screen, where nothing is drawn and picture-taking never answers.
   static var unattended: Bool {
     #if SELF_TEST
@@ -177,6 +181,8 @@ enum Surface {
   }
 
   /// Columns hiding or showing: starts fast and settles, in `Timing.columns`, as one animation.
+  /// A split view's columns slide ease in and out whatever the curve here, so the page's text does the same, for the same
+  /// time: `slideMs` and `slideEasing` in editor/src/config.mjs.
   static var columnCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) }
 
   /// Runs `changes` (columns collapsing or opening) as one animation with the columns' curve; none with Reduce Motion.

@@ -545,15 +545,43 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     #endif
     if still { inspector.isCollapsed = !open } else { slide(inspector, collapsing: !open) }
   }
-  /// Slides the columns as one animation while the page keeps its text width. Slides that overlap release it once, with the last.
+  /// Slides the columns as one animation while the page keeps its web view's width. Slides that overlap settle it once, with the last.
   private var slides = 0
+  /// The inspector has been asked to slide and the page has not answered yet, so `isCollapsed` is still the old state.
+  private var inspectorWaiting = false
   private func slide(_ item: NSSplitViewItem, collapsing: Bool) {
+    // A second press before the slide starts would add the inspector's width twice.
+    if item === inspector, inspectorWaiting { return }
     slides += 1
-    editor.holdPageWidth(gaining: collapsing ? item.viewController.view.frame.width : 0, leftAligned: item === inspector)
-    Motion.columns({ item.animator().isCollapsed = collapsing }) { [weak self] in
-      guard let self else { return }
-      slides -= 1
-      if slides == 0 { editor.releasePageWidth() }
+    // A column that has not been shown yet has no width: it opens at its narrowest.
+    let width = max(item.viewController.view.frame.width, item === inspector ? item.minimumThickness : 0)
+    let move = { [weak self] in
+      Motion.columns({ item.animator().isCollapsed = collapsing }) {
+        guard let self else { return }
+        self.slides -= 1
+        if self.slides == 0 { self.editor.settlePage() }
+      }
+    }
+    guard item === inspector else {
+      editor.slideSides(by: collapsing ? -width : width)
+      return move()
+    }
+    // A closing panel waits for the page to paint the width it is about to uncover, but not for a page that never answers.
+    inspectorWaiting = true
+    let start = { [weak self] in
+      guard let self, inspectorWaiting else { return }
+      inspectorWaiting = false
+      // The page's text and the inspector start together.
+      editor.slideInspector(by: collapsing ? -width : width)
+      move()
+    }
+    Task {
+      await editor.holdPageWidth(gaining: collapsing ? width : 0)
+      start()
+    }
+    Task {
+      try? await Task.sleep(for: Motion.paintWait)
+      start()
     }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.

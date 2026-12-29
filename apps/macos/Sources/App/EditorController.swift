@@ -41,7 +41,7 @@ final class PageView: NSView {
 
   private func forward(_ event: NSEvent, to send: (NSView, NSEvent) -> Void) {
     guard let page else { return }
-    let box = page.convert(page.bounds, to: nil)
+    let box = page.convert(page.bounds, to: nil).intersection(convert(bounds, to: nil))
     var point = event.locationInWindow
     point.x = min(max(point.x, box.minX + Metric.bandClickInset), box.maxX - Metric.bandClickInset)
     guard let moved = NSEvent.mouseEvent(with: event.type, location: point, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
@@ -109,38 +109,75 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   }
   required init?(coder: NSCoder) { nil }
 
-  private var notWiderThanPane: NSLayoutConstraint?
+  /// The web view reaches from the split view's left edge to the pane's right one, clipped by the pane, and the page is
+  /// told what lies over its left (`covered`). A sidebar or note list that slides then never changes the web view, which
+  /// would show one frame of its old layout at the new width.
+  private var startsAtPane: NSLayoutConstraint?
+  private var startsAtWindow: NSLayoutConstraint?
+  private var endsAtPane: NSLayoutConstraint?
   private var heldWidth: NSLayoutConstraint?
-  private var centered: NSLayoutConstraint?
-  private var leftEdge: NSLayoutConstraint?
+  /// The sidebar or note list is sliding, and the page has been told where it will end up.
+  private var slidingSides = false
+  /// Counts inspector slides, so that a settling one gives way to a newer one.
+  private var holds = 0
 
-  /// While a sidebar, the note list or the inspector slides, the page keeps one width, clipped by the pane, so its text
-  /// is not laid out again at every step. It is centred, except `leftAligned`: the inspector leaves the pane's left edge
-  /// where it is, so a page held there stays still. `gaining` is what a closing column gives the pane: the page takes it
-  /// at once, so the pane never grows past the page and shows bare bands at its sides.
-  func holdPageWidth(gaining: CGFloat, leftAligned: Bool) {
-    guard isViewLoaded, web.frame.width > 0 else { return }
-    if let heldWidth {
-      heldWidth.constant += gaining
-      return
-    }
-    let held = web.widthAnchor.constraint(equalToConstant: web.frame.width + gaining)
-    notWiderThanPane?.isActive = false
-    held.isActive = true
-    heldWidth = held
-    if leftAligned {
-      centered?.isActive = false
-      leftEdge?.isActive = true
-    }
+  override func viewDidAppear() {
+    super.viewDidAppear()
+    var split = view.superview
+    while let above = split, !(above is NSSplitView) { split = above.superview }
+    guard let split, startsAtWindow?.isActive != true else { return }
+    startsAtPane?.isActive = false
+    startsAtWindow = web.leftAnchor.constraint(equalTo: split.leftAnchor)
+    startsAtWindow?.isActive = true
+    view.needsLayout = true
   }
-  /// Lays the page out once at the pane's width.
-  func releasePageWidth() {
+  private var paneStart: CGFloat {
+    guard startsAtWindow?.isActive == true, let split = startsAtWindow?.secondItem as? NSView else { return 0 }
+    return max(0, view.convert(NSPoint.zero, to: split).x)
+  }
+  /// A sidebar or note list begins to slide and will move the pane's left edge by `delta`. The page eases there meanwhile.
+  func slideSides(by delta: CGFloat) {
+    guard isViewLoaded, startsAtWindow?.isActive == true else { return }
+    slidingSides = true
+    model.coveredLeft = max(0, model.coveredLeft + delta)
+  }
+  /// The inspector begins to slide and will change the pane's width by `-delta`. The page, holding one width, eases there
+  /// meanwhile.
+  func slideInspector(by delta: CGFloat) {
+    guard isViewLoaded, let heldWidth else { return }
+    let right = max(0, heldWidth.constant - (view.bounds.width + paneStart - delta))
+    Task { await model.cover(right: right) }
+  }
+  /// While the inspector slides, the page's web view keeps one width. `gaining` is what a closing inspector
+  /// gives the pane: the page takes it behind the inspector, once it has been told to keep its layout width.
+  func holdPageWidth(gaining: CGFloat) async {
+    guard isViewLoaded, web.frame.width > 0 else { return }
+    holds += 1
+    let held = heldWidth ?? web.widthAnchor.constraint(equalToConstant: web.frame.width)
+    if heldWidth == nil { endsAtPane?.isActive = false; held.isActive = true; heldWidth = held }
+    guard gaining > 0 else { return }
+    if model.coveredRight == 0 { await model.cover(right: Metric.holdCovered) }
+    guard heldWidth === held else { return }
+    held.constant = max(held.constant, view.bounds.width + paneStart + gaining)
+    view.layoutSubtreeIfNeeded()
+    await model.cover(right: model.coveredRight)
+  }
+  /// The columns have stopped. The sides are sent as they are, and a held page, once at rest, takes the pane's width,
+  /// which changes nothing on screen.
+  func settlePage() {
+    slidingSides = false
+    model.coveredLeft = paneStart
     guard let heldWidth else { return }
-    heldWidth.isActive = false
-    self.heldWidth = nil
-    notWiderThanPane?.isActive = true
-    leftEdge?.isActive = false
-    centered?.isActive = true
+    let slide = holds
+    Task {
+      await model.cover(right: max(0, heldWidth.constant - (view.bounds.width + paneStart)))
+      guard slide == holds, self.heldWidth === heldWidth else { return }
+      heldWidth.isActive = false
+      self.heldWidth = nil
+      endsAtPane?.isActive = true
+      view.layoutSubtreeIfNeeded()
+      await model.cover(right: 0)
+    }
   }
 
   override func loadView() {
@@ -177,20 +214,17 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     topOnEdge = web.topAnchor.constraint(equalTo: view.topAnchor)
     var top: NSLayoutConstraint = topOnSafeArea
     if #available(macOS 26, *) { top = topOnEdge }
-    let within = web.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor)
-    notWiderThanPane = within
-    let center = web.centerXAnchor.constraint(equalTo: view.centerXAnchor)
-    centered = center
-    leftEdge = web.leftAnchor.constraint(equalTo: view.leftAnchor)
+    let start = web.leftAnchor.constraint(equalTo: view.leftAnchor)
+    startsAtPane = start
+    let end = web.rightAnchor.constraint(equalTo: view.rightAnchor)
+    // Below required: the page never sizes the pane.
+    end.priority = .dragThatCannotResizeWindow
+    endsAtPane = end
     view.clipsToBounds = true
     NSLayoutConstraint.activate([
       top, web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      center, within,
+      start, end,
     ])
-    // As wide as the pane, weakly: the page never sizes the pane.
-    let fill = web.widthAnchor.constraint(equalTo: view.widthAnchor)
-    fill.priority = .fittingSizeCompression
-    fill.isActive = true
     self.view = view
     installNotices()
     // WebKit insets the page under a toolbar by itself and draws a line and a flat fill there. Setting the inset
@@ -268,6 +302,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     super.viewDidLayout()
     // The page runs under the toolbar and keeps its own text clear of it.
     if #available(macOS 26, *) { model.coveredTop = pageBelowToolbar ? 0 : view.safeAreaInsets.top }
+    if !slidingSides { model.coveredLeft = paneStart }
   }
   func load() {
     slashPanel.hide()
@@ -321,6 +356,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   private var slashAbove: Bool?
   private var visibleText: NSRect {
     var area = web.bounds
+    area.origin.x += model.coveredLeft
+    area.size.width -= model.coveredLeft
     area.origin.y += model.coveredTop
     area.size.height -= model.coveredTop
     return screen(area)
@@ -437,7 +474,7 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     popover.contentSize = host.view.fittingSize
     popover.contentViewController = host
     linkPopover = popover
-    popover.show(relativeTo: draft.rect.map(local) ?? web.bounds, of: web, preferredEdge: .maxY)
+    popover.show(relativeTo: draft.rect.map(local) ?? visibleText, of: web, preferredEdge: .maxY)
   }
   func popoverDidClose(_ notification: Notification) {
     linkPopover = nil

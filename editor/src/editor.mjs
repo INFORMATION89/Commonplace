@@ -227,6 +227,9 @@ export class Writing {
       this.schedule();
     };
     window.addEventListener("scroll", scrolled, { passive: true });
+    // The person moving on their own ends the place kept through a side ease.
+    for (const type of ["wheel", "keydown", "pointerdown"])
+      window.addEventListener(type, () => { this.sidePlace = null; }, { capture: true, passive: true });
     window.addEventListener("resize", scrolled);
     // A new width wraps the lines anew: put the row that was first in view back below the toolbar. It is the row
     // noted before the resizing began (`paint`), so a window dragged narrower and wider does not drift.
@@ -279,12 +282,91 @@ export class Writing {
     this.publish();
   }
   // How much of the page the app's toolbar and panels now lie over. The reading place is kept below them.
+  // New sides ease the column to its place (writing.css), except in the first message and with Reduce Motion.
+  // Resolves when the page is at rest, so that the app can then change its width.
   cover(sizes) {
-    const place = window.scrollY > 0 ? this.anchor() : null;
-    if (!setCovered(sizes)) return;
+    const root = document.documentElement, main = document.querySelector("main");
+    const { doc } = this.view.state;
+    // While the sides ease, the lines are still rewrapping: keep the place from before the first ease.
+    if (this.sideGlide == null || this.sidePlace?.doc !== doc)
+      this.sidePlace = window.scrollY > 0 ? { doc, place: this.anchor() } : null;
+    const before = getComputedStyle(main), from = [before.marginLeft, before.marginRight];
+    const sides = [covered.left, covered.right].join();
+    const changed = setCovered(sizes);
+    // A hold is answered once the page has painted, so the app can uncover a wider web view without a bare strip.
+    const painted = () => covered.right > 0 && covered.right < 1 && !document.hidden
+      ? new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))) : true;
+    if (!changed) return this.sideGlide == null ? painted() : this.sliding;
+    // Less than a pixel on the right only holds the layout width, ahead of a wider web view.
+    const held = covered.right > 0 && covered.right < 1;
+    const moved = [covered.left, covered.right].join() !== sides;
+    const ease = moved && this.sided && !held && !still();
+    this.sided = true;
+    // New sides end a running ease here, so that its timer cannot act on them later.
+    if (moved) {
+      clearTimeout(this.sideGlide);
+      this.sideGlide = null;
+      root.classList.remove("sides-moving");
+      this.settled?.(true);
+      this.settled = null;
+    }
+    if (ease) {
+      root.style.setProperty("--slide-time", motion.slideMs + "ms");
+      root.style.setProperty("--slide-ease", motion.slideEasing);
+      // Start from where the margins are now, then let go.
+      root.style.setProperty("--from-left", from[0]);
+      root.style.setProperty("--from-right", from[1]);
+      void main.offsetWidth;
+      root.classList.add("sides-moving");
+      void main.offsetWidth;
+    }
+    root.style.removeProperty("--from-left");
+    root.style.removeProperty("--from-right");
+    if (moved) root.style.removeProperty("--held-right");
+    // While something lies over the right, keep the layout width in page points: the web view can then narrow
+    // or widen on that side without moving a thing.
+    const hold = () => {
+      if (covered.right > 0) root.style.setProperty("--held-right", `max(0px, calc(100% - ${window.innerWidth - covered.right}px))`);
+    };
+    const settle = () => {
+      if (this.sidePlace?.doc === this.view.state.doc) this.restore(this.sidePlace.place);
+      this.sidePlace = null;
+      this.publish();
+    };
     this.view.requestMeasure();
-    if (place) this.restore(place);
-    this.publish();
+    if (!ease) {
+      if (moved) hold();
+      // A change of the top alone leaves a running ease to settle itself.
+      if (this.sideGlide == null) settle();
+      return painted();
+    }
+    clearTimeout(this.columnGlide);
+    root.classList.remove("column-moving");
+    this.columnGlide = null;
+    this.sliding = new Promise(resolve => {
+      this.settled = resolve;
+      this.sideGlide = setTimeout(() => {
+        this.sideGlide = null;
+        root.classList.remove("sides-moving");
+        hold();
+        settle();
+        this.settled = null;
+        resolve(true);
+      }, motion.slideMs);
+    });
+    this.follow();
+    return this.sliding;
+  }
+  // The caret and selection are drawn from measured places, and CodeMirror looks again only some time after its
+  // width stops changing. Measure on every frame of a slide, so that they stay on their text.
+  follow() {
+    cancelAnimationFrame(this.following);
+    const frame = () => {
+      this.view.requestMeasure();
+      this.cells.view?.requestMeasure();
+      if (this.sideGlide != null) this.following = requestAnimationFrame(frame);
+    };
+    this.following = requestAnimationFrame(frame);
   }
   // First row of text in view and its offset below the covered top, to survive any reflow. The
   // row, not its paragraph: a long paragraph may begin far above the window.

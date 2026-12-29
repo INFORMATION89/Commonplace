@@ -124,3 +124,19 @@ test("files are neither kept for nor put into a note that changed, and it is sai
     assert.equal(text(), short);
   }
 });
+
+test("sides that move again mid-ease keep the place from before the first ease", context => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const style = { setProperty() {}, removeProperty() {} }, classList = { add() {}, remove() {} };
+  const page = { window: { scrollY: 40, innerWidth: 800 }, document: { documentElement: { style, classList }, querySelector: () => ({}) },
+    getComputedStyle: () => ({}) };
+  Object.assign(globalThis, page);
+  context.after(() => { for (const name of Object.keys(page)) delete globalThis[name]; });
+  const restored = [], places = ["first", "drifted"];
+  const writing = Object.assign(Object.create(Writing.prototype), { view: { state: { doc: {} }, requestMeasure() {} },
+    sided: true, cells: {}, follow() {}, anchor: () => places.shift(), restore: place => restored.push(place), publish() {} });
+  writing.cover({ left: 200 });
+  writing.cover({ left: 260 });
+  context.mock.timers.runAll();
+  assert.deepEqual(restored, ["first"]);
+});

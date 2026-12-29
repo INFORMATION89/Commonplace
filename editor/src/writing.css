@@ -10,7 +10,7 @@
   --body-size: 17px;
   --measure: 680px;
   --unit: 8px;
-  --gutter: clamp(calc(2 * var(--unit)), 6vw, calc(8 * var(--unit)));
+  --gutter: clamp(calc(2 * var(--unit)), 6cqi, calc(8 * var(--unit)));
   --indent: 1.6em;
   --round: var(--unit);
   --end-space: 40vh;
@@ -39,7 +39,7 @@
 /* The editor keeps the reading place itself; the browser's anchoring would move it too. */
 html { background: var(--paper); color: var(--ink); overflow-anchor: none; scroll-padding-top: var(--covered-top); }
 body { margin: 0; font: var(--ui); }
-main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; margin: 0 var(--covered-right) 0 var(--covered-left); }
+main { font-size: var(--body-size); overflow-x: clip; container-type: inline-size; margin: 0 var(--from-right, var(--held-right, var(--covered-right))) 0 var(--from-left, var(--covered-left)); }
 /* Never shown: read to find the room for text inside the gutters. */
 .roomprobe { width: calc(100cqi - 2 * var(--gutter)); }
 [hidden] { display: none !important; }
@@ -52,11 +52,16 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
   inherits: true;
   initial-value: 0px;
 }
-:root { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
+/* Set inside main, so the container units in --measure and --gutter mean the writing area, which the covered
+   edges can make narrower than the window. */
+:root, main > * { --column: max(var(--gutter), calc((100% - var(--measure)) / 2)); }
 /* The column glides between width stops. The class is added only for a change,
    so opening a note does not animate, and Reduce Motion never matches. */
 @media (prefers-reduced-motion: no-preference) {
-  :root.column-moving { transition: --column var(--column-time, 0ms) var(--column-ease, linear); }
+  :root.column-moving, :root.column-moving main > * { transition: --column var(--column-time, 0ms) var(--column-ease, linear); }
+  :root.column-moving main > #heading { transition: --column var(--column-time, 0ms) var(--column-ease, linear), opacity var(--focus-fade, 0s) var(--handle-ease, linear); }
+  /* A sidebar or panel moving an edge: only the margins ease, and the column follows the width they leave. */
+  :root.sides-moving main { transition: margin var(--slide-time, 0ms) var(--slide-ease, linear); }
   /* A table is sized from the measure, not the column: it glides alongside. */
   :root.column-moving .tablewrap { transition: padding-inline var(--column-time, 0ms) var(--column-ease, linear); }
   :root.column-moving .tablewrap table { min-width: 100%; }

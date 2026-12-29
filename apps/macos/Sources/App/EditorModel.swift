@@ -70,7 +70,16 @@ final class EditorModel {
   /// How much of the top of the page the toolbar lies over, in points (EDITOR_HOST.md, `covered`). A page that loads is
   /// told before it is given a note, so a saved reading place lands below the toolbar.
   @ObservationIgnored var coveredTop: CGFloat = 0 { didSet { if coveredTop != oldValue { sendCovered() } } }
-  private func sendCovered() { send("covered", ["top": Double(coveredTop), "left": 0, "right": 0]) }
+  /// The same for the sides: the web view reaches under the sidebar and note list, and under a sliding inspector.
+  @ObservationIgnored var coveredLeft: CGFloat = 0 { didSet { if coveredLeft != oldValue { sendCovered() } } }
+  @ObservationIgnored private(set) var coveredRight: CGFloat = 0
+  private var covered: [String: Any] { ["top": Double(coveredTop), "left": Double(coveredLeft), "right": Double(coveredRight)] }
+  private func sendCovered() { send("covered", covered) }
+  /// Covers the right and waits until the page has eased to it.
+  func cover(right: CGFloat) async {
+    coveredRight = right
+    _ = await call("covered", covered)
+  }
   /// Callers waiting for the page to say it is ready.
   @ObservationIgnored private var waitingForReady: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored var received: (Request) -> Void = { _ in }
