@@ -284,7 +284,7 @@ Consolidated agent-facing summaries: [design direction](DESIGN_DIRECTION.md), [d
 |---|---|
 | Formatting and lint | Rust: `cargo fmt` + `clippy -D warnings`. Editor: Prettier + ESLint (strict TypeScript). Swift: `swift-format`. C#: `dotnet format` + analyzers as errors. |
 | Tests | Rust: unit tests and property tests (round-trip, conflicts) on the fixture vaults. Editor: Vitest plus Playwright tests in a real browser. Apps: XCTest/XCUITest on Mac, MSTest + UI smoke test on Windows. How much to test: [AGENTS.md](../AGENTS.md#testing). |
-| CI | One run per PR on the parts it touches, and a full run before a release ([AGENTS.md](../AGENTS.md#ci), D-135). Core on Windows and Linux, dependencies, editor, Windows, Mac, and Android on API 31 and 37 emulators. |
+| CI | One run per PR on the parts it touches, and a full run before a release ([AGENTS.md](../AGENTS.md#testing), D-135). Core on Windows and Linux, dependencies, editor, Windows, Mac, and Android on API 31 and 37 emulators. |
 | Data-safety suite | Required tests: never lose or rewrite unknown content; conflict instead of overwrite; behavior when power is lost mid-save; mass-delete protection; behavior with cloud placeholder files. |
 | Performance budgets | With a 10,000-note fixture vault: cold index under 10 s; search under 100 ms; opening a note under 100 ms; no dropped frames while typing. Budgets are defined in `docs/specs/PERFORMANCE.md` and checked by benchmark tests. |
 | Dependencies | Only explicitly approved dependencies, with pinned versions and recorded license checks. §8 links historical candidates, not blanket approval; additions require owner approval. |

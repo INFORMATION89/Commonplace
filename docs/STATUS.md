@@ -19,6 +19,12 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), reviewed and fixed. With real GitHub, a Mac edit went out by itself and a note deleted on the phone moved to Removed by sync. Before real notes: the rest of the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
 
+## Waiting for the owner
+
+1. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
+2. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
+3. **Later:** what Windows 1.0 includes, and whether there are tags.
+
 ## Open PRs
 
 | PR | Waits for |
