@@ -13,7 +13,8 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Mac manual sync:** on `main` ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). The owner signed in and ran the first sync with real GitHub on December 28: 81 files sent, 28 received, no conflicts.
 - **Note mentions:** built (D-141, [#65](https://github.com/INFORMATION89/Commonplace/pull/65)), tried and accepted by the owner. Quick Sticky and table cells have no list, and a conflict copy with a copied id line cannot be mentioned.
 - **Editor:** the native Mac trial (D-143) is over and its code is deleted. The owner kept the web editor.
-- **Next, for Mac 1.0:** the full checks.
+- **Mac audit fixes:** faster lists on big libraries, click areas of at least 20 points, Settings that reopens on its last pane, and a quicker first Appearance tab.
+- **Next, for Mac 1.0:** the last checks by hand.
 - **Last edited dates:** built for the Mac ([sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates), D-145), reviewed and fixed. Two real Macs have not been tried. Android and Windows need the same rule.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), reviewed and fixed. With real GitHub, a Mac edit went out by itself and a note deleted on the phone moved to Removed by sync. Before real notes: the rest of the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
@@ -46,13 +47,15 @@ Not on the Mac 1.0 list and nothing is built. The owner is defining the behavior
 - **Task in the "/" menu** only takes a name: no date, reminder or repeat. The `#task` mark reads like leftover Markdown (D-119, D-123).
 - **Checking a repeating task gives no feedback.** The box stays empty and only the date moves. In the practice notes, one weekly task had moved 29 weeks ahead. [Todoist](https://www.todoist.com/help/articles/complete-a-task-with-a-recurring-date-dmI6SVqdP) shows Undo for a few seconds and records each completed day. [Things](https://culturedcode.com/things/blog/2026/08/repeating-to-dos-refined/) gives a repeating task an ordinary checkbox and schedules the next copy. Proposed: fill the circle, name the next date and offer Undo, then move the task.
 - **The Tasks page always has a note open beside it.** The owner wants it to be a separate place. Proposed: a full-width page where a task opens in place. A first sketch was shown on December 28, with no verdict yet.
-- **The text cursor (I-beam) shows over buttons.** The date chips in a note set no pointer of their own (`.task-chip` in `writing.css`); other buttons are not checked. Apple keeps the [I-beam](https://developer.apple.com/documentation/appkit/nscursor/ibeam) for text that can be edited or selected.
+- **The text cursor (I-beam) shows over buttons.** The date chips and the task symbol in a note now show the arrow; other buttons are not checked. Apple keeps the [I-beam](https://developer.apple.com/documentation/appkit/nscursor/ibeam) for text that can be edited or selected.
 
 **Toolbar material.** There is no material now, and the owner is fine with the floating bar. They named the open source app Thaw as the look they meant. Its window uses Apple's soft scroll edge (`scrollEdgeEffectStyle(.soft, for: .top)`), so text fades under the bar. Thaw is GPL-3.0: use Apple's API, not its code. Our notes are a web view, where WebKit draws a hard edge (D-117), so whether the soft one can work there is unproven. D-112 and D-117 still disagree on the toolbar.
 
 ## Mac loose ends
 
 - Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
+- The text jumps when the inspector opens or closes, and flat blocks show in the background while the sidebar or note list hides. The web view shows its old layout for a frame after each change of width. A fix is proposed and untried.
+- VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
 - `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` has failed once under heavy load and passed on the next run.
 - The owner's Mac had no Java or Node on December 19, so Android checks ran only in CI.
