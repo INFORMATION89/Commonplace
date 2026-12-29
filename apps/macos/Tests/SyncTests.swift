@@ -851,8 +851,7 @@ private final class OtherWriter: Sendable {
         #expect(first.read("Idea.md") == "start\n")
         latch.open()
         let result = await running.value
-        // The new note and this Mac's file of last edited dates (9.12).
-        #expect(result.message.hasPrefix("Sent 2,"), "\(result.message)")
+        #expect(result.message.hasPrefix("Sent 1,"), "\(result.message)")
         #expect(first.read("Idea.md")?.hasSuffix("start\ntyped at the end\n") == true)
     }
 

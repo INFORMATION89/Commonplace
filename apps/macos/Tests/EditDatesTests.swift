@@ -204,6 +204,80 @@ import Testing
         #expect(first.read(shared)?.contains("cccc") == true)
     }
 
+    private func dates(_ device: Device) throws -> EditDates {
+        let name = try #require(datesFiles(device).first)
+        return EditDates(paths: device.paths, device: String(name.dropLast(".json".count)))
+    }
+
+    @Test func nothingChangedMeansNoWorkAndAStoppedSyncIsMadeUp() async throws {
+        let world = try World()
+        let (first, second) = try await world.pair()
+        try write(first, "Idea.md", "start\n", old)
+        for device in [first, second, first, second] { try await device.syncApproving() }
+        let dates = try dates(second)
+        #expect(!dates.publish())
+        #expect(!dates.apply())
+        // As after a quit between a note's arrival and its date.
+        try set(later, second, "Idea.md")
+        #expect(dates.apply())
+        #expect(try date(second, "Idea.md") == old)
+    }
+
+    @Test func aDateThatCouldNotBeSetIsSetByTheNextSync() async throws {
+        let world = try World()
+        let (first, second) = try await world.pair()
+        try write(first, "Idea.md", "same\n", old)
+        try write(second, "Idea.md", "same\n", later)
+        try await first.syncApproving()
+        let file = second.file("Idea.md").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+        try await second.syncApproving()
+        #expect(try date(second, "Idea.md") == later)
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file)
+        try await second.syncApproving()
+        #expect(try date(second, "Idea.md") == old)
+    }
+
+    @Test func aCopyIsKeptWhenItsDatesCouldNotBeWritten() async throws {
+        let world = try World()
+        let (first, _) = try await world.pair()
+        let original = "\(AppConfig.syncDatesFolder)/twin.json"
+        let copy = "\(AppConfig.syncDatesFolder)/twin\(AppConfig.syncCopyMark)1).json"
+        try first.write(original, #"{"format":1,"edited":{"aaaa":"2022-01-01T00:00:00Z"}}"#)
+        try first.write(copy, #"{"format":1,"edited":{"aaaa":"2020-01-01T00:00:00Z"}}"#)
+        let file = first.file(original).path(percentEncoded: false)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file) }
+        _ = EditDates(paths: first.paths, device: "mine").apply()
+        #expect(first.read(copy) != nil)
+    }
+
+    @Test func aFilePutInPlaceOfTheOneReadNeverGetsItsDate() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "Idea.md")
+        try Data("read\n".utf8).write(to: file)
+        _ = try NoteStore.setFileDate(
+            "Idea.md", in: folder, old, ifHash: Digest.hex(Data("read\n".utf8)),
+            beforeSetting: { try? Data("another app's\n".utf8).write(to: file, options: .atomic) })
+        let found = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        #expect(try #require(found[.modificationDate] as? Date) > later)
+    }
+
+    @Test func theCountsLeaveOutDatesFiles() async throws {
+        let world = try World()
+        let (first, second) = try await world.pair()
+        try write(first, "Idea.md", "start\n", old)
+        let sent = try await first.syncApproving()
+        #expect(sent.message.hasPrefix("Sent 1, received 0,"), "\(sent.message)")
+        let received = try await second.syncApproving()
+        #expect(received.message.hasPrefix("Sent 0, received 1,"), "\(received.message)")
+        try write(first, "Idea.md", "edited\n", later)
+        let again = try await first.syncApproving()
+        #expect(again.message.hasPrefix("Sent 1,"), "\(again.message)")
+    }
+
     @Test func disconnectingDropsTheDeviceID() async throws {
         let world = try World()
         let (first, _) = try await world.pair()

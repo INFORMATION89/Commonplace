@@ -391,6 +391,6 @@ Each device writes one small file, `.commonplace/dates/<device>.json`, and reads
 
 **PSC needs one addition:** beside the one extra file (9.7), one extra folder by exact path. Only `.json` files directly inside it sync, with their conflict copies. They do not count toward the deletion limit and are not listed as removed notes.
 
-Known limits: the file grows by about 100 bytes a note, which may need splitting for a very large library. Dates already lost cannot be brought back.
+Known limits: the file grows by about 100 bytes a note, which may need splitting for a very large library. Two different files with identical bytes share the earlier date. Dates already lost cannot be brought back.
 
 Testing level 3, with one test for each: a received note keeps its date; a renamed one does too; a note edited on the other side gets the new date; notes from before this rule are covered on the first sync; a damaged file changes nothing; text and bytes are never touched; a sync that only sets dates sends nothing on the next one; two open devices with nothing to send make no commits.
