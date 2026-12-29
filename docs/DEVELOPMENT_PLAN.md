@@ -36,7 +36,7 @@ Left to do, in this order:
 `main` already has the note list, search, pins, Recently Deleted, the shared editor and manual GitHub sync. The Pixel check comes last; the rest has no set order.
 
 - **Sections and notebooks:** browse them, start a note inside one, move notes between them.
-- **Tasks:** Today, Upcoming and All, with due dates, repeats and timed reminders that alert on the phone.
+- **Tasks:** Today, Upcoming, All and Completed, with due dates, repeats and timed reminders that alert on the phone. It uses the redesigned screens ([D-146](DECISIONS.md#d-146--tasks-redesign-for-11-2026-12-28-owner-decision)). Until 1.1, a new task without a note goes to the "Tasks" note.
 - **Location reminders:** an alert on arriving at or leaving a saved place ([D-137](DECISIONS.md#d-137--location-reminders-in-android-10-places-stay-on-the-phone-2026-12-26-owner-decision)).
 - **Share to Commonplace:** save text or a link from any app as a new note.
 - **`@` mentions:** add one, or tap one to open its note.
@@ -50,7 +50,7 @@ Left to do, in this order:
 
 | When | What |
 |---|---|
-| 1.1 | Sync while the app is closed. On Android: images, sticky and notebook colors, and widgets; until then stickies look like regular notes there. Syncing attachments, `library.json`, looks and pins. Task mentions, the heading crossfade and most of the app review findings. |
+| 1.1 | The [tasks redesign](DESIGN_DIRECTION.md#tasks-redesign-for-11) on the Mac, and the Tasks folder on the Mac and Android together (D-146). Sync while the app is closed. On Android: images, sticky and notebook colors, and widgets; until then stickies look like regular notes there. Syncing attachments, `library.json`, looks and pins. Task mentions, the heading crossfade and most of the app review findings. |
 | After 1.0, no version set | Home, the desk. It stays the long-term main view of the library ([D-032](DECISIONS.md#d-032-addendum--the-desk-is-the-main-view)). |
 | Undecided | Tags. They are on no list, so do not build them. The `#task` marker is separate and stays. |
 | No list yet | Windows 1.0. The owner sets it before that work starts. |
