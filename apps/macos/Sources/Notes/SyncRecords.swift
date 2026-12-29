@@ -24,6 +24,8 @@ struct SyncState: Codable {
     var deleted: [Deleted]?
     /// Copies of the roles file this device's own sync made, still to be settled (9.7).
     var rolesCopies: [String]?
+    /// Names this device's file of last edited dates (9.12). Made on the first sync after connecting.
+    var datesDevice: String?
 }
 
 /// The private record of the last sync events (9.10 item 4): no names and no text.
@@ -69,5 +71,6 @@ enum RolesMerge {
     /// True for a copy PSC made of the roles file.
     static func isCopy(_ path: String) -> Bool {
         path.hasPrefix(AppConfig.appFolder + "/") && path != AppConfig.syncExtraFile
+            && !EditDates.isDatesFile(path)
     }
 }

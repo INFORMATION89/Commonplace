@@ -14,6 +14,7 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Note mentions:** built (D-141, [#65](https://github.com/INFORMATION89/Commonplace/pull/65)), tried and accepted by the owner. Quick Sticky and table cells have no list, and a conflict copy with a copied id line cannot be mentioned.
 - **Editor:** the native Mac trial (D-143) is over and its code is deleted. The owner kept the web editor.
 - **Next, for Mac 1.0:** automatic sync (#68, reviewed once and fixed), then full checks.
+- **Last edited dates:** built for the Mac ([sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates), D-145) on `mac/edit-dates`, stacked on #68. Waits for an independent safety review. `psc-revision` pins a branch commit of [PSC #98](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/98); move it to the merged commit before this merges. Not run against real GitHub.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
 - **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), in a draft PR that waits for an independent safety review. Never run against real GitHub. Before real notes: the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
 

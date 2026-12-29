@@ -369,7 +369,7 @@ The timing, the last sync, deletions and roles are testing level 3: one test for
 
 ### 9.12 Last edited dates
 
-**Decided, not built** ([D-145](../DECISIONS.md#d-145--keep-each-notes-last-edited-date-through-sync-2026-12-28-owner-decision)). A note's last edited date is its file's date, and PSC sends only the bytes. A note that arrives therefore gets the time it arrived. On the Mac's first real sync, 28 received notes all showed that time.
+**Built on the Mac, not on Android** ([D-145](../DECISIONS.md#d-145--keep-each-notes-last-edited-date-through-sync-2026-12-28-owner-decision)). A note's last edited date is its file's date, and PSC sends only the bytes. A note that arrives therefore gets the time it arrived. On the Mac's first real sync, 28 received notes all showed that time.
 
 Each device writes one small file, `.commonplace/dates/<device>.json`, and reads everyone's. No note is changed.
 
@@ -377,7 +377,7 @@ Each device writes one small file, `.commonplace/dates/<device>.json`, and reads
 { "format": 1, "edited": { "<SHA-256 of the note's bytes>": "2026-12-28T21:04:05Z" } }
 ```
 
-- **`<device>`** is a random ID made when the device connects and kept in its private state. It is not the device's name. Disconnecting drops it.
+- **`<device>`** is a random ID made on the device's first sync after it connects and kept in its private state. It is not the device's name. Disconnecting drops it.
 - **The date belongs to exact bytes,** not to a path. A rename or move keeps it, and an edit in another app, which changes the bytes, makes the old date stop matching by itself.
 - **Before a sync,** inside its hold: a note whose bytes have no date in any file is added to this device's own file with the file's date. A device never writes another device's file.
 - **After a sync,** still inside the hold: a note file whose bytes have a date gets that date. Only the file's date is set, through the app's one writer and only if the bytes are still the ones read. Conflict copies follow the same rule.

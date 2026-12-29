@@ -29,6 +29,16 @@ struct SyncHold: Error {
 
     func write<T>(_ operation: () throws -> T) throws -> T {
         guard !isHeld else { throw LibraryBusy() }
+        return try leased(operation)
+    }
+
+    /// For the sync's own steps around PSC's call, the only writes a hold allows.
+    func writeInHold<T>(_ operation: () throws -> T) throws -> T {
+        guard isHeld else { throw LibraryBusy() }
+        return try leased(operation)
+    }
+
+    private func leased<T>(_ operation: () throws -> T) throws -> T {
         guard let files else { return try operation() }
         do {
             return try files.withAccess(to: folders, operation)
@@ -277,6 +287,47 @@ final class NoteStore: NoteStoring {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
+        }
+    }
+
+    // MARK: The sync's dates (contract 9.12)
+    // Written only inside the sync's hold, and never counted as something unsent.
+
+    /// False when the path, or a folder on the way to it, is a link.
+    func isPlain(_ path: String) -> Bool {
+        var url = paths.library
+        for part in path.split(separator: "/") {
+            url.append(path: String(part))
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                return false
+            }
+        }
+        return true
+    }
+
+    func writeSyncFile(_ path: String, _ data: Data) throws {
+        guard isPlain(path) else { throw VaultError.UnsafePath }
+        let file = paths.library.appending(path: path)
+        try gate.writeInHold {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+        }
+    }
+
+    func removeSyncFile(_ path: String) throws {
+        guard isPlain(path) else { throw VaultError.UnsafePath }
+        try gate.writeInHold { try FileManager.default.removeItem(at: paths.library.appending(path: path)) }
+    }
+
+    /// Sets a file's last edited date and nothing else, only while it still holds the bytes `hash` names.
+    func setFileDate(_ path: String, _ date: Date, ifHash hash: String) throws {
+        guard isPlain(path) else { throw VaultError.UnsafePath }
+        let file = paths.library.appending(path: path)
+        try gate.writeInHold {
+            guard Digest.hex(try Data(contentsOf: file)) == hash else { return }
+            try FileManager.default.setAttributes(
+                [.modificationDate: date], ofItemAtPath: file.path(percentEncoded: false))
         }
     }
 
