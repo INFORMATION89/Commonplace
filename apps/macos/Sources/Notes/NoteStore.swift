@@ -29,6 +29,27 @@ struct SyncHold: Error {
 
     func write<T>(_ operation: () throws -> T) throws -> T {
         guard !isHeld else { throw LibraryBusy() }
+        return try leased(operation)
+    }
+
+    /// For the sync's own steps around PSC's call, the only writes a hold allows. A step runs off the main thread,
+    /// under one lease for all it does. The caller keeps the hold until this returns.
+    func writeInHold<T: Sendable>(_ operation: @escaping @Sendable () throws -> T) async throws -> T {
+        guard isHeld else { throw LibraryBusy() }
+        let files = files
+        let folders = folders
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.leased(files, folders, operation)
+        }.value
+    }
+
+    private func leased<T>(_ operation: () throws -> T) throws -> T {
+        try Self.leased(files, folders, operation)
+    }
+
+    nonisolated private static func leased<T>(
+        _ files: ManagedFileCoordinator?, _ folders: [URL], _ operation: () throws -> T
+    ) throws -> T {
         guard let files else { return try operation() }
         do {
             return try files.withAccess(to: folders, operation)
@@ -123,6 +144,11 @@ final class NoteStore: NoteStoring {
     var holds: (_ path: String, _ isFolder: Bool, _ deletion: Bool) -> String? = { _, _, _ in nil }
     /// The folders the app and PSC take turns on.
     private(set) var managedDirectories: [URL] = []
+    /// Told before the app changes anything that syncs, after it deletes a note and after it brings one back. Set
+    /// by the sync controller.
+    var changing: () -> Void = {}
+    var didDelete: (_ path: String, _ hash: String) -> Void = { _, _ in }
+    var didRestore: (_ path: String) -> Void = { _ in }
     private let vault: Vault
     private let paths: AppPaths
     /// The held copies this run wrote. Any other one holds text that may be nowhere else.
@@ -153,7 +179,7 @@ final class NoteStore: NoteStoring {
 
     /// The same files the core lists (`collect` in vault.rs): `.md` in any case, leaving out hidden names, links and
     /// the attachments folder at the top. Search silently drops one it cannot read, so this is how that shows.
-    static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
+    nonisolated static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
         let manager = FileManager.default
         let directory = folder.isEmpty ? library : library.appending(path: folder)
         return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap {
@@ -177,25 +203,30 @@ final class NoteStore: NoteStoring {
     func pin(_ id: String) throws { try gate.write { try vault.pin(id: id) } }
     func unpin(_ id: String) throws { try gate.write { try vault.unpin(id: id) } }
     func ensureID(_ id: String, baseHash: String) throws -> NoteContent {
-        try gate.write { try vault.ensureId(id: id, baseHash: baseHash) }
+        changing()
+        return try gate.write { try vault.ensureId(id: id, baseHash: baseHash) }
     }
 
     func read(_ id: String) throws -> NoteContent { try vault.readNote(id: id) }
 
     func create(title: String?, folder: String) throws -> NoteContent {
-        try gate.write { try vault.createNote(title: title, folder: folder) }
+        changing()
+        return try gate.write { try vault.createNote(title: title, folder: folder) }
     }
 
     func save(_ id: String, text: String, baseHash: String) throws -> SaveResult {
-        try gate.write { try vault.saveNote(id: id, text: text, baseHash: baseHash) }
+        changing()
+        return try gate.write { try vault.saveNote(id: id, text: text, baseHash: baseHash) }
     }
 
     func rename(_ id: String, to title: String) throws -> NoteMeta {
+        changing()
         try refuseIfHeld(id)
         return try gate.write { try vault.renameNote(id: id, newTitle: title) }
     }
 
     func move(_ id: String, to destination: String) throws -> NoteMeta {
+        changing()
         try refuseIfHeld(id)
         return try gate.write { try vault.moveNote(id: id, destination: destination) }
     }
@@ -215,6 +246,41 @@ final class NoteStore: NoteStoring {
         return file
     }
 
+    /// Writes a note removed by sync back where it was, as an ordinary new file with the same bytes. Never over
+    /// anything, and never through a link.
+    func restoreRemoved(_ path: String, data: Data) throws {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let name = parts.last, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        changing()
+        try gate.write {
+            var folder = paths.library
+            for part in parts.dropLast() {
+                folder.append(path: part)
+                if (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            // Written beside it and moved into place: whole or not at all, and a move never replaces.
+            let temporary = folder.appending(path: ".cp-tmp-\(UUID().uuidString)")
+            try data.write(to: temporary)
+            do {
+                try FileManager.default.moveItem(at: temporary, to: folder.appending(path: name))
+            } catch {
+                try? FileManager.default.removeItem(at: temporary)
+                throw error
+            }
+        }
+    }
+
+    /// The hash the core would give a note at this path, or nil when there is no such note.
+    func hash(at path: String) -> String? {
+        ((try? vault.searchNotes(query: "")) ?? []).first { $0.meta.path == path }
+            .flatMap { try? vault.readNote(id: $0.meta.id).hash }
+    }
+
     func readRoles() throws -> String {
         let file = try checkedRolesFile()
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return "" }
@@ -226,6 +292,7 @@ final class NoteStore: NoteStoring {
     }
 
     func saveRoles(_ text: String) throws {
+        changing()
         let file = try checkedRolesFile()
         try gate.write {
             try FileManager.default.createDirectory(
@@ -234,7 +301,61 @@ final class NoteStore: NoteStoring {
         }
     }
 
+    // MARK: The sync's dates (contract 9.12)
+    // Written only inside the sync's hold, and never counted as something unsent.
+
+    // The next four are for the sync's own steps: only inside `LibraryGate.writeInHold`, which holds the lease.
+
+    /// False when the path, or a folder on the way to it, is a link.
+    nonisolated static func isPlain(_ path: String, in library: URL) -> Bool {
+        var url = library
+        for part in path.split(separator: "/") {
+            url.append(path: String(part))
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                return false
+            }
+        }
+        return true
+    }
+
+    nonisolated static func writeSyncFile(_ path: String, in library: URL, _ data: Data) throws {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        let file = library.appending(path: path)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+
+    nonisolated static func removeSyncFile(_ path: String, in library: URL) throws {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        try FileManager.default.removeItem(at: library.appending(path: path))
+    }
+
+    /// Sets a file's last edited date and nothing else, only while it holds the bytes `hash` names. The file is
+    /// opened once, so one that another app puts in its place never gets the date. False when the bytes differ.
+    nonisolated static func setFileDate(
+        _ path: String, in library: URL, _ date: Date, ifHash hash: String, beforeSetting: () -> Void = {}
+    ) throws -> Bool {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        let file = library.appending(path: path).path(percentEncoded: false)
+        let descriptor = open(file, O_RDONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard Digest.hex(try handle.readToEnd() ?? Data()) == hash else { return false }
+        beforeSetting()
+        let time = date.timeIntervalSince1970
+        let whole = time.rounded(.down)
+        // The access date stays; the last edited date is set.
+        let times = [
+            timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+            timespec(tv_sec: Int(whole), tv_nsec: Int((time - whole) * 1_000_000_000)),
+        ]
+        guard futimens(descriptor, times) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        return true
+    }
+
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
+        changing()
         if let reason = holds(from, true, false) { throw SyncHold(reason: reason) }
         return try gate.write { try vault.moveFolder(from: from, toParent: toParent, newName: name).newPath }
     }
@@ -372,13 +493,20 @@ final class NoteStore: NoteStoring {
 
     func delete(_ id: String) throws -> DeletedNote {
         try refuseIfHeld(id, deletion: true)
-        return try gate.write { try vault.deleteNote(id: id) }
+        changing()
+        let gone = try? vault.readNote(id: id)
+        let deleted = try gate.write { try vault.deleteNote(id: id) }
+        if let gone { didDelete(gone.meta.path, gone.hash) }
+        return deleted
     }
 
     func listDeleted() throws -> [DeletedNote] { try vault.listDeleted() }
 
     func restore(_ deletionId: String) throws -> NoteMeta {
-        try gate.write { try vault.restoreDeleted(deletionId: deletionId) }
+        changing()
+        let meta = try gate.write { try vault.restoreDeleted(deletionId: deletionId) }
+        didRestore(meta.path)
+        return meta
     }
 
     func purge(_ deletionId: String) throws {

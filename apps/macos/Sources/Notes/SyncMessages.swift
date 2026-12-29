@@ -3,6 +3,26 @@ import Foundation
 
 /// What the person is told. Never built from an error's own text, which can carry a name or a secret.
 enum SyncMessages {
+    static let signInCancelled = "Sign-in cancelled. Nothing was connected."
+    static let bothKept = "This note also changed on another device. Both versions were kept."
+    static let cameBack =
+        "A note you deleted came back. It was kept, and Sync automatically is now off on this Mac."
+    static let removedElsewhere = "This note was deleted on another device."
+    static let removedGone = "That note is no longer in Removed by sync."
+    static let restoreFailed = "The note was not restored."
+    static func nameTaken(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return
+            "A note named \((name as NSString).deletingPathExtension) already exists. Rename it, then restore."
+    }
+    static func providerWait(_ until: Date) -> String {
+        "GitHub asked to wait until \(until.formatted(date: .omitted, time: .shortened))."
+    }
+    static func waiting(_ count: Int) -> String {
+        "Sync is waiting for you: \(count) \(count == 1 ? "note" : "notes") would be deleted"
+    }
+    static let checking = "Checking for newer notes"
+
     static let signInAgain = "Sign in again."
     static let beforeDeletion = "Sync once first, so this deletion reaches your other devices."
     static let beforeChange = "Sync once first, so this change reaches your other devices."
@@ -41,7 +61,7 @@ enum SyncMessages {
         case .PublicRepoRejected: "That repository is public. Use a private repository."
         case .FileTooLarge: "A note is too large to sync."
         case .FolderNameConflict: "That place is already used by another app."
-        case .InvalidConfig: "Check the connection details and try again."
+        case .InvalidConfig(let field): invalidDetail(field)
         case .NotConnected: notConnected
         case .Cancelled: cancelled
         case .CorruptMetadata: "The shared copy's sync records are damaged. Nothing was changed."
@@ -49,6 +69,23 @@ enum SyncMessages {
         case .LocalCleanupFailed: "Some sync data could not be removed from this Mac."
         case .ProviderError: "GitHub returned an error. Try again later."
         @unknown default: failed
+        }
+    }
+
+    /// Which detail PSC refused. `field` is one of PSC's own names, never what was typed.
+    static func invalidDetail(_ field: String) -> String {
+        switch field {
+        case "github_repository":
+            "The repository owner or name is not valid. Use only letters, digits, - _ and ., not a web address."
+        case "github_branch": "The branch name is not valid."
+        case "provider_client_ids": "The GitHub App client ID was not accepted."
+        case "device_label": "Enter a name for this Mac."
+        case "app_folder_name":
+            "This repository already holds Commonplace notes under a different folder name. Use another repository or branch."
+        // Named only if it has the shape of a PSC name, so no other text can reach the screen.
+        case _ where field.allSatisfy { $0 == "_" || ("a"..."z").contains($0) }:
+            "This is a problem in Commonplace, not in what you typed. Please report it with this name: \(field)."
+        default: "This is a problem in Commonplace, not in what you typed. Please report it."
         }
     }
 

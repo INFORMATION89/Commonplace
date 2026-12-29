@@ -49,6 +49,8 @@ extension NotesModel {
     }
 
     func answerMention(_ request: MentionRequest) async {
+        // Choosing a note can write its id line, so it goes ahead of an automatic sync (contract 9.4).
+        if case .mention = request { await goFirst() }
         await enqueue {
             switch request {
             case .find(let session, let request, let query):

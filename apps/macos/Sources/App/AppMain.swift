@@ -51,11 +51,23 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       made.showWindow(nil)
       NSApp.activate()
       if let notes = library?.notes {
-        ReminderCenter.shared.attach(notes, starting: Task { await notes.start() })
+        let started = Task { await notes.start() }
+        ReminderCenter.shared.attach(notes, starting: started)
+        Task { [weak self] in
+          await started.value
+          self?.window?.sync?.startAutomatic()
+        }
         notes.tasksMayHaveChanged = { ReminderCenter.shared.sync() }
       }
       NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { if let notes = self?.library?.notes { Task { await notes.save() } } }
+        MainActor.assumeIsolated {
+          guard let self, let notes = self.library?.notes else { return }
+          Task {
+            await notes.save()
+            // Tried, with no promise: the Mac may sleep before it finishes.
+            await self.window?.sync?.model.auto.leaving { try? await Task.sleep(for: AppConfig.quitSendWait) }
+          }
+        }
       }
     #endif
   }
@@ -169,7 +181,12 @@ final class Evaluation: NSObject, NSApplicationDelegate {
     }
 
   func applicationDidBecomeActive(_ notification: Notification) {
-    if let notes = library?.notes { Task { await notes.refresh() } }
+    if let notes = library?.notes {
+      Task {
+        await notes.refresh()
+        await window?.sync?.model.auto.checkNow()
+      }
+    }
     #if !SELF_TEST
       ReminderCenter.shared.sync()
     #endif
@@ -192,6 +209,7 @@ final class Evaluation: NSObject, NSApplicationDelegate {
       // Closing the window is what asked to quit: cancelled, it needs a window to come back to.
       if !allowed { window?.showWindow(nil) }
       if !allowed, held != nil { window?.quickSticky?.reveal() }
+      if allowed { await window?.sync?.sendBeforeQuitting() }
       NSApp.reply(toApplicationShouldTerminate: allowed)
     }
     return .terminateLater

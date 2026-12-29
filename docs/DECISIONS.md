@@ -1093,7 +1093,7 @@ Model: Claude Opus 5.6
 
 ## D-139 — How automatic sync behaves (2026-12-26, owner decision)
 
-- **Decision.** [Sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10-not-built-yet). It applies once automatic sync is built and changes nothing for manual sync.
+- **Decision.** [Sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10). It applies once automatic sync is built and changes nothing for manual sync.
 - **What the owner chose.** Sync 30 seconds after typing stops, on opening, on returning and when the connection returns. A small check every minute. At most one automatic sync a minute, and longer waits when the provider asks. It starts after the first **Sync now**, with a switch on each device. Large deletions still wait for approval. A "Removed by sync" list. Quiet retries. Sections and notebooks sync. Both versions are kept, never merged.
 - **Wider than D-138.** The owner added one last sync when leaving the app ("Use all four"). Sync while the app is closed still waits for 1.1: the last sync gets one try, right after leaving.
 - **Added in the design,** marked ◇ there and approved when the owner said yes to merging it. The main ones: after a conflict your own text stays on screen; your actions stop an automatic sync instead of being refused; the app settles two versions of `roles.json` by itself; Android's last sync uses the system's job scheduler, so no dependency is added.
@@ -1174,5 +1174,15 @@ Model: Claude Opus 5.6
 - **Decision.** The owner chose "Test native now" over finishing Mac 1.0 first. New Mac 1.0 work waits for the trial: automatic sync and the final checks. Mentions, already built, can still merge.
 - **The trial.** A small separate Mac app on practice notes, using Apple's text system. It is compared with the current editor and never merged into the product.
 - **Not decided.** Whether to switch. D-003 stays in force until the owner has seen both. Windows and Android would each need their own native editor or keep the web one.
+
+Model: Claude Opus 5.6
+
+## D-145 — Keep each note's last edited date through sync (2026-12-28, owner decision)
+
+- **Why.** After the first real sync on the Mac, the owner saw that received notes had lost their edit date. Sync sends only the text, so each one showed the time it arrived, and sorting by last edited would be wrong on every new device.
+- **Asked.** A separate dates file, an "edited" line inside each note, or leaving it for after 1.0. The owner asked which is better long term, then chose: "yes, add the dates file to Mac 1.0".
+- **Decision.** One small file per device in `.commonplace/dates/`, tied to a note's exact bytes. Rules: [sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates).
+- **Not chosen.** A line inside each note travels with it and other apps can read it. But it changes the note on every edit, makes two devices disagree after the same edit, and gives older notes no date until they are edited again.
+- **Consequences.** PSC gets one more allowed folder. Android and Windows need the same rule before edits made there carry their date. Other Markdown apps do not see it.
 
 Model: Claude Opus 5.6

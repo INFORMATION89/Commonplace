@@ -76,6 +76,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
   var messages = MessageCenter() { didSet { installNotices() } }
   /// What the Undo in a message does.
   var undo: () async -> Void = {}
+  /// What a sync message offers: Review, Sign in again or Restore.
+  var noticeAction: (Notice.Action) -> Void = { _ in }
   /// What the button that shows a message's note does, and what it is called.
   var reveal: (String) async -> Void = { _ in }
   var showPlaceTitle: (String) -> String = { _ in "Show" }
@@ -206,7 +208,8 @@ final class EditorController: NSViewController, WKNavigationDelegate, WKScriptMe
     noticeHost = nil
     guard isViewLoaded else { return }
     let content = NSHostingView(rootView: NoticeBar(messages: messages, undo: { [weak self] in await self?.undo() },
-      reveal: { [weak self] in await self?.reveal($0) }, showPlaceTitle: { [weak self] in self?.showPlaceTitle($0) ?? "Show" }, present: { [weak self] in self?.presentNotice($0) }))
+      reveal: { [weak self] in await self?.reveal($0) },
+      act: { [weak self] in self?.noticeAction($0) }, showPlaceTitle: { [weak self] in self?.showPlaceTitle($0) ?? "Show" }, present: { [weak self] in self?.presentNotice($0) }))
     // The system's glass capsule (the standard material before macOS 26) around the line.
     let shell = Glass.shell(around: content, corner: Metric.noticeHeight / 2, fitsContent: true)
     let host = NoticeHost(around: shell, messages: messages)
@@ -717,9 +720,18 @@ private struct NoticeBar: View {
   let messages: MessageCenter
   let undo: () async -> Void
   let reveal: (String) async -> Void
+  let act: (Notice.Action) -> Void
   let showPlaceTitle: (String) -> String
   /// Hides the glass around it while there is nothing to say.
   let present: (Bool) -> Void
+
+  private static func title(_ action: Notice.Action) -> String {
+    switch action {
+    case .review: "Review"
+    case .signIn: "Sign in again"
+    case .restoreRemoved: "Restore"
+    }
+  }
 
   var body: some View {
     Group {
@@ -732,6 +744,16 @@ private struct NoticeBar: View {
             Button("Undo") { Task { await undo() } }
               .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
               .accessibilityIdentifier("undoDelete")
+          }
+          if let action = notice.action {
+            Button(Self.title(action)) {
+              messages.dismiss()
+              act(action)
+            }
+            .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(
+              Color.accentColor
+            )
+            .accessibilityIdentifier("syncMessageAction")
           }
           if let shown = notice.reveal {
             Button(showPlaceTitle(shown.folder)) {

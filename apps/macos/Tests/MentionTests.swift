@@ -49,6 +49,16 @@ import Testing
         #expect(rig.store.saves.isEmpty)
     }
 
+    @Test func choosingANoteGoesAheadOfAnAutomaticSync() async {
+        let rig = await rig()
+        var asked = 0
+        rig.model.goFirst = { asked += 1 }
+        await rig.model.answerMention(.find(session: rig.page.session!, request: 1, query: ""))
+        #expect(asked == 0)
+        await choose(rig)
+        #expect(asked == 1)
+    }
+
     @Test func aTargetThatHasItsIdIsNotWritten() async {
         let rig = await rig(targetHasId: true)
         await choose(rig)

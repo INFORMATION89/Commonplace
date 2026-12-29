@@ -12,7 +12,7 @@ import Testing
 // No network, no GitHub and no real keychain.
 
 /// A keychain in memory.
-private final class FakeSecrets: SecretStore, @unchecked Sendable {
+final class FakeSecrets: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     /// Returned for any account that has nothing of its own.
@@ -40,7 +40,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 }
 
 /// Holds whoever waits until the test opens it.
-@MainActor private final class Latch {
+@MainActor final class Latch {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var isOpen = false
     private(set) var reached = false
@@ -57,12 +57,12 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
     }
 }
 
-@MainActor private func until(_ condition: () -> Bool) async {
+@MainActor func until(_ condition: () -> Bool) async {
     for _ in 0..<3000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     #expect(condition())
 }
 
-@MainActor private final class Device {
+@MainActor final class Device {
     let paths: AppPaths
     let store: NoteStore
     let page = FakePage()
@@ -146,7 +146,7 @@ private final class FakeSecrets: SecretStore, @unchecked Sendable {
 }
 
 /// Temporary libraries and the shared folder they meet in.
-@MainActor private final class World {
+@MainActor final class World {
     let root: URL
     let shared: URL
     /// A second shared copy, somewhere else.
@@ -1240,5 +1240,26 @@ private final class OtherWriter: Sendable {
             uploaded: 0, downloaded: 0, deleted: 0, renamed: 0, conflicts: [], unsupportedFiles: [],
             unavailableFiles: [], unexpectedMetadata: [], pendingDeletions: [], staleFullReconcile: stale,
             incompleteListing: incomplete, error: nil, nextSuggestedSyncAt: nil)
+    }
+
+    @Test(arguments: [
+        ("github_repository", "repository owner or name"),
+        ("github_branch", "branch name"),
+        ("provider_client_ids", "client ID"),
+        ("device_label", "name for this Mac"),
+        ("app_folder_name", "different folder name"),
+        ("data_dir", "not in what you typed. Please report it with this name: data_dir."),
+    ])
+    func aRefusedDetailIsNamed(field: String, says: String) {
+        #expect(SyncMessages.describe(.InvalidConfig(field: field)).contains(says))
+    }
+
+    @Test func pastedLookAlikesAreCleaned() {
+        var typed = SyncSettings()
+        typed.owner = "\u{FEFF}some\u{2011}one\u{200B}\u{00A0}"
+        typed.branch = "notes\u{2013}old\u{200B}"
+        let clean = typed.trimmed()
+        #expect(clean.owner == "some-one")
+        #expect(clean.branch == "notes\u{2013}old")
     }
 }

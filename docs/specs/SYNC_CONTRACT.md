@@ -217,9 +217,9 @@ Known differences: Android does not have a killed-process test for an interrupte
 ## 8. What AL-4 does not promise
 
 > **Note (2026-12-26, D-138, D-139).** Automatic sync is in the 1.0 scope and
-> designed in [section 9](#9-automatic-sync-mac-and-android-10-not-built-yet).
-> Until it is built, sections 1 to 8 apply as written, including no automatic
-> sync. If you are building manual sync, skip section 9.
+> designed in [section 9](#9-automatic-sync-mac-and-android-10).
+> It is built on the Mac. On Android, sections 1 to 8 apply as written, including
+> no automatic sync. If you are building manual sync, skip section 9.
 
 - Automatic or background sync.
 - Recovery of a remotely-deleted note on the receiving device through the UI.
@@ -227,9 +227,9 @@ Known differences: Android does not have a killed-process test for an interrupte
 - Protection from other programs writing into `Library`. It is app-private on both platforms.
 - Sync of attachments.
 
-## 9. Automatic sync (Mac and Android 1.0, not built yet)
+## 9. Automatic sync (Mac and Android 1.0)
 
-**Applies only to the PR that builds automatic sync, once every item in 9.10 is done.** Until then, sections 1 to 8 are the whole contract. Windows stays manual. Where this section differs from 1 to 8, it wins for automatic syncs only; **Sync now** keeps its rules.
+**Built on the Mac, not on Android.** It applies to an app once that app has built it and every item in 9.10 is done. On the Mac, real GitHub (item 1) and the owner's checklist (item 4) are still open. Otherwise sections 1 to 8 are the whole contract. Windows stays manual. Where this section differs from 1 to 8, it wins for automatic syncs only; **Sync now** keeps its rules.
 
 The owner chose these rules on 2026-12-26 ([D-139](../DECISIONS.md#d-139--how-automatic-sync-behaves-2026-12-26-owner-decision)). A rule marked **◇** was added while writing the design, and the owner approved it with the merge.
 
@@ -366,3 +366,31 @@ The timing, the last sync, deletions and roles are testing level 3: one test for
 | Connect and wait without pressing **Sync now** | No request is sent | Test |
 | GitHub asks for a wait | Nothing is sent until it ends; notes keep saving | Test |
 | Leave both apps open and untouched for an hour | No new commits | By hand |
+
+### 9.12 Last edited dates
+
+**Built on the Mac, not on Android** ([D-145](../DECISIONS.md#d-145--keep-each-notes-last-edited-date-through-sync-2026-12-28-owner-decision)). A note's last edited date is its file's date, and PSC sends only the bytes. A note that arrives therefore gets the time it arrived. On the Mac's first real sync, 28 received notes all showed that time.
+
+Each device writes one small file, `.commonplace/dates/<device>.json`, and reads everyone's. No note is changed.
+
+```json
+{ "format": 1, "edited": { "<SHA-256 of the note's bytes>": "2026-12-28T21:04:05Z" } }
+```
+
+- **`<device>`** is a random ID made on the device's first sync after it connects and kept in its private state. It is not the device's name. Disconnecting drops it.
+- **The date belongs to exact bytes,** not to a path. A rename or move keeps it, and an edit in another app, which changes the bytes, makes the old date stop matching by itself.
+- **Before a sync,** inside its hold: a note whose bytes have no date in any file is added to this device's own file with the file's date. A device never writes another device's file.
+- **After a sync,** still inside the hold: a note file whose bytes have a date gets that date. Only the file's date is set, through the app's one writer and only if the bytes are still the ones read. Conflict copies follow the same rule.
+- **Two dates for the same bytes:** the earlier one. An arrival time is always later than the edit. So undoing back to a text that already has a date also brings back its date.
+- **A date in the future** is ignored.
+- **Dates never start a sync** and never count as something unsent. They travel with the next one.
+- **Clean-up** happens only when the device adds a date to its own file: entries that match no note here are dropped then.
+- **A missing, damaged or newer-format file** is ignored and the file's own date is shown. A device rebuilds only its own file, and only if it is damaged or missing. It never rewrites a newer format.
+- **A conflict copy of a dates file** can only come from a copied Mac or a restored backup. The app joins both, keeps the earlier dates, removes the copy and never shows it as a conflict.
+- **Edits from an app without this rule** show the time they arrived. Android and Windows need the same rule and a PSC version that has the addition below.
+
+**PSC needs one addition:** beside the one extra file (9.7), one extra folder by exact path. Only `.json` files directly inside it sync, with their conflict copies. They do not count toward the deletion limit and are not listed as removed notes.
+
+Known limits: the file grows by about 100 bytes a note, which may need splitting for a very large library. Two different files with identical bytes share the earlier date. Dates already lost cannot be brought back.
+
+Testing level 3, with one test for each: a received note keeps its date; a renamed one does too; a note edited on the other side gets the new date; notes from before this rule are covered on the first sync; a damaged file changes nothing; text and bytes are never touched; a sync that only sets dates sends nothing on the next one; two open devices with nothing to send make no commits.

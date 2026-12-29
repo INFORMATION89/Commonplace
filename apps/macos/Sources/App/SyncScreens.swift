@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import SwiftUI
 
 /// The sync questions and sheets. What they say and decide is in SyncScreenModel.
@@ -22,6 +23,69 @@ import SwiftUI
 
   /// The window the person is in: Settings when it is in front, else the main one.
   private var front: NSWindow? { NSApp.keyWindow.flatMap { $0.canBecomeMain ? $0 : nil } ?? window?.window }
+
+  private var ticking: Task<Void, Never>?
+  private var network: NWPathMonitor?
+
+  /// Starts automatic sync, once the library is open. Nothing is sent until the person has turned it on (9.3).
+  func startAutomatic() {
+    let auto = model.auto
+    let notes = model.notes
+    auto.personBusy = { [weak notes] in
+      if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) {
+        return true
+      }
+      guard let notes else { return false }
+      if notes.taskDraft != nil || !notes.taskRenames.isEmpty { return true }
+      return await notes.titleIsHalfTyped()
+    }
+    model.sync.announceConflicts()
+    ticking = Task {
+      await auto.checkNow()
+      while !Task.isCancelled {
+        try? await Task.sleep(for: AppConfig.autoTick)
+        await auto.tick()
+      }
+    }
+    let network = NWPathMonitor()
+    var connected = true
+    network.pathUpdateHandler = { path in
+      MainActor.assumeIsolated {
+        let now = path.status == .satisfied
+        if now, !connected { Task { await auto.checkNow() } }
+        connected = now
+      }
+    }
+    network.start(queue: .main)
+    self.network = network
+  }
+
+  static func sendingQuestion() -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = "Sending your last changes"
+    alert.informativeText =
+      "Your notes are saved on this Mac. What is not sent now is sent the next time Commonplace opens."
+    alert.addButton(withTitle: "Quit Now")
+    return alert
+  }
+
+  /// Quitting with something unsent: one last sync, for up to ten seconds or until Quit Now.
+  func sendBeforeQuitting() async {
+    guard model.sync.mayStart(leaving: true), model.sync.hasUnsent, let window, let parent = window.window
+    else { return }
+    window.showWindow(nil)
+    let alert = Self.sendingQuestion()
+    let pressed = Task { _ = await alert.beginSheetModal(for: parent) }
+    await model.auto.leaving {
+      let timer = Task {
+        try? await Task.sleep(for: AppConfig.quitSendWait)
+        if !Task.isCancelled { parent.endSheet(alert.window) }
+      }
+      await pressed.value
+      timer.cancel()
+    }
+    parent.endSheet(alert.window)
+  }
 
   var commandTitle: String { model.isSyncing ? "Stop Syncing" : "Sync Now" }
 
@@ -106,6 +170,19 @@ import SwiftUI
       model.reload()
       // Still connected: said where the person can see it, whichever window asked.
       if model.settings != nil { report(result.message) }
+    }
+  }
+
+  /// What a sync message offers.
+  func act(_ action: Notice.Action) {
+    switch action {
+    case .review: reviewConflicts()
+    case .signIn:
+      window?.showSettings(.sync)
+      if let settings = model.settings, !model.isConnecting {
+        Task { await model.connect(settings, createNew: false) }
+      }
+    case .restoreRemoved(let id): Task { await model.restoreRemoved(id) }
     }
   }
 
@@ -264,14 +341,24 @@ struct SyncSettingsView: View {
       (owner, repository, branch) = (start.owner, start.repository, start.branch)
       (clientId, device) = (start.clientId, start.deviceLabel)
     }
+    .onChange(of: model.code) {
+      if model.code != nil { AccessibilityNotification.Announcement("Waiting for GitHub").post() }
+    }
+    .onChange(of: model.isConnecting) {
+      if !model.isConnecting { AccessibilityNotification.Announcement(model.message ?? "Connected").post() }
+    }
   }
 
   @ViewBuilder private var connectForm: some View {
     Section("Connect to GitHub") {
       TextField("Repository owner", text: $owner)
+        .autocorrectionDisabled()
       TextField("Repository name", text: $repository)
+        .autocorrectionDisabled()
       TextField("Branch", text: $branch, prompt: Text("Empty for the default"))
+        .autocorrectionDisabled()
       TextField("GitHub App client ID", text: $clientId)
+        .autocorrectionDisabled()
       Text("Shown as “Client ID” on your GitHub App’s settings page on GitHub.")
         .font(.caption).foregroundStyle(.secondary)
       TextField("Name of this Mac", text: $device)
@@ -289,11 +376,20 @@ struct SyncSettingsView: View {
     if model.isConnecting {
       if let code = model.code {
         LabeledContent("Enter this code on GitHub") {
-          Text(code.code).font(.title2.monospaced()).textSelection(.enabled)
+          HStack {
+            Text(code.code).font(.title2.monospaced()).textSelection(.enabled)
+            Button("Copy") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(code.code, forType: .string)
+            }
+            .accessibilityLabel("Copy code")
+          }
         }
+        Button("Open GitHub") { NSWorkspace.shared.open(code.page) }
         HStack {
-          Button("Open GitHub") { NSWorkspace.shared.open(code.page) }
-          Text("This window finishes by itself.").foregroundStyle(.secondary)
+          ProgressView().controlSize(.small).accessibilityHidden(true)
+          Text("Waiting for GitHub. This can take a few seconds after you enter the code.")
+            .foregroundStyle(.secondary)
         }
       } else {
         HStack {
@@ -309,11 +405,20 @@ struct SyncSettingsView: View {
   }
 
   @ViewBuilder private func connected(_ settings: SyncSettings) -> some View {
-    Section("Connected") {
+    Section {
       LabeledContent("Repository", value: "\(settings.owner)/\(settings.repository)" + (settings.branch.isEmpty ? "" : " (branch \(settings.branch))"))
       LabeledContent("This Mac", value: settings.deviceLabel)
       LabeledContent("Last successful sync", value: settings.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
       LabeledContent("Last result", value: model.isSyncing ? "Syncing…" : settings.lastResult ?? "None yet")
+      if settings.lastSync == nil, !model.isSyncing, !model.needsSignIn {
+        Text("Press Sync now to send your notes.")
+      }
+    } header: {
+      if model.needsSignIn {
+        Text("Connected")
+      } else {
+        Label("Connected", systemImage: "checkmark.circle.fill")
+      }
     }
     if model.needsSignIn || model.isConnecting {
       Section("Sign in again") { signIn { Task { await model.connect(settings, createNew: false) } } }
@@ -322,6 +427,16 @@ struct SyncSettingsView: View {
       Section {
         LabeledContent("Conflicts to review", value: model.conflicts.count.formatted())
         Button("Review conflicts") { screens.reviewConflicts() }
+      }
+    }
+    Section {
+      Toggle(
+        "Sync automatically",
+        isOn: Binding(get: { model.automatic }, set: { model.sync.setAutomatic($0) }))
+      if let line = model.statusLine { Text(line).foregroundStyle(.secondary) }
+    } footer: {
+      if model.automatic, model.sync.state.armed != true {
+        Text("Starts after your next Sync now finishes.").foregroundStyle(.secondary)
       }
     }
     Section {

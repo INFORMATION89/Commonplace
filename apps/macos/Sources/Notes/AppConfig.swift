@@ -96,6 +96,34 @@ enum AppConfig {
     static let syncIgnoredNames = [
         ".DS_Store", "Thumbs.db", "desktop.ini", "~$*", "*.tmp", ".~lock.*", ".cp-tmp-*",
     ]
+    /// The one file synced besides notes, relative to the library.
+    static var syncExtraFile: String { "\(appFolder)/\(rolesFile)" }
+    /// Each device's file of last edited dates (9.12): the folder synced besides the notes.
+    static var syncDatesFolder: String { "\(appFolder)/dates" }
+    static let syncDatesFormat = 1
+    /// What PSC puts in the name of a conflict copy.
+    static let syncCopyMark = " (conflict "
+    /// Sizes, dates and hashes of note files as last seen, so a sync does not read them all. This Mac only.
+    static let syncDatesCacheFile = "sync-dates-cache.json"
+    static let syncStateFile = "sync-state.json"
+    static let syncHistoryFile = "sync-history.json"
+    static let syncRolesBaseFile = "sync-roles-base.json"
+    static let syncHistoryLimit = 500
+
+    // MARK: Automatic sync (docs/specs/SYNC_CONTRACT.md section 9)
+
+    static let autoAfterChange: TimeInterval = 30
+    static let autoCheckEvery: TimeInterval = 60
+    static let autoUnsentLongest: TimeInterval = 120
+    static let autoTypingPause: TimeInterval = 5
+    static let autoStartGap: TimeInterval = 60
+    /// The wait after a failure with no wait named: the first, doubled each time, up to the longest.
+    static let autoRetryFirst: TimeInterval = 60
+    static let autoRetryLongest: TimeInterval = 30 * 60
+    /// How often the app looks at whether anything is due.
+    static let autoTick: Duration = .seconds(1)
+    /// How long quitting waits for the last changes to be sent.
+    static let quitSendWait: Duration = .seconds(10)
     static let keychainService = "org.commonplace.mac.evaluation.github"
 
     /// Where the last open note and place are kept (this Mac only, never in the library).
