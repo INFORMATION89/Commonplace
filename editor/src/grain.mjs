@@ -1,5 +1,5 @@
 // Paper grain (D-109 addendum): fine, still specks drawn here, one tile repeating every 128 pt.
-export const tile = 128;
+const tile = 128;
 
 // How strong each speck is, 0 to 1: most are barely there. The same tile every time.
 export function specks(size = tile) {
@@ -37,6 +37,7 @@ export function paintGrain(root, tone) {
   draw(tone, Math.max(1, Math.round(globalThis.devicePixelRatio || 1))).then(image => {
     if (!image || wanted.get(root) !== tone) return;
     root.style.setProperty("--grain", image);
+    root.style.setProperty("--grain-size", tile + "px");
     root.setAttribute("data-grain", "");
   });
 }

@@ -53,7 +53,7 @@ export function quietRoles(palette, scheme, chosen) {
 
 // A sticky's page (LIBRARY_UI): its paper's hue at a light lightness and chroma, Quick Sticky a little stronger.
 // `share` scales the paper's own chroma, so a pale paper still differs between the two.
-export const stickyTone = Object.freeze({
+const stickyTone = Object.freeze({
   open: { light: { l: 0.958, c: 0.04, share: 0.8 }, dark: { l: 0.265, c: 0.03, share: 0.7 } },
   quick: { light: { l: 0.938, c: 0.062, share: 1.2 }, dark: { l: 0.29, c: 0.045, share: 1.05 } },
 });
@@ -77,7 +77,7 @@ export function stickyRoles(palette, treatment, scheme, manual, { paper: hex, st
 // A notebook's page (LIST_AND_CANVAS, notebook color on the page), from its two cover colours: in light a pale
 // tint of the lighter one under the darker one's ink, in dark the reverse. `chroma` holds vivid colours back, so a
 // yellow sticky still stands out. The tint is weakened, then dropped, rather than let any text role miss its ratio.
-export const notebookTone = Object.freeze({
+const notebookTone = Object.freeze({
   light: Object.freeze({ base: "#ffffff", share: 0.21, chroma: 0.018 }),
   dark: Object.freeze({ base: "#171717", share: 0.13 }),
   strengths: Object.freeze([1, 0.5]),

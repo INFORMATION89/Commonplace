@@ -245,9 +245,30 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
     private static func same(_ value: String, _ expected: String) async {
       expect(value == expected, "expected \(String(reflecting: expected)), found \(String(reflecting: value))")
     }
-    /// The first words fully visible below the toolbar.
-    private static func topLine() async -> String {
-      await js("(() => { const c = document.querySelector('.cm-content').getBoundingClientRect(); const r = document.caretRangeFromPoint(c.left + c.width / 2, \(web.safeAreaInsets.top + 30)); return (r?.startContainer.parentElement.closest('.cm-line')?.textContent ?? '').slice(0, 40); })()") as? String ?? ""
+    /// The first row of text below the toolbar, which is the row the page keeps in place (editor.mjs, `anchor`):
+    /// its paragraph's first words, the character it starts at, and how far below the toolbar it is.
+    private static func readingRow() async -> (line: String, at: Int, top: Double) {
+      let found = await js("""
+        (() => { const bar = \(coveredTopScript) || 0, r = document.createRange();
+          for (const line of document.querySelectorAll('.cm-line')) {
+            const walk = document.createTreeWalker(line, 4); let at = 0;
+            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+              for (let i = 0; i < node.length; i++, at++) { r.setStart(node, i); r.setEnd(node, i + 1);
+                const box = r.getBoundingClientRect(); if (box.width && box.bottom > bar) return [line.textContent.slice(0, 40), at, box.top - bar]; } } }
+          return null; })()
+        """) as? [Any] ?? []
+      return (found.first as? String ?? "", (found.dropFirst().first as? NSNumber)?.intValue ?? 0, (found.last as? NSNumber)?.doubleValue ?? 0)
+    }
+    /// How far below the toolbar that character is now.
+    private static func top(of row: (line: String, at: Int, top: Double)) async -> Double {
+      let quoted = String(decoding: (try? JSONEncoder().encode(row.line)) ?? Data("\"\"".utf8), as: UTF8.self)
+      return (await js("""
+        (() => { const line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent.slice(0, 40) === \(quoted)); if (!line) return null;
+          const walk = document.createTreeWalker(line, 4); let at = \(row.at), node = walk.nextNode();
+          while (node && at >= node.length) { at -= node.length; node = walk.nextNode(); }
+          if (!node) return null; const r = document.createRange(); r.setStart(node, at); r.setEnd(node, at + 1);
+          return r.getBoundingClientRect().top - (\(coveredTopScript) || 0); })()
+        """) as? NSNumber)?.doubleValue ?? -10_000
     }
     private static func drag(_ from: CGPoint, _ to: CGPoint) async {
       mouse(.leftMouseDown, from)
@@ -641,23 +662,23 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         _ = await js("scrollTo(0, 3000); 1")
         await pause(200)
         let width = web.bounds.width
-        let line = await topLine()
-        expect(!line.isEmpty, "no line of text was read below the toolbar")
-        model.run("outline")
+        let row = await readingRow()
+        expect(!row.line.isEmpty, "no line of text was read below the toolbar")
+                model.run("outline")
         await pause(600)
         expect(web.bounds.width <= width - Metric.inspector.minimum, "the inspector covers the text")
-        let open = await topLine()
-        expect(open == line, "opening the inspector moved the text: \(line) | \(open)")
+        let open = await top(of: row)
+        expect(abs(open - row.top) <= 2, "opening the inspector moved the text: \(row.top) then \(open)")
         model.run("outline")
         await pause(600)
-        let closed = await topLine()
-        expect(web.bounds.width == width && closed == line, "closing the inspector moved the text: \(line) | \(closed)")
+        let closed = await top(of: row)
+        expect(web.bounds.width == width && abs(closed - row.top) <= 2, "closing the inspector moved the text: \(row.top) then \(closed)")
         expect(window.editor.hasFocus, "the keyboard did not return to the text")
         let frame = window.window!.frame
         window.window!.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 620, height: frame.height), display: true)
         await pause(400)
-        let narrow = await topLine()
-        expect(narrow == line, "resizing moved the text: \(line) | \(narrow)")
+        let narrow = await top(of: row)
+        expect(abs(narrow - row.top) <= 2, "resizing moved the text: \(row.top) then \(narrow)")
         model.run("outline")
         await pause(400)
         expect(window.inspector.isCollapsed && window.popover?.isShown == true, "a narrow window did not use a popover")
@@ -814,27 +835,21 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         await load((0..<60).map { "Paragraph \($0) " + String(repeating: "lorem ipsum dolor sit amet ", count: 12) }.joined(separator: "\n\n"))
         _ = await js("scrollTo(0, 2000); 1")
         await pause(300)
-        let script = """
-          (() => { const line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent && l.getBoundingClientRect().bottom > 0),
-            r = document.createRange(), n = document.createTreeWalker(line, 4).nextNode(); r.setStart(n, 0); r.setEnd(n, 1);
-            return [line.textContent.slice(0, 14), r.getBoundingClientRect().top]; })()
-          """
-        let before = await js(script) as? [Any] ?? []
+        let before = await readingRow()
+        expect(!before.line.isEmpty, "no line of text was read below the toolbar")
         for value in ["tight", "loose", "regular"] {
           await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
           await pause(300)
-          let now = await js(script) as? [Any] ?? []
-          expect(now.first as? String == before.first as? String && abs((now.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-            "\(value) moved the reading place: \(before) then \(now)")
+          let now = await top(of: before)
+          expect(abs(now - before.top) <= 2, "\(value) moved the reading place: \(before) then \(now)")
         }
         // A slider sends many small changes. Their roundings must not add up.
         for value in Array(repeating: ["tight", "regular", "loose"], count: 12).flatMap({ $0 }) {
           await model.call("style", ["scope": "document", "property": "lineSpacing", "value": value])
         }
         await pause(300)
-        let dragged = await js(script) as? [Any] ?? []
-        expect(dragged.first as? String == before.first as? String && abs((dragged.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-          "a slider drag moved the reading place: \(before) then \(dragged)")
+        let dragged = await top(of: before)
+        expect(abs(dragged - before.top) <= 2, "a slider drag moved the reading place: \(before) then \(dragged)")
         // The column travels through the stops instead of jumping, and the reading place is kept.
         if await js("matchMedia('(prefers-reduced-motion: reduce)').matches") as? Bool == true {
           print("  NOT RUN: Reduce Motion is on, so the column does not glide")
@@ -857,9 +872,8 @@ if !NSApp.isActive || window.window?.isKeyWindow != true { fail("These checks ne
         func number(_ index: Int) -> Double { (glide.indices.contains(index) ? glide[index] as? NSNumber : nil)?.doubleValue ?? -1 }
         expect(number(0) >= 3, "the column jumped instead of gliding: \(glide)")
         expect(number(1) < number(2), "the column did not widen its margins: \(glide)")
-        let settled = await js(script) as? [Any] ?? []
-        expect(settled.first as? String == before.first as? String && abs((settled.last as? Double ?? 0) - (before.last as? Double ?? 99)) <= 2,
-          "the column moved the reading place: \(before) then \(settled)")
+        let settled = await top(of: before)
+        expect(abs(settled - before.top) <= 2, "the column moved the reading place: \(before) then \(settled)")
         await model.call("style", ["scope": "document", "property": "column", "value": NSNull()])
         // Let the last glide finish so nothing of it runs during the next check.
         await pause(400)

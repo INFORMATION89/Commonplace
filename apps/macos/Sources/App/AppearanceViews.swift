@@ -855,15 +855,16 @@ enum PreviewFont {
   /// The upright, regular-weight face of each family in the page's `@font-face` rules.
   private static func load() -> [String: CTFontDescriptor] {
     guard let url = Bundle.main.url(forResource: "index", withExtension: "html"),
-      let page = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+      // Bytes, not a String: searching the page's few megabytes as text held the main thread for half a second.
+      let page = try? Data(contentsOf: url) else { return [:] }
     var found: [String: CTFontDescriptor] = [:]
     for (id, name) in names {
       for weight in ["400", "200 900"] {
         let rule = "@font-face{font-family:\"\(name)\";font-weight:\(weight);font-style:normal;"
-        guard let head = page.range(of: rule),
-          let start = page.range(of: "base64,", range: head.upperBound..<page.endIndex),
-          let end = page.range(of: ")", range: start.upperBound..<page.endIndex),
-          let data = Data(base64Encoded: String(page[start.upperBound..<end.lowerBound])),
+        guard let head = page.range(of: Data(rule.utf8)),
+          let start = page.range(of: Data("base64,".utf8), in: head.upperBound..<page.endIndex),
+          let end = page.range(of: Data(")".utf8), in: start.upperBound..<page.endIndex),
+          let data = Data(base64Encoded: page[start.upperBound..<end.lowerBound]),
           var face = CTFontManagerCreateFontDescriptorFromData(data as CFData) else { continue }
         // A variable font opens at its lightest weight: ask for regular.
         if weight != "400" { face = CTFontDescriptorCreateCopyWithVariation(face, NSNumber(value: 0x7767_6874), 400) }
