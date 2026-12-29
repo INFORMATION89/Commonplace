@@ -1176,3 +1176,13 @@ Model: Claude Opus 5.6
 - **Not decided.** Whether to switch. D-003 stays in force until the owner has seen both. Windows and Android would each need their own native editor or keep the web one.
 
 Model: Claude Opus 5.6
+
+## D-145 — Keep each note's last edited date through sync (2026-12-28, owner decision)
+
+- **Why.** After the first real sync on the Mac, the owner saw that received notes had lost their edit date. Sync sends only the text, so each one showed the time it arrived, and sorting by last edited would be wrong on every new device.
+- **Asked.** A separate dates file, an "edited" line inside each note, or leaving it for after 1.0. The owner asked which is better long term, then chose: "yes, add the dates file to Mac 1.0".
+- **Decision.** One small file per device in `.commonplace/dates/`, tied to a note's exact bytes. Rules: [sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates).
+- **Not chosen.** A line inside each note travels with it and other apps can read it. But it changes the note on every edit, makes two devices disagree after the same edit, and gives older notes no date until they are edited again.
+- **Consequences.** PSC gets one more allowed folder. Android and Windows need the same rule before edits made there carry their date. Other Markdown apps do not see it.
+
+Model: Claude Opus 5.6

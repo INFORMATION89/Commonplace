@@ -28,7 +28,8 @@ Left to do, in this order:
 3. Sync note text through PSC with **Sync now**, Markdown notes only.
 4. `@` note mentions. The owner sees the safety plan before anything is built.
 5. Sync by itself while the app is open ([D-138](DECISIONS.md#d-138--sync-by-itself-while-the-app-is-open-2026-12-26-owner-decision)).
-6. Full checks, then merge.
+6. Keep each note's last edited date through sync, added by the owner on 2026-12-28 ([D-145](DECISIONS.md#d-145--keep-each-notes-last-edited-date-through-sync-2026-12-28-owner-decision)).
+7. Full checks, then merge.
 
 ### Android 1.0
 
