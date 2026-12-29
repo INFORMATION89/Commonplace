@@ -162,6 +162,8 @@ enum Surface {
 
 /// Whether motion is skipped (Reduce Motion, or a test run on a locked screen that draws no animation frames).
 @MainActor enum Motion {
+  /// The longest a closing inspector waits for the page to paint before it slides anyway.
+  static let paintWait = Duration.milliseconds(250)
   /// A test run on a locked screen, where nothing is drawn and picture-taking never answers.
   static var unattended: Bool {
     #if SELF_TEST

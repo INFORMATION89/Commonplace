@@ -547,7 +547,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   }
   /// Slides the columns as one animation while the page keeps its web view's width. Slides that overlap settle it once, with the last.
   private var slides = 0
+  /// The inspector has been asked to slide and the page has not answered yet, so `isCollapsed` is still the old state.
+  private var inspectorWaiting = false
   private func slide(_ item: NSSplitViewItem, collapsing: Bool) {
+    // A second press before the slide starts would add the inspector's width twice.
+    if item === inspector, inspectorWaiting { return }
     slides += 1
     let width = item.viewController.view.frame.width
     let move = { [weak self] in
@@ -561,10 +565,20 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
       editor.slideSides(by: collapsing ? -width : width)
       return move()
     }
-    // A closing panel waits for the page to paint the width it is about to uncover.
+    // A closing panel waits for the page to paint the width it is about to uncover, but not for a page that never answers.
+    inspectorWaiting = true
+    let start = { [weak self] in
+      guard let self, inspectorWaiting else { return }
+      inspectorWaiting = false
+      move()
+    }
     Task {
       await editor.holdPageWidth(gaining: collapsing ? width : 0)
-      move()
+      start()
+    }
+    Task {
+      try? await Task.sleep(for: Motion.paintWait)
+      start()
     }
   }
   /// Hides or shows a column, animated unless Reduce Motion (or a test run on a locked screen) asks for none.

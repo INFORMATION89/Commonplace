@@ -227,6 +227,9 @@ export class Writing {
       this.schedule();
     };
     window.addEventListener("scroll", scrolled, { passive: true });
+    // The person moving on their own ends the place kept through a side ease.
+    for (const type of ["wheel", "keydown", "pointerdown"])
+      window.addEventListener(type, () => { this.sidePlace = null; }, { capture: true, passive: true });
     window.addEventListener("resize", scrolled);
     // A new width wraps the lines anew: put the row that was first in view back below the toolbar. It is the row
     // noted before the resizing began (`paint`), so a window dragged narrower and wider does not drift.
@@ -283,7 +286,10 @@ export class Writing {
   // Resolves when the page is at rest, so that the app can then change its width.
   cover(sizes) {
     const root = document.documentElement, main = document.querySelector("main");
-    const place = window.scrollY > 0 ? this.anchor() : null;
+    const { doc } = this.view.state;
+    // While the sides ease, the lines are still rewrapping: keep the place from before the first ease.
+    if (this.sideGlide == null || this.sidePlace?.doc !== doc)
+      this.sidePlace = window.scrollY > 0 ? { doc, place: this.anchor() } : null;
     const before = getComputedStyle(main), from = [before.marginLeft, before.marginRight];
     const sides = [covered.left, covered.right].join();
     const changed = setCovered(sizes);
@@ -296,11 +302,18 @@ export class Writing {
     const moved = [covered.left, covered.right].join() !== sides;
     const ease = moved && this.sided && !held && !still();
     this.sided = true;
+    // New sides end a running ease here, so that its timer cannot act on them later.
+    if (moved) {
+      clearTimeout(this.sideGlide);
+      this.sideGlide = null;
+      root.classList.remove("sides-moving");
+      this.settled?.(true);
+      this.settled = null;
+    }
     if (ease) {
       // Start from where the margins are now, then let go.
       root.style.setProperty("--from-left", from[0]);
       root.style.setProperty("--from-right", from[1]);
-      root.classList.remove("sides-moving");
       void main.offsetWidth;
       root.classList.add("sides-moving");
       void main.offsetWidth;
@@ -314,23 +327,24 @@ export class Writing {
       if (covered.right > 0) root.style.setProperty("--held-right", `max(0px, calc(100% - ${window.innerWidth - covered.right}px))`);
     };
     const settle = () => {
-      if (place) this.restore(place);
+      if (this.sidePlace?.doc === this.view.state.doc) this.restore(this.sidePlace.place);
+      this.sidePlace = null;
       this.publish();
     };
     this.view.requestMeasure();
     if (!ease) {
       if (moved) hold();
-      settle();
+      // A change of the top alone leaves a running ease to settle itself.
+      if (this.sideGlide == null) settle();
       return painted();
     }
     clearTimeout(this.columnGlide);
-    clearTimeout(this.sideGlide);
     root.classList.remove("column-moving");
     this.columnGlide = null;
-    this.settled?.(true);
     return new Promise(resolve => {
       this.settled = resolve;
       this.sideGlide = setTimeout(() => {
+        this.sideGlide = null;
         root.classList.remove("sides-moving");
         hold();
         settle();
