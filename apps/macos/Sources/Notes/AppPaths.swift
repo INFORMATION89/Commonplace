@@ -35,6 +35,7 @@ struct AppPaths: Equatable {
     var syncDecisions: URL { state.appending(path: AppConfig.syncDecisionsFile) }
     var syncCopies: URL { state.appending(path: AppConfig.syncCopiesFile) }
     var syncState: URL { state.appending(path: AppConfig.syncStateFile) }
+    var syncDatesCache: URL { state.appending(path: AppConfig.syncDatesCacheFile) }
     var syncHistory: URL { state.appending(path: AppConfig.syncHistoryFile) }
     var syncRolesBase: URL { state.appending(path: AppConfig.syncRolesBaseFile) }
 

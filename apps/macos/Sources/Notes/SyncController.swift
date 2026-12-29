@@ -299,6 +299,10 @@ struct SignInCode: Equatable {
             return (SyncResult(status: .problem, message: SyncMessages.saveFirst), false)
         }
         services.beginHold()
+        let dates = editDates()
+        var ownToSend = false
+        if let dates { ownToSend = (try? await store.gate.writeInHold { dates.publish() }) ?? false }
+        let datesBefore = dates?.stamps() ?? [:]
         let seen = copiesHere()
         let outcome: Result<SyncReport, any Error>
         do {
@@ -308,13 +312,17 @@ struct SignInCode: Equatable {
         } catch {
             outcome = .failure(error)
         }
+        // What PSC changed among the dates files: the hold means nothing else did.
+        let datesAfter = dates?.stamps() ?? [:]
+        // After a failed or stopped sync too: some files may have arrived.
+        if let dates { _ = try? await store.gate.writeInHold { dates.apply() } }
         services.endHold()
         var arrived = SyncArrived()
         if case .success(let report) = outcome {
             for conflict in report.conflicts {
                 if conflict.path == AppConfig.syncExtraFile {
                     change { $0.rolesCopies = ($0.rolesCopies ?? []) + [conflict.copyPath] }
-                } else {
+                } else if !EditDates.isDatesFile(conflict.path) {
                     arrived.conflicted[conflict.path] = conflict.copyPath
                 }
             }
@@ -346,11 +354,43 @@ struct SignInCode: Equatable {
             }
             if Self.sawEverything(report), let seen { ConflictCopies(file: paths.syncCopies).remember(seen) }
             let waiting = conflicts()
+            // The counts are of the person's files. Only dates files known to be among them come off.
+            if let dates {
+                let complete = Self.sawEverything(report) && report.pendingDeletions.isEmpty
+                Self.leaveOutDates(
+                    &report, sent: ownToSend && complete, own: "\(dates.device).json", datesBefore, datesAfter
+                )
+            }
             report.conflicts = (waiting ?? []).map { SyncConflict(path: $0.path, copyPath: $0.copyPath) }
             var result = SyncResult(status: .done, message: SyncMessages.summarize(report), report: report)
             result.conflictsUnknown = waiting == nil
             return (result, false)
         }
+    }
+
+    /// PSC gives totals only. This device's file is taken off what was sent when it was written for this sync,
+    /// another device's off what was received or removed when it changed here. Conflicts and copies are left in.
+    static func leaveOutDates(
+        _ report: inout SyncReport, sent: Bool, own: String, _ before: [String: EditDates.Stamp],
+        _ after: [String: EditDates.Stamp]
+    ) {
+        let conflicted = Set(report.conflicts.map(\.path))
+        func other(_ name: String) -> Bool {
+            name != own && !name.contains(AppConfig.syncCopyMark)
+                && !conflicted.contains("\(AppConfig.syncDatesFolder)/\(name)")
+        }
+        let received = after.filter { other($0.key) && before[$0.key] != $0.value }.count
+        let removed = before.keys.filter { other($0) && after[$0] == nil }.count
+        func less(_ total: UInt64, _ count: Int) -> UInt64 { total - min(total, UInt64(count)) }
+        report.uploaded = less(report.uploaded, sent ? 1 : 0)
+        report.downloaded = less(report.downloaded, received)
+        report.deleted = less(report.deleted, removed)
+    }
+
+    /// Nil when this device's ID cannot be kept: a new one each time would leave a file behind on every sync.
+    private func editDates() -> EditDates? {
+        if state.datesDevice == nil { change { $0.datesDevice = UUID().uuidString.lowercased() } }
+        return state.datesDevice.map { EditDates(paths: paths, device: $0) }
     }
 
     static func failure(_ error: any Error) -> SyncResult {
@@ -494,7 +534,10 @@ struct SignInCode: Equatable {
         guard let settings else { return [] }
         do {
             let current = try client ?? create(settings)
-            return ConflictDecisions.recorded(try current.listConflicts())
+            // Two writers of one dates file are joined by the app and are never a conflict to show (9.12).
+            return ConflictDecisions.recorded(try current.listConflicts()).filter {
+                !EditDates.isDatesFile($0.path)
+            }
         } catch {
             return nil
         }
@@ -531,7 +574,8 @@ struct SignInCode: Equatable {
             settings: ConfigOverrides(
                 maxFileSizeBytes: nil, githubMaxFileSizeBytes: nil, defaultSyncBudgetMs: budget,
                 allowedExtensions: AppConfig.syncExtensions, ignoredNames: AppConfig.syncIgnoredNames,
-                extraFilePath: AppConfig.syncExtraFile))
+                extraFilePath: AppConfig.syncExtraFile,
+                extraFolderPath: AppConfig.syncDatesFolder))
         return try Psc(config: config, platformServices: services, fileCoordinator: store.files)
     }
 

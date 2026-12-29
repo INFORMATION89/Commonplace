@@ -3952,6 +3952,9 @@ final class NotesModel {
                 await self.page.adopt(
                     session: current.session, id: latest.meta.id, title: latest.meta.title,
                     hash: latest.hash)
+            } else if latest.meta.modifiedMs != current.meta.modifiedMs {
+                // Only the date: a sync brought the one the note was last edited on.
+                self.open?.meta = latest.meta
             }
         } catch VaultError.NotFound {
             await self.closeGone(current)

@@ -98,6 +98,13 @@ enum AppConfig {
     ]
     /// The one file synced besides notes, relative to the library.
     static var syncExtraFile: String { "\(appFolder)/\(rolesFile)" }
+    /// Each device's file of last edited dates (9.12): the folder synced besides the notes.
+    static var syncDatesFolder: String { "\(appFolder)/dates" }
+    static let syncDatesFormat = 1
+    /// What PSC puts in the name of a conflict copy.
+    static let syncCopyMark = " (conflict "
+    /// Sizes, dates and hashes of note files as last seen, so a sync does not read them all. This Mac only.
+    static let syncDatesCacheFile = "sync-dates-cache.json"
     static let syncStateFile = "sync-state.json"
     static let syncHistoryFile = "sync-history.json"
     static let syncRolesBaseFile = "sync-roles-base.json"

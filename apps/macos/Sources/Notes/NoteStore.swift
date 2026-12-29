@@ -29,6 +29,27 @@ struct SyncHold: Error {
 
     func write<T>(_ operation: () throws -> T) throws -> T {
         guard !isHeld else { throw LibraryBusy() }
+        return try leased(operation)
+    }
+
+    /// For the sync's own steps around PSC's call, the only writes a hold allows. A step runs off the main thread,
+    /// under one lease for all it does. The caller keeps the hold until this returns.
+    func writeInHold<T: Sendable>(_ operation: @escaping @Sendable () throws -> T) async throws -> T {
+        guard isHeld else { throw LibraryBusy() }
+        let files = files
+        let folders = folders
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.leased(files, folders, operation)
+        }.value
+    }
+
+    private func leased<T>(_ operation: () throws -> T) throws -> T {
+        try Self.leased(files, folders, operation)
+    }
+
+    nonisolated private static func leased<T>(
+        _ files: ManagedFileCoordinator?, _ folders: [URL], _ operation: () throws -> T
+    ) throws -> T {
         guard let files else { return try operation() }
         do {
             return try files.withAccess(to: folders, operation)
@@ -158,7 +179,7 @@ final class NoteStore: NoteStoring {
 
     /// The same files the core lists (`collect` in vault.rs): `.md` in any case, leaving out hidden names, links and
     /// the attachments folder at the top. Search silently drops one it cannot read, so this is how that shows.
-    static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
+    nonisolated static func noteFiles(in library: URL, folder: String = "") throws -> [String] {
         let manager = FileManager.default
         let directory = folder.isEmpty ? library : library.appending(path: folder)
         return try manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).flatMap {
@@ -278,6 +299,59 @@ final class NoteStore: NoteStoring {
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: file, options: .atomic)
         }
+    }
+
+    // MARK: The sync's dates (contract 9.12)
+    // Written only inside the sync's hold, and never counted as something unsent.
+
+    // The next four are for the sync's own steps: only inside `LibraryGate.writeInHold`, which holds the lease.
+
+    /// False when the path, or a folder on the way to it, is a link.
+    nonisolated static func isPlain(_ path: String, in library: URL) -> Bool {
+        var url = library
+        for part in path.split(separator: "/") {
+            url.append(path: String(part))
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                return false
+            }
+        }
+        return true
+    }
+
+    nonisolated static func writeSyncFile(_ path: String, in library: URL, _ data: Data) throws {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        let file = library.appending(path: path)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+
+    nonisolated static func removeSyncFile(_ path: String, in library: URL) throws {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        try FileManager.default.removeItem(at: library.appending(path: path))
+    }
+
+    /// Sets a file's last edited date and nothing else, only while it holds the bytes `hash` names. The file is
+    /// opened once, so one that another app puts in its place never gets the date. False when the bytes differ.
+    nonisolated static func setFileDate(
+        _ path: String, in library: URL, _ date: Date, ifHash hash: String, beforeSetting: () -> Void = {}
+    ) throws -> Bool {
+        guard isPlain(path, in: library) else { throw VaultError.UnsafePath }
+        let file = library.appending(path: path).path(percentEncoded: false)
+        let descriptor = open(file, O_RDONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard Digest.hex(try handle.readToEnd() ?? Data()) == hash else { return false }
+        beforeSetting()
+        let time = date.timeIntervalSince1970
+        let whole = time.rounded(.down)
+        // The access date stays; the last edited date is set.
+        let times = [
+            timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+            timespec(tv_sec: Int(whole), tv_nsec: Int((time - whole) * 1_000_000_000)),
+        ]
+        guard futimens(descriptor, times) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        return true
     }
 
     func moveFolder(_ from: String, toParent: String, name: String) throws -> String {
