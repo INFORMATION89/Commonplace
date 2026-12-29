@@ -89,8 +89,8 @@ struct SearchPane: View {
         .help("Search options").accessibilityLabel("Search options")
         Spacer()
         // With nothing to move through the arrows step back rather than looking live.
-        Button { model.run("findPrevious") } label: { Image(systemName: "chevron.up") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match").disabled(search.count == 0)
-        Button { model.run("findNext") } label: { Image(systemName: "chevron.down") }.help(model.tip("findNext")).accessibilityLabel("Next match").disabled(search.count == 0)
+        SymbolButton(symbol: "chevron.up") { model.run("findPrevious") }.help(model.tip("findPrevious")).accessibilityLabel("Previous match").disabled(search.count == 0)
+        SymbolButton(symbol: "chevron.down") { model.run("findNext") }.help(model.tip("findNext")).accessibilityLabel("Next match").disabled(search.count == 0)
       }
       .buttonStyle(.borderless)
       if model.replacing {
@@ -124,7 +124,7 @@ struct SearchPane: View {
   private func row(_ hit: SearchHit, selected: Bool) -> some View {
     HStack(alignment: .firstTextBaseline) {
       Button { model.send("hit", ["index": hit.index]) } label: {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Metric.rowGap) {
           Text(excerpt(hit.excerpt)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
           if !hit.exact { Text("Similar").font(.caption).foregroundStyle(.secondary) }
         }
@@ -171,17 +171,20 @@ struct OutlinePane: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           ForEach(Array(model.outline.enumerated()), id: \.offset) { index, item in
-            HStack(spacing: 4) {
+            HStack(spacing: Metric.gap / 2) {
               Button { model.send("foldAt", ["index": index]) } label: {
-                Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption).frame(width: Metric.swatch)
+                Image(systemName: item.folded ? "chevron.right" : "chevron.down").font(.caption)
+                  .frame(width: Metric.clickMin, height: Metric.clickMin).contentShape(.rect)
               }
               .buttonStyle(.plain).foregroundStyle(.secondary)
+              // Takes the arrow column's width and no height of its own: the heading beside it sets the row's.
+              .frame(width: Metric.swatch, height: 0)
               .help(item.folded ? "Unfold heading" : "Fold heading")
               .accessibilityLabel(item.folded ? "Unfold \(item.text)" : "Fold \(item.text)")
               Button { model.send("goTo", ["index": index]) } label: {
-                Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                Text(item.text).fontWeight(item.level == 1 ? .semibold : .regular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).reach(y: Metric.gap / 4)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(.plain).reached(y: Metric.gap / 4)
               .accessibilityHint("Heading level \(item.level)")
               .accessibilityAddTraits(index == model.section ? .isSelected : [])
             }

@@ -218,9 +218,9 @@
           space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
           .draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height)) != nil
       }
-      guard drawn, let back = grey.first, let ink = grey.max(), ink > back else { return nil }
-      let half = (Int(back) + Int(ink)) / 2
-      let lit = (0..<crop.width).filter { x in (0..<crop.height).contains { Int(grey[$0 * crop.width + x]) > half } }
+      // The words are what differs from the row behind them: darker in light, lighter in dark.
+      guard drawn, let back = grey.first.map(Int.init), let most = grey.map({ abs(Int($0) - back) }).max(), most > 0 else { return nil }
+      let lit = (0..<crop.width).filter { x in (0..<crop.height).contains { abs(Int(grey[$0 * crop.width + x]) - back) > most / 2 } }
       guard let first = lit.first, let last = lit.last else { return nil }
       let regular = words.size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width
       return Double(last - first + 1) / Double(scale) / Double(regular)

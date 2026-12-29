@@ -750,7 +750,7 @@ final class NoteHeadingCell: NSTableCellView {
       .font: label.font as Any, .foregroundColor: overdue ? NSColor.systemRed : .secondaryLabelColor, .paragraphStyle: style,
     ])
     text.addAttribute(
-      .foregroundColor, value: overdue ? NSColor.systemRed.withAlphaComponent(0.5) : .tertiaryLabelColor, range: heading.numberRange)
+      .foregroundColor, value: overdue ? NSColor.systemRed.withAlphaComponent(Metric.faded) : .tertiaryLabelColor, range: heading.numberRange)
     label.attributedStringValue = text
     symbol.isHidden = book == nil
     symbol.image = book?.image()
@@ -921,7 +921,7 @@ private final class NoteCell: NSTableCellView {
   override var backgroundStyle: NSView.BackgroundStyle { didSet { restyle() } }
   private func restyle() {
     let selected = backgroundStyle == .emphasized
-    let quiet: NSColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(0.85) : .secondaryLabelColor
+    let quiet: NSColor = selected ? .alternateSelectedControlTextColor.withAlphaComponent(Metric.quietSelected) : .secondaryLabelColor
     name.textColor = selected ? .alternateSelectedControlTextColor : titleInk ?? .labelColor
     for label in [date, preview, taskDate, folders] { label.textColor = quiet }
     for icon in [pinMark, bell, again] { icon.contentTintColor = quiet }

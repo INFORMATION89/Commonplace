@@ -736,46 +736,50 @@ private struct NoticeBar: View {
   var body: some View {
     Group {
       if let notice = messages.current {
-        HStack(spacing: Metric.gap + 2) {
+        HStack(spacing: Metric.noticePadding.spacing) {
           if notice.kind != .info { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true) }
           Text(Self.line(notice)).font(.callout).lineLimit(notice.undo == nil || notice.kind != .info ? 3 : 1).truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
           if notice.undo != nil {
-            Button("Undo") { Task { await undo() } }
-              .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+            Button { Task { await undo() } } label: { Text("Undo").reach(y: 3) }
+              .buttonStyle(.plain).reached(y: 3).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
               .accessibilityIdentifier("undoDelete")
           }
           if let action = notice.action {
-            Button(Self.title(action)) {
+            Button {
               messages.dismiss()
               act(action)
-            }
-            .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(
+            } label: { Text(Self.title(action)).reach(y: 3) }
+            .buttonStyle(.plain).reached(y: 3).font(.callout.weight(.semibold)).foregroundStyle(
               Color.accentColor
             )
             .accessibilityIdentifier("syncMessageAction")
           }
           if let shown = notice.reveal {
-            Button(showPlaceTitle(shown.folder)) {
+            Button {
               messages.dismiss()
               Task { await reveal(shown.note) }
-            }
-            .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+            } label: { Text(showPlaceTitle(shown.folder)).reach(y: 3) }
+            .buttonStyle(.plain).reached(y: 3).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
             .accessibilityIdentifier("showPlace")
           }
           if !notice.files.isEmpty {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(notice.files) }
-              .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+            Button { NSWorkspace.shared.activateFileViewerSelecting(notice.files) } label: { Text("Show in Finder").reach(y: 3) }
+              .buttonStyle(.plain).reached(y: 3).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
           }
           Button { messages.dismiss() } label: {
-            Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 18, height: 18).contentShape(.rect)
+            Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+              .frame(width: Metric.clickMin, height: Metric.clickMin).contentShape(.rect)
           }
           .buttonStyle(.plain)
+          // Takes the room of the 18 pt it always had.
+          .reached(x: 1, y: 1)
+          .help("Close")
           .accessibilityLabel("Close")
           .accessibilityIdentifier("dismissNotice")
         }
         .padding(.leading, Metric.gap * 2)
-        .padding(.trailing, Metric.gap + 4)
+        .padding(.trailing, Metric.noticePadding.trailing)
         .frame(minHeight: Metric.noticeHeight)
         .frame(maxWidth: Metric.notice, alignment: .leading)
         .fixedSize(horizontal: true, vertical: false)

@@ -1,11 +1,7 @@
 import SwiftUI
 
 extension Sticky.Paper {
-  var nsColor: NSColor {
-    NSColor(
-      srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,
-      blue: CGFloat(hex & 0xff) / 255, alpha: 1)
-  }
+  var nsColor: NSColor { NSColor(rgb: Int(hex)) }
 }
 
 extension NSColor {
@@ -79,9 +75,7 @@ extension BookAppearance {
   var nsColor: NSColor? { ink.map(Self.color(of:)) }
 
   static func color(of ink: Ink) -> NSColor {
-    let base = NSColor(
-      srgbRed: CGFloat(ink.hex >> 16 & 0xff) / 255, green: CGFloat(ink.hex >> 8 & 0xff) / 255,
-      blue: CGFloat(ink.hex & 0xff) / 255, alpha: 1)
+    let base = NSColor(rgb: Int(ink.hex))
     return NSColor(name: nil) { appearance in
       let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
       return NSColor(white: dark ? Metric.bookInk.dark : Metric.bookInk.light, alpha: 1)
