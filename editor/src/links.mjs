@@ -38,12 +38,12 @@ export const quoted = text => text.replace(/[\r\n]+/g, " ").replace(/[\\"]/g, "\
 const decoded = text => { try { return decodeURIComponent(text); } catch { return text; } };
 // An identifier no one reads: digits, long hex, or letters and digits run together.
 const opaque = word => !/\p{L}/u.test(word) || /^[\da-f-]{8,}$/i.test(word) || (/^[A-Za-z\d]{10,}$/.test(word) && /\d/.test(word) && /[A-Za-z]/.test(word));
-export const siteName = url => {
+const siteName = url => {
   try { const parsed = new URL(url); return parsed.protocol === "mailto:" ? decoded(parsed.pathname) : parsed.hostname.replace(/^www\./i, ""); }
   catch { return url; }
 };
 // The readable part of an address's path, or nothing when there is none.
-export function pageName(url) {
+function pageName(url) {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "mailto:") return "";

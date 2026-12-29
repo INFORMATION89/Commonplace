@@ -228,6 +228,16 @@ export class Writing {
     };
     window.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", scrolled);
+    // A new width wraps the lines anew: put the row that was first in view back below the toolbar. It is the row
+    // noted before the resizing began (`paint`), so a window dragged narrower and wider does not drift.
+    let width = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      if (this.kept?.doc !== this.view.state.doc || window.scrollY <= 0) return;
+      this.view.requestMeasure();
+      this.restore(this.kept.place);
+    });
   }
   // The title belongs to the note, never to its Markdown. Renaming keeps the
   // note's colours.
@@ -1497,6 +1507,8 @@ export class Writing {
     if (this.moved) { this.host.slashMove?.(); this.mentions.move(); this.chooser?.move(); }
     this.host.place({ selection: this.rect(range.from, range.to), empty: range.empty, focused: target.hasFocus, source: this.raw });
     this.moved = false;
+    clearTimeout(this.keeping);
+    this.keeping = setTimeout(() => { this.kept = window.scrollY > 0 ? { doc: this.view.state.doc, place: this.anchor() } : null; }, reading.keepMs);
     this.drag?.follow();
   }
   snapshot() {
