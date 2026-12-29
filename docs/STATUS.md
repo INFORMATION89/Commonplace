@@ -50,7 +50,7 @@ The date chips and the task symbol in a note now show the arrow pointer. Other b
 ## Mac loose ends
 
 - Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
-- The text jumps when the inspector opens or closes, and flat blocks show in the background while the sidebar or note list hides. The web view shows its old layout for a frame after each change of width. A fix is proposed and untried.
+- The inspector and sidebar text jump is fixed on `mac/column-motion` (PR open, not merged). The motion has not been judged by eye at full speed, and `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
 - VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
 - `aNoteThatIsOnlyOpenedAndClosedIsNeverTouched` has failed once under heavy load and passed on the next run.

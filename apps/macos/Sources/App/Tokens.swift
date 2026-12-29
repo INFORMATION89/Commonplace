@@ -14,6 +14,8 @@ enum Metric {
   static let minimumEditor: CGFloat = 400
   /// How far inside the page's edge a click beside it lands.
   static let bandClickInset: CGFloat = 1
+  /// Under a pixel of `covered.right`: the page only keeps its layout width, ahead of a wider web view.
+  static let holdCovered: CGFloat = 0.5
   static let inspector = (minimum: CGFloat(270), ideal: CGFloat(300), maximum: CGFloat(440))
   /// The sidebar (All Notes, Recently Deleted) on the far left. The minimum fits "Recently Deleted", the longest
   /// built-in label, with its icon and the row insets of macOS 26, which cut it off at 170.

@@ -243,7 +243,7 @@ export class NativeHost {
       case "close": return writing.app?.close(value) ?? null;
       case "attached": return writing.app?.attached(value) ?? null;
       case "revealTask": return writing.app?.revealTask(value) ?? null;
-      case "covered": writing.cover(value); return true;
+      case "covered": return writing.cover(value);
       case "paper": return writing.app?.setPaper(value) ?? null;
       case "notebook": return writing.app?.setNotebook(value) ?? null;
       case "setTaskLine": return writing.app?.setTaskLine(value) ?? null;

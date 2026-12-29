@@ -279,12 +279,65 @@ export class Writing {
     this.publish();
   }
   // How much of the page the app's toolbar and panels now lie over. The reading place is kept below them.
+  // New sides ease the column to its place (writing.css), except in the first message and with Reduce Motion.
+  // Resolves when the page is at rest, so that the app can then change its width.
   cover(sizes) {
+    const root = document.documentElement, main = document.querySelector("main");
     const place = window.scrollY > 0 ? this.anchor() : null;
-    if (!setCovered(sizes)) return;
+    const before = getComputedStyle(main), from = [before.marginLeft, before.marginRight];
+    const sides = [covered.left, covered.right].join();
+    const changed = setCovered(sizes);
+    // A hold is answered once the page has painted, so the app can uncover a wider web view without a bare strip.
+    const painted = () => covered.right > 0 && covered.right < 1 && !document.hidden
+      ? new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))) : true;
+    if (!changed) return painted();
+    // Less than a pixel on the right only holds the layout width, ahead of a wider web view.
+    const held = covered.right > 0 && covered.right < 1;
+    const moved = [covered.left, covered.right].join() !== sides;
+    const ease = moved && this.sided && !held && !still();
+    this.sided = true;
+    if (ease) {
+      // Start from where the margins are now, then let go.
+      root.style.setProperty("--from-left", from[0]);
+      root.style.setProperty("--from-right", from[1]);
+      root.classList.remove("sides-moving");
+      void main.offsetWidth;
+      root.classList.add("sides-moving");
+      void main.offsetWidth;
+    }
+    root.style.removeProperty("--from-left");
+    root.style.removeProperty("--from-right");
+    if (moved) root.style.removeProperty("--held-right");
+    // While something lies over the right, keep the layout width in page points: the web view can then narrow
+    // or widen on that side without moving a thing.
+    const hold = () => {
+      if (covered.right > 0) root.style.setProperty("--held-right", `max(0px, calc(100% - ${window.innerWidth - covered.right}px))`);
+    };
+    const settle = () => {
+      if (place) this.restore(place);
+      this.publish();
+    };
     this.view.requestMeasure();
-    if (place) this.restore(place);
-    this.publish();
+    if (!ease) {
+      if (moved) hold();
+      settle();
+      return painted();
+    }
+    clearTimeout(this.columnGlide);
+    clearTimeout(this.sideGlide);
+    root.classList.remove("column-moving");
+    this.columnGlide = null;
+    this.settled?.(true);
+    return new Promise(resolve => {
+      this.settled = resolve;
+      this.sideGlide = setTimeout(() => {
+        root.classList.remove("sides-moving");
+        hold();
+        settle();
+        this.settled = null;
+        resolve(true);
+      }, motion.columnMs);
+    });
   }
   // First row of text in view and its offset below the covered top, to survive any reflow. The
   // row, not its paragraph: a long paragraph may begin far above the window.

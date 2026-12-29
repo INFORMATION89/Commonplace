@@ -75,6 +75,8 @@ export function makeCard(view, run) {
   card.setAttribute("aria-hidden", "true");
   card.inert = true;
   card.style.width = box.width + "px";
+  // The card hangs from the body, outside the writing area that sizes the column: carry the live one.
+  card.style.setProperty("--column", getComputedStyle(document.getElementById("editor")).getPropertyValue("--column"));
   card.append(editor);
   document.body.append(card);
   const natural = card.offsetHeight, capped = natural > dragging.cardMax;

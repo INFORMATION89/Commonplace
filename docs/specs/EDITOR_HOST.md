@@ -63,8 +63,15 @@ no text, revision, caret, scroll or Undo, and the looks file never stores it. `c
 `session`) says how much of the page the app's toolbar (top) and side panels (left, right) lie over, in CSS pixels.
 A value that is missing, not a number or below zero is zero, and a host that never sends it gets the page as
 before. The page keeps the title, caret, find results, task and heading jumps, keyboard scrolling, popups and the
-saved reading place out of the covered area. Text still scrolls under it. It changes no note text. The Mac sends
-it after `ready` and when the toolbar's height changes; it sends only `top` above zero.
+saved reading place out of the covered area. Text still scrolls under it. It changes no note text.
+
+New sides ease the text to its new place over `motion.columnMs`, except in the first message and with Reduce
+Motion, and the reply comes when the text is at rest. A `right` between 0 and 1 covers nothing: it holds the
+layout width so the app can widen the web view without moving text, and the reply comes after the page has painted.
+
+The Mac sends it after `ready`, when the toolbar's height changes and when the columns move. Its web view runs from
+the window's left edge to the editor pane's right edge, so `left` is the width of the sidebar and note list. It uses
+`right` only while the inspector slides.
 
 Page to app:
 
