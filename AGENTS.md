@@ -40,7 +40,7 @@ Pick the level before you start. If a change fits two levels, use the higher one
 ## CI
 
 - Open the PR as a draft while you work: drafts run nothing. Mark it ready when it is finished. CI then runs once, on the parts the PR touches. Docs run nothing.
-- Do not wait for CI or poll it. Carry on or end your turn, and look once before merging.
+- Do not wait for CI or poll it yourself. Let `babysit-pr` watch it, or carry on and look once before merging.
 - If it is red, read the log, fix the cause, push, and run `gh workflow run ci.yml --ref <branch>`. A push alone does not start CI. After a green run, only a level 3 change needs a new one.
 - The slow parts (Android emulators, Release builds) run for the level 3 files listed in `ci.yml`. If your level 3 file is missing there, add it.
 - Before a release: `gh workflow run ci.yml --ref main -f run=everything`.
@@ -59,6 +59,23 @@ Pick the level before you start. If a change fits two levels, use the higher one
 - change the file format, core API or editor bridge;
 - make a design choice the plan does not cover;
 - risk notes or uncommitted work, force push, delete unmerged work, release, spend money, or touch accounts, credentials or permissions.
+
+## Skills
+
+The owner wants skills used, not forgotten. Look at your session's skill list before you start, and run the one that fits instead of improvising the same steps.
+
+| When | Skill |
+|---|---|
+| A PR is marked ready and has to get through CI and review | `babysit-pr`, one watcher per PR |
+| The owner says "catch up", or returns to an old session | `catch-up` |
+| Opening a PR | `file-pr` |
+| Commenting on GitHub | `leaving-pr-comments` |
+| An old PR or branch has to fit today's `main` | `modernize` |
+| Looking over a screen or mockup before the owner sees it | `nudge` |
+
+- They live on the owner's computer, not in this repo. If one is not in your list, follow the rules here and carry on.
+- The rules in this file win where a skill differs: open PRs as drafts, merge `main` instead of rebasing, and ask before a force push, closing a PR or deleting unmerged work.
+- `nudge` gives an opinion. It does not replace the owner's decision or an approved design.
 
 ## Never
 
