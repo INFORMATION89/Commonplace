@@ -10,13 +10,13 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Order of work:** Mac 1.0, a one-week Mac freeze, then Android, then Windows ([D-133](DECISIONS.md#d-133--mac-10-scope-and-order-of-work-2026-12-25-owner-approval-relayed-by-the-coordinator)).
 - **Mac:** the Mac work is on `main` ([#56](https://github.com/INFORMATION89/Commonplace/pull/56), with an independent safety review). It is an evaluation build with practice notes only.
 - **Done for Mac 1.0:** toolbar, inspector and date pills ([#57](https://github.com/INFORMATION89/Commonplace/pull/57)), and the words "sections" and "notebooks" ([#60](https://github.com/INFORMATION89/Commonplace/pull/60)). Files and code keep the old names, binder and book.
-- **Mac manual sync:** on `main` ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). The owner's first GitHub sign-in has failed so far; the likely cause is a look-alike character in a pasted name. The fix is in [#68](https://github.com/INFORMATION89/Commonplace/pull/68).
+- **Mac manual sync:** on `main` ([#63](https://github.com/INFORMATION89/Commonplace/pull/63)). The owner signed in and ran the first sync with real GitHub on December 28: 81 files sent, 28 received, no conflicts.
 - **Note mentions:** built (D-141, [#65](https://github.com/INFORMATION89/Commonplace/pull/65)), tried and accepted by the owner. Quick Sticky and table cells have no list, and a conflict copy with a copied id line cannot be mentioned.
 - **Editor:** the native Mac trial (D-143) is over and its code is deleted. The owner kept the web editor.
-- **Next, for Mac 1.0:** automatic sync (#68, reviewed once and fixed), then full checks.
-- **Last edited dates:** built for the Mac ([sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates), D-145) on `mac/edit-dates`, stacked on #68. Waits for an independent safety review. Needs [PSC #98](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/98), merged and pinned. Not run against real GitHub.
+- **Next, for Mac 1.0:** the full checks.
+- **Last edited dates:** built for the Mac ([sync contract 9.12](specs/SYNC_CONTRACT.md#912-last-edited-dates), D-145), reviewed and fixed. Two real Macs have not been tried. Android and Windows need the same rule.
 - **Sections and notebooks on Android:** decided. `roles.json` will sync with the notes ([sync contract 9.7](specs/SYNC_CONTRACT.md#97-sections-and-notebooks)). Not built.
-- **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), in a draft PR that waits for an independent safety review. Never run against real GitHub. Before real notes: the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
+- **Automatic sync:** built for the Mac ([sync contract, section 9](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10)), reviewed and fixed. With real GitHub, a Mac edit went out by itself and a note deleted on the phone moved to Removed by sync. Before real notes: the rest of the owner's steps in 9.10 and the "by hand" rows in 9.11. Android is not built.
 
 ## Open PRs
 
