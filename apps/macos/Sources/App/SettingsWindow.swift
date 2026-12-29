@@ -4,12 +4,14 @@ import SwiftUI
   /// Notifications need a library.
   static func listed(_ pane: SettingsPane, usesLibrary: Bool) -> Bool { usesLibrary || (pane != .notifications && pane != .sync) }
 
-  /// `pane` is the one the window opens on: the self-test photographs each in turn.
+  /// The window opens on `pane`, or else on the one last shown.
   static func make(
-    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane = .general, sync: SyncScreens? = nil, changed: @escaping () -> Void
-  ) -> NSWindowController {
+    _ model: EditorModel, usesLibrary: Bool, pane: SettingsPane? = nil, sync: SyncScreens? = nil, changed: @escaping () -> Void
+  ) -> SettingsController {
+    let last = UserDefaults.standard.string(forKey: AppConfig.settingsPaneKey).flatMap(SettingsPane.init)
+    let selection = SettingsSelection(pane ?? last.flatMap { listed($0, usesLibrary: usesLibrary) ? $0 : nil } ?? .general)
     let controller = NSHostingController(
-      rootView: SettingsView(model: model, usesLibrary: usesLibrary, sync: sync, changed: changed, pane: pane))
+      rootView: SettingsView(model: model, usesLibrary: usesLibrary, sync: sync, changed: changed, selection: selection))
     controller.sizingOptions = []
     controller.preferredContentSize = Metric.settings
     let window = NSWindow(contentViewController: controller)
@@ -18,13 +20,41 @@ import SwiftUI
     window.titlebarAppearsTransparent = true
     window.titlebarSeparatorStyle = .none
     window.titleVisibility = .hidden
-    // Kept for the Window menu and accessibility; the pane is already named in the sidebar.
-    window.title = "Settings"
     window.isReleasedWhenClosed = false
     window.setContentSize(Metric.settings)
     window.center()
-    return NSWindowController(window: window)
+    return SettingsController(window: window, selection: selection)
   }
+}
+
+/// The chosen pane, which a command can also set on the open window.
+@MainActor @Observable final class SettingsSelection {
+  var pane: SettingsPane {
+    didSet { if pane != oldValue { show() } }
+  }
+  /// The title is not drawn (the sidebar names the pane); the Window menu and VoiceOver read it.
+  @ObservationIgnored weak var window: NSWindow? {
+    didSet { show() }
+  }
+  init(_ pane: SettingsPane) { self.pane = pane }
+
+  private func show() {
+    window?.title = pane.name
+    UserDefaults.standard.set(pane.rawValue, forKey: AppConfig.settingsPaneKey)
+  }
+}
+
+final class SettingsController: NSWindowController {
+  private let selection: SettingsSelection
+
+  init(window: NSWindow, selection: SettingsSelection) {
+    self.selection = selection
+    super.init(window: window)
+    selection.window = window
+  }
+  required init?(coder: NSCoder) { nil }
+
+  func select(_ pane: SettingsPane) { selection.pane = pane }
 }
 
 /// The Settings window: a pane list on the left and the chosen pane on the right.
@@ -34,19 +64,11 @@ private struct SettingsView: View {
   let usesLibrary: Bool
   let sync: SyncScreens?
   let changed: () -> Void
-  @State private var pane: SettingsPane?
-
-  init(model: EditorModel, usesLibrary: Bool, sync: SyncScreens?, changed: @escaping () -> Void, pane: SettingsPane) {
-    self.sync = sync
-    self.model = model
-    self.usesLibrary = usesLibrary
-    self.changed = changed
-    _pane = State(initialValue: pane)
-  }
+  let selection: SettingsSelection
 
   var body: some View {
     NavigationSplitView {
-      List(selection: $pane) {
+      List(selection: Binding<SettingsPane?>(get: { selection.pane }, set: { if let pane = $0 { selection.pane = pane } })) {
         Section("Settings") {
           ForEach(SettingsPane.allCases.filter { SettingsWindow.listed($0, usesLibrary: usesLibrary) }) { pane in
             Label(pane.name, systemImage: pane.symbol).tag(pane)
@@ -56,7 +78,7 @@ private struct SettingsView: View {
       .listStyle(.sidebar)
       .navigationSplitViewColumnWidth(min: Metric.settingsSidebar.minimum, ideal: Metric.settingsSidebar.ideal, max: Metric.settingsSidebar.maximum)
     } detail: {
-      switch pane ?? .general {
+      switch selection.pane {
       case .general: GeneralSettings(model: model, usesLibrary: usesLibrary, changed: changed)
       case .writing: WritingSettings(model: model)
       case .appearance: AppearanceSettings(model: model)
@@ -258,11 +280,11 @@ private struct ShortcutSettings: View {
   }
   private func row(_ command: CommandInfo) -> some View {
     let binding = model.bindings[command.id]
-    return VStack(alignment: .leading, spacing: 4) {
+    return VStack(alignment: .leading, spacing: Metric.gap / 2) {
       LabeledContent(command.name) {
         HStack {
           // The arrow keeps its place whether or not it shows.
-          Button { reset(command.id) } label: { Image(systemName: "arrow.uturn.backward.circle") }
+          SymbolButton(symbol: "arrow.uturn.backward.circle") { reset(command.id) }
             .buttonStyle(.borderless).help("Use the default").accessibilityLabel("Reset \(command.name)")
             .opacity(binding?.custom == true ? 1 : 0).allowsHitTesting(binding?.custom == true).accessibilityHidden(binding?.custom != true)
           KeyRecorder(label: binding?.label ?? "", recording: recording == command.id,

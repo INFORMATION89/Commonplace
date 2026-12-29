@@ -166,7 +166,7 @@ struct SelectionTools: View {
   private let lists = ["bullet", "number", "task", "quote"]
 
   var body: some View {
-    HStack(spacing: 2) {
+    HStack(spacing: Metric.rowGap) {
       // Inside a link its own actions lead, wherever the link sits.
       if model.state("link").isOn && !model.inTable {
         LinkButtons(model: model)

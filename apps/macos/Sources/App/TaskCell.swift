@@ -226,7 +226,7 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     let text = Self.padding + Self.titleHeight + Metric.rowGap
     let left = box.isHidden ? 0 : Metric.taskSymbol + Metric.gap
     let room = max(bounds.width - left, 0)
-    box.frame = NSRect(x: 0, y: Self.padding, width: Metric.taskSymbol, height: Self.titleHeight)
+    box.place(NSRect(x: 0, y: Self.padding, width: Metric.taskSymbol, height: Self.titleHeight), atStart: true)
     title.frame = NSRect(x: left - 2, y: Self.padding, width: room + 2, height: Self.titleHeight)
 
     let widths = words.widths(noteName: line.item.title)
@@ -240,13 +240,13 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
       let width = parts.first { $0.part == part }?.width
       button.isHidden = width == nil
       guard let width else { continue }
-      button.frame = NSRect(x: x, y: text, width: width, height: Metric.taskLine)
+      button.place(NSRect(x: x, y: text, width: width, height: Metric.taskLine))
       x += width + widths.gap
     }
     // The note takes what is left, shortened before it is given up.
     note.isHidden = !fit.note
     let width = min(note.textWidth, max(bounds.width - x, 0))
-    note.frame = NSRect(x: bounds.width - width, y: text, width: width, height: Metric.taskLine)
+    note.place(NSRect(x: bounds.width - width, y: text, width: width, height: Metric.taskLine), atEnd: true)
   }
 }
 
@@ -275,6 +275,21 @@ final class TaskChipButton: NSButton {
 
   @objc private func pressed() { run() }
 
+  /// How far the button's frame reaches past what it draws, so that it is `Metric.clickMin` square or more.
+  private var reach = NSEdgeInsets() { didSet { needsDisplay = true } }
+  /// Where it draws, in its own coordinates.
+  var drawn: NSRect {
+    NSRect(x: reach.left, y: reach.top, width: bounds.width - reach.left - reach.right, height: bounds.height - reach.top - reach.bottom)
+  }
+
+  /// Draws in `rect`. A button at the line's start or end grows only inward: the row takes no click outside itself.
+  func place(_ rect: NSRect, atStart: Bool = false, atEnd: Bool = false) {
+    let x = max(Metric.clickMin - rect.width, 0), y = max(Metric.clickMin - rect.height, 0) / 2
+    let left = atStart ? 0 : atEnd ? x : x / 2
+    reach = NSEdgeInsets(top: y, left: left, bottom: y, right: x - left)
+    frame = NSRect(x: rect.minX - left, y: rect.minY - y, width: rect.width + x, height: rect.height + y * 2)
+  }
+
   /// A held key presses once: a repeating task must not move on twice.
   override func keyDown(with event: NSEvent) {
     if !event.isARepeat { super.keyDown(with: event) }
@@ -287,31 +302,32 @@ final class TaskChipButton: NSButton {
     return [.font: font ?? .systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: color, .paragraphStyle: style]
   }
 
-  private var color: NSColor { isEnabled || !dims ? tint : tint.withAlphaComponent(tint.alphaComponent * 0.5) }
+  private var color: NSColor { isEnabled || !dims ? tint : tint.withAlphaComponent(tint.alphaComponent * Metric.faded) }
 
   var textWidth: CGFloat { ((words ?? "") as NSString).size(withAttributes: attributes).width.rounded(.up) }
 
   override func draw(_ dirtyRect: NSRect) {
-    var left: CGFloat = 0
+    let area = drawn
+    var left = area.minX
     // A symbol colored with a see-through color comes out see-through twice over, much fainter than words in the same
     // color. So it is made solid and drawn at the color's strength.
     if let symbol, let image = SymbolImages.image(symbol, size: symbolSize, color: tint.withAlphaComponent(1), in: effectiveAppearance) {
       let size = image.size
       image.draw(
-        in: NSRect(x: (Metric.taskSymbol - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height),
-        from: .zero, operation: .sourceOver, fraction: tint.alphaComponent * (faint ? tint.alphaComponent : 1) * (isEnabled || !dims ? 1 : 0.5),
+        in: NSRect(x: area.minX + (Metric.taskSymbol - size.width) / 2, y: area.midY - size.height / 2, width: size.width, height: size.height),
+        from: .zero, operation: .sourceOver, fraction: tint.alphaComponent * (faint ? tint.alphaComponent : 1) * (isEnabled || !dims ? 1 : Metric.faded),
         respectFlipped: true, hints: nil)
-      left = Metric.taskSymbol + Metric.taskSymbolGap
+      left += Metric.taskSymbol + Metric.taskSymbolGap
     }
     guard let words else { return }
     let height = (words as NSString).size(withAttributes: attributes).height
     (words as NSString).draw(
-      with: NSRect(x: left, y: (bounds.height - height) / 2, width: bounds.width - left, height: height),
+      with: NSRect(x: left, y: area.midY - height / 2, width: area.maxX - left, height: height),
       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
   }
 
-  override var focusRingMaskBounds: NSRect { bounds }
-  override func drawFocusRingMask() { bounds.fill() }
+  override var focusRingMaskBounds: NSRect { drawn }
+  override func drawFocusRingMask() { drawn.fill() }
 }
 
 /// The rows' symbols, each built once: a new image looks its drawing up again every time it is drawn.
@@ -357,6 +373,7 @@ final class NewTaskCell: NSTableCellView {
     NSLayoutConstraint.activate([
       button.leadingAnchor.constraint(equalTo: leadingAnchor),
       button.centerYAnchor.constraint(equalTo: centerYAnchor),
+      button.heightAnchor.constraint(greaterThanOrEqualToConstant: Metric.clickMin),
     ])
   }
   required init?(coder: NSCoder) { nil }

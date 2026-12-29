@@ -51,7 +51,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
     return panel
   }()
-  private var settings: NSWindowController?
+  private var settings: SettingsController?
   private var toolbarVisible: NSKeyValueObservation?
   private var contentArea: NSKeyValueObservation?
   /// The old page of the note, kept on top while focus mode changes it, then faded out (the cross-fade).
@@ -682,10 +682,11 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   func syncChanged() { refreshTitle() }
 
   func showSettings(_ pane: SettingsPane? = nil) {
-    // A named pane opens a fresh window on it.
-    if pane != nil { settings?.close(); settings = nil }
     if settings == nil {
-      settings = SettingsWindow.make(model, usesLibrary: library != nil, pane: pane ?? .general, sync: sync) { [weak self] in self?.refresh() }
+      settings = SettingsWindow.make(model, usesLibrary: library != nil, pane: pane, sync: sync) { [weak self] in self?.refresh() }
+    } else if let pane {
+      // The open window changes pane, so what was typed in it stays.
+      settings?.select(pane)
     }
     settings?.showWindow(nil)
     settings?.window?.makeKeyAndOrderFront(nil)
@@ -945,11 +946,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     if focus != .note, library?.notes.showingDeleted == true || library?.notes.showingTasks == true { return [] }
     return focus.targets(selected: selectedNoteIDs, open: library?.notes.openID)
   }
-  /// The commands that only work on the open note (rename, info, location) need it to be their one target.
-  var targetsOpenNote: Bool {
-    guard let open = library?.notes.openID else { return false }
-    return commandNoteIDs == [open]
-  }
   /// The binder or book row under the keyboard.
   var selectedContainer: ContainerRow? {
     guard commandFocus == .rows, let table = noteTable, let coordinator = table.delegate as? NoteListCoordinator else { return nil }
@@ -993,7 +989,6 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
     guard let pinned = library?.notes.pinned else { return false }
     return !ids.isEmpty && ids.allSatisfy { pinned.contains($0) }
   }
-  var isPinTargetPinned: Bool { isPinned(commandNoteIDs) }
   /// Every note can be pinned: one whose file has no id line is given that line when it is pinned.
   func canPin(_ ids: [String]) -> Bool { library != nil && !ids.isEmpty }
   var canPinTarget: Bool { canPin(commandNoteIDs) }
@@ -1129,7 +1124,11 @@ private final class StateLabel: NSTextField {
 extension NSColor {
   convenience init?(hex: String) {
     guard hex.hasPrefix("#"), hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
-    self.init(srgbRed: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+    self.init(rgb: value)
+  }
+  /// An sRGB color from 0xRRGGBB.
+  convenience init(rgb: Int) {
+    self.init(srgbRed: CGFloat(rgb >> 16 & 255) / 255, green: CGFloat(rgb >> 8 & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
   }
   var hex: String? {
     guard let color = usingColorSpace(.sRGB) else { return nil }

@@ -253,7 +253,7 @@ private struct ResetButton: View {
   let action: () -> Void
   @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
-    Button(action: action) { Image(systemName: "arrow.uturn.backward.circle.fill") }
+    SymbolButton(symbol: "arrow.uturn.backward.circle.fill", action: action)
       .buttonStyle(.borderless).tint(.accentColor).help("Reset to the inherited value").accessibilityLabel("Reset to the inherited value")
       .opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
       .animation(still ? nil : .easeInOut(duration: Timing.reset), value: shown)
@@ -422,7 +422,7 @@ private struct FontList: View {
   }
   private func row(_ id: String) -> some View {
     let label = model.catalogue.families.first { $0.id == id }?.label ?? id
-    return VStack(alignment: .leading, spacing: 2) {
+    return VStack(alignment: .leading, spacing: Metric.rowGap) {
       if let image = model.fontImages[id] {
         Image(nsImage: image).renderingMode(.template).resizable().aspectRatio(contentMode: .fit).frame(width: image.size.width, alignment: .leading)
       } else {
@@ -572,7 +572,7 @@ private struct PaletteRow: View {
         .accessibilityLabel("Palette").accessibilityValue(current?.name ?? "")
         .popover(isPresented: $choosing) { PalettePicker(model: model, scope: scope).frame(width: Metric.popover.width, height: Metric.popover.height) }
         if scope == .document, look.automatic {
-          Button { model.send("regenerate") } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+          SymbolButton(symbol: "arrow.triangle.2.circlepath") { model.send("regenerate") }
             .buttonStyle(.borderless).help("Choose another automatic palette").accessibilityLabel("Choose another automatic palette").arrives()
         }
       }
@@ -649,7 +649,7 @@ struct PalettePicker: View {
             Button { model.style(scope, "palette", .text(palette.id)) } label: {
               HStack(spacing: Metric.gap) {
                 Swatches(colors: palette.colors)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: Metric.rowGap) {
                   Text(palette.name).fontWeight(chosen ? .semibold : .regular)
                   Text(palette.colors.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -661,7 +661,7 @@ struct PalettePicker: View {
             }
             .accessibilityAddTraits(chosen ? .isSelected : [])
             .listRowBackground(chosen ? Color.accentColor.opacity(Metric.currentRow) : nil)
-            Button { model.send("favorite", ["id": palette.id]) } label: { Image(systemName: favorite ? "star.fill" : "star") }
+            SymbolButton(symbol: favorite ? "star.fill" : "star") { model.send("favorite", ["id": palette.id]) }
               .help(favorite ? "Remove from favorites" : "Add to favorites").accessibilityLabel(favorite ? "Remove \(palette.name) from favorites" : "Add \(palette.name) to favorites")
           }
         }
@@ -686,7 +686,7 @@ private struct PaletteMaker: View {
       ForEach(colors.indices, id: \.self) { index in
         HStack {
           ColorPicker(index == 0 ? "Main Color" : "Color \(index + 1)", selection: $colors[index], supportsOpacity: false)
-          if colors.count > 1 { Button { colors.remove(at: index) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Remove color \(index + 1)") }
+          if colors.count > 1 { SymbolButton(symbol: "minus.circle") { colors.remove(at: index) }.buttonStyle(.borderless).help("Remove color \(index + 1)").accessibilityLabel("Remove color \(index + 1)") }
         }
       }
       if colors.count < limit { Button("Add Color") { colors.append(.gray) } }
@@ -771,11 +771,11 @@ struct FormatPopover: View {
             } else {
               ForEach(groups, id: \.self) { group in
                 ForEach(group, id: \.self) { row($0, highlighted: false) }
-                if group != groups.last { Divider().padding(.vertical, 4) }
+                if group != groups.last { Divider().padding(.vertical, Metric.gap / 2) }
               }
             }
           }
-          .padding(4)
+          .padding(Metric.gap / 2)
         }
         .onChange(of: index) { _, index in if shown.indices.contains(index) { scroll.scrollTo(shown[index]) } }
       }
@@ -807,7 +807,7 @@ struct FormatPopover: View {
         Spacer()
         Text(model.shortcut(id)).foregroundStyle(.secondary)
       }
-      .padding(.horizontal, Metric.gap).padding(.vertical, 5)
+      .padding(.horizontal, Metric.gap).padding(.vertical, Metric.styleRow.padding)
       .background(highlighted ? Color.accentColor.opacity(Metric.currentRow) : .clear, in: .rect(cornerRadius: Metric.corner))
       .contentShape(.rect)
     }
