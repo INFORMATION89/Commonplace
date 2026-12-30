@@ -196,6 +196,7 @@ public sealed partial class MainWindow
         var client = Field("GitHub App client ID", form.ClientId);
         var label = Field("Name of this device", form.DeviceLabel);
         var createNew = new CheckBox { Content = "This repository is new and empty" };
+        AutomationProperties.SetName(createNew, "This repository is new and empty");
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         AutomationProperties.SetName(status, "Sign-in status");
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -268,6 +269,7 @@ public sealed partial class MainWindow
 
                 var held = conflicts.IsHeld(conflict);
                 var choices = new RadioButtons { Header = "What to keep" };
+                AutomationProperties.SetName(choices, "What to keep");
                 choices.Items.Add("Keep both as separate notes");
                 choices.Items.Add("Keep this device's version");
                 choices.Items.Add("Keep the other version");
@@ -371,7 +373,12 @@ public sealed partial class MainWindow
         }
     }
 
-    private static TextBox Field(string header, string value) => new() { Header = header, Text = value };
+    private static TextBox Field(string header, string value)
+    {
+        var box = new TextBox { Header = header, Text = value };
+        AutomationProperties.SetName(box, header);
+        return box;
+    }
 
     private static TextBox Version(string header, string text)
     {
@@ -384,6 +391,7 @@ public sealed partial class MainWindow
             MaxHeight = (double)Application.Current.Resources["ConflictTextHeight"],
         };
         box.Text = LineEndings.ForEditor(text);
+        AutomationProperties.SetName(box, header);
         return box;
     }
 }
