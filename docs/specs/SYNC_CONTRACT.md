@@ -34,6 +34,8 @@ The Rust core stays free of networking and of PSC. Only the app layer (`NoteStor
   A repository set up as `commonplace`, before [D-147](../DECISIONS.md#d-147--the-synced-folder-is-called-commonplace-2026-12-29-owner-decision), is refused until it is [renamed](#renaming-the-folder-in-an-existing-repository).
 - `deviceLabel` is chosen by the user, with a default such as "Windows PC" or "Pixel 7". It appears in conflict file names.
 
+The whole folder layout, with what joins in 1.1, is in [D-148](../DECISIONS.md#d-148--what-the-synced-commonplace-folder-holds-2026-12-29-owner-decision).
+
 ### Renaming the folder in an existing repository
 
 Do this once for a repository set up before D-147. Devices stay connected.
