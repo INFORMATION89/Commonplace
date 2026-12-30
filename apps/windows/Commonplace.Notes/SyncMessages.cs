@@ -15,6 +15,9 @@ public static class SyncMessages
 
     public const string SyncBeforeChange = "Sync once first, so this change reaches your other devices.";
 
+    public const string NothingToJoin =
+        "There is nothing to join yet. Set up your first device first, then connect this one. Your notes are safe.";
+
     public const string Stopping = "Stopping… If the last upload has already started, it will finish first.";
 
     public static string Describe(PscException error) => error switch
