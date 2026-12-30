@@ -253,51 +253,135 @@ enum ListRow: Equatable {
         stickies: [String: Sticky] = [:], stickyLines: [String: StickyLines] = [:]
     ) -> [String: RowDetail] {
         var result: [String: RowDetail] = [:]
+        forEachNote(rows) { row, hit, heading in
+            result[row.id] = detail(
+                of: hit, under: heading, scope: scope, searching: searching,
+                pinned: pinned.contains(hit.meta.id),
+                showDates: showDates, compact: compact, now: now, calendar: calendar, sorting: sorting,
+                sticky: stickies[hit.meta.id], stickyLines: stickyLines[hit.meta.id])
+        }
+        return result
+    }
+
+    /// Each note's row, with the id of the heading above it (empty before the first).
+    static func forEachNote(_ rows: [ListRow], _ body: (ListRow, NoteHit, String) -> Void) {
         var heading = ""
         for row in rows {
-            guard case .note(let hit) = row else {
-                if row.isHeading { heading = row.id }
-                continue
+            if case .note(let hit) = row {
+                body(row, hit, heading)
+            } else if row.isHeading {
+                heading = row.id
             }
-            var detail = RowDetail()
-            var excerpt = MentionWords.shown(hit.preview).trimmingCharacters(in: .whitespacesAndNewlines)
-            var title = hit.meta.title
-            detail.sticky = stickies[hit.meta.id]
-            if detail.sticky != nil, let lines = stickyLines[hit.meta.id] {
-                if StickyLines.isUntitled(title) {
-                    title = lines.first
-                    detail.title = title
-                    excerpt = lines.second ?? ""
-                } else {
-                    excerpt = lines.first == StickyLines.empty ? "" : lines.first
-                }
+        }
+    }
+
+    /// One note's row. Everything it reads is a parameter, and `RowDetailCache` compares each of them.
+    static func detail(
+        of hit: NoteHit, under heading: String, scope: String, searching: Bool, pinned: Bool, showDates: Bool,
+        compact: Bool, now: Date, calendar: Calendar, sorting: ListSorting, sticky: Sticky?,
+        stickyLines: StickyLines?
+    ) -> RowDetail {
+        var detail = RowDetail()
+        var excerpt = MentionWords.shown(hit.preview).trimmingCharacters(in: .whitespacesAndNewlines)
+        var title = hit.meta.title
+        detail.sticky = sticky
+        if detail.sticky != nil, let lines = stickyLines {
+            if StickyLines.isUntitled(title) {
+                title = lines.first
+                detail.title = title
+                excerpt = lines.second ?? ""
+            } else {
+                excerpt = lines.first == StickyLines.empty ? "" : lines.first
             }
-            if !compact, !excerpt.isEmpty,
-                excerpt.localizedCaseInsensitiveCompare(title) != .orderedSame
-            {
-                detail.excerpt = excerpt
-                // A task shows its words, then a small date and marks: never the markers as written.
-                if let task = TaskPreview.read(excerpt, now: now, calendar: calendar) {
-                    detail.excerpt = task.text
-                    detail.task = task
-                }
+        }
+        if !compact, !excerpt.isEmpty,
+            excerpt.localizedCaseInsensitiveCompare(title) != .orderedSame
+        {
+            detail.excerpt = excerpt
+            // A task shows its words, then a small date and marks: never the markers as written.
+            if let task = TaskPreview.read(excerpt, now: now, calendar: calendar) {
+                detail.excerpt = task.text
+                detail.task = task
             }
-            let folders = NoteFolders(path: hit.meta.path)
-            let path = folders.names.joined(separator: "/")
-            if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line,
-                heading != "h-book-" + path
-            {
-                detail.location = folders.names
+        }
+        let folders = NoteFolders(path: hit.meta.path)
+        let path = folders.names.joined(separator: "/")
+        if !folders.isEmpty, path != scope, heading != "h-binder-" + folders.line,
+            heading != "h-book-" + path
+        {
+            detail.location = folders.names
+        }
+        // A search is by Last Edited whatever the list is sorted by.
+        detail.dateIsCreated = sorting == .created && !searching
+        if showDates {
+            let shown = detail.dateIsCreated ? hit.meta.createdMs : hit.meta.modifiedMs
+            detail.date = shown.map { NoteDate.short($0, now: now, calendar: calendar) }
+        }
+        detail.pinMark = searching && pinned
+        return detail
+    }
+}
+
+/// The rows' details kept between redraws, so a redraw works out only the rows whose inputs changed. Reading a
+/// task line and writing a date are slow, and the list is drawn again for nearly every change in the window.
+@MainActor final class RowDetailCache {
+    /// What every row depends on. A date reads differently only on another day, or under another calendar, which
+    /// carries the locale and time zone.
+    private struct Shared: Equatable {
+        var scope: String
+        var searching, showDates, compact: Bool
+        var sorting: ListSorting
+        var day: Date
+        var calendar: Calendar
+    }
+    private struct Input: Equatable {
+        var hit: NoteHit
+        var heading: String
+        var pinned: Bool
+        var sticky: Sticky?
+        var stickyLines: StickyLines?
+    }
+    private var shared: Shared?
+    private var kept: [String: (input: Input, detail: RowDetail)] = [:]
+    /// How many rows have been worked out, for tests.
+    private(set) var worked = 0
+
+    /// The same as `ListRow.details`.
+    func details(
+        _ rows: [ListRow], scope: String, searching: Bool, pinned: Set<String>, showDates: Bool,
+        compact: Bool,
+        now: Date, calendar: Calendar, sorting: ListSorting = .edited, stickies: [String: Sticky] = [:],
+        stickyLines: [String: StickyLines] = [:]
+    ) -> [String: RowDetail] {
+        let next = Shared(
+            scope: scope, searching: searching, showDates: showDates, compact: compact, sorting: sorting,
+            day: calendar.startOfDay(for: now), calendar: calendar)
+        if next != shared {
+            shared = next
+            kept = [:]
+        }
+        var result: [String: RowDetail] = [:]
+        // Only the rows listed now are kept.
+        var listed: [String: (input: Input, detail: RowDetail)] = [:]
+        ListRow.forEachNote(rows) { row, hit, heading in
+            let id = hit.meta.id
+            let input = Input(
+                hit: hit, heading: heading, pinned: pinned.contains(id), sticky: stickies[id],
+                stickyLines: stickyLines[id])
+            let detail: RowDetail
+            if let old = kept[row.id], old.input == input {
+                detail = old.detail
+            } else {
+                worked += 1
+                detail = ListRow.detail(
+                    of: hit, under: heading, scope: scope, searching: searching, pinned: input.pinned,
+                    showDates: showDates, compact: compact, now: now, calendar: calendar, sorting: sorting,
+                    sticky: input.sticky, stickyLines: input.stickyLines)
             }
-            // A search is by Last Edited whatever the list is sorted by.
-            detail.dateIsCreated = sorting == .created && !searching
-            if showDates {
-                let shown = detail.dateIsCreated ? hit.meta.createdMs : hit.meta.modifiedMs
-                detail.date = shown.map { NoteDate.short($0, now: now, calendar: calendar) }
-            }
-            detail.pinMark = searching && pinned.contains(hit.meta.id)
+            listed[row.id] = (input, detail)
             result[row.id] = detail
         }
+        kept = listed
         return result
     }
 }

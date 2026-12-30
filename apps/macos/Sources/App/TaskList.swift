@@ -50,7 +50,7 @@ struct TaskList: View {
         // Up to the column's top under the header bar, as the note list is.
         .ignoresSafeArea(.container, edges: leads ? [] : .top)
         .overlay {
-          if open.isEmpty, notes.taskDraft == nil { empty }
+          if open.isEmpty, notes.taskDraft == nil, notes.tasksListed { empty }
         }
         .refading(notes.taskView)
     }

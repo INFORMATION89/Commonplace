@@ -21,11 +21,12 @@ Where work stands, on one page. Replace lines when they change; never append a l
 
 ## Waiting for the owner
 
-1. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
-2. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
-3. **Location reminders on Android (task 8):** they need Android task screens first, and a way to write the place on a task line, which changes the file format. My pick: leave them until Android has tasks.
-4. **.NET 10 for Windows:** the current .NET 8 no longer gets security fixes. My pick: yes, upgrade.
-5. **Later:** what Windows 1.0 includes, and whether there are tags.
+1. **Rename the synced folder:** the apps now use `Commonplace` (D-147), so the practice repository is refused until its folder is renamed ([steps](specs/SYNC_CONTRACT.md#renaming-the-folder-in-an-existing-repository)).
+2. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
+3. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
+4. **Location reminders on Android (task 8):** they need Android task screens first, and a way to write the place on a task line, which changes the file format. My pick: leave them until Android has tasks.
+5. **.NET 10 for Windows:** the current .NET 8 no longer gets security fixes. My pick: yes, upgrade.
+6. **Later:** what Windows 1.0 includes, and whether there are tags.
 
 ## Tasks
 
@@ -37,7 +38,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: start after #80 is merged. Sync rules stay as in the [sync contract](specs/SYNC_CONTRACT.md)
 - Done when: CI passes on both apps, and a test deletes a note, disconnects, reconnects, syncs, and the note stays deleted
 - Model: Sonnet, level 3
-- State: stopped: waits for the merge of [#80](https://github.com/INFORMATION89/Commonplace/pull/80)
+- State: in progress (Claude Code, since 2026-12-29)
 
 ### 2. Android knows sections and notebooks
 - Goal: the phone shows the same sections and notebooks as the Mac, empty ones too, starts a note inside one and moves notes between them
@@ -133,7 +134,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: nothing looks or behaves differently. No part of the 1.1 tasks redesign (D-146), no file format, core or editor change. A command on an old row must still refuse to change the wrong task
 - Done when: with about 550 invented notes, every switch takes under 100 ms and no scrolling stall passes 30 ms. Before: 784 ms and 193 ms
 - Model: Sonnet, level 3
-- State: in progress (Claude Code, since 2026-12-29). It doesn't depend on tasks 1 to 12
+- State: done, merged in [#85](https://github.com/INFORMATION89/Commonplace/pull/85)
 
 ### 14. Sharing to Commonplace can drop or half-save (found by the agent)
 - Goal: text shared while a sync runs is not dropped, and a failed save leaves no empty note with that title
@@ -147,7 +148,6 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 
 | PR | Waits for |
 |---|---|
-| [#80](https://github.com/INFORMATION89/Commonplace/pull/80) The synced folder is called `Commonplace` (D-147), and what it holds (D-148) | its checks, then the owner's merge |
 | [#64](https://github.com/INFORMATION89/Commonplace/pull/64) Lighter Codex rules | the owner: merge it or close it |
 | [#40](https://github.com/INFORMATION89/Commonplace/pull/40), [#81](https://github.com/INFORMATION89/Commonplace/pull/81), [#82](https://github.com/INFORMATION89/Commonplace/pull/82) Android: rescued text, mentions, sharing | the owner's merge |
 | [#33](https://github.com/INFORMATION89/Commonplace/pull/33), [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Editor changes | the owner's merge |
@@ -176,7 +176,7 @@ The date chips and the task symbol in a note now show the arrow pointer. Other b
 
 ## Mac loose ends
 
-- Tasks: the first opening is still slow (task 13). Many Mac screens were built but not checked on screen; the lists are in the log.
+- Lists, measured with 548 invented notes: switching takes 70 to 103 ms, and one stall while scrolling the note list reached 44 ms (aim: 100 and 30). Many Mac screens were built but not checked on screen; the lists are in the log.
 - The text moves together with a sliding column, caret and selection with it (D-134). The owner tried it on December 29 and it feels right. `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
 - VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.

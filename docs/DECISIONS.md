@@ -1208,3 +1208,35 @@ The owner designed this in a session with Claude Duet and pasted the result, to 
 - **Needs the owner's approval before any code:** the task file's format, any sync change and the "Tasks" note change. This is testing level 3.
 
 Model: Claude Opus 5.6
+
+## D-147 — The synced folder is called Commonplace (2026-12-29, owner decision)
+
+Owner: "Yes agree"
+
+- **Asked.** Should the folder be named `Commonplace`, with a capital C? The apps used `commonplace`, while PSC's design says `Commonplace`.
+- **Decision.** All three apps now use `Commonplace`. PSC's own records stay beside it in `PSC`.
+- **Why.** People see this folder in their own storage, so it matches the app's name. PSC refuses a changed name once a repository is set up, so it had to be settled before real notes.
+- **Consequences.** A repository set up under the old name is refused until its folder is renamed too. Nothing changes on the device or in the repository before that. The steps are in the [sync contract](specs/SYNC_CONTRACT.md#renaming-the-folder-in-an-existing-repository). A new repository is not a way out: PSC does not let a device that has synced once move to another one.
+- **The full layout.** Notes sit in their section and notebook folders. `.commonplace` holds sections, notebooks and edit dates. Pictures go in `attachments` when they start to sync in 1.1.
+
+Model: Claude Opus 5.6
+
+## D-148 — What the synced Commonplace folder holds (2026-12-29, owner decision)
+
+- **Asked.** What should follow the owner to their other devices besides notes, sections, notebooks and edit dates, and where should tasks without a note go.
+- Owner: "Everything, in 1.1 (Recommended)"
+- Owner: "A visible Tasks folder (Recommended)"
+- **1.0.** Notes, with sections, notebooks and edit dates. A note with a picture arrives without it.
+- **1.1.** Pictures, colors, icons, notebook order, stickies, each note's look and pins also sync. If two devices change different things, both changes are kept.
+- **Tasks.** In 1.1, each task without a note is a Markdown file in a visible `Tasks` folder, beside the sections. Commonplace shows those files only on the Tasks page. The app must handle a section already called Tasks without mixing them. This settles the folder's name and place, left open in [D-142](#d-142--a-task-without-a-note-is-its-own-file-in-a-tasks-folder-2026-12-28-owner-decision).
+- **Still open.** The task file's format, and what happens to the old "Tasks" note.
+
+| In `Commonplace/` | Holds | Syncs from |
+|---|---|---|
+| Section and notebook folders | Notes | 1.0 |
+| `.commonplace/roles.json`, `.commonplace/dates/` | Sections, notebooks and edit dates | 1.0 |
+| `attachments/` | Pictures | 1.1 |
+| `.commonplace/`, the app's other library files | Colors, icons, order, stickies, looks, pins | 1.1 |
+| `Tasks/` | Tasks without a note | 1.1 |
+
+Model: Claude Opus 5.6

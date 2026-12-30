@@ -83,6 +83,42 @@ import Testing
         #expect(rig.model.tasks.map(\.task.line) == ["- [ ] call back"])
     }
 
+    @Test func aTaskReadThatAWriteOvertookIsDropped() async throws {
+        let rig = Rig()
+        rig.note("a", "Note", body: "- [ ] call\n")
+        await rig.model.start()
+        await rig.model.showTasks()
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] older\n")
+        rig.store.duringSearchAway = {
+            rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] newer\n")
+            rig.model.noteWrittenElsewhere("a")
+        }
+
+        await rig.model.refresh()
+
+        #expect(rig.model.tasks.map(\.task.line) == ["- [ ] newer"])
+        #expect(try await rig.model.reminderTasks().map(\.task.line) == ["- [ ] newer"])
+    }
+
+    @Test func openingTasksSeesWhatChangedUnannounced() async {
+        let rig = Rig()
+        rig.note("a", "Note", body: "- [ ] call\n")
+        await rig.model.start()
+        await rig.model.showTasks()
+        await rig.model.openNote("a")
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] call back\n")
+
+        await rig.model.showTasks()
+
+        #expect(rig.model.tasks.map(\.task.line) == ["- [ ] call back"])
+    }
+
+    @Test func linesAreReadAsTasksWhereverTheBoxIs() {
+        let text =
+            "[ ] not\n- [ ] one\n  > 2. [x] two\n- [\u{301} ] no\nplain\n* [ ] three\n```\n- [ ] fenced\n```\n"
+        #expect(TaskLine.all(in: text).map(\.line) == ["- [ ] one", "  > 2. [x] two", "* [ ] three"])
+    }
+
     @Test func aListReadBeforeAWriteOrANewerSearchIsDropped() async throws {
         let rig = Rig()
         rig.note("a", "First")

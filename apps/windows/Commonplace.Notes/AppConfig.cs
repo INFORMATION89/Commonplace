@@ -17,7 +17,7 @@ public static class AppConfig
     // Sync, per docs/specs/SYNC_CONTRACT.md.
     public const string SyncAppId = "commonplace";
     public const string SyncAppName = "Commonplace";
-    public const string SyncFolderName = "commonplace";
+    public const string SyncFolderName = "Commonplace";
     public const uint SyncFormat = 1;
     public const string AppVersion = "0.1.0";
     public const string DefaultDeviceLabel = "Windows PC";

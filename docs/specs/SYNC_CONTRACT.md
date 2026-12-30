@@ -30,8 +30,22 @@ The Rust core stays free of networking and of PSC. Only the app layer (`NoteStor
 - Commonplace's own temporary files (`.cp-tmp-*`) can never be uploaded:
   - they are ignored by name and by extension;
   - every Commonplace write holds the coordinator lease (section 3), so a sync scan never sees a half-written file.
-- `appId = "commonplace"`, `appFolderName = "commonplace"`, `appFormat = 1`.
+- `appId = "commonplace"`, `appFolderName = "Commonplace"`, `appFormat = 1`.
+  A repository set up as `commonplace`, before [D-147](../DECISIONS.md#d-147--the-synced-folder-is-called-commonplace-2026-12-29-owner-decision), is refused until it is [renamed](#renaming-the-folder-in-an-existing-repository).
 - `deviceLabel` is chosen by the user, with a default such as "Windows PC" or "Pixel 7". It appears in conflict file names.
+
+The whole folder layout, with what joins in 1.1, is in [D-148](../DECISIONS.md#d-148--what-the-synced-commonplace-folder-holds-2026-12-29-owner-decision).
+
+### Renaming the folder in an existing repository
+
+Do this once for a repository set up before D-147. Devices stay connected.
+
+1. With the old app, sync every device until nothing is waiting, then turn automatic sync off. An interrupted sync can't finish while the names differ.
+2. Install the update on every device. Syncing is refused until step 3 is done.
+3. In **one commit**, rename `commonplace/` to `Commonplace/` and change `"folder"` in `PSC/apps/commonplace.json` to `"Commonplace"`. If the record changes first, a sync in between can put files in the new folder before the old ones move. In a clone on a Mac, rename through a temporary name (`git mv commonplace moving`, then `git mv moving Commonplace`) before committing.
+4. Sync each device. It should report nothing removed. Then turn automatic sync back on.
+
+PSC keeps note paths relative to this folder, so the notes match what each device last synced. `theOldFolderNameIsRefusedUntilTheSharedFolderIsRenamed` covers this on the folder route. It has not been tried with real GitHub.
 
 ## 3. Coordinated file access
 

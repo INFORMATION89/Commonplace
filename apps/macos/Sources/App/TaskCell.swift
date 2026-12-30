@@ -65,6 +65,14 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     if let actions, let line { run(actions, line) }
   }
 
+  /// Run from the row as it is now, since its note's other tasks may have changed without a redraw.
+  private func perform(_ action: String, for id: String) {
+    send { actions, line in
+      guard line.item.id == id else { return }
+      for case let .command(name, _, run) in actions.voiceOver(line) where name == action { return run() }
+    }
+  }
+
   private var editing: Bool { title.currentEditor() != nil }
 
   var rowID: String? { line?.item.id }
@@ -75,7 +83,7 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     if editing, rename?.key != self.rename?.key { window?.makeFirstResponder(enclosingTableView) }
     let changed = same && self.line?.item != line.item
     // What the row does is always the latest; what it shows is only redone when that differs.
-    let unchanged = self.line == line && self.rename == rename && shownWording == Self.wording
+    let unchanged = line.looks(like: self.line) && self.rename == rename && shownWording == Self.wording
     self.line = line
     self.actions = actions
     self.rename = rename
@@ -119,8 +127,11 @@ final class TaskCell: NSTableCellView, NSTextFieldDelegate {
     setAccessibilityLabel(line.overdue ? "Overdue, \(name)" : name)
     // Plain buttons only. With the date menus in here, VoiceOver's press ran "Date…" instead of choosing the row.
     setAccessibilityCustomActions(actions.voiceOver(line).compactMap { entry in
-      guard case let .command(name, _, run) = entry else { return nil }
-      return NSAccessibilityCustomAction(name: name) { run(); return true }
+      guard case let .command(name, _, _) = entry else { return nil }
+      return NSAccessibilityCustomAction(name: name) { [weak self] in
+        self?.perform(name, for: item.id)
+        return true
+      }
     })
     needsLayout = true
     if changed, !Motion.still { for view in [box, due, reminder, repeats] { Motion.arrive(view) } }

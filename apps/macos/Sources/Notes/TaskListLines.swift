@@ -19,6 +19,11 @@ enum TaskListLine: Equatable {
         var overdue: Bool
         /// Dates are worded from today.
         var today: Day
+
+        /// Whether a row showing this has nothing to redraw: what only its note's other tasks changed is not seen.
+        func looks(like other: Row?) -> Bool {
+            item == other?.item && overdue == other?.overdue && today == other?.today
+        }
     }
 
     var id: String {

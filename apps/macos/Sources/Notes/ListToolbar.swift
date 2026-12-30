@@ -57,10 +57,20 @@ enum ListToolbar {
         }
         let strays = current.indices.filter { ($0 < start || $0 >= end) && owned.contains(current[$0]) }
         if Array(current[start..<end]) == wanted, strays.isEmpty { return nil }
-        let remove = (Array(start..<end) + strays).sorted(by: >)
+        // Only what differs is replaced: a button that stays is not taken out and laid out again.
+        let run = Array(current[start..<end])
+        var head = 0
+        while head < run.count, head < wanted.count, run[head] == wanted[head] { head += 1 }
+        var tail = 0
+        while tail < run.count - head, tail < wanted.count - head,
+            run[run.count - 1 - tail] == wanted[wanted.count - 1 - tail]
+        {
+            tail += 1
+        }
+        let remove = (Array(start + head..<end - tail) + strays).sorted(by: >)
         // Strays before the start shift the place the buttons go.
-        let insertAt = start - strays.filter { $0 < start }.count
-        return Plan(remove: remove, insertAt: insertAt, insert: wanted)
+        let insertAt = start + head - strays.filter { $0 < start }.count
+        return Plan(remove: remove, insertAt: insertAt, insert: Array(wanted[head..<wanted.count - tail]))
     }
 
     static let space = "NSToolbarSpaceItem"
