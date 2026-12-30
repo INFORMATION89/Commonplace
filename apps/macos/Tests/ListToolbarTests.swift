@@ -71,6 +71,13 @@ struct ListToolbarTests {
         #expect(apply([toggle, divider], wanted: [add]) == [toggle, add, divider])
     }
 
+    @Test func openingTasksReplacesOnlyTheLastButton() {
+        let notes = [toggle, space, options, add, divider]
+        #expect(
+            ListToolbar.plan(current: notes, toggle: toggle, wanted: [space, options, task])
+                == ListToolbar.Plan(remove: [3], insertAt: 3, insert: [task]))
+    }
+
     @Test func aForeignItemInsideTheRunNeverLeavesADoubleOrAMissingButton() {
         let wanted = [space, options, add]
         let result = apply([toggle, space, "wordCount", options, add, divider], wanted: wanted)

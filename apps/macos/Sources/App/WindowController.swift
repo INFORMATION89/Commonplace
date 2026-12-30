@@ -204,7 +204,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, NSToolbarDel
   /// The list's own buttons sit at the trailing end of the list column's part of the toolbar, before the list's tracking
   /// separator: View Options, then Add (New Task while the Tasks list is open). Recently Deleted has neither. While the list
   /// is hidden the toolbar carries Add alone, beside the window controls, so making a note never needs a shortcut.
-  /// The same few items are always rebuilt in the same place, so a toolbar the person rearranged never ends up with a
+  /// Only the items that differ are replaced, in the same place, so a toolbar the person rearranged never ends up with a
   /// missing or a doubled button.
   private func refreshListItems() {
     guard let toolbar = window?.toolbar, !toolbar.customizationPaletteIsRunning else { return }
