@@ -938,6 +938,8 @@ private final class NoteCell: NSTableCellView {
   /// The title's color when it takes its book's: nil for a plain title.
   private var titleInk: NSColor?
 
+  private static let folderSymbol = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+
   func show(_ hit: NoteHit, detail: RowDetail, books: [String: BookAppearance], coloredTitle: Bool, paper: NSColor?) {
     let title = detail.title ?? (hit.meta.title.isEmpty ? AppConfig.untitledName : hit.meta.title)
     let place = detail.location.joined(separator: " › ")
@@ -956,7 +958,7 @@ private final class NoteCell: NSTableCellView {
     taskDate.stringValue = detail.task?.date ?? ""
     taskDate.isHidden = detail.task?.date == nil
     folders.stringValue = place
-    placeIcon.image = look?.image(pointSize: NSFont.smallSystemFontSize) ?? NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+    placeIcon.image = look?.image(pointSize: NSFont.smallSystemFontSize) ?? Self.folderSymbol
     placeInk = look?.nsColor
     // A sticky's own paper, and a note outside a book, keep a plain title.
     titleInk = coloredTitle && detail.sticky == nil ? look?.titleColor(paper: paper) : nil
