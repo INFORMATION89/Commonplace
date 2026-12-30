@@ -7,6 +7,7 @@ import org.commonplace.core.NoteHit
 import org.commonplace.core.NoteMeta
 import org.commonplace.core.SaveResult
 import org.commonplace.core.Vault
+import org.commonplace.core.VaultException
 import org.commonplace.core.groupNotes
 import org.psc.android.ManagedFileCoordinator
 import java.io.File
@@ -95,6 +96,16 @@ class NoteStore(
     /** Every note's metadata, including ones whose text cannot be read. */
     fun list(): List<NoteMeta> = vault.listNotes()
 
+    /**
+     * The note a mention points at, with its `id:` line written into it first if it has none (D-141).
+     * Null if no note has the id. The one write a mention makes outside the open note.
+     */
+    fun mentionTarget(id: String): NoteMeta? {
+        val meta = list().firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return null
+        if (meta.hasStableId) return meta
+        return write { vault.ensureId(meta.id, vault.readNote(meta.id).hash).meta }
+    }
+
     fun readLooks() = vault.readLooks()
 
     fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }
@@ -102,6 +113,17 @@ class NoteStore(
     fun read(id: String): NoteContent = vault.readNote(id)
 
     fun create(): NoteContent = write { vault.createNote(null) }
+
+    /** A new note holding shared text. A title the library cannot use as a name falls back to the usual one. */
+    fun createShared(title: String, body: String): String = write {
+        val note = try {
+            vault.createNote(title)
+        } catch (_: VaultException.InvalidName) {
+            vault.createNote(null)
+        }
+        vault.saveNote(note.meta.id, note.text + body, note.hash)
+        note.meta.id
+    }
 
     fun save(id: String, text: String, baseHash: String): SaveResult =
         write { vault.saveNote(id, text, baseHash) }
@@ -122,6 +144,25 @@ class NoteStore(
     fun restore(deletionId: String): NoteMeta = write { vault.restoreDeleted(deletionId) }
 
     fun purge(deletionId: String) = write { vault.purgeDeleted(deletionId) }
+
+    /** Text kept outside the library after a failed save, newest first. */
+    fun recoveryCopies(): List<File> =
+        paths.recovered.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "md" }
+            .sortedByDescending { it.name }
+
+    /** Only a copy inside the recovery folder can be read or removed. */
+    private fun checkedRecovery(file: File): File {
+        val copy = file.canonicalFile
+        if (copy.parentFile != paths.recovered.canonicalFile) throw IOException("not a recovery copy")
+        return copy
+    }
+
+    fun readRecovery(file: File): String = checkedRecovery(file).readText()
+
+    fun discardRecovery(file: File) {
+        if (!checkedRecovery(file).delete()) throw IOException("the recovery copy could not be removed")
+    }
 
     /** Keeps text that could not be saved to its note, outside the library. */
     fun keepRecoveryCopy(text: String): File {

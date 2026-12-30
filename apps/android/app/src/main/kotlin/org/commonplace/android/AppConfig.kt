@@ -13,6 +13,12 @@ object AppConfig {
     /** Pause in typing before a search runs. One search reads every note. */
     const val SEARCH_DELAY_MILLIS = 250L
 
+    /** The most notes the list of a mention offers. The same as on the Mac. */
+    const val MENTION_MATCHES = 50
+
+    /** The longest title a shared note is given. */
+    const val SHARED_TITLE_LENGTH = 60
+
     const val LIBRARY_FOLDER = "Library"
     const val STATE_FOLDER = "State"
     const val RECOVERED_FOLDER = "recovered"

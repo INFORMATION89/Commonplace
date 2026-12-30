@@ -221,8 +221,7 @@ public sealed class SyncController : IDisposable
 
     /// <summary>
     /// Sends what has not been synced, then disconnects. Stays connected unless
-    /// everything went through: disconnecting makes PSC forget what was synced,
-    /// so an unsent delete would come back.
+    /// everything went through, so the other devices get the latest changes first.
     /// </summary>
     /// <param name="approve">Ask the user about deletions that need approval.</param>
     public async Task<SyncResult> SyncThenDisconnectAsync(Func<DeletionBatch, Task<bool>> approve)
@@ -440,9 +439,18 @@ public sealed class SyncController : IDisposable
         catch (PscException error)
         {
             joining?.Dispose();
-            return (null, Failure(error));
+            return (null, createNew ? Failure(error) : JoinFailure(error));
         }
     }
+
+    /// <summary>
+    /// Joining a shared copy that has no workspace yet (nobody set it up) shows up as a missing or
+    /// unreadable marker. Say what to do instead of blaming this device's storage.
+    /// </summary>
+    internal static SyncResult JoinFailure(PscException error) => error is PscException.StorageException
+        or PscException.CorruptMetadata
+        ? new SyncResult(SyncStatus.Problem, SyncMessages.NothingToJoin)
+        : Failure(error);
 
     private async Task AbandonAsync(Task<(Psc?, SyncResult)> attempt)
     {

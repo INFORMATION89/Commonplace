@@ -76,6 +76,8 @@ const cases = {
     await key("ControlOrMeta+Home").catch(() => {});
     for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowUp");
     await key("Home");
+    // A long sideways move now glides too: wait for it before reading where the caret is.
+    await page.waitForTimeout(130);
     const x = () => page.evaluate(() => { const box = document.querySelector(".cm-cursor").getBoundingClientRect(); return [Math.round(box.left * 10), Math.round(box.top)]; });
     const walk = async (name, steps) => { const seen = [String(await x())]; for (let i = 0; i < steps; i++) { await key(name); await page.waitForTimeout(130); const now = String(await x()); if (seen.at(-1) !== now) seen.push(now); } return seen; };
     const right = await walk("ArrowRight", 11);
@@ -360,6 +362,18 @@ const cases = {
     const number = await left();
     await type(" "); await settle();
     assert.equal(await left(), number, "and so is a number");
+  },
+  async "checking a task box plays a short animation, and none with Reduce Motion"({ load, page }) {
+    const playing = () => page.evaluate(() => document.getAnimations().filter(a => a.effect?.target?.classList?.contains("checkbox")).length);
+    await load("- [ ] a task");
+    await page.locator(".checkbox").first().click();
+    assert.equal(await page.locator('.checkbox[aria-checked="true"]').count(), 1, "the box toggled");
+    assert.ok(await playing() > 0, "the checked box animates");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await load("- [ ] b task");
+    await page.locator(".checkbox").first().click();
+    assert.equal(await page.locator('.checkbox[aria-checked="true"]').count(), 1, "the box toggled");
+    assert.equal(await playing(), 0, "no animation with Reduce Motion");
   },
   async "Tab in a plain paragraph indents and Shift-Tab takes it back; Escape then Tab leaves"({ load, type, key, page, source }) {
     await load("");

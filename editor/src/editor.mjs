@@ -16,7 +16,7 @@ import { blockChange, checklistPrefix, leaveBlock, prefix, removePrefix } from "
 import { setHits, titleEndForHidden, visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
-import { newTable, parseTabular } from "./table.mjs";
+import { newTable, parseTabular, cellLooks, cellLooksRedraw } from "./table.mjs";
 import { Cells } from "./cells.mjs";
 import { Clipboard, pastedList } from "./clipboard.mjs";
 import { indentItems, moveBlock, moveBlockTo, dropPoints, carried, renumber } from "./blocks.mjs";
@@ -102,6 +102,7 @@ export class Writing {
       openCell: (...args) => this.cells.open(...args),
       addToTable: (...args) => this.cells.append(...args),
       tableLine: (...args) => this.cells.line(...args),
+      palette: () => this.styles.palette(this.note)?.colors.map(({ name, hex }) => ({ name, hex })) ?? [],
       // The person clicked what they are looking at: the page stays, wherever the caret is.
       toggleTask: (view, pos) => this.toggleTasks(view, [view.state.doc.lineAt(pos)], false),
       chooseLanguage: (view, pos, rect) => { const code = this.codeAt(pos); if (!code) return; this.hold("code", code.from, view.state.doc.lineAt(code.from).to); this.host.languages({ position: code.from, language: code.language, rect: box(rect) }); },
@@ -149,7 +150,7 @@ export class Writing {
         return { annotations: full };
       }),
       language(), syntaxHighlighting(classHighlighter), codeFolding({ placeholderText: "…" }),
-      preserveEndings(text), environment.of(this.environment), imageSizes, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, clearOfCovered, struckSelection,
+      preserveEndings(text), environment.of(this.environment), imageSizes, cellLooks, cellLooksRedraw, dragField, localStylesExtension(this.styles), highlights, flashField, holdPlace, clearOfCovered, struckSelection,
       this.presentation.of(this.flags.source ? [] : visual), this.cursor.of(this.cursorExtension()), this.focusing.extension, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true" }),
       EditorView.updateListener.of(update => this.updated(update)),
@@ -173,7 +174,8 @@ export class Writing {
         // never moves the keyboard. CodeMirror does not do this by itself.
         { key: "Escape", run: view => {
           const { main } = view.state.selection;
-          if (main.empty) return false;
+          // Nothing left to close: tell the app, so it can leave the note for the list.
+          if (main.empty) { this.host?.leave?.(); return false; }
           view.dispatch({ selection: { anchor: main.head }, scrollIntoView: true, userEvent: "select" });
           return true;
         } },
@@ -513,6 +515,7 @@ export class Writing {
     if (command.block !== undefined) return this.block(command, slash);
     if (id === "newTask") return this.startTask(slash);
     if (slash) this.dispatch(view, { changes: slash, selection: { anchor: slash.from } });
+    if (id === "table.rowMenu" || id === "table.columnMenu") return this.cells.menu(id === "table.rowMenu" ? "row" : "column");
     if (command.category === "Table") return this.cells.edit(id.slice(6)) || (id === "table.delete" && this.deleteTable());
     switch (id) {
       case "mention": return this.mentions.begin();
@@ -1018,7 +1021,9 @@ export class Writing {
     // A plain click opens a link once; a drag, a second click or a modified click
     // never does. Touch and Android keep the modifier.
     const modified = apple ? event.metaKey : event.ctrlKey, at = this.pressed;
-    if (!modified && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+    // A phone has no modified click, so a tap on a mention or an old [[Name]] opens its note.
+    const tapped = this.host.android && this.mentions.on && !!event.target.closest(".mention, .wikilink");
+    if (!modified && !tapped && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
       || !this.view.state.selection.main.empty || !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) > dragging.threshold)) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
     if (event.target.closest(".wikilink")) return pos !== null && this.mentions.clickedName(pos);

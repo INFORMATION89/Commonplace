@@ -1178,6 +1178,20 @@ Model: Claude Opus 5.6
 
 Model: Claude Opus 5.6
 
+## D-144 — Keep the shared web editor; the native trial ends (2026-12-28, owner decision)
+
+Owner: "Keep it, finish 1.0"
+
+- **Asked.** The owner asked for one native editor that works on every platform, then chose "Keep it, finish 1.0" after seeing the research. This ends the trial in [D-143](#d-143--try-a-native-mac-editor-before-going-further-2026-12-28-owner-decision) before it had results. This is also the first recorded owner approval of [D-003](#d-003--codemirror-6-editor-embedded-in-a-webview-editing-area-only-2026-11-28-accepted).
+- **Found.** No ready-made native editor for Mac, Windows and Android that fits inside the existing apps. From project pages and web searches; none was tried.
+  - [Flutter](https://docs.flutter.dev/add-to-app), [Compose](https://kotlinlang.org/docs/multiplatform/supported-platforms.html) and Qt draw their own text, so they are not the system's editor either. Flutter's page on adding it to an existing app does not mention Windows.
+  - [Parley](https://github.com/linebender/parley) (Rust) lays out text; the editor would be ours to build.
+  - [Element](https://github.com/element-hq/matrix-rich-text-editor) shares a Rust core under a separate text view on each platform. It covers Android, iOS and web, and is AGPL-3.0.
+  - [Obsidian](https://docs.obsidian.md/Plugins/Editor/Editor+extensions) and the Mac-only [MarkEdit](https://github.com/MarkEdit-app/MarkEdit/wiki/Why-MarkEdit) use CodeMirror 6. [Bear 2](https://blog.bear.app/2023/08/behind-the-scenes-of-the-journey-to-bear-2/), which rebuilt its own editor, took just over three years.
+- **Consequences.** Mac 1.0 work goes on with automatic sync and the final checks. The Mac's rough edges are fixed in the current editor. Look at this again only if real use shows a problem that cannot be fixed there.
+
+Model: Claude Opus 5.6
+
 ## D-145 — Keep each note's last edited date through sync (2026-12-28, owner decision)
 
 - **Why.** After the first real sync on the Mac, the owner saw that received notes had lost their edit date. Sync sends only the text, so each one showed the time it arrived, and sorting by last edited would be wrong on every new device.

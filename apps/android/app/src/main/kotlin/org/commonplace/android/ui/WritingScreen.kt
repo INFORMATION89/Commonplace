@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -59,6 +63,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.rememberHazeState
+import org.commonplace.android.MentionHit
 import org.commonplace.android.Notice
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
@@ -89,7 +94,23 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
     val haze = rememberHazeState()
     var noticeDetails by remember { mutableStateOf(false) }
     BackHandler {
-        if (menu) menu = false else host.back()
+        when {
+            menu -> menu = false
+            host.mentions != null -> host.dismissMentions()
+            else -> host.back()
+        }
+    }
+    if (host.missing != null) {
+        AlertDialog(
+            onDismissRequest = { host.missingMention(null) },
+            title = { Text(stringResource(R.string.mention_missing)) },
+            confirmButton = {
+                TextButton(onClick = { host.missingMention("choose") }) { Text(stringResource(R.string.mention_choose)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { host.missingMention("remove") }) { Text(stringResource(R.string.mention_plain)) }
+            },
+        )
     }
     Scaffold(
         topBar = {
@@ -176,7 +197,7 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 // The formatting bar belongs to the keyboard: no keyboard, no bar.
-                val showToolbar = host.opened && WindowInsets.isImeVisible
+                val showToolbar = host.opened && WindowInsets.isImeVisible && host.mentions == null
                 val bottom = host.selection?.optDouble("bottom")?.takeIf { it.isFinite() }?.toFloat()?.dp
                 val floatAt = bottom?.plus(Spacing.medium)?.takeIf {
                     host.floating && it >= Spacing.medium && it + toolbarClearance < maxHeight
@@ -194,6 +215,8 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
                             )
                         }
                     } ?: Spacer(Modifier.weight(1f))
+                    // The mention list takes the formatting bar's place, just above the keyboard.
+                    host.mentions?.let { MentionList(host, it, Modifier.heightIn(max = this@BoxWithConstraints.maxHeight / 2)) }
                     if (showToolbar && floatAt == null) {
                         FormattingToolbar(host, Modifier.align(Alignment.CenterHorizontally))
                     }
@@ -202,6 +225,26 @@ internal fun WritingScreen(notes: NotesSession, host: WritingHost, snackbar: Sna
                     FormattingToolbar(host, Modifier.align(Alignment.TopCenter).offset(y = floatAt), haze)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MentionList(host: WritingHost, notes: List<MentionHit>, modifier: Modifier) {
+    if (notes.isEmpty()) {
+        Text(
+            stringResource(R.string.no_matches),
+            Modifier.padding(Spacing.medium),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    LazyColumn(modifier.fillMaxWidth()) {
+        itemsIndexed(notes) { index, note ->
+            ListItem(
+                onClick = { host.chooseMention(index) },
+                modifier = Modifier.semantics { selected = index == host.mentionIndex },
+                supportingContent = if (note.where.isEmpty()) null else { { Text(note.where) } },
+            ) { Text(note.title) }
         }
     }
 }

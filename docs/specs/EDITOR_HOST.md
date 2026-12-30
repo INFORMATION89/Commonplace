@@ -83,6 +83,7 @@ Page to app:
 | `changed {session, revision}` | The text changed. Small, sent once per change, never the text itself |
 | `title {session, title}` | The person finished editing the title (Return, or leaving the field), not each letter |
 | `looks {session}` | Looks changed without a text change |
+| `leave` | Escape has closed everything the page could (no menu, popover, drag or selection left): the app should leave the note for the list. Carries nothing else; the page does not block the key itself |
 | `attach {session, ...}` | Keep this file; the reply is its path in the library, and only then is the link inserted |
 
 The state message also carries `appearanceScopes`, read-only appearance snapshots keyed by `application`, `notebook`, and `document`. Each snapshot resolves at that scope and excludes narrower overrides. Appearance writes continue to name their target scope. The Mac app shows these three scopes as All Notes, This Library and This Note. Each `settings` entry is `{value, from, preset}`: `from` names the scope that owns the value (null when a style supplies it), and `preset` is what the scope would get with no choice of its own (an inherited choice or the style's default), or null when there is none. A control's own action may clear an override when it returns to `preset`; loading a note or switching styles must not, because an explicit choice equal to the default is still the person's choice.
@@ -150,7 +151,7 @@ No message or field changed for these; the page decides them.
 
 ## Note mentions ([D-141](../DECISIONS.md))
 
-`open` carries `mentions: true` when the host can find and open notes (the Mac, not Quick Sticky). Without it the page offers no `＠` or `[[` list and no Note Mention, sends none of the messages below, and behaves as before. A mention is saved as `[Title](commonplace:note/<id>)`. The label escapes what Markdown would read and writes `📅 ⏰ 🔁 ✅` as character references, so a title is never read as a task's date.
+`open` carries `mentions: true` when the host can find and open notes (the Mac, not Quick Sticky, and Android, where a tap counts as a click). Without it the page offers no `＠` or `[[` list and no Note Mention, sends none of the messages below, and behaves as before. A mention is saved as `[Title](commonplace:note/<id>)`. The label escapes what Markdown would read and writes `📅 ⏰ 🔁 ✅` as character references, so a title is never read as a task's date.
 
 | Message | Direction | Meaning |
 | --- | --- | --- |

@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import org.commonplace.android.CopyHeldException
 import org.commonplace.android.FirstSyncException
@@ -39,6 +41,9 @@ import java.text.DateFormat
 import java.util.Date
 
 const val RENAME_TAG = "rename-field"
+
+/** Marks a title so a screen reader can jump between sections. */
+fun Modifier.asHeading(): Modifier = semantics { heading() }
 
 fun dateAndTime(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
@@ -114,7 +119,7 @@ fun NoticeCard(notice: Notice?, onDismiss: () -> Unit, onSync: () -> Unit) {
     if (notice == null) return
     Card(Modifier.fillMaxWidth().padding(Spacing.medium)) {
         Column(Modifier.padding(Spacing.medium)) {
-            Text(title(notice), style = MaterialTheme.typography.titleMedium)
+            Text(title(notice), Modifier.asHeading(), style = MaterialTheme.typography.titleMedium)
             Text(message(notice))
             Row {
                 if ((notice as? Notice.Failed)?.error is FirstSyncException) {
@@ -139,6 +144,8 @@ private fun title(notice: Notice): String = stringResource(
             Task.Restore -> R.string.failed_restore
             Task.Purge -> R.string.failed_purge
             Task.Pin -> R.string.failed_pin
+            Task.Recovery -> R.string.failed_recovery
+            Task.RecoveryRemove -> R.string.failed_recovery_remove
         }
         is Notice.Conflict -> R.string.conflict_title
         is Notice.OpenNoteGone -> R.string.gone_title

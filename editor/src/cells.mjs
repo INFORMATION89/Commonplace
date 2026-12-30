@@ -2,7 +2,7 @@ import { EditorState, Transaction } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
 import { standardKeymap } from "@codemirror/commands";
 import { visual, inlineOnly } from "./markdown.mjs";
-import { parseTabular, tableEdit } from "./table.mjs";
+import { openMenu, parseTabular, tableEdit } from "./table.mjs";
 
 const synced = Transaction.addToHistory.of(false);
 
@@ -135,14 +135,29 @@ export class Cells {
     this.apply({ from, main }, result);
     return this.focus(from, result.row, action === "rowBelow" ? 0 : result.column);
   }
-  // A whole row or column from its grip: delete it, or move it to another place, as one undo step.
+  // A whole row or column from its grip or menu: insert, duplicate, clear, delete
+  // or move it, as one undo step.
   line(wrap, op, kind, index, target) {
-    const main = this.main(), from = main.posAtDOM(wrap);
-    const action = op === "delete" ? (kind === "row" ? "deleteRow" : "deleteColumn") : kind === "row" ? "rowTo" : "columnTo";
-    const result = tableEdit(wrap.source, action, kind === "row" ? index : 0, kind === "column" ? index : 0, target);
+    const main = this.main(), from = main.posAtDOM(wrap), row = kind === "row";
+    const action = {
+      delete: row ? "deleteRow" : "deleteColumn", move: row ? "rowTo" : "columnTo",
+      insert: row ? (target === "above" ? "rowAbove" : "rowBelow") : (target === "before" ? "columnBefore" : "columnAfter"),
+      duplicate: row ? "duplicateRow" : "duplicateColumn", clear: row ? "clearRow" : "clearColumn", header: "headerRow",
+    }[op];
+    if (!action) return false;
+    const result = tableEdit(wrap.source, action, row ? index : 0, row ? 0 : index, target);
     if (!result) return false;
     this.active?.close();
     this.apply({ from, main }, result);
+    // Typing goes on in the new or copied line; the other actions leave the grip in charge.
+    if (op === "insert" || op === "duplicate") return this.focus(from, result.row, row ? 0 : result.column);
+    return true;
+  }
+  // The menu the grips open, for the keyboard: on the line of the cell being edited.
+  menu(kind) {
+    const at = this.table();
+    if (!at) return false;
+    openMenu(at.wrap, this.main(), kind, kind === "row" ? at.row : at.column, { focus: true });
     return true;
   }
   focus(from, row, column, end = false) {

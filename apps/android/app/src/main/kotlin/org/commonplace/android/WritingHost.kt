@@ -1,6 +1,7 @@
 package org.commonplace.android
 
 import android.content.Context
+import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.commonplace.core.LooksSave
+import org.commonplace.core.NoteMeta
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -59,6 +62,19 @@ internal class WritingHost(
         private set
     var floating by mutableStateOf(false)
 
+    /** The list of a mention while the page holds it open, and the row it has picked. */
+    var mentions by mutableStateOf<List<MentionHit>?>(null)
+        private set
+    var mentionIndex by mutableStateOf(0)
+        private set
+
+    /** Where the tapped mention of a note that is not there stands, while its choices are offered. */
+    var missing by mutableStateOf<Int?>(null)
+        private set
+
+    /** The library's listing while a list of matches is being narrowed. */
+    private var listed: List<NoteMeta> = emptyList()
+
     fun ensureOpen() = scope.launch {
         operations.withLock {
             if (active != null || problem != null) return@withLock
@@ -88,7 +104,7 @@ internal class WritingHost(
         val result = view.call("open", json(
             "session" to current.token, "id" to content.meta.id, "title" to content.meta.title,
             "text" to content.text, "hash" to content.hash, "looks" to looks?.text,
-            "place" to places[content.meta.id],
+            "place" to places[content.meta.id], "mentions" to true,
         )) as? JSONObject
         if (page !== view || result?.optString("session") != current.token || result.optLong("revision", -1) != 0L) {
             if (page === view) lost(view)
@@ -123,6 +139,18 @@ internal class WritingHost(
             }
             "tools" -> if (current != null) selection = event.optJSONObject("rect")
             "asset" -> if (current != null) problem = R.string.writing_attachment
+            "slash" -> if (current != null) {
+                val items = event.optJSONArray("items")
+                // The page's command list stays off on Android; only a mention's list is drawn.
+                mentions = if (!event.optBoolean("mention") || items == null) null else List(items.length()) {
+                    val item = items.getJSONObject(it)
+                    MentionHit(item.optString("id"), item.optString("title"), item.optString("where"))
+                }
+                mentionIndex = event.optInt("index")
+            }
+            "context" -> if (current != null && event.optString("mention") == "missing") {
+                missing = (event.opt("link") as? Number)?.toInt()
+            }
             else -> {
                 if (current == null || event.optString("session") != current.token) return
                 when (event.optString("type")) {
@@ -138,6 +166,10 @@ internal class WritingHost(
                         schedule()
                     }
                     "looks" -> schedule()
+                    "find" -> mentionReply(current, from) { find(current, from, event) }
+                    "mention" -> mentionReply(current, from) { mention(current, from, event) }
+                    "titles" -> mentionReply(current, from) { titles(current, from, event) }
+                    "openNote" -> openMentioned(current, event)
                     "attach" -> {
                         val request = event.opt("request") as? Number ?: return
                         scope.launch {
@@ -146,6 +178,98 @@ internal class WritingHost(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** Runs one answer about mentions in turn with saves, and only while the page that asked is still up. */
+    private fun mentionReply(current: Session, from: EditorPage, answer: suspend () -> Unit) = scope.launch {
+        operations.withLock {
+            if (active !== current || page !== from) return@withLock
+            runCatching { answer() }.onFailure { problem = R.string.mention_failed }
+        }
+    }
+
+    private suspend fun find(current: Session, from: EditorPage, event: JSONObject) {
+        val query = event.optString("query")
+        // Read once as the list opens, not at each letter.
+        if (query.isEmpty() || listed.isEmpty()) listed = notes.withStore { it.list() }
+        val found = mentionMatches(listed, query, current.pageId)
+        from.call("found", current.args().put("request", event.opt("request")).put("notes", JSONArray(
+            found.map { json("id" to it.id, "title" to it.title, "where" to it.where) },
+        )))
+    }
+
+    /** The page is told to insert only once the chosen note has an id of its own. */
+    private suspend fun mention(current: Session, from: EditorPage, event: JSONObject) {
+        val target = notes.mentionTarget(event.optString("id"))
+        if (target == null || !target.hasStableId) {
+            problem = if (target == null) R.string.mention_missing else R.string.mention_no_id
+            return
+        }
+        if (active !== current || page !== from || target.id == current.pageId) return
+        from.call("mentioned", current.args().put("request", event.opt("request"))
+            .put("id", target.id).put("title", target.title))
+    }
+
+    private suspend fun titles(current: Session, from: EditorPage, event: JSONObject) {
+        val ids = event.optJSONArray("ids") ?: return
+        val all = notes.withStore { it.list() }
+        val titles = JSONObject()
+        for (index in 0 until ids.length()) {
+            val id = ids.optString(index)
+            titles.put(id, all.firstOrNull { it.id.equals(id, ignoreCase = true) }?.title ?: JSONObject.NULL)
+        }
+        from.call("titles", current.args().put("titles", titles))
+    }
+
+    /** Saves and leaves this note, then opens the one mentioned. A save that fails keeps this one open. */
+    private fun openMentioned(current: Session, event: JSONObject) = scope.launch {
+        val id = event.opt("id") as? String
+        val name = event.opt("name") as? String
+        val found = runCatching { notes.withStore { it.list() } }.getOrNull()?.filter {
+            if (id != null) it.id.equals(id, ignoreCase = true) else it.title.equals(name, ignoreCase = true)
+        } ?: return@launch
+        if (active !== current) return@launch
+        val target = found.firstOrNull()
+        if (target == null || (id == null && found.size > 1)) {
+            problem = when {
+                id != null -> R.string.mention_missing
+                found.isEmpty() -> R.string.mention_none_named
+                else -> R.string.mention_many_named
+            }
+            return@launch
+        }
+        if (target.id == current.pageId) return@launch
+        back().join()
+        if (notes.open == null) notes.openNote(target.id)
+    }
+
+    fun chooseMention(index: Int) {
+        val view = page ?: return
+        scope.launch { view.call("slashChoose", json("index" to index)) }
+    }
+
+    /** Escape is the page's own way to close its list. */
+    fun dismissMentions() {
+        mentions = null
+        val view = page?.view ?: return
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            view.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
+        }
+    }
+
+    /** "choose" another note for the missing mention, or "remove" the link and keep its words. */
+    fun missingMention(action: String?) {
+        val position = missing ?: return
+        missing = null
+        val view = page ?: return
+        if (action == null) return
+        scope.launch {
+            view.view.requestFocus()
+            view.call("linkAction", json("action" to action, "position" to position))
+            if (action == "choose") {
+                context.getSystemService(InputMethodManager::class.java).showSoftInput(view.view, 0)
             }
         }
     }
@@ -270,6 +394,8 @@ internal class WritingHost(
                         opened = false
                         selection = null
                         commands = JSONObject()
+                        mentions = null
+                        missing = null
                         problem = null
                         notes.pageClosed(current.note).join()
                         return@withLock
@@ -341,6 +467,8 @@ internal class WritingHost(
         ready = false
         selection = null
         commands = JSONObject()
+        mentions = null
+        missing = null
         problem = if (wasOpen) R.string.writing_reopened else R.string.writing_unavailable
         scope.launch {
             view.dispose()

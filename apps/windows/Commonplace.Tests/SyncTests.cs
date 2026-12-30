@@ -1198,14 +1198,14 @@ public sealed class SyncTests : IDisposable
     }
 
     /// <summary>
-    /// Differs from contract section 4, case 7: PSC forgets what it had synced
-    /// when it disconnects, so an unsynced delete is not published. The note
-    /// comes back instead. Nothing is lost.
+    /// Contract section 4, case 7: PSC keeps what it had synced across a
+    /// disconnect, so an unsynced delete travels after reconnecting. A note put
+    /// back before that stays.
     /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting(bool restored)
+    public async Task ADeleteNotSyncedBeforeDisconnectingStaysDeleted(bool restored)
     {
         var (a, b) = await Pair();
         a.Write("Gone.md", "maybe\n");
@@ -1225,12 +1225,29 @@ public sealed class SyncTests : IDisposable
         Assert.HasCount(2, b.Names(), "a disconnected delete goes nowhere");
 
         await Connect(a, "Windows PC", createNew: false);
-        await a.SyncOk();
-        await b.SyncOk();
+        if (restored)
+        {
+            await a.SyncOk();
+        }
+        else
+        {
+            // Half of this small library, so it asks before the delete travels.
+            var asked = await a.Sync.SyncAsync();
+            Assert.AreEqual(SyncStatus.NeedsConfirmation, asked.Status, asked.Message);
+            var approved = await a.Sync.ConfirmDeletionsAsync(asked.Deletions!);
+            Assert.AreEqual(SyncStatus.Done, approved.Status, approved.Message);
+        }
 
-        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, a.Names());
-        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, b.Names());
-        Assert.AreEqual("maybe\n", a.Read("Gone.md"));
+        var incoming = await b.Sync.SyncAsync();
+        if (incoming.Status == SyncStatus.NeedsConfirmation)
+        {
+            incoming = await b.Sync.ConfirmDeletionsAsync(incoming.Deletions!);
+        }
+        Assert.AreEqual(SyncStatus.Done, incoming.Status, incoming.Message);
+
+        var expected = restored ? new[] { "Gone.md", "Stay.md" } : new[] { "Stay.md" };
+        CollectionAssert.AreEqual(expected, a.Names());
+        CollectionAssert.AreEqual(expected, b.Names());
     }
 
     /// <summary>
@@ -1401,6 +1418,22 @@ public sealed class SyncTests : IDisposable
         var result = SyncController.Failure(new PscException.AuthExpired());
         Assert.AreEqual(SyncStatus.SignInAgain, result.Status);
         Assert.AreEqual("Sign in again", result.Message.TrimEnd('.'));
+    }
+
+    [TestMethod]
+    public async Task JoiningAnEmptySharedCopyAsksForTheFirstDeviceToBeSetUpFirst()
+    {
+        var b = Start("b");
+        var result = await b.Sync.ConnectAsync(Folder("Pixel 7"), createNew: false, _ => Assert.Fail("no sign-in"));
+        Assert.AreEqual(SyncStatus.Problem, result.Status, result.Message);
+        Assert.AreEqual(SyncMessages.NothingToJoin, result.Message);
+        Assert.IsNull(b.Sync.Settings);
+        Assert.IsFalse(SharedFiles().Any());
+
+        // Once the first device has set it up, the same join works.
+        var a = Start("a");
+        await Connect(a, "Windows PC", createNew: true);
+        await Connect(b, "Pixel 7", createNew: false);
     }
 
     [TestMethod]

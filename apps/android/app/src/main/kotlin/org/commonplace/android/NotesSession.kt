@@ -22,13 +22,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.commonplace.core.DeletedNote
 import org.commonplace.core.NoteContent
 import org.commonplace.core.NoteGroup
+import org.commonplace.core.NoteMeta
 import org.commonplace.core.VaultException
 import java.io.File
 
 /** [Waiting] means a sync is running and the text will be saved after it. */
 enum class SaveState { Saved, Saving, Failed, Conflict, Waiting }
 
-enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge, Pin }
+enum class Task { List, Open, Create, Save, Rename, Delete, Restore, Purge, Pin, Recovery, RecoveryRemove }
 
 /** Something the user needs to be told. The screen turns it into words. */
 sealed interface Notice {
@@ -73,6 +74,14 @@ class NotesSession(
 
     /** Pinned note ids, in pin order, as the list groups them. */
     var pinned by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Text kept after failed saves, newest first. */
+    var recovered by mutableStateOf<List<File>>(emptyList())
+        private set
+
+    /** The kept copy being read, if any. */
+    var shownRecovered by mutableStateOf<RecoveredCopy?>(null)
         private set
     var deleted by mutableStateOf<List<DeletedNote>>(emptyList())
         private set
@@ -210,7 +219,10 @@ class NotesSession(
         val current = open
         if (current == null) {
             reloadList()
-            if (showingDeleted) reloadDeleted()
+            if (showingDeleted) {
+                reloadDeleted()
+                reloadRecoveredList()
+            }
             return@action
         }
         if (pageEditor || !saveNow()) return@action // The text on screen stays as it is.
@@ -245,6 +257,16 @@ class NotesSession(
             }
     }
 
+    /** Saves shared text as a new note, then hands its id to [show]. The open note is left to the caller. */
+    internal fun shareIn(shared: Shared, show: (String) -> Unit): Job = action {
+        if (refusedBySync(Task.Create)) return@action
+        val id = perform(Task.Create) { it.createShared(shared.title, shared.body) } ?: return@action
+        query = ""
+        groups = emptyList()
+        reloadList()
+        show(id)
+    }
+
     fun closeNote(): Job = action {
         check(!pageEditor)
         if (!saveNow()) return@action // Moving on would drop the text.
@@ -260,6 +282,13 @@ class NotesSession(
 
     /** Set by sync: starts "Sync now" from a message that asks for it. */
     internal var requestSync: (() -> Unit)? = null
+
+    /** [NoteStore.mentionTarget], leaving alone a copy that sync still holds. */
+    internal suspend fun mentionTarget(id: String): NoteMeta? {
+        val meta = withStore { store -> store.list().firstOrNull { it.id.equals(id, ignoreCase = true) } } ?: return null
+        if (!meta.hasStableId && held?.invoke(meta.path) == true) throw CopyHeldException()
+        return withStore { it.mentionTarget(meta.id) }
+    }
 
     fun syncFromNotice() {
         dismissNotice()
@@ -309,6 +338,7 @@ class NotesSession(
         open = null
         showingDeleted = true
         reloadDeleted()
+        reloadRecoveredList()
     }
 
     fun hideDeleted(): Job = action {
@@ -372,6 +402,25 @@ class NotesSession(
     }
 
     private fun clean() = saveState == SaveState.Saved || saveState == SaveState.Conflict
+
+    /** Lists the text kept after failed saves. */
+    fun reloadRecovered(): Job = action { reloadRecoveredList() }
+
+    /** Reads one kept copy. Only the recovery folder is allowed. */
+    fun showRecovered(file: File): Job = action {
+        perform(Task.Recovery) { RecoveredCopy(it.readRecovery(file)) }?.let { shownRecovered = it }
+    }
+
+    fun hideRecovered() {
+        shownRecovered = null
+    }
+
+    /** Removes one kept copy for good, after the screen confirmed it. */
+    fun discardRecovered(file: File): Job = action {
+        // The dialog stays open, with the notice, if the copy could not be removed.
+        if (perform(Task.RecoveryRemove) { it.discardRecovery(file) } != null) shownRecovered = null
+        reloadRecoveredList()
+    }
 
     /** Pinning moves the note under Pinned; unpinning returns it to its date. */
     fun pin(id: String): Job = action {
@@ -438,6 +487,10 @@ class NotesSession(
         perform(Task.List) { it.listDeleted() }?.let { deleted = it }
     }
 
+    private suspend fun reloadRecoveredList() {
+        perform(Task.Recovery) { it.recoveryCopies() }?.let { recovered = it }
+    }
+
     /** True when the open note, if any, has nothing left unsaved. */
     private suspend fun saveNow(): Boolean {
         if (pageEditor) return open == null
@@ -499,3 +552,6 @@ class NotesSession(
         return TextRange(move(selection.start), move(selection.end))
     }
 }
+
+/** A kept copy of text whose note could not be written. */
+data class RecoveredCopy(val text: String)

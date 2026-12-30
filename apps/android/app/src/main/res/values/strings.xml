@@ -28,12 +28,21 @@
     <string name="empty_search_body">Try another word, or clear the search.</string>
     <string name="recently_deleted">Recently Deleted</string>
     <string name="nothing_deleted">Nothing has been deleted.</string>
+    <string name="recovered_title">Kept text</string>
+    <string name="recovered_row_title">Text kept when a save failed</string>
+    <string name="recovered_show">Show</string>
+    <string name="recovered_show_at">Show the text kept at %1$s</string>
+    <string name="recovered_delete_at">Delete the text kept at %1$s</string>
+    <string name="recovered_delete_title">Delete kept text?</string>
+    <string name="recovered_delete_message">This copy will be removed for good. Copy anything you need first.</string>
     <string name="deleted_at">Deleted %1$s</string>
 
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
+    <string name="restore_note">Restore %1$s</string>
+    <string name="delete_note_permanently">Delete %1$s permanently</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="restore">Restore</string>
@@ -63,6 +72,8 @@
     <string name="failed_restore">The note was not restored</string>
     <string name="failed_purge">The note was not permanently deleted</string>
     <string name="failed_pin">The pin was not changed</string>
+    <string name="failed_recovery">The kept text could not be read</string>
+    <string name="failed_recovery_remove">The kept text could not be removed</string>
 
     <string name="conflict_title">This note changed outside the app</string>
     <string name="conflict_message">Your version was saved as a separate note, “%1$s” (file %2$s). “%3$s” was left as it is.</string>
@@ -114,7 +125,7 @@
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_disconnect_title">Disconnect from GitHub?</string>
     <string name="sync_disconnect_note">Disconnect forgets the sign-in on this device. Your notes stay here.</string>
-    <string name="sync_disconnect_choice">Sync first so your other devices get your latest changes.\n\nIf you disconnect without syncing, notes deleted since the last sync come back if you reconnect, and unsynced edits stay on this device only.\n\nDisconnect forgets the sign-in on this device. Your notes stay here.</string>
+    <string name="sync_disconnect_choice">Sync first so your other devices get your latest changes.\n\nIf you disconnect without syncing, changes and deletions not synced yet stay on this device, and are sent if it reconnects to the same repository.\n\nDisconnect forgets the sign-in on this device. Your notes stay here.</string>
     <string name="sync_then_disconnect">Sync, then disconnect</string>
     <string name="sync_disconnect_without">Disconnect without syncing</string>
     <string name="sync_still_connected">Still connected. %1$s</string>
@@ -181,6 +192,7 @@
     <string name="sync_stopped_itself_one_second">The sync stopped on its own after 1 second. Your notes are safe. Try again.</string>
     <string name="sync_stopped_itself" tools:ignore="PluralsCandidate">The sync stopped on its own after %1$d seconds. Your notes are safe. Try again.</string>
     <string name="sync_corrupt">The shared copy’s sync records are damaged. Nothing was changed.</string>
+    <string name="sync_nothing_to_join">There is nothing to join yet. Set up your first device first, then connect this one. Your notes are safe.</string>
     <string name="sync_storage">Sync could not read or write on this device. Your notes are safe.</string>
     <string name="sync_cleanup_failed">Some sync data could not be removed from this device.</string>
     <string name="sync_provider">GitHub returned an error. Try again later.</string>
@@ -207,6 +219,13 @@
     <string name="writing_redo">Redo</string>
     <string name="writing_mixed">Mixed</string>
     <string name="writing_snapshot_kept">The note could not be saved. A recovery copy is in private storage.</string>
+    <string name="mention_missing">That note is not in your library</string>
+    <string name="mention_none_named">No note has that name</string>
+    <string name="mention_many_named">More than one note has that name</string>
+    <string name="mention_failed">The mention was not added. Try again.</string>
+    <string name="mention_no_id">That copy has no id of its own yet, so it cannot be mentioned.</string>
+    <string name="mention_choose">Choose another note</string>
+    <string name="mention_plain">Turn into plain text</string>
     <string name="writing_notice">Note alert</string>
     <string name="writing_details">Details</string>
 </resources>

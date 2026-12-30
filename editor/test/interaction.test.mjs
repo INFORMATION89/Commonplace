@@ -34,6 +34,9 @@ test("rotation and reduced height never force controls over a selection", () => 
 test("nearby cursor movement uses a paint offset only", () => {
   const before = { ...range, left: range.left - 9 };
   assert.equal(caretMotion(before, range, 24, {})[0][0].transform, "translate(-9px, 0px)");
+  // A long step on the same line still glides; a jump to another line does not.
+  assert.ok(caretMotion({ ...range, left: range.left - 300 }, range, 24, {}), "sideways is near");
+  assert.equal(caretMotion({ ...range, top: range.top - 40, bottom: range.bottom - 40 }, range, 24, {}), null, "lines away is far");
   for (const flag of ["reduced", "composing", "selecting", "viewportChanged"]) {
     assert.equal(caretMotion(before, range, 24, { [flag]: true }), null);
   }
