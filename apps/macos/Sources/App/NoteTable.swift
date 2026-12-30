@@ -129,14 +129,19 @@ struct NoteListView: NSViewRepresentable {
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    context.coordinator.update(self)
     // Truly hidden, so its rows are out of the key loop and give up the keyboard. A selection does not outlast leaving.
-    guard scroll.isHidden == shown else { return }
-    scroll.isHidden = !shown
-    if !shown {
+    // A covered list is not updated: it keeps what it showed and catches up when it returns.
+    guard shown else {
+      guard !scroll.isHidden else { return }
+      scroll.isHidden = true
       context.coordinator.remember()
       context.coordinator.forgetSelection()
+      return
     }
+    // Shown before the update, so the note the person was looking at can be held in place.
+    let returning = scroll.isHidden
+    scroll.isHidden = false
+    context.coordinator.update(self, uncovered: returning)
   }
 
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: NoteListCoordinator) {
@@ -237,7 +242,8 @@ struct NoteListView: NSViewRepresentable {
   /// A saved position whose note had not been listed yet: a cleared search shows its results for a moment longer.
   private var pending: ListAnchor?
 
-  func update(_ new: NoteListView) {
+  /// `uncovered`: the list was just covered, so what changed meanwhile appears at once, with no fade or moving rows.
+  func update(_ new: NoteListView, uncovered: Bool = false) {
     let old = view
     let keepSelection = old?.openID == new.openID && rows != new.lines && !selectedNoteIDs.isEmpty
     let moved = old.map { $0.place != new.place || $0.query != new.query } == true
@@ -245,7 +251,7 @@ struct NoteListView: NSViewRepresentable {
       remember()
       pending = nil
       // A chosen place fades in; typing a query, filtering and refreshing never do.
-      if old?.place != new.place, let scroll = table?.enclosingScrollView { Motion.arrive(scroll) }
+      if !uncovered, old?.place != new.place, let scroll = table?.enclosingScrollView { Motion.arrive(scroll) }
     }
     // Away from the top, the note the person is looking at stays where it is while others come and go around it.
     let held = moved ? nil : anchor(staying: new.lines)
@@ -257,7 +263,7 @@ struct NoteListView: NSViewRepresentable {
       // Return goes into the binder or book under the keyboard, else to the note.
       if let self, let path = self.container(at: self.table?.selectedRow ?? -1) { new.actions.openContainer(path) } else { new.actions.focusNote() }
     }
-    apply(new.lines)
+    apply(new.lines, still: uncovered)
     if let old, let table { restyle(table, from: old, to: new) }
     // The first heading is the taller one: when another line takes the first place, the two rows swap heights.
     if new.reachesTop, let table, before.first?.id != rows.first?.id, !rows.isEmpty {
@@ -352,7 +358,7 @@ struct NoteListView: NSViewRepresentable {
   private func reportSelection() { view?.selected(selectedNoteIDs.count) }
 
   /// Takes the table from the old lines to the new ones with row changes, never a whole reload (the first fill apart).
-  private func apply(_ new: [ListRow]) {
+  private func apply(_ new: [ListRow], still uncovered: Bool) {
     guard let table else { return }
     if !filled {
       filled = true
@@ -368,7 +374,7 @@ struct NoteListView: NSViewRepresentable {
     let change = ListChange(from: old.map(\.id), to: new.map(\.id))
     rows = new
     if !change.isEmpty {
-      let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      let still = uncovered || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       NSAnimationContext.beginGrouping()
       defer { NSAnimationContext.endGrouping() }
       if still { NSAnimationContext.current.duration = 0 }
