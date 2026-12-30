@@ -7,9 +7,24 @@ export class Slash {
     Object.assign(this, { available, run, changed, request: null, items: [], index: 0 });
   }
   update(request) {
+    if (request) this.held = null; // a real request replaces one held while scrolling
     this.request = request;
     this.items = request ? slashMatches(request.query, this.available(), { emptyParagraph: true }) : [];
     this.index = 0;
+    this.changed(this);
+  }
+  // Scrolling puts the list away like the floating toolbar; the same list comes
+  // back, at the same row, when scrolling stops.
+  hold() {
+    if (!this.open || this.held) return;
+    this.held = { request: this.request, index: this.index };
+    this.update(null);
+  }
+  resume() {
+    const held = this.held;
+    if (!held) return;
+    this.update(held.request);
+    this.index = Math.min(held.index, Math.max(0, this.items.length - 1));
     this.changed(this);
   }
   get open() { return this.items.length > 0; }

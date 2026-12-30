@@ -273,7 +273,7 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .codeblock .tok-comment { color: var(--quiet); font-style: italic; }
 
 /* Tables may use more than the writing column when they need it. */
-.tablewrap { overflow-x: auto; padding-block: var(--unit); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
+.tablewrap { overflow-x: auto; padding-block: var(--unit) calc(var(--unit) + 2.5 * var(--unit)); padding-inline: max(var(--gutter), min(calc((100% - var(--measure)) / 2), calc((100% - var(--measure) * 1.5) / 2 + var(--measure) * .25))); }
 .tablewrap table {
   border-collapse: collapse;
   min-width: min(100%, var(--measure));
@@ -305,6 +305,20 @@ main { font-size: var(--body-size); overflow-x: clip; container-type: inline-siz
 .tablewrap .picked { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .tablewrap th.picked { background: color-mix(in srgb, var(--accent) 18%, var(--wash)); }
 .tablewrap .dropto { box-shadow: inset 0 0 0 1px var(--accent); }
+/* A line marked as a header from the menu: the same mark the first row has. */
+.tablewrap .headerlook { font-weight: 600; background: var(--wash); }
+/* The grip menu: a quiet popover beside the grip, search first, entries in one list. */
+.tablemenu { display: flex; flex-direction: column; gap: calc(var(--unit) / 2);
+  width: min(var(--panel-width), calc(100vw - 2 * var(--unit))); font: menu; color: var(--ink); }
+.tablemenu .tablesearch { min-height: calc(3 * var(--unit)); padding: 0 var(--unit); border: 0; border-radius: calc(var(--round) / 2); background: var(--wash); color: var(--ink); font: inherit; }
+.tablemenu .tablesearch:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; } /* fixed: the system focus ring, drawn inside the field */
+.tablemenu .tablelist { display: flex; flex-direction: column; overflow: auto; }
+.tablemenu button { display: flex; align-items: center; gap: var(--unit); width: 100%; min-height: calc(3 * var(--unit)); padding: 0 var(--unit); border: 0; border-radius: calc(var(--round) / 2); background: none; color: inherit; font: inherit; text-align: start; }
+.tablemenu button:not(:disabled):hover, .tablemenu button.current { background: var(--wash); }
+.tablemenu button:disabled { opacity: .45; }
+.tablemenu .tablehint { margin-left: auto; padding-left: var(--unit); color: var(--quiet); font: small-caption; text-align: end; }
+.tablemenu .tableempty { margin: 0; padding: var(--unit); color: var(--quiet); }
+.tableswatch { flex: none; width: calc(1.5 * var(--unit)); height: calc(1.5 * var(--unit)); border: 1px solid var(--rule); border-radius: 50%; } /* fixed: the page's hairline */
 @media (prefers-reduced-motion: reduce) { .tableadd, .tablegrip { transition: none; } }
 .tablewrap .cm-editor .cm-content { padding: 0; }
 .tablewrap .cm-editor .cm-line { padding: 0; font: inherit; letter-spacing: inherit; }

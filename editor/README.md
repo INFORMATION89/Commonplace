@@ -76,3 +76,37 @@ Invented notes only; nothing is saved or sent.
 - `commonplace-w1-android-…` (level 3 changes and full runs only): install `Commonplace-W1.apk`. CI signs with a new debug key every time, so uninstall an earlier copy first (`adb uninstall org.commonplace.writing.preview`); its practice notes are only in memory.
 
 **Rebuild from source** (this always works, whatever has expired): clone the repository, then in `editor/` run `npm ci --ignore-scripts && npm run build`, and `bash mac/build.sh` (Swift 6 with the macOS 26 SDK). For Android run `bash apps/android/w1/build.sh` with `ANDROID_HOME` (platform `android-37.0`, build tools 36.0.0) and JDK 17. Outside Git you need only those toolchains; the build makes its own debug key if none exists.
+
+## J9 table controls: the remaining parts
+
+Parts A and B are done. The rest is kept so it can be checked piece by piece. Every
+size and timing comes from `config.mjs` (`table`) or `writing.css`, never a literal
+in `table.mjs`.
+
+**Part A: done.** The add-row strip under a table is fully visible, and the row and
+column grips follow only the cell under the pointer.
+
+**Part B: done.** Clicking a row or column grip selects the line and opens a menu
+anchored to it: search field first, then Header, Colour, Insert, Duplicate, Clear
+contents and Delete, with disabled entries shown and explained. Where the list left a
+choice open:
+
+- Header on a row swaps it with the Markdown header row; the first row is disabled.
+  Markdown has no header column, so a column's header is a look (bold and wash, kept
+  outside the file) and the first column is disabled.
+- Colour paints the line's cell text with a colour from the note's palette. It is a
+  session look in a state field (like picture widths): undone with the text, never
+  written into the Markdown.
+- Delete is disabled when it would remove the header or the last row or column.
+- The page draws the menu (D-109 supersedes the host-menu note in D-071). The
+  keyboard path is `table.rowMenu` / `table.columnMenu` in `commands.mjs`, the grips
+  are tabbable, and the menu is fully keyboard operable.
+
+**Part C: the edge bars.** A thin "+" bar shows full width under the table and full
+height at its right, only while the pointer is near that edge, with the same fade as
+the grips (none with Reduce Motion). Part A's strip is the first half of this: give it
+the thin bar look and one behavior shared with the grips.
+
+**Checks for each part.** `npm run lint && npm test`, then `npm run build` and
+`node test/tables.cjs` (a new case per bullet, using the existing harness), plus a
+keyboard path for everything the menu does.

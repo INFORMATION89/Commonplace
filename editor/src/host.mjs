@@ -40,7 +40,8 @@ export class NativeHost {
     window.addEventListener("keyup", event => { if (this.extending && !event.shiftKey) { this.extending = false; writing.publish(); } }, true);
     // The native menu needs to know what was pressed before it opens.
     window.addEventListener("contextmenu", event => this.context(event), true);
-    window.addEventListener("scrollend", () => writing.publish());
+    window.addEventListener("scroll", () => this.slashList?.hold(), { passive: true });
+    window.addEventListener("scrollend", () => { this.slashList?.resume(); writing.publish(); });
     // A click elsewhere in the app takes the keyboard from the page: the command list goes with it.
     window.addEventListener("blur", () => { this.slashList?.update(null); this.writing.mentions?.close(); });
     // The note list does not stay behind once the person clicks or goes elsewhere. The list itself is the app's.
