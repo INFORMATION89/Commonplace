@@ -13,7 +13,7 @@ import { commands, byId } from "./commands.mjs";
 import { Bindings } from "./keys.mjs";
 import { formatting, toggleInline } from "./format.mjs";
 import { blockChange, checklistPrefix, leaveBlock, prefix, removePrefix } from "./structure.mjs";
-import { setHits, titleEndForHidden, visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, rerender, trusted, struckSelection } from "./markdown.mjs";
+import { setHits, titleEndForHidden, visual, boundaryDelete, splitSpans, protectedAt, preserveEndings, markdownText, endingsAt, rerender, trusted, struckSelection } from "./markdown.mjs";
 import { environment, imageSizes, resizeImage, onShapeLearned, setColumnWidth } from "./widgets.mjs";
 import { refusal, managedName, decodes } from "./files.mjs";
 import { newTable, parseTabular } from "./table.mjs";
@@ -134,6 +134,7 @@ export class Writing {
 
   // No note open: the page shows nothing to edit.
   empty(on) {
+    if (on) this.drag?.cancel(true);
     document.documentElement.classList.toggle("empty", on);
     this.view.contentDOM.contentEditable = on ? "false" : "true";
   }
@@ -183,6 +184,9 @@ export class Writing {
         { mac: "Ctrl-b", run: () => this.crossMarker(false, false) }, { mac: "Ctrl-f", run: () => this.crossMarker(true, false) },
         { key: "Mod-ArrowLeft", mac: "Alt-ArrowLeft", run: () => this.leaveLine(false), shift: () => this.leaveLine(true) },
         { key: "Mod-Backspace", mac: "Alt-Backspace", run: () => this.deleteStyledWord() },
+        // The keys Move Up and Move Down had before Command-Shift stay working beside it.
+        ...["Up", "Down"].map(direction => ({ key: "Alt-Arrow" + direction, run: () => { this.run("move" + direction); return true; } })),
+        ...["Up", "Down"].map(direction => ({ mac: "Ctrl-Mod-Arrow" + direction, run: () => { this.run("move" + direction); return true; } })),
         ...historyKeymap, ...pageKeys, ...standardKeymap,
       ]),
     ];
@@ -255,6 +259,7 @@ export class Writing {
   show(id) {
     const next = this.notes.get(id);
     if (!next) return;
+    this.drag?.cancel(true);
     this.cells.active?.close();
     this.unflash();
     if (this.note !== next) {
@@ -745,7 +750,7 @@ export class Writing {
     // The neighbour moves, so a caret at the edge of the user's block must be
     // told which side of the inserted text to stay on.
     this.dispatch(view, { changes, selection: view.state.selection.map(changes, up ? -1 : 1),
-      effects: this.refolded(result.jump, map(result.jump.start)),
+      effects: [...this.refolded(result.jump, map(result.jump.start)), ...(result.endings ? [endingsAt.of({ index: 0, list: result.endings })] : [])],
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line");
     return true;
   }
@@ -767,12 +772,12 @@ export class Writing {
     return true;
   }
   // follow: the page goes to the caret. A drop with the pointer does not: the block lands where the slot was.
-  moveBlockTo(pos, slot, effects = [], follow = true) {
-    const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, slot);
+  moveBlockTo(pos, place, effects = [], follow = true) {
+    const { view } = this, result = this.raw ? null : moveBlockTo(view.state, pos, place);
     if (!result) return false;
     const { changes, map } = this.numbered(result.changes, result.items);
     this.dispatch(view, { changes, selection: result.selection && { anchor: map(result.selection.anchor) },
-      effects: [this.refolded(result.jump, map(result.jump.start)), effects].flat(),
+      effects: [this.refolded(result.jump, map(result.jump.start)), ...(result.endings ? [endingsAt.of({ index: 0, list: result.endings })] : []), effects].flat(),
       annotations: relocated.of({ ...result.jump, start: map(result.jump.start) }) }, "move.line", follow);
     return true;
   }
@@ -1261,6 +1266,8 @@ export class Writing {
 
   toggleSource() {
     const { view } = this, anchor = this.anchor();
+    this.drag?.cancel(true);
+    this.drag?.hide();
     this.cells.active?.close();
     this.slashStart = this.pending = this.painted = this.counts = null;
     this.mentions.close();
@@ -1478,6 +1485,8 @@ export class Writing {
     view.dom.classList.toggle("picture-picked", picked);
   }
   updated(update) {
+    // A document change from outside the drag ends it before anything else: never apply a stale drop.
+    if (update.docChanged && this.drag?.active) this.drag.cancel(true);
     if (update.docChanged) this.places.changed(update.changes);
     // A long jump can pass the part that is already parsed. Style it before
     // the next frame instead of showing its Markdown for a moment.
