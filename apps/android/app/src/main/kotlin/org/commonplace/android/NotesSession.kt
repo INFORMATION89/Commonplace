@@ -257,6 +257,16 @@ class NotesSession(
             }
     }
 
+    /** Saves shared text as a new note, then hands its id to [show]. The open note is left to the caller. */
+    internal fun shareIn(shared: Shared, show: (String) -> Unit): Job = action {
+        if (refusedBySync(Task.Create)) return@action
+        val id = perform(Task.Create) { it.createShared(shared.title, shared.body) } ?: return@action
+        query = ""
+        groups = emptyList()
+        reloadList()
+        show(id)
+    }
+
     fun closeNote(): Job = action {
         check(!pageEditor)
         if (!saveNow()) return@action // Moving on would drop the text.

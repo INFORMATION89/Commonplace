@@ -1,10 +1,12 @@
 package org.commonplace.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.commonplace.android.ui.CommonplaceTheme
 import org.commonplace.android.ui.NotesApp
 import org.commonplace.android.ui.WritingScreen
@@ -24,6 +26,8 @@ class MainActivity : ComponentActivity() {
         } else {
             null
         }
+        // A rotation, or reopening from Recents, hands over the same share again: it is saved once.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) take(intent)
         setContent {
             CommonplaceTheme {
                 if (writing != null) {
@@ -31,6 +35,22 @@ class MainActivity : ComponentActivity() {
                 } else {
                     NotesApp(session, sync, blur)
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
+        val shared = sharedNote(intent) ?: return
+        session.shareIn(shared) { id ->
+            lifecycleScope.launch {
+                // The open note is saved and left first. If that fails it stays, and the new note is in the list.
+                host?.back()?.join()
+                session.openNote(id)
             }
         }
     }
