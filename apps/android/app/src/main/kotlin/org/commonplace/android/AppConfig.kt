@@ -19,7 +19,7 @@ object AppConfig {
 
     const val SYNC_APP_ID = "commonplace"
     const val SYNC_APP_NAME = "Commonplace"
-    const val SYNC_FOLDER_NAME = "commonplace"
+    const val SYNC_FOLDER_NAME = "Commonplace"
     val SYNC_FORMAT = 1u
     const val DEFAULT_DEVICE_LABEL = "Android"
     const val CREDENTIAL_NAMESPACE = "org.commonplace.android"

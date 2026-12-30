@@ -85,7 +85,7 @@ enum AppConfig {
     static let syncCopiesFile = "sync-copies.json"
     static let syncAppID = "commonplace"
     static let syncAppName = "Commonplace"
-    static let syncFolderName = "commonplace"
+    static let syncFolderName = "Commonplace"
     static let syncFormat: UInt32 = 1
     static let appVersion = "0.1.0"
     static let defaultDeviceLabel = "Mac"

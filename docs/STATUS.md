@@ -21,9 +21,10 @@ Where work stands, on one page. Replace lines when they change; never append a l
 
 ## Waiting for the owner
 
-1. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
-2. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
-3. **Later:** what Windows 1.0 includes, and whether there are tags.
+1. **Rename the synced folder:** the apps now use `Commonplace` (D-147), so the practice repository is refused until its folder is renamed ([steps](specs/SYNC_CONTRACT.md#renaming-the-folder-in-an-existing-repository)).
+2. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
+3. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
+4. **Later:** what Windows 1.0 includes, and whether there are tags.
 
 ## Open PRs
 
