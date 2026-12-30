@@ -1191,8 +1191,12 @@ class SyncTest {
         assertEquals("a disconnected delete goes nowhere", 2, b.names().size)
 
         a.connect("Windows PC", createNew = false)
-        a.syncOk()
-        b.syncOk()
+        // Half of this small library, so it asks before the delete travels.
+        val asked = a.syncNow()
+        assertEquals(asked.message, SyncStatus.NeedsConfirmation, asked.status)
+        val approved = main { a.sync.confirmNow(asked.deletions!!) }
+        assertEquals(approved.message, SyncStatus.Done, approved.status)
+        b.syncApproving()
 
         assertEquals(listOf("Stay.md"), a.names())
         assertEquals(listOf("Stay.md"), b.names())

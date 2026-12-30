@@ -1225,8 +1225,25 @@ public sealed class SyncTests : IDisposable
         Assert.HasCount(2, b.Names(), "a disconnected delete goes nowhere");
 
         await Connect(a, "Windows PC", createNew: false);
-        await a.SyncOk();
-        await b.SyncOk();
+        if (restored)
+        {
+            await a.SyncOk();
+        }
+        else
+        {
+            // Half of this small library, so it asks before the delete travels.
+            var asked = await a.Sync.SyncAsync();
+            Assert.AreEqual(SyncStatus.NeedsConfirmation, asked.Status, asked.Message);
+            var approved = await a.Sync.ConfirmDeletionsAsync(asked.Deletions!);
+            Assert.AreEqual(SyncStatus.Done, approved.Status, approved.Message);
+        }
+
+        var incoming = await b.Sync.SyncAsync();
+        if (incoming.Status == SyncStatus.NeedsConfirmation)
+        {
+            incoming = await b.Sync.ConfirmDeletionsAsync(incoming.Deletions!);
+        }
+        Assert.AreEqual(SyncStatus.Done, incoming.Status, incoming.Message);
 
         var expected = restored ? new[] { "Gone.md", "Stay.md" } : new[] { "Stay.md" };
         CollectionAssert.AreEqual(expected, a.Names());
