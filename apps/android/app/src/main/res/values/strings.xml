@@ -34,6 +34,8 @@
     <string name="more">More</string>
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
+    <string name="restore_note">Restore %1$s</string>
+    <string name="delete_note_permanently">Delete %1$s permanently</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="restore">Restore</string>
