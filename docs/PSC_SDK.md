@@ -56,12 +56,12 @@ Every other device joins the same repository and branch with the box unticked.
 Disconnecting keeps what was last synced, so a delete that was never synced is
 sent after reconnecting. The apps still offer to sync first (D-025).
 
-The same applies after reconnecting: until the first sync finishes there is no
-`common_base`, so a note deleted or renamed in between is downloaded again. Seen
-with a temporary test against a simulated GitHub at PSC `1107ca2`: connect, delete
-the local file, sync; the file returns. The apps hold both actions until then
-(D-030). PSC follow-up: add that case as a known-behaviour test, or keep the record
-across a reconnect.
+Until the first sync after connecting finishes there may be nothing shared on
+record, so the apps still hold delete and rename until then (D-030). Reconnecting
+to the same repository keeps the record. The exception is a device connected
+before this pin that has not connected again since: PSC does not yet know which
+repository its record belongs to, so a disconnect then loses it and an unsent
+delete comes back. No note is lost.
 
 ## Other PSC follow-ups
 
