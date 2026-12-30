@@ -107,8 +107,8 @@ public sealed partial class MainWindow
             {
                 TextWrapping = TextWrapping.Wrap,
                 Text = "Sync first so your other devices get your latest changes.\n\n"
-                + "If you disconnect without syncing, notes deleted since the last sync come back "
-                + "if you reconnect, and unsynced edits stay on this device only.\n\n"
+                + "If you disconnect without syncing, changes and deletions not synced yet "
+                + "stay on this device, and are sent if it reconnects to the same repository.\n\n"
                 + "Disconnect forgets the sign-in on this device. Your notes stay here.",
             },
             PrimaryButtonText = "Sync, then disconnect",

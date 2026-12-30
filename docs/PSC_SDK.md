@@ -4,8 +4,8 @@ Commonplace syncs through PSC (Personal Systems Coordinator), the owner's own
 project. Both apps use packages built from one pinned commit. No package is
 committed here, and nothing is downloaded from a package registry.
 
-**Pinned PSC commit:** `1107ca2fa17bf3e9d57a6f9c6a2564a5dd33ff2c` (merge of PSC
-PR #93; the same source tree as its reviewed head, whose checks were green). To move the pin, change it here, in
+**Pinned PSC commit:** `f671658784090c34d6758455c8d31c6c9ecb2b93`, the same as the Mac
+(`apps/macos/psc-revision`). To move the pin, change it here, in
 `.github/workflows/ci.yml` (`PSC_REVISION`) and in the Windows package version in
 `apps/windows/Commonplace.Notes/Commonplace.Notes.csproj`.
 
@@ -15,13 +15,12 @@ CI builds both packages itself from that commit.
 
 | Item | Value |
 |---|---|
-| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.g1107ca2f`, unsigned |
-| Local build used for testing | 4,958,219 bytes, SHA-256 `960ad67b4286db97fe1ae919fe16c99b3cc499137184f457b0924e974fee3c68`, x64 only |
+| Package | `PersonalSystemsCoordinator` `0.1.0-alpha.gf6716587`, unsigned |
 | Built with | `bindings\windows\build-package.ps1 -Architectures x64`, from a clean clone |
 | C# bindings | `uniffi-bindgen-cs` revision `e4f18be96ca812571fd85fc39555646158b06b9c` |
 | Native library | `psc_ffi.dll`, C runtime linked statically |
 
-A rebuild gives a different SHA-256. CI builds `x64,arm64`; arm64 is compiled
+CI builds `x64,arm64`; arm64 is compiled
 only and has not been run.
 
 ## Android
@@ -29,8 +28,6 @@ only and has not been run.
 | Item | Value |
 |---|---|
 | Package version | `0.1.0`, `library-release.aar`, release build |
-| Local copy used for testing | 7,975,729 bytes, SHA-256 `5373640985ce504aa5990eb8ea9bc585207b09f0cb1de43a09903689f5362e02` |
-| Where it came from | PSC CI run `48149391446` ("B20 Android package", passed) on `b360f18`, whose source tree is identical to the pinned commit |
 | Built with | AGP 9.2.1, Gradle 9.4.1, NDK 28.2.13676358, cargo-ndk 4.1.2, android-37.0, build-tools 36.0.0 |
 | ABIs | `arm64-v8a`, `x86_64`; minimum API 26 |
 | Needs | JNA 5.18.1, kotlinx-coroutines-android 1.11.0, androidx.browser 1.9.0 |
@@ -38,13 +35,7 @@ only and has not been run.
 
 ## macOS
 
-Not integrated yet. The Mac app has no sync code and opens only its evaluation
-library. PSC's plan for Mac sync, with the ordered tasks and the owner's
-decisions, is in PSC's
-[`docs/MAC_SYNC_HANDOFF.md`](https://github.com/INFORMATION89/Personal-Systems-Coordinator/blob/main/docs/MAC_SYNC_HANDOFF.md)
-(proposed in [PSC #96](https://github.com/INFORMATION89/Personal-Systems-Coordinator/pull/96)).
-It starts with PSC #94 and the pin bump that the AL-5 handoff describes on
-branch `claude/al-5-beta-prep`.
+The Mac app builds PSC from the commit in `apps/macos/psc-revision`.
 
 ## How the apps use it
 
@@ -62,11 +53,8 @@ At the pinned revision, the first device can set up only a **new, empty,
 private** repository (no README, `.gitignore` or licence), chosen in the GitHub
 App installation. Tick "This repository is new and empty" on that device only.
 Every other device joins the same repository and branch with the box unticked.
-Disconnecting forgets what was last synced, so a delete that was never synced
-comes back after reconnecting. The apps offer to sync first (D-025).
-
-PSC follow-up: keeping tombstones (or the last-synced record) across a
-disconnect would let such a delete be published after reconnecting.
+Disconnecting keeps what was last synced, so a delete that was never synced is
+sent after reconnecting. The apps still offer to sync first (D-025).
 
 The same applies after reconnecting: until the first sync finishes there is no
 `common_base`, so a note deleted or renamed in between is downloaded again. Seen

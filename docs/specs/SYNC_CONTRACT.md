@@ -117,7 +117,7 @@ Built on PSC's rules: deletions travel only as explicit tombstones, an edit alwa
 > no deletion is sent there. PSC refuses a different shared copy. "Disconnect
 > without syncing" says that changes and deletions not synced yet stay on this
 > Mac, and are sent if it reconnects to the same repository. The other two
-> choices are unchanged. Windows and Android keep D-025 until their pin moves.
+> choices are unchanged. Windows and Android do the same since their pin moved (2026-12-29), so this now holds on every app.
 
 > **Amendment (2026-12-08, D-030).** PSC has no record of what both sides held
 > until a sync after connecting finishes, so a note deleted or renamed before
@@ -222,7 +222,7 @@ Each row has a test of the same name on both apps (`apps/windows/Commonplace.Tes
 | Delete or rename right after connecting | Held, message and **Sync now** offered | Held, same wording and **Sync now** | `AfterReconnectingRemovalsWaitForASyncAndThenTravel`, `AFirstSyncThatFailsOrStopsKeepsRemovalsWaiting`, `AnUnreadableConnectionKeepsRemovalsWaiting` (D-030) | Not yet (owner list) |
 | Disconnect keeps every local note | Same | Same | `ANewProcessSyncsAndDisconnectKeepsEveryNote` | Both |
 | Sync, then disconnect | Same | Same | `SyncThenDisconnect...` tests (D-025) | Pixel |
-| Reconnect after a disconnect | Same; an unsynced delete comes back | Same | `ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting` | Pixel |
+| Reconnect after a disconnect | Same; an unsynced delete is sent after reconnecting | Same | `ADeleteNotSyncedBeforeDisconnectingStaysDeleted` | Pixel |
 | Revoked or expired sign-in | "Sign in again", no note touched | Same | `AnExpiredSignInAsksToSignInAgain` (the message only, simulated) | Not yet (owner list) |
 | Typing during a sync, interrupted sync | Same | Same | `TypingDuringALastStepThatCannotStopIsKept`, `AStoppedSyncThenASaveLosesNothing`, `AKilledSyncIsFinishedByTheNextOne` (Windows); Android has the first two and a Pixel live run for the third | Pixel |
 
@@ -353,7 +353,7 @@ A message appears once per problem, never once a minute, and never takes the cur
 ### 9.10 Before it is switched on
 
 1. **Manual sync works on that platform** and has had its review.
-2. **PSC items 1 to 4 are in both apps' pinned version.** Android's pin (`1107ca2`) also lacks PSC #94. There every sync writes a commit even when nothing changed (tried), so two open devices would keep waking each other.
+2. **PSC items 1 to 4 are in both apps' pinned version.** Android and Windows moved to the Mac's pin on 2026-12-29, which has PSC #94.
 3. **Android can sync with a note open.** Today the new editor makes a sync refuse to start until the note is closed.
 4. **The deleted note that came back is explained or guarded.** Two ways to cause it are known: deleting without syncing and then disconnecting, and deleting right after reconnecting. In a simulated run both bring the note back on `1107ca2` and neither does on `52264d4`, which has PSC #94. The first return, on the Pixel on the AL-4 run, can't be tied to either ([evidence](../testing/AL-4_EVIDENCE.md#a-deleted-note-came-back-owners-run-build-3996d51)). So:
    - PSC gets a test on the simulated GitHub: delete, another device commits during the sync, disconnect, reconnect, sync.

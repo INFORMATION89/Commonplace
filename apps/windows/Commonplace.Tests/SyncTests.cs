@@ -1198,14 +1198,14 @@ public sealed class SyncTests : IDisposable
     }
 
     /// <summary>
-    /// Differs from contract section 4, case 7: PSC forgets what it had synced
-    /// when it disconnects, so an unsynced delete is not published. The note
-    /// comes back instead. Nothing is lost.
+    /// Contract section 4, case 7: PSC keeps what it had synced across a
+    /// disconnect, so an unsynced delete travels after reconnecting. A note put
+    /// back before that stays.
     /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task ADeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting(bool restored)
+    public async Task ADeleteNotSyncedBeforeDisconnectingStaysDeleted(bool restored)
     {
         var (a, b) = await Pair();
         a.Write("Gone.md", "maybe\n");
@@ -1228,9 +1228,9 @@ public sealed class SyncTests : IDisposable
         await a.SyncOk();
         await b.SyncOk();
 
-        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, a.Names());
-        CollectionAssert.AreEqual(new[] { "Gone.md", "Stay.md" }, b.Names());
-        Assert.AreEqual("maybe\n", a.Read("Gone.md"));
+        var expected = restored ? new[] { "Gone.md", "Stay.md" } : new[] { "Stay.md" };
+        CollectionAssert.AreEqual(expected, a.Names());
+        CollectionAssert.AreEqual(expected, b.Names());
     }
 
     /// <summary>

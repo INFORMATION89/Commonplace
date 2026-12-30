@@ -1123,11 +1123,11 @@ class SyncTest {
     }
 
     /**
-     * PSC forgets what was last synced when disconnecting, so a delete that was
-     * never synced comes back. The note is never lost.
+     * PSC keeps what was last synced across a disconnect, so a delete that was
+     * never synced travels after reconnecting.
      */
     @Test
-    fun aDeleteNotSyncedBeforeDisconnectingIsUndoneByReconnecting() {
+    fun aDeleteNotSyncedBeforeDisconnectingStaysDeleted() {
         val (a, b) = pair()
         a.write("Gone.md", "maybe\n")
         a.write("Stay.md", "stay\n")
@@ -1144,9 +1144,8 @@ class SyncTest {
         a.syncOk()
         b.syncOk()
 
-        assertEquals(listOf("Gone.md", "Stay.md"), a.names())
-        assertEquals(listOf("Gone.md", "Stay.md"), b.names())
-        assertEquals("maybe\n", a.read("Gone.md"))
+        assertEquals(listOf("Stay.md"), a.names())
+        assertEquals(listOf("Stay.md"), b.names())
     }
 
     @Test
