@@ -143,7 +143,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: needs task 7 merged, or goes into its PR before the merge
 - Done when: a test shares during a sync and finds the note
 - Model: Sonnet, level 3
-- State: open
+- State: fixed on `android/share-safety`, waiting for the merge. Text waiting for a sync is still lost if Android ends the app first
 
 ## Open PRs
 

@@ -114,14 +114,31 @@ class NoteStore(
 
     fun create(): NoteContent = write { vault.createNote(null) }
 
-    /** A new note holding shared text. A title the library cannot use as a name falls back to the usual one. */
-    fun createShared(title: String, body: String): String = write {
+    /**
+     * A new note holding shared text. A title the library cannot use as a name falls back to the usual one.
+     * If the text cannot be saved, the still empty note is removed again. [save] is replaced only by tests.
+     */
+    fun createShared(
+        title: String,
+        body: String,
+        save: (String, String, String) -> Unit = { id, text, hash -> vault.saveNote(id, text, hash) },
+    ): String = write {
         val note = try {
             vault.createNote(title)
         } catch (_: VaultException.InvalidName) {
             vault.createNote(null)
         }
-        vault.saveNote(note.meta.id, note.text + body, note.hash)
+        try {
+            save(note.meta.id, note.text + body, note.hash)
+        } catch (failure: Exception) {
+            // Only the note made above, and only while it holds nothing but its header.
+            runCatching {
+                if (vault.readNote(note.meta.id).hash == note.hash) {
+                    vault.purgeDeleted(vault.deleteNote(note.meta.id).deletionId)
+                }
+            }
+            throw failure
+        }
         note.meta.id
     }
 
