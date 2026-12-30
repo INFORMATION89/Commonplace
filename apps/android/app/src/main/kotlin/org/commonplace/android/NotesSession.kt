@@ -257,9 +257,18 @@ class NotesSession(
             }
     }
 
-    /** Saves shared text as a new note, then hands its id to [show]. The open note is left to the caller. */
+    /** Shared text that arrived while a sync owned the library. */
+    private val waitingShares = mutableListOf<Pair<Shared, (String) -> Unit>>()
+
+    /**
+     * Saves shared text as a new note, then hands its id to [show]. The open note is left to the caller.
+     * During a sync the text waits for [releaseWrites].
+     */
     internal fun shareIn(shared: Shared, show: (String) -> Unit): Job = action {
-        if (refusedBySync(Task.Create)) return@action
+        if (syncing) {
+            waitingShares += shared to show
+            return@action
+        }
         val id = perform(Task.Create) { it.createShared(shared.title, shared.body) } ?: return@action
         query = ""
         groups = emptyList()
@@ -389,7 +398,10 @@ class NotesSession(
     /** Saves what was typed meanwhile, then reads the files again. */
     internal fun releaseWrites(): Job {
         syncing = false
-        return refresh()
+        val refreshed = refresh()
+        waitingShares.forEach { (shared, show) -> shareIn(shared, show) }
+        waitingShares.clear()
+        return refreshed
     }
 
     /** Runs [operation] on the writer, in turn with every note write. */
