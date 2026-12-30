@@ -23,7 +23,9 @@ Where work stands, on one page. Replace lines when they change; never append a l
 
 1. **Automatic sync, before real notes:** the rest of the steps in [sync contract 9.10](specs/SYNC_CONTRACT.md#9-automatic-sync-mac-and-android-10).
 2. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
-3. **Later:** what Windows 1.0 includes, and whether there are tags.
+3. **Location reminders on Android (task 8):** they need Android task screens first, and a way to write the place on a task line, which changes the file format. My pick: leave them until Android has tasks.
+4. **.NET 10 for Windows:** the current .NET 8 no longer gets security fixes. My pick: yes, upgrade.
+5. **Later:** what Windows 1.0 includes, and whether there are tags.
 
 ## Tasks
 
@@ -35,7 +37,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: start after #80 is merged. Sync rules stay as in the [sync contract](specs/SYNC_CONTRACT.md)
 - Done when: CI passes on both apps, and a test deletes a note, disconnects, reconnects, syncs, and the note stays deleted
 - Model: Sonnet, level 3
-- State: open
+- State: stopped: waits for the merge of [#80](https://github.com/INFORMATION89/Commonplace/pull/80)
 
 ### 2. Android knows sections and notebooks
 - Goal: the phone shows the same sections and notebooks as the Mac, empty ones too, starts a note inside one and moves notes between them
@@ -43,7 +45,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: needs task 1. Only `.commonplace/roles.json` joins the sync, not every `.json` file
 - Done when: the 9.11 case "a section on one device and a notebook on the other, both offline" passes as a test
 - Model: Sonnet, level 3
-- State: open
+- State: stopped: needs task 1
 
 ### 3. Android and Windows keep edit dates
 - Goal: a note that arrives by sync shows when it was edited, not when it arrived
@@ -51,7 +53,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: needs task 1. No note text changes (D-145)
 - Done when: the tests listed in 9.12 pass on both apps
 - Model: Sonnet, level 3
-- State: open
+- State: stopped: needs task 1
 
 ### 4. Android syncs by itself
 - Goal: edits travel while the app is open, also with a note on screen
@@ -59,7 +61,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: needs tasks 1 and 2. It stays off until every item in 9.10 is done (D-138, D-139)
 - Done when: the "Test" rows in 9.11 pass on Android, including the killed app during an upload
 - Model: Sonnet, level 3
-- State: open
+- State: stopped: needs tasks 1 and 2
 
 ### 5. Android shows text it rescued
 - Goal: text kept after a failed save can be read, copied or cleared
@@ -67,7 +69,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: only the recovery folder can be reached
 - Done when: the PR has no conflicts and its checks pass
 - Model: Sonnet, level 3
-- State: open
+- State: done in [#40](https://github.com/INFORMATION89/Commonplace/pull/40), reviewed, waiting for the merge
 
 ### 6. Android `@` mentions
 - Goal: add a mention, or tap one to open its note
@@ -75,7 +77,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: same file format as the Mac
 - Done when: a test adds a mention and opens its note
 - Model: Sonnet
-- State: open
+- State: done in [#81](https://github.com/INFORMATION89/Commonplace/pull/81), reviewed, waiting for the merge
 
 ### 7. Share to Commonplace on Android
 - Goal: save text or a link from any app as a new note
@@ -83,7 +85,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: text and links only, no pictures
 - Done when: a test shares text and finds the new note
 - Model: Sonnet
-- State: open
+- State: done in [#82](https://github.com/INFORMATION89/Commonplace/pull/82), waiting for the merge. Two limits are task 14
 
 ### 8. Location reminders on Android
 - Goal: an alert on arriving at or leaving a saved place
@@ -91,7 +93,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: places stay on the phone and never sync. Ask the owner before adding a dependency
 - Done when: a test saves a place, and the place is in no synced file
 - Model: Sonnet
-- State: open
+- State: stopped: waiting for the owner
 
 ### 9. Finish the waiting editor changes
 - Goal: Escape closes popovers first, the checkbox and table fixes arrive, and blocks can be dragged into lists
@@ -99,7 +101,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: check first that `main` doesn't already do it. Nothing goes into the Mac during its one-week freeze (D-133)
 - Done when: each PR has no conflicts and its checks pass
 - Model: Sonnet
-- State: open
+- State: done in [#33](https://github.com/INFORMATION89/Commonplace/pull/33), [#39](https://github.com/INFORMATION89/Commonplace/pull/39) and [#24](https://github.com/INFORMATION89/Commonplace/pull/24), waiting for the merge
 
 ### 10. Record the editor decision
 - Goal: the decision to keep the web editor (D-144) is in the decision log
@@ -107,7 +109,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: keep its D-144 text. Drop its changes to this page, which are out of date
 - Done when: the PR has no conflicts and its check passes
 - Model: Haiku
-- State: open
+- State: done in [#67](https://github.com/INFORMATION89/Commonplace/pull/67), waiting for the merge
 
 ### 11. Bring over the old beta work
 - Goal: what is still useful in the beta branch reaches `main`
@@ -115,7 +117,7 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Limits: don't merge or delete the branch. List what `main` lacks and bring that over in small PRs. The .NET 10 upgrade needs the owner's yes
 - Done when: every part is on `main`, in a PR, or listed as not needed with the reason
 - Model: Sonnet
-- State: open
+- State: done except .NET 10, which waits for the owner. [#83](https://github.com/INFORMATION89/Commonplace/pull/83) brings the message for joining an empty copy and two tests, [#84](https://github.com/INFORMATION89/Commonplace/pull/84) the screen reader names. Not needed: the old docs pages, the notes list changes (redesigned since) and the larger touch rows (the new buttons are already full size)
 
 ### 12. After 1.0: plan syncing everything else
 - Goal: pictures, colors, icons, order, stickies, looks and pins look the same on every device in 1.1
@@ -133,16 +135,24 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Model: Sonnet, level 3
 - State: in progress (Claude Code, since 2026-12-29). It doesn't depend on tasks 1 to 12
 
+### 14. Sharing to Commonplace can drop or half-save (found by the agent)
+- Goal: text shared while a sync runs is not dropped, and a failed save leaves no empty note with that title
+- Where: the share code in [#82](https://github.com/INFORMATION89/Commonplace/pull/82)
+- Limits: needs task 7 merged, or goes into its PR before the merge
+- Done when: a test shares during a sync and finds the note
+- Model: Sonnet, level 3
+- State: open
+
 ## Open PRs
 
 | PR | Waits for |
 |---|---|
 | [#80](https://github.com/INFORMATION89/Commonplace/pull/80) The synced folder is called `Commonplace` (D-147), and what it holds (D-148) | its checks, then the owner's merge |
-| [#67](https://github.com/INFORMATION89/Commonplace/pull/67) Keep the web editor (D-144) | conflicts with `main` (task 10) |
 | [#64](https://github.com/INFORMATION89/Commonplace/pull/64) Lighter Codex rules | the owner: merge it or close it |
-| [#40](https://github.com/INFORMATION89/Commonplace/pull/40) Android: text kept after a failed save | conflicts with `main`; it touches saved text, so level 3 (task 5) |
-| [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#33](https://github.com/INFORMATION89/Commonplace/pull/33) Editor F7 items | #39 conflicts with `main`; #33 merges cleanly (task 9) |
-| [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Block drag and nesting | conflicts with `main` (task 9) |
+| [#40](https://github.com/INFORMATION89/Commonplace/pull/40), [#81](https://github.com/INFORMATION89/Commonplace/pull/81), [#82](https://github.com/INFORMATION89/Commonplace/pull/82) Android: rescued text, mentions, sharing | the owner's merge |
+| [#33](https://github.com/INFORMATION89/Commonplace/pull/33), [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Editor changes | the owner's merge |
+| [#67](https://github.com/INFORMATION89/Commonplace/pull/67) Keep the web editor (D-144) | the owner's merge |
+| [#83](https://github.com/INFORMATION89/Commonplace/pull/83), [#84](https://github.com/INFORMATION89/Commonplace/pull/84) Old beta work | the owner's merge |
 
 `claude/al-5-beta-prep` holds unmerged work, including a .NET 10 upgrade, on an old base (task 11). Do not delete it.
 
