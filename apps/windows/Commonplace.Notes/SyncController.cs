@@ -221,8 +221,7 @@ public sealed class SyncController : IDisposable
 
     /// <summary>
     /// Sends what has not been synced, then disconnects. Stays connected unless
-    /// everything went through: disconnecting makes PSC forget what was synced,
-    /// so an unsent delete would come back.
+    /// everything went through, so the other devices get the latest changes first.
     /// </summary>
     /// <param name="approve">Ask the user about deletions that need approval.</param>
     public async Task<SyncResult> SyncThenDisconnectAsync(Func<DeletionBatch, Task<bool>> approve)
