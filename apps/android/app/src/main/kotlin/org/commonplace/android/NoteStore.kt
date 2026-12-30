@@ -123,6 +123,25 @@ class NoteStore(
 
     fun purge(deletionId: String) = write { vault.purgeDeleted(deletionId) }
 
+    /** Text kept outside the library after a failed save, newest first. */
+    fun recoveryCopies(): List<File> =
+        paths.recovered.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "md" }
+            .sortedByDescending { it.name }
+
+    /** Only a copy inside the recovery folder can be read or removed. */
+    private fun checkedRecovery(file: File): File {
+        val copy = file.canonicalFile
+        if (copy.parentFile != paths.recovered.canonicalFile) throw IOException("not a recovery copy")
+        return copy
+    }
+
+    fun readRecovery(file: File): String = checkedRecovery(file).readText()
+
+    fun discardRecovery(file: File) {
+        if (!checkedRecovery(file).delete()) throw IOException("the recovery copy could not be removed")
+    }
+
     /** Keeps text that could not be saved to its note, outside the library. */
     fun keepRecoveryCopy(text: String): File {
         if (!paths.recovered.isDirectory && !paths.recovered.mkdirs()) {
