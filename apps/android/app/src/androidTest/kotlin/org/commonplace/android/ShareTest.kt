@@ -28,6 +28,8 @@ class ShareTest {
         assertTrue(title != "Page" && title.startsWith("Page"))
         assertTrue(paths.note("$title.md").bytesAsText().endsWith("---\nPage\n\nhttps://example.com\n"))
         assertTrue(other.bytesAsText() == "Mine")
+        val long = "a".repeat(AppConfig.SHARED_TITLE_LENGTH - 1)
+        assertTrue(sharedNote(send("text/plain", long + "\uD83D\uDE00"))!!.title == long)
         assertNull(sharedNote(send("image/png", "x")))
         assertNull(sharedNote(send("text/plain", "  ")))
     }
