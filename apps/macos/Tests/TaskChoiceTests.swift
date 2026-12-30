@@ -974,6 +974,16 @@ struct TaskListLineTests {
         #expect(rows.map(\.overdue) == [true, false])
     }
 
+    @Test func aRowIsNotRedrawnForItsNotesOtherTasks() throws {
+        let row = try #require(lines([(.today, [second])]).compactMap(\.row).first)
+        var other = row
+        other.siblings = [second]
+        #expect(row.looks(like: other))
+        other.overdue.toggle()
+        #expect(!row.looks(like: other))
+        #expect(!row.looks(like: nil))
+    }
+
     @Test func aSwitchChangesOnlyTheRowsThatCameOrWent() {
         let old = lines([(.today, [second, other])]).map(\.id)
         let new = lines([(.today, [other])]).map(\.id)
