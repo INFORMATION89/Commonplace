@@ -2,7 +2,7 @@
 
 Where work stands, on one page. Replace lines when they change; never append a log. Evidence goes in the PR. Older entries are in [HANDOFF_LOG.md](HANDOFF_LOG.md): search it when you need the history of one thing.
 
-**Updated:** 2026-12-28, from the handoff log, the decision log and the open PRs. Nothing was retested.
+**Updated:** 2026-12-29, from the decision log, the open PRs and the branches. Nothing was retested.
 
 ## Now
 
@@ -25,15 +25,118 @@ Where work stands, on one page. Replace lines when they change; never append a l
 2. **Tasks redesign, before it is built:** the task file's format, saving a completion date, and the change to the "Tasks" note ([below](#tasks-redesign-11)).
 3. **Later:** what Windows 1.0 includes, and whether there are tags.
 
+## Tasks
+
+In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by a separate session. Real notes wait for "Before anyone uses real notes" below.
+
+### 1. Android and Windows use the newer PSC
+- Goal: a deleted note no longer comes back after reconnecting, and devices left open stop waking each other
+- Where: `docs/PSC_SDK.md`, `.github/workflows/ci.yml` (`PSC_REVISION`), the Windows package version. Use the commit in `apps/macos/psc-revision`. Correct the macOS part of `docs/PSC_SDK.md`, which still says the Mac has no sync
+- Limits: start after #80 is merged. Sync rules stay as in the [sync contract](specs/SYNC_CONTRACT.md)
+- Done when: CI passes on both apps, and a test deletes a note, disconnects, reconnects, syncs, and the note stays deleted
+- Model: Sonnet, level 3
+- State: open
+
+### 2. Android knows sections and notebooks
+- Goal: the phone shows the same sections and notebooks as the Mac, empty ones too, starts a note inside one and moves notes between them
+- Where: sync contract 9.7, `docs/specs/CORE_API.md`, Android 1.0 in `docs/DEVELOPMENT_PLAN.md`
+- Limits: needs task 1. Only `.commonplace/roles.json` joins the sync, not every `.json` file
+- Done when: the 9.11 case "a section on one device and a notebook on the other, both offline" passes as a test
+- Model: Sonnet, level 3
+- State: open
+
+### 3. Android and Windows keep edit dates
+- Goal: a note that arrives by sync shows when it was edited, not when it arrived
+- Where: sync contract 9.12, with the Mac code as the example
+- Limits: needs task 1. No note text changes (D-145)
+- Done when: the tests listed in 9.12 pass on both apps
+- Model: Sonnet, level 3
+- State: open
+
+### 4. Android syncs by itself
+- Goal: edits travel while the app is open, also with a note on screen
+- Where: sync contract, section 9
+- Limits: needs tasks 1 and 2. It stays off until every item in 9.10 is done (D-138, D-139)
+- Done when: the "Test" rows in 9.11 pass on Android, including the killed app during an upload
+- Model: Sonnet, level 3
+- State: open
+
+### 5. Android shows text it rescued
+- Goal: text kept after a failed save can be read, copied or cleared
+- Where: [#40](https://github.com/INFORMATION89/Commonplace/pull/40), which conflicts with `main`
+- Limits: only the recovery folder can be reached
+- Done when: the PR has no conflicts and its checks pass
+- Model: Sonnet, level 3
+- State: open
+
+### 6. Android `@` mentions
+- Goal: add a mention, or tap one to open its note
+- Where: D-141, the Mac version in [#65](https://github.com/INFORMATION89/Commonplace/pull/65), `docs/specs/EDITOR_HOST.md`
+- Limits: same file format as the Mac
+- Done when: a test adds a mention and opens its note
+- Model: Sonnet
+- State: open
+
+### 7. Share to Commonplace on Android
+- Goal: save text or a link from any app as a new note
+- Where: Android 1.0 in `docs/DEVELOPMENT_PLAN.md`
+- Limits: text and links only, no pictures
+- Done when: a test shares text and finds the new note
+- Model: Sonnet
+- State: open
+
+### 8. Location reminders on Android
+- Goal: an alert on arriving at or leaving a saved place
+- Where: D-137
+- Limits: places stay on the phone and never sync. Ask the owner before adding a dependency
+- Done when: a test saves a place, and the place is in no synced file
+- Model: Sonnet
+- State: open
+
+### 9. Finish the waiting editor changes
+- Goal: Escape closes popovers first, the checkbox and table fixes arrive, and blocks can be dragged into lists
+- Where: [#33](https://github.com/INFORMATION89/Commonplace/pull/33), then [#39](https://github.com/INFORMATION89/Commonplace/pull/39), then [#24](https://github.com/INFORMATION89/Commonplace/pull/24). The last two conflict with `main`
+- Limits: check first that `main` doesn't already do it. Nothing goes into the Mac during its one-week freeze (D-133)
+- Done when: each PR has no conflicts and its checks pass
+- Model: Sonnet
+- State: open
+
+### 10. Record the editor decision
+- Goal: the decision to keep the web editor (D-144) is in the decision log
+- Where: [#67](https://github.com/INFORMATION89/Commonplace/pull/67), which conflicts with `main`
+- Limits: keep its D-144 text. Drop its changes to this page, which are out of date
+- Done when: the PR has no conflicts and its check passes
+- Model: Haiku
+- State: open
+
+### 11. Bring over the old beta work
+- Goal: what is still useful in the beta branch reaches `main`
+- Where: `claude/al-5-beta-prep`, and its notes in [the log](HANDOFF_LOG.md#carried-to-al-5)
+- Limits: don't merge or delete the branch. List what `main` lacks and bring that over in small PRs. The .NET 10 upgrade needs the owner's yes
+- Done when: every part is on `main`, in a PR, or listed as not needed with the reason
+- Model: Sonnet
+- State: open
+
+### 12. After 1.0: plan syncing everything else
+- Goal: pictures, colors, icons, order, stickies, looks and pins look the same on every device in 1.1
+- Where: D-148 (in #80), `docs/specs/SYNC_CONTRACT.md`
+- Limits: a written plan only. If two devices change different things, both changes are kept. Say what PSC must add
+- Done when: the contract has a section with a rule for each kind of file
+- Model: Opus, because a mistake here can lose or mix up saved data
+- State: open
+
 ## Open PRs
 
 | PR | Waits for |
 |---|---|
-| [#40](https://github.com/INFORMATION89/Commonplace/pull/40) Android: text kept after a failed save | conflicts with `main`; it touches saved text, so level 3 |
-| [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#33](https://github.com/INFORMATION89/Commonplace/pull/33) Editor F7 items | #39 conflicts with `main`; #33 merges cleanly |
-| [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Block drag and nesting | conflicts with `main` |
+| [#80](https://github.com/INFORMATION89/Commonplace/pull/80) The synced folder is called `Commonplace` (D-147), and what it holds (D-148) | its checks, then the owner's merge |
+| [#67](https://github.com/INFORMATION89/Commonplace/pull/67) Keep the web editor (D-144) | conflicts with `main` (task 10) |
+| [#64](https://github.com/INFORMATION89/Commonplace/pull/64) Lighter Codex rules | the owner: merge it or close it |
+| [#40](https://github.com/INFORMATION89/Commonplace/pull/40) Android: text kept after a failed save | conflicts with `main`; it touches saved text, so level 3 (task 5) |
+| [#39](https://github.com/INFORMATION89/Commonplace/pull/39), [#33](https://github.com/INFORMATION89/Commonplace/pull/33) Editor F7 items | #39 conflicts with `main`; #33 merges cleanly (task 9) |
+| [#24](https://github.com/INFORMATION89/Commonplace/pull/24) Block drag and nesting | conflicts with `main` (task 9) |
 
-`claude/al-5-beta-prep` holds unmerged work, including a .NET 10 upgrade, on an old base. It needs its own session to bring it onto `main`. Do not delete it.
+`claude/al-5-beta-prep` holds unmerged work, including a .NET 10 upgrade, on an old base (task 11). Do not delete it.
 
 ## Before anyone uses real notes
 
@@ -41,7 +144,7 @@ Where work stands, on one page. Replace lines when they change; never append a l
 - **Android certificates:** D-024 is a private-alpha workaround. Replacing it needs a PSC change and an approved dependency.
 - **Not tried on real devices:** a revoked or expired sign-in, disconnecting without syncing, phone-to-phone transfer, and the Windows checklist after D-030.
 - **Android** has no test for sync interrupted by a killed app. Uninstalling the app deletes every note, and there is no export yet.
-- **PSC:** the reconnect fix (PSC #94) is not in the pinned version yet.
+- **PSC:** the Mac has the reconnect fix (PSC #94). Android and Windows get it with task 1.
 
 Details: [carried to AL-5](HANDOFF_LOG.md#carried-to-al-5) and [known limits](HANDOFF_LOG.md#known-limits-and-risks).
 
