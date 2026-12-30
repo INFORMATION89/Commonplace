@@ -40,8 +40,8 @@ Do this once for a repository set up before D-147. Devices stay connected.
 
 1. With the old app, sync every device until nothing is waiting, then turn automatic sync off. An interrupted sync can't finish while the names differ.
 2. Install the update on every device. Syncing is refused until step 3 is done.
-3. In **one commit**, rename `commonplace/` to `Commonplace/` and change `"folder"` in `PSC/apps/commonplace.json` to `"Commonplace"`. If the record changes first, a sync in between sees an empty folder, and every note looks deleted.
-4. Sync each device. It should report nothing removed.
+3. In **one commit**, rename `commonplace/` to `Commonplace/` and change `"folder"` in `PSC/apps/commonplace.json` to `"Commonplace"`. If the record changes first, a sync in between can put files in the new folder before the old ones move. In a clone on a Mac, rename through a temporary name (`git mv commonplace moving`, then `git mv moving Commonplace`) before committing.
+4. Sync each device. It should report nothing removed. Then turn automatic sync back on.
 
 PSC keeps note paths relative to this folder, so the notes match what each device last synced. `theOldFolderNameIsRefusedUntilTheSharedFolderIsRenamed` covers this on the folder route. It has not been tried with real GitHub.
 
