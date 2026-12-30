@@ -1018,7 +1018,9 @@ export class Writing {
     // A plain click opens a link once; a drag, a second click or a modified click
     // never does. Touch and Android keep the modifier.
     const modified = apple ? event.metaKey : event.ctrlKey, at = this.pressed;
-    if (!modified && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+    // A phone has no modified click, so a tap on a mention or an old [[Name]] opens its note.
+    const tapped = this.host.android && this.mentions.on && !!event.target.closest(".mention, .wikilink");
+    if (!modified && !tapped && (this.host.android || touch.matches || this.raw || event.detail !== 1 || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
       || !this.view.state.selection.main.empty || !at || Math.hypot(event.clientX - at.x, event.clientY - at.y) > dragging.threshold)) return false;
     const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
     if (event.target.closest(".wikilink")) return pos !== null && this.mentions.clickedName(pos);

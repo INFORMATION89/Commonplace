@@ -150,7 +150,7 @@ No message or field changed for these; the page decides them.
 
 ## Note mentions ([D-141](../DECISIONS.md))
 
-`open` carries `mentions: true` when the host can find and open notes (the Mac, not Quick Sticky). Without it the page offers no `＠` or `[[` list and no Note Mention, sends none of the messages below, and behaves as before. A mention is saved as `[Title](commonplace:note/<id>)`. The label escapes what Markdown would read and writes `📅 ⏰ 🔁 ✅` as character references, so a title is never read as a task's date.
+`open` carries `mentions: true` when the host can find and open notes (the Mac, not Quick Sticky, and Android, where a tap counts as a click). Without it the page offers no `＠` or `[[` list and no Note Mention, sends none of the messages below, and behaves as before. A mention is saved as `[Title](commonplace:note/<id>)`. The label escapes what Markdown would read and writes `📅 ⏰ 🔁 ✅` as character references, so a title is never read as a task's date.
 
 | Message | Direction | Meaning |
 | --- | --- | --- |

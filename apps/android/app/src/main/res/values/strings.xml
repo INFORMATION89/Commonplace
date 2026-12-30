@@ -207,6 +207,13 @@
     <string name="writing_redo">Redo</string>
     <string name="writing_mixed">Mixed</string>
     <string name="writing_snapshot_kept">The note could not be saved. A recovery copy is in private storage.</string>
+    <string name="mention_missing">That note is not in your library</string>
+    <string name="mention_none_named">No note has that name</string>
+    <string name="mention_many_named">More than one note has that name</string>
+    <string name="mention_failed">The mention was not added. Try again.</string>
+    <string name="mention_no_id">That copy has no id of its own yet, so it cannot be mentioned.</string>
+    <string name="mention_choose">Choose another note</string>
+    <string name="mention_plain">Turn into plain text</string>
     <string name="writing_notice">Note alert</string>
     <string name="writing_details">Details</string>
 </resources>
