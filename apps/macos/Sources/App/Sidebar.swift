@@ -36,6 +36,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var focusNote: () -> Void = {}
   /// Where the list was scrolled to in each place it has shown, so coming back returns there.
   @ObservationIgnored let memory = ListMemory()
+  /// The note list's rows as last worked out.
+  @ObservationIgnored let rowDetails = RowDetailCache()
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let libraryKey: String
   private var expandedKey: String { "sidebar.expanded." + libraryKey }
@@ -846,9 +848,11 @@ struct Sidebar: View {
   private var list: some View {
     let now = Date()
     let preferences = state.preferences
-    let rows = ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles, containers: notes.containers)
+    // While Tasks or Recently Deleted covers the list it is not worked out; it catches up when it returns.
+    let shown = !notes.showingTasks && !notes.showingDeleted
+    let rows = !shown ? [] : ListRow.rows(groups: notes.groups, notes: notes.notes, query: notes.query, now: now, calendar: .current, grouping: preferences.grouping.effective(inBook: notes.scopeIsBook), sorting: preferences.sorting, reversed: preferences.reversed, roles: notes.roles, containers: notes.containers)
     let pinned = Set(notes.pinned)
-    let details = ListRow.details(rows, scope: ListRow.locationScope(place: scopePath, searchesEverywhere: notes.searchesEverywhere, query: notes.query), searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
+    let details = !shown ? [:] : state.rowDetails.details(rows, scope: ListRow.locationScope(place: scopePath, searchesEverywhere: notes.searchesEverywhere, query: notes.query), searching: !notes.query.isEmpty, pinned: pinned, showDates: preferences.showDates, compact: preferences.density == .compact, now: now, calendar: .current, sorting: preferences.sorting, stickies: notes.details.stickies, stickyLines: notes.stickyLines)
     let actions = NoteListActions(
       open: { id in if id != notes.openID { Task { await notes.openNote(id) } } },
       rename: { id in Task { await notes.renameNote(id) } },
@@ -885,7 +889,7 @@ struct Sidebar: View {
     let books = Dictionary(uniqueKeysWithValues: notes.roles.folders.filter { notes.roles.isBook($0) }.map { ($0, notes.details[$0]) })
     return NoteListView(rows: rows, details: details, density: preferences.density, openID: notes.openID, pinned: pinned, books: books, binderColors: notes.details.binderColors, paper: surface, coloredTitles: AppConfig.colorsTitlesByBook && !notes.scopeIsBook, actions: actions,
       place: "\(notes.scope)", query: notes.query, memory: state.memory, reachesTop: !barAbove,
-      shown: !notes.showingTasks && !notes.showingDeleted, selected: { count in
+      shown: shown, selected: { count in
         let shown = count > 1 ? count : 0
         if state.selectedCount != shown { Task { @MainActor in state.selectedCount = shown } }
       })

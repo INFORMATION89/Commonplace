@@ -59,6 +59,14 @@ struct SyncHold: Error {
     }
 }
 
+/// What Tasks reads from one note.
+struct TaskNote: Sendable {
+    var tasks: [TaskLine]
+    /// The `id:` its front matter declares.
+    var declared: String?
+    init(_ text: String) { (tasks, declared) = (TaskLine.all(in: text), WrittenID.declared(in: text)) }
+}
+
 /// What the notes model needs from the note library. The vault is the only real
 /// one; tests supply others to make failures happen on purpose.
 @MainActor
@@ -69,6 +77,8 @@ protocol NoteStoring: AnyObject {
     /// `search` and `noteFiles`, read away from the main thread where the store can.
     func searchAway(_ query: String) async throws -> [NoteHit]
     func noteFilesAway() async throws -> [String]
+    /// What Tasks reads from each of these notes. One that cannot be read is left out.
+    func readTaskNotesAway(_ ids: [String]) async -> [String: TaskNote]
     /// The path in the library of every file that is a note, whether or not it can be read.
     func noteFiles() throws -> [String]
     /// The ids of the pinned notes, in pin order. An unreadable pins file means nothing is pinned.
@@ -129,6 +139,13 @@ protocol NoteStoring: AnyObject {
 }
 
 extension NoteStoring {
+    func readTaskNotesAway(_ ids: [String]) async -> [String: TaskNote] {
+        var found: [String: TaskNote] = [:]
+        for id in ids {
+            if let note = try? read(id) { found[id] = TaskNote(note.text) }
+        }
+        return found
+    }
     func searchAway(_ query: String) async throws -> [NoteHit] { try search(query) }
     func noteFilesAway() async throws -> [String] { try noteFiles() }
 
@@ -182,6 +199,15 @@ final class NoteStore: NoteStoring {
 
     func search(_ query: String) throws -> [NoteHit] { try vault.searchNotes(query: query) }
     func noteFiles() throws -> [String] { try Self.noteFiles(in: paths.library) }
+    func readTaskNotesAway(_ ids: [String]) async -> [String: TaskNote] {
+        await Task.detached(priority: .userInitiated) { [vault] in
+            var found: [String: TaskNote] = [:]
+            for id in ids {
+                if let note = try? vault.readNote(id: id) { found[id] = TaskNote(note.text) }
+            }
+            return found
+        }.value
+    }
     func searchAway(_ query: String) async throws -> [NoteHit] {
         try await Task.detached(priority: .userInitiated) { [vault] in try vault.searchNotes(query: query) }
             .value

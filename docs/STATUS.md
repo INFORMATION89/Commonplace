@@ -56,7 +56,7 @@ The date chips and the task symbol in a note now show the arrow pointer. Other b
 
 ## Mac loose ends
 
-- Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
+- Lists, measured with 548 invented notes: switching takes 70 to 103 ms, and one stall while scrolling the note list reached 44 ms (aim: 100 and 30). Many Mac screens were built but not checked on screen; the lists are in the log.
 - The text moves together with a sliding column, caret and selection with it (D-134). The owner tried it on December 29 and it feels right. `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
 - VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
