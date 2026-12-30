@@ -178,6 +178,9 @@ final class NotesModel {
     /// Told the alert ids of a task line the app rewrote and saved.
     @ObservationIgnored var taskRewritten: ((_ old: String, _ new: String) -> Void)?
     /// The note files the last read of every task missed, by path. Nil when the files could not be listed.
+    /// False until Tasks has been read once, so it does not say there are none before it knows.
+    private(set) var tasksListed = false
+    @ObservationIgnored private var tasksLoading: Task<Void, Never>?
     @ObservationIgnored private(set) var tasksUnread: Set<String>? = []
     var tasksReadWasComplete: Bool { tasksUnread?.isEmpty == true }
     /// The id of each note file the last task read did read, by path.
@@ -690,6 +693,7 @@ final class NotesModel {
             if next.deleted { self.performShowDeleted() }
             if next.tasks { self.performShowTasks() }
         }
+        if showingTasks { await tasksLoading?.value }
     }
 
     /// The place on screen. Call after `leave()`, which records how far into the note the reader was.
@@ -704,6 +708,8 @@ final class NotesModel {
 
     func showTasks() async {
         await enqueue { self.performShowTasks() }
+        // Waited for outside the queue, so nothing else waits for the read.
+        await tasksLoading?.value
     }
 
     /// New Task from anywhere: Tasks in the list column with a row to type in. The open note stays.
@@ -815,13 +821,22 @@ final class NotesModel {
     private func performShowTasks() {
         showingDeleted = false
         showingTasks = true
-        attempt("Your tasks could not be listed") { try reloadTasks() }
+        // The tasks already read show at once; the library is read behind them.
+        tasksLoading = Task {
+            do { try await reloadTasksAway() } catch {
+                attempt("Your tasks could not be listed") { throw error }
+            }
+        }
     }
 
     private func reloadTasks() throws {
-        let next = try allTasks()
+        show(tasks: try allTasks())
+    }
+
+    private func show(tasks next: [NoteTask]) {
         // An unchanged list is left alone, so typing in a note does not redraw it. What could be read may differ.
         if next != tasks { tasks = next } else { followTasks(from: tasks) }
+        if !tasksListed { tasksListed = true }
     }
 
     /// Notes were written here: the Tasks list, when shown, reads them again. A list that cannot be read stays as it
@@ -890,21 +905,54 @@ final class NotesModel {
     }
 
     /// `allTasks` without listing the library again when only a plain save has happened since the last listing. A new
-    /// listing is read away from the main thread.
+    /// listing, and each note that changed, is read away from the main thread. What a newer write or listing has
+    /// overtaken is dropped.
     func reminderTasks() async throws -> [NoteTask] {
-        if let taskListing { return tasks(in: taskListing) }
         for _ in 0..<2 {
             let asked = listVersion
-            let hits = try await store.searchAway("")
-            let files = try? await store.noteFilesAway()
-            guard asked == listVersion else { continue }
-            taskListing = (hits, files)
-            return tasks(in: (hits, files))
+            if taskListing == nil {
+                let hits: [NoteHit]
+                do { hits = try await store.searchAway("") } catch {
+                    if asked == listVersion { (tasksUnread, tasksNotes, tasksWritten) = (nil, [:], [:]) }
+                    throw error
+                }
+                let files = try? await store.noteFilesAway()
+                guard asked == listVersion else { continue }
+                // One listed meanwhile on the main thread is newer than this.
+                if taskListing == nil { taskListing = (hits, files) }
+            }
+            guard let listing = taskListing else { continue }
+            let wanted = listing.hits.map(\.meta).filter { cachedTasks($0) == nil }
+            var unreadable: Set<String> = []
+            if !wanted.isEmpty {
+                let found = await store.readTaskNotesAway(wanted.map(\.id))
+                guard asked == listVersion else { continue }
+                for meta in wanted {
+                    guard let note = found[meta.id] else {
+                        unreadable.insert(meta.id)
+                        continue
+                    }
+                    // Read meanwhile on the main thread, which is at least as new.
+                    if cachedTasks(meta) == nil { keepTasks(note, of: meta) }
+                }
+            }
+            return tasks(in: listing, unreadable: unreadable)
         }
         return try allTasks()
     }
 
-    private func tasks(in listing: TaskListing) -> [NoteTask] {
+    private func cachedTasks(_ meta: NoteMeta) -> (
+        path: String, at: Int64, tasks: [TaskLine], written: String?
+    )? {
+        tasksRead[meta.id].flatMap { $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil }
+    }
+
+    private func keepTasks(_ note: TaskNote, of meta: NoteMeta) {
+        let declared = meta.hasStableId ? meta.id : note.declared
+        tasksRead[meta.id] = (meta.path, meta.modifiedMs, note.tasks, declared)
+    }
+
+    private func tasks(in listing: TaskListing, unreadable: Set<String> = []) -> [NoteTask] {
         var read: [String: String] = [:]
         var written: [String: String] = [:]
         // The core leaves a note it cannot read out of the search without saying so.
@@ -912,18 +960,11 @@ final class NotesModel {
         defer { (tasksUnread, tasksNotes, tasksWritten) = (unread, read, written) }
         return listing.hits.flatMap { hit -> [NoteTask] in
             let meta = hit.meta
-            var known = tasksRead[meta.id].flatMap {
-                $0.at == meta.modifiedMs && $0.path == meta.path ? $0 : nil
+            if cachedTasks(meta) == nil, !unreadable.contains(meta.id), let note = try? store.read(meta.id) {
+                keepTasks(TaskNote(note.text), of: meta)
             }
-            if known == nil {
-                if let note = try? store.read(meta.id) {
-                    let declared = meta.hasStableId ? meta.id : WrittenID.declared(in: note.text)
-                    known = (meta.path, meta.modifiedMs, TaskLine.all(in: note.text), declared)
-                    tasksRead[meta.id] = known
-                } else {
-                    unread?.insert(meta.path)
-                }
-            }
+            let known = cachedTasks(meta)
+            if known == nil { unread?.insert(meta.path) }
             guard let known else { return [] }
             read[meta.path] = meta.id
             written[meta.path] = meta.hasStableId ? meta.id : known.written
@@ -934,7 +975,7 @@ final class NotesModel {
     private func reloadTasksAway() async throws {
         let next = try await reminderTasks()
         guard showingTasks else { return }
-        if next != tasks { tasks = next } else { followTasks(from: tasks) }
+        show(tasks: next)
     }
 
     private func performShow(_ next: Scope, everywhere: Bool = false) {

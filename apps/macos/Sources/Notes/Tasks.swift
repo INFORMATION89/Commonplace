@@ -321,7 +321,10 @@ struct TaskLine: Equatable {
             let indented = inner.hasPrefix("    ") || inner.hasPrefix("\t")
             if !indented, !trimmed.isEmpty { inList = trimmed.prefixMatch(of: /(?:[-*+]|\d+[.)])\s/) != nil }
             if indented, !inList { continue }
-            if let task = TaskLine(line, number: number) { found.append(task) }
+            // Only a line with a "[" can hold a box; the pattern is slow on every other line.
+            if line.utf8.contains(UInt8(ascii: "[")), let task = TaskLine(line, number: number) {
+                found.append(task)
+            }
         }
         return found
     }
