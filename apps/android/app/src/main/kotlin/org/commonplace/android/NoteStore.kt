@@ -7,6 +7,7 @@ import org.commonplace.core.NoteHit
 import org.commonplace.core.NoteMeta
 import org.commonplace.core.SaveResult
 import org.commonplace.core.Vault
+import org.commonplace.core.VaultException
 import org.commonplace.core.groupNotes
 import org.psc.android.ManagedFileCoordinator
 import java.io.File
@@ -102,6 +103,17 @@ class NoteStore(
     fun read(id: String): NoteContent = vault.readNote(id)
 
     fun create(): NoteContent = write { vault.createNote(null) }
+
+    /** A new note holding shared text. A title the library cannot use as a name falls back to the usual one. */
+    fun createShared(title: String, body: String): String = write {
+        val note = try {
+            vault.createNote(title)
+        } catch (_: VaultException.InvalidName) {
+            vault.createNote(null)
+        }
+        vault.saveNote(note.meta.id, note.text + body, note.hash)
+        note.meta.id
+    }
 
     fun save(id: String, text: String, baseHash: String): SaveResult =
         write { vault.saveNote(id, text, baseHash) }
