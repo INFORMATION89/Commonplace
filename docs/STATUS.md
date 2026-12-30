@@ -125,6 +125,14 @@ In order. Each fits one session. "Level 3" (AGENTS.md) also needs one review by 
 - Model: Opus, because a mistake here can lose or mix up saved data
 - State: open
 
+### 13. Mac lists stop freezing
+- Goal: opening Tasks, and scrolling the note list while something saves or syncs, no longer freezes the app, also with hundreds of notes
+- Where: branch `mac/list-speed-2`. `Sidebar.swift` prepares every row on each redraw. `NotesModel.swift` and `Tasks.swift` read the whole library on the main thread. `ListToolbar.swift` swaps more buttons than it needs
+- Limits: nothing looks or behaves differently. No part of the 1.1 tasks redesign (D-146), no file format, core or editor change. A command on an old row must still refuse to change the wrong task
+- Done when: with about 550 invented notes, every switch takes under 100 ms and no scrolling stall passes 30 ms. Before: 784 ms and 193 ms
+- Model: Sonnet, level 3
+- State: in progress (Claude Code, since 2026-12-29). It doesn't depend on tasks 1 to 12
+
 ## Open PRs
 
 | PR | Waits for |
@@ -158,7 +166,7 @@ The date chips and the task symbol in a note now show the arrow pointer. Other b
 
 ## Mac loose ends
 
-- Tasks: the first opening is still slow. Many Mac screens were built but not checked on screen; the lists are in the log.
+- Tasks: the first opening is still slow (task 13). Many Mac screens were built but not checked on screen; the lists are in the log.
 - The text moves together with a sliding column, caret and selection with it (D-134). The owner tried it on December 29 and it feels right. `measure.sh toolbar-inspector` still reports jumps because its screen grabs stall the app.
 - VoiceOver has not been tried on the symbol buttons whose click area grew.
 - Moving a folder to another depth may break relative attachment links. Unproven; the files stay.
