@@ -95,6 +95,16 @@ class NoteStore(
     /** Every note's metadata, including ones whose text cannot be read. */
     fun list(): List<NoteMeta> = vault.listNotes()
 
+    /**
+     * The note a mention points at, with its `id:` line written into it first if it has none (D-141).
+     * Null if no note has the id. The one write a mention makes outside the open note.
+     */
+    fun mentionTarget(id: String): NoteMeta? {
+        val meta = list().firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return null
+        if (meta.hasStableId) return meta
+        return write { vault.ensureId(meta.id, vault.readNote(meta.id).hash).meta }
+    }
+
     fun readLooks() = vault.readLooks()
 
     fun saveLooks(text: String, hash: String) = write { vault.saveLooks(text, hash) }

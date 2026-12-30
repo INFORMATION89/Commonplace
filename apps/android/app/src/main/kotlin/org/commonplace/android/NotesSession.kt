@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.commonplace.core.DeletedNote
 import org.commonplace.core.NoteContent
 import org.commonplace.core.NoteGroup
+import org.commonplace.core.NoteMeta
 import org.commonplace.core.VaultException
 import java.io.File
 
@@ -271,6 +272,13 @@ class NotesSession(
 
     /** Set by sync: starts "Sync now" from a message that asks for it. */
     internal var requestSync: (() -> Unit)? = null
+
+    /** [NoteStore.mentionTarget], leaving alone a copy that sync still holds. */
+    internal suspend fun mentionTarget(id: String): NoteMeta? {
+        val meta = withStore { store -> store.list().firstOrNull { it.id.equals(id, ignoreCase = true) } } ?: return null
+        if (!meta.hasStableId && held?.invoke(meta.path) == true) throw CopyHeldException()
+        return withStore { it.mentionTarget(meta.id) }
+    }
 
     fun syncFromNotice() {
         dismissNotice()

@@ -77,6 +77,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.awaitCancellation
+import org.commonplace.android.mentionWords
 import org.commonplace.android.NotesSession
 import org.commonplace.android.R
 import org.commonplace.core.GroupKind
@@ -317,7 +318,7 @@ private fun NoteRow(session: NotesSession, hit: NoteHit) {
             supportingContent = if (hit.preview.isBlank()) null else {
                 {
                     Text(
-                        hit.preview,
+                        mentionWords(hit.preview),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
