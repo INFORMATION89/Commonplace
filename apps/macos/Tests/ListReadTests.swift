@@ -100,6 +100,19 @@ import Testing
         #expect(try await rig.model.reminderTasks().map(\.task.line) == ["- [ ] newer"])
     }
 
+    @Test func openingTasksSeesWhatChangedUnannounced() async {
+        let rig = Rig()
+        rig.note("a", "Note", body: "- [ ] call\n")
+        await rig.model.start()
+        await rig.model.showTasks()
+        await rig.model.openNote("a")
+        rig.store.changeOutside("a", text: "---\nid: a\n---\n- [ ] call back\n")
+
+        await rig.model.showTasks()
+
+        #expect(rig.model.tasks.map(\.task.line) == ["- [ ] call back"])
+    }
+
     @Test func linesAreReadAsTasksWhereverTheBoxIs() {
         let text =
             "[ ] not\n- [ ] one\n  > 2. [x] two\n- [\u{301} ] no\nplain\n* [ ] three\n```\n- [ ] fenced\n```\n"

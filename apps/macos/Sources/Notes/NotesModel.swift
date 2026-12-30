@@ -170,6 +170,8 @@ final class NotesModel {
     private typealias TaskListing = (hits: [NoteHit], files: [String]?)
     /// The notes as last listed for their tasks; nil once anything but a plain save has happened.
     @ObservationIgnored private var taskListing: TaskListing?
+    /// Counts the task listings made or dropped on the main thread: a read away from it begun before one is out of date.
+    @ObservationIgnored private var taskListings = 0
     @ObservationIgnored private var listVersion = 0
     private(set) var tasks: [NoteTask] = [] {
         didSet { followTasks(from: oldValue) }
@@ -714,7 +716,8 @@ final class NotesModel {
 
     /// New Task from anywhere: Tasks in the list column with a row to type in. The open note stays.
     func startTask(now: Date = Date()) async {
-        if !showingTasks { await showTasks() }
+        // The new row does not wait for the library to be read: what is typed next is for it, not the open note.
+        if !showingTasks { await enqueue { self.performShowTasks() } }
         if taskDraft == nil { taskDraft = TaskDraft(view: taskView, today: Day(now, Day.calendar())) }
         draftFocus += 1
     }
@@ -821,7 +824,9 @@ final class NotesModel {
     private func performShowTasks() {
         showingDeleted = false
         showingTasks = true
-        // The tasks already read show at once; the library is read behind them.
+        // The tasks already read show at once. The library is listed again behind them, for what changed unannounced.
+        taskListing = nil
+        taskListings += 1
         tasksLoading = Task {
             do { try await reloadTasksAway() } catch {
                 attempt("Your tasks could not be listed") { throw error }
@@ -901,6 +906,7 @@ final class NotesModel {
             throw error
         }
         taskListing = (listing.hits, try? store.noteFiles())
+        taskListings += 1
         return tasks(in: taskListing ?? listing)
     }
 
@@ -909,15 +915,17 @@ final class NotesModel {
     /// overtaken is dropped.
     func reminderTasks() async throws -> [NoteTask] {
         for _ in 0..<2 {
-            let asked = listVersion
+            let asked = (listVersion, taskListings)
             if taskListing == nil {
                 let hits: [NoteHit]
                 do { hits = try await store.searchAway("") } catch {
-                    if asked == listVersion { (tasksUnread, tasksNotes, tasksWritten) = (nil, [:], [:]) }
+                    if asked == (listVersion, taskListings) {
+                        (tasksUnread, tasksNotes, tasksWritten) = (nil, [:], [:])
+                    }
                     throw error
                 }
                 let files = try? await store.noteFilesAway()
-                guard asked == listVersion else { continue }
+                guard asked == (listVersion, taskListings) else { continue }
                 // One listed meanwhile on the main thread is newer than this.
                 if taskListing == nil { taskListing = (hits, files) }
             }
@@ -926,7 +934,7 @@ final class NotesModel {
             var unreadable: Set<String> = []
             if !wanted.isEmpty {
                 let found = await store.readTaskNotesAway(wanted.map(\.id))
-                guard asked == listVersion else { continue }
+                guard asked == (listVersion, taskListings) else { continue }
                 for meta in wanted {
                     guard let note = found[meta.id] else {
                         unreadable.insert(meta.id)
