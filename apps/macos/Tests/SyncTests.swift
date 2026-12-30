@@ -828,6 +828,36 @@ private final class OtherWriter: Sendable {
         _ = first
     }
 
+    /// The shared folder was called "commonplace" before D-147.
+    @Test func aCopyWithTheOldFolderNameIsRefusedAndNoNoteIsTouched() async throws {
+        let (world, first, _) = try await synced()
+        let record = world.shared.appending(path: "PSC/apps/commonplace.json")
+        let text = try String(contentsOf: record, encoding: .utf8)
+        let old = text.replacing(#/"folder"\s*:\s*"Commonplace"/#, with: #""folder":"commonplace""#)
+        #expect(old != text)
+        try Data(old.utf8).write(to: record)
+        try FileManager.default.moveItem(
+            at: world.shared.appending(path: AppConfig.syncFolderName),
+            to: world.shared.appending(path: "commonplace"))
+        let names = first.names()
+        let shared = world.sharedFiles()
+
+        // A device that was connected before the update.
+        let updated = try world.start("a")
+        try updated.write("Later.md", "later\n")
+        let result = await updated.sync.sync()
+        #expect(result.status == .problem && result.message.contains("different folder name"), "\(result.message)")
+        #expect(updated.names() == (names + ["Later.md"]).sorted())
+        #expect(updated.read("Idea.md") == "start\n")
+        #expect(world.sharedFiles() == shared)
+
+        // One that joins afterwards.
+        let joining = try world.start("c")
+        let refused = await joining.sync.connect(world.folder("Mac"), createNew: false) { _ in }
+        #expect(refused.message.contains("different folder name"), "\(refused.message)")
+        #expect(joining.sync.settings == nil && world.sharedFiles() == shared)
+    }
+
     @Test func aStoppedSyncThenASaveLosesNothing() async throws {
         let world = try World()
         let (first, second) = try await world.pair()

@@ -1208,3 +1208,15 @@ The owner designed this in a session with Claude Duet and pasted the result, to 
 - **Needs the owner's approval before any code:** the task file's format, any sync change and the "Tasks" note change. This is testing level 3.
 
 Model: Claude Opus 5.6
+
+## D-147 — The synced folder is called Commonplace (2026-12-29, owner decision)
+
+Owner: "Yes agree"
+
+- **Asked.** Should the folder be named `Commonplace`, with a capital C? The apps used `commonplace`, while PSC's design says `Commonplace`.
+- **Decision.** All three apps now use `Commonplace`. PSC's own records stay beside it in `PSC`.
+- **Why.** People see this folder in their own storage, so it matches the app's name. PSC refuses a changed name once a repository is set up, so it had to be settled before real notes.
+- **Consequences.** A repository set up under the old name is refused and nothing in it changes. Notes on the device stay. Each device needs the update, then disconnects and connects to a new, empty repository. Nothing moves an old repository over, because only practice notes were synced.
+- **The full layout.** Notes sit in their section and notebook folders. `.commonplace` holds sections, notebooks and edit dates. Pictures go in `attachments` when they start to sync in 1.1.
+
+Model: Claude Opus 5.6
