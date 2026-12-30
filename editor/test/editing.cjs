@@ -76,6 +76,8 @@ const cases = {
     await key("ControlOrMeta+Home").catch(() => {});
     for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowUp");
     await key("Home");
+    // A long sideways move now glides too: wait for it before reading where the caret is.
+    await page.waitForTimeout(130);
     const x = () => page.evaluate(() => { const box = document.querySelector(".cm-cursor").getBoundingClientRect(); return [Math.round(box.left * 10), Math.round(box.top)]; });
     const walk = async (name, steps) => { const seen = [String(await x())]; for (let i = 0; i < steps; i++) { await key(name); await page.waitForTimeout(130); const now = String(await x()); if (seen.at(-1) !== now) seen.push(now); } return seen; };
     const right = await walk("ArrowRight", 11);
