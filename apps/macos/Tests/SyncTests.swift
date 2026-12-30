@@ -829,8 +829,8 @@ private final class OtherWriter: Sendable {
     }
 
     /// The shared folder was called "commonplace" before D-147.
-    @Test func aCopyWithTheOldFolderNameIsRefusedAndNoNoteIsTouched() async throws {
-        let (world, first, _) = try await synced()
+    @Test func theOldFolderNameIsRefusedUntilTheSharedFolderIsRenamed() async throws {
+        let (world, first, second) = try await synced()
         let record = world.shared.appending(path: "PSC/apps/commonplace.json")
         let text = try String(contentsOf: record, encoding: .utf8)
         let old = text.replacing(#/"folder"\s*:\s*"Commonplace"/#, with: #""folder":"commonplace""#)
@@ -841,6 +841,7 @@ private final class OtherWriter: Sendable {
             to: world.shared.appending(path: "commonplace"))
         let names = first.names()
         let shared = world.sharedFiles()
+        #expect(shared.contains("commonplace/Idea.md"))
 
         // A device that was connected before the update.
         let updated = try world.start("a")
@@ -856,6 +857,23 @@ private final class OtherWriter: Sendable {
         let refused = await joining.sync.connect(world.folder("Mac"), createNew: false) { _ in }
         #expect(refused.message.contains("different folder name"), "\(refused.message)")
         #expect(joining.sync.settings == nil && world.sharedFiles() == shared)
+
+        // Renaming the shared folder and its record lets every device go on, without reconnecting.
+        try FileManager.default.moveItem(
+            at: world.shared.appending(path: "commonplace"),
+            to: world.shared.appending(path: AppConfig.syncFolderName))
+        try Data(text.utf8).write(to: record)
+        let sent = try await updated.syncApproving()
+        #expect(sent.message.contains("Sent 1, received 0, removed 0, renamed 0."), "\(sent.message)")
+        let received = try await second.syncApproving()
+        #expect(received.message.contains("Sent 0, received 1, removed 0, renamed 0."), "\(received.message)")
+        world.same(updated, second)
+        #expect(updated.copyName == nil && second.copyName == nil)
+        // A deletion still travels.
+        try await second.remove("Idea")
+        try await second.syncApproving()
+        try await updated.syncApproving()
+        #expect(updated.read("Idea.md") == nil && updated.read("Later.md") == "later\n")
     }
 
     @Test func aStoppedSyncThenASaveLosesNothing() async throws {
